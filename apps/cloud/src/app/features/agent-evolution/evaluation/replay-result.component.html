@@ -17,7 +17,9 @@
         </p>
       </div>
       <button z-button zType="outline" (click)="openCase(null)">
-        <i class="ri-arrow-left-line"></i>{{ prefix + 'BackResult' | translate }}
+        <z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          prefix + 'BackResult' | translate
+        }}
       </button>
     </div>
     <div class="border-b border-border p-5">
@@ -77,7 +79,9 @@
           <dd class="flex min-w-0 flex-wrap items-center gap-2">
             <code class="break-all" [title]="item.traceRef">{{ item.traceRef }}</code
             ><button z-button zType="outline" (click)="copyTrace(item.traceRef)">
-              <i class="ri-file-copy-line"></i>{{ prefix + 'Copy' | translate }}</button
+              <z-icon zType="huge-copy" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+                prefix + 'Copy' | translate
+              }}</button
             ><span role="status">{{ copyStatus() ? (prefix + copyStatus() | translate) : '' }}</span>
           </dd>
         }
@@ -125,12 +129,15 @@
           class="text-sm font-medium text-text-accent hover:underline focus-visible:underline"
           (click)="back.emit()"
         >
-          <i class="ri-arrow-left-line" aria-hidden="true"></i
-          >{{ 'XP.AgentEvolution.ReplayHistory.' + (source === 'overview' ? 'BackOverview' : 'BackRuns') | translate }}
+          <z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+            'XP.AgentEvolution.ReplayHistory.' + (source === 'overview' ? 'BackOverview' : 'BackRuns') | translate
+          }}
         </button>
       }
       <button z-button zType="outline" (click)="switchRun.emit()">
-        <i class="ri-history-line"></i>{{ prefix + 'SwitchRun' | translate }}
+        <z-icon zType="huge-history" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          prefix + 'SwitchRun' | translate
+        }}
       </button>
     </div>
   </div>
@@ -184,7 +191,10 @@
   </div>
   @if (!r.gate.passed) {
     <div class="border-b border-border bg-state-error-hover/10 px-5 py-3 text-sm text-text-destructive">
-      <strong><i class="ri-error-warning-line"></i> {{ prefix + 'BlockReasons' | translate }}</strong>
+      <strong
+        ><z-icon zType="huge-alert" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        {{ prefix + 'BlockReasons' | translate }}</strong
+      >
       @for (reason of r.gate.blockingReasons; track $index) {
         <p>{{ this.reason(reason) }}</p>
       }
@@ -262,7 +272,12 @@
                 class="text-sm font-medium text-text-accent hover:underline focus-visible:underline"
                 (click)="openCase(item)"
               >
-                {{ prefix + 'ViewCase' | translate }} <i class="ri-arrow-right-line" aria-hidden="true"></i>
+                {{ prefix + 'ViewCase' | translate }}
+                <z-icon
+                  zType="huge-arrow-right"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />
               </button>
             </td>
           </tr>
@@ -298,7 +313,11 @@
         [zDisabled]="page() <= 1"
         (click)="page.set(page() - 1)"
       >
-        <i class="ri-arrow-left-s-line"></i></button
+        <z-icon
+          zType="huge-chevron-left"
+          class="inline-flex size-[1em] text-[length:inherit]"
+          aria-hidden="true"
+        /></button
       ><button
         z-button
         zType="ghost"
@@ -307,7 +326,7 @@
         [zDisabled]="page() >= pages()"
         (click)="page.set(page() + 1)"
       >
-        <i class="ri-arrow-right-s-line"></i>
+        <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     </div>
   </footer>

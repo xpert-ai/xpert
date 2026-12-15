@@ -10,7 +10,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="cancel()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody class="space-y-4">
@@ -118,7 +118,7 @@
             [alt]="'XP.Xpert.Avatar' | translate: { Default: 'Avatar' }"
           />
         } @else {
-          <z-icon zType="ri-image-line" class="size-8 text-muted-foreground" />
+          <z-icon zType="huge-image" class="size-8 text-muted-foreground" />
         }
         <div class="text-center">
           <p class="font-medium">

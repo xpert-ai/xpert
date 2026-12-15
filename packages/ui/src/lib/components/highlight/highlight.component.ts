@@ -19,8 +19,7 @@ import {
   signal
 } from '@angular/core'
 import { NgTemplateOutlet } from '@angular/common'
-import { NgIcon, provideIcons } from '@ng-icons/core'
-import { lucideX } from '@ng-icons/lucide'
+import { ZardIconComponent } from '../icon'
 
 import type { ClassValue } from 'clsx'
 
@@ -90,7 +89,7 @@ interface ZardHighlightViewport {
 
 @Component({
   selector: 'z-highlight',
-  imports: [NgIcon, NgTemplateOutlet, ZardButtonComponent, ZardStringTemplateOutletDirective],
+  imports: [ZardIconComponent, NgTemplateOutlet, ZardButtonComponent, ZardStringTemplateOutletDirective],
   template: `
     @if (shouldRender()) {
       <div [class]="overlayClasses()" data-slot="highlight-overlay">
@@ -151,7 +150,7 @@ interface ZardHighlightViewport {
               data-slot="highlight-close"
               (click)="close()"
             >
-              <ng-icon name="lucideX" />
+              <z-icon zType="huge-close" class="size-4" />
             </button>
 
             @if (step.title) {
@@ -215,7 +214,6 @@ interface ZardHighlightViewport {
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  viewProviders: [provideIcons({ lucideX })],
   host: {
     '[class]': 'hostClasses()',
     '[attr.data-slot]': '"highlight"'

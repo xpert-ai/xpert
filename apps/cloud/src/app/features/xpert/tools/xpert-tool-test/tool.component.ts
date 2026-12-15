@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, inject, input, model, output, signal } from '@angular/core'
 import { toObservable } from '@angular/core/rxjs-interop'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { IfAnimations } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, IfAnimations } from '@xpert-ai/headless-ui'
 import { XpSpinComponent } from '@xpert-ai/headless-ui'
 import { XpDensityDirective, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
@@ -19,6 +19,7 @@ import { ZardDialogModule, ZardSwitchComponent, ZardTooltipImports } from '@xper
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,

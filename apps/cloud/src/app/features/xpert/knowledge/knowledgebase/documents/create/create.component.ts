@@ -6,7 +6,7 @@ import { FormsModule } from '@angular/forms'
 import { ActivatedRoute, Router } from '@angular/router'
 import { WaIntersectionObserver } from '@ng-web-apis/intersection-observer'
 import { TranslateModule } from '@ngx-translate/core'
-import { TSelectOption } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, TSelectOption } from '@xpert-ai/headless-ui'
 import { injectQueryParams } from 'ngxtension/inject-query-params'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { BehaviorSubject } from 'rxjs'
@@ -43,6 +43,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   templateUrl: './create.component.html',
   styleUrls: ['./create.component.scss'],
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     CdkMenuModule,

@@ -55,7 +55,7 @@ import {
             </div>
           } @else if (!items().length) {
             <div class="px-4 py-8">
-              <z-empty zIcon="inbox" [zTitle]="'XP.ViewExtension.NoData' | translate: { Default: 'No data' }" />
+              <z-empty zIcon="huge-inbox" [zTitle]="'XP.ViewExtension.NoData' | translate: { Default: 'No data' }" />
             </div>
           } @else {
             @for (item of items(); track trackRow(item)) {

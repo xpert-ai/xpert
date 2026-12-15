@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   ZardMenuImports,
   ZardSegmentedComponent,
@@ -15,6 +16,7 @@ import { getReferenceKey, getReferenceLabel } from '../references'
   standalone: true,
   selector: 'xp-chat-follow-ups',
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     TranslateModule,

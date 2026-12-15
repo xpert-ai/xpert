@@ -1,6 +1,13 @@
 export const ZhHans = {
   Auth: {
     AppName: 'XpertAI 云平台',
+    PlatformEyebrow: 'XpertAI 智能体平台',
+    Plugin: '插件',
+    Agent: '智能体',
+    Workbench: '工作台',
+    Outcome: '成果',
+    AgentWorkflow: '智能体 + 工作流',
+    KnowledgeMcp: '知识库 + MCP',
     Copyright: '版权',
     PlatformTitle: '构建、编排并交付企业级智能体系统。',
     PlatformDescription: '将模型、工具、业务上下文与人工审核汇聚到一个可观测的智能工作空间。',

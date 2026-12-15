@@ -36,8 +36,14 @@ function fixture() {
 		authorizeLocalDraftResource: authorizeResource
 	}
 	const canRead = jest.fn(async () => true)
-	const resolution: ViewHostResolution = { context: { runtimeScope: { projectId: 'project-a' } } }
-	const host = { hostType: 'agent', slots: [{ key: 'main' }], resolve: async () => resolution, canRead }
+	const scope = { scopeKey: 'project-a' }
+	const resolution: ViewHostResolution = { permissions: async () => ({ levels: [], ...scope }) }
+	const host = {
+		hostType: 'agent',
+		slots: [{ key: 'main' }],
+		resolve: async () => resolution,
+		canRead
+	}
 	const cache = { getOrSetSlotViews: jest.fn(), getOrSetViewData: jest.fn() }
 	const service = new ViewExtensionService(
 		{ get: () => provider } as never,
@@ -47,7 +53,7 @@ function fixture() {
 	)
 	const read = (resource = 'resource', identity = actor, hostId = 'assistant') =>
 		asActor(identity, () => service.getLocalDraftBinding('agent', hostId, 'drafts__editor', resource))
-	return { service, manifest, provider, authorizeResource, canRead, resolution, cache, read }
+	return { scope, service, manifest, provider, authorizeResource, canRead, resolution, cache, read }
 }
 
 it('isolates local drafts by trusted actor, Project, view host and canonical resource without caching access', async () => {
@@ -68,9 +74,9 @@ it('isolates local drafts by trusted actor, Project, view host and canonical res
 	)
 	expect(otherView.scopeKey).not.toBe(first.scopeKey)
 	f.manifest.key = 'editor'
-	f.resolution.context = { runtimeScope: { projectId: 'project-b' } }
+	f.scope.scopeKey = 'project-b'
 	expect((await f.read()).scopeKey).not.toBe(first.scopeKey)
-	f.resolution.context = { runtimeScope: { projectId: 'project-a' } }
+	f.scope.scopeKey = 'project-a'
 	f.authorizeResource.mockResolvedValueOnce('resource')
 	expect(await f.read('an-alias')).toEqual(first)
 	expect(f.authorizeResource).toHaveBeenLastCalledWith(expect.objectContaining(actor), 'editor', 'an-alias')

@@ -6,7 +6,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@xpert-ai/shadcn-ui'
-import { Plus, Users, Compass, Archive } from 'lucide-react'
+import { Plus, Users, Compass, Archive } from '@/icons/hugeicons'
 import { t } from '../i18n'
 export function DesktopAddMenu({
   onCreateGroup,

@@ -8,6 +8,7 @@ import {
 } from '../@core/types'
 import { environment } from '../../environments/environment'
 import { getFeatureMenus, getSettingsMenuItems } from './menus'
+import { buildCloudSidebarMenuGroups } from './sidebar/cloud-sidebar-menu.utils'
 
 describe('getSettingsMenuItems', () => {
   it('requires XPERT_EDIT for Analytics definitions in organization settings', () => {
@@ -136,7 +137,7 @@ describe('getSettingsMenuItems', () => {
     )
 
     expect(tenantGateway).toMatchObject({
-      icon: 'code-xml',
+      icon: 'huge-code',
       scopeContext: 'dual-scope',
       data: {
         featureKey: AiFeatureEnum.FEATURE_MODEL_GATEWAY,
@@ -196,7 +197,7 @@ describe('getFeatureMenus', () => {
 
     expect(plugins).toMatchObject({
       title: 'Plugins',
-      icon: 'ri-plug-line',
+      icon: 'huge-plug',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope'
     })
@@ -209,20 +210,20 @@ describe('getFeatureMenus', () => {
     const menus = getFeatureMenus(RequestScopeLevel.ORGANIZATION, null)
     const chat = menus.find((item) => item.link === '/chat')
     const tasks = menus.find((item) => item.link === '/chat/tasks')
-    const newTask = menus.find((item) => item.link === '/chat/clawxpert/c')
+    const newTask = menus.find((item) => item.link === '/chat/bosi/c')
 
     expect(chat).toBeUndefined()
     expect(newTask).toMatchObject({
       title: 'New task',
-      icon: 'ri-chat-new-line',
+      icon: 'huge-new-message',
       pathMatch: 'full',
       data: {
-        action: 'newClawXpertConversation'
+        action: 'newBosiConversation'
       }
     })
     expect(tasks).toMatchObject({
       title: 'Automations',
-      icon: 'ri-alarm-line',
+      icon: 'huge-alarm',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope'
     })
@@ -238,7 +239,7 @@ describe('getFeatureMenus', () => {
     expect(menus[pluginIndex + 1]?.link).toBe('/operations')
     expect(operations).toMatchObject({
       title: 'MCP Management',
-      icon: 'ri-pulse-line',
+      icon: 'huge-activity',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope'
     })
@@ -246,20 +247,25 @@ describe('getFeatureMenus', () => {
     expect(operations?.data?.permissionKeys).toEqual([RolesEnum.SUPER_ADMIN])
   })
 
-  it('promotes model providers to the management menu with the original copilot gate', () => {
+  it('allows viewers in an organization and keeps tenant model management restricted to editors', () => {
     const menus = getFeatureMenus(RequestScopeLevel.ORGANIZATION, null)
     const modelProviders = menus.find((item) => item.link === '/copilot/basic')
 
     expect(modelProviders).toMatchObject({
       title: 'Model Providers',
-      icon: 'psychology',
+      icon: 'huge-brain',
       pathMatch: 'prefix',
       admin: true,
       scopeContext: 'dual-scope'
     })
     expect(modelProviders?.data?.translationKey).toBe('AI Copilot')
     expect(modelProviders?.data?.featureKey).toBe(AiFeatureEnum.FEATURE_COPILOT)
-    expect(modelProviders?.data?.permissionKeys).toEqual([AIPermissionsEnum.COPILOT_EDIT])
+    expect(modelProviders?.data?.permissionKeys).toEqual([
+      AIPermissionsEnum.COPILOT_VIEW,
+      AIPermissionsEnum.COPILOT_EDIT
+    ])
+    const tenant = getFeatureMenus(RequestScopeLevel.TENANT, null).find((item) => item.link === '/copilot/basic')
+    expect(tenant?.data?.permissionKeys).toEqual([AIPermissionsEnum.COPILOT_EDIT])
     expect(modelProviders?.data?.activePathPrefixes).toEqual(['/copilot'])
     expect(modelProviders?.data?.onboardingTarget).toBe('model-providers')
   })
@@ -270,7 +276,7 @@ describe('getFeatureMenus', () => {
 
     expect(requests).toMatchObject({
       title: 'Xpert Access Requests',
-      icon: 'approval',
+      icon: 'huge-approval',
       admin: true,
       scopeContext: 'organization-only'
     })
@@ -282,6 +288,35 @@ describe('getFeatureMenus', () => {
     ])
     expect(requests?.data?.permissionKeys).toEqual([RolesEnum.AI_BUILDER, RolesEnum.ADMIN, RolesEnum.SUPER_ADMIN])
   })
+
+  it.each([RequestScopeLevel.ORGANIZATION, RequestScopeLevel.TENANT])(
+    'exposes Explore and Workspace without a global file library in %s scope',
+    (scope) => {
+      const entries = getFeatureMenus(scope, null).filter(
+        (item) => item.link === '/explore' || item.link === '/xpert' || item.data.workspaceSection === 'files'
+      )
+      expect(entries.map((item) => item.data.translationKey)).toEqual(['Explore', 'Workspace'])
+      expect(entries[0]).toMatchObject({ icon: 'huge-discover-circle', data: { sidebarSection: 'explore' } })
+      for (const entry of entries) {
+        expect(entry.data.permissionKeys).toEqual([AIPermissionsEnum.XPERT_EDIT])
+        expect(entry.data.featureKey).toBe(AiFeatureEnum.FEATURE_XPERT)
+      }
+    }
+  )
+
+  it.each([RequestScopeLevel.ORGANIZATION, RequestScopeLevel.TENANT])(
+    'places Projects first in Features with a folder icon in %s scope',
+    (scope) => {
+      const groups = buildCloudSidebarMenuGroups(getFeatureMenus(scope, null))
+      const modules = groups.find((group) => group.key === 'modules')!.items
+      expect(modules[0]).toMatchObject({
+        link: '/project',
+        icon: 'huge-folders',
+        data: { sidebarSection: 'projects', permissionKeys: [AIPermissionsEnum.XPERT_PROJECT_VIEW] }
+      })
+      expect(modules[1].link).toBe('/xpert')
+    }
+  )
 
   it('marks the workspace menu as an onboarding target', () => {
     const menus = getFeatureMenus(RequestScopeLevel.ORGANIZATION, null)
@@ -296,7 +331,7 @@ describe('getFeatureMenus', () => {
 
     expect(evolution).toMatchObject({
       title: 'Agent Evolution',
-      icon: 'ri-dna-line',
+      icon: 'huge-dna',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope'
     })

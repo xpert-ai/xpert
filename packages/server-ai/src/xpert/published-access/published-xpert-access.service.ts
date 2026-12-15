@@ -1,7 +1,9 @@
+import { applyPublicChatAppFilter, applyEnterpriseChatAppFilter } from './chat-app-access'
 import { loadPublishedXpertCatalog } from './published-xpert-catalog'
 import { executePublishedXpertQuery } from './published-xpert-query'
 import { assistantPrincipalPredicate, isSameXpertFamily } from '../shared/index'
-import { businessAreaAccessSql } from '@xpert-ai/server-core'
+import { QueryBus } from '@nestjs/cqrs'
+import { AssertUserXpertGrantQuery, businessAreaAccessSql, isPublicVisitorSession } from '@xpert-ai/server-core'
 import { publishedAgentDelegation } from '../published-agent/with-published-agent'
 import { activeSharingMemberSql, validSharingGroupSql } from '../sharing/sharing-policy'
 import {
@@ -45,7 +47,8 @@ export class PublishedXpertAccessService {
         @InjectRepository(Xpert)
         private readonly repository: Repository<Xpert>,
         @Optional()
-        private readonly workspaceAccessService?: XpertWorkspaceAccessService
+        private readonly workspaceAccessService?: XpertWorkspaceAccessService,
+        private readonly queries?: QueryBus
     ) {}
 
     private currentTenantId() {
@@ -97,10 +100,7 @@ export class PublishedXpertAccessService {
 
     private currentPublicXpertId() {
         const apiPrincipal = this.currentApiPrincipal() as IApiPrincipal | null
-        if (
-            apiPrincipal?.principalType !== 'client_secret' ||
-            apiPrincipal.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_XPERT
-        ) {
+        if (!isPublicVisitorSession(apiPrincipal)) {
             return null
         }
 
@@ -277,7 +277,7 @@ export class PublishedXpertAccessService {
             })
 
         this.applyBoundGroupAudience(qb, true)
-        this.applyPublicChatAppFilter(qb)
+        applyPublicChatAppFilter(qb)
         this.applyPublishedFilters(qb, options?.where)
         this.applySearchFilter(qb, options?.search)
 
@@ -296,14 +296,16 @@ export class PublishedXpertAccessService {
         return qb
     }
 
-    private applyPublicChatAppFilter(qb: SelectQueryBuilder<Xpert>) {
-        return qb
-            .andWhere(`COALESCE((xpert.app)::jsonb ->> 'enabled', 'false') = 'true'`)
-            .andWhere(`COALESCE((xpert.app)::jsonb ->> 'public', 'false') = 'true'`)
-    }
-
     private assertPublicChatAppXpert(xpert: Xpert) {
-        if (!xpert.app?.enabled || !xpert.app.public) {
+        if (
+            !xpert.app?.enabled ||
+            !xpert.app.public ||
+            xpert.latest !== true ||
+            xpert.active === false ||
+            !xpert.publishAt ||
+            xpert.deletedAt ||
+            (xpert.organizationId ?? null) !== (this.currentApiPrincipal()?.requestedOrganizationId ?? null)
+        ) {
             throw new ForbiddenException('You do not have access to this assistant.')
         }
     }
@@ -322,7 +324,7 @@ export class PublishedXpertAccessService {
             .andWhere('xpert.id = :enterpriseXpertId', { enterpriseXpertId: enterpriseScope.xpertId })
 
         this.applyBoundGroupAudience(qb)
-        this.applyEnterpriseChatAppFilter(qb, enterpriseScope)
+        applyEnterpriseChatAppFilter(qb, enterpriseScope)
         this.applyPublishedFilters(qb, options?.where)
         this.applySearchFilter(qb, options?.search)
 
@@ -339,25 +341,6 @@ export class PublishedXpertAccessService {
         }
 
         return qb
-    }
-
-    private applyEnterpriseChatAppFilter(
-        qb: SelectQueryBuilder<Xpert>,
-        scope: NonNullable<ReturnType<PublishedXpertAccessService['currentEnterpriseXpertScope']>>
-    ) {
-        return qb
-            .andWhere(`COALESCE((xpert.app)::jsonb ->> 'enabled', 'false') = 'true'`)
-            .andWhere(
-                `COALESCE(jsonb_extract_path_text((xpert.app)::jsonb, 'channels', :enterpriseH5Platform, 'enabled'), 'false') = 'true'`,
-                { enterpriseH5Platform: scope.platform }
-            )
-            .andWhere(
-                `jsonb_extract_path_text((xpert.app)::jsonb, 'channels', :enterpriseH5Platform, 'integrationId') = :enterpriseH5IntegrationId`,
-                {
-                    enterpriseH5Platform: scope.platform,
-                    enterpriseH5IntegrationId: scope.integrationId
-                }
-            )
     }
 
     private assertEnterpriseChatAppXpert(xpert: Xpert) {
@@ -774,7 +757,7 @@ export class PublishedXpertAccessService {
         return xpert
     }
 
-    async getAccessiblePublishedXpert(id: string, options?: Omit<FindOneOptions<Xpert>, 'where'>) {
+    async getAccessiblePublishedXpert(id: string, options?: Omit<FindOneOptions<Xpert>, 'where'>): Promise<Xpert> {
         const publicXpertId = this.currentPublicXpertId()
         if (publicXpertId) {
             if (publicXpertId !== id) {
@@ -784,7 +767,9 @@ export class PublishedXpertAccessService {
             const xpert = await this.getPublishedXpertInTenant(id, options)
             this.assertPublicChatAppXpert(xpert)
             await this.assertBoundGroupAudience(id, xpert, !!options?.select, true)
-            return xpert
+            // Public runs and Views share a visitor-owned volume, never the existing shared file root.
+            // This is an in-memory runtime projection; the published configuration is unchanged.
+            return { ...xpert, workspaceDataScope: 'user' }
         }
 
         const enterpriseScope = this.currentEnterpriseXpertScope()
@@ -830,13 +815,18 @@ export class PublishedXpertAccessService {
             }
             return this.getPublishedXpertInTenant(id, options)
         }
+        const source = userXpertId ? this.currentApiPrincipal()?.grantSource : undefined
+        // Long-running tasks can outlive a membership or conversation binding. Direct
+        // grants already use the catalog check below and must not recurse through CQRS.
+        if (source?.kind === 'project' || source?.kind === 'conversation') {
+            if (!this.queries) throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
+            await this.queries.execute(new AssertUserXpertGrantQuery())
+        }
         const xpert = await this.getPublishedXpertInTenant(id, options)
         if (userXpertId) {
-            const source = this.currentApiPrincipal()?.grantSource
             if (RequestContext.currentUser()?.type === UserType.USER && (!source || source.kind === 'assistant')) {
                 return this.assertCurrentUserAccess(id, xpert)
             }
-            // Project/conversation provenance is revalidated by ApiKeyOrClientSecretAuthGuard.
             // Apply delivery restrictions without substituting catalog access for that grant.
             const query = this.repository
                 .createQueryBuilder('xpert')
@@ -846,9 +836,6 @@ export class PublishedXpertAccessService {
             applyAppPlatformPublishedFilter(query, xpert.tenantId, xpert.organizationId, this.currentAccessUserId())
             if (!(await this.countAccess(query)))
                 throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
-            // SecretTokenStrategy restores the issuing user and the immutable
-            // tenant/organization scope. Matching the exact token audience is
-            // the capability grant used by ChatKit metadata and runtime reads.
             return xpert
         }
         const workspaceId = this.currentWorkspaceApiKeyWorkspaceId()

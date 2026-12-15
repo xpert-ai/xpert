@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { A11yModule } from '@angular/cdk/a11y'
 import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay'
 import { CommonModule } from '@angular/common'
@@ -16,7 +17,15 @@ let nextMembershipPanelId = 0
 @Component({
   standalone: true,
   selector: 'xp-cloud-sidebar-membership',
-  imports: [CommonModule, A11yModule, OverlayModule, RouterLink, TranslateModule, ZardTooltipDirective],
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    A11yModule,
+    OverlayModule,
+    RouterLink,
+    TranslateModule,
+    ZardTooltipDirective
+  ],
   templateUrl: './cloud-sidebar-membership.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block w-full' }

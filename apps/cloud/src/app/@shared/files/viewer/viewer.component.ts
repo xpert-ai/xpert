@@ -1,4 +1,5 @@
 import { HttpClient } from '@angular/common/http'
+import { FormsModule } from '@angular/forms'
 import { CommonModule } from '@angular/common'
 import {
   ChangeDetectionStrategy,
@@ -9,18 +10,20 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   model,
   output,
   signal,
   viewChild
 } from '@angular/core'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardSegmentedComponent, XpI18nPipe, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { ZardButtonComponent, ZardMenuImports, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { MarkdownModule } from 'ngx-markdown'
 import { firstValueFrom } from 'rxjs'
 import type { TChatFileElementReference, TFile } from '@xpert-ai/contracts'
 import { FileEditorComponent, FileEditorSelection } from '../editor/editor.component'
+import { joinMarkdownFrontmatter, splitMarkdownFrontmatter } from '../preview/markdown-frontmatter'
 import { FilePreviewContentComponent } from '../preview/file-preview-content.component'
 import { createFilePreviewState, toFilePreviewSource } from '../preview/file-preview.utils'
 import { clamp, inferTextPreviewSelection, toSelectionElement } from '../preview/preview-selection.utils'
@@ -30,7 +33,7 @@ import { DocxEditorComponent } from '../docx-editor/docx-editor.component'
 import { PptxEditorComponent } from '../pptx-editor/pptx-editor.component'
 
 export type FilePanelMode = 'view' | 'edit'
-export type FileViewerSurface = 'card' | 'plain'
+export type FileViewerSurface = 'card' | 'plain' | 'editor'
 
 type FileViewerPreviewSelection = {
   left: number
@@ -44,9 +47,13 @@ type FileViewerPreviewSelection = {
   templateUrl: './viewer.component.html',
   styleUrls: ['./viewer.component.css'],
   imports: [
+    ZardIconComponent,
     CommonModule,
+    FormsModule,
+    ZardSegmentedComponent,
     TranslateModule,
     MarkdownModule,
+    XpI18nPipe,
     XpSpinComponent,
     ZardButtonComponent,
     ...ZardMenuImports,
@@ -134,6 +141,13 @@ export class FileViewerComponent {
   readonly previewContent = computed(() =>
     this.markdown() && !this.readable() ? (this.previewData().content ?? '') : this.content()
   )
+  readonly markdownParts = computed(() =>
+    this.surface() === 'editor'
+      ? splitMarkdownFrontmatter(this.previewContent())
+      : { header: '', body: this.previewContent() }
+  )
+  readonly sourceEditing = linkedSignal({ source: this.filePath, computation: () => true })
+  readonly metadataExpanded = linkedSignal({ source: this.filePath, computation: () => false })
   readonly canTogglePreview = this.previewState.canTogglePreview
   readonly isPreviewMode = computed(
     () => this.mode() === 'view' && (!this.canTogglePreview() || this.previewMode() === 'preview')
@@ -182,6 +196,7 @@ export class FileViewerComponent {
     this.markdownPreviewReferenceable() ? this.#markdownPreviewSelection() : null
   )
   private readonly markdownPreviewHost = viewChild<ElementRef<HTMLElement>>('markdownPreviewHost')
+  private readonly markdownEditor = viewChild(MarkdownEditorComponent)
   private readonly spreadsheetEditor = viewChild(SpreadsheetEditorComponent)
   private readonly docxEditor = viewChild(DocxEditorComponent)
   private readonly pptxEditor = viewChild(PptxEditorComponent)
@@ -282,7 +297,17 @@ export class FileViewerComponent {
     this.mode.set(value)
   }
 
+  changeMarkdownBody(body: string) {
+    this.contentChange.emit(joinMarkdownFrontmatter(this.markdownParts().header, body))
+  }
+
+  toggleSourceEditing() {
+    this.markdownEditor()?.flushChanges()
+    this.sourceEditing.update((source) => !source)
+  }
+
   async finishEditing() {
+    this.markdownEditor()?.flushChanges()
     await this.spreadsheetEditor()?.finishEditing()
   }
 

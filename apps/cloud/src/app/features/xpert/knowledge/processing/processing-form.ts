@@ -78,7 +78,7 @@ export function createKnowledgeProcessingForm(options: KnowledgeProcessingFormOp
     ])
     const extra = [...new Set(parserProviders().flatMap((provider) => provider.meta.supportedFileTypes ?? []))]
       .filter((format) => !known.has(format))
-      .map((format) => ({ key: format, labelKey: '', extensions: ['.' + format], icon: 'ri-file-text-line' }))
+      .map((format) => ({ key: format, labelKey: '', extensions: ['.' + format], icon: 'huge-file-text' }))
     return [...parserEngineRows, ...extra]
   })
   function providersFor(format: string) {

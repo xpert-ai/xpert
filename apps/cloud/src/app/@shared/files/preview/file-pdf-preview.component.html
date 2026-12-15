@@ -10,7 +10,7 @@
       (click)="changePage(-1)"
       [attr.aria-label]="'XP.Files.Pdf.Previous' | translate: { Default: 'Previous page' }"
     >
-      <i class="ri-arrow-left-s-line" aria-hidden="true"></i>
+      <z-icon zType="huge-chevron-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
     <span aria-live="polite" data-testid="pdf-page-count"
       >{{ pageCount() ? pageNumber() : 0 }} / {{ pageCount() }}</span
@@ -23,7 +23,7 @@
       (click)="changePage(1)"
       [attr.aria-label]="'XP.Files.Pdf.Next' | translate: { Default: 'Next page' }"
     >
-      <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </div>
   <div class="flex items-center gap-2">
@@ -35,7 +35,7 @@
       (click)="changeZoom(-0.25)"
       [attr.aria-label]="'XP.Files.Pdf.ZoomOut' | translate: { Default: 'Zoom out' }"
     >
-      <i class="ri-subtract-line" aria-hidden="true"></i>
+      <z-icon zType="huge-minus" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
     <button type="button" class="btn btn-secondary btn-small" [disabled]="!pageCount()" (click)="zoom.set(1)">
       {{ 'XP.Files.Pdf.FitWidth' | translate: { Default: 'Fit width' } }}
@@ -48,7 +48,7 @@
       (click)="changeZoom(0.25)"
       [attr.aria-label]="'XP.Files.Pdf.ZoomIn' | translate: { Default: 'Zoom in' }"
     >
-      <i class="ri-add-line" aria-hidden="true"></i>
+      <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </div>
 </div>
@@ -62,7 +62,11 @@
       role="status"
       class="sticky top-0 z-10 flex justify-center gap-2 bg-components-panel-bg/90 p-3 text-text-secondary"
     >
-      <i class="ri-loader-4-line animate-spin" aria-hidden="true"></i>
+      <z-icon
+        zType="huge-loader"
+        class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+        aria-hidden="true"
+      />
       {{ 'XP.Files.Pdf.Loading' | translate: { Default: 'Rendering PDF...' } }}
     </div>
   }

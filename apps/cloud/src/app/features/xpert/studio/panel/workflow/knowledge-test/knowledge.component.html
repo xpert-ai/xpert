@@ -29,7 +29,7 @@
   @if (loading()) {
     <button type="button" class="btn disabled:btn-disabled btn-large btn-danger pressable" (click)="stopTest()">
       <div class="w-full text-center">
-        <i class="ri-stop-line"></i>
+        <z-icon zType="huge-stop" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         {{ 'XP.Xpert.Stop' | translate: { Default: 'Stop' } }}
       </div>
     </button>

@@ -21,7 +21,7 @@
     (zValueChange)="select($event)"
   />
   <z-icon
-    zType="info"
+    zType="huge-info"
     class="shrink-0 text-text-tertiary"
     [title]="'XP.Knowledgebase.Wiki.Organization.GraphHelp' | translate"
   />
@@ -49,7 +49,7 @@
   </div>
   <div class="space-y-0.5 border-b border-border py-2">
     <button z-button zType="ghost" zSize="sm" class="w-full justify-start text-xs" (click)="fit()">
-      <z-icon zType="fullscreen" class="size-3.5" />
+      <z-icon zType="huge-expand" class="size-3.5" />
       {{ 'XP.Knowledgebase.Wiki.Organization.Fit' | translate }}
     </button>
     <button
@@ -60,7 +60,7 @@
       [attr.aria-pressed]="showArrows()"
       (click)="showArrows.set(!showArrows())"
     >
-      <z-icon zType="arrow-up-right" class="size-3.5" />
+      <z-icon zType="huge-arrow-up-right" class="size-3.5" />
       {{
         (showArrows()
           ? 'XP.Knowledgebase.Wiki.Organization.HideArrows'
@@ -76,7 +76,7 @@
       [attr.aria-pressed]="includeIndex()"
       (click)="toggleIndexes()"
     >
-      <z-icon zType="book-open" class="size-3.5" />
+      <z-icon zType="huge-book-open" class="size-3.5" />
       {{
         (includeIndex()
           ? 'XP.Knowledgebase.Wiki.Organization.HideIndexes'
@@ -94,7 +94,7 @@
         class="w-full justify-start text-xs"
         (click)="neighborhoodPageId.set(null)"
       >
-        <z-icon zType="arrow-left" class="size-3.5" />
+        <z-icon zType="huge-arrow-left" class="size-3.5" />
         {{ 'XP.Knowledgebase.Wiki.Organization.Overview' | translate }}
       </button>
       <button z-button zType="outline" zSize="sm" class="w-full text-xs" (click)="depth.set(depth() === 1 ? 2 : 1)">
@@ -127,7 +127,7 @@
     <div class="pointer-events-auto max-w-sm rounded-lg bg-background/95 p-4 text-center text-sm text-text-tertiary">
       @if (loading()) {
         <p role="status" class="flex items-center justify-center gap-2">
-          <z-icon zType="loader-circle" class="animate-spin" />{{
+          <z-icon zType="huge-loader" class="animate-spin" />{{
             'XP.Knowledgebase.Wiki.Organization.Loading' | translate
           }}
         </p>
@@ -161,7 +161,7 @@
         [attr.aria-label]="'XP.Knowledgebase.Wiki.Organization.CloseDetails' | translate"
         (click)="clearSelection()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </div>
     <p class="text-sm text-text-secondary">{{ node.summary }}</p>
@@ -193,7 +193,7 @@
         }
         @for (link of page.backlinks; track $index) {
           <button z-button zType="ghost" zSize="sm" class="w-full justify-start" (click)="openPage.emit(link.pageId)">
-            <z-icon zType="arrow-left" class="size-3.5" /><span class="truncate">{{ link.title }}</span>
+            <z-icon zType="huge-arrow-left" class="size-3.5" /><span class="truncate">{{ link.title }}</span>
           </button>
         }
       }
@@ -214,7 +214,7 @@
     (click)="zoom(1.2)"
     [attr.aria-label]="'XP.Knowledgebase.Wiki.Organization.ZoomIn' | translate"
   >
-    <z-icon zType="plus" />
+    <z-icon zType="huge-add" />
   </button>
   <button
     z-button
@@ -223,7 +223,7 @@
     (click)="zoom(0.8)"
     [attr.aria-label]="'XP.Knowledgebase.Wiki.Organization.ZoomOut' | translate"
   >
-    <z-icon zType="minus" />
+    <z-icon zType="huge-minus" />
   </button>
   <span class="mx-1 h-4 w-px bg-border"></span>
   <button z-button zType="ghost" zSize="sm" class="text-xs" (click)="layout()">

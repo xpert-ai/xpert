@@ -73,6 +73,9 @@ jest.mock('@xpert-ai/headless-ui', () => {
   }
 
   return {
+    XpI18nPipe: jest.requireActual('@xpert-ai/headless-ui').XpI18nPipe,
+    ZardSegmentedComponent: jest.requireActual('@xpert-ai/headless-ui').ZardSegmentedComponent,
+    ZardIconComponent: jest.requireActual('@xpert-ai/headless-ui').ZardIconComponent,
     XpSpinComponent,
     ZardButtonComponent,
     ZardMenuImports: [ZardMenuDirective, ZardMenuContentDirective, ZardMenuItemDirective],
@@ -114,6 +117,7 @@ jest.mock('../editor/editor.component', () => {
   })
   class FileEditorComponent {
     @Input() editable?: boolean
+    @Input() comfortable?: boolean
     @Input() lineNumbers?: boolean
     @Input() wordWrap?: boolean
     @Input() fileName?: string
@@ -141,6 +145,7 @@ jest.mock('../markdown-editor/markdown-editor.component', () => {
     @Input() content?: string
     @Input() placeholder?: string
     @Output() contentChange = new EventEmitter<string>()
+    readonly flushChanges = jest.fn()
   }
 
   return {
@@ -358,14 +363,14 @@ describe('FileViewerComponent', () => {
 
     const button = fixture.debugElement.query(By.css('[data-sidebar-toggle-button="viewer"]'))
     expect(button).not.toBeNull()
-    expect(button.nativeElement.querySelector('i')?.classList.contains('ri-sidebar-fold-line')).toBe(true)
+    expect(button.nativeElement.querySelector('z-icon')?.getAttribute('zType')).toBe('huge-panel-close')
     ;(button.nativeElement as HTMLButtonElement).click()
     expect(toggles).toEqual([1])
 
     fixture.componentRef.setInput('sideMenuVisible', false)
     fixture.detectChanges()
 
-    expect(button.nativeElement.querySelector('i')?.classList.contains('ri-sidebar-unfold-line')).toBe(true)
+    expect(button.nativeElement.querySelector('z-icon')?.getAttribute('zType')).toBe('huge-panel-open')
   })
 
   it('emits refresh requests from the header control', () => {
@@ -493,13 +498,13 @@ describe('FileViewerComponent', () => {
     const preview = fixture.debugElement.query(By.css('xp-file-preview-content'))
     expect(component.canInspectHtmlPreview()).toBe(true)
     expect(button).not.toBeNull()
-    expect(button.nativeElement.querySelector('.ri-check-line')).toBeNull()
+    expect(button.nativeElement.querySelector('z-icon[zType="huge-check"]')).toBeNull()
     expect(preview.componentInstance.htmlInspectMode).toBe(false)
     ;(button.nativeElement as HTMLButtonElement).click()
     fixture.detectChanges()
 
     expect(component.htmlInspectMode()).toBe(true)
-    expect(button.nativeElement.querySelector('.ri-check-line')).not.toBeNull()
+    expect(button.nativeElement.querySelector('z-icon[zType="huge-check"]')).not.toBeNull()
     expect(preview.componentInstance.htmlInspectMode).toBe(true)
 
     preview.componentInstance.htmlInspectModeChange.emit(false)
@@ -523,6 +528,122 @@ describe('FileViewerComponent', () => {
 
     expect(component.htmlInspectMode()).toBe(false)
     expect(fixture.debugElement.query(By.css('[data-html-inspect-button="viewer"]'))).toBeNull()
+  })
+
+  function richMarkdown(content: string) {
+    const fixture = TestBed.createComponent(FileViewerComponent)
+    fixture.componentRef.setInput('filePath', 'SKILL.md')
+    fixture.componentRef.setInput('surface', 'editor')
+    fixture.componentRef.setInput('content', content)
+    fixture.componentRef.setInput('markdown', true)
+    fixture.componentRef.setInput('readable', true)
+    fixture.componentRef.setInput('editable', true)
+    fixture.componentRef.setInput('mode', 'edit')
+    fixture.componentInstance.sourceEditing.set(false)
+    fixture.detectChanges()
+    const editor = fixture.debugElement.query(By.css('xp-markdown-editor')).componentInstance
+    return { fixture, editor }
+  }
+
+  it.each(['preview', 'source'])('keeps pending rich text when switching immediately to %s', async (target) => {
+    const header = '---\nname: test\n---\n'
+    const { fixture, editor } = richMarkdown(header + '# Original')
+    const events: string[] = []
+    fixture.componentInstance.contentChange.subscribe((text) => {
+      events.push(text)
+      fixture.componentRef.setInput('content', text)
+    })
+    fixture.componentInstance.mode.subscribe((mode) => events.push(mode))
+    editor.flushChanges.mockImplementation(() => editor.contentChange.emit('# Latest'))
+    if (target === 'preview') {
+      await fixture.componentInstance.requestMode('view')
+    } else {
+      fixture.nativeElement.querySelector('[data-file-actions="viewer"]').click()
+      fixture.detectChanges()
+      const toggle = fixture.debugElement
+        .queryAll(By.css('[z-menu-item]'))
+        .find((item) => item.nativeElement.textContent.includes('XP.Chat.Code'))
+      expect(toggle).toBeDefined()
+      toggle!.nativeElement.click()
+    }
+    fixture.detectChanges()
+    if (target === 'preview') {
+      expect(events).toEqual([header + '# Latest', 'view'])
+      expect(fixture.debugElement.query(By.css('markdown')).componentInstance.data).toBe('# Latest')
+    } else {
+      expect(fixture.debugElement.query(By.css('xp-file-editor')).componentInstance.content).toBe(header + '# Latest')
+    }
+  })
+
+  it.each(['\n', '\r\n'])('separates the first body from a YAML-only file using %j', (eol) => {
+    const header = ['\uFEFF---', 'name: demo', '---'].join(eol)
+    const { fixture, editor } = richMarkdown(header)
+    const changes: string[] = []
+    fixture.componentInstance.contentChange.subscribe((text) => changes.push(text))
+    editor.contentChange.emit('')
+    editor.contentChange.emit('# Intro')
+    expect(changes).toEqual([header, header + eol + '# Intro'])
+    fixture.componentRef.setInput('content', changes[1])
+    fixture.detectChanges()
+    expect(fixture.componentInstance.markdownParts().body).toBe('# Intro')
+  })
+
+  it('does not swallow the first section of Markdown after an empty YAML block', () => {
+    const { editor } = richMarkdown('---\n---\n# Heading\n---\nBody')
+    expect(editor.content).toBe('# Heading\n---\nBody')
+  })
+
+  it('previews the Markdown body and keeps the exact YAML prefix when switching editors', () => {
+    const fixture = TestBed.createComponent(FileViewerComponent)
+    const header = '\uFEFF---\r\nname: example\r\ndescription: |-\r\n  Text\r\n---\r\n'
+    fixture.componentRef.setInput('filePath', 'SKILL.md')
+    fixture.componentRef.setInput('surface', 'editor')
+    fixture.componentRef.setInput('content', header + '# Intro')
+    fixture.componentRef.setInput('readable', true)
+    fixture.componentRef.setInput('editable', true)
+    fixture.componentRef.setInput('markdown', true)
+    fixture.detectChanges()
+
+    expect(fixture.debugElement.query(By.css('markdown')).componentInstance.data).toBe('# Intro')
+    expect(fixture.nativeElement.textContent).not.toContain('name: example')
+    fixture.nativeElement.querySelector('button[aria-expanded="false"]').click()
+    fixture.detectChanges()
+    expect(fixture.nativeElement.textContent).toContain('name: example')
+    fixture.componentRef.setInput('mode', 'edit')
+    fixture.detectChanges()
+    expect(fixture.debugElement.query(By.css('xp-file-editor')).componentInstance.content).toBe(header + '# Intro')
+    expect(fixture.nativeElement.querySelector('footer [data-save-button]')).toBeTruthy()
+    fixture.componentInstance.sourceEditing.set(false)
+    fixture.detectChanges()
+    const editor = fixture.debugElement.query(By.css('xp-markdown-editor')).componentInstance
+    expect(editor.content).toBe('# Intro')
+    const change = jest.fn()
+    fixture.componentInstance.contentChange.subscribe(change)
+    editor.contentChange.emit('# New')
+    expect(change).toHaveBeenCalledWith(header + '# New')
+
+    fixture.componentRef.setInput('filePath', 'other.md')
+    fixture.componentRef.setInput('content', '---\nUnclosed header')
+    fixture.detectChanges()
+    expect(fixture.componentInstance.sourceEditing()).toBe(true)
+    expect(fixture.componentInstance.metadataExpanded()).toBe(false)
+    expect(fixture.componentInstance.markdownParts().body).toBe('---\nUnclosed header')
+  })
+
+  it('removes the editor and write actions when a file becomes read-only', () => {
+    const fixture = TestBed.createComponent(FileViewerComponent)
+    fixture.componentRef.setInput('surface', 'editor')
+    fixture.componentRef.setInput('filePath', 'SKILL.md')
+    fixture.componentRef.setInput('readable', true)
+    fixture.componentRef.setInput('markdown', true)
+    fixture.componentRef.setInput('editable', true)
+    fixture.componentRef.setInput('mode', 'edit')
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('z-segmented')).toBeTruthy()
+    fixture.componentRef.setInput('editable', false)
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('z-segmented, [data-save-button], [data-discard-button]')).toBeNull()
+    expect(fixture.debugElement.query(By.css('xp-file-editor'))?.componentInstance.editable).toBeFalsy()
   })
 
   it('uses the visual Markdown editor in edit mode and emits its latest content', () => {

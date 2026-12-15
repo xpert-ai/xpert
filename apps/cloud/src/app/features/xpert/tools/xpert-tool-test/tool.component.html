@@ -8,10 +8,12 @@
       [disabled]="disabled()"
       (click)="toggleExpand()"
     >
-      <i
-        class="ri-arrow-up-s-line text-text-tertiary transition-transform origin-center"
+      <z-icon
+        zType="huge-chevron-up"
+        class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary transition-transform origin-center"
         [ngClass]="{ 'rotate-90': !expand() }"
-      ></i>
+        aria-hidden="true"
+      />
     </button>
 
     <div class="flex-1 truncate">{{ tool().name | i18n }}</div>

@@ -54,11 +54,11 @@
     [zLoading]="loading()"
     (click)="testTool()"
   >
-    <z-icon zType="play" aria-hidden="true" />{{ 'XP.Xpert.Test' | translate: { Default: 'Test' } }}
+    <z-icon zType="huge-play" aria-hidden="true" />{{ 'XP.Xpert.Test' | translate: { Default: 'Test' } }}
   </button>
   @if (loading()) {
     <button z-button zType="destructive" type="button" (click)="stopTestTool()">
-      <z-icon zType="square" aria-hidden="true" />{{ 'XP.Xpert.Stop' | translate: { Default: 'Stop' } }}
+      <z-icon zType="huge-square" aria-hidden="true" />{{ 'XP.Xpert.Stop' | translate: { Default: 'Stop' } }}
     </button>
   }
 </div>

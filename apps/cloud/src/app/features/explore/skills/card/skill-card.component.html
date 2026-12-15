@@ -107,19 +107,19 @@
       <span
         class="inline-flex items-center gap-1 rounded-full border border-divider-regular bg-background-default-subtle px-2 py-1"
       >
-        <i class="ri-star-line"></i>
+        <z-icon zType="huge-star" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         {{ formatStat(item().stats?.stars) }}
       </span>
       <span
         class="inline-flex items-center gap-1 rounded-full border border-divider-regular bg-background-default-subtle px-2 py-1"
       >
-        <i class="ri-download-line"></i>
+        <z-icon zType="huge-download" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         {{ formatStat(item().stats?.downloads) }}
       </span>
       <span
         class="inline-flex items-center gap-1 rounded-full border border-divider-regular bg-background-default-subtle px-2 py-1"
       >
-        <i class="ri-git-branch-line"></i>
+        <z-icon zType="huge-git-branch" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         {{ formatStat(item().stats?.versions) }}
       </span>
     </div>
@@ -179,7 +179,7 @@
           class="rounded-full cursor-pointer pr-4"
           (click)="addToWorkspace($event)"
         >
-          <z-icon zType="plus"></z-icon>
+          <z-icon zType="huge-add"></z-icon>
           {{ 'XP.ACTIONS.Add' | translate: { Default: 'Add' } }}
         </button>
       </div>

@@ -1,0 +1,246 @@
+---
+title: '资源授权架构与扩展'
+description: '从平台授权策略到项目 View 和 ChatKit，了解原子权限的计算原理、公开访问边界，以及如何接入新动作和数据库规则。'
+---
+
+访客可以向公开 Assistant 提问，同时没有列出沙箱服务的权限。项目成员能查看任务，也可能无权修改任务。Xpert 针对具体资源分别判断每个操作是否获准。[角色权限](/zh-Hans/guides/role-permissions) 是判断依据之一。
+
+## 公开访客能做什么
+
+两个入口都使用 `PUBLIC` 身份。服务端签发的短期凭证只绑定一个资源。在 `RequestContext` 中，访客以通信用户的身份运行，租户和组织由凭证确定。访客不会继承资源所有者或浏览器中已登录账号的权限。
+
+| 入口           | 获取访问凭证                                  | 访问范围                                                                   |
+| -------------- | --------------------------------------------- | -------------------------------------------------------------------------- |
+| 公开 Assistant | `POST /api/xpert/:identifier/chatkit-session` | 与已发布的 Assistant 对话，管理访客自己的会话，使用获准的 Workbench View。 |
+| 公开项目       | `POST /api/xpert-project/:id/session`         | 只读访问该项目内获准的内容。此接口只签发凭证。                             |
+
+公开 Assistant 后，成员会话、其他访客的会话、编排草稿和关联项目仍保持私有。执行过程中，服务端校验资源归属后，可读取当前发布版本绑定的环境和工作空间。访客不会获得工作空间管理权限。项目需要单独开启公开访问。
+
+### 分享项目
+
+新建、复制和导入的项目默认 `isPublic` 为 `false`。只有当前组织中的项目所有者可以修改此字段。公开访问要求项目处于 `active` 状态，且租户、组织和所有者有效。
+
+**分享前请检查资料库中已发布的页面、文件和对话正文。** 知道项目 ID 的人都能读取授权范围内的内容，包括已有和以后新增的普通项目对话。脱敏规则只能处理可识别的敏感信息，自由文本和可下载文件中仍可能包含隐私数据。
+
+1. 以项目所有者身份请求 `PUT /api/xpert-project/:id`，提交 `{"isPublic": true}`。
+2. 未登录时直接打开 `/project/:id`。在 iframe 或已登录的浏览器中，使用 `/project/:id?access=public` 强制以访客身份访问。时间线地址为 `/project/:id/timeline?access=public`。获取凭证失败时，页面不会切换到成员身份。
+3. 页面将有效期十分钟的项目凭证保存在内存中，从 `GET /api/xpert-project/overview?projectId=…` 读取 `allowedActions` 和 `views`。每个 View 的 `readActions` 列出可用查询。成员和访客都使用原项目组件查看实时数据。
+
+| 区域       | 访客可查看                                             | 限制                                                                              |
+| ---------- | ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| 概览与任务 | 项目摘要、任务时间线、已登记的流水线查询               | 不能修改任务或执行流水线                                                          |
+| 资料库     | 已登记的系统级 Spaces 提供的目录和已发布 Markdown 正文 | 禁止编辑、协作、查阅历史、草稿和回收站。附件沿用文件权限。                        |
+| 文件       | 列出、读取和下载获准的文件                             | 不能上传或修改。文件列表和压缩包也会排除根目录的 `project.md` 和 `skills/` 目录。 |
+| 对话       | 项目对话当前分支上可见的消息正文                       | 不能发送消息或管理会话。附件、工具调用、推理和执行详情保持私有。                  |
+| 配置       | 项目专家、成员角色、技能和自动化摘要                   | 不提供成员身份、项目指令、凭据和自动化提示词，不能修改配置                        |
+
+该凭证无法访问其他项目或草稿。将 `isPublic` 设为 `false` 后，下次访客请求就会被拒绝。再次开启时仍使用原地址，未过期的凭证可以恢复访问。关闭分享无法收回已下载的内容。
+
+## 平台如何判断权限
+
+`AuthorizationService` 根据四个要素做出授权决定。
+
+| 要素   | 可信来源                                        | 示例                         |
+| ------ | ----------------------------------------------- | ---------------------------- |
+| 主体   | 服务端验证的身份                                | 成员或 `PUBLIC` 访客         |
+| 资源   | 凭证绑定范围或校验过的业务对象                  | 当前项目 ID                  |
+| 动作   | 接口元数据或业务动作常量                        | `task.update`                |
+| 上下文 | 组织、当前访问控制列表（ACL）和校验过的请求信息 | 当前用户在此项目中的成员权限 |
+
+`ApiKeyOrClientSecretAuthGuard` 先验证调用者身份，授权时将历史绑定 `PUBLIC_XPERT` 统一识别为 `PUBLIC`。`API_KEY` 和 `USER_XPERT` 保持原有绑定规则。
+
+公开访问默认拒绝。路由必须通过 `@AllowClientSecretBindings` 显式接纳 `SecretTokenBindingType.PUBLIC`。方法上的声明会替换控制器上的列表。路由还要通过 `@ResourceAction` 声明动作，并且必须恰好声明一项接口权限。成员通过 ACL 鉴权的接口，可单独用 `@ResourceEndpointPermission` 声明受限凭证所需的权限。与 `@Permissions` 叠加会导致请求被拒绝。装饰器只提供元数据，仍需保留认证和资源守卫。
+
+资源类型决定使用哪项已注册的策略。动作未知、缺少必要范围或资源不匹配时，平台拒绝访问。业务服务还要校验归属、状态和实际操作对象。可选的 `PolicySource` 只能在代码策略和 ACL 允许的范围内进一步收紧权限。启用后需要命中允许规则，拒绝规则优先。新增操作仍需代码支持。
+
+### 平台在什么时候检查权限
+
+1. **打开页面时**，服务端计算当前资源允许的动作，向前端返回动作名或权限标记。前端据此启用控件，跳过无权发起的请求。
+2. **执行操作时**，服务端重新确定调用者和资源，检查路由权限与业务策略，再校验实际操作对象。公开请求的授权结果只保存在服务端，仅对匹配的当前请求生效。客户端无法凭上一次返回的权限执行操作。
+
+例如，成员打开任务表单后失去了编辑权限，即使页面上的保存按钮仍然可用，下一次保存也必须被服务端拒绝。
+
+### 以修改任务为例
+
+处理成员请求时，服务端先从当前项目 ACL 获取 `access`，再用 `evaluateMany` 批量计算页面所需的权限。
+
+```ts
+const target = {
+  subject: user,
+  resource: { kind: 'project', projectId },
+  context: { organizationId, access: new ProjectMembership(user.id, access) }
+} as const
+
+const allowed = await authorization.evaluateMany({
+  ...target,
+  actions: ['task.read', 'task.update']
+})
+```
+
+1. 在写入接口保留原有接口权限、`@UseGuards(XpertProjectGuard)` 和 `@RequireProjectAction('task.update')`。写入时重新获取当前权限，调用 `await authorization.assertAllowed({ ...target, action: 'task.update' })`，并校验任务归属、项目是否允许编辑以及版本号是否匹配。
+2. 将 View 的 `change` 操作映射到 `task.update`。任务组件调用 `taskPermissions(graph).can('task.update')`，要求 `canEditPlan === true` 且当前清单包含 `change`。按钮和请求处理函数都应检查权限。
+3. 切换账号、组织或项目时清除旧权限，忽略过期响应。缺少授权时禁用相应操作。直接调用接口仍需通过服务端校验。
+
+### View 发现与调用
+
+宿主通过 `resolveViewAccess` 选择 `standard`、`restricted` 或 `denied`。知识库等 View 可以声明 `access: { publicVisitor: 'deny' }`。平台在列出 View 和处理直接请求时都会执行此限制。省略该字段时，其余权限检查照常执行。
+
+公开项目使用受限读取模式。宿主再次校验项目公开状态、归属、范围和 View，跳过成员缓存，将 Provider 的访问范围限制在本次调用内。校验失败即拒绝请求。上传、文件会话和草稿绑定仍不可用。
+
+`POST /api/view-hosts/project/:id/views/:viewKey/actions/:actionKey` 可以执行 `pipeline-list` 或 `download` 等只读查询。前提是策略允许该查询、宿主将它列入 `readActions`，且当前清单将它声明为 `requiredHostAccess: 'read'` 的 JSON `invoke` 动作。下载还须同时满足 `file.read` 和 `file.download`。GET 数据接口的参数不能触发动作。
+
+### 插件 View 如何接入授权
+
+系统插件可以通过 Manifest 在现有的 `project.content` 插槽声明公开读取能力，无需修改平台代码或配置插件包名单。项目策略与资源校验决定实际可用的操作。
+
+受限项目宿主只提供 `XPERT_PROJECT_VIEW`。如果 View 或操作还要求其他权限，即使声明了 `publicVisitor: 'allow'`，访客也无法访问。请保留成员原有的权限要求。访客只能查看部分数据时，可以单独声明一个返回范围更小的只读查询。
+
+**检查安装来源。** 先升级宿主，再部署声明 `allow` 的插件。旧宿主可能拒绝这类清单。平台以加载器记录的系统级安装来源为准，组织级插件不能自行开放公开访问，插件也不能冒用其他包的身份。
+
+安装或升级系统插件前要审核 Manifest 和处理逻辑。新增声明可能影响使用该插件的**所有已公开项目和未来公开的项目**。发现、数据查询和只读操作都应避免写入，包括首次访问时的自动初始化。平台无法仅凭声明判断处理函数是否有副作用。
+
+**分别声明 View 和查询操作。** View 的公开声明涵盖发现、清单、远程入口和数据查询。每个公开操作都要独立声明，只有明确标注 `requiredHostAccess: 'read'` 的 JSON `invoke` 操作才有资格开放。未声明的成员读取操作、文件会话、上传、草稿和编辑仍然禁止。
+
+```ts
+import type { XpertViewActionDefinition } from '@xpert-ai/contracts'
+
+// Fields from the provider's project.content manifest
+const access = { publicVisitor: 'allow' } as const
+const actions = [
+  {
+    key: 'folder.list',
+    label: { en_US: 'List folders' },
+    actionType: 'invoke',
+    requiredHostAccess: 'read',
+    access
+  },
+  {
+    key: 'page.read',
+    label: { en_US: 'Preview published page' },
+    actionType: 'invoke',
+    requiredHostAccess: 'read',
+    access: {
+      publicVisitor: 'allow',
+      resource: {
+        kind: 'publishedDocument',
+        idField: 'itemId',
+        sourceProvider: 'spaces',
+        modelKey: 'markdown.tiptap'
+      }
+    }
+  }
+] satisfies XpertViewActionDefinition[]
+// Return both access and actions on the project View.
+```
+
+**执行策略与资源校验。** 平台根据安装包名、规范化 View 标识和可选的 Action 名生成独立权限。例如策略源可以拒绝 `project.plugin:@xpert-ai/plugin-spaces:spaces.views__spaces.workspace:page.read.read`，同时保留目录列表。前端使用过滤后的清单，直接请求同样要通过当前项目范围、激活条件和已有权限检查。移除声明并加载新版插件后，后续请求会被拒绝。
+
+`publishedDocument` 仅允许读取指定文档当前已提交的正文。操作输入必须包含 `idField` 指定的字段，且值为非空字符串。插件仍要检查项目、目录层级和内容可见性，文档服务还要校验租户、组织、项目、资源 ID、系统安装包、来源、模型和版本哈希。该授权仅在本次操作生效，不能读取其他文档、历史版本、协作状态或草稿。新增资源类型或宿主插槽仍需平台实现相应的执行和校验逻辑。
+
+## ChatKit 沙箱权限
+
+先部署支持通过 `GET /api/ai/assistants/:id/runtime-capabilities` 返回 `allowedActions` 的 API。ChatKit UI 从 `0.31.1` 起通过 `@xpert-ai/xpert-sdk` `0.32.0` 读取该字段。将宿主的 ChatKit UI 升级到 `0.31.2` 或同系列后续补丁版本，再重新构建 iframe。
+
+API 调用 `AuthorizationService.evaluateMany`，计算调用者在当前组织中可对该 Assistant 请求的操作。切换客户端、Assistant 或项目时，ChatKit 会清除之前的授权结果。每次请求仍需校验具体会话和服务的访问权限。
+
+| 客户端检查                    | 成员所需权限 | 检查时机                                     |
+| ----------------------------- | ------------ | -------------------------------------------- |
+| `can('sandbox.service.read')` | `CHAT_VIEW`  | 首次加载、工具触发的刷新、会话恢复和轮询之前 |
+| `can('sandbox.service.stop')` | `XPERT_EDIT` | 启用停止按钮和发送停止请求之前               |
+
+访客没有这两项权限。权限响应尚未返回、缺失、格式无效或加载失败时，ChatKit 暂停沙箱请求，对话仍可继续。服务端还会独立校验会话所属的 Assistant、组织、项目访问权限和服务归属。
+
+## 如何接入一个新动作
+
+以已有的 `sandbox.service.stop` 为例。列出服务和停止服务是两个独立动作。一次列表请求成功并不能证明调用者可以停止其中某个服务。
+
+### 1. 确定资源和注册策略
+
+在 `packages/server-ai/src/authorization` 中，`SandboxServicePolicy` 实现 `ResourceAccessPolicy`，用 `@ResourcePolicy('sandbox')` 声明资源类型。宿主在 `ai-authorization.ts` 显式注册策略。
+
+```ts
+export const aiAuthorization = AuthorizationModule.forRoot([AssistantPolicy, ProjectPolicy, SandboxServicePolicy])
+```
+
+给已有资源加动作时，扩展现有策略。只有引入新资源类型时才新增策略并加入上面的列表。仅加装饰器不会完成注册，注册时缺少类型或类型重复会导致启动失败。
+
+在 `sandbox-service.policy.ts` 的 `sandboxPermissions` 中，`sandbox.service.stop` 对应 `XPERT_EDIT`。策略的 `resolve` 检查资源、凭证绑定、组织和权限，通过后返回 `{ resourceId, role: 'runtime', permission }`。遇到未知动作或校验失败时返回 `undefined`。这些规则留在业务模块，`server-core` 只按资源类型查找策略并合并结果。
+
+### 2. 保护实际请求
+
+`sandbox-runtime.guard.ts` 用同一份映射为路由声明动作和所需权限。
+
+```ts
+export function RequireSandboxAction(action: SandboxAction) {
+  return applyDecorators(ResourceAction(action), Permissions(sandboxPermissions[action]))
+}
+```
+
+停止接口使用 `@Post(':serviceId/stop')` 和 `@RequireSandboxAction('sandbox.service.stop')`。控制器保留 `ApiKeyOrClientSecretAuthGuard` 和 `SandboxRuntimeGuard`。后者从路由元数据读取并校验 `action`，然后从已验证的会话确定授权目标。
+
+```ts
+const conversation = await this.threads.assertScope(context)
+const id = conversation?.xpertId || conversation?.id
+if (!id) throw new ForbiddenException()
+
+await this.authorization.assertAllowed({
+  ...sandboxTarget(id, conversation.organizationId),
+  action
+})
+```
+
+`sandboxTarget` 从 `RequestContext` 获取身份。个人会话未绑定 Assistant 时使用会话自身 ID。业务服务还要确认被停止的服务属于该会话。即使前端已展示停止按钮，越权操作仍会在服务端被拒绝。
+
+### 3. 把授权结果交给前端
+
+| 使用场景                 | 服务端方法      | 返回结果                           |
+| ------------------------ | --------------- | ---------------------------------- |
+| 判断一项操作并按结果分支 | `authorize`     | 拒绝结果或带资源范围的授权结果     |
+| 请求必须获准才能继续     | `assertAllowed` | 获准时返回授权结果，拒绝时抛出 403 |
+| 一次准备多个控件         | `evaluateMany`  | 按动作名索引的布尔值               |
+
+`allowedRuntimeActions` 将同一映射中的动作交给 `evaluateMany`，只把值为 `true` 的动作名放入 `allowedActions`。下面简化了 ChatKit 内部 `StreamSession` 的代码。`ready` 表示客户端已配置，且当前会话所需的历史记录和项目范围已就绪。
+
+```ts
+const can = useRuntimeActions(client, assistantId, projectId, ready)
+const controls = {
+  enabled: can('sandbox.service.read'),
+  canStop: can('sandbox.service.stop')
+}
+```
+
+将 `controls` 传给负责沙箱请求的 Hook。用 `enabled` 控制读取和轮询，用 `canStop` 同时控制按钮和停止请求。切换会话后再次检查当前目标，丢弃旧请求的返回值。前端无需判断用户是不是公开访客。
+
+## 如何扩展为数据库规则
+
+当前部署只注册了代码策略。`PolicySource` 是可选扩展点。接入存储时，实现 `PolicySource.load(scope)`，按租户、组织、资源类型和资源 ID 查询完整规则集，在原有 `forRoot` 调用的第二个参数中传入 `{ imports: [StorageModule], source: DatabasePolicySource }`。这两个类需要由接入方实现。返回值应包含存储记录的真实范围，供平台与请求范围核对。
+
+下面是单个沙箱范围的测试数据。假设两名成员原本都有读取与停止权限，只有 `limitedUserId` 对应的成员会失去停止权限。
+
+```ts
+import type { PolicyScope, PolicySet } from '@xpert-ai/server-core'
+
+function testRules(scope: PolicyScope, limitedUserId: string): PolicySet {
+  return {
+    ...scope,
+    rules: [
+      { action: 'sandbox.service.read', effect: 'allow' },
+      { action: 'sandbox.service.stop', effect: 'allow' },
+      { action: 'sandbox.service.stop', effect: 'deny', subjectId: limitedUserId }
+    ]
+  }
+}
+```
+
+- 代码策略和资源校验先确定可授权范围。公开访客即使命中这里的允许规则，也拿不到沙箱权限。
+- 启用数据源后，每个动作都要匹配允许规则。可按策略返回的 `role` 或调用者的 `subjectId` 缩小范围，匹配的拒绝规则优先。示例没有允许启动服务，因此启动请求也会被拒绝。
+- 接入前要为该服务实例管理的所有资源准备完整规则。空规则、格式错误或范围不符都会拒绝访问。加载异常会返回 503。每次批量判断最多读取一次规则，下次请求重新判断。
+- 接入完成后，修改现有动作的限制只需要改数据。新增资源、增加操作或放宽代码策略允许的范围仍要修改代码并补充测试。
+
+## 验收方法
+
+- 以新访客身份向公开 Assistant 提问，确认收到回复。包括重新打开会话在内，网络面板中 `GET /api/ai/sandbox/threads/:threadId/services` 的请求数应为零。
+- 以成员身份在有权访问的测试会话中，分别验证列出和停止服务。只有读取权限的成员不能停止服务。
+- 在已登录的浏览器中使用 `?access=public`，逐项检查上表中的区域。确认直接请求修改任务、访问其他项目或读取草稿时，服务端也会拒绝。
+- 安装 Spaces 后，以成员身份保存一篇测试页面。直接打开 `/project/:id/library?access=public`，确认能查看已发布的正文，且不会打开编辑器。验证访客可以调用 `folder.list` 和 `page.read`，无法调用 `item.edit` 或建立协作会话。
+- 关闭项目公开访问，用原访客会话再次读取，确认请求被拒绝。检查公开 Assistant 仍可正常问答。

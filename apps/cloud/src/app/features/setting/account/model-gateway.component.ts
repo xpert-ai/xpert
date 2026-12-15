@@ -28,7 +28,7 @@ import {
   ZardTabsImports,
   ZardTooltipImports
 } from '@xpert-ai/headless-ui'
-import { EyeOff } from 'lucide-angular'
+
 import { firstValueFrom, startWith } from 'rxjs'
 import { API_PREFIX, Store } from '@cloud/app/@core/state'
 import { ModelGatewayService } from '../../../@core/services/model-gateway.service'
@@ -94,7 +94,7 @@ export class XpAccountModelGatewayComponent implements OnInit {
   readonly loadFailed = signal(false)
   readonly selectedTabIndex = signal(0)
   readonly revealedKeys = signal(new Set<string>())
-  readonly eyeOffIcon = EyeOff
+  readonly eyeOffIcon = 'huge-eye-off'
   readonly catalog = signal<IModelGatewayCatalog | null>(null)
   readonly requests = signal<IModelAccessRequest[]>([])
   readonly grants = signal<IUserModelGrant[]>([])

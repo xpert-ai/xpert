@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Button, TablerFoldersIcon, Tooltip, TooltipContent, TooltipTrigger, cn } from '@xpert-ai/shadcn-ui'
-import { Settings } from 'lucide-react'
+import { Settings } from '@/icons/hugeicons'
 import { t } from './i18n'
 import type { DocumentRow, KnowledgebaseRow } from './types'
 import { getAvatarEmoji, getAvatarUrl } from './utils'

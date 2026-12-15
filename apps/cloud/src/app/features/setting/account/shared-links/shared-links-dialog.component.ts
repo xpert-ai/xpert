@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { ConversationShareList, ManagedConversationShare } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   XpDialogActionGroupDirective,
   XpDialogFrameImports,
   ZardButtonComponent,
@@ -18,6 +19,7 @@ import { ConversationSharingService } from '../../../../@core/services/conversat
   standalone: true,
   selector: 'xp-shared-links-dialog',
   imports: [
+    ZardIconComponent,
     TranslateModule,
     FormsModule,
     DatePipe,

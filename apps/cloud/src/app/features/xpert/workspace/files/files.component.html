@@ -1,14 +1,13 @@
 <div class="workspace-files-page">
   @if (xpertId()) {
     <xp-file-workbench
-      class="workspace-files-page__workbench"
+      class="workspace-files-page__workbench border border-border/80 bg-background"
       layout="library"
       [showTreeRefresh]="true"
       [rootId]="xpertId()"
-      [navigationTitle]="'XP.WorkspaceFiles.Title' | translate: { Default: 'Resource library' }"
-      [treeTitle]="'XP.WorkspaceFiles.WorkspaceFiles' | translate: { Default: 'Workspace files' }"
+      [navigationTitle]="library.label | i18n"
+      [treeTitle]="'XP.WorkspaceFiles.RootLabel' | translate: { Default: 'Bosi workspace files' }"
       [searchPlaceholder]="'XP.WorkspaceFiles.SearchPlaceholder' | translate: { Default: 'Search workspace files' }"
-      [rootLabel]="'XP.WorkspaceFiles.RootLabel' | translate: { Default: 'Claw Xpert workspace files' }"
       [filesLoader]="loadFiles"
       [fileLoader]="loadFile"
       [fileSaver]="saveFile"
@@ -18,9 +17,11 @@
       [fileDownloader]="downloadFile"
     />
   } @else {
-    <div class="workspace-files-page__empty">
-      <i class="ri-folder-open-line"></i>
-      <div>{{ 'XP.WorkspaceFiles.Unavailable' | translate: { Default: 'Configure Claw Xpert first.' } }}</div>
-    </div>
+    <z-empty
+      zIcon="huge-folder-open"
+      role="status"
+      [zTitle]="library.label | i18n"
+      [zDescription]="'XP.WorkspaceFiles.Unavailable' | translate: { Default: 'Configure Bosi first.' }"
+    />
   }
 </div>

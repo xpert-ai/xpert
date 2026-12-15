@@ -30,7 +30,7 @@
       <div class="flex items-center space-x-1">
         <div class="inline-block">
           <button type="button" class="btn disabled:btn-disabled btn-ghost btn-small" [cdkMenuTriggerFor]="recallMenu">
-            <i class="ri-equalizer-2-line"></i>
+            <z-icon zType="huge-sliders" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span class="mr-1">{{ 'XP.Xpert.RecallSettings' | translate: { Default: 'Recall Settings' } }}</span>
             @if (recall()?.topK) {
               <span class="font-semibold text-primary-500">{{ recall().topK }}</span
@@ -45,7 +45,7 @@
             class="w-7 h-7 flex justify-center items-center cursor-pointer select-none rounded-md p-1 hover:bg-hover-bg"
             (click)="select()"
           >
-            <i class="ri-add-line"></i>
+            <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </div>
         </div>
       </div>
@@ -61,7 +61,7 @@
                 <div
                   class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-[0.5px] border-divider-deep bg-background-default-subtle group-hover/dataset-item:text-primary-500"
                 >
-                  <i class="ri-book-shelf-fill text-lg"></i>
+                  <z-icon zType="huge-library" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                 </div>
                 <div class="system-sm-medium w-0 grow truncate text-text-secondary">
                   {{ item.kb.name }}
@@ -81,7 +81,7 @@
                 <i class="ri-edit-line"></i>
               </button> -->
               <button type="button" class="action-btn action-btn-m danger" (click)="remove(i)">
-                <i class="ri-delete-bin-line"></i>
+                <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               </button>
             </div>
             <!-- <div class="relative inline-flex h-5 items-center rounded-[5px] border border-divider-deep px-[5px] leading-3 text-text-tertiary system-2xs-medium-uppercase shrink-0 group-hover/dataset-item:hidden">
@@ -184,7 +184,12 @@
       >
         {{ 'XP.Xpert.OutputVariables' | translate: { Default: 'Output Variables' } }}
       </div>
-      <i class="ri-arrow-drop-down-fill -rotate-90" [class.rotate-0]="showOutput()"></i>
+      <z-icon
+        zType="huge-chevron-down"
+        class="inline-flex size-[1em] text-[length:inherit] -rotate-90"
+        [class.rotate-0]="showOutput()"
+        aria-hidden="true"
+      />
     </div>
   </div>
 

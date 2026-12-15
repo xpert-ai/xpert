@@ -79,7 +79,7 @@ async function fixture() {
     capabilities.register(AgentExecutionRunnerCapability, runner)
     const access = { scope: invocation.scope, capabilities, authorize: jest.fn(async () => undefined) }
     const runtime = new AgentInvocationRuntime(store, registry)
-    return { store, runner, strategy, invocation, report, access, runtime, api: runtime.scoped(access) }
+    return { store, registry, runner, strategy, invocation, report, access, runtime, api: runtime.scoped(access) }
 }
 
 it('recovers delivery with a new result revision and audit history, without rerunning the executor', async () => {
@@ -229,4 +229,144 @@ it('recovers a report-only file selection without requiring another explicit pat
     })
     expect(f.strategy.start).not.toHaveBeenCalled()
     expect(f.runner.start).not.toHaveBeenCalled()
+})
+
+it('recovers a pinned Provider without a Runner and keeps execution identity and data unchanged', async () => {
+    const f = await fixture()
+    delete f.store.rows.get(f.invocation.id).invocation.handle.runner
+    f.strategy.capabilities.delivery = { modes: ['files'], report: true, recovery: true }
+    f.strategy.recoverDelivery = jest.fn(async (_handle, request, context) => {
+        expect(context.invocationId).toBe(f.invocation.id)
+        expect('checkpoint' in context).toBe(false)
+        expect(request.paths).toEqual(['plugin.tgz'])
+        return {
+            text: f.report.text,
+            report: { status: 'completed' as const, sha256: f.report.sha256 },
+            export: { mode: 'files' as const, status: 'completed' as const },
+            artifacts: [{ id: 'artifact', versionId: 'version' }]
+        }
+    })
+    const recovered = await f.api.recoverDelivery(f.invocation.id, { expectedRevision: 3, paths: ['plugin.tgz'] })
+    expect(recovered).toMatchObject({
+        status: 'succeeded',
+        revision: 4,
+        completedAt: f.invocation.completedAt,
+        result: { text: f.report.text, report: { status: 'completed' }, export: { status: 'completed' as const } }
+    })
+    // Simulate a restarted caller and a lost HTTP response; inspect obtains the committed revision.
+    const restarted = new AgentInvocationRuntime(f.store, f.registry).scoped(f.access)
+    expect(await restarted.recoverDelivery(f.invocation.id, { expectedRevision: 4 })).toEqual(recovered)
+    expect(f.strategy.recoverDelivery).toHaveBeenCalledTimes(1)
+    expect(f.strategy.start).not.toHaveBeenCalled()
+    expect(f.strategy.inspect).not.toHaveBeenCalled()
+    expect(f.runner.collectArtifacts).not.toHaveBeenCalled()
+})
+
+it.each(['selection', 'revision', 'revoked', 'provider'] as const)(
+    'blocks Provider recovery on changed %s',
+    async (kind) => {
+        const f = await fixture()
+        delete f.store.rows.get(f.invocation.id).invocation.handle.runner
+        f.store.rows.get(f.invocation.id).invocation.request.input.delivery = { mode: 'files', paths: ['original.md'] }
+        f.strategy.capabilities.delivery = { modes: ['files'], report: true, recovery: true }
+        f.strategy.recoverDelivery = jest.fn()
+        if (kind === 'revoked') f.access.authorize.mockRejectedValue(Error('revoked'))
+        if (kind === 'provider')
+            f.store.rows.get(f.invocation.id).providerSource = { kind: 'builtin', scopeKey: 'absent' }
+        await expect(
+            f.api.recoverDelivery(f.invocation.id, {
+                expectedRevision: kind === 'revision' ? 2 : 3,
+                paths: kind === 'selection' ? ['different.md'] : ['original.md']
+            })
+        ).rejects.toThrow()
+        expect(f.strategy.recoverDelivery).not.toHaveBeenCalled()
+        expect(f.strategy.start).not.toHaveBeenCalled()
+    }
+)
+
+it('does not persist Provider output after authorization is revoked during collection', async () => {
+    const f = await fixture()
+    delete f.store.rows.get(f.invocation.id).invocation.handle.runner
+    f.strategy.capabilities.delivery = { modes: ['files'], report: true, recovery: true }
+    f.strategy.recoverDelivery = jest.fn(async () => ({
+        text: 'report',
+        export: { mode: 'files' as const, status: 'completed' as const }
+    }))
+    f.access.authorize.mockResolvedValueOnce(undefined).mockRejectedValueOnce(Error('revoked'))
+    await expect(f.api.recoverDelivery(f.invocation.id, { expectedRevision: 3 })).rejects.toThrow()
+    expect(f.store.rows.get(f.invocation.id).invocation.revision).toBe(3)
+})
+
+const providerFixture = async (recovered: Record<string, unknown>, delivery?: Record<string, unknown>) => {
+    const f = await fixture()
+    const row = f.store.rows.get(f.invocation.id).invocation
+    delete row.handle.runner
+    if (delivery) row.request.input.delivery = delivery
+    f.strategy.capabilities.delivery = { modes: ['files'], report: true, recovery: true }
+    f.strategy.recoverDelivery = jest.fn(async () => recovered as never)
+    return f
+}
+const completedReport = (text: string, sha256 = createHash('sha256').update(text).digest('hex')) => ({
+    text,
+    report: { status: 'completed' as const, sha256 }
+})
+
+it.each([
+    ['a digest that does not match the text', completedReport('other text', 'a'.repeat(64))],
+    ['an empty report', completedReport('  ')]
+])('does not accept Provider output with %s as a recovered report', async (_name, report) => {
+    const f = await providerFixture(
+        { ...report, export: { mode: 'files', status: 'completed' }, artifacts: [{ id: 'a' }] },
+        {
+            mode: 'files',
+            paths: ['plugin.tgz'],
+            reportPath: 'output/report.md'
+        }
+    )
+    const recovered = await f.api.recoverDelivery(f.invocation.id, { expectedRevision: 3 })
+    expect(recovered.result.report).toMatchObject({ status: 'failed', path: 'output/report.md' })
+    expect(recovered.result.text).toBe('')
+})
+
+it('rejects Provider artifacts outside the pinned selection and ignores its own status text', async () => {
+    const f = await providerFixture(
+        {
+            export: { mode: 'files', status: 'completed', error: 'provider detail' },
+            artifacts: [{ id: 'artifact', paths: ['secret.txt'] }]
+        },
+        { mode: 'files', paths: ['plugin.tgz'] }
+    )
+    const recovered = await f.api.recoverDelivery(f.invocation.id, { expectedRevision: 3 })
+    expect(recovered.result.export).toEqual({ mode: 'files', status: 'failed', error: 'artifact_collection_failed' })
+    expect(recovered.result.artifacts).toBeUndefined()
+})
+
+it('preserves stable Provider failure codes without trusting free-form text', async () => {
+    const f = await providerFixture(
+        {
+            report: { status: 'failed', code: 'report_empty', path: 'output/report.md' },
+            export: { mode: 'files', status: 'failed', error: 'delivery_file_missing:output/a.md' }
+        },
+        { mode: 'files', paths: ['output/a.md'], reportPath: 'output/report.md' }
+    )
+    const recovered = await f.api.recoverDelivery(f.invocation.id, { expectedRevision: 3 })
+    expect(recovered.result.report).toMatchObject({ status: 'failed', code: 'report_empty' })
+    expect(recovered.result.export).toMatchObject({ status: 'failed', error: 'delivery_file_missing:output/a.md' })
+})
+
+it('keeps the original text when only the export is recovered and asks for a selection without calling the Provider', async () => {
+    const f = await providerFixture({})
+    const row = f.store.rows.get(f.invocation.id).invocation
+    row.request.input.delivery = { mode: 'files' }
+    const before = row.result.text
+    const recovered = await f.api.recoverDelivery(f.invocation.id, { expectedRevision: 3 })
+    expect(recovered.result.export).toMatchObject({ status: 'failed', error: 'delivery_selection_required' })
+    expect(recovered.result.text).toBe(before)
+    expect(f.strategy.recoverDelivery).not.toHaveBeenCalled()
+})
+
+it('requires the Provider to declare the requested delivery mode', async () => {
+    const f = await providerFixture({}, { mode: 'archive', paths: ['plugin.tgz'] })
+    await expect(f.api.recoverDelivery(f.invocation.id, { expectedRevision: 3 })).rejects.toThrow()
+    expect(f.strategy.recoverDelivery).not.toHaveBeenCalled()
 })

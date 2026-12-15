@@ -19,25 +19,11 @@ jest.mock('@xpert-ai/server-core', () => ({
     UserOrganizationCreatedEvent: class UserOrganizationCreatedEvent {},
     UserOrganizationService: class UserOrganizationService {},
     UserService: class UserService {},
-    runWithRequestContext: (_context: unknown, callback: () => unknown) => callback()
+    runWithPlatformRequestTask: jest.requireActual('../../../../server/src/core/context/platform-request-context')
+        .runWithPlatformRequestTask,
+    inheritRequestInitiator: jest.requireActual('../../../../server/src/core/context/request-initiator')
+        .inheritRequestInitiator
 }))
-
-jest.mock('@xpert-ai/plugin-sdk', () => {
-    let currentRequest: unknown
-
-    return {
-        RequestContext: {
-            currentRequest: jest.fn(() => currentRequest),
-            getLanguageCode: jest.fn(
-                () => (currentRequest as { headers?: { language?: string } } | null)?.headers?.language ?? 'en'
-            )
-        },
-        runWithRequestContext: (req: unknown, _res: unknown, callback: () => unknown) => {
-            currentRequest = req
-            return callback()
-        }
-    }
-})
 
 jest.mock('../../skill-repository', () => ({
     SkillRepositoryIndexService: class SkillRepositoryIndexService {},

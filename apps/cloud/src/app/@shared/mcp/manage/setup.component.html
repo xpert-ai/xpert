@@ -1,0 +1,193 @@
+<section
+  xpDialogLayout="wide"
+  xpDialogPurpose="workflow"
+  class="max-h-[min(820px,calc(100dvh-32px))] w-[min(640px,calc(100vw-32px))]"
+>
+  <header xpDialogHeader>
+    <h2 xpDialogHeading>{{ 'XP.MCP.AddService' | translate }}</h2>
+    <button
+      xpDialogCloseButton
+      z-button
+      zType="ghost"
+      zSize="icon"
+      [zDisabled]="busy()"
+      (click)="close()"
+      [attr.aria-label]="'XP.ACTIONS.Close' | translate"
+    >
+      <z-icon zType="huge-close" />
+    </button>
+    <ol class="flex items-center gap-3 pt-3 text-sm text-muted-foreground">
+      @for (label of ['Service', 'Identity', 'Capabilities']; track label) {
+        @if (!$first) {
+          <li class="h-px flex-1 bg-border" aria-hidden="true"></li>
+        }
+        <li
+          class="flex items-center gap-2"
+          [class.text-foreground]="step() >= $index + 1"
+          [attr.aria-current]="step() === $index + 1 ? 'step' : null"
+        >
+          <span
+            class="grid size-5 place-content-center rounded-full text-xs"
+            [class]="step() === $index + 1 ? 'bg-primary text-primary-foreground' : 'bg-muted'"
+            >{{ $index + 1 }}</span
+          >
+          {{ 'XP.MCP.' + label | translate }}
+        </li>
+      }
+    </ol>
+  </header>
+  <div xpDialogBody>
+    <div class="flex min-w-0 flex-col gap-4">
+      @if (step() === 1) {
+        <label class="space-y-2 text-sm font-medium"
+          >{{ 'XP.MCP.ServiceUrl' | translate }}
+          <input
+            z-input
+            type="url"
+            autocomplete="off"
+            class="w-full"
+            placeholder="https://example.com/mcp"
+            [disabled]="busy()"
+            [attr.aria-invalid]="urlHasCredentials()"
+            [ngModel]="server().url"
+            (ngModelChange)="setUrl($event)"
+            (keydown.enter)="next()"
+          />
+        </label>
+        @if (urlHasCredentials()) {
+          <p role="alert" class="text-sm text-destructive">{{ 'XP.MCP.UrlCredentials' | translate }}</p>
+        } @else {
+          <p class="text-sm text-muted-foreground">{{ 'XP.MCP.AutoTransport' | translate }}</p>
+        }
+        <label class="space-y-2 text-sm font-medium"
+          >{{ 'XP.KEY_WORDS.Name' | translate }}
+          <input
+            z-input
+            class="w-full"
+            maxlength="191"
+            [disabled]="busy()"
+            [placeholder]="host() || ('XP.Xpert.EnterToolsetName' | translate)"
+            [(ngModel)]="name"
+          />
+        </label>
+        @if (duplicate() || existingUrl()) {
+          <p class="text-sm text-text-warning">
+            {{ (duplicate() ? 'XP.MCP.SameName' : 'XP.MCP.SameUrl') | translate }}
+          </p>
+        }
+        <p class="text-sm text-muted-foreground">{{ 'XP.MCP.RunHost' | translate }}</p>
+      } @else {
+        <div class="flex min-w-0 items-center gap-3 rounded-lg bg-muted/60 p-3">
+          <z-icon zType="huge-tools" />
+          <div class="min-w-0">
+            <div class="truncate font-medium">{{ displayName() }}</div>
+            <div class="truncate text-sm text-muted-foreground">
+              {{ displayName() === host() ? '' : host() + ' · ' }}Streamable HTTP
+            </div>
+          </div>
+        </div>
+        @if (step() === 2) {
+          @if (link()) {
+            <p class="text-sm" role="status">{{ 'XP.MCP.LoginHint' | translate }}</p>
+            <a z-button class="self-start" [href]="link()" target="_blank" rel="noopener noreferrer"
+              >{{ 'XP.MCP.LoginAt' | translate }} {{ loginHost() }} <z-icon zType="huge-arrow-up-right"
+            /></a>
+          } @else {
+            <div [attr.inert]="busy() ? '' : null">
+              <mcp-server-form
+                [identityOnly]="true"
+                [canManage]="!!canManage()"
+                [workspaceId]="workspaceId()"
+                [environment]="environment()"
+                [ngModel]="server()"
+                (ngModelChange)="server.set($event); error.set('')"
+              />
+            </div>
+            @let auth = server().auth;
+            @if (auth?.type === 'oauth') {
+              <p class="text-sm text-muted-foreground">
+                {{ (userBinding() ? 'XP.MCP.UserHint' : 'XP.MCP.OrgHint') | translate }}
+              </p>
+            }
+          }
+        } @else if (preview(); as result) {
+          @if (partial()) {
+            <p role="status" class="text-sm text-text-warning">{{ 'XP.MCP.Partial' | translate }}</p>
+          }
+          @if (result.tools.length) {
+            <div class="flex items-center justify-between gap-3 text-sm font-medium">
+              <span>{{ 'XP.MCP.Tools' | translate }} · {{ enabled().length }} / {{ result.tools.length }}</span>
+            </div>
+            <p class="text-sm text-muted-foreground">{{ 'XP.MCP.ToolHint' | translate }}</p>
+            <div class="divide-y divide-border">
+              @for (tool of result.tools; track $index) {
+                <div class="space-y-1 py-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <z-checkbox
+                      class="min-w-0 break-all"
+                      [disabled]="busy()"
+                      [ngModel]="enabled().includes(tool.name)"
+                      (ngModelChange)="toggle(tool.name, $event)"
+                      >{{ available()[$index]?.title || available()[$index]?.name || tool.name }}</z-checkbox
+                    >
+                    <span class="text-xs text-muted-foreground">{{
+                      (available()[$index]?.annotations?.readOnlyHint &&
+                      !available()[$index]?.annotations?.destructiveHint
+                        ? 'XP.MCP.ReadOnlyHint'
+                        : 'XP.MCP.ReviewHint'
+                      ) | translate
+                    }}</span>
+                  </div>
+                  <p class="break-words pl-6 text-sm text-muted-foreground">{{ tool.description }}</p>
+                </div>
+              }
+            </div>
+          } @else if (!sections().length) {
+            <p class="text-sm text-muted-foreground">{{ 'XP.MCP.EmptyPreview' | translate }}</p>
+          }
+          @for (section of sections(); track section.key) {
+            <div class="text-sm">
+              <h3 class="font-medium">{{ 'XP.MCP.' + section.key | translate }} · {{ section.names.length }}</h3>
+              <p class="mt-1 break-words text-muted-foreground">{{ section.names.join(' · ') }}</p>
+            </div>
+          }
+        }
+      }
+      @if (error()) {
+        <p role="alert" class="text-sm text-destructive">{{ 'XP.MCP.' + error() | translate }}</p>
+      }
+    </div>
+  </div>
+  <footer xpDialogFooter>
+    @if (step() === 1) {
+      <button
+        type="button"
+        z-button
+        zType="ghost"
+        class="mr-auto"
+        [zDisabled]="busy() || urlHasCredentials()"
+        (click)="useAdvanced()"
+      >
+        {{ 'XP.MCP.Advanced' | translate }}
+      </button>
+      <button
+        type="button"
+        z-button
+        zType="outline"
+        [zDisabled]="!valid() || busy()"
+        (click)="step.set(2); error.set('')"
+      >
+        {{ 'XP.MCP.Authentication' | translate }}
+      </button>
+    } @else {
+      <button type="button" z-button zType="outline" [zDisabled]="busy()" (click)="back()">
+        {{ (link() ? 'XP.MCP.CancelSignIn' : 'XP.MCP.Previous') | translate }}
+      </button>
+    }
+    @if (!link()) {
+      <button type="button" z-button [zDisabled]="!valid() || busy()" [zLoading]="busy()" (click)="next()">
+        {{ 'XP.MCP.' + action() | translate }}
+      </button>
+    }
+  </footer>
+</section>

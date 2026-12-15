@@ -31,8 +31,8 @@ import { parseCapabilityTemplateDraft } from './template-draft'
 describe('Bosi template resolution', () => {
     const base = {
         id: BOSI_BASE_TEMPLATE_ID,
-        title: 'My ClawXpert',
-        export_data: readFileSync(join(__dirname, '../templates/xpert-my-claw-xpert.yaml'), 'utf8')
+        title: 'My Bosi',
+        export_data: readFileSync(join(__dirname, '../templates/xpert-bosi-base.yaml'), 'utf8')
     }
     const providers: IAssistantCapabilityProvider[] = []
     let service: XpertTemplateService
@@ -57,7 +57,7 @@ describe('Bosi template resolution', () => {
         })
     })
 
-    it('resolves Bosi in OSS without Computer providers and keeps the ClawXpert source unchanged', async () => {
+    it('resolves Bosi in OSS without Computer providers and keeps the Bosi source unchanged', async () => {
         const result = await service.getTemplateDetail(BOSI_TEMPLATE_ID, LanguagesEnum.English)
         const draft = parseCapabilityTemplateDraft(result.export_data)
         expect(result).toMatchObject({ id: BOSI_TEMPLATE_ID, requiresModelSelection: true, enabledCapabilities: [] })
@@ -67,6 +67,12 @@ describe('Bosi template resolution', () => {
         const original = await service.getTemplateDetail(BOSI_BASE_TEMPLATE_ID, LanguagesEnum.English)
         expect(original.title).toBe(base.title)
         expect(original.export_data).toBe(base.export_data)
+    })
+
+    it('resolves historical template references to the same Bosi base', async () => {
+        const legacy = await service.getTemplateDetail('xpert-my-claw-xpert', LanguagesEnum.English)
+        const current = await service.getTemplateDetail(BOSI_BASE_TEMPLATE_ID, LanguagesEnum.English)
+        expect(legacy).toEqual(current)
     })
 
     it('composes selected capabilities from the serving distribution', async () => {

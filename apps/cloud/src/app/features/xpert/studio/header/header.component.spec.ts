@@ -15,11 +15,9 @@ describe('XpertStudioHeaderComponent template', () => {
     expect(publishedStatus).not.toContain('XP.Xpert.Draft')
   })
 
-  it('includes the initial chat layout settings in the agent settings menu', () => {
-    const start = template.indexOf('<ng-template #agentMenu')
-    const end = template.indexOf('<ng-template #diagramMenu>', start)
-    const agentSettings = template.slice(start, end)
-
-    expect(agentSettings).toContain('<xp-xpert-workbench-initial-layout-settings />')
+  it('opens the shared assistant settings and disables the action during editing', () => {
+    expect(template).toContain('(click)="openSettings()"')
+    expect(template).toContain('[disabled]="!xpert() || apiService.settingsEditing()"')
+    expect(template).toContain('XP.XpertSettings.Title')
   })
 })

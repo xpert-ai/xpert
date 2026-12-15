@@ -1,3 +1,5 @@
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import type { TMCPSchema } from '@xpert-ai/contracts'
 import { DynamicStructuredTool } from '@langchain/core/tools'
 import { BadRequestException, Logger } from '@nestjs/common'
 import { CommandBus, CommandHandler, ICommandHandler, QueryBus } from '@nestjs/cqrs'
@@ -23,13 +25,20 @@ export class MCPToolsBySchemaHandler implements ICommandHandler<MCPToolsBySchema
 
     public async execute(command: MCPToolsBySchemaCommand): Promise<any> {
         const toolset = await this.resolveToolset(command.toolset)
-        const schema = JSON.parse(toolset.schema)
+        const schema: TMCPSchema = JSON.parse(toolset.schema)
+        const oauth = Object.values(schema.servers ?? schema.mcpServers ?? {}).some((s) => s.auth?.type === 'oauth')
         const envState = await this.queryBus.execute(new EnvStateQuery(toolset.workspaceId))
 
         // Create a client
         const { client, destroy, logs } = this.toolsetService.isPro()
             ? await createProMCPClient(toolset, null, this.commandBus, schema, envState)
-            : await createMCPClient(toolset, schema, envState)
+            : oauth
+              ? await createMCPClient(toolset, schema, envState, undefined, {
+                    userId: RequestContext.currentUserId(),
+                    tenantId: RequestContext.currentTenantId(),
+                    organizationId: RequestContext.getOrganizationId()
+                })
+              : await createMCPClient(toolset, schema, envState)
 
         try {
             const tools = filterMcpTools(toolset, await client.getTools())

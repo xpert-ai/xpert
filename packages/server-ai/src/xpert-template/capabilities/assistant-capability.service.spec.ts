@@ -88,6 +88,162 @@ describe('Assistant capabilities (OSS)', () => {
             }
         ])
     })
+    it('extends creation from registry metadata and preserves the seed and existing capabilities', async () => {
+        const builtIn = { ...createProvider('built-in'), templates: [], isEnabled: () => true }
+        const quick = {
+            ...createProvider('plugin.quick'),
+            templates: [],
+            availableForBlankAssistant: true,
+            supportsQuickCreation: true
+        }
+        const advanced = { ...createProvider('advanced'), templates: [], availableForBlankAssistant: true }
+        providers.push(builtIn, quick, advanced)
+        const extended = service.quickCreationTemplate(template)
+        expect(extended.capabilities).toEqual([
+            { key: 'built-in', required: true },
+            { key: 'plugin.quick', required: false }
+        ])
+        expect(extended.export_data).toBe(template.export_data)
+        expect(template.capabilities).toBeUndefined()
+        const result = await service.compose(extended, language, ['built-in'], jest.fn())
+        const draft = parseCapabilityTemplateDraft(result.export_data)
+        const original = parseCapabilityTemplateDraft(template.export_data)
+        expect(draft.nodes).toEqual(original.nodes)
+        expect(draft.connections).toEqual(original.connections)
+        expect(draft.team.agent).toEqual(original.team.agent)
+        expect(builtIn.apply).not.toHaveBeenCalled()
+        expect(quick.apply).not.toHaveBeenCalled()
+        expect(await service.creationOptions(extended, language, 'web')).toEqual([
+            expect.objectContaining({ key: 'built-in', enabled: true, available: true }),
+            expect.objectContaining({ key: 'plugin.quick', enabled: false, available: true })
+        ])
+    })
+    it('uses provider icons in settings, creation and template choices without changing the draft', async () => {
+        const icon = { type: 'emoji' as const, value: '📊' }
+        const pluginIcon = { ...icon, internal: 'private' }
+        providers.push(
+            { ...createProvider('custom'), icon: pluginIcon, availableForBlankAssistant: true },
+            { ...createProvider('invalid'), icon: { type: 'svg', value: '' }, availableForBlankAssistant: true },
+            { ...createProvider('legacy'), availableForBlankAssistant: true }
+        )
+        const draft = parseCapabilityTemplateDraft(template.export_data)
+        const config = service.configurationTemplate(draft)
+        const settings = await service.configurationOptions(config, draft, language, [])
+        const creation = await service.creationOptions(template, language, 'web')
+        const setup = await service.setup(template, language)
+        for (const options of [settings, creation, setup.optionalCapabilities]) {
+            expect(options.find((option) => option.key === 'custom')?.icon).toEqual(icon)
+            expect(options.find((option) => option.key === 'invalid')).not.toHaveProperty('icon')
+            expect(options.find((option) => option.key === 'legacy')).not.toHaveProperty('icon')
+        }
+        expect(config.export_data).not.toContain(icon.value)
+        expect(config.capabilities?.every((entry) => !('icon' in entry))).toBe(true)
+    })
+    it('localizes public guidance without persisting it or changing what can be enabled', async () => {
+        const guide = {
+            category: 'project' as const,
+            examples: [{ prompt: { en_US: 'Plan', zh_Hans: '规划' }, result: '  A plan  ', debug: 'private' }],
+            usageNotes: { en_US: 'Permission required' },
+            relatedCapabilities: [{ key: 'target', hint: { en_US: 'Check', zh_Hans: '查看' } }],
+            internal: true
+        }
+        const provider = {
+            ...createProvider('custom'),
+            guide,
+            availableForBlankAssistant: true,
+            check: jest.fn(async () => ({ available: false, reason: 'Offline' }))
+        }
+        providers.push(provider, { ...createProvider('legacy'), availableForBlankAssistant: true })
+        jest.mocked(RequestContext.getLanguageCode).mockReturnValue(LanguagesEnum.SimplifiedChinese)
+        const draft = parseCapabilityTemplateDraft(template.export_data)
+        const config = service.configurationTemplate(draft)
+        const settings = await service.configurationOptions(config, draft, language, [])
+        const creation = await service.creationOptions(template, language, 'web')
+        const setup = await service.setup(template, language)
+        expect(settings.find((o) => o.key === 'custom')).toMatchObject({ available: false, reason: 'Offline' })
+        for (const options of [settings, setup.optionalCapabilities, creation]) {
+            const english = options === creation
+            expect(options.find((o) => o.key === 'custom')?.guide).toEqual({
+                category: 'project',
+                examples: [{ prompt: english ? 'Plan' : '规划', result: 'A plan' }],
+                usageNotes: 'Permission required',
+                relatedCapabilities: [{ key: 'target', hint: english ? 'Check' : '查看' }]
+            })
+            expect(options.find((o) => o.key === 'legacy')).not.toHaveProperty('guide')
+        }
+        expect(config.export_data).not.toContain('Permission required')
+        expect(config.capabilities?.every((entry) => !('guide' in entry))).toBe(true)
+        expect(provider.apply).not.toHaveBeenCalled()
+    })
+    it('ignores incomplete guide content without dropping an available option', async () => {
+        providers.push({
+            ...createProvider('partial'),
+            guide: { examples: [{ prompt: 'Ask', result: ' ' }], usageNotes: 'Note' }
+        })
+        const setup = await service.setup(template, language)
+        expect(setup.optionalCapabilities[0].guide).toEqual({ usageNotes: 'Note' })
+    })
+    it('preflights client support and dependency availability without hiding registered choices', async () => {
+        const native = {
+            ...createProvider('native'),
+            supportedClients: ['desktop'] as const,
+            clientRequirements: ['desktop-shell'] as const
+        }
+        const missing = {
+            ...createProvider('missing-dependency'),
+            check: jest.fn(async () => ({ available: false, reason: 'Connection required' }))
+        }
+        providers.push(native, missing)
+        expect(await service.creationOptions(template, language, 'web')).toEqual([
+            expect.objectContaining({ key: 'missing-dependency', available: false, reason: 'Connection required' }),
+            expect.objectContaining({
+                key: 'native',
+                available: false,
+                supportedClients: ['desktop'],
+                clientRequirements: ['desktop-shell']
+            })
+        ])
+        expect(native.check).not.toHaveBeenCalled()
+        expect(await service.creationOptions(template, language, 'desktop')).toEqual([
+            expect.objectContaining({ key: 'missing-dependency', available: false }),
+            expect.objectContaining({ key: 'native', available: true })
+        ])
+        await expect(service.assertCreationSelection(template, ['native'], 'web')).rejects.toThrow()
+        await expect(service.assertCreationSelection(template, ['native'], 'desktop')).resolves.toBeUndefined()
+        await expect(service.assertCreationSelection(template, ['not-registered'], 'desktop')).rejects.toThrow()
+        await expect(
+            service.assertCreationSelection(
+                { ...template, capabilities: [{ key: 'removed-provider' }] },
+                ['removed-provider'],
+                'web'
+            )
+        ).rejects.toThrow()
+    })
+    it('marks choices unavailable when no compatible model exists and rechecks at installation', async () => {
+        providers.push(createProvider('vision', [ModelFeature.VISION]))
+        query.execute.mockResolvedValue([])
+        expect(await service.creationOptions(template, language, 'web')).toEqual([
+            expect.objectContaining({ key: 'vision', available: false })
+        ])
+        await expect(
+            service.prepareInstallation(
+                template,
+                parseCapabilityTemplateDraft(template.export_data),
+                language,
+                ['vision'],
+                model,
+                []
+            )
+        ).rejects.toThrow()
+    })
+    it('retains built-in native capabilities on other clients without applying them again', async () => {
+        const native = { ...createProvider('native'), supportedClients: ['desktop'] as const, isEnabled: () => true }
+        providers.push(native)
+        const extended = service.quickCreationTemplate(template)
+        await expect(service.assertCreationSelection(extended, ['native'], 'web')).resolves.toBeUndefined()
+        await service.compose(extended, language, ['native'], jest.fn())
+        expect(native.apply).not.toHaveBeenCalled()
+    })
     it('resolves capability-compatible models before workspace resources exist while installation still checks them', async () => {
         const provider = {
             ...createProvider('required-tool', [ModelFeature.VISION, ModelFeature.TOOL_CALL]),
@@ -199,7 +355,12 @@ describe('Assistant capabilities (OSS)', () => {
             const blank = service.blankTemplate()
             const setup = await service.setup(blank, language)
             expect(setup.optionalCapabilities).toEqual([
-                expect.objectContaining({ key: provider.key, label, supportsQuickCreation: true })
+                expect.objectContaining({
+                    key: provider.key,
+                    label,
+                    icon: { type: 'svg', value: expect.stringContaining('data-icon-provider="hugeicons"') },
+                    supportsQuickCreation: true
+                })
             ])
             expect(
                 provider.isEnabled(

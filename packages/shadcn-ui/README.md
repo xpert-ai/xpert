@@ -68,6 +68,13 @@ close controls and consumer `preventDefault()` policies remain available.
 
 ## Validation
 
+The package build uses its declared React 18 types for React, ReactDOM and the JSX
+runtimes. Its TypeScript paths resolve package-local types first, then the
+workspace's hoisted types, so nested Radix dependencies cannot mix in Desktop's
+React 19 types. These aliases only affect this package's typecheck and declaration
+build; Desktop checks shared sources with its own TypeScript configuration, and
+the remote View and Desktop runtime versions are unchanged.
+
 From the repository root:
 
 ```bash
@@ -104,3 +111,54 @@ This exercises all five built bundles in light, dark and narrow layouts, includi
 dialog focus restoration, form submissions, native Select/Tabs and transcript
 search. It uses synthetic data only and writes screenshots to
 `BUILTIN_VIEWS_E2E_OUTPUT` or an OS temporary directory.
+
+## Schema forms in React Views
+
+Import `SchemaForm` and `resolveSchemaForm` from the existing package entry point.
+The View owns its draft, save action, data access and custom widgets. The form
+renders an object schema, including nested objects, typed arrays, enums, sliders,
+checkboxes, switches, masked fields and JSON inputs.
+
+```tsx
+import { useState } from 'react'
+import { Button, SchemaForm, resolveSchemaForm, type SchemaFormField, type SchemaFormValues } from '@xpert-ai/shadcn-ui'
+
+const schema = {
+  type: 'object',
+  required: ['title'],
+  properties: {
+    title: { type: 'string', title: { en_US: 'Name', zh_Hans: '名称' } },
+    enabled: { type: 'boolean', default: true },
+    tags: { type: 'array', items: { type: 'string' }, 'x-ui': { span: 2 } }
+  }
+} satisfies SchemaFormField
+
+function Editor({
+  save,
+  locale,
+  saveLabel
+}: {
+  save: (values: SchemaFormValues) => void
+  locale: string
+  saveLabel: string
+}) {
+  const [draft, setDraft] = useState<SchemaFormValues>({})
+  const form = resolveSchemaForm(schema, draft)
+  return (
+    <>
+      <SchemaForm schema={schema} value={draft} onChange={setDraft} locale={locale} columns={2} />
+      <Button disabled={!form.valid} onClick={() => save(form.values)}>
+        {saveLabel}
+      </Button>
+    </>
+  )
+}
+```
+
+- Pass the same `context` to the component and the resolver. The resolver returns the values with defaults applied and a map of field issues keyed by JSON Pointer. Use its values even if no field was touched.
+- Use `x-ui.cols` and `x-ui.span` for a grid of up to four columns. Fields stack in narrow containers. The `include` predicate splits top-level fields between sections while preserving shared validation.
+- Register a renderer with `widgets={{ remoteSelect: props => <MySelector {...props} /> }}`. Renderers own their labels and use `field`, `value`, `onChange`, `required`, `disabled`, `path` and resolved `dependencies`. Pass `renderVariablePicker` for fields marked `x-ui.variable`. The form never fetches a schema-provided URL. Attach an `isEmpty` callback to a parsed field if a required widget can have an empty composite value.
+- Validate external schemas at the View boundary. Decide which secrets may be received or submitted there and in the owning service. Password masking only affects presentation. Keep authoritative schema validation and access checks in the service.
+- Object variants with a common, distinct `const` discriminator support branch selection. Other unions use JSON editing. Resolve external references in the consumer before rendering.
+
+The Assistant Settings View under `packages/server-ai/src/xpert/remote-components/assistant-settings` demonstrates provider parsing, registered widgets and an allowlist of remote option sources.

@@ -1,3 +1,4 @@
+import { projectAuthorization } from '../../authorization/project-authorization.test-fixture'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import type { ProjectTaskExecutionPurpose } from '@xpert-ai/contracts'
 import type { AgentInvocation } from '@xpert-ai/plugin-sdk'
@@ -111,8 +112,9 @@ function fixture() {
     })
     const service = Object.create(ProjectTaskGraphService.prototype) as ProjectTaskGraphService
     Object.assign(service, {
+        authorization: projectAuthorization,
         tasks: { manager },
-        access: { listReadable: async () => [{ role: 'editor', archived: false }] },
+        access: { listReadable: async () => [{ projectId: context.projectId, role: 'editor', archived: false }] },
         providers: { list: () => [] },
         pipelineProviders: { listForActor: () => [] },
         projection: { diagnostics: async () => [] }

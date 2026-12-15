@@ -148,7 +148,6 @@ function fixture(existing = false) {
             service['workspaceRepo'],
             {} as never,
             {} as never,
-            {} as never,
             queryBus as never
         ),
         initializationLocks: { run: async (_key: string, action: () => Promise<unknown>) => action() },

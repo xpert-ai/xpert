@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from '@/icons/hugeicons'
 import QRCode from 'qrcode'
 import type { TIntegrationQrSession } from '@xpert-ai/contracts'
 import { Button } from '../../ui'

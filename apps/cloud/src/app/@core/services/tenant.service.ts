@@ -2,7 +2,7 @@ import { ManualRetentionPreview, ManualRetentionRange, ManualRetentionResult } f
 import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import { API_PREFIX } from '@cloud/app/@core/state'
-import { catchError, firstValueFrom, map, of, shareReplay } from 'rxjs'
+import { catchError, firstValueFrom, map, of } from 'rxjs'
 import { ITenant, ITenantCreateInput, ITenantSetting } from '../types'
 import { resolveTenantFromHostname } from './tenant-hostname'
 
@@ -13,10 +13,9 @@ export class TenantService {
 
   API_URL = `${API_PREFIX}/tenant`
 
-  readonly #isOnboarded = this.http.get(`${this.API_URL}/onboard`).pipe(
-    map((result) => ({ tenant: result })),
-    catchError((err) => of({ error: err })),
-    shareReplay<{ tenant?: ITenant; error?: Error }>(1)
+  readonly #isOnboarded = this.http.get<ITenant | null>(`${this.API_URL}/onboard`).pipe(
+    map((result): { tenant?: ITenant; error?: Error } => ({ tenant: result })),
+    catchError((err) => of<{ tenant?: ITenant; error?: Error }>({ error: err }))
   )
 
   create(createInput: ITenantCreateInput): Promise<ITenant> {

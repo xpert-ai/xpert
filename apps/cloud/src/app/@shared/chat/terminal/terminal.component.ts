@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { CommonModule } from '@angular/common'
 import {
   ChangeDetectionStrategy,
@@ -38,12 +39,16 @@ const TERMINAL_EMPTY_OUTPUT = 'No output was captured for this run.'
 @Component({
   standalone: true,
   selector: 'xp-chat-shared-terminal',
-  imports: [CommonModule, TranslateModule],
+  imports: [ZardIconComponent, CommonModule, TranslateModule],
   template: `
     <div class="flex h-full min-h-0 flex-col overflow-hidden">
       <div class="flex items-center justify-between border-b border-divider-regular px-4 py-2">
         <div class="flex items-center gap-2 text-sm font-medium text-text-primary">
-          <i class="ri-terminal-window-line text-base text-text-secondary"></i>
+          <z-icon
+            zType="huge-terminal"
+            class="inline-flex size-[1em] text-base text-text-secondary"
+            aria-hidden="true"
+          />
           @if (mode() === 'interactive') {
             <span>{{ 'XP.Chat.Terminal' | translate: { Default: 'Terminal' } }}</span>
           } @else {

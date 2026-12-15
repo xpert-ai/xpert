@@ -1,5 +1,7 @@
 import { activeSharingMemberSql, validSharingGroupSql } from '../xpert/sharing/sharing-policy'
-import { businessAreaAccessSql } from '@xpert-ai/server-core'
+import { AuthorizationService, businessAreaAccessSql, assistantRuntimeCredential } from '@xpert-ai/server-core'
+import { assistantWorkspaceAccess } from '../authorization/assistant-session'
+import { requireAssistantPublication } from '../xpert/shared/assistant-publication-binding'
 import {
     AIPermissionsEnum,
     UserType,
@@ -23,7 +25,6 @@ import {
     WhereExpressionBuilder
 } from 'typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { assistantRuntimeCredential } from '@xpert-ai/server-core'
 import { Xpert } from '../xpert/xpert.entity'
 import { applyAssistantRuntimeCredential } from '../xpert/shared/index'
 import { XpertWorkspace } from './workspace.entity'
@@ -42,13 +43,19 @@ export type FindAccessibleWorkspacesOptions = {
     purpose?: TXpertWorkspaceAccessPurpose
 }
 
+type WorkspaceCapabilityOptions = {
+    includePublishedRunAccess?: boolean
+    excludeUserAssistantGrant?: boolean
+}
+
 const TENANT_SHARED_VISIBILITY = 'tenant-shared'
 
 @Injectable()
 export class XpertWorkspaceAccessService {
     constructor(
         @InjectRepository(XpertWorkspace)
-        private readonly workspaceRepository: Repository<XpertWorkspace>
+        private readonly workspaceRepository: Repository<XpertWorkspace>,
+        private readonly authorization?: AuthorizationService
     ) {}
 
     async getAccess(
@@ -160,10 +167,10 @@ export class XpertWorkspaceAccessService {
     }
 
     async buildAccess(workspace: XpertWorkspace): Promise<XpertWorkspaceAccessResult> {
-        const capabilities = await this.getCapabilities(workspace)
+        const { capabilities, scoped } = await this.resolveCapabilities(workspace)
         const isTenantShared = isTenantSharedXpertWorkspace(workspace)
         return {
-            workspace: assistantRuntimeCredential(RequestContext.currentUser())
+            workspace: scoped
                 ? Object.assign(new XpertWorkspace(), {
                       id: workspace.id,
                       name: workspace.name,
@@ -191,33 +198,46 @@ export class XpertWorkspaceAccessService {
      */
     async getCapabilities(
         workspace: XpertWorkspace,
-        options?: { includePublishedRunAccess?: boolean }
+        options?: WorkspaceCapabilityOptions
     ): Promise<TXpertWorkspaceCapabilities> {
-        if (!serviceWorkspaceScopeAllows(workspace)) return this.emptyCapabilities()
-        if (assistantRuntimeCredential(RequestContext.currentUser())) {
-            const binding = await this.assistantRuntimeWorkspace()
+        return (await this.resolveCapabilities(workspace, options)).capabilities
+    }
+
+    private async resolveCapabilities(workspace: XpertWorkspace, options?: WorkspaceCapabilityOptions) {
+        if (!serviceWorkspaceScopeAllows(workspace)) return { capabilities: this.emptyCapabilities(), scoped: true }
+        const scope = await this.credentialWorkspace()
+        if (scope) {
+            const { binding } = scope
+            const matches =
+                !!binding &&
+                workspace.id === binding.workspaceId &&
+                workspace.tenantId === binding.tenantId &&
+                (workspace.organizationId ?? null) === (binding.organizationId ?? null) &&
+                workspace.status !== 'archived'
             return {
-                ...this.emptyCapabilities(),
-                canRun:
-                    !!binding &&
-                    workspace.id === binding.workspaceId &&
-                    workspace.tenantId === binding.tenantId &&
-                    (workspace.organizationId ?? null) === (binding.organizationId ?? null) &&
-                    workspace.status !== 'archived'
+                scoped: true,
+                capabilities: {
+                    ...this.emptyCapabilities(),
+                    canRead: matches && scope.canRead,
+                    canRun: matches && scope.canRun
+                }
             }
         }
         const access = await this.getResourceAccess(workspace, options)
         return {
-            canRead: access.canRead && RequestContext.hasPermission(AIPermissionsEnum.XPERT_VIEW),
-            canWrite: access.canWrite && RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT),
-            canManage: access.canManage && RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT),
-            canRun: access.canRun && RequestContext.hasPermission(AIPermissionsEnum.CHAT_VIEW)
+            scoped: false,
+            capabilities: {
+                canRead: access.canRead && RequestContext.hasPermission(AIPermissionsEnum.XPERT_VIEW),
+                canWrite: access.canWrite && RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT),
+                canManage: access.canManage && RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT),
+                canRun: access.canRun && RequestContext.hasPermission(AIPermissionsEnum.CHAT_VIEW)
+            }
         }
     }
 
     private async getResourceAccess(
         workspace: XpertWorkspace,
-        options?: { includePublishedRunAccess?: boolean }
+        options?: WorkspaceCapabilityOptions
     ): Promise<TXpertWorkspaceCapabilities> {
         const user = RequestContext.currentUser()
         const tenantId = user?.tenantId
@@ -238,7 +258,14 @@ export class XpertWorkspaceAccessService {
             return this.emptyCapabilities()
         }
 
-        const apiKeyBoundWorkspaceId = await this.currentApiKeyBoundWorkspaceIdForUser(user)
+        // A signed-in ChatKit session can ask what the member may configure in the host UI.
+        // Do not let the synthetic assistant key grant membership or mask the member's own permissions.
+        const principal = RequestContext.currentApiPrincipal()
+        const excludeGrant =
+            options?.excludeUserAssistantGrant &&
+            principal?.principalType === 'client_secret' &&
+            principal.clientSecretBindingType === SecretTokenBindingType.USER_XPERT
+        const apiKeyBoundWorkspaceId = excludeGrant ? null : await this.currentApiKeyBoundWorkspaceIdForUser(user)
         const hasApiKeyWorkspaceAccess = !!apiKeyBoundWorkspaceId && workspace.id === apiKeyBoundWorkspaceId
         if (hasApiKeyWorkspaceAccess) {
             return {
@@ -382,9 +409,10 @@ export class XpertWorkspaceAccessService {
         const canManageWorkspaces = RequestContext.hasPermission(AIPermissionsEnum.XPERT_WORKSPACE_MANAGE)
         const userId = user.id
         const isAuthoringPurpose = options?.purpose === 'authoring'
-        if (assistantRuntimeCredential(user)) {
-            const binding = isAuthoringPurpose ? null : await this.assistantRuntimeWorkspace()
-            if (binding)
+        const scope = await this.credentialWorkspace()
+        if (scope) {
+            const { binding } = scope
+            if (!isAuthoringPurpose && binding && (scope.canRead || scope.canRun))
                 query.andWhere('workspace.id = :runtimeWorkspaceId', { runtimeWorkspaceId: binding.workspaceId })
             else query.andWhere('1 = 0')
             return
@@ -518,17 +546,37 @@ export class XpertWorkspaceAccessService {
         }
     }
 
-    private async assistantRuntimeWorkspace() {
+    /** Only an unscoped credential returns null. A missing publication must never trigger member lookup. */
+    private async credentialWorkspace() {
+        const grant = await assistantWorkspaceAccess(this.authorization)
+        if (grant) {
+            const canRead = grant.canRead && RequestContext.hasPermission(AIPermissionsEnum.XPERT_VIEW)
+            const canRun = grant.canRun && RequestContext.hasPermission(AIPermissionsEnum.CHAT_VIEW)
+            if (!canRead && !canRun) return { binding: null, canRead, canRun }
+            const query = this.workspaceRepository.manager
+                .createQueryBuilder()
+                .select('publication."workspaceId"', 'workspaceId')
+                .from('xpert', 'publication')
+                .where('publication."workspaceId" IS NOT NULL')
+            requireAssistantPublication(query, grant)
+            const row = await query.limit(1).getRawOne<{ workspaceId: string }>()
+            const binding = row?.workspaceId
+                ? { workspaceId: row.workspaceId, tenantId: grant.tenantId, organizationId: grant.organizationId }
+                : null
+            return { binding, canRead, canRun }
+        }
         const credential = assistantRuntimeCredential(RequestContext.currentUser())
-        if (!credential?.allowed) return null
+        if (!credential) return null
+        if (!credential.allowed) return { binding: null, canRead: false, canRun: false }
         const query = this.workspaceRepository.manager
             .createQueryBuilder(Xpert, 'xpert')
             .select('xpert."workspaceId"', 'workspaceId')
             .addSelect('xpert."tenantId"', 'tenantId')
             .addSelect('xpert."organizationId"', 'organizationId')
-        return applyAssistantRuntimeCredential(query, credential)
+        const binding = await applyAssistantRuntimeCredential(query, credential)
             .limit(1)
             .getRawOne<{ workspaceId: string; tenantId: string; organizationId: string | null }>()
+        return { binding, canRead: false, canRun: true }
     }
 
     private async currentApiKeyBoundWorkspaceIdForUser(user?: IUser | null) {
@@ -538,15 +586,11 @@ export class XpertWorkspaceAccessService {
         const userId = user?.id
         const tenantId = user?.tenantId
         const clientSecretBindingType = apiPrincipal?.clientSecretBindingType
-        const isPublicXpertClientSecret =
-            apiPrincipal?.principalType === 'client_secret' &&
-            clientSecretBindingType === SecretTokenBindingType.PUBLIC_XPERT
         const isEnterpriseXpertClientSecret =
             apiPrincipal?.principalType === 'client_secret' &&
             clientSecretBindingType === SecretTokenBindingType.ENTERPRISE_XPERT
-        const isRestrictedXpertClientSecret = isPublicXpertClientSecret || isEnterpriseXpertClientSecret
 
-        if (!isRestrictedXpertClientSecret && scope?.kind === 'workspace') {
+        if (!isEnterpriseXpertClientSecret && scope?.kind === 'workspace') {
             return scope.workspaceId || null
         }
 
@@ -554,7 +598,7 @@ export class XpertWorkspaceAccessService {
             return null
         }
 
-        if (!isRestrictedXpertClientSecret && !userId) {
+        if (!isEnterpriseXpertClientSecret && !userId) {
             return null
         }
 
@@ -575,16 +619,10 @@ export class XpertWorkspaceAccessService {
             .where('xpert.id = :xpertId', { xpertId: scope.xpertId })
             .andWhere('xpert."tenantId" = :tenantId', { tenantId })
 
-        if (isRestrictedXpertClientSecret) {
+        if (isEnterpriseXpertClientSecret) {
             query
                 .andWhere('xpert."publishAt" IS NOT NULL')
                 .andWhere(`COALESCE((xpert.app)::jsonb ->> 'enabled', 'false') = 'true'`)
-        }
-        if (isPublicXpertClientSecret) {
-            query.andWhere(`COALESCE((xpert.app)::jsonb ->> 'public', 'false') = 'true'`)
-        }
-        if (isEnterpriseXpertClientSecret) {
-            query
                 .andWhere('xpert."organizationId" = :organizationId', {
                     organizationId: enterpriseOrganizationId
                 })
@@ -608,7 +646,7 @@ export class XpertWorkspaceAccessService {
 
         const apiKeyUserId = apiPrincipal?.apiKeyUserId ?? apiKey?.userId ?? null
         const principalUserId = xpert.userId || apiKeyUserId
-        if (!isRestrictedXpertClientSecret && (!principalUserId || principalUserId !== userId)) {
+        if (!isEnterpriseXpertClientSecret && (!principalUserId || principalUserId !== userId)) {
             return null
         }
 

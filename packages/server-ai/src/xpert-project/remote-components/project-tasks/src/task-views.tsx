@@ -1,6 +1,6 @@
 import { useExecutionRows, useVisibleBoardTasks } from './execution-data'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { GitBranch, MessageSquare, CalendarClock, ChevronDown, ChevronRight } from 'lucide-react'
+import { GitBranch, MessageSquare, CalendarClock, ChevronDown, ChevronRight } from '@/icons/hugeicons'
 import { cn } from '@xpert-ai/shadcn-ui'
 import type { Graph, Node } from './bridge'
 import type { Fields } from './toolbar'

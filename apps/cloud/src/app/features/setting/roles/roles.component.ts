@@ -32,20 +32,7 @@ import {
   XpDialogFrameImports
 } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
-import {
-  Bot,
-  CheckCheck,
-  CreditCard,
-  Database,
-  FolderKanban,
-  LockKeyhole,
-  ShieldCheck,
-  SlidersHorizontal,
-  User,
-  Users,
-  CircleHelp,
-  LucideIconData
-} from 'lucide-angular'
+
 import { environment } from '../../../../environments/environment'
 import {
   getErrorMessage,
@@ -101,15 +88,20 @@ interface PermissionRow {
   styleUrls: ['./roles.component.scss']
 })
 export class RolesComponent extends TranslationBaseComponent implements OnInit {
-  readonly icons = { CheckCheck, LockKeyhole, ShieldCheck, SlidersHorizontal }
-  readonly moduleIcons: Readonly<Record<RolePermissionModule, LucideIconData>> = {
-    ai: Bot,
-    projects: FolderKanban,
-    members: Users,
-    billing: CreditCard,
-    data: Database,
-    personal: User,
-    other: CircleHelp
+  readonly icons = {
+    CheckCheck: 'huge-check',
+    LockKeyhole: 'huge-lock',
+    ShieldCheck: 'huge-shield-check',
+    SlidersHorizontal: 'huge-sliders'
+  }
+  readonly moduleIcons: Readonly<Record<RolePermissionModule, string>> = {
+    ai: 'huge-bot',
+    projects: 'huge-kanban',
+    members: 'huge-users',
+    billing: 'huge-credit-card',
+    data: 'huge-database',
+    personal: 'huge-user',
+    other: 'huge-help'
   }
   readonly destroyRef = inject(DestroyRef)
   private readonly rolePermissionsService = inject(RolePermissionsService)

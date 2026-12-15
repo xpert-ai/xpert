@@ -1,4 +1,4 @@
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { DragDropModule } from '@angular/cdk/drag-drop'
 import { CdkListboxModule } from '@angular/cdk/listbox'
@@ -16,6 +16,7 @@ import { XpertWorkspaceMembersComponent } from './members/members.component'
   selector: 'xpert-workspace-settings',
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     FormsModule,
@@ -32,7 +33,7 @@ export class XpertWorkspaceSettingsComponent {
   readonly workspaceService = inject(XpertWorkspaceService)
   readonly apiKeyBindingType = ApiKeyBindingType
 
-  readonly #data = inject<{ id: string }>(DIALOG_DATA)
+  readonly #data = inject<{ id: string; tab?: 'general' | 'members' }>(DIALOG_DATA)
   readonly #dialogRef = inject(DialogRef)
 
   readonly workspaceId = signal(this.#data.id)
@@ -48,7 +49,7 @@ export class XpertWorkspaceSettingsComponent {
 
   readonly owner = computed(() => this.workspace()?.owner)
 
-  readonly selectedMenus = model<Array<'general' | 'members' | 'apiKeys'>>(['general'])
+  readonly selectedMenus = model<Array<'general' | 'members' | 'apiKeys'>>([this.#data.tab ?? 'general'])
   readonly menu = computed(() => this.selectedMenus()[0])
 
   close(reason?: string) {

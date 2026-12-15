@@ -1,7 +1,9 @@
 import { Dialog } from '@angular/cdk/dialog'
+import type { TemplateRef } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { TranslateModule } from '@ngx-translate/core'
 import type { TFile } from '@xpert-ai/contracts'
+import { Subject } from 'rxjs'
 import { FileDocumentState } from './file-document-state'
 import { FileDocumentStore } from './file-document-store'
 import { FileViewerComponent } from '../viewer/viewer.component'
@@ -28,6 +30,7 @@ function binaryFile(value: number) {
 }
 
 describe('shared file drafts', () => {
+  const openDialog = jest.fn()
   const upload = jest.fn(async (_file: File, _path: string) => undefined)
   const save = jest.fn(async (filePath: string, contents: string): Promise<TFile> => ({ filePath, contents }))
   const load = jest.fn(
@@ -49,7 +52,7 @@ describe('shared file drafts', () => {
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: jest.fn() })
     TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot()],
-      providers: [FileDocumentStore, { provide: Dialog, useValue: { open: jest.fn() } }]
+      providers: [FileDocumentStore, { provide: Dialog, useValue: { open: openDialog } }]
     })
   })
   afterEach(() => {
@@ -93,6 +96,79 @@ describe('shared file drafts', () => {
     state.fileViewer.set(viewer)
     return viewer
   }
+
+  it('checks for unsaved Markdown after reading the pending keystroke on navigation', async () => {
+    const { tree } = await pair()
+    const viewer = new FileViewerComponent()
+    viewer.finishEditing = jest.fn(async () => tree.changeContent('pending edit'))
+    tree.fileViewer.set(viewer)
+    const navigate = jest.fn()
+    const prompt = jest.spyOn(tree, 'openDirtyDialog')
+    expect(await tree.guardDirtyBefore(navigate)).toBe(false)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(prompt).toHaveBeenCalledTimes(1)
+    expect(tree.draftContent()).toBe('pending edit')
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  async function openLeavePrompt() {
+    const state = create('')
+    await state.loadActiveFile('SKILL.md')
+    await state.switchPanelMode('edit')
+    const viewer = new FileViewerComponent()
+    viewer.finishEditing = jest.fn(async () => state.changeContent('pending edit'))
+    state.fileViewer.set(viewer)
+    state.unsavedChangesDialog.set({} as TemplateRef<unknown>)
+    const closed = new Subject<boolean>()
+    const close = jest.fn((result: boolean) => closed.next(result))
+    openDialog.mockReturnValueOnce({ closed, close })
+    const decision = state.guardDirtyBefore()
+    await Promise.resolve()
+    return { state, decision, close }
+  }
+
+  it('keeps the last pending Markdown edit when navigation is cancelled', async () => {
+    const { state, decision } = await openLeavePrompt()
+    expect(openDialog).toHaveBeenCalledTimes(1)
+    await state.resolveDirtyDialog('cancel')
+    expect(await decision).toBe(false)
+    expect(state.draftContent()).toBe('pending edit')
+    expect(state.dirty()).toBe(true)
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('waits for a successful save before allowing navigation, including after a failed attempt', async () => {
+    const { state, decision, close } = await openLeavePrompt()
+    save.mockRejectedValueOnce(new Error('write failed'))
+    await state.resolveDirtyDialog('save')
+    expect(close).not.toHaveBeenCalled()
+    expect(state.dirty()).toBe(true)
+    await state.resolveDirtyDialog('save')
+    expect(await decision).toBe(true)
+    expect(save).toHaveBeenCalledWith('SKILL.md', 'pending edit')
+    expect(state.dirty()).toBe(false)
+  })
+
+  it('allows navigation after explicitly discarding the draft', async () => {
+    const { state, decision } = await openLeavePrompt()
+    await state.resolveDirtyDialog('discard')
+    expect(await decision).toBe(true)
+    expect(state.dirty()).toBe(false)
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('saves the pending rich text before the debounced first update in a standalone workbench', async () => {
+    const state = create('')
+    await state.loadActiveFile('SKILL.md')
+    await state.switchPanelMode('edit')
+    const viewer = new FileViewerComponent()
+    viewer.finishEditing = jest.fn(async () => state.changeContent('latest text'))
+    state.fileViewer.set(viewer)
+    expect(state.dirty()).toBe(false)
+    expect(await state.saveActiveFile()).toBe(true)
+    expect(save).toHaveBeenCalledWith('SKILL.md', 'latest text')
+    expect(state.dirty()).toBe(false)
+  })
 
   it('shares text drafts immediately with a view-only entry and only writes on Save', async () => {
     const { tree, tab } = await pair()

@@ -1,4 +1,4 @@
-import { LoaderCircle, RefreshCw } from 'lucide-react'
+import { LoaderCircle, RefreshCw } from '@/icons/hugeicons'
 import { Button } from '../ui'
 import { t } from '../i18n'
 

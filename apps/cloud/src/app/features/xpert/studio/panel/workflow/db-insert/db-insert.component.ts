@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { attrModel, linkedModel, myRxResource, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, linkedModel, myRxResource, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { AiModelTypeEnum, IWFNDBInsert, IXpertTable, ModelFeature, injectXpertTableAPI } from 'apps/cloud/src/app/@core'
 import { XpertWorkflowBaseComponent } from '../workflow-base.component'
@@ -19,7 +19,14 @@ type InsertColumnConfig = InsertColumns[keyof InsertColumns]
   styleUrls: ['./db-insert.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, ...ZardTooltipImports, TranslateModule, StateVariableSelectComponent]
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    FormsModule,
+    ...ZardTooltipImports,
+    TranslateModule,
+    StateVariableSelectComponent
+  ]
 })
 export class XpertWorkflowPanelDBInsertComponent extends XpertWorkflowBaseComponent {
   eModelType = AiModelTypeEnum
@@ -201,16 +208,16 @@ export class XpertWorkflowPanelDBInsertComponent extends XpertWorkflowBaseCompon
   tableColumnIcon(column: TXpertTableColumn) {
     switch (column.type) {
       case 'number':
-        return 'ri-hashtag'
+        return 'huge-hash'
       case 'boolean':
-        return 'ri-toggle-line'
+        return 'huge-toggle'
       case 'date':
       case 'datetime':
-        return 'ri-calendar-2-line'
+        return 'huge-calendar'
       case 'json':
-        return 'ri-braces-line'
+        return 'huge-variable'
       default:
-        return 'ri-chat-3-line'
+        return 'huge-message'
     }
   }
 }

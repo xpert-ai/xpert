@@ -42,7 +42,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'account',
       label: 'Account',
-      icon: 'account_circle',
+      icon: 'huge-user',
       scopeContext: 'dual-scope',
       data: { permissionKeys: [PermissionsEnum.PROFILE_EDIT] }
     },
@@ -50,14 +50,14 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'analytics',
       label: 'Analytics',
-      icon: 'layout-dashboard',
+      icon: 'huge-dashboard',
       scopeContext: 'organization-only',
       data: { translationKey: 'XP.Analytics.Title', permissionKeys: [AIPermissionsEnum.XPERT_EDIT] }
     },
     {
       path: 'data-sources',
       label: 'Data Sources',
-      icon: 'database',
+      icon: 'huge-database',
       admin: true,
       scopeContext: 'organization-only',
       data: {
@@ -68,7 +68,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'assistants',
       label: 'Assistants',
-      icon: 'robot_2',
+      icon: 'huge-bot',
       scopeContext: 'dual-scope',
       subtitleKey: isTenantScope ? 'XP.Assistant.MenuTenantSubtitle' : 'XP.Assistant.MenuOrganizationSubtitle',
       subtitleDefault: isTenantScope ? 'Tenant defaults' : 'Organization overrides',
@@ -80,7 +80,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'integration',
       label: 'System Integration',
-      icon: 'hub',
+      icon: 'huge-network',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope',
       data: {
@@ -91,7 +91,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'users',
       label: 'User',
-      icon: 'people',
+      icon: 'huge-users',
       scopeContext: 'dual-scope',
       data: {
         permissionKeys: [
@@ -106,7 +106,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'membership',
       label: 'Membership',
-      icon: 'credit-card',
+      icon: 'huge-credit-card',
       scopeContext: 'dual-scope',
       data: {
         featureKey: AiFeatureEnum.FEATURE_MEMBERSHIP_PLAN,
@@ -116,7 +116,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'referrals',
       label: 'ReferralRelationships',
-      icon: 'share',
+      icon: 'huge-share',
       scopeContext: 'tenant-only',
       data: {
         featureKey: FeatureEnum.FEATURE_REFERRAL,
@@ -126,7 +126,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'model-access',
       label: 'Model Access',
-      icon: 'approval',
+      icon: 'huge-approval',
       scopeContext: 'dual-scope',
       data: {
         featureKey: [AiFeatureEnum.FEATURE_MEMBERSHIP_PLAN, AiFeatureEnum.FEATURE_MODEL_ACCESS_REQUEST],
@@ -136,7 +136,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'model-gateway',
       label: 'Model API Gateway',
-      icon: 'code-xml',
+      icon: 'huge-code',
       scopeContext: 'dual-scope',
       data: {
         featureKey: AiFeatureEnum.FEATURE_MODEL_GATEWAY,
@@ -146,7 +146,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'groups',
       label: 'Groups',
-      icon: 'group',
+      icon: 'huge-users',
       scopeContext: 'organization-only',
       data: {
         permissionKeys: [PermissionsEnum.ORG_USERS_VIEW, PermissionsEnum.ORG_USERS_EDIT],
@@ -156,7 +156,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'business-area',
       label: 'Business Area',
-      icon: 'account_tree',
+      icon: 'huge-workflow',
       scopeContext: 'organization-only',
       data: {
         permissionKeys: [PermissionsEnum.BUSINESS_AREA_VIEW]
@@ -165,7 +165,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'roles',
       label: 'Role & Permission',
-      icon: 'supervisor_account',
+      icon: 'huge-users',
       scopeContext: 'tenant-only',
       data: {
         featureKey: FeatureEnum.FEATURE_ROLES_PERMISSION,
@@ -175,7 +175,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'email-templates',
       label: 'Email Template',
-      icon: 'email',
+      icon: 'huge-mail',
       scopeContext: 'dual-scope',
       data: {
         permissionKeys: [PermissionsEnum.VIEW_ALL_EMAIL_TEMPLATES],
@@ -185,7 +185,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: scopeLevel === RequestScopeLevel.TENANT ? 'features/tenant' : 'features/organization',
       label: 'Feature',
-      icon: 'widgets',
+      icon: 'huge-apps',
       scopeContext: 'dual-scope',
       data: {
         permissionKeys: [PermissionsEnum.CHANGE_ROLES_PERMISSIONS]
@@ -194,7 +194,7 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'organizations',
       label: 'Organization',
-      icon: 'corporate_fare',
+      icon: 'huge-building',
       scopeContext: 'dual-scope',
       subtitleKey: isTenantScope ? 'XP.Organization.MenuTenantSubtitle' : 'XP.Organization.MenuOrganizationSubtitle',
       subtitleDefault: isTenantScope ? 'Manage all organizations' : 'Review the current organization',
@@ -211,14 +211,14 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
     {
       path: 'announcements',
       label: 'Announcements',
-      icon: 'notifications',
+      icon: 'huge-bell',
       scopeContext: 'dual-scope',
       data: { permissionKeys: [PermissionsEnum.ANNOUNCEMENT_MANAGE], translationKey: 'XP.Notifications.AdminTitle' }
     },
     {
       path: 'tenant',
       label: 'Tenant',
-      icon: 'storage',
+      icon: 'huge-database',
       scopeContext: 'tenant-only',
       data: {
         permissionKeys: [RolesEnum.SUPER_ADMIN]
@@ -236,20 +236,21 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
     // Xpert AI Features
     {
       title: 'New task',
-      icon: 'ri-chat-new-line',
-      link: '/chat/clawxpert/c',
+      icon: 'huge-new-message',
+      link: '/chat/bosi/c',
       pathMatch: 'full',
       scopeContext: 'dual-scope',
       data: {
         translationKey: 'New task',
-        action: 'newClawXpertConversation',
+        action: 'newBosiConversation',
+        onboardingTarget: 'bosi',
         featureKey: AiFeatureEnum.FEATURE_XPERT,
         permissionKeys: [AIPermissionsEnum.XPERT_EDIT]
       }
     },
     {
       title: 'My events',
-      icon: 'inbox',
+      icon: 'huge-inbox',
       link: '/chat/event-inbox',
       pathMatch: 'full',
       scopeContext: 'organization-only',
@@ -257,7 +258,7 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
     },
     {
       title: 'Automations',
-      icon: 'ri-alarm-line',
+      icon: 'huge-alarm',
       link: '/chat/tasks',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope',
@@ -268,19 +269,21 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
       }
     },
     {
-      title: 'Data & Ontology',
-      icon: 'ri-node-tree',
-      link: environment.DATA_ONTOLOGY_URL,
-      external: true,
+      title: 'Explore',
+      icon: 'huge-discover-circle',
+      link: '/explore',
+      pathMatch: 'prefix',
       scopeContext: 'dual-scope',
       data: {
-        translationKey: 'Data & Ontology',
-        featureKey: [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_DATA_ONTOLOGY]
+        translationKey: 'Explore',
+        sidebarSection: 'explore',
+        featureKey: AiFeatureEnum.FEATURE_XPERT,
+        permissionKeys: [AIPermissionsEnum.XPERT_EDIT]
       }
     },
     {
       title: 'Project',
-      icon: 'ri-group-2-line',
+      icon: 'huge-folders',
       link: '/project',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope',
@@ -292,20 +295,8 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
       }
     },
     {
-      title: 'Explore Xperts',
-      icon: 'ri-book-shelf-line',
-      link: '/explore',
-      pathMatch: 'prefix',
-      scopeContext: 'dual-scope',
-      data: {
-        translationKey: 'Explore',
-        featureKey: AiFeatureEnum.FEATURE_XPERT,
-        permissionKeys: [AIPermissionsEnum.XPERT_EDIT]
-      }
-    },
-    {
       title: 'Xpert',
-      icon: 'ri-apps-line',
+      icon: 'huge-apps',
       link: '/xpert',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope',
@@ -318,8 +309,19 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
       }
     },
     {
+      title: 'Data & Ontology',
+      icon: 'huge-network',
+      link: environment.DATA_ONTOLOGY_URL,
+      external: true,
+      scopeContext: 'dual-scope',
+      data: {
+        translationKey: 'Data & Ontology',
+        featureKey: [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_DATA_ONTOLOGY]
+      }
+    },
+    {
       title: 'Agent Evolution',
-      icon: 'ri-dna-line',
+      icon: 'huge-dna',
       link: '/agent-evolution',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope',
@@ -332,7 +334,7 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
     },
     {
       title: 'Settings',
-      icon: 'settings',
+      icon: 'huge-settings',
       link: '/settings',
       pathMatch: 'prefix',
       admin: true,
@@ -344,7 +346,7 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
     },
     {
       title: 'Xpert Access Requests',
-      icon: 'approval',
+      icon: 'huge-approval',
       link: '/xpert-access-requests',
       admin: true,
       scopeContext: 'organization-only',
@@ -361,7 +363,7 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
     },
     {
       title: 'Plugins',
-      icon: 'ri-plug-line',
+      icon: 'huge-plug',
       link: '/plugins',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope',
@@ -375,7 +377,7 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
     },
     {
       title: 'MCP Management',
-      icon: 'ri-pulse-line',
+      icon: 'huge-activity',
       link: '/operations',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope',
@@ -387,7 +389,7 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
     },
     {
       title: 'Model Providers',
-      icon: 'psychology',
+      icon: 'huge-brain',
       link: '/copilot/basic',
       pathMatch: 'prefix',
       admin: true,
@@ -396,7 +398,10 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
         translationKey: 'AI Copilot',
         panel: 'models',
         featureKey: AiFeatureEnum.FEATURE_COPILOT,
-        permissionKeys: [AIPermissionsEnum.COPILOT_EDIT],
+        permissionKeys:
+          scopeLevel === RequestScopeLevel.ORGANIZATION
+            ? [AIPermissionsEnum.COPILOT_VIEW, AIPermissionsEnum.COPILOT_EDIT]
+            : [AIPermissionsEnum.COPILOT_EDIT],
         activePathPrefixes: ['/copilot'],
         onboardingTarget: 'model-providers'
       }

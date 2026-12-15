@@ -45,7 +45,7 @@
 | `ACCESS_DELETE_ALL_DATA`        | members  | 已定义     | ✓           | —     | —          | —      | —        | —                       | —     |
 | `REFERRAL_VIEW`                 | members  | 已定义     | ✓           | ✓     | —          | —      | —        | —                       | —     |
 | `KNOWLEDGEBASE_EDIT`            | ai       | 已定义     | ✓           | ✓     | ✓          | —      | —        | ✓                       | —     |
-| `COPILOT_VIEW`                  | ai       | 旧权限     | ✓           | ✓     | ✓          | ✓      | —        | —                       | —     |
+| `COPILOT_VIEW`                  | ai       | 旧权限     | ✓           | ✓     | ✓          | ✓      | ✓        | —                       | —     |
 | `COPILOT_EDIT`                  | ai       | 已定义     | ✓           | ✓     | ✓          | —      | —        | —                       | ✓     |
 | `MODEL_USAGE_MONITOR`           | ai       | 已定义     | ✓           | ✓     | ✓          | —      | —        | —                       | —     |
 | `MEMBERSHIP_EDIT`               | billing  | 已定义     | ✓           | ✓     | —          | —      | —        | —                       | —     |

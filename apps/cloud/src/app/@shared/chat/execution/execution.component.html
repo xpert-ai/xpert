@@ -1,15 +1,19 @@
 <div class="w-full flex items-center justify-between">
   @if (execution().status === eXpertAgentExecutionStatusEnum.RUNNING) {
-    <i class="ri-loader-2-line flex justify-center items-center w-3.5 h-3.5 animate-spin"></i>
+    <z-icon
+      zType="huge-loader"
+      class="text-[length:inherit] flex justify-center items-center w-3.5 h-3.5 animate-spin"
+      aria-hidden="true"
+    />
   }
   <div
     class="flex items-center cursor-pointer pressable rounded-md text-text-tertiary hover:bg-hover-bg"
     (click)="expand.set(!expand())"
   >
     @if (expand()) {
-      <i class="ri-arrow-down-s-line"></i>
+      <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     } @else {
-      <i class="ri-arrow-right-s-line"></i>
+      <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     }
     <div class="mr-3 leading-[18px] text-sm font-semibold uppercase">{{ execution().agentKey }}</div>
   </div>

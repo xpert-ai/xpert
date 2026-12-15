@@ -1,5 +1,11 @@
 import { DragDropModule } from '@angular/cdk/drag-drop'
-import { ZardButtonComponent, XpDialogFrameImports, EditorThemeMap, XpThemeService } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  ZardButtonComponent,
+  XpDialogFrameImports,
+  EditorThemeMap,
+  XpThemeService
+} from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 
 import { Component, effect, inject } from '@angular/core'
@@ -18,6 +24,7 @@ export interface ConfirmCodeEditorData {
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     DragDropModule,
     ...XpDialogFrameImports,
     FormsModule,

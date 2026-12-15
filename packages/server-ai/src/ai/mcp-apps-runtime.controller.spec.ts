@@ -1,17 +1,17 @@
 import 'reflect-metadata'
 import { ForbiddenException, INestApplication, Module, UnauthorizedException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
+import { QueryBus } from '@nestjs/cqrs'
 import { Reflector, RouterModule } from '@nestjs/core'
 import { PassportStrategy } from '@nestjs/passport'
 import { Strategy, ExtractJwt } from 'passport-jwt'
-import type { DataSource } from 'typeorm'
 import { ISecretToken, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { RequestContext, RequestContextMiddleware } from '@xpert-ai/plugin-sdk'
 import { AuthGuard } from '../../../server/src/shared/guards/auth.guard'
 import { SecretTokenStrategy } from '../../../server/src/secret-token/secret-token.strategy'
 import type { SecretTokenService } from '../../../server/src/secret-token/secret-token.service'
 import type { ApiKeyService } from '../../../server/src/api-key/api-key.service'
-import type { UserService } from '../../../server/src/user'
+import { clientSecretQueries } from './client-secret.test-fixture'
 import { McpAppsController } from '../xpert-toolset/mcp-apps.controller'
 import { McpAppsService } from '../xpert-toolset/mcp-apps.service'
 import { McpAppsRuntimeController } from './mcp-apps-runtime.controller'
@@ -50,7 +50,13 @@ describe('MCP Apps runtime HTTP authentication', () => {
             throw new UnauthorizedException()
         }
     }
-    @Module({ controllers: [McpAppsRuntimeController], providers: [{ provide: McpAppsService, useValue: service }] })
+    @Module({
+        controllers: [McpAppsRuntimeController],
+        providers: [
+            { provide: McpAppsService, useValue: service },
+            { provide: QueryBus, useValue: { execute: jest.fn() } }
+        ]
+    })
     class RuntimeModule {}
     @Module({ controllers: [McpAppsController], providers: [{ provide: McpAppsService, useValue: service }] })
     class ManagementModule {}
@@ -60,7 +66,9 @@ describe('MCP Apps runtime HTTP authentication', () => {
             findBySecret: jest.fn(async (token: string) => tokens.get(token))
         }
         const users = {
-            findOneByIdWithinTenant: jest.fn(async () => ({ id: 'user-1', tenantId: 'tenant-1', type: UserType.USER }))
+            findOneByIdWithinTenant: jest
+                .fn()
+                .mockResolvedValue({ id: 'user-1', tenantId: 'tenant-1', type: UserType.USER })
         }
         const module = await Test.createTestingModule({
             imports: [
@@ -80,8 +88,7 @@ describe('MCP Apps runtime HTTP authentication', () => {
                         new SecretTokenStrategy(
                             secretTokens as unknown as SecretTokenService,
                             {} as ApiKeyService,
-                            users as unknown as UserService,
-                            {} as DataSource
+                            clientSecretQueries(users)
                         )
                 }
             ]

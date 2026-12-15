@@ -16,7 +16,7 @@
     (cdkMenuClosed)="resetSearch()"
   >
     <span class="min-w-0 truncate">{{ isTenantScope() ? scopeEyebrow() : scopeLabel() }}</span>
-    <z-icon zType="chevron-down" class="size-4 shrink-0 text-text-secondary" />
+    <z-icon zType="huge-chevron-down" class="size-4 shrink-0 text-text-secondary" />
   </button>
 } @else {
   <div
@@ -35,7 +35,7 @@
         <div
           class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary-100 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300"
         >
-          <i class="ri-building-4-line text-base"></i>
+          <z-icon zType="huge-building" class="size-[16px]" />
         </div>
       } @else if (currentOrganization()) {
         <xp-org-avatar
@@ -57,7 +57,7 @@
             {{ scopeLabel() }}
           </div>
         </div>
-        <i class="ri-arrow-down-s-line shrink-0 text-text-tertiary"></i>
+        <z-icon zType="huge-chevron-down" class="size-[16px] shrink-0 text-text-tertiary" />
       }
     </div>
   </div>
@@ -71,6 +71,8 @@
   >
     <div class="border-b border-border p-1 pb-2">
       <z-search-input
+        zSearchIcon="huge-search"
+        zClearIcon="huge-close"
         class="w-full [&_input]:text-base"
         [placeholder]="'XP.KEY_WORDS.Search' | translate: { Default: 'Search' }"
         [aria-label]="'XP.Scope.OrganizationSection' | translate: { Default: 'Organizations' }"
@@ -88,12 +90,12 @@
           [attr.aria-current]="isTenantScope() ? 'true' : null"
           (menuItemTriggered)="selectTenantScope()"
         >
-          <z-icon zType="ri-building-4-line" class="size-5" />
+          <z-icon zType="huge-building" class="size-5" />
           <span class="min-w-0 flex-1 truncate">{{
             'XP.Scope.TenantEyebrow' | translate: { Default: 'Tenant Console' }
           }}</span>
           @if (isTenantScope()) {
-            <z-icon zType="check" class="size-4" />
+            <z-icon zType="huge-check" class="size-4" />
           }
         </button>
         <div class="my-1 border-t border-border" role="separator"></div>
@@ -104,7 +106,7 @@
       </div>
       @if (organizationsLoading()) {
         <div class="flex items-center gap-2 px-3 py-2 text-sm text-text-secondary" role="status" aria-live="polite">
-          <z-icon zType="loader-circle" class="size-4 shrink-0 animate-spin" />
+          <z-icon zType="huge-loader" class="size-4 shrink-0 animate-spin" />
           <span>{{ 'XP.Organization.Loading' | translate: { Default: 'Loading organizations...' } }}</span>
         </div>
       }
@@ -121,7 +123,7 @@
             org.name
           }}</span>
           @if (isActiveOrganization(org)) {
-            <z-icon zType="check" class="size-4" />
+            <z-icon zType="huge-check" class="size-4" />
           }
         </button>
       } @empty {

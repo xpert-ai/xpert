@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
 import { resolveI18nText, type TContextCompressionComponentData } from '@cloud/app/@core'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   standalone: true,
   selector: 'chat-context-compression-chunk',
-  imports: [TranslateModule, ...ZardTooltipImports],
+  imports: [ZardIconComponent, TranslateModule, ...ZardTooltipImports],
   template: `
     <div
       class="my-6 flex w-full items-center justify-center gap-3 py-6"
@@ -20,7 +20,12 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
         [class.text-text-destructive]="status() === 'fail'"
         [class.cursor-help]="!!tooltipText()"
       >
-        <i class="shrink-0 text-base" [class]="iconClass()"></i>
+        <z-icon
+          [zType]="iconClass().split(' ')[0]"
+          class="inline-flex size-[1em] shrink-0 text-base"
+          [class]="iconClass()"
+          aria-hidden="true"
+        />
         <span class="truncate" [class.context-compression-running-text]="status() === 'running'">{{
           labelKey() | translate: { Default: labelDefault() }
         }}</span>
@@ -111,16 +116,16 @@ export class ChatContextCompressionChunkComponent {
 
   readonly iconClass = computed(() => {
     if (this.isSkipped()) {
-      return 'ri-file-reduce-line'
+      return 'huge-file-minus'
     }
 
     switch (this.status()) {
       case 'success':
-        return 'ri-file-list-2-line'
+        return 'huge-file-text'
       case 'fail':
-        return 'ri-error-warning-line'
+        return 'huge-alert'
       default:
-        return 'ri-loader-2-line animate-spin'
+        return 'huge-loader animate-spin'
     }
   })
 

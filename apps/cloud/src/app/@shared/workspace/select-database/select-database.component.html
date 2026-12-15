@@ -11,7 +11,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -26,7 +26,7 @@
         />
         <div xpDialogActionGroup="inline">
           <button z-button zType="default" type="button" (click)="requestCreate()">
-            <z-icon zType="plus" aria-hidden="true" />{{
+            <z-icon zType="huge-add" aria-hidden="true" />{{
               'XP.Workspace.SelectDB.NewTable' | translate: { Default: 'New Table' }
             }}
           </button>
@@ -43,8 +43,11 @@
               [attr.aria-pressed]="selectedNav() === item.value"
               (click)="selectNav(item.value)"
             >
-              <i [class]="item.icon" aria-hidden="true"></i
-              ><span class="min-w-0"
+              <z-icon
+                [zType]="item.icon"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              /><span class="min-w-0"
                 ><span class="block break-words">{{ item.label }}</span>
                 @if (item.description) {
                   <span class="mt-1 block text-xs">{{ item.description }}</span>
@@ -68,7 +71,7 @@
               [zLoading]="loading()"
               (click)="requestRefresh()"
             >
-              <z-icon zType="refresh-cw" aria-hidden="true" />{{
+              <z-icon zType="huge-refresh" aria-hidden="true" />{{
                 'XP.ACTIONS.Refresh' | translate: { Default: 'Refresh' }
               }}
             </button>

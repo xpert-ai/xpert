@@ -124,7 +124,8 @@ export * from './ai/agent-output-delivery.model'
 export * from './ai/execution-activity.model'
 export * from './ai/conversation-trail.model'
 
-export * from './setup-plugins'
+export * from './setup-applications'
+export * from './organization-onboarding'
 
 export * from './default-agent-plugins'
 export * from './content'
@@ -132,6 +133,8 @@ export * from './content'
 export * from './agent-plugin-maintenance'
 export * from './agent-plugin-project'
 export * from './agent-plugin-project-type'
+export * from './agent-plugin-pipeline'
+export * from './agent-plugin-pipeline-management'
 
 export * from './assistant-sharing.model'
 

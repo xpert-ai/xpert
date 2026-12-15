@@ -71,7 +71,7 @@ import {
 } from 'apps/cloud/src/app/@shared/xpert'
 import { isEqual, uniq } from 'lodash-es'
 import { XpertStudioComponent } from '../../studio.component'
-import { myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { XpSpinComponent } from '@xpert-ai/headless-ui'
 import { attrModel, linkedModel, nonNullable, OverlayAnimations } from '@xpert-ai/headless-ui'
 import { XpertWorkflowErrorHandlingComponent } from 'apps/cloud/src/app/@shared/workflow'
@@ -88,6 +88,7 @@ import type { ZardSliderValue } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     CommonModule,
     CdkMenuModule,
     FormsModule,

@@ -22,7 +22,9 @@ import { parseQueryBoolean } from '@xpert-ai/server-common'
 import { TransformInterceptor } from '../core/interceptors'
 import { AllowClientSecretBindings, Public } from '../shared/decorators'
 import { ApiKeyOrClientSecretAuthGuard } from '../shared/guards'
+import { ResourceAction } from '../authorization/model'
 import { UseValidationPipe } from '../shared/pipes'
+import { ViewOperations } from './view-operations'
 import { ViewExtensionService } from './view-extension.service'
 import { parseParameterOptionsQuery, parseViewQuery } from './view-extension.utils'
 
@@ -58,6 +60,7 @@ export class ViewExtensionRoutes {
 	constructor(private readonly service: ViewExtensionService) {}
 
 	@Get(':hostType/:hostId/slots/:slot/views')
+	@ResourceAction(ViewOperations.ListSlot)
 	async getSlotViews(
 		@Param('hostType') hostType: string,
 		@Param('hostId') hostId: string,
@@ -69,6 +72,7 @@ export class ViewExtensionRoutes {
 	}
 
 	@Get(':hostType/:hostId/views/:viewKey/data')
+	@ResourceAction(ViewOperations.ReadData)
 	async getViewData(
 		@Param('hostType') hostType: string,
 		@Param('hostId') hostId: string,
@@ -80,6 +84,7 @@ export class ViewExtensionRoutes {
 
 	@Get(':hostType/:hostId/views/:viewKey/local-draft-binding')
 	@UseValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })
+	@ResourceAction(ViewOperations.ReadLocalDraftBinding)
 	async getLocalDraftBinding(
 		@Param('hostType') hostType: string,
 		@Param('hostId') hostId: string,
@@ -92,6 +97,7 @@ export class ViewExtensionRoutes {
 	}
 
 	@Get(':hostType/:hostId/views/:viewKey/manifest')
+	@ResourceAction(ViewOperations.ReadManifest)
 	async getViewManifest(
 		@Param('hostType') hostType: string,
 		@Param('hostId') hostId: string,
@@ -101,6 +107,7 @@ export class ViewExtensionRoutes {
 	}
 
 	@Get(':hostType/:hostId/views/:viewKey/remote-component/entry')
+	@ResourceAction(ViewOperations.ReadEntry)
 	async getRemoteComponentEntry(
 		@Param('hostType') hostType: string,
 		@Param('hostId') hostId: string,
@@ -114,6 +121,7 @@ export class ViewExtensionRoutes {
 	}
 
 	@Get(':hostType/:hostId/views/:viewKey/parameters/:parameterKey/options')
+	@ResourceAction(ViewOperations.ReadParameterOptions)
 	async getViewParameterOptions(
 		@Param('hostType') hostType: string,
 		@Param('hostId') hostId: string,
@@ -132,6 +140,7 @@ export class ViewExtensionRoutes {
 
 	@Post(':hostType/:hostId/views/:viewKey/actions/:actionKey')
 	@UseValidationPipe({ whitelist: true, transform: true })
+	@ResourceAction(ViewOperations.ExecuteAction)
 	async executeAction(
 		@Param('hostType') hostType: string,
 		@Param('hostId') hostId: string,
@@ -144,6 +153,7 @@ export class ViewExtensionRoutes {
 
 	@Post(':hostType/:hostId/views/:viewKey/actions/:actionKey/file')
 	@UseInterceptors(FileInterceptor('file'))
+	@ResourceAction(ViewOperations.ExecuteFileAction)
 	async executeFileAction(
 		@Param('hostType') hostType: string,
 		@Param('hostId') hostId: string,
@@ -169,7 +179,7 @@ export class ViewExtensionRoutes {
 @ApiTags('ViewExtension')
 @ApiBearerAuth()
 @Public()
-@AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT)
+@AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
 @UseGuards(ApiKeyOrClientSecretAuthGuard)
 @UseInterceptors(TransformInterceptor)
 @Permissions(AIPermissionsEnum.CHAT_VIEW)

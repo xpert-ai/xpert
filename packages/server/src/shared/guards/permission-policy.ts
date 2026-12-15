@@ -1,5 +1,7 @@
-import { isPublicVisitorSession } from './public-visitor-chat.guard'
-import { AIPermissionsEnum, type IApiPrincipal, type IUser } from '@xpert-ai/contracts'
+import type { ExecutionContext } from '@nestjs/common'
+import { requiresResourceAuthorization } from './credential-access.policy'
+import { getEndpointAuthorization } from './request-authorization.context'
+import { AIPermissionsEnum, type IUser } from '@xpert-ai/contracts'
 import { assistantRuntimeCredential } from '../../api-key/assistant-runtime-compatibility'
 
 export type PermissionDecision =
@@ -17,17 +19,16 @@ export type PermissionDecision =
 export function evaluatePermissions(
 	user: IUser | null | undefined,
 	permissions: readonly string[] | undefined,
-	verifiedPublicVisitor?: IApiPrincipal
+	context?: ExecutionContext
 ): PermissionDecision {
-	if (permissions === undefined) return { allowed: true }
-	if (!permissions.length) return { allowed: false, reason: 'permission_declaration_empty' }
-	if (isPublicVisitorSession(user)) {
-		return user === verifiedPublicVisitor &&
-			permissions.length === 1 &&
-			permissions[0] === AIPermissionsEnum.CHAT_VIEW
+	if (requiresResourceAuthorization(user)) {
+		const decision = context && getEndpointAuthorization(context)
+		return decision?.subject === user && permissions?.length === 1 && permissions[0] === decision.endpointPermission
 			? { allowed: true }
 			: { allowed: false, reason: 'permission_missing' }
 	}
+	if (permissions === undefined) return { allowed: true }
+	if (!permissions.length) return { allowed: false, reason: 'permission_declaration_empty' }
 	const credential = assistantRuntimeCredential(user)
 	if (credential)
 		return credential.allowed && permissions.length === 1 && permissions[0] === AIPermissionsEnum.CHAT_VIEW

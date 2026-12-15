@@ -14,7 +14,7 @@ import {
 } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
-import { CapitalizePipe, XpDynamicGridDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, CapitalizePipe, XpDynamicGridDirective } from '@xpert-ai/headless-ui'
 import { injectConfirmUnique, XpCommonModule } from '@xpert-ai/headless-ui'
 import { XpI18nPipe } from '@xpert-ai/headless-ui'
 import { DisplayBehaviour } from '@xpert-ai/headless-ui'
@@ -43,6 +43,7 @@ const InlineTemplateCount = 8
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,

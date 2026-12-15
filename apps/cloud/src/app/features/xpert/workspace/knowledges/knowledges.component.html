@@ -1,128 +1,114 @@
-<nav class="relative content-start gap-4 pt-2 pb-4 grow shrink-0" xpDynamicGrid colWidth="280" box="content-box">
-  @if (canWriteWorkspace()) {
-    <div
-      class="xp-card-shadow relative col-span-1 flex min-h-[160px] flex-col justify-between rounded-xl border-[0.5px] border-components-panel-border bg-[var(--sys-surface-subtle)]"
-    >
-      <div class="grow rounded-t-xl p-2">
-        <div class="px-6 pb-1 pt-2 text-sm font-medium leading-[18px] text-text-tertiary">
-          {{ 'XP.Knowledgebase.CreateKnowledgebase' | translate: { Default: 'Create knowledgebase' } }}
-        </div>
-        <a
-          class="mb-1 flex cursor-pointer items-center rounded-lg px-6 py-[7px] text-[13px] font-medium leading-[18px] text-text-secondary hover:bg-hover-bg hover:text-primary-600"
-          (click)="newKnowledgebase()"
-        >
-          <i class="ri-add-line mr-2 shrink-0 text-base"></i>
-          {{ 'XP.Knowledgebase.AddKnowledgebase' | translate: { Default: 'Add knowledgebase' } }}
-        </a>
-        <a
-          class="flex cursor-pointer items-center rounded-lg px-6 py-[7px] text-[13px] font-medium leading-[18px] text-text-secondary hover:bg-hover-bg hover:text-primary-600"
-          [routerLink]="['/xpert/knowledges/create-from-pipeline']"
-          [queryParams]="{ workspaceId: workspaceId() }"
-        >
-          <i class="ri-mind-map mr-2 shrink-0 text-base"></i>
-          {{
-            'XP.Knowledgebase.CreateFromKnowledgePipeline' | translate: { Default: 'Create from Knowledge Pipeline' }
-          }}
-        </a>
-      </div>
-      <div class="rounded-b-xl border-t-[0.5px] border-components-panel-border p-2">
-        <a
-          class="flex cursor-pointer items-center rounded-lg px-6 py-[7px] text-[13px] font-medium leading-[18px] text-text-secondary hover:bg-hover-bg hover:text-primary-600"
-          [routerLink]="['/xpert/knowledges/connect']"
-          [queryParams]="{ workspaceId: workspaceId() }"
-        >
-          <i class="ri-plug-line mr-2 shrink-0 text-base"></i>
-          {{
-            'XP.Knowledgebase.ConnectExternalKnowledgebase' | translate: { Default: 'Connect External Knowledgebase' }
-          }}
-        </a>
-      </div>
-    </div>
+@let items = knowledgebases();
+@let showWelcome = items && !items.length && !searchText();
+<xp-workspace-heading [title]="sections.knowledges.label | i18n">
+  @if (!showWelcome && canWriteWorkspace()) {
+    <ng-container *ngTemplateOutlet="createActions" />
   }
+</xp-workspace-heading>
 
-  @for (item of knowledgebases(); track item.id) {
-    <div
-      class="xp-card-shadow group relative min-h-[160px] flex-1 flex flex-col rounded-xl border-2 border-solid border-transparent p-4 overflow-hidden cursor-pointer bg-[var(--sys-surface-subtle)] hover:bg-hover-bg"
-      (click)="openKnowledgebase(item.id)"
-    >
-      <div class="flex-1">
-        <div class="flex items-start gap-2">
-          <emoji-avatar [avatar]="item.avatar" class="shrink-0 rounded-md overflow-hidden shadow-sm" />
-
-          <div class="flex flex-col items-start overflow-hidden">
-            <p class="text-xs flex items-center text-text-secondary opacity-80">
+@if (items?.length) {
+  <div class="resource-grid">
+    @for (item of items; track item.id) {
+      <z-card
+        class="relative flex min-h-40 min-w-0 flex-col gap-3 rounded-xl p-4 shadow-none transition-colors hover:bg-muted/50"
+      >
+        <div class="flex items-center gap-3">
+          <emoji-avatar [avatar]="item.avatar" class="shrink-0 overflow-hidden rounded-md" />
+          <div class="min-w-0 flex-1">
+            <button
+              z-button
+              zType="ghost"
+              type="button"
+              class="static h-auto max-w-full justify-start p-0 font-semibold after:absolute after:inset-0 after:rounded-xl hover:bg-transparent"
+              [title]="item.name"
+              (click)="openKnowledgebase(item.id)"
+            >
+              <span class="truncate">{{ item.name }}</span>
+            </button>
+            <div class="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
               @if (item.permission === KnowledgebasePermission.Public) {
-                <i class="ri-earth-line mr-1"></i>
-                {{ 'XP.Knowledgebase.Permission_Public' | translate: { Default: 'Public' } }}
+                <z-icon zType="huge-globe" zSize="sm" />{{
+                  'XP.Knowledgebase.Permission_Public' | translate: { Default: 'Public' }
+                }}
               } @else if (item.permission === KnowledgebasePermission.Organization) {
-                <i class="ri-community-line mr-1"></i>
-                {{ 'XP.Knowledgebase.Permission_Organization' | translate: { Default: 'Organization' } }}
+                <z-icon zType="huge-building" zSize="sm" />{{
+                  'XP.Knowledgebase.Permission_Organization' | translate: { Default: 'Organization' }
+                }}
               } @else {
-                <i class="ri-git-repository-private-line mr-1"></i>
-                {{ 'XP.Knowledgebase.Permission_Private' | translate: { Default: 'Private' } }}
+                <z-icon zType="huge-lock" zSize="sm" />{{
+                  'XP.Knowledgebase.Permission_Private' | translate: { Default: 'Private' }
+                }}
               }
-            </p>
-            <div class="max-w-full font-bold text-base truncate" [title]="item.name">{{ item.name }}</div>
-          </div>
-        </div>
-
-        <div
-          class="w-full pt-2 text-sm font-thin overflow-hidden line-clamp-3 text-text-secondary"
-          [title]="item.description"
-        >
-          {{ item.description }}
-        </div>
-      </div>
-
-      <div class="flex justify-between items-end">
-        <xp-user-profile-inline [user]="item.createdBy" small class="mt-2" />
-
-        <!-- <a class="inline-block cursor-pointer" (click)="openKnowledgebase(item.id)">
-          <button
-            class="flex items-center gap-2 px-4 py-2 font-sans text-xs font-bold text-center whitespace-nowrap text-text-secondary uppercase align-middle transition-all rounded-lg select-none disabled:opacity-50 disabled:shadow-none disabled:pointer-events-none
-              hover:bg-gray-900/10 active:bg-gray-900/20 hover:text-zinc-800
-              dark:text-zinc-200 dark:hover:bg-neutral-700 dark:active:bg-background-default-subtle"
-            type="button">
-            {{'XP.KEY_WORDS.Open' | translate: {Default: 'Open'} }}
-
-            <i class="ri-arrow-right-line ml-2"></i>
-          </button>
-        </a> -->
-      </div>
-
-      @if (canManage(item)) {
-        <div class="absolute right-2 top-2 z-[5] hidden group-hover:block">
-          <button
-            type="button"
-            class="group inline-flex items-center text-base font-medium hover:bg-components-button-secondary-bg-hover focus:outline-none w-9 h-9 cursor-pointer justify-center rounded-[10px] border-[0.5px] border-components-button-secondary-border bg-components-button-secondary-bg p-0 shadow-lg shadow-shadow-shadow-5 ring-[2px] ring-inset ring-divider-subtle hover:border-components-button-secondary-border-hover"
-            #mt="cdkMenuTriggerFor"
-            [cdkMenuTriggerFor]="menu"
-            [cdkMenuTriggerData]="{ item: item }"
-            [class.active]="mt.isOpen()"
-            (click)="$event.stopPropagation()"
-          >
-            <div class="flex w-8 h-8 items-center justify-center rounded-[10px] hover:bg-hover-bg">
-              <i class="ri-more-fill text-lg text-text-tertiary"></i>
             </div>
-          </button>
+          </div>
+          @if (canManage(item)) {
+            <button
+              z-button
+              type="button"
+              zType="ghost"
+              zSize="icon"
+              class="relative z-10 self-start"
+              [attr.aria-label]="(copy.more | i18n) + ' · ' + item.name"
+              z-menu
+              [zMenuTriggerFor]="menu"
+              [zMenuTriggerData]="{ item: item }"
+            >
+              <z-icon zType="huge-more" />
+            </button>
+          }
         </div>
-      }
-    </div>
-  }
-</nav>
+        <p class="line-clamp-2 text-sm text-muted-foreground" [title]="item.description">{{ item.description }}</p>
+        <xp-user-profile-inline [user]="item.createdBy" small class="mt-auto" />
+      </z-card>
+    }
+  </div>
+} @else if (items) {
+  <z-empty
+    class="min-h-80"
+    role="status"
+    [zIcon]="showWelcome ? 'huge-book-open' : 'huge-search'"
+    [zTitle]="(showWelcome ? copy.noKnowledge : copy.noResults) | i18n"
+    [zDescription]="showWelcome && canWriteWorkspace() ? (copy.knowledgeHint | i18n) : ''"
+  >
+    @if (showWelcome && canWriteWorkspace()) {
+      <div class="flex flex-wrap justify-center gap-2"><ng-container *ngTemplateOutlet="createActions" /></div>
+    }
+  </z-empty>
+}
+
+<ng-template #createActions>
+  <button z-button type="button" (click)="newKnowledgebase()">
+    <z-icon zType="huge-add" />{{ 'XP.Knowledgebase.AddKnowledgebase' | translate: { Default: 'Add knowledge base' } }}
+  </button>
+  <a
+    z-button
+    zType="outline"
+    [routerLink]="['/xpert/knowledges/create-from-pipeline']"
+    [queryParams]="{ workspaceId: workspaceId() }"
+  >
+    <z-icon zType="huge-mind-map" />{{
+      'XP.Knowledgebase.CreateFromKnowledgePipeline' | translate: { Default: 'Create from Knowledge Pipeline' }
+    }}
+  </a>
+  <a
+    z-button
+    zType="outline"
+    [routerLink]="['/xpert/knowledges/connect']"
+    [queryParams]="{ workspaceId: workspaceId() }"
+  >
+    <z-icon zType="huge-plug" />{{
+      'XP.Knowledgebase.ConnectExternalKnowledgebase' | translate: { Default: 'Connect external knowledge base' }
+    }}
+  </a>
+</ng-template>
 
 <ng-template #menu let-item="item">
-  <div class="xp-cdk-menu p-2" cdkMenu>
-    <button cdkMenuItem class="xp-cdk-menu-item p-1" (click)="edit(item)">
-      <i class="ri-pencil-line mr-1"></i>
-      <span>
-        {{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
-      </span>
+  <div z-menu-content>
+    <button z-menu-item (menuItemTriggered)="edit(item)">
+      <z-icon zType="huge-edit" />{{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
     </button>
-
-    <button cdkMenuItem class="xp-cdk-menu-item danger p-1" (click)="remove(item)">
-      <i class="ri-delete-bin-line mr-1"></i>
-      <span>{{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}</span>
+    <button z-menu-item class="text-destructive" (menuItemTriggered)="remove(item)">
+      <z-icon zType="huge-trash" />{{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}
     </button>
   </div>
 </ng-template>

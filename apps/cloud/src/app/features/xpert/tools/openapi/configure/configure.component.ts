@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardInputDirective,
   XpDialogActionGroupDirective,
   ZardButtonComponent,
@@ -57,6 +58,7 @@ import { XpertToolNameInputComponent } from 'apps/cloud/src/app/@shared/xpert'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ZardInputDirective,
     XpDialogActionGroupDirective,
     ZardButtonComponent,

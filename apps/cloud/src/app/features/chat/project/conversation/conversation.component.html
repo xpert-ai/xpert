@@ -10,11 +10,15 @@
       class="relative group/back shrink-0 w-8 h-8 rounded-full flex justify-center items-center group-hover/project:bg-primary-50"
       (click)="routeProject()"
     >
-      <i class="ri-building-line text-xl text-text-secondary group-hover/project:text-primary-500"></i>
+      <z-icon
+        zType="huge-building"
+        class="inline-flex size-[1em] text-xl text-text-secondary group-hover/project:text-primary-500"
+        aria-hidden="true"
+      />
       <div
         class="absolute w-full h-full rounded-full flex justify-center items-center top-0 left-0 font-extrabold transition-opacity bg-primary-50 text-primary-500 opacity-0 group-hover/back:opacity-100"
       >
-        <i class="ri-arrow-left-line text-lg"></i>
+        <z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
       </div>
     </div>
 

@@ -1,4 +1,6 @@
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
+import { AuthorizationModule } from '@xpert-ai/server-core'
+import { ProjectPolicy } from '../../../authorization/project.policy'
 import { Test } from '@nestjs/testing'
 import { ForbiddenException } from '@nestjs/common'
 import { ProjectPipelineProjectionProviderRegistry } from '@xpert-ai/plugin-sdk'
@@ -20,6 +22,7 @@ describe('Actor-scoped provider node diagnostics', () => {
     let service: ProjectPipelineProviderActionsService
     beforeAll(async () => {
         const module = await Test.createTestingModule({
+            imports: [AuthorizationModule.forRoot([ProjectPolicy])],
             providers: [
                 ProjectPipelineProviderActionsService,
                 { provide: ProjectAccessRuntimeService, useValue: access },
@@ -32,7 +35,7 @@ describe('Actor-scoped provider node diagnostics', () => {
     })
     beforeEach(() => {
         jest.clearAllMocks()
-        access.listReadable.mockResolvedValue([{ role: 'viewer' }])
+        access.listReadable.mockResolvedValue([{ projectId: context.projectId, role: 'member', archived: false }])
         store.target.mockResolvedValue({
             instance: { ownerRef: 'neutral.reader@1' },
             provider: { ...context, node: { key: 'inspect' } }
@@ -40,7 +43,7 @@ describe('Actor-scoped provider node diagnostics', () => {
         providers.getForActor.mockReturnValue({ describeNode })
         describeNode.mockResolvedValue({ roleDetails: [{ label: 'Binding', value: 'Published reviewer' }] })
     })
-    it('allows a viewer to read current diagnostics with the authenticated scope', async () => {
+    it('allows a project member to read current diagnostics with the authenticated scope', async () => {
         expect(await service.describe(context, input)).toEqual({
             roleDetails: [{ label: 'Binding', value: 'Published reviewer' }]
         })
@@ -48,6 +51,12 @@ describe('Actor-scoped provider node diagnostics', () => {
         expect(store.target).toHaveBeenCalledWith(context, input)
         expect(providers.getForActor).toHaveBeenCalledWith('neutral.reader@1', context.actor)
         expect(describeNode).toHaveBeenCalledWith({ ...context, node: { key: 'inspect' } })
+    })
+    it('rejects a different project before reading provider metadata', async () => {
+        access.listReadable.mockResolvedValue([{ projectId: 'other-project', role: 'owner', archived: false }])
+        await expect(service.describe(context, input)).rejects.toBeInstanceOf(ForbiddenException)
+        expect(store.target).not.toHaveBeenCalled()
+        expect(describeNode).not.toHaveBeenCalled()
     })
     it('rejects unreadable projects before looking up a target or provider', async () => {
         access.listReadable.mockResolvedValue([])

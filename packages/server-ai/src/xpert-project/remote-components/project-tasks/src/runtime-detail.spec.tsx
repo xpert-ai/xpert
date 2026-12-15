@@ -1,10 +1,11 @@
 /** @jest-environment jsdom */
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { taskPermissions } from './permissions'
 import { RuntimeDetail } from './runtime-detail'
 import { request } from './bridge'
 
-jest.mock('./bridge', () => ({ request: jest.fn() }))
+jest.mock('./bridge', () => ({ request: jest.fn(), hasViewAction: () => true, canOpenExecution: () => true }))
 jest.mock('./view-visibility', () => ({ useViewVisible: () => true, isViewVisible: () => true }))
 jest.mock('@xpert-ai/shadcn-ui', () => ({
     Button: ({ children, disabled, onClick }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
@@ -56,7 +57,7 @@ it.each([true, false])(
                         taskId="task"
                         executionId="attempt"
                         locale="en"
-                        canEdit
+                        permissions={taskPermissions({ canEditPlan: true })}
                         openAttempt={jest.fn()}
                         openConversation={jest.fn()}
                     />

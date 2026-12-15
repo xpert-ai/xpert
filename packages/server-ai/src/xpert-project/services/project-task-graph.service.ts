@@ -1,3 +1,6 @@
+import { projectRuntimeActions } from '../../authorization/project-member-actions'
+import { AuthorizationService } from '@xpert-ai/server-core'
+import { resolveTaskReadAccess } from './project-task-read-access'
 import { taskViewTaskColumns, taskViewExecutionColumns } from '../views/task-data/task-view.columns'
 import { latestTaskExecutor } from '../runtime/project-task-executor'
 import { readProjectTaskDelegations } from './project-task-delegations'
@@ -50,7 +53,8 @@ export class ProjectTaskGraphService {
         private readonly access: ProjectAccessRuntimeService,
         private readonly providers: ProjectTaskProviderRegistry,
         private readonly projection: ProjectTaskProjectionService,
-        private readonly pipelineProviders: ProjectPipelineProjectionProviderRegistry
+        private readonly pipelineProviders: ProjectPipelineProjectionProviderRegistry,
+        private readonly authorization: AuthorizationService
     ) {}
 
     private where(context: ProjectTaskContext) {
@@ -61,17 +65,11 @@ export class ProjectTaskGraphService {
         }
     }
 
-    private async assertRead(context: ProjectTaskContext) {
-        const readable = await this.access.listReadable({ actor: context.actor, projectIds: [context.projectId] })
-        if (!readable.length) throw new ForbiddenException(t('server-ai:Error.ProjectTaskAccessDenied'))
-        return readable[0]
-    }
-
     async graph(context: ProjectTaskContext): Promise<ProjectTaskGraph> {
-        const access = await this.assertRead(context)
+        const access = await resolveTaskReadAccess(this.access, context, this.authorization)
         return {
             ...(await this.readGraph(context, await this.projection.diagnostics(context))),
-            canEditPlan: !access.archived && ['owner', 'manager', 'editor'].includes(access.role)
+            canEditPlan: access.canEditPlan
         }
     }
 
@@ -86,15 +84,15 @@ export class ProjectTaskGraphService {
         taskIds?: string[],
         compact = false
     ) {
-        const access = await this.assertRead(context)
+        const access = await resolveTaskReadAccess(this.access, context, this.authorization)
         return {
             ...(await this.readGraph(context, [], manager, { taskIds, compact })),
-            canEditPlan: !access.archived && ['owner', 'manager', 'editor'].includes(access.role)
+            canEditPlan: access.canEditPlan
         }
     }
 
     async viewContext(context: ProjectTaskContext) {
-        const access = await this.assertRead(context)
+        const access = await resolveTaskReadAccess(this.access, context, this.authorization)
         const project = await this.tasks.manager.findOne(XpertProject, {
             where: {
                 id: context.projectId,
@@ -107,22 +105,22 @@ export class ProjectTaskGraphService {
         return {
             projectId: context.projectId,
             projectTitle: project?.name,
-            canEditPlan: !access.archived && ['owner', 'manager', 'editor'].includes(access.role)
+            canEditPlan: access.canEditPlan
         }
     }
 
     async viewIndex(context: ProjectTaskContext) {
-        const access = await this.assertRead(context)
+        const access = await resolveTaskReadAccess(this.access, context, this.authorization)
         return {
             ...(await this.readGraph(context, await this.projection.diagnostics(context), this.tasks.manager, {
                 compact: true
             })),
-            canEditPlan: !access.archived && ['owner', 'manager', 'editor'].includes(access.role)
+            canEditPlan: access.canEditPlan
         }
     }
 
     async viewExecutions(context: ProjectTaskContext, input: { taskIds: string[]; after?: string; limit: number }) {
-        await this.assertRead(context)
+        await resolveTaskReadAccess(this.access, context, this.authorization)
         const before = input.after
             ? await this.tasks.manager.findOne(XpertProjectTaskExecution, {
                   where: { ...this.where(context), id: input.after, taskId: In(input.taskIds) },
@@ -309,7 +307,9 @@ export class ProjectTaskGraphService {
     }
 
     async change(context: ProjectTaskContext, input: ProjectTaskGraphChange): Promise<ProjectTaskGraph> {
-        await this.access.assertEdit(context)
+        const editor = await this.access.assertEdit(context)
+        const allowed = await projectRuntimeActions(this.authorization, context, editor, { command: 'task.update' })
+        if (!allowed['task.update']) throw new ForbiddenException()
         const graph = await this.graph(context)
         const current = graph.tasks.find((task) => task.id === input.taskId)
         if (!current) throw new NotFoundException(t('server-ai:Error.ProjectTaskNotFound'))

@@ -14,7 +14,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate"
       (click)="close()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody>
@@ -61,7 +61,7 @@
       </p>
       @if (!state() || state()?.loading) {
         <p role="status" class="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-          <z-icon zType="loader-circle" class="animate-spin" />{{ 'XP.ModelSettings.LoadingProperties' | translate }}
+          <z-icon zType="huge-loader" class="animate-spin" />{{ 'XP.ModelSettings.LoadingProperties' | translate }}
         </p>
       } @else if (state().failed) {
         <div role="alert" class="flex flex-wrap items-center gap-3 py-6 text-sm text-muted-foreground">

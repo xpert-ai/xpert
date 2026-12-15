@@ -49,7 +49,7 @@
     </p>
     @if (!canReview() && !canPublish() && link(); as target) {
       <a z-button [routerLink]="target.commands" [queryParams]="target.queryParams">
-        <i class="ri-external-link-line" aria-hidden="true"></i>
+        <z-icon zType="huge-external-link" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         {{ 'XP.AgentEvolution.ChangeDetail.Action.' + detail().action | translate: { subject: adoptionSubject() } }}
       </a>
     } @else if (change().presentationUnavailable || detail().failed) {
@@ -295,12 +295,11 @@
       <div class="mt-4 grid gap-x-6 md:grid-cols-2">
         @for (check of evaluation.checks; track check.checkId) {
           <div class="flex items-start gap-2 border-t border-divider-subtle py-3">
-            <i
-              [class]="
-                check.passed ? 'ri-checkbox-circle-line text-text-success' : 'ri-error-warning-line text-text-warning'
-              "
+            <z-icon
+              [zType]="check.passed ? 'huge-check-circle text-text-success' : 'huge-alert text-text-warning'"
+              class="inline-flex size-[1em] text-[length:inherit]"
               aria-hidden="true"
-            ></i>
+            />
             <div class="min-w-0">
               <p class="text-sm font-medium">{{ check.title }}</p>
               <p class="mt-1 text-xs text-text-secondary">

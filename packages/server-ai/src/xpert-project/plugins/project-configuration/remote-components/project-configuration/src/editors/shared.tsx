@@ -20,7 +20,10 @@ import {
 import { request } from '@xpert-ai/plugin-sdk/remote-component'
 import { configurationI18n } from '../i18n'
 import type { ProjectConfigurationOverview } from '@xpert-ai/contracts'
+import type { configurationPermissions } from '../permissions'
 export type EditorProps = {
+    permissions: ReturnType<typeof configurationPermissions>
+    summaryOnly?: boolean
     initialRequest?: string
     overview: ProjectConfigurationOverview
     locale: string

@@ -271,7 +271,7 @@ test('cleans up on scrolling, pointer interaction, resizing, reduced motion and 
       await clean()
       await page.emulateMedia({ reducedMotion: 'no-preference' })
     } else {
-      await frame.getByRole('tab', { name: '全部任务', exact: true }).click()
+      await frame.getByRole('tab', { name: '任务', exact: true }).click()
       await clean()
       await frame.getByRole('tab', { name: '状态看板', exact: true }).click()
       await clean()

@@ -23,7 +23,7 @@ import {
 import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
 import { XpertMCPManageComponent } from '@cloud/app/@shared/mcp'
 import { XpertVariablesAssignerComponent } from '@cloud/app/@shared/xpert'
-import { CloseSvgComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, CloseSvgComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { attrModel, myRxResource, XpDensityDirective, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { isEqual, omit, uniq } from 'lodash-es'
@@ -42,6 +42,7 @@ import { ZardSwitchComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     TranslateModule,

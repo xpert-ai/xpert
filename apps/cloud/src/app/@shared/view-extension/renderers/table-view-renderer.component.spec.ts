@@ -27,6 +27,30 @@ describe('TableViewRendererComponent', () => {
     TestBed.resetTestingModule()
   })
 
+  it('renders a rounded empty state after loading and replaces it when rows arrive', () => {
+    const fixture = TestBed.createComponent(TableViewRendererComponent)
+    fixture.componentRef.setInput('schema', {
+      type: 'table',
+      columns: [{ key: 'title', label: text('Title') }]
+    })
+    fixture.componentRef.setInput('items', [])
+    fixture.componentRef.setInput('loading', true)
+    fixture.detectChanges()
+    const root: HTMLElement = fixture.nativeElement
+    expect(root.querySelector('z-empty')).toBeNull()
+
+    fixture.componentRef.setInput('loading', false)
+    fixture.detectChanges()
+    const empty = root.querySelector('z-empty')
+    expect(empty?.querySelector('hugeicons-icon svg')?.getAttribute('stroke-width')).toBe('1.5')
+    expect(empty?.querySelector('lucide-angular')).toBeNull()
+
+    fixture.componentRef.setInput('items', [{ id: 'row-1', title: 'First result' }])
+    fixture.detectChanges()
+    expect(root.querySelector('z-empty')).toBeNull()
+    expect(root.textContent).toContain('First result')
+  })
+
   it('formats datetime cells using the Angular date pipe', async () => {
     const fixture = TestBed.createComponent(TableViewRendererComponent)
     const updatedAt = '2026-04-24T08:32:32.032Z'

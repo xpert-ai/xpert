@@ -15,7 +15,7 @@
         zPosition="top"
         (click)="edit()"
       >
-        <i class="ri-settings-4-line"></i>
+        <z-icon zType="huge-settings" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
 
       <button
@@ -25,7 +25,7 @@
         zPosition="top"
         (click)="refresh()"
       >
-        <i class="ri-refresh-line"></i>
+        <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     }
 
@@ -36,7 +36,7 @@
       zPosition="top"
       (click)="moveToNode()"
     >
-      <i class="ri-crosshair-line"></i>
+      <z-icon zType="huge-target" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
 
     <a
@@ -46,7 +46,7 @@
       [zTooltip]="'XP.Xpert.HelpDocumentation' | translate: { Default: 'Help Documentation' }"
       zPosition="top"
     >
-      <i class="ri-book-open-line"></i>
+      <z-icon zType="huge-book-open" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </a>
 
     <div
@@ -112,10 +112,12 @@
           class="w-7 h-7 shrink-0 mr-1 flex justify-center items-center rounded-lg pressable enabled:hover:bg-hover-bg enabled:cursor-pointer"
           (click)="toggleExpand(item.tool.name)"
         >
-          <i
-            class="ri-arrow-up-s-line text-text-tertiary transition-transform origin-center"
+          <z-icon
+            zType="huge-chevron-up"
+            class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary transition-transform origin-center"
             [ngClass]="{ 'rotate-90': !expandTools()[item.tool.name] }"
-          ></i>
+            aria-hidden="true"
+          />
         </button>
 
         <span class="px-2 truncate" [title]="item.tool.description || item.tool.name">

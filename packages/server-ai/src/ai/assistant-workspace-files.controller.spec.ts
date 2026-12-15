@@ -1,4 +1,5 @@
-import { SetMetadata } from '@nestjs/common'
+import { AIPermissionsEnum } from '@xpert-ai/contracts'
+import { PERMISSIONS_METADATA } from '@xpert-ai/server-common'
 import { GUARDS_METADATA, PATH_METADATA } from '@nestjs/common/constants'
 import { Reflector } from '@nestjs/core'
 import type { Response } from 'express'
@@ -10,18 +11,6 @@ import { AssistantFileAccessGuard } from './assistant-file-access.guard'
 import { ApiKeyOrClientSecretAuthGuard } from '@xpert-ai/server-core'
 import { AssistantWorkspaceFilesController } from './assistant-workspace-files.controller'
 import type { AssistantFilesService } from '../xpert/assistant-files/assistant-files.service'
-
-jest.mock('@xpert-ai/server-core', () => ({
-    Public: () => SetMetadata('isPublic', true),
-    UUIDValidationPipe: class {},
-    ApiKeyOrClientSecretAuthGuard: class {},
-    ZodValidationPipe: class {}
-}))
-jest.mock('./assistant-file-access.guard', () => ({
-    AssistantFileAccessGuard: class {},
-    AssistantFileAccess: () => SetMetadata('ai:file-access-policy', 'workspace')
-}))
-jest.mock('../xpert/assistant-files/assistant-files.service', () => ({ AssistantFilesService: class {} }))
 
 function createController() {
     const service = {
@@ -58,6 +47,9 @@ describe('AssistantWorkspaceFilesController', () => {
         // The global JWT-only guard must yield to delegated authentication for
         // every read route, while the assistant and user access guards remain.
         expect(reflector.getAllAndOverride('isPublic', [handler, AssistantWorkspaceFilesController])).toBe(true)
+        expect(reflector.getAllAndOverride(PERMISSIONS_METADATA, [handler, AssistantWorkspaceFilesController])).toEqual(
+            [AIPermissionsEnum.CHAT_VIEW]
+        )
         expect(Reflect.getMetadata(GUARDS_METADATA, AssistantWorkspaceFilesController)).toEqual([
             ApiKeyOrClientSecretAuthGuard,
             AssistantFileAccessGuard

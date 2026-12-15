@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from '@/icons/hugeicons'
 import { t } from '../i18n'
 import { useReducedMotion } from './AppearancePreview'
 import { characterShapeSvg } from './custom-character'

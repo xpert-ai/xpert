@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Users } from 'lucide-react'
+import { Users } from '@/icons/hugeicons'
 import { avatarEmoji } from '../avatar/emoji'
 import type { GroupSummary } from './types'
 

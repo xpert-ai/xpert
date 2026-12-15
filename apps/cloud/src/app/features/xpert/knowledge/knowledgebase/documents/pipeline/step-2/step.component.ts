@@ -1,4 +1,4 @@
-import { ZardButtonComponent, XpDialogFrameImports, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, XpDialogFrameImports, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 import { CdkMenuModule } from '@angular/cdk/menu'
 
@@ -26,6 +26,7 @@ import { KnowledgeDocumentPipelineSettingsComponent } from '../settings/settings
   templateUrl: './step.component.html',
   styleUrls: ['./step.component.scss'],
   imports: [
+    ZardIconComponent,
     ZardButtonComponent,
     RouterModule,
     CdkMenuModule,

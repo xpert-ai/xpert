@@ -10,7 +10,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody class="flex flex-col items-center gap-4">
@@ -43,21 +43,12 @@
                 </div>
                 <div class="absolute bottom-0 right-2 top-0 hidden items-center group-hover:flex">
                   <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--sys-surface)]">
-                    <svg
-                      width="24"
-                      height="24"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
+                    <z-icon
+                      zType="huge-message"
                       class="icon-md text-text-primary"
-                    >
-                      <path
-                        fill-rule="evenodd"
-                        clip-rule="evenodd"
-                        d="M12 4C7.58172 4 4 7.58172 4 12C4 14.1941 4.88193 16.1802 6.31295 17.6265C6.6343 17.9513 6.69466 18.4526 6.45959 18.8443L5.76619 20H12C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4ZM2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22H4C3.63973 22 3.30731 21.8062 3.1298 21.4927C2.95229 21.1792 2.95715 20.7944 3.14251 20.4855L4.36137 18.4541C2.88894 16.7129 2 14.4595 2 12Z"
-                        fill="currentColor"
-                      ></path>
-                    </svg>
+                      style="width: 24px; height: 24px"
+                      aria-hidden="true"
+                    />
                   </div></div
               ></a>
             </div>

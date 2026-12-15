@@ -151,7 +151,7 @@ describe('ZardButtonComponent', () => {
     expect(buttons[1].classList.contains('pointer-coarse:min-h-[44px]')).toBe(true)
     expect(buttons[2].classList.contains('h-[36px]')).toBe(true)
     expect(buttons[2].disabled).toBe(true)
-    expect(buttons[2].querySelector('ng-icon')).not.toBeNull()
+    expect(buttons[2].querySelector('z-icon hugeicons-icon svg')).not.toBeNull()
     expect(buttons[3].classList.contains('h-7')).toBe(true)
     expect(buttons[3].getAttribute('data-dialog-action')).toBeNull()
     buttons[1].click()

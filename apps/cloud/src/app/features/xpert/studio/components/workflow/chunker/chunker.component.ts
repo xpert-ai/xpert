@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input } from '@angular/core'
 import { FFlowModule } from '@foblex/flow'
-import { PlusSvgComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, PlusSvgComponent } from '@xpert-ai/headless-ui'
 import { XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
@@ -23,7 +23,15 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   styleUrls: ['./chunker.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FFlowModule, ...ZardTooltipImports, TranslateModule, IconComponent, PlusSvgComponent, XpI18nPipe],
+  imports: [
+    ZardIconComponent,
+    FFlowModule,
+    ...ZardTooltipImports,
+    TranslateModule,
+    IconComponent,
+    PlusSvgComponent,
+    XpI18nPipe
+  ],
   host: {
     tabindex: '-1'
   }

@@ -1,5 +1,5 @@
 import { useId, type CSSProperties } from 'react'
-import { Bot } from 'lucide-react'
+import { Bot } from '@/icons/hugeicons'
 import type { AppearanceConfig, ColorMode } from '../appearance-types'
 import type { ConnectionConfig } from '../types'
 import { desktopColors } from '../theme'

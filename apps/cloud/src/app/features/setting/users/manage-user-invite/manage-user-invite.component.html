@@ -44,7 +44,7 @@
       role="status"
       class="flex min-h-48 items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground"
     >
-      <z-icon zType="loader-circle" class="animate-spin motion-reduce:animate-none" />{{
+      <z-icon zType="huge-loader" class="animate-spin motion-reduce:animate-none" />{{
         'XP.UserSettings.Loading' | translate
       }}
     </div>
@@ -53,7 +53,7 @@
       role="alert"
       class="flex min-h-48 flex-col items-center justify-center gap-3 rounded-lg border border-border p-6 text-center"
     >
-      <z-icon zType="circle-alert" class="text-muted-foreground" />
+      <z-icon zType="huge-alert" class="text-muted-foreground" />
       <p class="text-sm">{{ 'XP.UserSettings.LoadFailed' | translate }}</p>
       <button z-button zType="outline" type="button" (click)="refresh()">
         {{ 'XP.UserSettings.Retry' | translate }}
@@ -221,7 +221,7 @@
                         resendInvite(invite.id, invite.email, invite.role, invite.organization, invite.displayStatus)
                       "
                     >
-                      <z-icon zType="refresh"></z-icon>
+                      <z-icon zType="huge-refresh"></z-icon>
                     </button>
                   }
 
@@ -236,7 +236,7 @@
                     zPosition="top"
                     (click)="deleteInvite(invite.id, invite.email)"
                   >
-                    <z-icon zType="delete"></z-icon>
+                    <z-icon zType="huge-trash"></z-icon>
                   </button>
                 </div>
               </td>
@@ -251,7 +251,7 @@
     <div
       class="flex min-h-52 flex-col items-center justify-center rounded-lg border border-dashed border-border p-6 text-center"
     >
-      <z-icon zType="mail" class="mb-3 text-muted-foreground" zSize="lg" />
+      <z-icon zType="huge-mail" class="mb-3 text-muted-foreground" zSize="lg" />
       <h2 class="text-sm font-medium">
         {{ (state.total ? 'XP.UserSettings.NoMatchingInvites' : 'XP.UserSettings.NoInvites') | translate }}
       </h2>

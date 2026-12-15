@@ -36,7 +36,7 @@
                   'XP.PromptWorkflow.Capabilities.Remove' | translate: { name: optionLabel(group.xpertId, item) }
                 "
               >
-                <z-icon zType="close" class="size-3" />
+                <z-icon zType="huge-close" class="size-3" />
               </button>
             }
           </span>
@@ -65,7 +65,7 @@
   }
   <div class="flex flex-wrap gap-2">
     <button z-button zType="outline" type="button" (click)="open()" [disabled]="disabled() || unsupported()">
-      <z-icon zType="plus" />{{ 'XP.PromptWorkflow.Capabilities.Add' | translate }}
+      <z-icon zType="huge-add" />{{ 'XP.PromptWorkflow.Capabilities.Add' | translate }}
     </button>
     @if (value() != null && !disabled()) {
       <button z-button zType="ghost" type="button" (click)="reset()">
@@ -88,7 +88,7 @@
         (click)="close()"
         [attr.aria-label]="'XP.PromptWorkflow.Close' | translate"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody>

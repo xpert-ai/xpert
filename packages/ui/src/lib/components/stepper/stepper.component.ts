@@ -241,7 +241,7 @@ export class ZardStepperPreviousDirective {
             <span [class]="railClasses()">
               <span [class]="indicatorClasses(step, index)" [attr.data-size]="zSize()">
                 @if (showCompletedIndicator(step, index)) {
-                  <z-icon zType="check" class="size-4" aria-hidden="true" />
+                  <z-icon zType="huge-check" class="size-4" aria-hidden="true" />
                 } @else {
                   {{ index + 1 }}
                 }
@@ -386,6 +386,10 @@ export class ZardStepperComponent {
   }
 
   isStepCompleted(step: ZardStepComponent): boolean {
+    if (step.hasExplicitCompleted) {
+      return step.completed
+    }
+
     if (step.stepControl) {
       return step.hasVisited && step.stepControl.valid
     }

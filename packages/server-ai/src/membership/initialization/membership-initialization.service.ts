@@ -1,3 +1,4 @@
+import { sharedProviderVisibility } from '../../copilot/provider-access'
 import { Injectable, Optional } from '@nestjs/common'
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm'
 import {
@@ -603,6 +604,7 @@ export class MembershipInitializationService {
             where: {
                 tenantId,
                 organizationId,
+                visibility: sharedProviderVisibility(),
                 enabled: true
             }
         })

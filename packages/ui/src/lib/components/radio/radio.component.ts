@@ -120,7 +120,7 @@ export class ZardRadioGroupComponent implements ControlValueAccessor, ZardRadioG
   imports: [ZardIdDirective],
   template: `
     <label [class]="itemClasses()" zardId="radio" #z="zardId">
-      <span class="relative flex shrink-0 items-center justify-center">
+      <span class="relative flex h-lh shrink-0 items-center justify-center">
         <input
           type="radio"
           class="peer sr-only"

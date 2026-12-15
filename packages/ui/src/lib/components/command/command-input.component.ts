@@ -25,7 +25,7 @@ import { mergeClasses } from '../../utils/merge-classes'
   imports: [ZardIconComponent],
   template: `
     <div class="flex items-center border-b px-3" cmdk-input-wrapper="">
-      <z-icon zType="search" class="mr-2 shrink-0 opacity-50" />
+      <z-icon zType="huge-search" class="mr-2 shrink-0 opacity-50" />
       <input
         #searchInput
         [class]="classes()"

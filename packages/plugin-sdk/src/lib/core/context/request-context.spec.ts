@@ -23,6 +23,19 @@ describe('RequestContext scope parsing', () => {
     return result
   }
 
+  it('does not infer the origin from a user, arbitrary request properties or client-controlled headers', () => {
+    const request = {
+      user: { id: 'executor', tenantId: 'tenant' },
+      initiator: { userId: 'untrusted' },
+      headers: { 'x-initiator-id': 'forged' }
+    }
+    runWithRequestContext(request, {}, () => {
+      expect(RequestContext.currentUserId()).toBe('executor')
+      expect(RequestContext.currentInitiator()).toBeNull()
+      expect(RequestContext.currentInitiatorId()).toBeNull()
+    })
+  })
+
   it('parses explicit tenant scope from headers', () => {
     const scope = runInContext(
       {
@@ -117,6 +130,24 @@ describe('RequestContext scope parsing', () => {
     )
 
     expect(hasRole).toBe(true)
+  })
+
+  it('reads the same host-bound initiator across SDK copies without using the execution user', () => {
+    const origin = Object.freeze({
+      tenantId: 'tenant',
+      userId: 'origin',
+      organizationId: null,
+      authenticationType: 'user'
+    })
+    runWithRequestContext({ user: { id: 'worker', tenantId: 'tenant' }, headers: {} }, {}, () => {
+      Object.defineProperty(RequestContext.currentRequestContext(), 'initiator', { value: origin })
+      jest.isolateModules(() => {
+        const copy: typeof import('./request-context') = require('./request-context')
+        expect(copy.RequestContext.currentInitiator()).toBe(origin)
+        expect(copy.RequestContext.currentInitiatorId()).toBe('origin')
+        expect(copy.RequestContext.currentUserId()).toBe('worker')
+      })
+    })
   })
 
   it('shares the async context store across separately evaluated SDK modules', () => {

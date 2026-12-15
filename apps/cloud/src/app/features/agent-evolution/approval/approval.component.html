@@ -5,15 +5,17 @@
       class="flex flex-wrap items-center gap-1.5 text-sm text-text-secondary"
     >
       <a routerLink="/agent-evolution/overview" class="hover:underline">{{ 'XP.AgentEvolution.Title' | translate }}</a
-      ><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      ><z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       <a routerLink="/agent-evolution/evaluation" [queryParams]="backQuery()" class="hover:underline">{{
         'XP.AgentEvolution.TabEvaluation' | translate
       }}</a
-      ><i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      ><z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       <strong class="font-medium text-foreground" aria-current="page">{{ p + 'Title' | translate }}</strong>
     </nav>
     <a z-button zType="outline" zSize="lg" routerLink="/agent-evolution/evaluation" [queryParams]="backQuery()"
-      ><i class="ri-arrow-left-line" aria-hidden="true"></i>{{ p + 'Back' | translate }}</a
+      ><z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+        p + 'Back' | translate
+      }}</a
     >
   </div>
 </header>
@@ -75,7 +77,12 @@
             </div>
           </div>
           <button class="text-sm font-medium text-text-accent hover:underline" (click)="open('identity')">
-            {{ p + 'Identity' | translate }} <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+            {{ p + 'Identity' | translate }}
+            <z-icon
+              zType="huge-chevron-right"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            />
           </button>
         </div>
         <div class="divide-y divide-border border-y border-border bg-muted/35">
@@ -89,10 +96,11 @@
                 </p>
                 <p class="mt-0.5">{{ delta.before || (p + 'NotReported' | translate) }}</p>
               </div>
-              <i
-                class="ri-arrow-right-line hidden text-center text-text-secondary @xl/review:block"
+              <z-icon
+                zType="huge-arrow-right"
+                class="inline-flex size-[1em] text-[length:inherit] hidden text-center text-text-secondary @xl/review:block"
                 aria-hidden="true"
-              ></i>
+              />
               <div>
                 <p class="text-sm text-text-secondary">
                   {{ p + 'After' | translate }}
@@ -125,7 +133,12 @@
             }
           </p>
           <button class="shrink-0 font-medium text-text-accent hover:underline" (click)="open('source')">
-            {{ p + 'ViewEvidence' | translate }} <i class="ri-arrow-right-s-line"></i>
+            {{ p + 'ViewEvidence' | translate }}
+            <z-icon
+              zType="huge-chevron-right"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            />
           </button>
         </div>
       </section>
@@ -133,12 +146,19 @@
         <section class="min-w-0 rounded-lg border border-border bg-card px-4 py-3">
           <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <h2 class="flex items-center gap-2 text-lg font-semibold">
-              <i class="ri-flask-line text-base text-text-secondary" aria-hidden="true"></i
-              >{{ p + 'Evaluation' | translate }}
+              <z-icon
+                zType="huge-flask"
+                class="inline-flex size-[1em] text-base text-text-secondary"
+                aria-hidden="true"
+              />{{ p + 'Evaluation' | translate }}
             </h2>
             <button class="text-sm font-medium text-text-accent hover:underline" (click)="open('checks')">
               {{ p + (replay() ? 'ViewReplay' : 'ViewChecks') | translate: { n: c.evaluation?.checks?.length ?? 0 } }}
-              <i class="ri-arrow-right-s-line"></i>
+              <z-icon
+                zType="huge-chevron-right"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
             </button>
           </div>
           @if (c.evaluation?.assessment === 'not_applicable') {
@@ -198,8 +218,11 @@
         <section class="min-w-0 rounded-lg border border-border bg-card px-4 py-3">
           <div class="mb-2.5 flex items-center justify-between gap-2">
             <h2 class="flex items-center gap-2 text-lg font-semibold">
-              <i class="ri-focus-3-line text-base text-text-secondary" aria-hidden="true"></i
-              >{{ p + 'Impact' | translate }}
+              <z-icon
+                zType="huge-target"
+                class="inline-flex size-[1em] text-base text-text-secondary"
+                aria-hidden="true"
+              />{{ p + 'Impact' | translate }}
             </h2>
             <span class="rounded border border-border bg-muted/30 px-1.5 text-sm">{{
               p + c.strategy.definition.publication.mode | translate
@@ -255,7 +278,11 @@
       </div>
       <section class="overflow-hidden rounded-lg border border-border bg-card">
         <div class="flex items-start gap-2.5 border-b border-border bg-muted/35 px-4 py-3">
-          <i [class]="direct() ? 'ri-file-upload-line' : 'ri-rocket-line'" aria-hidden="true"></i>
+          <z-icon
+            [zType]="direct() ? 'huge-file-upload' : 'huge-rocket'"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
           <div>
             <h2 class="font-semibold">
               {{ p + (combinedPublication() ? 'Write' : direct() ? 'Approve' : 'StagedTitle') | translate }}
@@ -376,8 +403,12 @@
                     zType="outline"
                     routerLink="/agent-evolution/release"
                     [queryParams]="{ changeId: c.changeId, target: c.targetId }"
-                    >{{ 'XP.AgentEvolution.TabRelease' | translate }} <i class="ri-arrow-right-line"></i
-                  ></a>
+                    >{{ 'XP.AgentEvolution.TabRelease' | translate }}
+                    <z-icon
+                      zType="huge-arrow-right"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                  /></a>
                 }
                 @if (link(); as l) {
                   <a z-button zType="outline" [routerLink]="l.commands" [queryParams]="l.queryParams">{{

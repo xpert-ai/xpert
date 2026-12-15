@@ -47,7 +47,7 @@ corepack pnpm exec tsc --noEmit -p packages/server-ai/src/agent-invocation/remot
 corepack pnpm remote-view:preview --config packages/server-ai/src/agent-invocation/remote-components/coding-execution/preview.config.mjs
 ```
 
-Preview at `http://127.0.0.1:4412/` uses synthetic, non-sensitive Activity. File download deliberately requires the installed platform. Regression tests exercise the built bundle and production message bridge. Visual review and real Web/Desktop acceptance are recorded in [design-qa.md](design-qa.md) and [the implementation plan](../../../../../../docs/plans/2026-10-07-coding-cli-execution-view-implementation.md#11-webtui-过程流与主题2026-10-07).
+Preview at `http://127.0.0.1:4412/` uses synthetic, non-sensitive Activity. File download deliberately requires the installed platform. Regression tests exercise the built bundle and production message bridge. Visual review and real Web/Desktop acceptance are recorded in [design-qa.md](design-qa.md) and [the acceptance record](../../../../../../docs/plans/2026-10-07-coding-cli-acceptance.md).
 
 The current CSS optimizer emits two warnings for the standard `::highlight()` pseudo-element and preserves those rules. Search highlighting was verified in Chromium and Electron.
 

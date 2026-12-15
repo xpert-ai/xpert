@@ -1,3 +1,12 @@
+import { RequestScopeLevel } from '@xpert-ai/contracts'
+import {
+  OverlayAnimation1,
+  ThemesEnum,
+  ZardBadgeComponent,
+  ZardDividerComponent,
+  ZardIconComponent,
+  ZardMenuItemDirective
+} from '@xpert-ai/headless-ui'
 import { UserNotificationsService } from '../../../@core/services/user-notifications.service'
 import { Dialog } from '@angular/cdk/dialog'
 import { CdkMenuModule } from '@angular/cdk/menu'
@@ -9,8 +18,6 @@ import { Router } from '@angular/router'
 import { I18nService } from '@cloud/app/@shared/i18n'
 import { environment } from '@cloud/environments/environment'
 import { LanguagesEnum, UsersService } from '@cloud/app/@core/state'
-import { OverlayAnimation1 } from '@xpert-ai/headless-ui'
-import { ThemesEnum } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
   AIPermissionsEnum,
@@ -31,23 +38,33 @@ const THEMES = [
   {
     key: 'default',
     caption: 'System',
-    icon: 'settings_suggest'
+    icon: 'huge-monitor'
   },
   {
     key: 'light',
     caption: 'Light',
-    icon: 'light_mode'
+    icon: 'huge-sun'
   },
   {
     key: 'dark',
     caption: 'Dark',
-    icon: 'dark_mode'
+    icon: 'huge-moon'
   }
-]
+] as const
 
 @Component({
   standalone: true,
-  imports: [FormsModule, CdkMenuModule, TranslateModule, UserPipe, UserProfileInlineComponent],
+  imports: [
+    ZardBadgeComponent,
+    ZardDividerComponent,
+    ZardIconComponent,
+    ZardMenuItemDirective,
+    FormsModule,
+    CdkMenuModule,
+    TranslateModule,
+    UserPipe,
+    UserProfileInlineComponent
+  ],
   selector: 'xp-header-user',
   templateUrl: './user.component.html',
   styleUrl: './user.component.scss',
@@ -103,10 +120,17 @@ export class HeaderUserComponent {
   )
 
   private readonly rolePermissions = toSignal(this.store.userRolePermissions$)
-  readonly canUseEntryGuide = computed(() => {
+  readonly activeScope = toSignal(this.store.selectActiveScope())
+  readonly canUseEntryGuide = computed(
+    () => this.activeScope()?.level === RequestScopeLevel.ORGANIZATION && !!this.userSignal()?.id
+  )
+  readonly canManageOrganizationApplications = computed(() => {
     this.rolePermissions()
-    return this.store.hasPermission(AIPermissionsEnum.XPERT_EDIT)
+    return this.canUseEntryGuide() && this.store.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL)
   })
+  openOrganizationApplications() {
+    return this.router.navigate(['/organization/setup'], { queryParams: { task: 'applications' } })
+  }
 
   readonly firstLetter = computed(() => new UserPipe().transform(this.user())?.[0].toUpperCase())
 

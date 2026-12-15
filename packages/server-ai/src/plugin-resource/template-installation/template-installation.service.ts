@@ -1,9 +1,9 @@
+import type { TemplateInstallationAttempt, TemplateInstallationPreview } from '../queries/index'
 import { TemplateReadinessService } from './template-readiness.service'
 // The database lock owns execution; the row owns recovery. No JWT or captured user is persisted.
 // A dead API releases its session lock. GET then reports interrupted; explicit retry reauthorizes.
 import { IUser, LanguagesEnum, TemplateInstallation } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { ResolveUserOrganizationAccessCommand } from '@xpert-ai/server-core'
 import { ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { DataSource, QueryRunner } from 'typeorm'
@@ -16,6 +16,7 @@ import { capabilityTemplateId } from '../../xpert-template/capabilities/template
 import { PluginTemplateInstallCommand } from '../commands/install-template.command'
 import { PluginResourceInstallResult } from '../installation/plugin-resource-installer.service'
 import { TemplateInstallationEntity } from './template-installation.entity'
+import { resolveTemplateInstallationScope } from './template-installation-scope'
 import { TemplateInstallationLocks } from './template-installation-locks'
 import { InstallationInput, InstallationList } from './template-installation.schema'
 import { FindXpertQuery } from '../../xpert/queries/get-one.query'
@@ -42,22 +43,12 @@ export class TemplateInstallationService {
         return this.database.getRepository(TemplateInstallationEntity)
     }
 
-    private async scope() {
-        const tenantId = RequestContext.currentTenantId()
-        const organizationId = RequestContext.getOrganizationId()
-        const userId = RequestContext.currentUserId()
-        // Resource-bound API credentials must not be promoted to the owner's human session.
-        if (!tenantId || !organizationId || !userId || RequestContext.currentApiPrincipal())
-            throw new ForbiddenException(t('server-ai:Error.TemplateInstallationScope'))
-        const user = await this.commands.execute<ResolveUserOrganizationAccessCommand, IUser | null>(
-            new ResolveUserOrganizationAccessCommand({ tenantId, organizationId, userId })
-        )
-        if (!user) throw new ForbiddenException(t('server-ai:Error.TemplateInstallationScope'))
-        return { tenantId, organizationId, userId, user }
-    }
-
-    async create(input: InstallationInput): Promise<TemplateInstallation> {
-        const { user, ...scope } = await this.scope()
+    /**
+     * Reuse the receipt for an identical request. When starting a reviewed installation, compare the
+     * template and dependency hashes with the approved preview before persisting a new attempt.
+     */
+    async create(input: InstallationInput, approved?: TemplateInstallationPreview): Promise<TemplateInstallation> {
+        const { user, ...scope } = await resolveTemplateInstallationScope(this.commands)
         await this.workspaces.assertCanAuthor(input.workspaceId)
         const language = input.locale ?? RequestContext.getLanguageCode() ?? 'en-US'
         const requestHash = installationHash({ ...input, language })
@@ -70,6 +61,12 @@ export class TemplateInstallationService {
                 input.locale ? { locale: input.locale } : undefined
             )
             const prepared = await this.readiness.prepare(template, input.workspaceId)
+            if (
+                approved &&
+                (approved.sourceHash !== templateInstallationSourceHash(template) ||
+                    approved.dependencies !== installationHash(prepared.readiness.dependencies))
+            )
+                throw new ConflictException(t('server-ai:Error.TemplateInstallationSourceChanged'))
             const candidate = this.repository.create({
                 ...scope,
                 id: randomUUID(),
@@ -105,8 +102,26 @@ export class TemplateInstallationService {
         return this.receipt(row)
     }
 
+    /** Read a receipt only within the current author's trusted key namespace. */
+    async getForSource(id: string, keyPrefix: string) {
+        const { row } = await this.load(id, { keyPrefix })
+        const receipt = await this.receipt(row)
+        // Keep approval fingerprints internal. Public HTTP receipts never include these hashes.
+        return {
+            receipt,
+            review: { attempt: receipt.attempt, requestHash: row.requestHash, sourceHash: row.sourceHash }
+        }
+    }
+
+    /** Recheck ownership here and the approved attempt under the execution lock. */
+    async retryForSource(id: string, keyPrefix: string, reviewed: TemplateInstallationAttempt) {
+        const { row, user } = await this.load(id, { keyPrefix })
+        if (!reviewed) throw new ForbiddenException(t('server-ai:Error.TemplateInstallationInvalid'))
+        return this.start(row, user, false, reviewed)
+    }
+
     async list(query: InstallationList) {
-        const { tenantId, organizationId, userId } = await this.scope()
+        const { tenantId, organizationId, userId } = await resolveTemplateInstallationScope(this.commands)
         await this.workspaces.assertCanAuthor(query.workspaceId)
         const [rows, total] = await this.repository.findAndCount({
             where: { tenantId, organizationId, userId, workspaceId: query.workspaceId },
@@ -122,9 +137,11 @@ export class TemplateInstallationService {
         return this.start(row, user)
     }
 
-    private async load(id: string) {
-        const { user, ...scope } = await this.scope()
+    private async load(id: string, source?: { keyPrefix: string }) {
+        const { user, ...scope } = await resolveTemplateInstallationScope(this.commands)
         const row = await this.repository.findOneBy({ id, ...scope })
+        if (source && (!source.keyPrefix || !row?.idempotencyKey.startsWith(source.keyPrefix)))
+            throw new ForbiddenException(t('server-ai:Error.TemplateInstallationNotFound'))
         if (!row) throw new NotFoundException(t('server-ai:Error.TemplateInstallationNotFound'))
         await this.workspaces.assertCanAuthor(row.workspaceId)
         return { row, user }
@@ -158,7 +175,8 @@ export class TemplateInstallationService {
     private async start(
         prior: TemplateInstallationEntity,
         user: IUser,
-        firstAttemptOnly = false
+        firstAttemptOnly = false,
+        reviewed?: TemplateInstallationAttempt
     ): Promise<TemplateInstallation> {
         if (prior.status === 'succeeded' || prior.errorCode === 'SOURCE_CHANGED') return this.receipt(prior)
         const runner = await this.lock(prior.id, await this.locks.databaseForExecution())
@@ -172,6 +190,14 @@ export class TemplateInstallationService {
                 (firstAttemptOnly && row.attempt > 0)
             )
                 return this.receipt(row, false)
+            // Another caller may have retried while an approval was pending.
+            if (
+                reviewed &&
+                (row.attempt !== reviewed.attempt ||
+                    row.requestHash !== reviewed.requestHash ||
+                    row.sourceHash !== reviewed.sourceHash)
+            )
+                throw new ConflictException(t('server-ai:Error.TemplateInstallationReviewStale'))
             row.status = 'running'
             row.attempt++
             row.errorCode = null
@@ -208,7 +234,7 @@ export class TemplateInstallationService {
             Object.assign(row, change)
         }
         try {
-            await this.scope()
+            await resolveTemplateInstallationScope(this.commands)
             await this.workspaces.assertCanAuthor(row.workspaceId)
             const input = row.input
             const result = await this.commands.execute<PluginTemplateInstallCommand, PluginResourceInstallResult>(

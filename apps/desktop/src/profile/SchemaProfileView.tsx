@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from '@/icons/hugeicons'
 import type { ProfileViewSession } from '../assistant-profile-types'
 import { invoke } from '../host'
 import { t, useLocale } from '../i18n'

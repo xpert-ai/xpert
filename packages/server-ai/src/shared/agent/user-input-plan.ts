@@ -6,6 +6,7 @@ import {
     REQUEST_USER_INPUT_RESULT_PURPOSE_PLAN_CLARIFICATION,
     REQUEST_USER_INPUT_RESULT_TYPE,
     REQUEST_USER_INPUT_TOOL_NAME,
+    isRequestUserInputQuestions,
     type RequestUserInputParams,
     type RequestUserInputResult
 } from '@xpert-ai/chatkit-types'
@@ -35,9 +36,15 @@ function invalidInput() {
     )
 }
 
-export const resolvePlanModeUserInputMessage: ClientToolMessageResolver = (message, call) => {
+export const resolvePlanModeUserInputMessage: ClientToolMessageResolver = (message, call, executeClientTool) => {
+    if (!isPlanModeUserInput(call.args)) throw invalidInput()
+    return resolveQuestionUserInputMessage(message, call, executeClientTool)
+}
+
+export const resolveQuestionUserInputMessage: ClientToolMessageResolver = (message, call) => {
     const params = call.args
-    if (!isPlanModeUserInput(params)) throw invalidInput()
+    const ordinary = isRequestUserInputQuestions(params)
+    if (!ordinary && !isPlanModeUserInput(params)) throw invalidInput()
     let content: unknown = message.content
     if (typeof content === 'string') {
         try {
@@ -53,10 +60,12 @@ export const resolvePlanModeUserInputMessage: ClientToolMessageResolver = (messa
         type: REQUEST_USER_INPUT_RESULT_TYPE,
         requestId: call.id,
         status: response.status,
-        purpose:
-            params.questions.length === 1 && params.questions[0].id === 'implement_plan'
-                ? REQUEST_USER_INPUT_RESULT_PURPOSE_IMPLEMENTATION_CONFIRMATION
-                : REQUEST_USER_INPUT_RESULT_PURPOSE_PLAN_CLARIFICATION,
+        ...(ordinary ? { schemaVersion: 1 as const } : {}),
+        purpose: ordinary
+            ? 'clarification'
+            : params.questions.length === 1 && params.questions[0].id === 'implement_plan'
+              ? REQUEST_USER_INPUT_RESULT_PURPOSE_IMPLEMENTATION_CONFIRMATION
+              : REQUEST_USER_INPUT_RESULT_PURPOSE_PLAN_CLARIFICATION,
         answers: []
     }
     if (response.status === 'submitted') {
@@ -69,7 +78,7 @@ export const resolvePlanModeUserInputMessage: ClientToolMessageResolver = (messa
             throw invalidInput()
         result.answers = params.questions.map((question) => {
             const answer = answers.data.find(({ id }) => id === question.id)
-            if (!answer) throw invalidInput()
+            if (!answer || (ordinary && !answer.value.trim())) throw invalidInput()
             const option = question.options.find(({ label }) => label === answer.value)
             if (answer.type === 'option' && !option) throw invalidInput()
             return {

@@ -6,10 +6,10 @@ import { RouterModule } from '@angular/router'
 import { TMessageComponent, TMessageComponentIframe } from '@cloud/app/@core'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpertHomeService } from '../../home.service'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
-  imports: [CdkMenuModule, RouterModule, TranslateModule, ...ZardTooltipImports],
+  imports: [ZardIconComponent, CdkMenuModule, RouterModule, TranslateModule, ...ZardTooltipImports],
   selector: 'chat-component-message-iframe',
   templateUrl: './iframe.component.html',
   styleUrl: 'iframe.component.scss',

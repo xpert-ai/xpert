@@ -10,7 +10,7 @@ import {
   type XpertAssistantProfile,
   type XpertExtensionViewManifest
 } from '@xpert-ai/contracts'
-import { XpI18nPipe, ZardButtonComponent, ZardHoverCardComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpI18nPipe, ZardButtonComponent, ZardHoverCardComponent } from '@xpert-ai/headless-ui'
 import { map } from 'rxjs'
 import { injectApiBaseUrl, ViewExtensionApiService } from '@cloud/app/@core'
 import { EmojiAvatarComponent } from '../../avatar/emoji-avatar/avatar.component'
@@ -23,6 +23,7 @@ let nextProfileId = 0
   standalone: true,
   selector: 'xp-assistant-profile',
   imports: [
+    ZardIconComponent,
     DatePipe,
     TranslateModule,
     XpI18nPipe,

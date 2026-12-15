@@ -1,13 +1,13 @@
 import * as React from 'react'
 import { ImagePreview } from './ImagePreview'
 import type { Client, WorkspaceFileScope, XpertWorkspaceFile } from './client'
-import { Download, Loader2, Save } from 'lucide-react'
+import { Download, Loader2, Save } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { useFilesTranslation } from './i18n'
 import type { FileEditorHandle } from './client'
 import { downloadBlob } from './download'
 import { fileName } from './workspace-file-utils'
-import { canWriteWorkspaceFile } from './client'
+import { filePermissions } from './client'
 import { fileKind, sameFileBytes } from './file-types'
 
 const MarkdownEditor = React.lazy(() => import('./MarkdownEditor'))
@@ -62,7 +62,7 @@ export function WorkspaceFileEditor({
                 signal: abort.signal
             })
             if (abort.signal.aborted) return
-            setCanWrite(canWriteWorkspaceFile(document))
+            setCanWrite(filePermissions(scope, document).can('file.update'))
             const blob = await client.workbench.downloadFile(scope, file.filePath, {
                 signal: abort.signal
             })
@@ -107,7 +107,7 @@ export function WorkspaceFileEditor({
             const document = await client.workbench.readFile(scope, file.filePath, {
                 signal: abort?.signal
             })
-            if (!canWriteWorkspaceFile(document)) {
+            if (!filePermissions(scope, document).can('file.update')) {
                 setCanWrite(false)
                 throw new Error(t('workbench.files.readOnly'))
             }
@@ -222,8 +222,14 @@ export function WorkspaceFileEditor({
                 >
                     <Download size={16} />
                 </Button>
-                {editable && (
-                    <Button size="sm" disabled={!dirty || loading || saving} onClick={saveFromToolbar}>
+                {textFile && (
+                    <Button
+                        size="sm"
+                        title={canWrite ? undefined : t('workbench.files.readOnlyHint')}
+                        className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+                        disabled={!editable || !dirty || loading || saving}
+                        onClick={saveFromToolbar}
+                    >
                         {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}{' '}
                         {t(saving ? 'workbench.files.saving' : 'workbench.files.save')}
                     </Button>

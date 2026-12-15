@@ -10,7 +10,7 @@
       [zTooltip]="'XP.Knowledgebase.NewFiles' | translate: { Default: 'New Files' }"
       (click)="uploadDocuments()"
     >
-      <z-icon zType="add"></z-icon>
+      <z-icon zType="huge-add"></z-icon>
     </button>
   </div>
 </div>
@@ -101,9 +101,9 @@
                 "
               >
                 @if (expandedElement?.id === element.id) {
-                  <z-icon zType="keyboard_arrow_up"></z-icon>
+                  <z-icon zType="huge-chevron-up"></z-icon>
                 } @else {
-                  <z-icon zType="keyboard_arrow_down"></z-icon>
+                  <z-icon zType="huge-chevron-down"></z-icon>
                 }
               </button>
 
@@ -117,7 +117,7 @@
                   zPosition="top"
                   (click)="restartParsing(element.id)"
                 >
-                  <z-icon zType="restart_alt"></z-icon>
+                  <z-icon zType="huge-refresh"></z-icon>
                 </button>
               } @else if (element.status === 'running') {
                 <button
@@ -129,7 +129,7 @@
                   zPosition="top"
                   (click)="stopParsing(element.id)"
                 >
-                  <z-icon zType="stop_circle"></z-icon>
+                  <z-icon zType="huge-stop-circle"></z-icon>
                 </button>
               } @else {
                 <button
@@ -141,7 +141,7 @@
                   zPosition="top"
                   (click)="startParsing(element)"
                 >
-                  <z-icon zType="play_circle"></z-icon>
+                  <z-icon zType="huge-play-circle"></z-icon>
                 </button>
               }
 
@@ -157,7 +157,7 @@
                 zPosition="top"
                 (click)="deleteDocument(element)"
               >
-                <z-icon zType="delete"></z-icon>
+                <z-icon zType="huge-trash"></z-icon>
               </button>
             </div>
           </td>

@@ -93,7 +93,7 @@
         [zTooltip]="'XP.Xpert.MainAgentTip' | translate: { Default: 'Main agent, responsible for receiving messages' }"
         zPosition="top"
       >
-        <i class="ri-vip-crown-2-fill text-sm text-amber-500"></i>
+        <z-icon zType="huge-crown" class="inline-flex size-[1em] text-sm text-amber-500" aria-hidden="true" />
       </div>
     }
     @if (isStart()) {
@@ -102,40 +102,47 @@
         [zTooltip]="'XP.Xpert.StartNodeTip' | translate: { Default: 'Start node, agent pre-processing logic entry' }"
         zPosition="top"
       >
-        <i class="ri-run-line text-primary-500"></i>
+        <z-icon
+          zType="huge-play"
+          class="inline-flex size-[1em] text-[length:inherit] text-primary-500"
+          aria-hidden="true"
+        />
       </div>
     }
     @if (isSensitive()) {
-      <i
-        class="ri-shield-keyhole-line mr-1 text-lg text-text-warning"
+      <z-icon
+        zType="huge-shield-key"
+        class="inline-flex size-[1em] mr-1 text-lg text-text-warning"
         [zTooltip]="
           'XP.Xpert.SensitiveAgentTip'
             | translate: { Default: 'Sensitive agents require user confirmation before execution' }
         "
         zPosition="top"
-      >
-      </i>
+        aria-hidden="true"
+      />
     }
     @if (isEnd()) {
-      <i
-        class="ri-stop-circle-line mr-1 text-lg text-text-secondary"
+      <z-icon
+        zType="huge-stop-circle"
+        class="inline-flex size-[1em] mr-1 text-lg text-text-secondary"
         [zTooltip]="
           'XP.Xpert.EndAgentTip'
             | translate: { Default: 'The terminal agent, the run of chat ends after agent completed' }
         "
         zPosition="top"
-      >
-      </i>
+        aria-hidden="true"
+      />
     }
     @if (isDisableOutput()) {
-      <i
-        class="ri-volume-mute-fill mr-1 text-lg text-sky-500"
+      <z-icon
+        zType="huge-volume-off"
+        class="inline-flex size-[1em] mr-1 text-lg text-sky-500"
         [zTooltip]="
           'XP.Xpert.DisableOutputTip' | translate: { Default: 'Disable returning the agent\'s output to the user' }
         "
         zPosition="top"
-      >
-      </i>
+        aria-hidden="true"
+      />
     }
     <div class="flex flex-col overflow-hidden text-text-primary">
       <span class="text-base font-semibold uppercase truncate">{{ agentLabel() }}</span>

@@ -5,37 +5,44 @@
       <p class="text-sm text-text-tertiary">{{ 'XP.Copilot.Management.Description' | translate }}</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <button z-button zType="outline" (click)="bulkReplace()">
-        <i class="ri-arrow-left-right-line" aria-hidden="true"></i>{{ 'XP.Copilot.Management.BulkReplace' | translate }}
-      </button>
-      <button z-button zType="outline" (click)="defaults()">
-        <i class="ri-brain-line" aria-hidden="true"></i>{{ 'XP.Copilot.Management.DefaultModels' | translate }}
-      </button>
+      @if (canEditShared()) {
+        <button z-button zType="outline" (click)="bulkReplace()">
+          <z-icon zType="huge-exchange" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+            'XP.Copilot.Management.BulkReplace' | translate
+          }}
+        </button>
+        <button z-button zType="outline" (click)="defaults()">
+          <z-icon zType="huge-brain" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+            'XP.Copilot.Management.DefaultModels' | translate
+          }}
+        </button>
+      }
       <button z-button (click)="addProvider()">
-        <i class="ri-add-line" aria-hidden="true"></i>{{ 'XP.Copilot.Management.AddProvider' | translate }}
+        <z-icon zType="huge-add" aria-hidden="true" />{{ 'XP.Copilot.Management.AddProvider' | translate }}
       </button>
     </div>
   </header>
-  @if (planLoading()) {
+  @if (readOnlyLoading()) {
     <p role="status" class="mb-4 text-sm text-muted-foreground">
       {{ 'XP.Copilot.PlanConnections.Loading' | translate }}
     </p>
-  } @else if (planError()) {
+  } @else if (readOnlyError()) {
     <div role="alert" class="mb-4 flex flex-wrap items-center gap-2 text-sm text-text-warning">
-      {{ 'XP.Copilot.PlanConnections.LoadFailed' | translate }} {{ planError() }}
-      <button z-button zType="ghost" (click)="loadPlanConnections()">{{ 'XP.ACTIONS.Retry' | translate }}</button>
+      {{ 'XP.Copilot.PlanConnections.LoadFailed' | translate }} {{ readOnlyError() }}
+      <button z-button zType="ghost" (click)="loadReadOnlyConnections()">{{ 'XP.ACTIONS.Retry' | translate }}</button>
     </div>
-  } @else if (planConnections().length) {
+  } @else if (planSummary().connections) {
     <div class="mb-4 flex flex-wrap items-center gap-3 text-sm">
-      <i class="ri-box-3-line text-muted-foreground" aria-hidden="true"></i>
-      <span>{{
-        'XP.Copilot.PlanConnections.Summary'
-          | translate: { connections: planConnections().length, models: planModelCount() }
-      }}</span>
+      <z-icon
+        zType="huge-box"
+        class="inline-flex size-[1em] text-[length:inherit] text-muted-foreground"
+        aria-hidden="true"
+      />
+      <span>{{ 'XP.Copilot.PlanConnections.Summary' | translate: planSummary() }}</span>
       <a z-button zType="link" routerLink="/settings/account/models"
         >{{ 'XP.Copilot.PlanConnections.ViewBenefits' | translate
-        }}<i class="ri-arrow-right-up-line" aria-hidden="true"></i
-      ></a>
+        }}<z-icon zType="huge-arrow-up-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+      /></a>
     </div>
   }
   <div class="mb-6 flex flex-wrap items-center gap-3">
@@ -69,9 +76,11 @@
         {{ 'XP.Copilot.ClearFilters' | translate }}
       </button>
     }
-    <span class="ml-auto text-sm text-text-tertiary">{{
-      (organizationId() ? 'XP.Copilot.Management.OrganizationScope' : 'XP.Copilot.Management.SystemScope') | translate
-    }}</span>
+    @if (canEditShared()) {
+      <span class="ml-auto text-sm text-text-tertiary">{{
+        (organizationId() ? 'XP.Copilot.Management.OrganizationScope' : 'XP.Copilot.Management.SystemScope') | translate
+      }}</span>
+    }
   </div>
   @if (error()) {
     <div role="alert" class="mb-4 flex items-center gap-3 text-destructive">
@@ -84,27 +93,40 @@
   <div class="space-y-3">
     @for (group of filtered(); track group.id) {
       <section class="overflow-hidden rounded-xl border border-border bg-muted/30">
-        @if (activePlan(group); as plan) {
-          <xp-plan-provider [connection]="plan" [schema]="group.schema" [search]="search()">
+        @if (activeReadOnly(group); as entry) {
+          <xp-read-only-provider [connection]="entry" [schema]="group.schema" [search]="search()">
             <div provider-version class="flex flex-wrap items-center gap-2">
+              <z-badge zType="outline">{{ 'XP.Copilot.PlanConnections.ReadOnly' | translate }}</z-badge>
               <ng-container *ngTemplateOutlet="providerVersion; context: { $implicit: group }" />
             </div>
             <div connection-controls>
               <ng-container
-                *ngTemplateOutlet="connectionControls; context: { $implicit: group, selectedId: plan.id }"
+                *ngTemplateOutlet="connectionControls; context: { $implicit: group, selectedId: entry.id }"
               />
             </div>
-          </xp-plan-provider>
+          </xp-read-only-provider>
         } @else if (active(group); as connection) {
           <copilot-provider
             [providerId]="connection.modelProvider.id"
+            [connection]="connection"
+            [schema]="group.schema"
             [modelSearch]="search()"
             [managedConnections]="true"
+            [readonly]="!canEditConnection(connection)"
             (changed)="refresh()"
             (addedModel)="refresh()"
             (modelsImported)="refresh()"
           >
             <div provider-version class="flex flex-wrap items-center gap-2">
+              <z-badge zType="outline">{{ 'XP.Copilot.Management.Editable' | translate }}</z-badge>
+              @if (organizationId()) {
+                <z-badge zType="secondary">{{
+                  (connection.visibility === 'private'
+                    ? 'XP.Copilot.Management.OnlyMe'
+                    : 'XP.Copilot.Management.OrganizationShared'
+                  ) | translate
+                }}</z-badge>
+              }
               <ng-container *ngTemplateOutlet="providerVersion; context: { $implicit: group }" />
             </div>
             <div connection-controls>
@@ -121,11 +143,7 @@
                   <img [src]="schema.icon_small | i18n" [alt]="schema.label | i18n" class="h-8 w-8 object-contain" />
                 }
                 <h3 class="text-lg font-semibold">{{ schema.label | i18n }}</h3>
-                <xp-provider-plugin-version
-                  [source]="schema.plugin"
-                  [plugin]="providerPlugin(schema)"
-                  (updated)="refresh()"
-                />
+                <ng-container *ngTemplateOutlet="providerVersion; context: { $implicit: group }" />
               </div>
               <div class="mt-3 flex flex-wrap gap-2 text-xs text-text-tertiary">
                 @for (type of schema.supported_model_types; track type) {
@@ -142,13 +160,20 @@
                 {{ 'XP.Copilot.Management.ApiKeyRequired' | translate }}
               </p>
               <button z-button class="w-full gap-2 pointer-coarse:min-h-[44px]" (click)="addProvider(group.schema)">
-                <i class="ri-equalizer-line" aria-hidden="true"></i>{{ 'XP.Copilot.Management.AddApiKey' | translate }}
+                <z-icon
+                  zType="huge-sliders"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />{{ 'XP.Copilot.Management.AddApiKey' | translate }}
               </button>
             </div>
           </div>
           <p class="flex items-center gap-2 border-t border-border px-5 py-3 text-sm text-text-tertiary">
-            <i class="ri-information-fill text-primary" aria-hidden="true"></i
-            >{{ 'XP.Copilot.Management.PendingHint' | translate }}
+            <z-icon
+              zType="huge-info"
+              class="inline-flex size-[1em] text-[length:inherit] text-primary"
+              aria-hidden="true"
+            />{{ 'XP.Copilot.Management.PendingHint' | translate }}
           </p>
         }
       </section>
@@ -158,7 +183,7 @@
       }
     }
   </div>
-  @if (schemas().length || !loading()) {
+  @if (canEditShared() && (schemas().length || !loading())) {
     @defer (on viewport) {
       <xp-provider-marketplace (providersChanged)="refresh()" />
     } @placeholder {
@@ -170,25 +195,14 @@
 </div>
 
 <ng-template #providerVersion let-group>
-  @if (group.schema; as schema) {
+  @if (canEditShared() && group.schema; as schema) {
     <xp-provider-plugin-version [source]="schema.plugin" [plugin]="providerPlugin(schema)" (updated)="refresh()" />
-  }
-  @if (group.planConnections.length) {
-    <z-badge zType="outline">{{
-      'XP.Copilot.PlanConnections.PlanCount' | translate: { count: group.planConnections.length }
-    }}</z-badge>
-    @if (group.connections.length) {
-      <z-badge zType="outline">{{
-        'XP.Copilot.PlanConnections.OrganizationCount' | translate: { count: group.connections.length }
-      }}</z-badge>
-    }
   }
 </ng-template>
 <ng-template #connectionControls let-group let-selectedId="selectedId">
   <xp-provider-connections
     [connections]="group.connections"
-    [planConnections]="group.planConnections"
-    [organizationScope]="!!organizationId()"
+    [readOnlyConnections]="group.readOnlyConnections"
     [selectedId]="selectedId"
     [catalogs]="catalogs()"
     [catalogErrors]="catalogErrors()"

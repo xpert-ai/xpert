@@ -13,6 +13,7 @@ import { IsJSON, IsOptional, IsString } from 'class-validator'
 import { Exclude } from 'class-transformer'
 import { Column, Entity, JoinTable, ManyToMany, OneToMany } from 'typeorm'
 import { XpertTool } from '../core/entities/internal'
+import type { Snapshot } from '../mcp-consumer/upgrade/compare'
 import { WorkspaceBaseEntity } from '../core/entities/base.entity'
 
 @Entity('xpert_toolset')
@@ -49,6 +50,11 @@ export class XpertToolset extends WorkspaceBaseEntity implements IXpertToolset {
     @IsOptional()
     @Column({ type: 'json', nullable: true })
     options?: TXpertToolsetOptions
+
+    // Only the scoped upgrade transaction may write the installed tool versions.
+    @Exclude()
+    @Column({ type: 'jsonb', nullable: true, select: false, insert: false, update: false })
+    mcpToolSnapshot?: Snapshot
 
     @ApiPropertyOptional({ type: () => Object })
     @IsJSON()

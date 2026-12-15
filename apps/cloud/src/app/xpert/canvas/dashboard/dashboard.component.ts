@@ -3,11 +3,11 @@ import { TranslateModule } from '@ngx-translate/core'
 import { XpertHomeService } from '@cloud/app/xpert/'
 import { TMessageComponent, TMessageContentComponent } from '@cloud/app/@core'
 import { ChatMessageDashboardComponent } from '../../ai-message/dashboard/dashboard.component'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   standalone: true,
-  imports: [TranslateModule, ...ZardTooltipImports, ChatMessageDashboardComponent],
+  imports: [ZardIconComponent, TranslateModule, ...ZardTooltipImports, ChatMessageDashboardComponent],
   selector: 'chat-canvas-dashboard',
   templateUrl: './dashboard.component.html',
   styleUrl: 'dashboard.component.scss',

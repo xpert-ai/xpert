@@ -379,6 +379,10 @@ export class MembershipService {
         return this.usage.findUserUsage(tenantId, userId, query, options, membershipId, organizationId)
     }
 
+    resolveConsumptionEntitlement(input: Parameters<MembershipBillingService['resolveConsumptionEntitlement']>[0]) {
+        return this.billing.resolveConsumptionEntitlement(input)
+    }
+
     async assertCanUse(
         input: Pick<
             RecordUsageInput,
@@ -392,8 +396,12 @@ export class MembershipService {
             | 'model'
         >,
         modelAccess?: IModelAccessResolution
-    ): Promise<void> {
+    ) {
         return this.billing.assertCanUse(input, modelAccess)
+    }
+
+    settleModelUsage(input: RecordUsageInput & { sourceReference: string }) {
+        return this.billing.settleModelUsage(input)
     }
 
     async recordUsage(input: RecordUsageInput): Promise<MembershipPointLedger | null> {

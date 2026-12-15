@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing'
 import { OverlayContainer } from '@angular/cdk/overlay'
 import { TranslateModule } from '@ngx-translate/core'
 import { AiModelTypeEnum, ICopilot, ProviderModelCatalog } from '@xpert-ai/contracts'
-import { groupPlanConnections } from './plan-connections'
+import { groupReadOnlyConnections } from './plan-connections'
 import { planModel } from './plan-connections.fixture'
 import { connectionState, ProviderConnectionsComponent } from './connection-menu.component'
 
@@ -20,9 +20,8 @@ describe('provider connection management', () => {
     TestBed.configureTestingModule({ imports: [ProviderConnectionsComponent, TranslateModule.forRoot()] })
     const fixture = TestBed.createComponent(ProviderConnectionsComponent)
     fixture.componentRef.setInput('connections', [connection])
-    fixture.componentRef.setInput('planConnections', groupPlanConnections([planModel]))
+    fixture.componentRef.setInput('readOnlyConnections', groupReadOnlyConnections([planModel], true))
     fixture.componentRef.setInput('selectedId', planModel.copilotId)
-    fixture.componentRef.setInput('organizationScope', true)
     fixture.detectChanges()
     await fixture.whenStable()
     expect(fixture.nativeElement.textContent).toContain('XP.Copilot.PlanConnections.ViewConnection')

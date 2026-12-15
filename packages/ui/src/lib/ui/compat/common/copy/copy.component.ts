@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '../../../../components/icon'
 import { Clipboard } from '@angular/cdk/clipboard'
 
 import { Component, HostListener, inject, input, numberAttribute, signal } from '@angular/core'
@@ -7,7 +8,7 @@ import { switchMap, tap } from 'rxjs/operators'
 
 @Component({
   standalone: true,
-  imports: [],
+  imports: [ZardIconComponent],
   selector: 'xp-copy',
   templateUrl: 'copy.component.html',
   styleUrls: ['copy.component.scss']

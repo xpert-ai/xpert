@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common'
 import { Component, computed, effect, inject, model, signal, viewChild } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { ActivatedRoute, Router } from '@angular/router'
-import { SafePipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, SafePipe } from '@xpert-ai/headless-ui'
 import { XpCheckboxComponent } from '@xpert-ai/headless-ui'
 import { XpI18nPipe, TSelectOption } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
@@ -41,6 +41,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   templateUrl: './step.component.html',
   styleUrls: ['./step.component.scss'],
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     TranslateModule,

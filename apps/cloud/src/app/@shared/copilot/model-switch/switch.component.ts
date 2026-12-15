@@ -1,4 +1,4 @@
-import { ZardTableImports, ZardRadioGroupComponent, ZardRadioComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTableImports, ZardRadioGroupComponent, ZardRadioComponent } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
@@ -19,6 +19,7 @@ export interface ModelSwitchData {
   standalone: true,
   selector: 'xp-model-switch-dialog',
   imports: [
+    ZardIconComponent,
     ...ZardTableImports,
     ZardRadioGroupComponent,
     ZardRadioComponent,

@@ -13,6 +13,7 @@ import {
     TXpertTeamNode,
     WorkflowNodeTypeEnum
 } from '@xpert-ai/contracts'
+import { CopilotTokenRecordCommand } from '../../../copilot-user/commands/token-record.command'
 import { AgentStateAnnotation } from '../../../shared'
 import { WorkflowKnowledgeBaseNodeStrategy } from './strategy'
 
@@ -44,8 +45,9 @@ describe('knowledge pipeline indexing', () => {
         const tasks = { update: jest.fn(async () => undefined) }
         const vectorStore = { addKnowledgeDocument: jest.fn(async () => undefined) }
         const publication = { publish: jest.fn(async () => undefined) }
+        const execute = jest.fn(async () => ({ id: 'execution' }))
         const strategy = new WorkflowKnowledgeBaseNodeStrategy(
-            { execute: jest.fn(async () => ({ id: 'execution' })) } as unknown as CommandBus,
+            { execute } as unknown as CommandBus,
             { execute: jest.fn(async () => ({ id: 'execution' })) } as unknown as QueryBus
         )
         Object.assign(strategy, {
@@ -81,8 +83,18 @@ describe('knowledge pipeline indexing', () => {
                 } as unknown as typeof AgentStateAnnotation.State,
                 { configurable: {} }
             )
-        return { strategy, documents, tasks, vectorStore, publication, run }
+        return { execute, strategy, documents, tasks, vectorStore, publication, run }
     }
+
+    it('never bills chunk estimates before embedding or on provider failure', async () => {
+        for (const fails of [false, true]) {
+            const { execute, run, vectorStore } = setup()
+            if (fails) vectorStore.addKnowledgeDocument.mockRejectedValueOnce(new Error('Embedding failed'))
+            await run()
+            expect(vectorStore.addKnowledgeDocument).toHaveBeenCalledTimes(1)
+            expect(execute).not.toHaveBeenCalledWith(expect.any(CopilotTokenRecordCommand))
+        }
+    })
 
     it('includes the primary key when reading cancellation status under tenant joins', async () => {
         const { strategy, documents } = setup()

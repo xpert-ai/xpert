@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import { Injectable } from '@nestjs/common'
 import { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
 import { AgentMiddleware, AgentMiddlewareStrategy, IAgentMiddlewareContext } from '@xpert-ai/plugin-sdk'
@@ -702,11 +703,7 @@ export class OfficeAutomationMiddleware extends ClientToolMiddleware {
         },
         icon: {
             type: 'svg',
-            value: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect x="4" y="5" width="16" height="14" rx="2" stroke="currentColor" stroke-width="1.5"/>
-<path d="M8 9H14.5C16.4 9 17.5 10 17.5 11.5C17.5 13 16.4 14 14.5 14H10.5V17H8V9Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-</svg>`,
-            color: 'teal'
+            value: builtinIcon('office')
         },
         configSchema: {
             type: 'object',

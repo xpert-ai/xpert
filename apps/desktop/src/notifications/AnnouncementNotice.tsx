@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Bell, X } from 'lucide-react'
+import { Bell, X } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import type { Announcement } from '@xpert-ai/contracts'
 import { t } from '../i18n'

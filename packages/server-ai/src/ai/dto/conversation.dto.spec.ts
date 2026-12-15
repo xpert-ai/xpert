@@ -37,6 +37,23 @@ describe('ChatMessageDTO', () => {
         }
     })
 
+    it('projects both branch formats for the current viewer without modifying the original snapshot', () => {
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
+        const root = { id: 'root', isRoot: true, elapsedTime: 510 }
+        const child = { id: 'child', parentId: 'root', invocationKind: 'sub_agent' as const, sourceToolCallId: 'call' }
+        const runs = [
+            root,
+            { ...child, inputs: { input: 'private' }, agentKey: 'private', model: 'private', error: 'private' }
+        ]
+        for (const stored of [runs, { version: 1 as const, runs }]) {
+            const payload = instanceToPlain(new ChatMessageDTO({ role: 'ai', historicalAgentRuns: stored }))
+            expect(payload).toMatchObject({ historical: true, agentRuns: [root, child] })
+            expect(JSON.stringify(payload)).not.toContain('private')
+            expect(payload).not.toHaveProperty('historicalAgentRuns')
+        }
+        expect(runs[1]).toMatchObject({ error: 'private', model: 'private' })
+    })
+
     it('serializes derived execution summaries without exposing raw execution metadata', () => {
         const dto = new ChatMessageDTO({ id: 'a', role: 'ai' })
         dto.agentRuns = [{ id: 'external', invocationKind: 'external_assistant', model: 'model-a' }]

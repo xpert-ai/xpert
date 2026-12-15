@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Info } from 'lucide-react'
+import { Info } from '@/icons/hugeicons'
 import {
     Button,
     Dialog,
@@ -12,6 +12,7 @@ import {
     DialogDescription
 } from '@xpert-ai/shadcn-ui'
 import type { PipelineGraph } from './bridge'
+import { resolveI18nText } from '@xpert-ai/contracts'
 import { pipelineConfigurationTexts } from './configuration-i18n'
 import { openProjectWorkspace } from './navigation'
 
@@ -117,7 +118,9 @@ export function ProviderTemplate({
             <h3 className="text-sm font-medium">{t.currentBinding}</h3>
             <dl className="grid min-w-0 grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">{t.template}</dt>
-                <dd className="min-w-0 break-words">{pipeline.definition.title}</dd>
+                <dd className="min-w-0 break-words">
+                    {resolveI18nText(pipeline.definition.title, locale) ?? pipeline.definition.key}
+                </dd>
                 <dt className="text-muted-foreground">{t.version}</dt>
                 <dd>{pipeline.definition.version}</dd>
                 <dt className="text-muted-foreground">{t.key}</dt>

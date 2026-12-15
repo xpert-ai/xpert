@@ -1,5 +1,6 @@
+import { resolveI18nText } from '@xpert-ai/contracts'
 import type { Graph, Node } from './bridge'
-export type View = 'all' | 'tree' | 'gantt' | 'board'
+export type View = 'tree' | 'gantt' | 'board'
 export type Grouping = 'hierarchy' | 'pipelineStage' | 'none' | 'status' | 'assignee' | 'kind'
 export type Scale = 'hour' | 'day' | 'week'
 export type Sort = 'source' | 'title' | 'start'
@@ -58,10 +59,11 @@ export function buildRows(
     filters: Filters,
     grouping: Grouping,
     collapsed: Set<string>,
-    sort: Sort
+    sort: Sort,
+    locale = 'en-US'
 ): Row[] {
     const matches = filteredTasks(tasks, filters, sort)
-    if (grouping === 'pipelineStage') return pipelineStageRows(tasks, matches, filters, collapsed, sort)
+    if (grouping === 'pipelineStage') return pipelineStageRows(tasks, matches, filters, collapsed, sort, locale)
     if (grouping === 'hierarchy') return hierarchyRows(tasks, matches, filters, collapsed, sort)
     const row = (task: Node): TaskRow => ({ type: 'task', task, depth: 0, hasChildren: false, contextOnly: false })
     if (grouping === 'none') return matches.map(row)
@@ -139,7 +141,8 @@ function pipelineStageRows(
     matches: Node[],
     filters: Filters,
     collapsed: Set<string>,
-    sort: Sort
+    sort: Sort,
+    locale: string
 ): Row[] {
     const result: Row[] = []
     const matched = new Set(matches.map((task) => task.id))
@@ -185,7 +188,14 @@ function pipelineStageRows(
             let bucket = stages.get(key)
             if (!bucket) {
                 bucket = {
-                    header: { type: 'group', id: key, section, value: stage?.label ?? '', depth: 1, count: 0 },
+                    header: {
+                        type: 'group',
+                        id: key,
+                        section,
+                        value: resolveI18nText(stage?.label, locale) ?? stage?.key ?? '',
+                        depth: 1,
+                        count: 0
+                    },
                     order: stage?.order ?? Infinity,
                     members: [],
                     matches: []

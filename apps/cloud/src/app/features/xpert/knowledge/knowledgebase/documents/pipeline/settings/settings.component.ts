@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogActionGroupDirective,
   XpI18nPipe,
@@ -43,6 +44,7 @@ import { startWith, switchMap } from 'rxjs/operators'
   templateUrl: './settings.component.html',
   styleUrls: ['./settings.component.scss'],
   imports: [
+    ZardIconComponent,
     FormsModule,
     ZardButtonComponent,
     TranslateModule,

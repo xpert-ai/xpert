@@ -3,9 +3,17 @@
     "calls": 1,
     "reason": "Assistant-owned identity adapter validates live Assistant/account bindings and current actor scope before minting a service identity; core identity and queues have no Assistant dependency."
   },
+  "packages/server/src/shared/guards/socket-request-context.interceptor.ts": {
+    "calls": 1,
+    "reason": "Binds the per-message authenticated socket principal in both host context stores before subscribing to the guarded handler. Replaces terminal-specific setup."
+  },
   "packages/server/src/user/execution-identity/index.ts": {
     "calls": 1,
     "reason": "Exports the existing host-only identity factory for the inventoried Assistant-domain adapter; SDK/plugins and ordinary business consumers cannot mint identities."
+  },
+  "packages/server-ai/src/connector/connector-provider.service.ts": {
+    "calls": 1,
+    "reason": "Binds tenant and organization headers only for synchronous static connector strategy selection, without a user, roles or execution authority."
   },
   "packages/server-ai/src/agent-invocation/invocation-monitor.service.ts": {
     "calls": 2,
@@ -107,20 +115,16 @@
     "calls": 2,
     "reason": "Continuation of an authenticated realtime voice session with its existing principal."
   },
-  "packages/server-ai/src/sandbox/sandbox-terminal.gateway.ts": {
-    "calls": 1,
-    "reason": "WebSocket credential verification supplies the principal before terminal authorization."
-  },
   "packages/server-ai/src/shared/request-context.ts": {
-    "calls": 2,
-    "reason": "Low-level compatibility bridge for explicitly reviewed credential and continuation adapters."
+    "calls": 1,
+    "reason": "Restores a captured principal and inherits only same-tenant attribution for explicitly reviewed continuations."
   },
   "packages/server-ai/src/shared/super-admin-organization-scope.service.ts": {
     "calls": 2,
     "reason": "Existing explicit SUPER_ADMIN organization-switch policy, followed by resource authorization."
   },
   "packages/server-ai/src/workspace-file-access/workspace-file-access.service.ts": {
-    "calls": 2,
+    "calls": 1,
     "reason": "Signed file-session adapter reloads role permissions then checks the original file and host grants."
   },
   "packages/server-ai/src/xpert-template/template-skill-sync.service.ts": {
@@ -131,16 +135,20 @@
     "calls": 2,
     "reason": "Trigger transport callback binds publication scope; dispatched runs use an Assistant or verified channel actor, not publisher grants."
   },
+  "packages/server/src/core/context/platform-request-context.ts": {
+    "calls": 4,
+    "reason": "One compatibility bridge binds SDK and legacy contexts. Only guarded transports bind authenticated initiators. Task adapters supply their own verified identity."
+  },
   "packages/server/src/core/context/request-context.middleware.ts": {
     "calls": 2,
     "reason": "Legacy context middleware and compatibility bridge; identity establishment remains in authentication/adapters."
   },
-  "packages/server/src/managed-queue/managed-queue.processor.ts": {
-    "calls": 2,
-    "reason": "Reloads actors via ManagedQueueIdentityAdapter, preserves delegation and validates expiry; actorless jobs grant no user authority."
+  "packages/server/src/managed-queue/managed-queue-identity.adapter.ts": {
+    "calls": 1,
+    "reason": "Revalidates queued initiators and isolates technical, delegated and actorless contexts. Ordinary users enter through runWithExecutionIdentity."
   },
   "packages/server/src/user/execution-identity/execution-identity.ts": {
-    "calls": 2,
+    "calls": 1,
     "reason": "The canonical runner accepts only host-minted, resolved identities and binds both context stores."
   },
   "packages/server-ai/src/xpert-project/pipeline/events/pipeline-event-identity.ts": {

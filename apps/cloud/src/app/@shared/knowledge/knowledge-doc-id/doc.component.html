@@ -1,65 +1,125 @@
 <div class="shrink-0 flex justify-start items-center w-6">
   @if (contentKind() === 'faq') {
-    <z-icon zType="help_outline" class="size-4 text-text-tertiary" />
+    <z-icon zType="huge-help" class="size-4 text-text-tertiary" />
   } @else if (contentKind() === 'wiki') {
-    <z-icon zType="book-open" class="size-4 text-text-tertiary" aria-hidden="true" />
+    <z-icon zType="huge-book-open" class="size-4 text-text-tertiary" aria-hidden="true" />
   } @else {
     @switch (sourceType()) {
       @case (eKDocumentSourceType.LocalFile) {
         @switch (fileKind()) {
           @case ('word') {
-            <i class="ri-file-word-fill text-lg leading-4 text-primary-500"></i>
+            <z-icon
+              zType="huge-file-doc"
+              class="inline-flex size-[1em] text-lg leading-4 text-primary-500"
+              aria-hidden="true"
+            />
           }
           @case ('sheet') {
-            <i class="ri-file-excel-2-fill text-lg leading-4 text-text-accent"></i>
+            <z-icon
+              zType="huge-file-spreadsheet"
+              class="inline-flex size-[1em] text-lg leading-4 text-text-accent"
+              aria-hidden="true"
+            />
           }
           @case ('slide') {
-            <i class="ri-file-ppt-2-fill text-lg leading-4 text-text-secondary"></i>
+            <z-icon
+              zType="huge-file-presentation"
+              class="inline-flex size-[1em] text-lg leading-4 text-text-secondary"
+              aria-hidden="true"
+            />
           }
           @case ('markdown') {
-            <i class="ri-markdown-fill text-lg leading-4 text-text-tertiary"></i>
+            <z-icon
+              zType="huge-markdown"
+              class="inline-flex size-[1em] text-lg leading-4 text-text-tertiary"
+              aria-hidden="true"
+            />
           }
           @case ('text') {
-            <i class="ri-file-text-fill text-lg leading-4 text-text-tertiary"></i>
+            <z-icon
+              zType="huge-file-text"
+              class="inline-flex size-[1em] text-lg leading-4 text-text-tertiary"
+              aria-hidden="true"
+            />
           }
           @case ('pdf') {
-            <i class="ri-file-pdf-2-fill text-lg leading-4 text-primary-500"></i>
+            <z-icon
+              zType="huge-file-pdf"
+              class="inline-flex size-[1em] text-lg leading-4 text-primary-500"
+              aria-hidden="true"
+            />
           }
           @case ('html') {
-            <i class="ri-html5-fill text-lg leading-4 text-text-secondary"></i>
+            <z-icon
+              zType="huge-file-html"
+              class="inline-flex size-[1em] text-lg leading-4 text-text-secondary"
+              aria-hidden="true"
+            />
           }
           @case ('image') {
-            <i class="ri-file-image-fill text-lg leading-4 text-text-accent"></i>
+            <z-icon
+              zType="huge-file-image"
+              class="inline-flex size-[1em] text-lg leading-4 text-text-accent"
+              aria-hidden="true"
+            />
           }
           @case ('video') {
-            <i class="ri-file-video-fill text-lg leading-4 text-text-accent"></i>
+            <z-icon
+              zType="huge-file-video"
+              class="inline-flex size-[1em] text-lg leading-4 text-text-accent"
+              aria-hidden="true"
+            />
           }
           @case ('audio') {
-            <i class="ri-file-audio-fill text-lg leading-4 text-text-accent"></i>
+            <z-icon
+              zType="huge-file-audio"
+              class="inline-flex size-[1em] text-lg leading-4 text-text-accent"
+              aria-hidden="true"
+            />
           }
           @default {
             @switch (category()) {
               @case ('image') {
-                <i class="ri-file-image-fill text-lg leading-4 text-text-accent"></i>
+                <z-icon
+                  zType="huge-file-image"
+                  class="inline-flex size-[1em] text-lg leading-4 text-text-accent"
+                  aria-hidden="true"
+                />
               }
               @case ('video') {
-                <i class="ri-file-video-fill text-lg leading-4 text-text-accent"></i>
+                <z-icon
+                  zType="huge-file-video"
+                  class="inline-flex size-[1em] text-lg leading-4 text-text-accent"
+                  aria-hidden="true"
+                />
               }
               @case ('audio') {
-                <i class="ri-file-audio-fill text-lg leading-4 text-text-accent"></i>
+                <z-icon
+                  zType="huge-file-audio"
+                  class="inline-flex size-[1em] text-lg leading-4 text-text-accent"
+                  aria-hidden="true"
+                />
               }
               @default {
-                <i class="ri-file-text-fill text-lg leading-4"></i>
+                <z-icon zType="huge-file-text" class="inline-flex size-[1em] text-lg leading-4" aria-hidden="true" />
               }
             }
           }
         }
       }
       @case (eKDocumentSourceType.WebCrawl) {
-        <i class="ri-html5-line text-lg leading-4 text-text-secondary"></i>
+        <z-icon
+          zType="huge-globe"
+          class="inline-flex size-[1em] text-lg leading-4 text-text-secondary"
+          aria-hidden="true"
+        />
       }
       @case (eKDocumentSourceType.FOLDER) {
-        <i class="ri-folder-2-fill text-lg leading-4 text-text-accent"></i>
+        <z-icon
+          zType="huge-folder"
+          class="inline-flex size-[1em] text-lg leading-4 text-text-accent"
+          aria-hidden="true"
+        />
       }
     }
   }

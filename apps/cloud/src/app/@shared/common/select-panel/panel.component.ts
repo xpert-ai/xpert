@@ -14,7 +14,7 @@ import {
   ViewChild
 } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { XpHighlightDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpHighlightDirective } from '@xpert-ai/headless-ui'
 import {
   buildListboxOptions,
   debouncedSignal,
@@ -33,6 +33,7 @@ import { NgxControlValueAccessor } from 'ngxtension/control-value-accessor'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,

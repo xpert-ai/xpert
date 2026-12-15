@@ -47,6 +47,17 @@ Local `mint dev` preview may not provide Git or deployment dates. In that case, 
 
 本地 `mint dev` 预览可能不提供 Git 或部署日期，此时即使开启配置也不会显示日期。可以用带 `lastUpdatedDate` 的临时页面验证渲染，验证后删除临时页面；自动日期仍需在部署站点确认。
 
+## Dynamic sub-agents and ChatKit Workbench
+
+See [English](./en/guides/dynamic-subagents.mdx) and [中文](./zh-Hans/guides/dynamic-subagents.mdx)
+for delegation, conversation history, tool limits, background results and run details.
+
+## Workspace MCP services
+
+See [Workspace MCP services and assistant tools](./en/guides/workspace-mcp.mdx)
+and [工作空间 MCP 接入与助手工具](./zh-Hans/guides/workspace-mcp.mdx)
+for setup, personal authorization, tool bindings, discovery in chat, and tool upgrades.
+
 ## Tool-call timeline
 
 Maintain activity grouping, call titles, bounded previews, full-detail access, authorization,
@@ -122,12 +133,33 @@ The [2026-11-04 reacceptance report](./acceptance/business-area-access/2026-11-0
 retains the real API results, browser evidence and verification limits. Local acceptance does
 not imply package publication or production deployment.
 
-## Database migration implementation plan
+## Identity, Assistant tools and platform operations
 
-[统一数据库迁移执行机制：需求与实施计划](./plans/2026-10-20-unified-database-migrations.md)
-describes the proposed migration manifest, runner, database baseline adoption,
-deployment integration, plugin migration lifecycle, and acceptance criteria.
-It is a delivery plan, not documentation of implemented behavior.
+| Topic                      | English                                                                 | 简体中文                                                                |
+| -------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| API identity and scope     | [Identity and scope](./en/architecture/api-identity-and-scope.mdx)      | [调用身份与请求范围](./zh-Hans/architecture/api-identity-and-scope.mdx) |
+| Assistant profiles         | [Profiles](./en/guides/assistant-profile.mdx)                           | [助手资料](./zh-Hans/guides/assistant-profile.mdx)                      |
+| Delegation and coding runs | [Agent invocation](./en/guides/agent-invocation.mdx)                    | [委派任务与查看编程执行](./zh-Hans/guides/agent-invocation.mdx)         |
+| Follow-up messages         | [Queue and steer](./en/guides/follow-up-architecture.mdx)               | [后续跟进](./zh-Hans/guides/follow-up-architecture.mdx)                 |
+| Studio history             | [Checkpoints](./en/guides/studio-checkpoints.mdx)                       | [检查点与重跑](./zh-Hans/guides/studio-checkpoints.mdx)                 |
+| File access                | [Volumes and workspaces](./en/guides/volume-workspace-architecture.mdx) | [文件工作区](./zh-Hans/guides/volume-workspace-architecture.mdx)        |
+| Skills                     | [Create and share Skills](./en/guides/workspace-skill-creator.mdx)      | [创建与共享技能](./zh-Hans/guides/workspace-skill-creator.mdx)          |
+| Plugin resources           | [Installation](./en/guides/plugin.mdx)                                  | [插件安装](./zh-Hans/guides/plugin.mdx)                                 |
+| MCP                        | [Publication and connections](./en/guides/mcp-publication.mdx)          | [发布与接入](./zh-Hans/guides/mcp-publication.mdx)                      |
+| Agent evolution            | [Evaluation and release](./en/architecture/agent-evolution.mdx)         | [评估与发布](./zh-Hans/architecture/agent-evolution.mdx)                |
+| Knowledge graphs           | [GraphRAG](./en/guides/graphrag.mdx)                                    | [图谱检索](./zh-Hans/guides/graphrag.mdx)                               |
+| Distribution               | [Releases](./en/guides/release.mdx)                                     | [镜像与包发布](./zh-Hans/guides/release.mdx)                            |
+
+For repository-specific guidance, see [Cloud development](./development/cloud-angular.md),
+[Cut workflows](./agent-plugins/cut.md) and [model usage and billing](./model-billing.md).
+[Open items and verification records](./plans/README.md) track work outside the documented functionality.
+
+## Database operations
+
+[Database synchronization and SQL migrations](./development/database-migrations.md)
+explains how the deployment task synchronizes ordinary tables through TypeORM and
+excludes tables declared in `managedTables` for explicit SQL migrations. For older
+installations see [repairing unread indexes](./operations/unread-xperts-read-state-index-fix.md).
 
 ## App Platform managed applications
 

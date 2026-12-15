@@ -3,7 +3,12 @@ import { AfterViewInit, Component, ElementRef, inject, signal, viewChild } from 
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { XpDialogActionGroupDirective, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpDialogActionGroupDirective,
+  XpDialogFrameImports,
+  ZardButtonComponent
+} from '@xpert-ai/headless-ui'
 import {
   getErrorMessage,
   injectSkillPackageAPI,
@@ -18,6 +23,7 @@ import { firstValueFrom } from 'rxjs'
   standalone: true,
   selector: 'xp-skill-upload-dialog',
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -48,7 +54,7 @@ import { firstValueFrom } from 'rxjs'
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
 
@@ -62,7 +68,7 @@ import { firstValueFrom } from 'rxjs'
             [zDisabled]="loading()"
             (click)="openFilePicker()"
           >
-            <i class="ri-upload-2-line" aria-hidden="true"></i>
+            <z-icon zType="huge-upload" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             {{ 'XP.Skill.ChooseFile' | translate: { Default: 'Choose file' } }}
           </button>
           <input
@@ -89,7 +95,11 @@ import { firstValueFrom } from 'rxjs'
                   [attr.aria-label]="('XP.ACTIONS.Remove' | translate: { Default: 'Remove' }) + ' ' + file.name"
                   (click)="removeFile($index)"
                 >
-                  <i class="ri-delete-bin-line text-text-destructive" aria-hidden="true"></i>
+                  <z-icon
+                    zType="huge-trash"
+                    class="inline-flex size-[1em] text-[length:inherit] text-text-destructive"
+                    aria-hidden="true"
+                  />
                 </button>
               </li>
             }
@@ -108,7 +118,7 @@ import { firstValueFrom } from 'rxjs'
           [zDisabled]="!files().length || loading()"
           (click)="upload()"
         >
-          <i class="ri-upload-cloud-line" aria-hidden="true"></i>
+          <z-icon zType="huge-cloud-upload" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ 'XP.ACTIONS.Upload' | translate: { Default: 'Upload' } }}
         </button>
       </footer>

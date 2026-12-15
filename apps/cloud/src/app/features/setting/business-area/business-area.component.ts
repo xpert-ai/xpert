@@ -8,6 +8,7 @@ import { XpTreeSelectComponent } from '@cloud/app/@shared/form-fields'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import type { IBusinessArea } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   injectConfirmDelete,
   type TreeNode,
   XpSpinComponent,
@@ -49,6 +50,7 @@ interface BusinessAreaParentTreeNode {
   standalone: true,
   selector: 'xp-business-area-settings',
   imports: [
+    ZardIconComponent,
     CommonModule,
     BusinessAreaAccessComponent,
     ReactiveFormsModule,

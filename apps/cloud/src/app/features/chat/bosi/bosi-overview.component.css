@@ -1,0 +1,17 @@
+@reference "../../../../styles/tailwind-reference.css";
+:host {
+  @apply block relative h-full overflow-y-auto overflow-x-hidden;
+}
+
+.bosi-model-group {
+  @apply w-full overflow-hidden rounded-full border border-divider-regular bg-background-default-subtle p-0 shadow-none;
+}
+
+.bosi-model-group > *:not(:first-child) {
+  margin-left: 0;
+}
+
+.bosi-model-trigger,
+.bosi-model-menu-trigger {
+  @apply border-0 bg-transparent shadow-none;
+}

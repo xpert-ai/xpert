@@ -77,9 +77,9 @@ export class XpAccountUsageComponent implements OnInit {
     this.periods().filter(({ status }) => status === MembershipPeriodStatusEnum.Scheduled)
   )
   readonly rankings = computed(() => [
-    { key: 'TopXperts', icon: 'orbit', items: this.overview()?.topXperts ?? [] },
-    { key: 'TopModels', icon: 'sparkles', items: this.overview()?.topModels ?? [] },
-    { key: 'TopThreads', icon: 'message-circle-more', items: this.topThreads() }
+    { key: 'TopXperts', icon: 'huge-orbit', items: this.overview()?.topXperts ?? [] },
+    { key: 'TopModels', icon: 'huge-sparkles', items: this.overview()?.topModels ?? [] },
+    { key: 'TopThreads', icon: 'huge-message', items: this.topThreads() }
   ])
 
   ngOnInit() {

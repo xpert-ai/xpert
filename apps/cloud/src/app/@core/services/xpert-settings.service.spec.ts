@@ -230,7 +230,7 @@ describe('binding-aware settings entry', () => {
     })
     const binding = {
       id: 'binding',
-      code: AssistantCode.CLAWXPERT,
+      code: AssistantCode.BOSI,
       scope: AssistantBindingScope.USER,
       assistantId: matches ? 'fixture' : 'another',
       enabled: true
@@ -393,7 +393,7 @@ describe('settings dialog loading lifecycle', () => {
         test.store.organizationId = 'other-org'
         test.organizations.next('other-org')
       } else {
-        test.changes.next({ code: AssistantCode.CLAWXPERT, scope: AssistantBindingScope.USER })
+        test.changes.next({ code: AssistantCode.BOSI, scope: AssistantBindingScope.USER })
       }
       expect(await test.opened).toBeUndefined()
       expect(test.team.observed).toBe(false)

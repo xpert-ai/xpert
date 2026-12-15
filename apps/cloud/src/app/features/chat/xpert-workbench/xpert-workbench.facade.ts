@@ -216,7 +216,7 @@ export class XpertWorkbenchFacade implements WorkbenchChatFacade {
 
   viewErrorMessage() {
     if (!this.chatkitFrameUrl()) {
-      return this.#translate.instant('XP.Chat.ClawXpert.FrameMissing', {
+      return this.#translate.instant('XP.Chat.Bosi.FrameMissing', {
         Default: 'CHATKIT_FRAME_URL is not configured for ChatKit.'
       })
     }

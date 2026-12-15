@@ -1,6 +1,6 @@
 import { IQueryHandler, QueryBus, QueryHandler } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
-import { IsNull, MoreThan, Repository } from 'typeorm'
+import { IsNull, MoreThan, Raw, Repository } from 'typeorm'
 import { XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
 import { XpertAgentExecution } from '../../agent-execution.entity'
 import { GetThreadContextUsageQuery, TThreadContextUsage } from '../get-thread-context-usage.query'
@@ -20,10 +20,13 @@ export class GetThreadContextUsageHandler implements IQueryHandler<GetThreadCont
             return this.empty(command.threadId, null)
         }
 
+        // A worker may have the same agent key as its parent. Its usage belongs only to the child run.
+        const withoutWorker = Raw((column) => `(${column} -> 'worker') IS NULL`)
         const latestExecution = await this.repository.findOne({
             where: {
                 threadId: command.threadId,
-                agentKey: effectiveAgentKey
+                agentKey: effectiveAgentKey,
+                metadata: withoutWorker
             },
             order: {
                 createdAt: 'DESC',
@@ -43,6 +46,7 @@ export class GetThreadContextUsageHandler implements IQueryHandler<GetThreadCont
                       where: {
                           threadId: command.threadId,
                           agentKey: effectiveAgentKey,
+                          metadata: withoutWorker,
                           inputTokens: MoreThan(0)
                       },
                       order: { createdAt: 'DESC', updatedAt: 'DESC' }

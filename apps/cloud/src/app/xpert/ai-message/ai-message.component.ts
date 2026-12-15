@@ -17,7 +17,7 @@ import { toObservable } from '@angular/core/rxjs-interop'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { RouterModule } from '@angular/router'
 import { nonNullable, stringifyMessageContent } from '@xpert-ai/contracts'
-import { ListHeightStaggerAnimation } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ListHeightStaggerAnimation } from '@xpert-ai/headless-ui'
 import { XpCommonModule } from '@xpert-ai/headless-ui'
 import { omit } from 'lodash-es'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
@@ -65,6 +65,7 @@ import {
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -311,18 +312,18 @@ export class ChatAiMessageComponent {
   agentRunStatusIcon(node: AgentRunRenderNode) {
     const status = normalizeRunStatus(node.info.status)
     if (status === XpertAgentExecutionStatusEnum.RUNNING) {
-      return 'ri-loader-2-line animate-spin text-primary-500'
+      return 'huge-loader animate-spin text-primary-500'
     }
     if (status === XpertAgentExecutionStatusEnum.SUCCESS) {
-      return 'ri-checkbox-circle-line text-text-success'
+      return 'huge-check-circle text-text-success'
     }
     if (status === XpertAgentExecutionStatusEnum.PENDING && getAgentRunCounts(node).text > 0) {
-      return 'ri-checkbox-circle-line text-text-success'
+      return 'huge-check-circle text-text-success'
     }
     if (isFailedRunStatus(status)) {
-      return 'ri-close-circle-line text-text-destructive'
+      return 'huge-close-circle text-text-destructive'
     }
-    return 'ri-time-line text-text-tertiary'
+    return 'huge-clock text-text-tertiary'
   }
 
   agentRunStatusLabel(node: AgentRunRenderNode) {
@@ -340,17 +341,13 @@ export class ChatAiMessageComponent {
   agentRunCountItems(node: AgentRunRenderNode) {
     const counts = getAgentRunCounts(node)
     return [
-      counts.text
-        ? { key: 'text', icon: 'ri-message-2-line', count: counts.text, label: `${counts.text} messages` }
-        : null,
-      counts.tools
-        ? { key: 'tools', icon: 'ri-tools-line', count: counts.tools, label: `${counts.tools} tools` }
-        : null,
+      counts.text ? { key: 'text', icon: 'huge-message', count: counts.text, label: `${counts.text} messages` } : null,
+      counts.tools ? { key: 'tools', icon: 'huge-tools', count: counts.tools, label: `${counts.tools} tools` } : null,
       counts.events
-        ? { key: 'events', icon: 'ri-information-line', count: counts.events, label: `${counts.events} events` }
+        ? { key: 'events', icon: 'huge-info', count: counts.events, label: `${counts.events} events` }
         : null,
       counts.children
-        ? { key: 'children', icon: 'ri-git-branch-line', count: counts.children, label: `${counts.children} agents` }
+        ? { key: 'children', icon: 'huge-git-branch', count: counts.children, label: `${counts.children} agents` }
         : null
     ].filter((item): item is { key: string; icon: string; count: number; label: string } => !!item)
   }

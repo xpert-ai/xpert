@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, CheckCircle2, ChevronRight, QrCode, ExternalLink, LoaderCircle } from 'lucide-react'
+import { Check, CheckCircle2, ChevronRight, QrCode, ExternalLink, LoaderCircle } from '@/icons/hugeicons'
 import type { AssistantTriggerCategory } from '@xpert-ai/contracts'
 import {
   Button,

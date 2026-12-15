@@ -1,4 +1,4 @@
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { HttpEventType } from '@angular/common/http'
 import { Component, inject, signal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
@@ -12,7 +12,7 @@ import { DialogRef } from '@angular/cdk/dialog'
   standalone: true,
   selector: 'xp-files-upload',
   templateUrl: './upload.component.html',
-  imports: [...XpDialogFrameImports, ZardButtonComponent, TranslateModule, FilesUploadComponent]
+  imports: [ZardIconComponent, ...XpDialogFrameImports, ZardButtonComponent, TranslateModule, FilesUploadComponent]
 })
 export class FilesUploadDialogComponent {
   readonly #dialogRef = inject(DialogRef)

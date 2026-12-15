@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@xpert-ai/shadcn-ui'
-import { MoreHorizontal, Pin, Archive } from 'lucide-react'
+import { MoreHorizontal, Pin, Archive } from '@/icons/hugeicons'
 import { t } from '../i18n'
 import { SidebarAvatar } from '../avatar/SidebarAvatar'
 import { GroupAvatar } from './GroupAvatar'

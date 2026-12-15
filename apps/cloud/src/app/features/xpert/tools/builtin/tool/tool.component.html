@@ -8,17 +8,12 @@
       [disabled]="disabled()"
       (click)="toggleExpand()"
     >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
-        fill="currentColor"
+      <z-icon
+        zType="huge-chevron-down"
         class="w-6 h-6 text-text-tertiary"
         [ngClass]="{ 'rotate-180': expand() }"
-      >
-        <path
-          d="M12 15.0006L7.75732 10.758L9.17154 9.34375L12 12.1722L14.8284 9.34375L16.2426 10.758L12 15.0006Z"
-        ></path>
-      </svg>
+        aria-hidden="true"
+      />
     </button>
 
     <div class="truncate">{{ tool().identity.label | i18n }}</div>

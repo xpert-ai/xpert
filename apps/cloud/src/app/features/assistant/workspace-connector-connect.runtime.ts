@@ -6,7 +6,7 @@ import type { WorkspaceConnectorConnectHandler, WorkspaceConnectorConnectResult 
 import { workspaceConnectorAuthorizationSchema } from '@xpert-ai/contracts'
 import { firstValueFrom } from 'rxjs'
 import { XpertConnectorService } from '../../@core/services/xpert-connector.service'
-import { WORKSPACE_CONNECTOR_DIALOG } from '../xpert/workspace/connectors/workspace-connector-dialog'
+import { WORKSPACE_CONNECTOR_DIALOG } from '@cloud/app/@shared/connectors/workspace-connector-dialog'
 
 export function injectWorkspaceConnectorConnect(
   assistantId: Signal<string | null>,
@@ -102,7 +102,7 @@ export function injectWorkspaceConnectorConnect(
         binding.authorizationMode === 'personal'
           ? (await import('./workspace-connector-migration-dialog.component'))
               .WorkspaceConnectorMigrationDialogComponent
-          : (await import('../xpert/workspace/connectors/connectors.component')).XpertConnectorsComponent
+          : (await import('@cloud/app/@shared/connectors/connector-catalog.component')).ConnectorCatalogComponent
       if (!isCurrent()) return { status: 'cancelled' }
       const context = Injector.create({
         parent: injector,

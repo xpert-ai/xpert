@@ -56,13 +56,22 @@ export class PluginInstanceService extends TenantOrganizationAwareCrudService<Pl
 			scopeKey: input.level === PLUGIN_LEVEL.SYSTEM ? SYSTEM_GLOBAL_SCOPE : input.scopeKey
 		})
 		const tenantId = scope.isSystem ? null : scope.tenantId
-		const where = await this.buildPluginWhere(tenantId, scope.organizationId, { pluginName: input.pluginName }, scope.scopeKey)
-		await savePluginConfiguration(this.repo, {
-			...input,
+		const where = await this.buildPluginWhere(
 			tenantId,
-			organizationId: this.getOrganizationValue(scope.organizationId),
-			scopeKey: scope.scopeKey
-		}, where)
+			scope.organizationId,
+			{ pluginName: input.pluginName },
+			scope.scopeKey
+		)
+		await savePluginConfiguration(
+			this.repo,
+			{
+				...input,
+				tenantId,
+				organizationId: this.getOrganizationValue(scope.organizationId),
+				scopeKey: scope.scopeKey
+			},
+			where
+		)
 		this.syncLoadedPluginConfig(scope.organizationId, input.pluginName, input.config, tenantId, scope.scopeKey)
 	}
 
@@ -416,6 +425,21 @@ export class PluginInstanceService extends TenantOrganizationAwareCrudService<Pl
 			.where('plugin.runtimePublication IS NOT NULL')
 			.orderBy('plugin.updatedAt', 'ASC')
 			.getMany()
+	}
+
+	async saveRuntimePublication(
+		publication: import('./installation/plugin-publication').PluginRuntimePublication,
+		lease: PluginStoreLease
+	) {
+		await lease.assertOwned()
+		const result = await this.repo
+			.createQueryBuilder()
+			.update()
+			.set({ runtimePublication: publication })
+			.where('"scopeKey" = :scopeKey AND "pluginName" = :pluginName', publication)
+			.execute()
+		if (result.affected !== 1) throw new Error('Application runtime publication requires a persisted plugin')
+		await lease.assertOwned()
 	}
 
 	async acknowledgeRuntimePublication(scopeKey: string, pluginName: string, publicationId: string) {

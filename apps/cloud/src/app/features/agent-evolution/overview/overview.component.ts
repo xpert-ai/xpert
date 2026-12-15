@@ -13,7 +13,12 @@ import {
 } from '@angular/core'
 import { ActivatedRoute, RouterLink } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { ZardBadgeComponent, ZardButtonComponent, ZardComboboxComponent } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  ZardBadgeComponent,
+  ZardButtonComponent,
+  ZardComboboxComponent
+} from '@xpert-ai/headless-ui'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { resolveI18nText, type EvolutionLifecycleRecord } from '@xpert-ai/contracts'
 import { AgentEvolutionFacade } from '../agent-evolution.facade'
@@ -24,7 +29,15 @@ import { activeImprovement, overviewLabel, overviewRate, overviewTasks } from '.
 @Component({
   standalone: true,
   selector: 'xp-agent-evolution-overview',
-  imports: [CommonModule, RouterLink, TranslateModule, ZardBadgeComponent, ZardButtonComponent, ZardComboboxComponent],
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    RouterLink,
+    TranslateModule,
+    ZardBadgeComponent,
+    ZardButtonComponent,
+    ZardComboboxComponent
+  ],
   templateUrl: './overview.component.html',
   host: { class: 'flex min-h-0 flex-1 overflow-hidden' }
 })
@@ -89,19 +102,19 @@ export class AgentEvolutionOverviewComponent implements OnDestroy {
     info: 'bg-accent text-accent-foreground'
   }
   readonly stages = computed(() => [
-    { name: 'LearningSignals', value: this.facade.contextEvents().length, icon: 'ri-radar-line' },
-    { name: 'ImprovementProposals', value: this.facade.contextProposals().length, icon: 'ri-lightbulb-line' },
+    { name: 'LearningSignals', value: this.facade.contextEvents().length, icon: 'huge-radar' },
+    { name: 'ImprovementProposals', value: this.facade.contextProposals().length, icon: 'huge-idea' },
     {
       name: 'CandidateVersions',
       value: this.facade.contextLifecycleRecords().filter((r) => r.candidate).length,
-      icon: 'ri-flask-line'
+      icon: 'huge-flask'
     },
     {
       name: 'ReleaseRuns',
       value: this.facade.contextLifecycleRecords().filter((r) => r.publication).length,
-      icon: 'ri-rocket-line'
+      icon: 'huge-rocket'
     },
-    { name: 'ProductionPointers', value: this.productionPointers().length, icon: 'ri-git-branch-line' }
+    { name: 'ProductionPointers', value: this.productionPointers().length, icon: 'huge-git-branch' }
   ])
   constructor() {
     effect((cleanup) => {

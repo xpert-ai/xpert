@@ -30,11 +30,13 @@
   <div class="flex items-center justify-between gap-2">
     <div class="flex items-center gap-1 system-sm-semibold-uppercase text-text-secondary">
       <span>{{ 'XP.Xpert.AgentToolReturnContent' | translate }}</span>
-      <i
-        class="ri-question-line text-text-quaternary hover:text-text-tertiary"
+      <z-icon
+        zType="huge-help"
+        class="inline-flex size-[1em] text-[length:inherit] text-text-quaternary hover:text-text-tertiary"
         [zTooltip]="'XP.Xpert.AgentToolReturnContentTooltip' | translate"
         zPosition="top"
-      ></i>
+        aria-hidden="true"
+      />
     </div>
   </div>
 

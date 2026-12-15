@@ -1,7 +1,9 @@
+import { viewPermissions } from './permissions'
 import { CodingToolIcon } from '../../../../shared/coding-tools/coding-tool-icon'
 import { executionProviderLabel } from './execution-provider'
 import { z } from 'zod/v3'
-import { FileText } from 'lucide-react'
+import { FileText } from '@/icons/hugeicons'
+import { texts } from './i18n'
 import { Button } from '@xpert-ai/shadcn-ui'
 
 // Only committed artifacts are files. Result prose and declared paths are not download grants.
@@ -157,7 +159,18 @@ export function RuntimeOutputs({
                                             )}
                                         </p>
                                     )}
-                                    <Button size="sm" variant="outline" onClick={() => openAttempt(attempt.id)}>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={!viewPermissions.can('execution.open')}
+                                        title={
+                                            viewPermissions.can('execution.open')
+                                                ? undefined
+                                                : texts(locale).readOnlyHint
+                                        }
+                                        className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+                                        onClick={() => openAttempt(attempt.id)}
+                                    >
                                         {files.length
                                             ? label('View execution & download', '查看执行与下载')
                                             : label('View execution', '查看执行过程')}

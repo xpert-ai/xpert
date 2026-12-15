@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import type { TXpertProjectSkillSummary } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   ZardBadgeComponent,
   ZardButtonComponent,
   ZardSwitchComponent,
@@ -25,6 +26,7 @@ type ProjectSkillsDialogData = {
   standalone: true,
   selector: 'xp-project-skills-dialog',
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     XpDialogActionGroupDirective,
     CommonModule,
@@ -50,7 +52,7 @@ type ProjectSkillsDialogData = {
           [attr.aria-label]="'XP.XProject.Close' | translate"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
 
@@ -92,7 +94,11 @@ type ProjectSkillsDialogData = {
                     [attr.aria-label]="'XP.XProject.UninstallProjectSkill' | translate"
                     (click)="uninstall(skill)"
                   >
-                    <i class="ri-delete-bin-line text-text-destructive"></i>
+                    <z-icon
+                      zType="huge-trash"
+                      class="inline-flex size-[1em] text-[length:inherit] text-text-destructive"
+                      aria-hidden="true"
+                    />
                   </button>
                 }
               </div>

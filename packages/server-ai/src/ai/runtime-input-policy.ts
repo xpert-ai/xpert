@@ -1,4 +1,4 @@
-import { assistantRuntimeCredential } from '@xpert-ai/server-core'
+import { assistantRuntimeCredential, isPublicVisitorSession } from '@xpert-ai/server-core'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { BadRequestException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
@@ -110,6 +110,7 @@ const managedRunSchema = z
 /** Validate before admitting a run or resolving mutable environment state. */
 export function assertRuntimeInputPolicy(input: unknown) {
     if (
+        !isPublicVisitorSession(RequestContext.currentApiPrincipal()) &&
         !assistantRuntimeCredential(RequestContext.currentUser()) &&
         RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT)
     )

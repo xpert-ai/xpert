@@ -3,7 +3,7 @@ import { CdkDragDrop, DragDropModule, moveItemInArray, transferArrayItem } from 
 import { Component, inject } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { toXpertOpenerPrompt, type TXpertOpenerQuestion } from '@xpert-ai/contracts'
-import { attrModel, OverlayAnimations } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, OverlayAnimations } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpertStudioApiService } from '../../domain'
 import { linkedXpertFeaturesModel } from '../types'
@@ -11,7 +11,7 @@ import { linkedXpertFeaturesModel } from '../types'
 @Component({
   selector: 'xpert-studio-features-opener',
   standalone: true,
-  imports: [FormsModule, DragDropModule, TranslateModule],
+  imports: [ZardIconComponent, FormsModule, DragDropModule, TranslateModule],
   templateUrl: './opener.component.html',
   styleUrl: './opener.component.scss',
   animations: [...OverlayAnimations]

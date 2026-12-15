@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MoreHorizontal, Pause, Pencil, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { MoreHorizontal, Pause, Pencil, Play, Plus, RefreshCw, Search, Trash2 } from '@/icons/hugeicons'
 import type { AssistantTriggerCategory, AssistantTriggerMutation } from '@xpert-ai/contracts'
 import {
   Button,

@@ -734,7 +734,9 @@ describe('XpertAgentSubgraphHandler model image preparation', () => {
                 catalog: 'user-xperts',
                 scopeId: 'xpert-1',
                 isolateByUser: true
-            })
+            }),
+            undefined,
+            undefined
         )
     })
 
@@ -912,7 +914,9 @@ describe('XpertAgentSubgraphHandler model image preparation', () => {
                 catalog: 'user-xperts',
                 scopeId: 'xpert-1',
                 isolateByUser: true
-            })
+            }),
+            undefined,
+            undefined
         )
     })
 })
@@ -1478,7 +1482,11 @@ describe('XpertAgentSubgraphHandler file understanding middleware', () => {
             )
             expect(middleware.tools.map(({ name }) => name)).toEqual(['enabled_tool'])
             expect([...toolMap.keys()]).toEqual(['enabled_tool'])
-            expect(createScopedApi).toHaveBeenCalledWith(expect.objectContaining({ connectorProviders: ['github'] }))
+            expect(createScopedApi).toHaveBeenCalledWith(
+                expect.objectContaining({ connectorProviders: ['github'] }),
+                undefined,
+                undefined
+            )
             expect(registryGet).not.toHaveBeenCalledWith('ConnectorRuntime:github', undefined)
         }
     )

@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ImageOff } from '@/icons/hugeicons'
 import { t } from './i18n'
 
 export function ApplicationCardBackground({

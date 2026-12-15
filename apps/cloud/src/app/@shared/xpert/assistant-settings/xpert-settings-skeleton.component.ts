@@ -1,12 +1,12 @@
 import { DialogRef } from '@angular/cdk/dialog'
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 
 @Component({
   selector: 'xp-xpert-settings-skeleton',
   standalone: true,
-  imports: [TranslateModule, ZardButtonComponent, ...XpDialogFrameImports],
+  imports: [ZardIconComponent, TranslateModule, ZardButtonComponent, ...XpDialogFrameImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block h-full' },
   template: `
@@ -54,7 +54,7 @@ import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui
             [attr.aria-label]="'XP.ACTIONS.Close' | translate"
             (click)="dialogRef.close()"
           >
-            <i class="ri-close-line" aria-hidden="true"></i>
+            <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </header>
         <div xpDialogBody="section" aria-hidden="true">

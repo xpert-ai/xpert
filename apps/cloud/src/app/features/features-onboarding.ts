@@ -1,11 +1,8 @@
 import type { ElementRef } from '@angular/core'
-import type { IUserOrganizationPreferences } from '@xpert-ai/contracts'
-import { USER_ORGANIZATION_ENTRY_GUIDE_CLAWXPERT } from '@xpert-ai/contracts'
 import type { ZardHighlightStep, ZardHighlightTarget } from '@xpert-ai/headless-ui'
 import { RequestScopeLevel } from '../@core/types'
 
-export type FeatureEntryOnboardingStepKey = 'scope-switcher' | 'model-providers' | 'workspace'
-export const FEATURE_ENTRY_ONBOARDING_GUIDE_KEY = USER_ORGANIZATION_ENTRY_GUIDE_CLAWXPERT
+export type FeatureEntryOnboardingStepKey = 'scope-switcher' | 'model-providers' | 'workspace' | 'bosi' | 'account'
 export const FEATURE_ENTRY_ONBOARDING_SIDEBAR_EXPAND_DELAY_MS = 320
 
 export interface FeatureEntryOnboardingStep extends ZardHighlightStep {
@@ -20,24 +17,40 @@ export function createFeatureEntryOnboardingSteps(translate = (key: string) => k
     {
       key: 'scope-switcher',
       target: onboardingTarget('scope-switcher'),
-      title: translate('XP.Chat.ClawXpert.EntryGuideScopeTitle'),
-      description: translate('XP.Chat.ClawXpert.EntryGuideScopeDesc'),
+      title: translate('XP.Chat.Bosi.EntryGuideScopeTitle'),
+      description: translate('XP.Chat.Bosi.EntryGuideScopeDesc'),
+      placement: 'rightTop',
+      type: 'primary'
+    },
+    {
+      key: 'bosi',
+      target: onboardingTarget('bosi'),
+      title: translate('XP.EntryOnboarding.MenuBosiTitle'),
+      description: translate('XP.EntryOnboarding.MenuBosiDescription'),
       placement: 'rightTop',
       type: 'primary'
     },
     {
       key: 'model-providers',
       target: onboardingTarget('model-providers'),
-      title: translate('XP.Chat.ClawXpert.EntryGuideModelProvidersTitle'),
-      description: translate('XP.Chat.ClawXpert.EntryGuideModelProvidersDesc'),
+      title: translate('XP.Chat.Bosi.EntryGuideModelProvidersTitle'),
+      description: translate('XP.Chat.Bosi.EntryGuideModelProvidersDesc'),
       placement: 'rightTop',
       type: 'primary'
     },
     {
       key: 'workspace',
       target: onboardingTarget('workspace'),
-      title: translate('XP.Chat.ClawXpert.EntryGuideWorkspaceTitle'),
-      description: translate('XP.Chat.ClawXpert.EntryGuideWorkspaceDesc'),
+      title: translate('XP.Chat.Bosi.EntryGuideWorkspaceTitle'),
+      description: translate('XP.Chat.Bosi.EntryGuideWorkspaceDesc'),
+      placement: 'rightTop',
+      type: 'primary'
+    },
+    {
+      key: 'account',
+      target: onboardingTarget('account'),
+      title: translate('XP.EntryOnboarding.MenuAccountTitle'),
+      description: translate('XP.EntryOnboarding.MenuAccountDescription'),
       placement: 'rightTop',
       type: 'primary'
     }
@@ -50,7 +63,7 @@ export function getAvailableFeatureEntryOnboardingSteps(
   return steps.filter((step) => {
     const target = resolveOnboardingTarget(step.target)
 
-    if (!target?.isConnected) {
+    if (!target?.isConnected || target.closest('[inert], [hidden], [aria-hidden="true"]')) {
       return false
     }
 
@@ -63,34 +76,13 @@ export function isFeatureEntryOnboardingBlocked() {
   return !!globalThis.document?.querySelector('.cdk-dialog-container')
 }
 
+/** Plugin maintenance must remain reachable while an application dependency blocks setup. */
+export function isPluginManagementRoute(url: string) {
+  return /^\/plugins(?:[/?#]|$)/.test(url)
+}
+
 export function isFeatureEntryOnboardingScopeStep(step: FeatureEntryOnboardingStep | null | undefined) {
   return step?.key === 'scope-switcher'
-}
-
-export function shouldShowFeatureEntryOnboardingForXpertCount(
-  xpertCount: number | null | undefined,
-  manuallyRequested = false
-) {
-  return manuallyRequested || xpertCount === 0
-}
-
-export function hasFeatureEntryOnboardingAutoShown(preferences: IUserOrganizationPreferences | null | undefined) {
-  return !!preferences?.entryGuides?.[FEATURE_ENTRY_ONBOARDING_GUIDE_KEY]?.autoShownAt
-}
-
-export function shouldCreateClawXpertAfterEntryOnboarding(
-  xpertCount: number | null | undefined,
-  canCreateXpert = true
-) {
-  return canCreateXpert && xpertCount === 0
-}
-
-export function getFeatureEntryOnboardingFinishText(xpertCount: number | null | undefined, canCreateXpert = true) {
-  if (!shouldCreateClawXpertAfterEntryOnboarding(xpertCount, canCreateXpert)) {
-    return 'XP.ACTIONS.Done'
-  }
-
-  return 'XP.Chat.ClawXpert.EntryGuideCreate'
 }
 
 export function shouldExpandSidebarForEntryOnboarding(defaultCollapsed: boolean, entryOnboardingVisible: boolean) {

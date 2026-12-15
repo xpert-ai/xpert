@@ -46,7 +46,7 @@
     }
     @if (mode() !== 'skills' || !assigned().length) {
       <button type="button" z-button zType="outline" [zDisabled]="!canAdd()" (click)="edit()">
-        <i class="ri-add-line" aria-hidden="true"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         {{
           (mode() === 'skills' ? 'XP.XpertSettings.Middleware.AddSkills' : 'XP.XpertSettings.Middleware.Add')
             | translate

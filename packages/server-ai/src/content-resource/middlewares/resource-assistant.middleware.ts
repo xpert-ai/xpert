@@ -1,3 +1,4 @@
+import { builtinIcon } from '../../shared/icons/builtin-icons'
 import { Injectable } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import type { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
@@ -29,7 +30,7 @@ export class ResourceAssistantMiddleware implements IAgentMiddlewareStrategy {
         },
         icon: {
             type: 'svg',
-            value: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7V4h6l2 3h10v13H3Z"/><circle cx="12" cy="13" r="3"/><path d="m14 15 3 3"/></svg>'
+            value: builtinIcon('files')
         },
         configSchema: { type: 'object', properties: {}, additionalProperties: false }
     }

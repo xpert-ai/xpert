@@ -3,17 +3,20 @@
     <section class="cloud-sidebar-menu__group" [attr.data-group]="group.key">
       @if (group.key === 'work') {
         @if (group.items.length) {
+          @let homeActive = bosiActive();
           <button
             type="button"
             class="cloud-sidebar-menu__item"
-            [class.is-active]="bosiActive()"
+            [class.is-active]="homeActive"
+            [attr.aria-current]="homeActive ? 'page' : null"
             aria-label="Bosi"
             data-sidebar-panel-title="Bosi"
             [xpSidebarPanelTrigger]="bosiPanel"
             xpSidebarPanelKey="bosi"
+            (panelActivated)="activateBosiPanel()"
             (panelSelected)="openBosi($event)"
           >
-            <span class="cloud-sidebar-menu__icon"><z-icon zType="ri-home-5-line" /></span>
+            <span class="cloud-sidebar-menu__icon"><z-icon zType="huge-home" /></span>
             @if (!collapsed()) {
               <span class="cloud-sidebar-menu__title">Bosi</span>
             }
@@ -21,7 +24,7 @@
           <ng-template #bosiPanel let-query>
             @for (item of group.items; track trackMenuItem($index, item)) {
               @if (visibleChildren(item).length) {
-                <h3 class="mb-1 mt-4 px-[12px] text-sm font-medium text-muted-foreground">
+                <h3 class="sidebar-panel-heading text-muted-foreground">
                   {{ 'XP.Sidebar.Resources' | translate }}
                 </h3>
                 @for (child of visibleChildren(item); track trackMenuItem($index, child)) {
@@ -35,6 +38,27 @@
             }
             <xp-cloud-sidebar-recent-tasks [panelMode]="true" [query]="query" />
           </ng-template>
+        }
+        @for (item of group.primaryItems; track item.link) {
+          @let label = menuTitleKey(item) | translate: { Default: item.title };
+          @let active = isActive(item);
+          <button
+            type="button"
+            class="cloud-sidebar-menu__item"
+            [class.is-active]="active"
+            [attr.aria-current]="active ? 'page' : null"
+            [attr.aria-label]="label"
+            [zTooltip]="label"
+            zPosition="right"
+            [zDisabled]="!collapsed()"
+            data-sidebar-direct
+            (click)="openPrimaryMenu($event, item)"
+          >
+            <span class="cloud-sidebar-menu__icon" aria-hidden="true"><z-icon [zType]="item.icon" /></span>
+            @if (!collapsed()) {
+              <span class="cloud-sidebar-menu__title">{{ label }}</span>
+            }
+          </button>
         }
         <xp-cloud-sidebar-assistants
           class="cloud-sidebar-menu__assistant-list"
@@ -53,6 +77,7 @@
             <li class="cloud-sidebar-menu__entry">
               @if (item.data.sidebarSection === 'projects') {
                 <xp-cloud-sidebar-projects
+                  [icon]="item.icon ?? null"
                   [collapsed]="collapsed()"
                   [active]="isActive(item)"
                   (clicked)="clicked.emit()"
@@ -76,7 +101,7 @@
                     <span class="cloud-sidebar-menu__title">{{
                       menuTitleKey(item) | translate: { Default: item.title }
                     }}</span>
-                    <i class="ri-external-link-line cloud-sidebar-menu__external"></i>
+                    <z-icon class="cloud-sidebar-menu__external size-4" zType="huge-external-link" aria-hidden="true" />
                   }
                 </button>
               } @else {
@@ -113,8 +138,9 @@
 <ng-template #bosiItem let-item>
   <button
     type="button"
-    class="flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-left text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    class="sidebar-panel-row w-full rounded-lg text-left text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     [class]="isActive(item) ? 'bg-components-list-option-active-bg font-medium text-text-primary!' : ''"
+    [attr.aria-current]="isActive(item) ? 'page' : null"
     [routerLink]="routerLinkFor(item)"
     [attr.data-onboarding-target]="item.data.onboardingTarget || null"
     data-sidebar-panel-action

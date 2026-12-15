@@ -27,7 +27,11 @@
       >
         <z-accordion-header>
           <z-accordion-title class="text-text-secondary">
-            <i class="ri-focus-mode shrink-0 text-text-accent"></i>
+            <z-icon
+              zType="huge-target"
+              class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-accent"
+              aria-hidden="true"
+            />
             <span>{{ 'XP.Knowledgebase.RetrievalSetting' | translate: { Default: 'Retrieval settings' } }}</span>
           </z-accordion-title>
           <z-accordion-description class="!flex-none">
@@ -71,7 +75,11 @@
         >
           <z-accordion-header>
             <z-accordion-title class="text-text-secondary">
-              <i class="ri-filter-3-line shrink-0 text-text-accent"></i>
+              <z-icon
+                zType="huge-filter"
+                class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-accent"
+                aria-hidden="true"
+              />
               <span>{{ 'XP.Knowledgebase.KnowledgeFilters' | translate: { Default: 'Knowledge Filters' } }}</span>
             </z-accordion-title>
           </z-accordion-header>
@@ -156,7 +164,11 @@
           >
             <td class="w-[128px] pl-3">
               <div class="flex items-center">
-                <i class="ri-focus-2-line mr-0.5"></i>
+                <z-icon
+                  zType="huge-target"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-0.5"
+                  aria-hidden="true"
+                />
                 <span class="capitalize">
                   @switch (log.source) {
                     @case ('hit_testing') {
@@ -215,12 +227,17 @@
     <div
       class="absolute top-0 left-0 w-full h-full flex flex-col justify-center items-center gap-2 overflow-hidden text-text-danger"
     >
-      <i class="ri-error-warning-line text-5xl text-text-warning"></i>
+      <z-icon zType="huge-alert" class="inline-flex size-[1em] text-5xl text-text-warning" aria-hidden="true" />
       <div class="text-center px-4 max-w-full">{{ error() }}</div>
     </div>
   } @else {
     <div class="absolute top-0 left-0 w-full h-full flex flex-col justify-center items-center gap-2 text-text-tertiary">
-      <i class="ri-crosshair-2-line text-6xl" [class.animate-spin]="loading()"></i>
+      <z-icon
+        zType="huge-target"
+        class="inline-flex size-[1em] text-6xl"
+        [class.animate-spin]="loading()"
+        aria-hidden="true"
+      />
       <div class="">
         {{
           'XP.Knowledgebase.RetrievalTestingResultsHere'

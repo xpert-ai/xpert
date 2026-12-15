@@ -416,7 +416,30 @@ export interface XpertViewParameterOptionsResult {
   items: XpertViewParameterOption[]
 }
 
+/** Eligibility is subject to host policy, registered origin and resource authorization. */
+export type XpertViewPublicVisitorAccess =
+  /** Exclude visitors even when a broader policy permits access. */
+  | 'deny'
+  /** Declare eligibility for public reads without granting access. */
+  | 'allow'
+
 export interface XpertViewActionDefinition {
+  /** An action may narrow the View's visitor access and bind a single read resource. */
+  access?: {
+    /** Public project plugin actions require explicit eligibility independent of the parent View. */
+    publicVisitor?: XpertViewPublicVisitorAccess
+    /** A selector limits a read to a resource owned by the same plugin. */
+    resource?: {
+      /** Only the committed head of the selected document is eligible. */
+      kind: 'publishedDocument'
+      /** Own field of the action input containing the resource identity. */
+      idField: string
+      /** Registered source of the resource. */
+      sourceProvider: string
+      /** Required document model identity. */
+      modelKey: string
+    }
+  }
   key: string
   label: I18nObject
   icon?: string
@@ -571,6 +594,11 @@ export interface XpertViewHostEventMessage extends XpertRemoteViewHostEventMessa
 }
 
 export interface XpertExtensionViewManifest {
+  /** Visibility remains subject to permissions and resource authorization. */
+  access?: {
+    /** Public project plugin Views require explicit eligibility. Other hosts retain their access policies. */
+    publicVisitor?: XpertViewPublicVisitorAccess
+  }
   key: string
   title: I18nObject
   description?: I18nObject

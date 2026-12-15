@@ -6,7 +6,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { toObservable } from '@angular/core/rxjs-interop'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { RouterModule } from '@angular/router'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { isEqual, isNil } from 'lodash-es'
 import { distinctUntilChanged, filter, map, switchMap } from 'rxjs'
@@ -17,6 +17,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     RouterModule,

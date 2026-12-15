@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   ZardFormImports,
@@ -22,6 +23,7 @@ export type ModelAccessRequestDialogResult = {
   standalone: true,
   selector: 'xp-model-access-request-dialog',
   imports: [
+    ZardIconComponent,
     CommonModule,
     ReactiveFormsModule,
     TranslateModule,
@@ -56,7 +58,7 @@ export type ModelAccessRequestDialogResult = {
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
 

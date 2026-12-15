@@ -17,19 +17,19 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import type { RunnableConfig } from '@langchain/core/runnables'
 import { toJsonSchema } from '@langchain/core/utils/json_schema'
 import {
-    AiModelTypeEnum,
     isOutputTokenParameter,
     KnowledgeWikiPageSourcePayload,
     normalizeKnowledgebaseWikiConfig
 } from '@xpert-ai/contracts'
 import { countTokensSafe } from '@xpert-ai/plugin-sdk'
-import type { TLLMUsage } from '@xpert-ai/plugin-sdk'
+import { WikiBillingCapture, wikiBillingInputs } from './knowledge-wiki-billing'
 import { getErrorMessage } from '@xpert-ai/server-common'
 import { Injectable, Logger } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { t } from 'i18next'
 import { In, Repository } from 'typeorm'
+import { usageAcknowledgement } from '../../copilot-usage/model-usage/model-usage-acknowledgement'
 import { CopilotTokenRecordCommand } from '../../copilot-user'
 import { KnowledgeDocument } from '../../knowledge-document/document.entity'
 import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
@@ -78,12 +78,6 @@ type WikiModelResponse<T> =
       }
     | { format: 'markdown'; parseText: (text: string) => T }
 
-type UsageTotals = {
-    inputTokens: number
-    outputTokens: number
-    totalTokens: number
-}
-
 export type KnowledgeWikiReduceSource = {
     document: KnowledgeDocument
     payload: KnowledgeWikiPageSourcePayload
@@ -94,15 +88,6 @@ export type KnowledgeWikiReduceSource = {
         ordinal: number
         sectionAnchor: string
     }>
-}
-
-function mergeUsage(current: UsageTotals, usage: TLLMUsage) {
-    if (usage.type === 'estimated') return current
-    return {
-        inputTokens: Math.max(current.inputTokens, usage.promptTokens ?? 0),
-        outputTokens: Math.max(current.outputTokens, usage.completionTokens ?? 0),
-        totalTokens: Math.max(current.totalTokens, usage.totalTokens ?? 0)
-    }
 }
 
 function isProviderRequestRejected(error: unknown): boolean {
@@ -299,16 +284,7 @@ export class KnowledgeWikiModelInvocationService {
                 billingStatus: In(['pending', 'failed'])
             }
         })
-        if (!pending.length) return
-        const model = resolveKnowledgeWikiModel(knowledgebase)
-        if (!isUsableKnowledgeWikiModel(model)) {
-            throw new Error(
-                t('server-ai:Error.KnowledgebaseWikiModelRequired', {
-                    defaultValue: 'A usable Wiki model or general LLM is required'
-                })
-            )
-        }
-        for (const invocation of pending) await this.deliverBilling(invocation, knowledgebase, model)
+        for (const invocation of pending) await this.deliverBilling(invocation)
     }
 
     private async invokeModel<T extends KnowledgeWikiModelOutput>(input: {
@@ -322,14 +298,21 @@ export class KnowledgeWikiModelInvocationService {
         parse: (value: unknown) => T
     }): Promise<T> {
         const model = resolveKnowledgeWikiModel(input.knowledgebase)
+        const requestId = `knowledge-wiki:${input.job.id}:${input.job.generationAttempt}:${input.stage}:${input.ordinal}:${input.inputFingerprint}`
         if (!isUsableKnowledgeWikiModel(model)) {
+            const previous = await this.invocationRepository.findOne({
+                where: { requestId, tenantId: input.knowledgebase.tenantId, knowledgebaseId: input.knowledgebase.id }
+            })
+            if (previous?.status === 'succeeded' && previous.structuredOutput) {
+                await this.deliverBilling(previous)
+                return input.parse(previous.structuredOutput)
+            }
             throw new Error(
                 t('server-ai:Error.KnowledgebaseWikiModelRequired', {
                     defaultValue: 'A usable Wiki model or general LLM is required'
                 })
             )
         }
-        const requestId = `knowledge-wiki:${input.job.id}:${input.job.generationAttempt}:${input.stage}:${input.ordinal}:${input.inputFingerprint}`
         const outputTokens = Math.max(
             4096,
             ...Object.entries(model.options ?? {})
@@ -373,7 +356,7 @@ export class KnowledgeWikiModelInvocationService {
                     })
                 )
             }
-            await this.deliverBilling(invocation, input.knowledgebase, model)
+            await this.deliverBilling(invocation)
             return input.parse(invocation.structuredOutput)
         }
         if (invocation.status === 'running') {
@@ -389,16 +372,19 @@ export class KnowledgeWikiModelInvocationService {
         }
         const retryNotExecuted = invocation.status === 'failed' && invocation.reconciliationStatus === 'not_executed'
         if (invocation.status === 'failed' && invocation.errorCode === 'model_response_invalid') {
-            await this.deliverBilling(invocation, input.knowledgebase, model)
+            await this.deliverBilling(invocation)
             if (input.response.format === 'json' && input.response.retryInvalidResponse) {
                 return input.response.retryInvalidResponse()
             }
             throw this.invalidResponseError()
         }
         if (invocation.status !== 'prepared' && !retryNotExecuted) {
+            if (invocation.status === 'indeterminate' && invocation.tokenUsage?.reports?.length) {
+                await this.deliverBilling(invocation)
+            }
             throw this.indeterminateError()
         }
-        let usage: UsageTotals = { inputTokens: 0, outputTokens: 0, totalTokens: 0 }
+        const billing = new WikiBillingCapture()
         const running = {
             status: 'running',
             reconciliationStatus: 'not_available',
@@ -425,9 +411,7 @@ export class KnowledgeWikiModelInvocationService {
                 model,
                 {
                     skipTokenRecord: true,
-                    usageCallback: (tokens) => {
-                        usage = mergeUsage(usage, tokens)
-                    }
+                    captureTokenRecord: (report) => billing.capture(report)
                 },
                 {
                     tenantId: input.knowledgebase.tenantId,
@@ -509,10 +493,10 @@ export class KnowledgeWikiModelInvocationService {
             }
             invocation.status = 'succeeded'
             invocation.structuredOutput = output
-            invocation.tokenUsage = { ...usage, estimatedTokens: invocation.tokenUsage?.estimatedTokens }
+            invocation.tokenUsage = billing.snapshot(invocation)
             invocation.completedAt = new Date()
             await this.invocationRepository.save(invocation)
-            await this.deliverBilling(invocation, input.knowledgebase, model)
+            await this.deliverBilling(invocation)
             return output
         } catch (error) {
             if (invocation.status === 'running') {
@@ -521,16 +505,18 @@ export class KnowledgeWikiModelInvocationService {
                     invocation.reconciliationStatus = 'not_available'
                     invocation.errorCode = 'model_response_invalid'
                     invocation.error = getErrorMessage(error).slice(0, MAX_ERROR_LENGTH)
-                    invocation.tokenUsage = { ...usage, estimatedTokens: invocation.tokenUsage?.estimatedTokens }
+                    invocation.tokenUsage = billing.snapshot(invocation)
                     invocation.completedAt = new Date()
                     await this.invocationRepository.save(invocation)
-                    await this.deliverBilling(invocation, input.knowledgebase, model)
+                    await this.deliverBilling(invocation)
                     if (input.response.format === 'json' && input.response.retryInvalidResponse) {
                         return input.response.retryInvalidResponse()
                     }
                     throw error
                 }
-                const rejected = invocationStarted && !responseReceived && isProviderRequestRejected(error)
+                // A failed stream can still have final provider usage. Its content remains indeterminate.
+                const observed = invocationStarted ? billing.snapshot(invocation) : null
+                const rejected = invocationStarted && !observed?.totalTokens && isProviderRequestRejected(error)
                 const notExecuted = !invocationStarted || rejected
                 invocation.status = notExecuted ? 'failed' : 'indeterminate'
                 invocation.reconciliationStatus = notExecuted ? 'not_executed' : 'indeterminate'
@@ -539,10 +525,12 @@ export class KnowledgeWikiModelInvocationService {
                     : rejected
                       ? 'provider_request_rejected'
                       : 'provider_outcome_indeterminate'
+                if (observed?.totalTokens) invocation.tokenUsage = observed
                 if (notExecuted) invocation.billingStatus = 'delivered'
                 invocation.error = getErrorMessage(error).slice(0, MAX_ERROR_LENGTH)
                 invocation.completedAt = new Date()
                 await this.invocationRepository.save(invocation)
+                if (observed?.totalTokens) await this.deliverBilling(invocation)
             }
             throw error
         }
@@ -564,39 +552,24 @@ export class KnowledgeWikiModelInvocationService {
         )
     }
 
-    private async deliverBilling(
-        invocation: KnowledgeWikiModelInvocation,
-        knowledgebase: Knowledgebase,
-        model: NonNullable<ReturnType<typeof resolveKnowledgeWikiModel>>
-    ) {
-        if (invocation.billingStatus === 'delivered') return
-        const usage = invocation.tokenUsage
-        if (!usage?.totalTokens) {
-            invocation.billingStatus = 'delivered'
-            await this.invocationRepository.save(invocation)
-            return
-        }
+    private async deliverBilling(invocation: KnowledgeWikiModelInvocation) {
+        if (invocation.billingStatus === 'delivered' || invocation.billingStatus === 'review') return
+        const reports = wikiBillingInputs(invocation)
         try {
-            await this.commandBus.execute(
-                new CopilotTokenRecordCommand({
-                    tenantId: knowledgebase.tenantId,
-                    requestId: invocation.requestId,
-                    organizationId: knowledgebase.organizationId,
-                    userId: invocation.billingPrincipalId,
-                    copilotId: model.copilotId,
-                    model: model.model,
-                    modelType: model.modelType ?? AiModelTypeEnum.LLM,
-                    promptTokens: usage.inputTokens,
-                    completionTokens: usage.outputTokens,
-                    tokenUsed: usage.totalTokens
-                })
-            )
-            invocation.billingStatus = 'delivered'
+            let review = reports === null
+            for (const report of reports ?? []) {
+                const status = await usageAcknowledgement(
+                    this.commandBus.execute(new CopilotTokenRecordCommand(report))
+                )
+                if (status === 'review') review = true
+            }
+            invocation.billingStatus = review ? 'review' : 'delivered'
+            if (invocation.errorCode === 'billing_delivery_failed') invocation.errorCode = null
             if (invocation.status === 'succeeded') invocation.error = null
             await this.invocationRepository.save(invocation)
         } catch (error) {
             invocation.billingStatus = 'failed'
-            if (invocation.errorCode !== 'model_response_invalid') {
+            if (invocation.status === 'succeeded') {
                 invocation.errorCode = 'billing_delivery_failed'
                 invocation.error = getErrorMessage(error).slice(0, MAX_ERROR_LENGTH)
             }

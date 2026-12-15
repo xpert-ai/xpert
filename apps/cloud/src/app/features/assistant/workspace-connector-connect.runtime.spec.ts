@@ -5,11 +5,11 @@ import type { ConnectorRuntimeOptions } from '@xpert-ai/plugin-sdk/connector'
 import type { WorkspaceConnectorConnectResult } from '@xpert-ai/chatkit-types'
 import { of, Subject } from 'rxjs'
 import { XpertConnectorService } from '../../@core/services/xpert-connector.service'
-import { WORKSPACE_CONNECTOR_DIALOG } from '../xpert/workspace/connectors/workspace-connector-dialog'
+import { WORKSPACE_CONNECTOR_DIALOG } from '@cloud/app/@shared/connectors/workspace-connector-dialog'
 import { injectWorkspaceConnectorConnect } from './workspace-connector-connect.runtime'
 
 jest.mock('../../@core/services/xpert-connector.service', () => ({ XpertConnectorService: class {} }))
-jest.mock('../xpert/workspace/connectors/connectors.component', () => ({ XpertConnectorsComponent: class {} }))
+jest.mock('@cloud/app/@shared/connectors/connector-catalog.component', () => ({ ConnectorCatalogComponent: class {} }))
 
 function setup(currentTab = false) {
   const assistantId = signal<string | null>('assistant')

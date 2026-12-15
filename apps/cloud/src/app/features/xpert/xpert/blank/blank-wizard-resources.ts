@@ -204,7 +204,7 @@ export abstract class BlankWizardResources extends BlankWizardState {
   }
 
   applyClawModelProviderFormModel() {
-    const model = this.clawCopilotForm()?.formGroup.value.copilotModel as ICopilotModel | null | undefined
+    const model = this.bosiCopilotForm()?.formGroup.value.copilotModel as ICopilotModel | null | undefined
     if (model?.copilotId && model.model) {
       this.copilotModel.set(model)
     }

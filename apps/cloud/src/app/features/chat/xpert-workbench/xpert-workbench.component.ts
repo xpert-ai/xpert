@@ -1,13 +1,13 @@
 import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component } from '@angular/core'
-import { ClawXpertConversationDetailComponent } from '../clawxpert/clawxpert-conversation-detail.component'
+import { BosiConversationDetailComponent } from '../bosi/bosi-conversation-detail.component'
 import { WORKBENCH_CHAT_FACADE } from '../workbench-chat/workbench-chat.facade'
 import { XpertWorkbenchFacade } from './xpert-workbench.facade'
 
 @Component({
   standalone: true,
   selector: 'xp-chat-xpert-workbench',
-  imports: [CommonModule, ClawXpertConversationDetailComponent],
+  imports: [CommonModule, BosiConversationDetailComponent],
   providers: [
     XpertWorkbenchFacade,
     {
@@ -16,7 +16,7 @@ import { XpertWorkbenchFacade } from './xpert-workbench.facade'
     }
   ],
   host: { class: 'flex h-full min-h-0 flex-col' },
-  template: `<xp-clawxpert-conversation-detail class="min-h-0 flex-1" />`,
+  template: `<xp-bosi-conversation-detail class="min-h-0 flex-1" />`,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ChatXpertWorkbenchComponent {}

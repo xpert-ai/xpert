@@ -423,15 +423,15 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
         })
         if (!options?.isDraft && xpert.active === false)
             throw new ForbiddenException(t('server-ai:Error.AssistantInactive'))
-        const [userPreference, clawXpertBinding] = await Promise.all([
+        const [userPreference, bosiBinding] = await Promise.all([
             this.assistantBindingService.getUserPreferenceByAssistantId(xpertId),
-            this.assistantBindingService.getBinding(AssistantCode.CLAWXPERT, AssistantBindingScope.USER)
+            this.assistantBindingService.getBinding(AssistantCode.BOSI, AssistantBindingScope.USER)
         ])
         const latestXpert = figureOutXpert(xpert, options?.isDraft)
         // Assistant Tasks may target a named sub-Agent directly; ordinary chat
         // runs continue to start at the published primary Agent.
         const runtimeAgentKey = options?.agentKey?.trim() || xpert.agent.key
-        const forceWorkspaceSkillBlacklistMode = clawXpertBinding?.assistantId === xpertId
+        const forceWorkspaceSkillBlacklistMode = bosiBinding?.assistantId === xpertId
         const abortController = new AbortController()
         // Shared LangGraph store for agent middleware.
         const memoryStore: BaseStore | null = await this.commandBus.execute<CreateMemoryStoreCommand, BaseStore | null>(

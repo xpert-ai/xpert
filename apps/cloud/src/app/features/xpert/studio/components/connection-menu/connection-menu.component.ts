@@ -1,18 +1,27 @@
-import { CdkListboxModule } from '@angular/cdk/listbox'
+import { mcpToolVersion } from '@cloud/app/@shared/mcp/mcp-tool-version'
+import { XpertToolsetCategoryEnum } from '@xpert-ai/contracts'
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
+import { CdkListboxModule, type ListboxValueChangeEvent } from '@angular/cdk/listbox'
 import { CdkMenuModule } from '@angular/cdk/menu'
 
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { FConnectionComponent } from '@foblex/flow'
 import { TranslateModule } from '@ngx-translate/core'
-import { getEnabledTools, IXpertAgent, IXpertToolset, TXpertTeamConnection, TXpertTeamNode } from '@cloud/app/@core/types'
+import {
+  getEnabledTools,
+  IXpertAgent,
+  IXpertToolset,
+  TXpertTeamConnection,
+  TXpertTeamNode
+} from '@cloud/app/@core/types'
 import { derivedAsync } from 'ngxtension/derived-async'
-import { catchError, of } from 'rxjs'
+import { catchError, of, startWith } from 'rxjs'
 import { XpertStudioApiService } from '../../domain'
 
 @Component({
   standalone: true,
-  imports: [TranslateModule, FormsModule, CdkMenuModule, CdkListboxModule],
+  imports: [ZardIconComponent, TranslateModule, FormsModule, CdkMenuModule, CdkListboxModule],
   selector: 'xpert-studio-connection-menu',
   templateUrl: './connection-menu.component.html',
   styleUrls: ['./connection-menu.component.scss'],
@@ -57,39 +66,69 @@ export class XpertStudioConnectionMenuComponent {
   // Retrieve the latest information about the toolset
   readonly toolsetDetail = derivedAsync(() => {
     return this.toolsetId()
-      ? this.studioService.getToolset(this.toolsetId()).toolset$.pipe(catchError((err) => of(null)))
+      ? this.studioService.getToolset(this.toolsetId()).toolset$.pipe(
+          startWith(null),
+          catchError(() => of(null))
+        )
       : of(null)
   })
 
-  readonly toolsetName = computed(() => this.toolsetDetail()?.name)
-
-  readonly tools = computed(() => getEnabledTools(this.toolsetDetail()))
-
-  readonly #allTools = computed(() => this.tools()?.map((_) => _.name))
-
-  readonly agent = computed(() => this.agentNode()?.entity)
-  readonly availableTools = computed(
-    () => {
-      const availableTools = this.agent()?.options?.availableTools?.[this.toolsetName()] ?? []
-      if (!availableTools.length) {
-        return this.#allTools()
-      }
-      return availableTools.filter((name) => this.#allTools()?.find((_) => _ === name))
-    }
+  readonly isMcp = computed(() => this.toolsetDetail()?.category === XpertToolsetCategoryEnum.MCP)
+  readonly toolsetName = computed(
+    () => (this.isMcp() && this.toolsetNode()?.entity?.name) || this.toolsetDetail()?.name
   )
 
-  readonly selectedAll = computed(() => this.#allTools()?.every((_) => this.availableTools().some((name) => name === _)))
+  readonly version = mcpToolVersion(this.studioService.toolsetService, this.toolsetDetail)
+  readonly tools = computed(() => {
+    if (!this.version.ready()) return []
+    const unavailable = new Set(this.version.state()?.unavailable)
+    return getEnabledTools(this.toolsetDetail())?.filter((t) => !unavailable.has(t.name)) ?? []
+  })
+  readonly #allTools = computed(() => this.tools().map((t) => t.name))
+  readonly agent = computed(() => this.agentNode()?.entity)
+  readonly #bound = computed(() => {
+    const name = this.toolsetName()
+    const selected = this.agent()?.options?.availableTools?.[name]
+    if (!this.isMcp()) return selected?.length ? selected : this.#allTools()
+    const primary = this.studioService.viewModel()?.team?.agent
+    const saved = selected ?? (primary?.key === this.agentKey() ? primary.options?.availableTools?.[name] : undefined)
+    if (saved?.length) return saved
+    const explicit = new Set(this.version.state()?.explicit)
+    return (
+      getEnabledTools(this.toolsetDetail())
+        ?.map((tool) => tool.name)
+        .filter((name) => !explicit.has(name)) ?? []
+    )
+  })
+  readonly availableTools = computed(() => this.#bound().filter((name) => this.#allTools().includes(name)))
 
-  updateAvailableTools(tools: string[]) {
-    if (this.connection().readonly) return
-    
+  readonly selectedAll = computed(
+    () => this.#allTools().length > 0 && this.#allTools().every((name) => this.availableTools().includes(name))
+  )
+
+  updateAvailableTools({ value: tools, listbox }: ListboxValueChangeEvent<string>) {
+    // A keyboard range action can clear multiple tools at once. Empty means all in legacy drafts.
+    if (
+      this.connection().readonly ||
+      !this.toolsetDetail() ||
+      !this.version.ready() ||
+      (this.isMcp() && (!tools.length || tools.some((name) => !this.#allTools().includes(name))))
+    ) {
+      listbox.value = this.availableTools()
+      return
+    }
+
     const options = this.agent().options ?? {}
+    const retained = this.isMcp() ? this.#bound().filter((name) => !this.#allTools().includes(name)) : []
     this.studioService.updateXpertAgent(this.agentKey(), {
       options: {
         ...options,
         availableTools: {
           ...(options.availableTools ?? {}),
-          [this.toolsetName()]: this.#allTools().every((_) => tools.some((name) => name === _)) ? [] : tools
+          [this.toolsetName()]:
+            !this.isMcp() && this.#allTools().every((_) => tools.some((name) => name === _))
+              ? []
+              : [...tools, ...retained]
         }
       }
     })

@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   ZardSwitchComponent,
@@ -17,6 +18,7 @@ import { IntegrationSelectComponent } from '@cloud/app/@shared/integration'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     FormsModule,

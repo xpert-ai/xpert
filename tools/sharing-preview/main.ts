@@ -41,9 +41,9 @@ import zh from '../../apps/cloud/src/assets/i18n/zh-Hans.json'
       </aside>
       <aside class="hidden w-56 shrink-0 border-r border-border p-3 md:block">
         <div class="mb-6 rounded-lg border border-border p-2 text-sm">
-          <i class="ri-robot-2-line mr-2"></i>工作空间 / ClawXpert
+          <i class="ri-robot-2-line mr-2"></i>工作空间 / Bosi
         </div>
-        <strong class="text-base">ClawXpert</strong>
+        <strong class="text-base">Bosi</strong>
         <p class="mb-5 mt-1 text-xs text-muted-foreground">AGENT · v1</p>
         <nav class="space-y-2 border-t border-border pt-4 text-sm">
           <p class="p-2"><i class="ri-group-line mr-2"></i>智能体</p>

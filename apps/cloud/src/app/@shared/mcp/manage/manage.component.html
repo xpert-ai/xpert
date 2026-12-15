@@ -1,355 +1,376 @@
-<section
-  xpDialogLayout="wide"
-  xpDialogPurpose="workflow"
-  class="relative h-[min(800px,calc(100dvh-32px))] w-[1100px] max-w-full"
->
-  <header xpDialogHeader>
-    <h2 xpDialogHeading>{{ 'XP.Xpert.Toolset' | translate }}</h2>
-    <button
-      xpDialogCloseButton
-      z-button
-      zType="ghost"
-      zSize="icon"
-      type="button"
-      (click)="close()"
-      [attr.aria-label]="'XP.ACTIONS.Close' | translate"
-    >
-      <z-icon zType="x" />
-    </button>
-  </header>
-  <div class="grid min-h-0 flex-1 overflow-y-auto md:grid-cols-[300px_minmax(0,1fr)] md:overflow-hidden">
-    <aside class="min-w-0 border-b border-border md:border-b-0 md:border-r md:overflow-y-auto">
-      <div class="flex flex-col p-[16px]">
-        <div>
-          <div class="py-2 leading-5 font-medium">
-            {{ 'XP.KEY_WORDS.Name' | translate: { Default: 'Name' } }}
-            <span class="ml-1 text-destructive">*</span>
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <emoji-avatar class="rounded-lg overflow-hidden" [(avatar)]="avatar" editable />
-            <input
-              z-input
-              class="min-w-0 w-full"
-              [placeholder]="'XP.Xpert.EnterToolsetName' | translate: { Default: 'Enter the toolset name' }"
-              [(ngModel)]="name"
-            />
-          </div>
-
-          <textarea
-            z-input
-            class="mt-2 w-full"
-            [placeholder]="'XP.Xpert.EnterToolsetDescription' | translate: { Default: 'Enter toolset description' }"
-            [(ngModel)]="description"
-          ></textarea>
+@if (quick()) {
+  <xp-mcp-setup
+    [workspaceId]="workspaceId()"
+    [canManage]="!!canManage()"
+    [environment]="environment()"
+    [initial]="toolset()"
+    [config]="mcpServer()"
+    (advanced)="toolset.set($event); quick.set(false)"
+  />
+} @else {
+  <section
+    xpDialogLayout="wide"
+    xpDialogPurpose="workflow"
+    class="relative h-[min(800px,calc(100dvh-32px))] w-[1100px] max-w-full"
+  >
+    <header xpDialogHeader>
+      <h2 xpDialogHeading>{{ 'XP.Xpert.Toolset' | translate }}</h2>
+      <button
+        xpDialogCloseButton
+        z-button
+        zType="ghost"
+        zSize="icon"
+        type="button"
+        (click)="close()"
+        [attr.aria-label]="'XP.ACTIONS.Close' | translate"
+      >
+        <z-icon zType="huge-close" />
+      </button>
+    </header>
+    <div class="grid min-h-0 flex-1 overflow-y-auto md:grid-cols-[300px_minmax(0,1fr)] md:overflow-hidden">
+      <aside class="min-w-0 border-b border-border md:border-b-0 md:border-r md:overflow-y-auto">
+        <div class="flex flex-col p-[16px]">
           <div>
-            <div class="py-2 leading-5 text-sm font-medium text-text-primary">
-              {{ 'XP.KEY_WORDS.Tags' | translate: { Default: 'Tags' } }}
+            <div class="py-2 leading-5 font-medium">
+              {{ 'XP.KEY_WORDS.Name' | translate: { Default: 'Name' } }}
+              <span class="ml-1 text-destructive">*</span>
             </div>
-            <tag-select optional [category]="eTagCategoryEnum.TOOLSET" [(ngModel)]="tags" />
-          </div>
-          <div>
-            <div class="py-2 leading-5 text-sm font-medium text-text-primary">
-              {{ 'XP.Xpert.PrivacyPolicy' | translate: { Default: 'Privacy Policy' } }}
-            </div>
-            <input
-              z-input
-              class="min-w-0 w-full"
-              [placeholder]="'XP.Xpert.EnterPrivacyPolicy' | translate: { Default: 'Please enter privacy policy' }"
-              [(ngModel)]="privacyPolicy"
-            />
-          </div>
-          <div>
-            <div class="py-2 leading-5 text-sm font-medium text-text-primary">
-              {{ 'XP.Xpert.CustomDisclaimer' | translate: { Default: 'Custom Disclaimer' } }}
-            </div>
-            <input
-              z-input
-              class="min-w-0 w-full"
-              [placeholder]="
-                'XP.Xpert.EnterCustomDisclaimer' | translate: { Default: 'Please enter custom disclaimer' }
-              "
-              [(ngModel)]="customDisclaimer"
-            />
-          </div>
-        </div>
-        <div xpDialogActionGroup="inline" class="my-3 flex gap-1">
-          <button type="button" z-button zType="outline" class="w-full" (click)="selectTool(null)">
-            <z-icon zType="settings" />
-            <div class="leading-5 text-sm font-medium text-text-secondary">
-              {{ 'XP.Xpert.Configure' | translate: { Default: 'Configure' } }}
-            </div>
-          </button>
-        </div>
-
-        <div class="flex-1 flex flex-col overflow-y-auto">
-          <div
-            class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2 text-sm font-medium text-muted-foreground"
-          >
-            <span class="uppercase"
-              >{{ tools()?.length }} {{ 'XP.Xpert.ToolsIncluded' | translate: { Default: 'Tools Included' } }}</span
-            >
-            <div>
-              <span class="mr-1">{{
-                'XP.Xpert.DisableToolDefault' | translate: { Default: 'Disable by default' }
-              }}</span>
-              <z-switch [(ngModel)]="disableToolDefault" zSize="sm" />
-            </div>
-          </div>
-          <div class="pt-3 grow" [@listSlideStagger]="tools()?.length">
-            @for (tool of tools(); track tool.name) {
-              <button
-                type="button"
-                class="mb-2 w-full rounded-lg border border-border px-3 py-3 text-left hover:bg-hover-bg"
-                [class]="tool.name === selectedTool() ? 'bg-muted' : 'bg-background-default-subtle'"
-                [class.removed]="tool.deletedAt"
-                (click)="selectTool(tool)"
-              >
-                <div class="flex items-center gap-2 text-text-primary font-semibold text-sm leading-5">
-                  @if (tool.disabled ?? disableToolDefault()) {
-                    <span class="inline-block xpert-status-indicator xpert-status-indicator--neutral"> </span>
-                  } @else {
-                    <span class="inline-block xpert-status-indicator xpert-status-indicator--success"> </span>
-                  }
-                  {{ tool.name }}
-                </div>
-                <div class="mt-0.5 text-sm leading-[18px] text-text-tertiary line-clamp-2" [title]="tool.description">
-                  {{ tool.description }}
-                </div>
-              </button>
-            } @empty {
-              <div class="h-full flex flex-col justify-center items-center text-sm text-text-warning">
-                <i class="ri-information-2-line text-lg"></i>
-                <span>
-                  {{
-                    'XP.Xpert.ConnectMCPTools'
-                      | translate: { Default: 'Connect to the MCP service to get the tool list' }
-                  }}
-                </span>
-              </div>
-            }
-          </div>
-        </div>
-
-        @if (!atLeastOne()) {
-          <div class="flex items-center gap-1 mr-2 text-sm text-text-warning">
-            <i class="ri-alarm-warning-line"></i>
-            {{ 'XP.Xpert.AtLeastOneTool' | translate: { Default: 'Enable at least one tool' } }}
-          </div>
-        }
-      </div>
-    </aside>
-    <div class="relative min-w-0 md:min-h-0 md:overflow-y-auto">
-      <div class="min-w-0 p-[16px]">
-        @if (tool(); as tool) {
-          <div class="flex-1 flex flex-col overflow-auto">
-            <div class="border-b border-border pb-4">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="text-base font-semibold text-text-primary">
-                  <div class="flex items-center">
-                    <xpert-tool-name-input
-                      class="ml-2 leading-6 text-base font-semibold text-text-primary"
-                      disabled
-                      [ngModel]="tool.name"
-                      (ngModelChange)="updateTool({ name: $event })"
-                    />
-                  </div>
-                </div>
-                <div class="flex items-center text-sm">
-                  <z-switch
-                    [ngModel]="!(tool.disabled ?? disableToolDefault())"
-                    (ngModelChange)="updateTool({ disabled: !$event })"
-                    >{{ 'XP.Xpert.Enabled' | translate: { Default: 'Enabled' } }}</z-switch
-                  >
-                </div>
-              </div>
-            </div>
-            <div class="mt-4 flex flex-col">
-              <div class="py-1 leading-5 text-base font-medium text-text-tertiary">
-                {{ 'XP.Xpert.Description' | translate: { Default: 'Description' } }}
-              </div>
-              <textarea
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <emoji-avatar class="rounded-lg overflow-hidden" [(avatar)]="avatar" editable />
+              <input
                 z-input
-                class="mt-2 w-full"
-                [placeholder]="
-                  'XP.Xpert.EnterToolDescription' | translate: { Default: 'Please enter tool description' }
-                "
-                [ngModel]="tool.description"
-                (ngModelChange)="updateTool({ description: $event })"
-              ></textarea>
+                class="min-w-0 w-full"
+                [placeholder]="'XP.Xpert.EnterToolsetName' | translate: { Default: 'Enter the toolset name' }"
+                [(ngModel)]="name"
+              />
             </div>
 
-            <div class="flex flex-col">
-              <div class="flex items-center mt-6">
-                <div class="mr-3 shrink-0 leading-5 font-semibold uppercase text-text-tertiary">
-                  {{ 'XP.Xpert.Test' | translate: { Default: 'Test' } }}
-                </div>
-                <div class="grow h-px bg-gradient-to-r from-divider-deep to-transparent"></div>
+            <textarea
+              z-input
+              class="mt-2 w-full"
+              [placeholder]="'XP.Xpert.EnterToolsetDescription' | translate: { Default: 'Enter toolset description' }"
+              [(ngModel)]="description"
+            ></textarea>
+            <div>
+              <div class="py-2 leading-5 text-sm font-medium text-text-primary">
+                {{ 'XP.KEY_WORDS.Tags' | translate: { Default: 'Tags' } }}
               </div>
-
-              <mcp-toolset-tool-test
-                [tool]="tool"
-                class="flex-1"
-                [toolset]="toolset()"
-                (saveParameters)="saveParametersAsDefault($event)"
+              <tag-select optional [category]="eTagCategoryEnum.TOOLSET" [(ngModel)]="tags" />
+            </div>
+            <div>
+              <div class="py-2 leading-5 text-sm font-medium text-text-primary">
+                {{ 'XP.Xpert.PrivacyPolicy' | translate: { Default: 'Privacy Policy' } }}
+              </div>
+              <input
+                z-input
+                class="min-w-0 w-full"
+                [placeholder]="'XP.Xpert.EnterPrivacyPolicy' | translate: { Default: 'Please enter privacy policy' }"
+                [(ngModel)]="privacyPolicy"
+              />
+            </div>
+            <div>
+              <div class="py-2 leading-5 text-sm font-medium text-text-primary">
+                {{ 'XP.Xpert.CustomDisclaimer' | translate: { Default: 'Custom Disclaimer' } }}
+              </div>
+              <input
+                z-input
+                class="min-w-0 w-full"
+                [placeholder]="
+                  'XP.Xpert.EnterCustomDisclaimer' | translate: { Default: 'Please enter custom disclaimer' }
+                "
+                [(ngModel)]="customDisclaimer"
               />
             </div>
           </div>
-        } @else {
-          <div class="mb-4">
-            <div class="text-sm font-medium">
-              {{ 'XP.Xpert.Configure' | translate: { Default: 'Configure' } }}
+          <div xpDialogActionGroup="inline" class="my-3 flex gap-1">
+            <button type="button" z-button zType="outline" class="w-full" (click)="selectTool(null)">
+              <z-icon zType="huge-settings" />
+              <div class="leading-5 text-sm font-medium text-text-secondary">
+                {{ 'XP.Xpert.Configure' | translate: { Default: 'Configure' } }}
+              </div>
+            </button>
+          </div>
+
+          <div class="flex-1 flex flex-col overflow-y-auto">
+            <div
+              class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2 text-sm font-medium text-muted-foreground"
+            >
+              <span class="uppercase"
+                >{{ tools()?.length }} {{ 'XP.Xpert.ToolsIncluded' | translate: { Default: 'Tools Included' } }}</span
+              >
+              <div>
+                <span class="mr-1">{{
+                  'XP.Xpert.DisableToolDefault' | translate: { Default: 'Disable by default' }
+                }}</span>
+                <z-switch [(ngModel)]="disableToolDefault" zSize="sm" />
+              </div>
+            </div>
+            <div class="pt-3 grow" [@listSlideStagger]="tools()?.length">
+              @for (tool of tools(); track tool.name) {
+                <button
+                  type="button"
+                  class="mb-2 w-full rounded-lg border border-border px-3 py-3 text-left hover:bg-hover-bg"
+                  [class]="tool.name === selectedTool() ? 'bg-muted' : 'bg-background-default-subtle'"
+                  [class.removed]="tool.deletedAt"
+                  (click)="selectTool(tool)"
+                >
+                  <div class="flex items-center gap-2 text-text-primary font-semibold text-sm leading-5">
+                    @if (tool.disabled ?? disableToolDefault()) {
+                      <span class="inline-block xpert-status-indicator xpert-status-indicator--neutral"> </span>
+                    } @else {
+                      <span class="inline-block xpert-status-indicator xpert-status-indicator--success"> </span>
+                    }
+                    {{ tool.name }}
+                  </div>
+                  <div class="mt-0.5 text-sm leading-[18px] text-text-tertiary line-clamp-2" [title]="tool.description">
+                    {{ tool.description }}
+                  </div>
+                </button>
+              } @empty {
+                <div class="h-full flex flex-col justify-center items-center text-sm text-text-warning">
+                  <z-icon zType="huge-info" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+                  <span>
+                    {{
+                      'XP.Xpert.ConnectMCPTools'
+                        | translate: { Default: 'Connect to the MCP service to get the tool list' }
+                    }}
+                  </span>
+                </div>
+              }
             </div>
           </div>
-          <div class="min-w-0">
-            <mcp-server-form
-              class="w-full flex flex-col items-stretch"
-              [workspaceId]="workspaceId()"
-              [environment]="environment()"
-              [toolset]="toolset()"
-              [ngModel]="mcpServer()"
-              (ngModelChange)="updateMcpServer($event)"
-              [tools]="tools()"
-              (toolsChange)="onToolsChange($event)"
-            />
 
-            @if (toolset()?.id) {
-              <div class="mt-6 border-t border-border pt-4">
+          @if (!atLeastOne()) {
+            <div class="flex items-center gap-1 mr-2 text-sm text-text-warning">
+              <z-icon zType="huge-alert" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+              {{ 'XP.Xpert.AtLeastOneTool' | translate: { Default: 'Enable at least one tool' } }}
+            </div>
+          }
+        </div>
+      </aside>
+      <div class="relative min-w-0 md:min-h-0 md:overflow-y-auto">
+        <div class="min-w-0 p-[16px]">
+          @if (tool(); as tool) {
+            <div class="flex-1 flex flex-col overflow-auto">
+              <div class="border-b border-border pb-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div class="font-semibold text-text-primary">
-                      {{ 'XP.MCP.ConsumerCapabilities' | translate: { Default: 'MCP capabilities' } }}
-                    </div>
-                    <div class="text-sm text-text-secondary">
-                      {{
-                        'XP.MCP.ConsumerCapabilitiesHint'
-                          | translate
-                            : {
-                                Default:
-                                  'Discover Resources, Resource Templates, Prompts, Apps, and task-aware Tools exposed by this server.'
-                              }
-                      }}
+                  <div class="text-base font-semibold text-text-primary">
+                    <div class="flex items-center">
+                      <xpert-tool-name-input
+                        class="ml-2 leading-6 text-base font-semibold text-text-primary"
+                        disabled
+                        [ngModel]="tool.name"
+                        (ngModelChange)="updateTool({ name: $event })"
+                      />
                     </div>
                   </div>
-                  <div xpDialogActionGroup="inline" class="flex shrink-0">
-                    <button
-                      type="button"
-                      z-button
-                      zType="outline"
-                      [zLoading]="capabilityLoading()"
-                      [zDisabled]="capabilityLoading()"
-                      (click)="discoverCapabilities()"
+                  <div class="flex items-center text-sm">
+                    <z-switch
+                      [ngModel]="!(tool.disabled ?? disableToolDefault())"
+                      (ngModelChange)="updateTool({ disabled: !$event })"
+                      >{{ 'XP.Xpert.Enabled' | translate: { Default: 'Enabled' } }}</z-switch
                     >
-                      {{ 'XP.MCP.DiscoverCapabilities' | translate: { Default: 'Discover' } }}
-                    </button>
                   </div>
                 </div>
+              </div>
+              <div class="mt-4 flex flex-col">
+                <div class="py-1 leading-5 text-base font-medium text-text-tertiary">
+                  {{ 'XP.Xpert.Description' | translate: { Default: 'Description' } }}
+                </div>
+                <textarea
+                  z-input
+                  class="mt-2 w-full"
+                  [placeholder]="
+                    'XP.Xpert.EnterToolDescription' | translate: { Default: 'Please enter tool description' }
+                  "
+                  [ngModel]="tool.description"
+                  (ngModelChange)="updateTool({ description: $event })"
+                ></textarea>
+              </div>
 
-                @if (capabilityError()) {
-                  <div class="mt-3 text-sm text-text-destructive">{{ capabilityError() }}</div>
-                }
-                @for (server of capabilityServers(); track server.serverName) {
-                  <div class="mt-4 space-y-3 border-t border-border pt-4">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="font-medium text-text-primary">
-                        {{ server.serverInfo?.name || server.serverName || 'default' }}
-                      </div>
-                      @if (server.serverInfo?.version) {
-                        <span class="text-xs text-text-secondary">v{{ server.serverInfo.version }}</span>
-                      }
-                    </div>
-                    @if (server.instructions) {
-                      <div class="text-sm text-text-secondary">{{ server.instructions }}</div>
-                    }
-                    <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
-                      <div class="rounded-lg bg-components-card-bg p-3">
-                        <div class="text-xl font-semibold text-text-primary">{{ server.tools.length }}</div>
-                        <div class="text-xs text-text-secondary">
-                          {{ 'XP.MCP.Tools' | translate: { Default: 'Tools' } }}
-                        </div>
-                      </div>
-                      <div class="rounded-lg bg-components-card-bg p-3">
-                        <div class="text-xl font-semibold text-text-primary">{{ server.resources.length }}</div>
-                        <div class="text-xs text-text-secondary">
-                          {{ 'XP.MCP.Resources' | translate: { Default: 'Resources' } }}
-                        </div>
-                      </div>
-                      <div class="rounded-lg bg-components-card-bg p-3">
-                        <div class="text-xl font-semibold text-text-primary">{{ server.resourceTemplates.length }}</div>
-                        <div class="text-xs text-text-secondary">
-                          {{ 'XP.MCP.ResourceTemplates' | translate: { Default: 'Templates' } }}
-                        </div>
-                      </div>
-                      <div class="rounded-lg bg-components-card-bg p-3">
-                        <div class="text-xl font-semibold text-text-primary">{{ server.prompts.length }}</div>
-                        <div class="text-xs text-text-secondary">
-                          {{ 'XP.MCP.Prompts' | translate: { Default: 'Prompts' } }}
-                        </div>
-                      </div>
-                      <div class="rounded-lg bg-components-card-bg p-3">
-                        <div class="text-xl font-semibold text-text-primary">{{ server.apps.length }}</div>
-                        <div class="text-xs text-text-secondary">
-                          {{ 'XP.MCP.Apps' | translate: { Default: 'Apps' } }}
-                        </div>
-                      </div>
-                    </div>
+              <div class="flex flex-col">
+                <div class="flex items-center mt-6">
+                  <div class="mr-3 shrink-0 leading-5 font-semibold uppercase text-text-tertiary">
+                    {{ 'XP.Xpert.Test' | translate: { Default: 'Test' } }}
+                  </div>
+                  <div class="grow h-px bg-gradient-to-r from-divider-deep to-transparent"></div>
+                </div>
 
-                    <div class="grid gap-3 lg:grid-cols-2">
-                      @if (server.resources.length || server.resourceTemplates.length) {
-                        <div class="rounded-lg bg-components-card-bg p-3">
-                          <div class="mb-2 text-sm font-semibold text-text-primary">
-                            {{ 'XP.MCP.Resources' | translate: { Default: 'Resources' } }}
-                          </div>
-                          @for (resource of server.resources; track resource.uri) {
-                            <div class="truncate text-sm text-text-secondary" [title]="resource.uri">
-                              {{ resource.title || resource.name }} · {{ resource.uri }}
-                            </div>
-                          }
-                          @for (template of server.resourceTemplates; track template.uriTemplate) {
-                            <div class="truncate text-sm text-text-secondary" [title]="template.uriTemplate">
-                              {{ template.title || template.name }} · {{ template.uriTemplate }}
-                            </div>
-                          }
-                        </div>
-                      }
-                      @if (server.prompts.length) {
-                        <div class="rounded-lg bg-components-card-bg p-3">
-                          <div class="mb-2 text-sm font-semibold text-text-primary">
-                            {{ 'XP.MCP.Prompts' | translate: { Default: 'Prompts' } }}
-                          </div>
-                          @for (prompt of server.prompts; track prompt.name) {
-                            <div class="text-sm text-text-secondary">{{ prompt.title || prompt.name }}</div>
-                          }
-                        </div>
-                      }
+                <mcp-toolset-tool-test
+                  [tool]="tool"
+                  class="flex-1"
+                  [toolset]="toolset()"
+                  (saveParameters)="saveParametersAsDefault($event)"
+                />
+              </div>
+            </div>
+          } @else {
+            <div class="mb-4">
+              <div class="text-sm font-medium">
+                {{ 'XP.Xpert.Configure' | translate: { Default: 'Configure' } }}
+              </div>
+            </div>
+            <div class="min-w-0">
+              <mcp-server-form
+                class="w-full flex flex-col items-stretch"
+                [workspaceId]="workspaceId()"
+                [canManage]="!!canManage()"
+                [environment]="environment()"
+                [toolset]="toolset()"
+                [ngModel]="mcpServer()"
+                (ngModelChange)="updateMcpServer($event)"
+                [tools]="tools()"
+                (toolsChange)="onToolsChange($event)"
+              />
+
+              @if (toolset()?.id) {
+                <div class="mt-6 border-t border-border pt-4">
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div class="font-semibold text-text-primary">
+                        {{ 'XP.MCP.ConsumerCapabilities' | translate: { Default: 'MCP capabilities' } }}
+                      </div>
+                      <div class="text-sm text-text-secondary">
+                        {{
+                          'XP.MCP.ConsumerCapabilitiesHint'
+                            | translate
+                              : {
+                                  Default:
+                                    'Discover Resources, Resource Templates, Prompts, Apps, and task-aware Tools exposed by this server.'
+                                }
+                        }}
+                      </div>
+                    </div>
+                    <div xpDialogActionGroup="inline" class="flex shrink-0">
+                      <button
+                        type="button"
+                        z-button
+                        zType="outline"
+                        [zLoading]="capabilityLoading()"
+                        [zDisabled]="capabilityLoading()"
+                        (click)="discoverCapabilities()"
+                      >
+                        {{ 'XP.MCP.DiscoverCapabilities' | translate: { Default: 'Discover' } }}
+                      </button>
                     </div>
                   </div>
-                }
-              </div>
-            }
-          </div>
-        }
+
+                  @if (capabilityError()) {
+                    <div class="mt-3 text-sm text-text-destructive">{{ capabilityError() }}</div>
+                  }
+                  @for (server of capabilityServers(); track server.serverName) {
+                    <div class="mt-4 space-y-3 border-t border-border pt-4">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="font-medium text-text-primary">
+                          {{ server.serverInfo?.name || server.serverName || 'default' }}
+                        </div>
+                        @if (server.serverInfo?.version) {
+                          <span class="text-xs text-text-secondary">v{{ server.serverInfo.version }}</span>
+                        }
+                      </div>
+                      @if (server.instructions) {
+                        <div class="text-sm text-text-secondary">{{ server.instructions }}</div>
+                      }
+                      <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                        <div class="rounded-lg bg-components-card-bg p-3">
+                          <div class="text-xl font-semibold text-text-primary">{{ server.tools.length }}</div>
+                          <div class="text-xs text-text-secondary">
+                            {{ 'XP.MCP.Tools' | translate: { Default: 'Tools' } }}
+                          </div>
+                        </div>
+                        <div class="rounded-lg bg-components-card-bg p-3">
+                          <div class="text-xl font-semibold text-text-primary">{{ server.resources.length }}</div>
+                          <div class="text-xs text-text-secondary">
+                            {{ 'XP.MCP.Resources' | translate: { Default: 'Resources' } }}
+                          </div>
+                        </div>
+                        <div class="rounded-lg bg-components-card-bg p-3">
+                          <div class="text-xl font-semibold text-text-primary">
+                            {{ server.resourceTemplates.length }}
+                          </div>
+                          <div class="text-xs text-text-secondary">
+                            {{ 'XP.MCP.ResourceTemplates' | translate: { Default: 'Templates' } }}
+                          </div>
+                        </div>
+                        <div class="rounded-lg bg-components-card-bg p-3">
+                          <div class="text-xl font-semibold text-text-primary">{{ server.prompts.length }}</div>
+                          <div class="text-xs text-text-secondary">
+                            {{ 'XP.MCP.Prompts' | translate: { Default: 'Prompts' } }}
+                          </div>
+                        </div>
+                        <div class="rounded-lg bg-components-card-bg p-3">
+                          <div class="text-xl font-semibold text-text-primary">{{ server.apps.length }}</div>
+                          <div class="text-xs text-text-secondary">
+                            {{ 'XP.MCP.Apps' | translate: { Default: 'Apps' } }}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="grid gap-3 lg:grid-cols-2">
+                        @if (server.resources.length || server.resourceTemplates.length) {
+                          <div class="rounded-lg bg-components-card-bg p-3">
+                            <div class="mb-2 text-sm font-semibold text-text-primary">
+                              {{ 'XP.MCP.Resources' | translate: { Default: 'Resources' } }}
+                            </div>
+                            @for (resource of server.resources; track resource.uri) {
+                              <div class="truncate text-sm text-text-secondary" [title]="resource.uri">
+                                {{ resource.title || resource.name }} · {{ resource.uri }}
+                              </div>
+                            }
+                            @for (template of server.resourceTemplates; track template.uriTemplate) {
+                              <div class="truncate text-sm text-text-secondary" [title]="template.uriTemplate">
+                                {{ template.title || template.name }} · {{ template.uriTemplate }}
+                              </div>
+                            }
+                          </div>
+                        }
+                        @if (server.prompts.length) {
+                          <div class="rounded-lg bg-components-card-bg p-3">
+                            <div class="mb-2 text-sm font-semibold text-text-primary">
+                              {{ 'XP.MCP.Prompts' | translate: { Default: 'Prompts' } }}
+                            </div>
+                            @for (prompt of server.prompts; track prompt.name) {
+                              <div class="text-sm text-text-secondary">{{ prompt.title || prompt.name }}</div>
+                            }
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
       </div>
     </div>
-  </div>
-  <footer xpDialogFooter>
-    <button
-      z-button
-      zType="destructive"
-      type="button"
-      class="mr-auto"
-      [zDisabled]="!toolset()?.id || loading()"
-      (click)="deleteToolset()"
-    >
-      {{ 'XP.ACTIONS.Delete' | translate }}</button
-    ><button z-button zType="outline" type="button" (click)="close()">{{ 'XP.ACTIONS.Cancel' | translate }}</button
-    ><button
-      z-button
-      type="button"
-      [zLoading]="loading()"
-      [zDisabled]="!canSave() || (!toolsDirty() && !dirty()) || loading()"
-      (click)="upsertToolset()"
-    >
-      <z-icon zType="save" />{{ 'XP.ACTIONS.Save' | translate }}
-    </button>
-  </footer>
-</section>
+    <footer xpDialogFooter>
+      @if (!toolset()?.id && workspaceId() && mcpServer()?.type === 'http' && mcpServer()?.auth?.type !== 'connector') {
+        <button z-button zType="ghost" class="mr-auto" (click)="quick.set(true)">
+          {{ 'XP.MCP.SetupWizard' | translate }}
+        </button>
+      } @else {
+        <button
+          z-button
+          zType="destructive"
+          type="button"
+          class="mr-auto"
+          [zDisabled]="!toolset()?.id || loading()"
+          (click)="deleteToolset()"
+        >
+          {{ 'XP.ACTIONS.Delete' | translate }}
+        </button>
+      }
+      <button z-button zType="outline" type="button" (click)="close()">{{ 'XP.ACTIONS.Cancel' | translate }}</button
+      ><button
+        z-button
+        type="button"
+        [zLoading]="loading()"
+        [zDisabled]="!canSave() || (!toolsDirty() && !dirty()) || loading()"
+        (click)="upsertToolset()"
+      >
+        <z-icon zType="huge-save" />{{ 'XP.ACTIONS.Save' | translate }}
+      </button>
+    </footer>
+  </section>
+}

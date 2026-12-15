@@ -1,3 +1,4 @@
+import { bindHostPermissions } from './view-host-permissions'
 import { XpertExtensionViewManifest, XpertResolvedViewHostContext, XpertViewQuery } from '@xpert-ai/contracts'
 import path from 'node:path'
 import i18next from 'i18next'
@@ -338,6 +339,11 @@ describe('view extension utils', () => {
 				workspaceFiles: null
 			}
 		}
+		expect(isManifestActiveForContext(editor, project)).toBe(false)
+		bindHostPermissions(project, {
+			levels: ['read'],
+			activatesResource: (manifest) => manifest.activation?.projectResource === true
+		})
 		expect(isManifestActiveForContext(editor, project)).toBe(true)
 		expect(isManifestActiveForContext(editor, project, 'open')).toBe(true)
 		expect(isManifestActiveForContext(editor, { ...project, hostType: 'agent', runtimeScope: undefined })).toBe(

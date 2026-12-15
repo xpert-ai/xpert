@@ -75,7 +75,9 @@
         </p>
       </div>
       <button type="button" z-button zType="outline" class="shrink-0" (click)="addModel()">
-        <i class="ri-add-line" aria-hidden="true"></i>{{ 'XP.XpertSettings.AddModel' | translate }}
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          'XP.XpertSettings.AddModel' | translate
+        }}
       </button>
     </div>
     @if (models.allowed.length) {
@@ -93,7 +95,7 @@
               class="cursor-grab rounded p-1 text-text-tertiary"
               [attr.aria-label]="'XP.Xpert.ModelSelection.Reorder' | translate"
             >
-              <i class="ri-draggable" aria-hidden="true"></i>
+              <z-icon zType="huge-grip" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
             <xp-settings-model-select
               class="min-w-0 flex-1"
@@ -108,7 +110,7 @@
               [attr.aria-label]="'XP.Xpert.ModelSelection.MoveUp' | translate"
               (click)="moveModel(index, -1)"
             >
-              <i class="ri-arrow-up-line" aria-hidden="true"></i>
+              <z-icon zType="huge-arrow-up" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -117,7 +119,7 @@
               [attr.aria-label]="'XP.Xpert.ModelSelection.MoveDown' | translate"
               (click)="moveModel(index, 1)"
             >
-              <i class="ri-arrow-down-line" aria-hidden="true"></i>
+              <z-icon zType="huge-arrow-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -125,7 +127,7 @@
               [attr.aria-label]="'XP.Xpert.ModelSelection.Remove' | translate"
               (click)="removeModel(index)"
             >
-              <i class="ri-delete-bin-line" aria-hidden="true"></i>
+              <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
           </div>
         }

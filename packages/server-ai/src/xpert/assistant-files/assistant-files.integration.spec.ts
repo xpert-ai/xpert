@@ -17,6 +17,7 @@ import {
     IApiPrincipal,
     IUser,
     RolesEnum,
+    UserType,
     SecretTokenBindingType,
     templateManifestSchema,
     type TemplateAgentSource
@@ -208,6 +209,85 @@ describe('Assistant file authority integration', () => {
         await module?.close()
         jest.restoreAllMocks()
         await rm(root, { recursive: true, force: true })
+    })
+
+    it('keeps existing shared files private and separates anonymous visitor files without changing publication', async () => {
+        assistant.latest = true
+        assistant.app = { enabled: true, public: true }
+        await files.forRuntime(assistant.id).uploadToFolder('', {
+            originalname: 'private.txt',
+            buffer: Buffer.from('Existing team data')
+        })
+        const visit = (id: string) => {
+            actor = { id, tenantId: 'tenant-1', type: UserType.COMMUNICATION } as IUser
+            principal = {
+                ...actor,
+                principalType: 'client_secret',
+                clientSecretId: 'session',
+                clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
+                resourceScope: { kind: 'assistant', xpertId: assistant.id },
+                requestedOrganizationId: 'org-1'
+            }
+        }
+        visit('visitor-a')
+        const runtime = files.forRuntime(assistant.id)
+        expect(await runtime.list()).toEqual([])
+        await expect(runtime.read('private.txt')).rejects.toThrow()
+        await runtime.uploadToFolder('', { originalname: 'own.txt', buffer: Buffer.from('Visitor A') })
+        expect(await runtime.read('own.txt')).toMatchObject({ contents: 'Visitor A' })
+        expect(assistant.workspaceDataScope).toBe('shared')
+        visit('visitor-b')
+        expect(await runtime.list()).toEqual([])
+        await expect(runtime.read('own.txt')).rejects.toThrow()
+        await expect(studio.list(assistant.id)).rejects.toThrow(ForbiddenException)
+        await expect(files.forRuntime('other-assistant').list()).rejects.toThrow(ForbiddenException)
+        assistant.app.public = false
+        await expect(runtime.list()).rejects.toThrow(ForbiddenException)
+        principal = null
+        actor = { id: 'user-b', tenantId: 'tenant-1', role: { name: RolesEnum.VIEWER } } as IUser
+        expect(await runtime.read('private.txt')).toMatchObject({ contents: 'Existing team data' })
+        await expect(runtime.read('own.txt')).rejects.toThrow()
+    })
+
+    it('initializes published shared-template defaults in the visitor volume without copying team files', async () => {
+        assistant.latest = true
+        assistant.app = { enabled: true, public: true }
+        assistant.options = {
+            templateSource: {
+                templateId: 'fixture',
+                templateKey: 'fixture',
+                manifest: templateManifestSchema.parse({
+                    schemaVersion: 1,
+                    version: '1',
+                    files: {
+                        scope: 'shared',
+                        entries: [
+                            {
+                                kind: 'file',
+                                path: 'welcome.txt',
+                                content: 'Published default',
+                                contentVersion: '1',
+                                policy: 'create-only'
+                            }
+                        ]
+                    }
+                })
+            }
+        }
+        const runtime = files.forRuntime(assistant.id)
+        await runtime.save('welcome.txt', 'Private team edits')
+        actor = { id: 'visitor-a', tenantId: 'tenant-1', type: UserType.COMMUNICATION } as IUser
+        principal = {
+            ...actor,
+            principalType: 'client_secret',
+            clientSecretId: 'session',
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
+            resourceScope: { kind: 'assistant', xpertId: assistant.id },
+            requestedOrganizationId: 'org-1'
+        }
+        expect(await runtime.read('welcome.txt')).toMatchObject({ contents: 'Published default' })
+        expect(assistant.workspaceDataScope).toBe('shared')
+        expect(assistant.options.templateSource.manifest.files.scope).toBe('shared')
     })
 
     it('resolves only granted organization files in a batch and rechecks revoked grants', async () => {

@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core'
 import { API_PREFIX } from '@cloud/app/@core/state'
 import type { XpertViewRuntimeScopeInput } from '@xpert-ai/contracts'
-import { injectApiBaseUrl } from '../providers'
+import { injectApiBaseUrl } from '../providers/url'
 import { GroupWorkbenchApiService } from './group-workbench-api.service'
 
 /** Selects the authorized route family without changing the view's data or action protocol. */

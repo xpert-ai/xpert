@@ -15,7 +15,7 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import type { ReleaseDeployment, ReleasePackage } from '@xpert-ai/contracts'
 import { catchError, firstValueFrom, map, of, startWith, switchMap } from 'rxjs'
 import { injectActiveScope } from '@cloud/app/@core/state'
@@ -33,7 +33,7 @@ type HitFilter = 'all' | 'natural' | 'specified'
 
 @Component({
   selector: 'xp-deployment-history',
-  imports: [CommonModule, TranslateModule, RouterLink, ZardButtonComponent, ...XpDialogFrameImports],
+  imports: [ZardIconComponent, CommonModule, TranslateModule, RouterLink, ZardButtonComponent, ...XpDialogFrameImports],
   templateUrl: './deployment-history.component.html',
   host: { class: 'flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground' }
 })

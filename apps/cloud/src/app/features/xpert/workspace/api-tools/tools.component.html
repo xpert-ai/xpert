@@ -1,31 +1,53 @@
-<div
-  class="flex items-center px-12 py-4 text-lg font-semibold text-text-tertiary uppercase sticky top-0 pb-3 pt-5 bg-background-body z-30"
->
-  <div class="mr-3">{{ 'XP.Xpert.APIToolset' | translate: { Default: 'API Toolset' } }}</div>
-  <div class="grow w-0 h-px bg-divider-regular"></div>
-</div>
-
-<div class="xpert-card-container" xpDynamicGrid colWidth="280" box="content-box">
-  <xp-card-create
-    class="workspace-create-card"
-    [title]="'XP.Xpert.CreateToolset' | translate: { Default: 'Create Toolset' }"
-    [helpTitle]="'XP.Xpert.LearnCreateAPITool' | translate: { Default: 'Learn more about API toolset' }"
-    helpUrl="/docs/ai/tool/custom/"
-    (create)="createTool()"
+@let filtered = searchText() || tags()?.length;
+<xp-workspace-heading [title]="'XP.Xpert.APIToolset' | translate: { Default: 'API toolsets' }">
+  <a
+    z-button
+    zType="ghost"
+    class="text-muted-foreground"
+    [href]="helpWebsite() + '/docs/ai/tool/custom/'"
+    target="_blank"
+    rel="noopener noreferrer"
   >
-    <div
-      class="mb-1 flex items-center rounded-lg px-6 py-[7px] text-[13px] font-medium leading-[18px] text-text-secondary hover:bg-hover-bg hover:text-primary-600"
-    >
-      <i class="ri-add-line mr-2 shrink-0 text-base"></i>
-      {{ 'XP.Xpert.CreateAPITool' | translate: { Default: 'Create API Toolset' } }}
-    </div>
-  </xp-card-create>
-
-  @for (toolset of apiToolsets(); track toolset.id) {
-    <xpert-toolset-card
-      class="col-span-1 min-h-[160px] cursor-pointer bg-[var(--sys-surface-subtle)]"
-      [toolset]="toolset"
-      (click)="navigateTo(toolset)"
-    />
+    {{ 'XP.Xpert.LearnCreateAPITool' | translate: { Default: 'Learn about API toolsets' }
+    }}<z-icon zType="huge-arrow-up-right" />
+  </a>
+  @if ((apiToolsets()?.length || filtered) && homeComponent.canWriteWorkspace()) {
+    <ng-container *ngTemplateOutlet="create" />
   }
-</div>
+</xp-workspace-heading>
+@if (apiToolsets()?.length) {
+  <div class="resource-grid">
+    @for (toolset of apiToolsets(); track toolset.id) {
+      <button
+        type="button"
+        z-button
+        zType="ghost"
+        class="resource-card border-border bg-card text-card-foreground hover:bg-muted/50 focus-visible:outline-ring block h-auto p-0 text-left font-normal whitespace-normal"
+        (click)="navigateTo(toolset)"
+      >
+        <xpert-toolset-card
+          class="min-h-40 h-full shadow-none! hover:shadow-none!"
+          [highlight]="searchText()"
+          [toolset]="toolset"
+        />
+      </button>
+    }
+  </div>
+} @else if (apiToolsets()) {
+  <z-empty
+    class="min-h-80"
+    role="status"
+    [zIcon]="filtered ? 'huge-search' : 'huge-link'"
+    [zTitle]="(filtered ? copy.noResults : copy.noApiTools) | i18n"
+    [zDescription]="filtered ? '' : (copy.apiHint | i18n)"
+  >
+    @if (!filtered && homeComponent.canWriteWorkspace()) {
+      <ng-container *ngTemplateOutlet="create" />
+    }
+  </z-empty>
+}
+<ng-template #create>
+  <button z-button type="button" (click)="createTool()">
+    <z-icon zType="huge-add" />{{ 'XP.Xpert.CreateAPITool' | translate: { Default: 'Create API toolset' } }}
+  </button>
+</ng-template>

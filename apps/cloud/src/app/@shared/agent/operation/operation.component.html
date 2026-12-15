@@ -15,7 +15,7 @@
             <div
               class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-divider bg-components-card-bg text-text-secondary"
             >
-              <i class="ri-computer-line text-base"></i>
+              <z-icon zType="huge-monitor" class="inline-flex size-[1em] text-base" aria-hidden="true" />
             </div>
             <div class="min-w-0 flex-1">
               <div class="font-semibold text-text-primary">
@@ -39,7 +39,11 @@
               <div
                 class="inline-flex max-w-full items-center gap-2 rounded-lg border border-divider bg-components-card-bg px-2 py-1 text-xs text-text-secondary"
               >
-                <i class="ri-tools-line shrink-0"></i>
+                <z-icon
+                  zType="huge-tools"
+                  class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+                  aria-hidden="true"
+                />
                 <span class="min-w-0 truncate font-mono">{{ clientToolCall.name }}</span>
               </div>
             }

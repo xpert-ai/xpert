@@ -1,3 +1,4 @@
+import { OverlayContainer } from '@angular/cdk/overlay'
 import { TestBed } from '@angular/core/testing'
 import { TranslateModule } from '@ngx-translate/core'
 import { SkillPlazaTabsComponent } from './skill-plaza-tabs.component'
@@ -8,7 +9,7 @@ describe('SkillPlazaTabsComponent', () => {
     TestBed.resetTestingModule()
   })
 
-  it('renders tab counts and emits the selected tab', async () => {
+  it('uses one source menu with counts and emits the selection', async () => {
     await TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot(), SkillPlazaTabsComponent]
     }).compileComponents()
@@ -22,14 +23,17 @@ describe('SkillPlazaTabsComponent', () => {
     fixture.componentInstance.activeChange.subscribe((tab) => selected.push(tab))
     fixture.detectChanges()
 
-    const text = fixture.nativeElement.textContent
-    expect(text).toContain('XP.Explore.OfficialFeatured')
-    expect(text).toContain('XP.Explore.EnterpriseArea')
-    expect(text).toContain('XP.Explore.MyFavorites')
-    expect(text).toContain('12')
-
-    const buttons = fixture.nativeElement.querySelectorAll('button')
-    buttons[1].click()
+    expect(fixture.nativeElement.querySelector('[role="tablist"]')).toBeNull()
+    const trigger = fixture.nativeElement.querySelector('button')
+    expect(trigger.textContent).toContain('XP.Explore.OfficialFeatured')
+    trigger.click()
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const menu = TestBed.inject(OverlayContainer).getContainerElement()
+    expect(menu.textContent).toContain('XP.Explore.EnterpriseArea')
+    expect(menu.textContent).toContain('XP.Explore.MyFavorites')
+    expect(menu.textContent).toContain('12')
+    menu.querySelectorAll<HTMLButtonElement>('button')[1].click()
     fixture.detectChanges()
 
     expect(selected).toEqual(['enterprise'])

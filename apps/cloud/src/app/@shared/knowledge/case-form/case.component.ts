@@ -25,7 +25,7 @@ import {
 } from 'apps/cloud/src/app/@core'
 import { XpSelectPanelComponent } from '../../common'
 import { XpertKnowledgeConditionFormComponent } from '../condition-form/condition.component'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   selector: 'xp-knowledge-case-form',
@@ -34,6 +34,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     CdkMenuModule,
     TranslateModule,

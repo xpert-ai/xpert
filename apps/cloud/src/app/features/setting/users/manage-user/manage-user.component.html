@@ -103,7 +103,7 @@
       role="status"
       class="flex min-h-48 items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground"
     >
-      <z-icon zType="loader-circle" class="animate-spin motion-reduce:animate-none" />{{
+      <z-icon zType="huge-loader" class="animate-spin motion-reduce:animate-none" />{{
         'XP.UserSettings.Loading' | translate
       }}
     </div>
@@ -112,7 +112,7 @@
       role="alert"
       class="flex min-h-48 flex-col items-center justify-center gap-3 rounded-lg border border-border p-6 text-center"
     >
-      <z-icon zType="circle-alert" class="text-muted-foreground" />
+      <z-icon zType="huge-alert" class="text-muted-foreground" />
       <p class="text-sm">{{ 'XP.UserSettings.LoadFailed' | translate }}</p>
       <button z-button zType="outline" type="button" (click)="refresh$.next()">
         {{ 'XP.UserSettings.Retry' | translate }}
@@ -311,7 +311,7 @@
                       [attr.aria-label]="'XP.ACTIONS.Edit' | translate: { Default: 'Edit' }"
                       (click)="$event.stopPropagation()"
                     >
-                      <z-icon zType="edit"></z-icon>
+                      <z-icon zType="huge-edit"></z-icon>
                     </button>
 
                     @if (isTenantScope() && !isTechnicalUser(user)) {
@@ -324,7 +324,7 @@
                         [attr.aria-label]="'XP.ACTIONS.Delete' | translate: { Default: 'Delete' }"
                         (click)="remove(user); $event.stopPropagation()"
                       >
-                        <z-icon zType="trash"></z-icon>
+                        <z-icon zType="huge-trash"></z-icon>
                       </button>
                     }
                   </div>
@@ -339,7 +339,7 @@
     <div
       class="flex min-h-52 flex-col items-center justify-center rounded-lg border border-dashed border-border p-6 text-center"
     >
-      <z-icon zType="users" class="mb-3 text-muted-foreground" zSize="lg" />
+      <z-icon zType="huge-users" class="mb-3 text-muted-foreground" zSize="lg" />
       <h2 class="text-sm font-medium">{{ 'XP.UserSettings.NoUsers' | translate }}</h2>
       <p class="mt-1 text-sm text-muted-foreground">{{ 'XP.UserSettings.NoUsersHint' | translate }}</p>
     </div>

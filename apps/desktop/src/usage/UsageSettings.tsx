@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw } from '@/icons/hugeicons'
 import { Button, Tabs, TabsList, TabsTrigger, TabsContent } from '../ui'
 import { t } from '../i18n'
 import { UsageOverview } from './UsageOverview'

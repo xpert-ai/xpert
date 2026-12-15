@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '../../../../components/icon'
 import { CdkListboxModule } from '@angular/cdk/listbox'
 
 import { Component, effect, inject, input, model } from '@angular/core'
@@ -13,7 +14,7 @@ export type TStep = {
 
 @Component({
   standalone: true,
-  imports: [FormsModule, TranslateModule, CdkListboxModule, XpI18nPipe],
+  imports: [ZardIconComponent, FormsModule, TranslateModule, CdkListboxModule, XpI18nPipe],
   selector: 'xp-stepper',
   templateUrl: 'stepper.component.html',
   styleUrls: ['stepper.component.scss'],

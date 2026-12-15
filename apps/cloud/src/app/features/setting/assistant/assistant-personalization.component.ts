@@ -13,7 +13,7 @@ import {
   ToastrService
 } from '../../../@core'
 import { countDisplayTextUnits } from '../../../@shared/text-count.utils'
-import { ClawXpertFacade } from '../../chat/clawxpert/clawxpert.facade'
+import { BosiFacade } from '../../chat/bosi/bosi.facade'
 
 type PersonalizationDocuments = { soul: string; profile: string }
 
@@ -31,7 +31,7 @@ type PersonalizationDocuments = { soul: string; profile: string }
   template: `
     @if (facade.loading() || loading()) {
       <p role="status" class="py-12 text-center text-sm text-muted-foreground">
-        {{ 'XP.Chat.ClawXpert.LoadingPreference' | translate }}
+        {{ 'XP.Chat.Bosi.LoadingPreference' | translate }}
       </p>
     } @else if (facade.viewState() !== 'ready' || !facade.resolvedPreference()) {
       <p
@@ -57,7 +57,7 @@ type PersonalizationDocuments = { soul: string; profile: string }
         <section>
           <div class="flex items-center justify-between gap-3">
             <label for="assistant-soul" class="text-base font-semibold">{{
-              'XP.Chat.ClawXpert.TabBehavior' | translate
+              'XP.Chat.Bosi.TabBehavior' | translate
             }}</label>
             <span class="text-xs text-muted-foreground">SOUL.md</span>
           </div>
@@ -76,13 +76,13 @@ type PersonalizationDocuments = { soul: string; profile: string }
           ></textarea>
           <div class="mt-2 flex justify-between gap-3 text-xs text-muted-foreground">
             <span>{{ 'XP.AssistantSettings.MarkdownHelp' | translate }}</span>
-            <span>{{ 'XP.Chat.ClawXpert.WordCount' | translate: { count: count(form.controls.soul.value) } }}</span>
+            <span>{{ 'XP.Chat.Bosi.WordCount' | translate: { count: count(form.controls.soul.value) } }}</span>
           </div>
         </section>
         <section class="mt-6 border-t border-border pt-6">
           <div class="flex items-center justify-between gap-3">
             <label for="assistant-profile" class="text-base font-semibold">{{
-              'XP.Chat.ClawXpert.TabUserProfile' | translate
+              'XP.Chat.Bosi.TabUserProfile' | translate
             }}</label>
             <span class="text-xs text-muted-foreground">USER.md</span>
           </div>
@@ -101,7 +101,7 @@ type PersonalizationDocuments = { soul: string; profile: string }
           ></textarea>
           <div class="mt-2 flex justify-between gap-3 text-xs text-muted-foreground">
             <span>{{ 'XP.AssistantSettings.MarkdownHelp' | translate }}</span>
-            <span>{{ 'XP.Chat.ClawXpert.WordCount' | translate: { count: count(form.controls.profile.value) } }}</span>
+            <span>{{ 'XP.Chat.Bosi.WordCount' | translate: { count: count(form.controls.profile.value) } }}</span>
           </div>
         </section>
         @if (saveError()) {
@@ -145,7 +145,7 @@ type PersonalizationDocuments = { soul: string; profile: string }
 export class AssistantPersonalizationComponent implements OnDestroy {
   readonly showFooter = input(true)
   readonly showIntro = input(true)
-  readonly facade = inject(ASSISTANT_SETTINGS_CONTEXT, { optional: true }) ?? inject(ClawXpertFacade)
+  readonly facade = inject(ASSISTANT_SETTINGS_CONTEXT, { optional: true }) ?? inject(BosiFacade)
   private readonly api = inject(AssistantBindingService)
   private readonly translate = inject(TranslateService)
   private readonly toastr = inject(ToastrService)
@@ -191,10 +191,7 @@ export class AssistantPersonalizationComponent implements OnDestroy {
     this.loadError.set(null)
     try {
       const preference = await firstValueFrom(
-        this.api.getPreference(
-          this.facade.resolvedPreference()?.code ?? AssistantCode.CLAWXPERT,
-          AssistantBindingScope.USER
-        )
+        this.api.getPreference(this.facade.resolvedPreference()?.code ?? AssistantCode.BOSI, AssistantBindingScope.USER)
       )
       if (requestId !== this.requestId) return
       this.baseline = { soul: preference?.soul ?? '', profile: preference?.profile ?? '' }
@@ -237,9 +234,9 @@ export class AssistantPersonalizationComponent implements OnDestroy {
         this.baseline = { soul: preference.soul ?? '', profile: preference.profile ?? '' }
         this.form.reset(this.baseline)
         this.saved.set(true)
-      } else this.saveError.set(this.translate.instant('XP.Chat.ClawXpert.PreferenceSaveFailed'))
+      } else this.saveError.set(this.translate.instant('XP.Chat.Bosi.PreferenceSaveFailed'))
     } catch (error) {
-      const message = getErrorMessage(error) || this.translate.instant('XP.Chat.ClawXpert.PreferenceSaveFailed')
+      const message = getErrorMessage(error) || this.translate.instant('XP.Chat.Bosi.PreferenceSaveFailed')
       if (bindingKey === this.bindingKey) this.saveError.set(message)
       this.toastr.error(message)
     } finally {

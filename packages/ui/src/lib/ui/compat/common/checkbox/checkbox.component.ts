@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '../../../../components/icon'
 import { booleanAttribute, Component, inject, input } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { XpDensityDirective } from '../../core'
@@ -7,7 +8,7 @@ let checkboxId = 0
 
 @Component({
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, ZardIconComponent],
   selector: 'xp-checkbox',
   templateUrl: 'checkbox.component.html',
   styleUrls: ['checkbox.component.scss'],

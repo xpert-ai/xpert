@@ -138,8 +138,8 @@ it('resolves template details from another language group when the requested lan
                     categories: ['builtin'],
                     recommendedApps: [
                         {
-                            id: 'xpert-my-claw-xpert',
-                            name: 'ClawXpert',
+                            id: 'xpert-bosi-base',
+                            name: 'Bosi',
                             dependencies: {
                                 plugins: ['@xpert-ai/plugin-file-memory']
                             }
@@ -150,7 +150,7 @@ it('resolves template details from another language group when the requested lan
             details: {}
         }
     })
-    writeFileSync(join(builtinRoot, 'templates', 'xpert-my-claw-xpert.yaml'), 'team:\n  name: ClawXpert\n', 'utf8')
+    writeFileSync(join(builtinRoot, 'templates', 'xpert-bosi-base.yaml'), 'team:\n  name: Bosi\n', 'utf8')
     const { service } = createService({
         serverRoot: workspaceRoot,
         dataPath: dataRoot
@@ -158,10 +158,10 @@ it('resolves template details from another language group when the requested lan
 
     await service.onApplicationBootstrap()
 
-    const detail = await service.getTemplateDetail('xpert-my-claw-xpert', LanguagesEnum.English)
+    const detail = await service.getTemplateDetail('xpert-bosi-base', LanguagesEnum.English)
 
     expect(detail.dependencies?.plugins).toEqual(['@xpert-ai/plugin-file-memory'])
-    expect(detail.export_data).toBe('team:\n  name: ClawXpert\n')
+    expect(detail.export_data).toBe('team:\n  name: Bosi\n')
 })
 
 it('enriches stale external template metadata with builtin plugin dependencies', async () => {
@@ -175,8 +175,8 @@ it('enriches stale external template metadata with builtin plugin dependencies',
                     categories: ['builtin'],
                     recommendedApps: [
                         {
-                            id: 'xpert-my-claw-xpert',
-                            name: 'ClawXpert',
+                            id: 'xpert-bosi-base',
+                            name: 'Bosi',
                             dependencies: {
                                 plugins: ['@xpert-ai/plugin-file-memory']
                             }
@@ -192,17 +192,17 @@ it('enriches stale external template metadata with builtin plugin dependencies',
         templates: {
             'zh-Hans': {
                 categories: ['stale'],
-                recommendedApps: [{ id: 'xpert-my-claw-xpert', name: 'Old ClawXpert' }]
+                recommendedApps: [{ id: 'xpert-bosi-base', name: 'Old Bosi' }]
             }
         },
         details: {
-            'xpert-my-claw-xpert': {
-                id: 'xpert-my-claw-xpert',
-                name: 'Old ClawXpert Detail'
+            'xpert-bosi-base': {
+                id: 'xpert-bosi-base',
+                name: 'Old Bosi Detail'
             }
         }
     })
-    writeFileSync(join(externalRoot, 'templates', 'xpert-my-claw-xpert.yaml'), 'team:\n  name: Old ClawXpert\n', 'utf8')
+    writeFileSync(join(externalRoot, 'templates', 'xpert-bosi-base.yaml'), 'team:\n  name: Old Bosi\n', 'utf8')
     const { service } = createService({
         serverRoot: workspaceRoot,
         dataPath: join(dataRoot, 'fallback-data'),
@@ -213,11 +213,11 @@ it('enriches stale external template metadata with builtin plugin dependencies',
 
     await service.onApplicationBootstrap()
 
-    const detail = await service.getTemplateDetail('xpert-my-claw-xpert', LanguagesEnum.SimplifiedChinese)
+    const detail = await service.getTemplateDetail('xpert-bosi-base', LanguagesEnum.SimplifiedChinese)
 
-    expect(detail.name).toBe('Old ClawXpert Detail')
+    expect(detail.name).toBe('Old Bosi Detail')
     expect(detail.dependencies?.plugins).toEqual(['@xpert-ai/plugin-file-memory'])
-    expect(detail.export_data).toBe('team:\n  name: Old ClawXpert\n')
+    expect(detail.export_data).toBe('team:\n  name: Old Bosi\n')
 })
 
 it('saves an exported xpert template file and registers it in the template catalog', async () => {

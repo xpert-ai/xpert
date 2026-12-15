@@ -18,7 +18,7 @@ import {
 } from '@cloud/app/@core'
 import { XpertProjectInstallComponent } from '@cloud/app/@shared/chat'
 import { TranslateModule } from '@ngx-translate/core'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { type BlankXpertWizardResult, XpertNewBlankComponent } from '../../xpert/xpert'
 import { createAgentTemplateWizardData } from './agent-template-wizard'
@@ -29,7 +29,7 @@ type ExploreViewMode = 'square' | 'mine'
 @Component({
   standalone: true,
   selector: 'xp-explore-agents',
-  imports: [CommonModule, TranslateModule, XpSpinComponent, ExploreXpertCardComponent],
+  imports: [ZardIconComponent, CommonModule, TranslateModule, XpSpinComponent, ExploreXpertCardComponent],
   templateUrl: './agents.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })

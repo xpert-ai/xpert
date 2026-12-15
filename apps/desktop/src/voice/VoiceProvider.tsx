@@ -1,7 +1,7 @@
 import type { RealtimeVoiceOptions, RealtimeVoiceCall, CompletedVoiceCall } from '@xpert-ai/chatkit-types'
 import { createContext, useContext, useEffect, useRef, useState, useMemo, type ReactNode } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { Mic, MicOff, PhoneOff, Square, X } from 'lucide-react'
+import { Mic, MicOff, PhoneOff, Square, X } from '@/icons/hugeicons'
 import { t } from '../i18n'
 import { invoke } from '../host'
 import { VoiceRuntime, type CallTarget, type VoiceState, type VoiceDiagnostic } from './runtime'

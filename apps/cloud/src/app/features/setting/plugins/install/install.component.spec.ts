@@ -5,7 +5,7 @@ import { PluginAPIService, Store } from '@cloud/app/@core/state'
 import { PLUGIN_LEVEL, RequestScopeLevel } from '@xpert-ai/contracts'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { of } from 'rxjs'
-import { PluginRuntimeRestartService } from '../plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 import { PluginInstallComponent } from './install.component'
 
 describe('PluginInstallComponent anonymous flow', () => {

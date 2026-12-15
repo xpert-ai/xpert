@@ -1,3 +1,4 @@
+import { AssistantMcpComponent } from '../../mcp/assistant-mcp.component'
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,7 +13,7 @@ import { toSignal } from '@angular/core/rxjs-interop'
 import { FormControl, FormsModule } from '@angular/forms'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import type { AssistantCapabilityConfiguration, RealtimeVoiceSelection } from '@xpert-ai/contracts'
-import { ZardButtonComponent, ZardSwitchComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, ZardSwitchComponent } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { cloneDeep, isEqual } from 'lodash-es'
 import { XpertAPIService } from '@cloud/app/@core/services/xpert.service'
@@ -25,6 +26,8 @@ import { SettingsRealtimeVoiceComponent } from './settings-realtime-voice.compon
   selector: 'xp-settings-assistant-capabilities',
   standalone: true,
   imports: [
+    AssistantMcpComponent,
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     ZardButtonComponent,

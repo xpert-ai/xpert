@@ -8,31 +8,31 @@
   </div>
   <div class="flex flex-wrap items-center gap-2 self-stretch">
     <button type="button" class="btn disabled:btn-disabled btn-secondary btn-small gap-[1px]" (click)="openBasic()">
-      <i class="ri-edit-line text-lg mr-1"></i>
+      <z-icon zType="huge-edit" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
       <span class="text-sm font-medium">
         {{ 'XP.Xpert.BasicInfo' | translate: { Default: 'Basic Info' } }}
       </span>
     </button>
     <button type="button" class="btn disabled:btn-disabled btn-secondary btn-small gap-[1px]" (click)="duplicate()">
-      <i class="ri-file-copy-2-line text-lg mr-1"></i>
+      <z-icon zType="huge-copy" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
       <span class="text-sm font-medium">
         {{ 'XP.ACTIONS.Duplicate' | translate: { Default: 'Duplicate' } }}
       </span>
     </button>
     <button type="button" class="btn disabled:btn-disabled btn-secondary btn-small gap-[1px]" (click)="export(true)">
-      <i class="ri-file-download-line text-lg mr-1"></i>
+      <z-icon zType="huge-file-download" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
       <span class="text-sm font-medium">
         {{ 'XP.Xpert.ExportDSLDraft' | translate: { Default: 'Export (draft)' } }}
       </span>
     </button>
     <button type="button" class="btn disabled:btn-disabled btn-secondary btn-small gap-[1px]" (click)="export()">
-      <i class="ri-download-2-line text-lg mr-1"></i>
+      <z-icon zType="huge-download" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
       <span class="text-sm font-medium">
         {{ 'XP.Xpert.ExportDSLVersion' | translate: { Default: 'Export' } }}
       </span>
     </button>
     <button type="button" class="btn disabled:btn-disabled btn-secondary btn-small gap-[1px]" (click)="importDsl()">
-      <i class="ri-file-upload-line text-lg mr-1"></i>
+      <z-icon zType="huge-file-upload" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
       <span class="text-sm font-medium">
         {{ 'XP.Xpert.ImportDSL' | translate: { Default: 'Import DSL file' } }}
       </span>
@@ -50,7 +50,7 @@
       "
       (click)="syncFromTemplate()"
     >
-      <i class="ri-refresh-line text-lg mr-1"></i>
+      <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
       <span class="text-sm font-medium">
         {{ 'XP.Xpert.SyncFromTemplate' | translate: { Default: 'Update from template' } }}
       </span>
@@ -67,7 +67,11 @@
       <div
         class="flex w-full items-start gap-3 rounded-lg border border-components-panel-border bg-components-card-bg p-3"
       >
-        <i class="ri-file-list-3-line mt-0.5 shrink-0 text-lg text-text-secondary"></i>
+        <z-icon
+          zType="huge-file-text"
+          class="inline-flex size-[1em] mt-0.5 shrink-0 text-lg text-text-secondary"
+          aria-hidden="true"
+        />
         <div class="min-w-0 flex-1">
           <div class="system-xs-semibold-uppercase text-text-tertiary">
             {{ 'XP.Xpert.ExportedTemplate' | translate: { Default: 'Exported template' } }}
@@ -87,7 +91,7 @@
           [title]="'XP.Xpert.DeleteExportedTemplate' | translate: { Default: 'Delete template' }"
           (click)="deleteExportedTemplate()"
         >
-          <i class="ri-delete-bin-line text-lg"></i>
+          <z-icon zType="huge-trash" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
         </button>
       </div>
     }
@@ -102,7 +106,7 @@
     class="btn disabled:btn-disabled btn-ghost btn-medium danger gap-0.5 text-text-tertiary hover:text-text-primary"
     (click)="delete()"
   >
-    <i class="ri-delete-bin-line text-lg mr-1"></i>
+    <z-icon zType="huge-trash" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
     <span class="system-sm-medium">{{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}</span>
   </button>
 </div>

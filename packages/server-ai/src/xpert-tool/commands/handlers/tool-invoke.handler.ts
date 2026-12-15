@@ -1,4 +1,4 @@
-import { ToolParameterForm } from '@xpert-ai/contracts'
+import { ToolParameterForm, XpertToolsetCategoryEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/server-core'
 import { BadRequestException } from '@nestjs/common'
 import { CommandHandler, ICommandHandler, QueryBus } from '@nestjs/cqrs'
@@ -84,7 +84,12 @@ export class ToolInvokeHandler implements ICommandHandler<ToolInvokeCommand> {
                 agentKey: stringFormValue(parameters.form, 'agentKey'),
                 env: envState,
                 configurable: { user: RequestContext.currentUser(), subscriber },
-                toolsetSnapshots: [snapshot]
+                // A persisted MCP connection version includes every tool, including disabled entries.
+                // Resolve it through the runtime rather than replacing it with a single test tool.
+                toolsetSnapshots:
+                    toolset.category === XpertToolsetCategoryEnum.MCP && tool.toolsetId === toolsetId
+                        ? undefined
+                        : [snapshot]
             })
             return events.length ? { events, result } : result
         } catch (error) {

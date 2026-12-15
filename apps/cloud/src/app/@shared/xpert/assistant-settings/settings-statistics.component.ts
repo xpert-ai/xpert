@@ -5,7 +5,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { getErrorMessage, OrderTypeEnum, XpertAPIService, XpertTaskService } from '../../../@core'
-import { buildHeatmapLegend } from '../../../features/chat/clawxpert/clawxpert-heatmap.utils'
+import { buildHeatmapLegend } from '../../../features/chat/bosi/bosi-heatmap.utils'
 import { buildHeatmapModel } from './assistant-statistics.utils'
 import type { XpertSettingsDialogData } from './xpert-settings.types'
 

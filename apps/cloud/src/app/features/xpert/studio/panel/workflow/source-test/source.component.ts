@@ -15,7 +15,7 @@ import { toSignal } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
 import { KnowledgeLocalFileComponent } from '@cloud/app/@shared/knowledge'
 import { XpertParametersFormComponent } from '@cloud/app/@shared/xpert'
-import { XpCheckboxComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpCheckboxComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { attrModel, linkedModel, myRxResource, omitBlank } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
@@ -44,6 +44,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     CdkMenuModule,
     ...ZardTooltipImports,

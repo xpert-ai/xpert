@@ -21,7 +21,7 @@ import { XpertStudioApiService } from '../../../domain'
 import { XpertStudioComponent } from '../../../studio.component'
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop'
 import { XpertWorkflowBaseComponent } from '../workflow-base.component'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   selector: 'xpert-studio-panel-workflow-ifelse',
@@ -29,7 +29,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   styleUrls: ['./ifelse.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DragDropModule, ...ZardTooltipImports, TranslateModule, XpertWorkflowCaseFormComponent],
+  imports: [ZardIconComponent, DragDropModule, ...ZardTooltipImports, TranslateModule, XpertWorkflowCaseFormComponent],
   host: {
     tabindex: '-1'
   }

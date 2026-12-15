@@ -7,10 +7,10 @@
       </div>
       <div class="flex flex-wrap gap-2">
         <button z-button zType="outline" type="button" [zDisabled]="loading()" (click)="openEditor(pointsEditor)">
-          <z-icon zType="sliders-horizontal" />{{ 'XP.UserDetail.AdjustPoints' | translate }}
+          <z-icon zType="huge-sliders" />{{ 'XP.UserDetail.AdjustPoints' | translate }}
         </button>
         <button z-button zType="outline" type="button" [zDisabled]="loading()" (click)="openEditor(planEditor)">
-          <z-icon zType="settings-2" />{{ 'XP.UserDetail.ManagePlan' | translate }}
+          <z-icon zType="huge-sliders" />{{ 'XP.UserDetail.ManagePlan' | translate }}
         </button>
       </div>
     </header>
@@ -191,7 +191,7 @@
         <summary
           class="flex min-h-10 cursor-pointer list-none items-center gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden"
         >
-          <z-icon zType="chevron-right" class="size-4 transition-transform group-open:rotate-90" />{{
+          <z-icon zType="huge-chevron-right" class="size-4 transition-transform group-open:rotate-90" />{{
             'XP.Membership.MembershipsByScope' | translate
           }}
         </summary>
@@ -419,7 +419,7 @@
         [attr.aria-label]="'XP.UserDetail.Close' | translate"
         (click)="closeEditor()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody class="flex flex-col gap-6">
@@ -518,7 +518,7 @@
         [attr.aria-label]="'XP.UserDetail.Close' | translate"
         (click)="closeEditor()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody>

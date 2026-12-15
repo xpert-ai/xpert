@@ -21,7 +21,7 @@ describe('context compression status', () => {
       fixture.componentRef.setInput('chunk', { status: 'fail', reason })
       fixture.detectChanges()
       expect(fixture.nativeElement.textContent).toContain('Context compression failed')
-      expect(fixture.componentInstance.iconClass()).toBe('ri-error-warning-line')
+      expect(fixture.componentInstance.iconClass()).toBe('huge-alert')
     }
   )
 

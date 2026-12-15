@@ -14,8 +14,8 @@ import {
   type PluginComponentType
 } from '@cloud/app/@core/state'
 import { type I18nObject, type PluginMeta } from '@xpert-ai/contracts'
-import { ClawXpertBindingTargetService } from '../../../chat/clawxpert/clawxpert-binding-target.service'
-import { ClawXpertSkillTrialIntentService } from '../../../chat/clawxpert/clawxpert-skill-trial-intent.service'
+import { BosiBindingTargetService } from '../../../chat/bosi/bosi-binding-target.service'
+import { BosiSkillTrialIntentService } from '../../../chat/bosi/bosi-skill-trial-intent.service'
 import { PluginResourcesComponent } from '../resources/resources.component'
 import { type TInstalledPlugin, type TPluginWithDownloads } from '../types'
 
@@ -48,8 +48,8 @@ export class PluginSkillTrialLauncherService {
   readonly #dialog = inject(Dialog)
   readonly #router = inject(Router)
   readonly #pluginAPI = injectPluginAPI()
-  readonly #clawXpertBindingTarget = inject(ClawXpertBindingTargetService)
-  readonly #skillTrialIntent = inject(ClawXpertSkillTrialIntentService)
+  readonly #bosiBindingTarget = inject(BosiBindingTargetService)
+  readonly #skillTrialIntent = inject(BosiSkillTrialIntentService)
 
   async openInstallDialog(input: PluginSkillResourceInstallInput) {
     const plugin = toInstalledPlugin(input.plugin)
@@ -57,7 +57,7 @@ export class PluginSkillTrialLauncherService {
       return null
     }
 
-    const workspaceId = await this.resolveClawXpertWorkspaceId()
+    const workspaceId = await this.resolveBosiWorkspaceId()
     const dialogRef = this.#dialog.open(PluginResourcesComponent, {
       backdropClass: 'backdrop-blur-xs-black',
       panelClass: 'xp-overlay-pane-dialog',
@@ -82,15 +82,15 @@ export class PluginSkillTrialLauncherService {
     return result ?? null
   }
 
-  async tryInClawXpert(input: PluginSkillTrialLaunchInput) {
+  async tryInBosi(input: PluginSkillTrialLaunchInput) {
     const pluginName = resolvePluginName(input.plugin)
-    const workspaceId = await this.resolveClawXpertWorkspaceId()
+    const workspaceId = await this.resolveBosiWorkspaceId()
     if (!pluginName || input.resource.componentType !== PLUGIN_COMPONENT_TYPE.SKILL) {
       return false
     }
 
     if (!workspaceId) {
-      await this.openClawXpertSetup()
+      await this.openBosiSetup()
       return true
     }
 
@@ -108,20 +108,20 @@ export class PluginSkillTrialLauncherService {
       label: input.label,
       prompt: normalizeOptionalString(input.prompt)
     })
-    await this.#router.navigate(['/chat/clawxpert', 'c'])
+    await this.#router.navigate(['/chat/bosi', 'c'])
     return true
   }
 
-  private openClawXpertSetup() {
-    return this.#router.navigate(['/chat/clawxpert'], {
+  private openBosiSetup() {
+    return this.#router.navigate(['/chat/bosi'], {
       queryParams: {
-        onboarding: 'clawxpert'
+        onboarding: 'bosi'
       }
     })
   }
 
-  private async resolveClawXpertWorkspaceId() {
-    const target = await firstValueFrom(this.#clawXpertBindingTarget.getCurrentUserTarget())
+  private async resolveBosiWorkspaceId() {
+    const target = await firstValueFrom(this.#bosiBindingTarget.getCurrentUserTarget())
     return target?.workspaceId ?? null
   }
 

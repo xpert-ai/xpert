@@ -38,15 +38,15 @@ export const ASSISTANT_REGISTRY: AssistantRegistryItem[] = [
     defaultDescription: 'Shared assistant used in the Xpert workspace and studio shell.'
   },
   {
-    code: AssistantCode.CLAWXPERT,
-    featureKeys: [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_CLAWXPERT],
+    code: AssistantCode.BOSI,
+    featureKeys: [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_BOSI],
     management: 'user',
-    labelKey: 'XP.Assistant.ClawXpert.Label',
-    defaultLabel: 'ClawXpert',
-    titleKey: 'XP.Chat.ClawXpert.Title',
-    defaultTitle: 'ClawXpert',
-    descriptionKey: 'XP.Assistant.ClawXpert.Description',
-    defaultDescription: 'User-configured assistant used by the ClawXpert page.'
+    labelKey: 'XP.Assistant.Bosi.Label',
+    defaultLabel: 'Bosi',
+    titleKey: 'XP.Chat.Bosi.Title',
+    defaultTitle: 'Bosi',
+    descriptionKey: 'XP.Assistant.Bosi.Description',
+    defaultDescription: 'User-configured assistant used by the Bosi page.'
   }
 ]
 

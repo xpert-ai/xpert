@@ -12,6 +12,7 @@ import {
   injectToastr
 } from '@cloud/app/@core'
 import {
+  ZardIconComponent,
   ZardBadgeComponent,
   ZardButtonComponent,
   ZardCardImports,
@@ -52,6 +53,7 @@ const COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
   standalone: true,
   selector: 'xp-mcp-runtimes',
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     XpSpinComponent,

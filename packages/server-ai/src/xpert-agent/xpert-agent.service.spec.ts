@@ -141,6 +141,14 @@ describe('XpertAgentService', () => {
         }
     })
 
+    it('includes capability-owned built-ins in the display catalog while keeping manual pickers filtered', () => {
+        expect(service.getMiddlewareStrategies().map(({ meta }) => meta.name)).toEqual(['scheduler'])
+        expect(service.getMiddlewareStrategies(true).map(({ meta }) => meta.name)).toEqual([
+            'scheduler',
+            'ConnectorRuntime:lark'
+        ])
+    })
+
     describe('Studio agent debugging', () => {
         const scope = { xpertId: 'xpert-1', agentKey: 'archive-child' }
         const state = { human: { input: '归档时间？' }, warehouse: { name: 'North' } }

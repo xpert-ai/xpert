@@ -79,4 +79,12 @@ describe('CopilotConfigFormComponent', () => {
 
     expect(saved).toHaveBeenCalledTimes(1)
   })
+  it('does not complete onboarding when a provider is configured or removed', () => {
+    const modelSaved = jest.fn()
+    component.modelSaved.subscribe(modelSaved)
+    component.openAiProviders()
+    dialogClosed.next('provider-id')
+    component.removedModelProvider()
+    expect(modelSaved).not.toHaveBeenCalled()
+  })
 })

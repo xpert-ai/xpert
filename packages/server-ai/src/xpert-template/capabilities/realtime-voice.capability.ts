@@ -6,6 +6,7 @@ import {
     resolveI18nText
 } from '@xpert-ai/contracts'
 import { Injectable } from '@nestjs/common'
+import { builtinIconDefinition } from '../../shared/icons/builtin-icons'
 import { QueryBus } from '@nestjs/cqrs'
 import { AssistantCapabilityProvider, IAssistantCapabilityProvider, RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
@@ -46,13 +47,33 @@ export class RealtimeModelCatalog {
 @AssistantCapabilityProvider('realtime-voice')
 export class RealtimeVoiceCapabilityProvider implements IAssistantCapabilityProvider {
     readonly key = 'realtime-voice'
+    readonly icon = builtinIconDefinition('voice')
     readonly availableForBlankAssistant = true
     readonly templates = [{ templateId: 'xpert-bosi-desktop', required: false }]
     readonly requiredModelFeatures = [ModelFeature.TOOL_CALL]
     readonly label = { en_US: 'Realtime voice calls', zh_Hans: '实时语音通话' }
     readonly description = {
-        en_US: 'Talk to Bosi while it works. Choose a separate realtime voice model and voice.',
-        zh_Hans: '与 Bosi 实时通话并交办任务，单独选择语音模型和音色。'
+        en_US: 'Talk to Bosi in real time to give instructions and add details as you go.',
+        zh_Hans: '和 Bosi 实时通话，边说边补充需求、交办任务。'
+    }
+    readonly guide = {
+        category: 'conversation' as const,
+        examples: [
+            {
+                prompt: {
+                    en_US: 'I’ll talk through today’s progress. Turn it into a daily report when I finish.',
+                    zh_Hans: '我口述一下今天的进展，等我说完帮我整理成日报。'
+                },
+                result: {
+                    en_US: 'The assistant organizes your update into completed work, open issues and plans for tomorrow.',
+                    zh_Hans: '通话中可以随时补充内容。说完后，助理按已完成、待解决和明日计划整理日报。'
+                }
+            }
+        ],
+        usageNotes: {
+            en_US: 'Choose a supported realtime model and voice. Allow microphone access when you call.',
+            zh_Hans: '需配置可用的实时语音模型和音色，通话时还需要麦克风权限。'
+        }
     }
     constructor(private readonly catalog: RealtimeModelCatalog) {}
     isEnabled(draft: TXpertTeamDraft) {

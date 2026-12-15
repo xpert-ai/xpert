@@ -32,6 +32,7 @@ export {
 } from '@xpert-ai/contracts'
 
 type WorkbenchNavigationOpenCommandOptions = {
+  active?: () => boolean
   navigate?: (
     commands: string[],
     options?: { queryParams?: Record<string, string>; state?: Record<string, unknown> }
@@ -49,7 +50,7 @@ export function registerWorkbenchNavigationOpenCommand(
   registry: ViewClientCommandRegistry,
   options: WorkbenchNavigationOpenCommandOptions = {}
 ) {
-  return registry.register(WORKBENCH_NAVIGATION_OPEN_COMMAND, async (payload) => {
+  const handle = async (payload: unknown) => {
     const target = getString(payload, 'target')
     if (!target) {
       return {
@@ -322,7 +323,8 @@ export function registerWorkbenchNavigationOpenCommand(
       ...(page ? { page } : {}),
       ...(sourceBlockIds?.length ? { sourceBlockIds } : {})
     }
-  })
+  }
+  return registry.register(WORKBENCH_NAVIGATION_OPEN_COMMAND, handle, options.active)
 }
 
 function getScalarParameters(

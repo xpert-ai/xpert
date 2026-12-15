@@ -55,7 +55,7 @@ import { ModelTypeIconComponent } from './model-type-icon.component'
       </h3>
       @if (item().unavailableReason) {
         <p class="mt-1 flex items-start gap-1.5 text-xs text-text-warning">
-          <z-icon zType="info" class="size-3.5 shrink-0" />{{
+          <z-icon zType="huge-info" class="size-3.5 shrink-0" />{{
             'XP.ModelAccess.Unavailable.' + item().unavailableReason | translate
           }}
         </p>
@@ -99,7 +99,7 @@ import { ModelTypeIconComponent } from './model-type-icon.component'
       class="sticky right-0 border-l border-border bg-background py-3 text-right md:static md:border-l-0 md:bg-transparent"
     >
       <button z-button zType="ghost" zSize="sm" type="button" (click)="showDetails()">
-        {{ 'XP.ModelSettings.PropertiesAndParameters' | translate }}<z-icon zType="chevron-right" />
+        {{ 'XP.ModelSettings.PropertiesAndParameters' | translate }}<z-icon zType="huge-chevron-right" />
       </button>
     </td>
   `

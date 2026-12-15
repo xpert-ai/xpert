@@ -18,7 +18,7 @@
       [attr.aria-label]="'XP.BillingSettings.Refresh' | translate"
       (click)="load()"
     >
-      <z-icon zType="refresh" [class]="loading() ? 'motion-safe:animate-spin' : ''" />
+      <z-icon zType="huge-refresh" [class]="loading() ? 'motion-safe:animate-spin' : ''" />
     </button>
   </header>
 
@@ -48,7 +48,7 @@
               </div>
               @if (account.currentPeriodEnd) {
                 <p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  <z-icon zType="calendar" class="size-3.5" />
+                  <z-icon zType="huge-calendar" class="size-3.5" />
                   <span
                     >{{ account.currentPeriodStart | date: 'mediumDate' }} –
                     {{ account.currentPeriodEnd | date: 'medium' }}</span
@@ -85,7 +85,7 @@
               <p
                 class="flex items-start gap-2 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground"
               >
-                <z-icon zType="shield" class="mt-0.5 size-3.5 shrink-0" />
+                <z-icon zType="huge-shield" class="mt-0.5 size-3.5 shrink-0" />
                 {{ 'XP.Membership.AdminManagedPlan' | translate }}
               </p>
             </z-card-content>
@@ -95,7 +95,7 @@
             <z-card-header class="block px-5 pt-5 pb-4">
               <div class="flex items-center justify-between gap-3">
                 <z-card-title class="text-base">{{ 'XP.Membership.PersonalPoints' | translate }}</z-card-title>
-                <z-icon zType="credit-card" class="text-muted-foreground" />
+                <z-icon zType="huge-credit-card" class="text-muted-foreground" />
               </div>
               <z-card-subtitle>{{ 'XP.BillingSettings.PermanentBalance' | translate }}</z-card-subtitle>
             </z-card-header>
@@ -148,7 +148,7 @@
         </section>
       } @else {
         <z-empty
-          zIcon="credit-card"
+          zIcon="huge-credit-card"
           [zTitle]="'XP.UsageDashboard.NoPlan' | translate"
           [zDescription]="'XP.Membership.AdminManagedPlan' | translate"
         />
@@ -171,7 +171,7 @@
           } @else if (!usageSummaries().length) {
             <z-empty
               class="border-t border-border py-12"
-              zIcon="activity"
+              zIcon="huge-activity"
               [zTitle]="'XP.BillingSettings.NoDebits' | translate"
               [zDescription]="'XP.BillingSettings.NoDebitsHint' | translate"
             />
@@ -206,7 +206,7 @@
                             "
                             (click)="toggleSummary(summary)"
                           >
-                            <z-icon [zType]="isExpanded(summary) ? 'chevron-down' : 'chevron-right'" />
+                            <z-icon [zType]="isExpanded(summary) ? 'huge-chevron-down' : 'huge-chevron-right'" />
                           </button>
                           <div>
                             <div>{{ summary.lastUsedAt | date: 'yyyy/M/d HH:00' }}</div>
@@ -342,12 +342,12 @@
 
 <ng-template #loadingState>
   <div role="status" class="flex min-h-60 items-center justify-center gap-3 text-sm text-muted-foreground">
-    <z-icon zType="loader-circle" class="motion-safe:animate-spin" />{{ 'XP.KEY_WORDS.Loading' | translate }}
+    <z-icon zType="huge-loader" class="motion-safe:animate-spin" />{{ 'XP.KEY_WORDS.Loading' | translate }}
   </div>
 </ng-template>
 <ng-template #errorState>
   <z-empty
-    zIcon="credit-card"
+    zIcon="huge-credit-card"
     [zTitle]="'XP.BillingSettings.LoadFailed' | translate"
     [zDescription]="'XP.UsageDashboard.RetryHint' | translate"
   >

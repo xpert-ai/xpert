@@ -7,8 +7,8 @@ import {
   PanelTop,
   PanelRight,
   MousePointer2,
-  type LucideIcon
-} from 'lucide-react'
+  type RoundedIcon
+} from '@/icons/hugeicons'
 
 export type SettingsSection =
   | 'general'
@@ -24,7 +24,7 @@ export interface SettingsItem {
   id: SettingsSection
   label: string
   description: string
-  icon: LucideIcon
+  icon: RoundedIcon
   macOnly?: boolean
   keywords: string[]
 }

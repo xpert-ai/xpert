@@ -1,5 +1,6 @@
 import { TXpertGraph, TXpertTeamConnection, TXpertTeamNode, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
-import { getWorkflowNextNodes } from './create-workflow.handler'
+import { END } from '@langchain/langgraph'
+import { createEndNode, getWorkflowNextNodes } from './create-workflow.handler'
 
 function createWorkflowNode(
     key: string,
@@ -68,4 +69,11 @@ describe('getWorkflowNextNodes', () => {
             failTarget.key
         ])
     })
+})
+
+it('ends this execution path without a state update or implicit successor', async () => {
+    const step = createEndNode()
+    expect(await step.workflowNode.graph.invoke({ messages: ['previous'] })).toEqual({})
+    expect(await step.navigator()).toBe(END)
+    expect(step.nextNodes).toEqual([])
 })

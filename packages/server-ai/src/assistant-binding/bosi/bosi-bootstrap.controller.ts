@@ -22,7 +22,7 @@ export class BosiBootstrapController {
 
     @Get('setup')
     setup(@Query(new ZodValidationPipe(bosiSetupQuerySchema, invalid)) query: BosiSetupQuery) {
-        return this.bosi.setup(query.capabilities)
+        return this.bosi.setup(query.capabilities, query.client)
     }
 
     @Post('bootstrap')

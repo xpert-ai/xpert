@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { ReactiveFormsModule } from '@angular/forms'
 import { createOpenerQuestionForm } from './xpert-settings.form'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
 import { CopilotPromptEditorComponent } from '@cloud/app/@shared/copilot'
 import { SettingsFeatureComponent } from './settings-feature.component'
 import { XpertSettingsEditor } from './xpert-settings.editor'
@@ -13,6 +13,7 @@ import { XpertSettingsEditor } from './xpert-settings.editor'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     ReactiveFormsModule,
     TranslateModule,
     DragDropModule,
@@ -39,7 +40,9 @@ import { XpertSettingsEditor } from './xpert-settings.editor'
       <div class="flex items-center justify-between">
         <h4 class="text-lg font-medium">{{ 'XP.XpertSettings.StarterQuestions' | translate }}</h4>
         <button z-button zType="outline" [zDisabled]="questions.length >= 10" (click)="addQuestion()">
-          <i class="ri-add-line" aria-hidden="true"></i>{{ 'XP.ACTIONS.Add' | translate }}
+          <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+            'XP.ACTIONS.Add' | translate
+          }}
         </button>
       </div>
       <div
@@ -56,7 +59,7 @@ import { XpertSettingsEditor } from './xpert-settings.editor'
               class="cursor-grab p-1 text-text-tertiary"
               [attr.aria-label]="'XP.XpertSettings.ReorderQuestion' | translate"
             >
-              <i class="ri-draggable" aria-hidden="true"></i>
+              <z-icon zType="huge-grip" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
             <div class="min-w-0 flex-1 space-y-2">
               <input
@@ -82,7 +85,7 @@ import { XpertSettingsEditor } from './xpert-settings.editor'
               [attr.aria-label]="'XP.XpertSettings.MoveUp' | translate"
               (click)="moveQuestion(index, index - 1)"
             >
-              <i class="ri-arrow-up-line" aria-hidden="true"></i>
+              <z-icon zType="huge-arrow-up" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -91,7 +94,7 @@ import { XpertSettingsEditor } from './xpert-settings.editor'
               [attr.aria-label]="'XP.XpertSettings.MoveDown' | translate"
               (click)="moveQuestion(index, index + 1)"
             >
-              <i class="ri-arrow-down-line" aria-hidden="true"></i>
+              <z-icon zType="huge-arrow-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -99,7 +102,7 @@ import { XpertSettingsEditor } from './xpert-settings.editor'
               [attr.aria-label]="'XP.ACTIONS.Delete' | translate"
               (click)="questions.removeAt(index)"
             >
-              <i class="ri-delete-bin-line" aria-hidden="true"></i>
+              <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
           </div>
         }

@@ -1,4 +1,10 @@
-import { PublicVisitorChatGuard } from './public-visitor-chat.guard'
+import { RequestContext, RequestContextMiddleware } from '@xpert-ai/plugin-sdk'
+import { FixturePublicPolicy } from './public-policy.test-fixture'
+import { AuthorizationModule, AuthorizationService } from '../../authorization/index'
+import { ResourceAction } from '../../authorization/model'
+import { ApiKeyOrClientSecretAuthGuard } from './api-key-or-client-secret.guard'
+import { QueryBus } from '@nestjs/cqrs'
+import { AllowClientSecretBindings } from '../decorators/allowed-client-secret-bindings.decorator'
 import {
 	CanActivate,
 	Controller,
@@ -39,6 +45,7 @@ class RuntimeAuthentication implements CanActivate {
 		if (request.headers['x-disabled'] === 'true') throw new UnauthorizedException()
 		request.user = {
 			id: 'user',
+			type: UserType.USER,
 			tenantId: 'tenant',
 			roleId: 'role',
 			isActive: request.headers['x-disabled'] !== 'true',
@@ -95,6 +102,11 @@ class FixtureController extends CrudParent {
 }
 @Controller('undeclared')
 class UndeclaredController {
+	@Get('source')
+	source() {
+		return { origin: RequestContext.currentInitiator(), userId: RequestContext.currentInitiatorId() }
+	}
+
 	@Get() read() {
 		return { private: true }
 	}
@@ -108,14 +120,18 @@ class AccountController {
 
 	@Permissions(AIPermissionsEnum.XPERT_EDIT)
 	@Get('configuration')
+	@ResourceAction('fixture.read')
 	configuration() {
 		return { private: true }
 	}
 }
 
 @Injectable()
-class RouteAuthentication implements CanActivate {
-	canActivate(context: ExecutionContext) {
+class RouteAuthentication extends ApiKeyOrClientSecretAuthGuard {
+	constructor(reflector: Reflector, queries: QueryBus, policies: AuthorizationService) {
+		super(reflector, queries, policies)
+	}
+	protected override authenticateClientSecret(context: ExecutionContext) {
 		const request = context.switchToHttp().getRequest<{ user?: Partial<IUser>; headers: Record<string, string> }>()
 		if (request.headers['x-visitor']) {
 			const visitor: IApiPrincipal = {
@@ -183,15 +199,17 @@ class RuntimeController {
 	}
 
 	@Get('visitor-chat')
-	@UseGuards(PublicVisitorChatGuard)
+	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)
 	@Permissions(AIPermissionsEnum.CHAT_VIEW)
+	@ResourceAction('fixture.read')
 	visitorChat() {
 		return { business: true }
 	}
 
-	@UseGuards(PublicVisitorChatGuard)
+	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)
 	@Get('configuration')
 	@Permissions(AIPermissionsEnum.XPERT_EDIT)
+	@ResourceAction('fixture.read')
 	configuration() {
 		return { private: true }
 	}
@@ -202,16 +220,36 @@ describe('role-independent HTTP permissions after authentication', () => {
 	let origin: string
 	beforeAll(async () => {
 		const module = await Test.createTestingModule({
+			imports: [AuthorizationModule.forRoot([FixturePublicPolicy])],
 			controllers: [FixtureController, UndeclaredController, AccountController, RuntimeController],
-			providers: [RuntimeAuthentication, RouteAuthentication]
+			providers: [
+				RuntimeAuthentication,
+				RouteAuthentication,
+				{ provide: QueryBus, useValue: { execute: jest.fn() } }
+			]
 		}).compile()
 		app = module.createNestApplication()
+		app.use(new RequestContextMiddleware().use)
+		// Credential decoding is a fixture; the real common guard still controls route admission.
+		app.use((request: { url: string; headers: Record<string, string> }, _response: unknown, next: () => void) => {
+			if (request.url.startsWith('/runtime/')) request.headers['x-client-secret'] = 'cs-x-fixture'
+			next()
+		})
 		app.useGlobalGuards(module.get(RuntimeAuthentication))
 		app.useGlobalInterceptors(new EndpointPermissionInterceptor(module.get(Reflector)))
 		await app.listen(0, '127.0.0.1')
 		origin = await app.getUrl()
 	})
 	afterAll(() => app.close())
+	it('binds the authenticated origin after guards on endpoints with no permission metadata', async () => {
+		const response = await fetch(`${origin}/undeclared/source`, {
+			headers: { 'organization-id': 'org', 'x-principal-user-id': 'body-user', 'x-initiator-id': 'forged' }
+		})
+		expect(await response.json()).toEqual({
+			origin: { userId: 'user', tenantId: 'tenant', organizationId: 'org', authenticationType: 'user' },
+			userId: 'user'
+		})
+	})
 	it.each(['key', 'secret'])(
 		'accepts roleless technical %s runtime credentials without granting configuration access',
 		async (kind) => {

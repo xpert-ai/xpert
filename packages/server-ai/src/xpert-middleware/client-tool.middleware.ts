@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import { CallbackManager, type CallbackManagerForToolRun, type Callbacks } from '@langchain/core/callbacks/manager'
 import { dispatchCustomEvent } from '@langchain/core/callbacks/dispatch'
 import type { Serialized } from '@langchain/core/load/serializable'
@@ -384,15 +385,7 @@ export class ClientToolMiddleware implements IAgentMiddlewareStrategy {
         },
         icon: {
             type: 'svg',
-            value: `<?xml version="1.0" encoding="utf-8"?>
-<svg width="800px" height="800px" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M16 7H8C5.79086 7 4 8.79086 4 11V17C4 19.2091 5.79086 21 8 21H16C18.2091 21 20 19.2091 20 17V11C20 8.79086 18.2091 7 16 7Z" stroke="currentColor" stroke-width="1.5"/>
-<path d="M9 3V7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-<path d="M15 3V7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-<path d="M12 12L15 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-<path d="M12 12L9 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-</svg>`,
-            color: 'blue'
+            value: builtinIcon('clientTools')
         },
         configSchema: {
             type: 'object',

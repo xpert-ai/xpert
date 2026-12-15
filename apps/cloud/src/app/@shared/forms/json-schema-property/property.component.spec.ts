@@ -314,7 +314,7 @@ describe('JSONSchemaPropertyComponent control rendering', () => {
       expect(root.querySelectorAll('input')).toHaveLength(2)
       expect(submit).not.toHaveBeenCalled()
 
-      const remove = root.querySelectorAll('z-icon[zType="trash"]')[1].closest('button')!
+      const remove = root.querySelectorAll('z-icon[zType="huge-trash"]')[1].closest('button')!
       remove.click()
       stabilize()
       expect(fixture.componentInstance.value$()).toEqual(['be.internal'])

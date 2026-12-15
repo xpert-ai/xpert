@@ -13,7 +13,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="cancel($event)"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody [attr.inert]="loading() ? '' : null">
@@ -49,7 +49,7 @@
                   href="https://github.com/xpert-ai/xpert/tree/main/packages/server-ai/src/xpert-toolset/provider/builtin/"
                   target="_blank"
                 >
-                  <i class="ri-code-ai-line"></i>
+                  <z-icon zType="huge-code" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                   <span class="">
                     {{ 'XP.Copilot.Contribute' | translate: { Default: 'Contribute' } }}
                   </span>
@@ -63,7 +63,11 @@
                   href="{{ helpBaseUrl() + '/#connect' }}"
                   target="_blank"
                 >
-                  <i class="ri-hand-heart-line"></i>
+                  <z-icon
+                    zType="huge-heart-hand"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                   <span class="">
                     {{ 'XP.Copilot.Support' | translate: { Default: 'Support' } }}
                   </span>
@@ -84,7 +88,11 @@
                     {{ 'XP.Xpert.Authorized' | translate: { Default: 'Authorized' } }}: {{ toolset()?.name }}
                   </div>
                 } @else {
-                  <i class="ri-spam-2-line text-text-warning"></i>
+                  <z-icon
+                    zType="huge-alert"
+                    class="inline-flex size-[1em] text-[length:inherit] text-text-warning"
+                    aria-hidden="true"
+                  />
                   <div class="font-medium text-text-warning">
                     {{ 'XP.Xpert.Reconfigure' | translate: { Default: 'Reconfigure' } }}: {{ toolset()?.name }}
                   </div>
@@ -158,13 +166,17 @@
       @if (helpUrl()) {
         <a [href]="helpUrl()" target="_blank" rel="noopener noreferrer" z-button zType="link" class="group">
           {{ 'XP.Xpert.HelpDocumentation' | translate: { Default: 'Help Documentation' } }}
-          <i class="ri-book-open-line inline-block group-hover:translate-x-1 transition-transform"></i>
+          <z-icon
+            zType="huge-book-open"
+            class="inline-flex size-[1em] text-[length:inherit] inline-block group-hover:translate-x-1 transition-transform"
+            aria-hidden="true"
+          />
         </a>
       }
     </div>
     @if (!atLeastOne()) {
       <div class="flex items-center gap-1 mr-2 text-sm text-text-warning">
-        <i class="ri-alarm-warning-line"></i>
+        <z-icon zType="huge-alert" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         {{ 'XP.Xpert.AtLeastOneTool' | translate: { Default: 'Enable at least one tool' } }}
       </div>
     }

@@ -34,7 +34,11 @@
           <h2 class="text-lg font-semibold">{{ prefix + 'Directory' | translate }}</h2>
           @if (selected()) {
             <button z-button zType="ghost" (click)="goto('history')">
-              <i class="ri-arrow-left-line"></i>{{ prefix + 'History' | translate }}
+              <z-icon
+                zType="huge-arrow-left"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />{{ prefix + 'History' | translate }}
             </button>
           }
         </div>
@@ -81,7 +85,12 @@
                   <td>{{ status(rec.publicationStatus) }}</td>
                   <td>
                     <button z-button zType="ghost" (click)="goto('history', rec.id)">
-                      {{ prefix + 'Open' | translate }} <i class="ri-arrow-right-line"></i>
+                      {{ prefix + 'Open' | translate }}
+                      <z-icon
+                        zType="huge-arrow-right"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </button>
                   </td>
                 </tr>
@@ -120,8 +129,9 @@
               [routerLink]="['/agent-evolution/evaluation/approval', c.changeId]"
               [queryParams]="{ target: c.targetId }"
             >
-              {{ 'XP.AgentEvolution.Approval.Title' | translate }} <i class="ri-arrow-right-line" aria-hidden="true"></i
-            ></a>
+              {{ 'XP.AgentEvolution.Approval.Title' | translate }}
+              <z-icon zType="huge-arrow-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+            /></a>
           </div>
         }
         <xp-evolution-change-panel [change]="c" [lifecycle]="selected()" mode="release" [readOnly]="true" />
@@ -155,7 +165,8 @@
             {{ prefix + (production() ? 'ViewProduction' : 'ViewObservations') | translate }}</button
           ><button z-button zSize="lg" zType="ghost" (click)="goto('audit')">{{ prefix + 'Audit' | translate }}</button
           ><button z-button zSize="lg" zType="outline" z-menu [zMenuTriggerFor]="actions">
-            {{ prefix + 'More' | translate }} <i class="ri-arrow-down-s-line"></i>
+            {{ prefix + 'More' | translate }}
+            <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </div>
       </section>
@@ -173,7 +184,11 @@
             <header class="mb-3 flex items-center justify-between gap-2">
               <h2 class="text-lg font-semibold">{{ prefix + 'ReleaseDetails' | translate }}</h2>
               <button z-button zType="ghost" (click)="goto('history')">
-                <i class="ri-arrow-left-line"></i>{{ prefix + 'History' | translate }}
+                <z-icon
+                  zType="huge-arrow-left"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />{{ prefix + 'History' | translate }}
               </button>
             </header>
             <xp-release-details
@@ -190,7 +205,11 @@
             <header class="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-lg font-semibold">{{ prefix + 'Trend' | translate }}</h2>
               <button z-button zType="ghost" (click)="goto('history')">
-                <i class="ri-arrow-left-line"></i>{{ prefix + 'History' | translate }}
+                <z-icon
+                  zType="huge-arrow-left"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />{{ prefix + 'History' | translate }}
               </button>
             </header>
             <xp-release-trend [stages]="stages()" (inspect)="goto('observations', selected()?.id, $event)" />
@@ -205,10 +224,18 @@
               </div>
               <div class="flex flex-wrap gap-2">
                 <button z-button zType="outline" (click)="goto('trend')">
-                  <i class="ri-line-chart-line"></i>{{ prefix + 'Trend' | translate }}
+                  <z-icon
+                    zType="huge-line-chart"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />{{ prefix + 'Trend' | translate }}
                 </button>
                 <button z-button zType="ghost" (click)="goto('history')">
-                  <i class="ri-arrow-left-line"></i>{{ prefix + 'History' | translate }}
+                  <z-icon
+                    zType="huge-arrow-left"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />{{ prefix + 'History' | translate }}
                 </button>
               </div>
             </header>
@@ -304,7 +331,11 @@
                         [zDisabled]="observationsPage() <= 1"
                         (click)="observationsPage.set(observationsPage() - 1)"
                       >
-                        <i class="ri-arrow-left-s-line"></i></button
+                        <z-icon
+                          zType="huge-chevron-left"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        /></button
                       ><button
                         z-button
                         zType="ghost"
@@ -312,7 +343,11 @@
                         [zDisabled]="observationsPage() * pageSize >= stageRows().length"
                         (click)="observationsPage.set(observationsPage() + 1)"
                       >
-                        <i class="ri-arrow-right-s-line"></i>
+                        <z-icon
+                          zType="huge-chevron-right"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                       </button>
                     </div>
                   </footer>
@@ -360,7 +395,11 @@
                 <p class="mt-1 text-sm text-text-secondary">{{ prefix + 'AuditIntro' | translate }}</p>
               </div>
               <button z-button zType="ghost" (click)="goto('history')">
-                <i class="ri-arrow-left-line"></i>{{ prefix + 'History' | translate }}
+                <z-icon
+                  zType="huge-arrow-left"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />{{ prefix + 'History' | translate }}
               </button>
             </header>
             @if (auditStatus() === 'loading') {
@@ -421,7 +460,11 @@
                     [zDisabled]="auditPage() <= 1"
                     (click)="auditPage.set(auditPage() - 1)"
                   >
-                    <i class="ri-arrow-left-s-line"></i></button
+                    <z-icon
+                      zType="huge-chevron-left"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    /></button
                   ><button
                     z-button
                     zType="ghost"
@@ -429,7 +472,11 @@
                     [zDisabled]="auditPage() * pageSize >= audits().total"
                     (click)="auditPage.set(auditPage() + 1)"
                   >
-                    <i class="ri-arrow-right-s-line"></i>
+                    <z-icon
+                      zType="huge-chevron-right"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                   </button>
                 </div>
               </footer>
@@ -441,7 +488,11 @@
             <header class="flex items-center justify-between gap-2">
               <h2 class="text-lg font-semibold">{{ prefix + 'TestHistory' | translate }}</h2>
               <button z-button zType="ghost" (click)="goto('history')">
-                <i class="ri-arrow-left-line"></i>{{ prefix + 'History' | translate }}
+                <z-icon
+                  zType="huge-arrow-left"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />{{ prefix + 'History' | translate }}
               </button>
             </header>
             @if (allowTest()) {
@@ -520,11 +571,11 @@
             [class.!bg-text-success/5]="serving()"
           >
             <div class="flex items-center gap-3">
-              <i
-                class="text-xl"
-                [class]="serving() ? 'ri-checkbox-circle-line text-text-success' : 'ri-route-line text-text-secondary'"
-              ></i
-              ><strong class="text-lg">{{
+              <z-icon
+                [zType]="serving() ? 'huge-check-circle text-text-success' : 'huge-route text-text-secondary'"
+                class="inline-flex size-[1em] text-xl"
+                aria-hidden="true"
+              /><strong class="text-lg">{{
                 serving()
                   ? (prefix + 'Serving' | translate)
                   : item.status === 'active'
@@ -635,7 +686,9 @@
 <ng-template #actions
   ><div z-menu-content>
     <button z-menu-item (menuItemTriggered)="goto('directory')">
-      <i class="ri-list-check"></i>{{ prefix + 'Directory' | translate }}
+      <z-icon zType="huge-checklist" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+        prefix + 'Directory' | translate
+      }}
     </button>
     <button z-menu-item (menuItemTriggered)="goto('history')">{{ prefix + 'History' | translate }}</button>
     <button z-menu-item (menuItemTriggered)="goto('details')">{{ prefix + 'ReleaseDetails' | translate }}</button>

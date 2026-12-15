@@ -67,6 +67,7 @@ export function createInputGraphFixture(
         middleware?: AgentMiddleware
         middlewareStrategy?: IAgentMiddlewareStrategy
         observeMiddleware?: (context: IAgentMiddlewareContext) => void
+        xpertId?: string
         localFollower?: { workspaceId: string }
         middlewareConnected?: boolean
         additionalMiddlewareStrategies?: IAgentMiddlewareStrategy[]
@@ -113,7 +114,7 @@ export function createInputGraphFixture(
             disableMessageHistory: options.disableMessageHistory
         },
         team: {
-            id: 'xpert-1',
+            id: options.xpertId ?? 'xpert-1',
             tenantId: 'tenant',
             workspaceId: 'workspace',
             organizationId: 'org',
@@ -185,7 +186,7 @@ export function createInputGraphFixture(
         execute: jest.fn(async (command: object) => {
             if (command instanceof XpertAgentSubgraphCommand) return handler.execute(command)
             if (command instanceof XpertAgentExecutionUpsertCommand)
-                return { ...command.execution, id: 'child-execution' }
+                return { ...command.execution, id: command.execution.id ?? 'child-execution' }
             if (command instanceof CreateNodeStagePendingSteerFollowUpsCommand)
                 return new CreateNodeStagePendingSteerFollowUpsHandler(repository as never).execute(command)
             if (command instanceof CreateNodeConsumePendingSteerFollowUpsCommand)
@@ -253,7 +254,7 @@ export function createInputGraphFixture(
                 new XpertAgentSubgraphCommand(
                     agentKey,
                     {
-                        id: 'xpert-1',
+                        id: options.xpertId ?? 'xpert-1',
                         tenantId: 'tenant',
                         workspaceId: 'workspace'
                     } as IXpert,
@@ -277,7 +278,29 @@ export function createInputGraphFixture(
             )
         ).graph
     }
-    return { compile, saver, model, toolRun, requests, beforeModel, repository, bindTools }
+    const addMiddleware = (strategy: IAgentMiddlewareStrategy, settings?: object) => {
+        const provider = strategy.meta.name
+        ;(options.additionalMiddlewareStrategies ??= []).push(strategy)
+        definition.nodes.push({
+            type: 'workflow',
+            key: provider,
+            entity: { type: WorkflowNodeTypeEnum.MIDDLEWARE, provider, ...(settings ? { options: settings } : {}) }
+        })
+        definition.connections.push({ type: 'workflow', from: agentKey, to: provider })
+    }
+    return {
+        compile,
+        saver,
+        model,
+        toolRun,
+        requests,
+        beforeModel,
+        repository,
+        bindTools,
+        commandBus,
+        queryBus,
+        addMiddleware
+    }
 }
 
 export function input(text: string) {

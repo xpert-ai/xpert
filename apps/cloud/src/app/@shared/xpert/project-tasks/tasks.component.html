@@ -10,7 +10,12 @@
           <div class="break-all flex-1">
             <span class="text-base">{{ task.name }}</span>
           </div>
-          <i class="ri-arrow-down-s-line transition-transform" [class.rotate-180]="task.__expand__"></i>
+          <z-icon
+            zType="huge-chevron-down"
+            class="inline-flex size-[1em] text-[length:inherit] transition-transform"
+            [class.rotate-180]="task.__expand__"
+            aria-hidden="true"
+          />
         </button>
       </h3>
       @if (task.__expand__) {
@@ -21,16 +26,32 @@
                 <div class="mr-1" [zTooltip]="step.notes" zPosition="left">
                   @switch (step.status) {
                     @case ('pending') {
-                      <i class="ri-pause-circle-line text-orange-500"></i>
+                      <z-icon
+                        zType="huge-pause-circle"
+                        class="inline-flex size-[1em] text-[length:inherit] text-orange-500"
+                        aria-hidden="true"
+                      />
                     }
                     @case ('running') {
-                      <i class="ri-time-line text-text-success"></i>
+                      <z-icon
+                        zType="huge-clock"
+                        class="inline-flex size-[1em] text-[length:inherit] text-text-success"
+                        aria-hidden="true"
+                      />
                     }
                     @case ('done') {
-                      <i class="ri-checkbox-circle-line text-text-success"></i>
+                      <z-icon
+                        zType="huge-check-circle"
+                        class="inline-flex size-[1em] text-[length:inherit] text-text-success"
+                        aria-hidden="true"
+                      />
                     }
                     @case ('failed') {
-                      <i class="ri-close-circle-line text-text-destructive"></i>
+                      <z-icon
+                        zType="huge-close-circle"
+                        class="inline-flex size-[1em] text-[length:inherit] text-text-destructive"
+                        aria-hidden="true"
+                      />
                     }
                     @default {
                       {{ step.stepIndex }}.
@@ -58,7 +79,7 @@
     class="btn rounded-xl justify-center w-7 h-7 opacity-0 group-hover:opacity-100 absolute top-1 right-1"
     (click)="refresh()"
   >
-    <i class="ri-restart-line"></i>
+    <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
   </button>
 }
 

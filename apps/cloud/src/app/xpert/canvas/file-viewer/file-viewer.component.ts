@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http'
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { FileTypePipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, FileTypePipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { FileEditorComponent } from '@cloud/app/@shared/files'
 import { CopyComponent } from '@cloud/app/@shared/common'
@@ -13,6 +13,7 @@ import { createCanvasFilePreviewState, toCanvasFilePreviewSource } from '../file
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     ...ZardTooltipImports,

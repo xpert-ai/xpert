@@ -1,4 +1,10 @@
-import { ZardButtonComponent, XpDialogFrameImports, XpSpinComponent, myRxResource } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  ZardButtonComponent,
+  XpDialogFrameImports,
+  XpSpinComponent,
+  myRxResource
+} from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 
 import { Component, computed, inject, model, signal } from '@angular/core'
@@ -10,6 +16,7 @@ import { ChatMessageExecutionPanelComponent } from '../../chat'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     TranslateModule,
     MarkdownModule,
     XpSpinComponent,

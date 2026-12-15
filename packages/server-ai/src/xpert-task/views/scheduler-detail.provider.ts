@@ -1,8 +1,16 @@
+import { builtinIcon } from '../../shared/icons/builtin-icons'
 import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
 import { MonitorTargets } from '../monitor-targets'
 import { CommandBus } from '@nestjs/cqrs'
 import { CreateXpertTaskCommand } from '../commands'
-import { firstRunOf, monitorFirstRun, monitorForm, monitorDestination, monitorInterval, nextMonitorCheck } from '../conversation-monitor'
+import {
+    firstRunOf,
+    monitorFirstRun,
+    monitorForm,
+    monitorDestination,
+    monitorInterval,
+    nextMonitorCheck
+} from '../conversation-monitor'
 import { ScheduledTaskExecution } from '../scheduled-task-execution.entity'
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -75,7 +83,7 @@ export class SchedulerDetailViewProvider implements IXpertViewExtensionProvider 
             refreshable: true,
             icon: {
                 type: 'svg',
-                value: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>'
+                value: builtinIcon('schedule')
             },
             view: {
                 type: 'remote_component',
@@ -258,8 +266,10 @@ export class SchedulerDetailViewProvider implements IXpertViewExtensionProvider 
                 const input = edit
                     .pick({ taskId: true, name: true, prompt: true })
                     .extend({
-                        destination: monitorDestination, intervalMinutes: monitorInterval,
-                        timeZone: monitorForm.shape.timeZone.optional(), firstRun: monitorFirstRun.optional()
+                        destination: monitorDestination,
+                        intervalMinutes: monitorInterval,
+                        timeZone: monitorForm.shape.timeZone.optional(),
+                        firstRun: monitorFirstRun.optional()
                     })
                     .strict()
                     .parse(request.input)

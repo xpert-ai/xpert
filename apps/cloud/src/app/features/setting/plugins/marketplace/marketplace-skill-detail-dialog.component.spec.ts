@@ -96,7 +96,7 @@ async function createComponent(options: { trialStarted?: boolean } = {}) {
   }
   const trialLauncher = {
     openInstallDialog: jest.fn(() => Promise.resolve(null)),
-    tryInClawXpert: jest.fn(() => Promise.resolve(options.trialStarted ?? true))
+    tryInBosi: jest.fn(() => Promise.resolve(options.trialStarted ?? true))
   }
 
   await TestBed.configureTestingModule({
@@ -183,12 +183,12 @@ describe('PluginMarketplaceSkillDetailDialogComponent', () => {
     })
   })
 
-  it('starts a ClawXpert trial with an already installed skill package', async () => {
+  it('starts a Bosi trial with an already installed skill package', async () => {
     const { component, dialogRef, trialLauncher } = await createComponent()
 
-    await component.tryInClawXpert()
+    await component.tryInBosi()
 
-    expect(trialLauncher.tryInClawXpert).toHaveBeenCalledWith({
+    expect(trialLauncher.tryInBosi).toHaveBeenCalledWith({
       plugin,
       resource: expect.objectContaining({
         name: 'documents',
@@ -202,9 +202,9 @@ describe('PluginMarketplaceSkillDetailDialogComponent', () => {
   it('does not close the dialog when the trial launcher does not start', async () => {
     const { component, dialogRef, trialLauncher } = await createComponent({ trialStarted: false })
 
-    await component.tryInClawXpert()
+    await component.tryInBosi()
 
-    expect(trialLauncher.tryInClawXpert).toHaveBeenCalled()
+    expect(trialLauncher.tryInBosi).toHaveBeenCalled()
     expect(dialogRef.close).not.toHaveBeenCalled()
   })
 })

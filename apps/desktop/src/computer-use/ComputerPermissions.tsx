@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { Monitor, MousePointer2, CircleCheck, RotateCw } from 'lucide-react'
+import { Monitor, MousePointer2, CircleCheck, RotateCw } from '@/icons/hugeicons'
 import { t } from '../i18n'
 import { BrandLogo } from '../branding/BrandLogo'
 import { invoke } from '../host'

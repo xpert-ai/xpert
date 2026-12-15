@@ -2,6 +2,7 @@ import type { PluginVersionCheckResult } from '@xpert-ai/contracts'
 import { BadRequestException } from '@nestjs/common'
 import { CommandHandler, ICommandHandler, QueryBus } from '@nestjs/cqrs'
 import { GLOBAL_ORGANIZATION_SCOPE, RequestContext } from '@xpert-ai/plugin-sdk'
+import { withOrganizationPluginStoreLock } from '../../organization-plugin.store'
 import { PluginInstanceService } from '../../plugin-instance.service'
 import { PluginManagementService } from '../../plugin-management.service'
 import { canUpdatePlugin, hasNewerVersion, supportsNpmRegistryUpdates } from '../../plugin-update.utils'
@@ -22,6 +23,11 @@ export class UpdatePluginHandler implements ICommandHandler<UpdatePluginCommand>
 			throw new BadRequestException('pluginName is required')
 		}
 
+		// Reentrant with installPlugin: keep version/config reads and installation under one shared lease.
+		return withOrganizationPluginStoreLock({}, () => this.updateUnderLease(command))
+	}
+
+	private async updateUnderLease(command: UpdatePluginCommand): Promise<PluginUpdateResult> {
 		const organizationId = RequestContext.getOrganizationId() ?? GLOBAL_ORGANIZATION_SCOPE
 		const plugin = this.pluginManagementService.findLoadedPlugin(command.pluginName, organizationId, false)
 		if (!plugin) {
@@ -38,9 +44,10 @@ export class UpdatePluginHandler implements ICommandHandler<UpdatePluginCommand>
 			undefined,
 			plugin.scopeKey
 		)
-		const currentVersion = plugin.instance?.meta?.version
+		const runningVersion = plugin.instance?.meta?.version
+		const currentVersion = existing?.version ?? runningVersion
 		const packageName = normalizePluginName(plugin.packageName ?? plugin.name)
-		const source = plugin.source ?? existing?.source ?? 'env'
+		const source = existing?.source ?? plugin.source ?? 'env'
 		const config = existing ? this.pluginInstanceService.getConfig(existing) : (plugin.ctx?.config ?? {})
 
 		if (!supportsNpmRegistryUpdates(source)) {
@@ -64,7 +71,20 @@ export class UpdatePluginHandler implements ICommandHandler<UpdatePluginCommand>
 				currentVersion,
 				latestVersion,
 				updated: false,
-				previousVersion: currentVersion
+				previousVersion: currentVersion,
+				...(existing && (existing.pendingRestart || runningVersion !== currentVersion)
+					? {
+							restartRequired: true,
+							runtimeRequirements: [
+								{
+									scopeKey: existing.scopeKey ?? plugin.scopeKey ?? organizationId,
+									pluginName: packageName,
+									version: currentVersion,
+									state: 'loaded' as const
+								}
+							]
+						}
+					: {})
 			}
 		}
 

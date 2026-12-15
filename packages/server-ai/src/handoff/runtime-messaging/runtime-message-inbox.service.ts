@@ -1,5 +1,6 @@
 // Invariants: receipt and acknowledgement commit together; wait and follow-up contend on the same row.
 // Only references to an existing outbox event may enter the inbox. Payloads cannot choose a recipient.
+import { isBackgroundWorker } from '../../xpert-agent/dynamic-subagents/background-strategy'
 import { Injectable } from '@nestjs/common'
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs'
 import { DataSource, EntityManager } from 'typeorm'
@@ -96,6 +97,7 @@ export class RuntimeMessageInboxService {
             ownerId: scope.userId,
             consumptionKey
         }
+        const workerInput = event.kind === 'input_request' && isBackgroundWorker(reply.invocation)
         const supersededInput =
             event.kind === 'input_request' &&
             (reply.invocation.status !== 'waiting' || reply.invocation.interaction?.id !== event.interactionId)
@@ -110,12 +112,16 @@ export class RuntimeMessageInboxService {
                 messageId: agentRuntimeEventMessageId(event),
                 event: () => ':event::jsonb',
                 state:
-                    event.kind === 'result' || event.kind === 'attention'
+                    event.kind === 'result' || event.kind === 'attention' || (workerInput && !supersededInput)
                         ? 'pending'
                         : supersededInput
                           ? 'processed'
                           : 'blocked',
-                lastError: supersededInput ? 'superseded' : event.kind === 'input_request' ? 'awaiting_input' : null
+                lastError: supersededInput
+                    ? 'superseded'
+                    : !workerInput && event.kind === 'input_request'
+                      ? 'awaiting_input'
+                      : null
             })
             .setParameters({ event: JSON.stringify(event) })
             .orIgnore()

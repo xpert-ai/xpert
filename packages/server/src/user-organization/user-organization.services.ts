@@ -3,6 +3,7 @@ import {
 	IUserOrganization,
 	IUserOrganizationEntryGuideKey,
 	IUserOrganizationPreferences,
+	hasUserOrganizationEntryGuideAutoShown,
 	RolesEnum
 } from '@xpert-ai/contracts'
 import { EventEmitter2 } from '@nestjs/event-emitter'
@@ -233,7 +234,7 @@ export class UserOrganizationService extends TenantAwareCrudService<UserOrganiza
 			throw new NotFoundException('Current organization membership was not found.')
 		}
 
-		if (membership.preferences?.entryGuides?.[guideKey]?.autoShownAt) {
+		if (hasUserOrganizationEntryGuideAutoShown(membership.preferences)) {
 			return membership
 		}
 
@@ -550,15 +551,14 @@ function updateUserOrganizationEntryGuideAutoShownPreference(
 	autoShownAt: string
 ): IUserOrganizationPreferences {
 	const entryGuides = preferences?.entryGuides ?? {}
+	const shown = { ...(entryGuides[guideKey] ?? {}), autoShownAt }
 
 	return {
 		...(preferences ?? {}),
 		entryGuides: {
 			...entryGuides,
-			[guideKey]: {
-				...(entryGuides[guideKey] ?? {}),
-				autoShownAt
-			}
+			bosi: shown,
+			clawxpert: shown
 		}
 	}
 }

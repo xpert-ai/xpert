@@ -6,7 +6,7 @@
         <z-card-subtitle class="mt-1">{{ 'XP.StorageUsage.Description' | translate }}</z-card-subtitle>
       </div>
       <button z-button zType="outline" zSize="sm" type="button" [zDisabled]="loading()" (click)="load()">
-        <z-icon zType="refresh" [class]="loading() ? 'motion-safe:animate-spin' : ''" />
+        <z-icon zType="huge-refresh" [class]="loading() ? 'motion-safe:animate-spin' : ''" />
         {{ 'XP.StorageUsage.Refresh' | translate }}
       </button>
     </z-card-header>

@@ -3,7 +3,7 @@
     @if (nodeData(node); as data) {
       @switch (data.kind) {
         @case ('folder') {
-          <z-icon zType="folder" class="size-4 shrink-0 text-text-tertiary" />
+          <z-icon zType="huge-folder" class="size-4 shrink-0 text-text-tertiary" />
           <span class="min-w-0 flex-1 truncate text-sm" [title]="data.folder.name">{{ data.folder.name }}</span>
           <span class="text-xs text-text-tertiary">{{ data.count }}</span>
           @if (canManage()) {
@@ -20,7 +20,7 @@
           }
         }
         @case ('unclassified') {
-          <z-icon zType="folder" class="size-4 shrink-0 text-text-tertiary" />
+          <z-icon zType="huge-folder" class="size-4 shrink-0 text-text-tertiary" />
           <span class="min-w-0 flex-1 truncate text-sm">{{
             'XP.Knowledgebase.Wiki.Organization.Unclassified' | translate
           }}</span>
@@ -29,7 +29,11 @@
         @case ('page') {
           <z-icon
             [zType]="
-              data.page.pageType === 'concept' ? 'lightbulb' : data.page.pageType === 'entity' ? 'tag' : 'file-text'
+              data.page.pageType === 'concept'
+                ? 'huge-idea'
+                : data.page.pageType === 'entity'
+                  ? 'huge-tag'
+                  : 'huge-file-text'
             "
             class="size-4 shrink-0 text-text-tertiary"
           />
@@ -37,7 +41,7 @@
         }
         @case ('more') {
           @if (data.loading) {
-            <z-icon zType="loader-circle" class="size-4 shrink-0 animate-spin" />
+            <z-icon zType="huge-loader" class="size-4 shrink-0 animate-spin" />
           }
           <span class="min-w-0 flex-1 truncate text-xs text-text-tertiary" [title]="data.error || ''">
             {{

@@ -62,7 +62,7 @@ export interface XpertSettingsLoaderData {
             [attr.aria-label]="'XP.ACTIONS.Close' | translate"
             (click)="dialogRef.close()"
           >
-            <z-icon zType="x" />
+            <z-icon zType="huge-close" />
           </button>
         </header>
         <div xpDialogBody class="flex flex-col items-center justify-center">

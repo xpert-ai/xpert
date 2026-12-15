@@ -1,9 +1,10 @@
 import { SecretTokenStrategy } from './secret-token.strategy'
 import { ApiKeyBindingType, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { UnauthorizedException } from '@nestjs/common'
-import type { DataSource } from 'typeorm'
+import type { QueryBus } from '@nestjs/cqrs'
+import { IncomingHttpHeaders, IncomingMessage } from 'http'
+import { ResolveClientSecretPrincipalQuery } from './queries/index'
 import type { ApiKeyService } from '../api-key/api-key.service'
-import type { UserService } from '../user'
 import type { SecretTokenService } from './secret-token.service'
 
 jest.mock('../api-key/api-key.service', () => ({
@@ -43,55 +44,23 @@ describe('SecretTokenStrategy', () => {
 				principalType: 'client_secret'
 			})
 		}
-		const userService = {
-			findOneByIdWithinTenant: jest.fn().mockResolvedValue({
-				id: 'end-user-1',
-				tenantId: 'tenant-1',
-				type: 'communication'
-			})
-		}
-		const queryBuilder = {
-			select: jest.fn(),
-			from: jest.fn(),
-			where: jest.fn(),
-			andWhere: jest.fn(),
-			getRawOne: jest.fn().mockResolvedValue({ id: 'xpert-1' })
-		}
-		queryBuilder.select.mockReturnValue(queryBuilder)
-		queryBuilder.from.mockReturnValue(queryBuilder)
-		queryBuilder.where.mockReturnValue(queryBuilder)
-		queryBuilder.andWhere.mockReturnValue(queryBuilder)
-		const dataSource = {
-			createQueryBuilder: jest.fn().mockReturnValue(queryBuilder)
-		}
 
+		const queries = { execute: jest.fn() }
 		return {
 			strategy: new SecretTokenStrategy(
 				secretTokenService as unknown as SecretTokenService,
 				apiKeyService as unknown as ApiKeyService,
-				userService as unknown as UserService,
-				dataSource as unknown as DataSource
+				queries as unknown as QueryBus
 			),
 			secretTokenService,
 			apiKeyService,
-			userService,
-			queryBuilder
+			queries
 		}
 	}
-
-	async function authenticate(strategy: SecretTokenStrategy, req: Record<string, unknown>) {
+	async function authenticate(strategy: SecretTokenStrategy, req: { headers: IncomingHttpHeaders }) {
 		return new Promise<unknown>((resolve, reject) => {
-			;(strategy as any).success = jest.fn((principal: unknown) => {
-				resolve(principal)
-			})
-			;(strategy as any).fail = jest.fn((error: unknown) => {
-				reject(error)
-			})
-			;(strategy as any).error = jest.fn((error: unknown) => {
-				reject(error)
-			})
-
-			strategy.authenticate(req as any, { session: false })
+			Object.assign(strategy, { success: resolve, fail: reject, error: reject })
+			strategy.authenticate(req as IncomingMessage, { session: false })
 		})
 	}
 
@@ -156,309 +125,140 @@ describe('SecretTokenStrategy', () => {
 		expect(apiKeyService.recordUse).not.toHaveBeenCalled()
 	})
 
-	it('resolves public xpert client secrets without loading an api key', async () => {
-		const { strategy, secretTokenService, apiKeyService, userService } = createStrategy(null)
-		secretTokenService.findBySecret.mockResolvedValue({
-			id: 'secret-token-1',
-			type: SecretTokenBindingType.PUBLIC_XPERT,
-			entityId: 'xpert-1',
-			tenantId: 'tenant-1',
-			organizationId: 'org-1',
-			createdById: 'anonymous-user-1',
-			validUntil: new Date(Date.now() + 60_000),
-			expired: false
-		})
-		userService.findOneByIdWithinTenant.mockResolvedValue({
-			id: 'anonymous-user-1',
-			tenantId: 'tenant-1',
-			type: 'communication'
-		})
+	const bound = {
+		id: 'secret',
+		type: SecretTokenBindingType.PUBLIC,
+		tenantId: 'tenant',
+		organizationId: 'org',
+		createdById: 'visitor',
+		entityId: 'revision',
+		token: 'stored-secret',
+		validUntil: new Date(Date.now() + 60_000)
+	}
+	const visitor = {
+		id: bound.createdById,
+		type: UserType.COMMUNICATION,
+		tenantId: bound.tenantId,
+		principalType: 'client_secret',
+		clientSecretBindingType: bound.type,
+		clientSecretId: bound.id,
+		clientSecretExpiresAt: bound.validUntil,
+		requestedOrganizationId: bound.organizationId,
+		resourceScope: { kind: 'project', projectId: bound.entityId }
+	}
+
+	it('only passes stored binding metadata to the domain and pins visitor headers', async () => {
+		const { strategy, secretTokenService, queries, apiKeyService } = createStrategy(null)
+		secretTokenService.findBySecret.mockResolvedValue(bound)
+		queries.execute.mockResolvedValue(visitor)
 		const req = {
 			headers: {
-				'x-client-secret': 'cs-x-public',
-				'organization-id': 'org-other'
+				'x-client-secret': 'raw-secret',
+				'tenant-id': 'other',
+				'organization-id': 'other',
+				'x-principal-user-id': 'owner'
 			}
 		}
-
-		const principal = await authenticate(strategy, req)
-
+		await expect(authenticate(strategy, req)).resolves.toBe(visitor)
+		const [[query]] = queries.execute.mock.calls
+		expect(query).toBeInstanceOf(ResolveClientSecretPrincipalQuery)
+		expect(query.credential).toMatchObject({
+			id: 'secret',
+			createdById: 'visitor',
+			tenantId: 'tenant',
+			organizationId: 'org',
+			entityId: 'revision'
+		})
+		expect(Object.keys(query)).toEqual(['credential'])
+		expect(Object.isFrozen(query.credential)).toBe(true)
+		expect(query.credential.expiresAt).toBe(bound.validUntil.getTime())
+		expect(JSON.stringify(query)).not.toMatch(/stored-secret|raw-secret/)
+		expect(req.headers).toMatchObject({ 'tenant-id': 'tenant', 'organization-id': 'org' })
+		expect(req.headers).not.toHaveProperty('x-principal-user-id')
 		expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
-		expect(userService.findOneByIdWithinTenant).toHaveBeenCalledWith(
-			'anonymous-user-1',
-			'tenant-1',
-			expect.objectContaining({
-				relations: ['role', 'role.rolePermissions', 'employee']
-			})
-		)
-		expect(principal).toMatchObject({
-			id: 'anonymous-user-1',
-			tenantId: 'tenant-1',
-			principalType: 'client_secret',
-			clientSecretBindingType: 'public_xpert',
-			resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
-			clientSecretId: 'secret-token-1',
-			requestedOrganizationId: 'org-1',
-			apiKey: {
-				type: 'assistant',
-				entityId: 'xpert-1'
-			}
-		})
-		expect(req.headers).toMatchObject({
-			'organization-id': 'org-1',
-			'x-scope-level': ORGANIZATION_SCOPE
-		})
 	})
 
 	it.each([
-		{ kind: 'assistant' },
-		{ kind: 'project', projectId: 'project-1' },
-		{ kind: 'conversation', conversationId: 'conversation-1', requesterXpertId: 'assistant-1' }
-	])('restores the persisted delegation source: %j', async (grantSource) => {
-		const { strategy, secretTokenService, userService } = createStrategy(null)
-		secretTokenService.findBySecret.mockResolvedValue({
-			id: 'secret',
-			type: SecretTokenBindingType.USER_XPERT,
-			entityId: 'xpert-1',
-			tenantId: 'tenant-1',
-			organizationId: 'org-1',
-			createdById: 'user-1',
-			validUntil: new Date(Date.now() + 60_000),
-			expired: false,
-			grantSource
-		})
-		userService.findOneByIdWithinTenant.mockResolvedValue({ id: 'user-1', tenantId: 'tenant-1', type: 'user' })
-		const result = await authenticate(strategy, { headers: { 'x-client-secret': 'cs-x-test' } })
-		expect(result).toMatchObject({ grantSource })
-	})
-	it.each([
-		{ kind: 'project', projectId: '' },
-		{ kind: 'project', projectId: 'project-1', tenantId: 'forged' },
-		{ kind: 'conversation', conversationId: 'conversation-1' },
-		{ kind: 'all' }
-	])('rejects malformed persisted delegation without widening its source: %j', async (grantSource) => {
-		const { strategy, secretTokenService, userService } = createStrategy(null)
-		secretTokenService.findBySecret.mockResolvedValue({
-			id: 'secret',
-			type: SecretTokenBindingType.USER_XPERT,
-			entityId: 'xpert-1',
-			tenantId: 'tenant-1',
-			organizationId: 'org-1',
-			createdById: 'user-1',
-			validUntil: new Date(Date.now() + 60_000),
-			expired: false,
-			grantSource
-		})
-		userService.findOneByIdWithinTenant.mockResolvedValue({ id: 'user-1', tenantId: 'tenant-1', type: 'user' })
+		{ id: 'other' },
+		{ tenantId: 'other' },
+		{ requestedOrganizationId: 'other' },
+		{ requestedUserId: 'other' },
+		{ isActive: false },
+		{ clientSecretExpiresAt: undefined },
+		{ clientSecretExpiresAt: new Date(0) },
+		{ clientSecretId: 'other' },
+		{ principalType: 'api_key' },
+		{ clientSecretBindingType: SecretTokenBindingType.USER_XPERT },
+		{ resourceScope: { kind: 'project', projectId: 'wrong' } },
+		{ resourceScope: { kind: 'project', xpertId: bound.entityId } },
+		{ resourceScope: { kind: 'unknown', projectId: bound.entityId } },
+		{ resourceScope: undefined }
+	])('rejects a resolver result inconsistent with the credential: %j', async (change) => {
+		const { strategy, secretTokenService, queries, apiKeyService } = createStrategy(null)
+		secretTokenService.findBySecret.mockResolvedValue(bound)
+		queries.execute.mockResolvedValue({ ...visitor, ...change })
 		await expect(authenticate(strategy, { headers: { 'x-client-secret': 'cs-x-test' } })).rejects.toBeInstanceOf(
 			UnauthorizedException
 		)
-	})
-	it('resolves user xpert client secrets as an assistant-scoped delegated user', async () => {
-		const { strategy, secretTokenService, apiKeyService, userService } = createStrategy(null)
-		secretTokenService.findBySecret.mockResolvedValue({
-			id: 'secret-token-user-1',
-			type: SecretTokenBindingType.USER_XPERT,
-			entityId: 'xpert-1',
-			tenantId: 'tenant-1',
-			organizationId: 'org-1',
-			createdById: 'end-user-1',
-			validUntil: new Date(Date.now() + 60_000),
-			expired: false
-		})
-		userService.findOneByIdWithinTenant.mockResolvedValue({
-			id: 'end-user-1',
-			tenantId: 'tenant-1',
-			type: 'user'
-		})
-		const req = {
-			headers: {
-				'x-client-secret': 'cs-x-user',
-				'organization-id': 'org-other'
-			}
-		}
-
-		const principal = await authenticate(strategy, req)
-
 		expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
-		expect(userService.findOneByIdWithinTenant).toHaveBeenCalledWith(
-			'end-user-1',
-			'tenant-1',
-			expect.objectContaining({
-				relations: ['role', 'role.rolePermissions', 'employee']
-			})
-		)
-		expect(principal).toMatchObject({
-			id: 'end-user-1',
-			tenantId: 'tenant-1',
-			principalType: 'client_secret',
-			clientSecretBindingType: 'user_xpert',
-			resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
-			clientSecretId: 'secret-token-user-1',
-			requestedUserId: 'end-user-1',
-			requestedOrganizationId: 'org-1',
-			apiKey: {
-				type: 'assistant',
-				entityId: 'xpert-1',
-				userId: 'end-user-1'
+	})
+
+	it.each([SecretTokenBindingType.USER_XPERT, SecretTokenBindingType.ENTERPRISE_XPERT])(
+		'pins the identity headers and expiry of every resource-bound credential including %s',
+		async (type) => {
+			const { strategy, secretTokenService, queries } = createStrategy(null)
+			secretTokenService.findBySecret.mockResolvedValue({ ...bound, type })
+			const principal = {
+				...visitor,
+				type: UserType.USER,
+				clientSecretBindingType: type,
+				resourceScope: { kind: 'assistant', xpertId: bound.entityId }
 			}
-		})
-		expect(req.headers).toMatchObject({
-			'organization-id': 'org-1',
-			'x-scope-level': ORGANIZATION_SCOPE
-		})
-	})
-
-	it('resolves enterprise xpert client secrets as an assistant-scoped bound user', async () => {
-		const { strategy, secretTokenService, apiKeyService, userService, queryBuilder } = createStrategy(null)
-		secretTokenService.findBySecret.mockResolvedValue({
-			id: 'secret-token-enterprise-1',
-			type: SecretTokenBindingType.ENTERPRISE_XPERT,
-			entityId: 'xpert-1',
-			tenantId: 'tenant-1',
-			organizationId: 'org-1',
-			enterpriseH5Scope: {
-				platform: 'dingtalk',
-				integrationId: 'integration-1'
-			},
-			createdById: 'dingtalk-user-1',
-			validUntil: new Date(Date.now() + 60_000),
-			expired: false
-		})
-		userService.findOneByIdWithinTenant.mockResolvedValue({
-			id: 'dingtalk-user-1',
-			tenantId: 'tenant-1',
-			type: 'user'
-		})
-		const req = {
-			headers: {
-				'x-client-secret': 'cs-x-enterprise',
-				'organization-id': 'org-other'
-			}
-		}
-
-		const principal = await authenticate(strategy, req)
-
-		expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
-		expect(queryBuilder.andWhere).toHaveBeenCalledWith(
-			`jsonb_extract_path_text((xpert.app)::jsonb, 'channels', :platform, 'integrationId') = :integrationId`,
-			{ platform: 'dingtalk', integrationId: 'integration-1' }
-		)
-		expect(principal).toMatchObject({
-			id: 'dingtalk-user-1',
-			tenantId: 'tenant-1',
-			principalType: 'client_secret',
-			clientSecretBindingType: 'enterprise_xpert',
-			resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
-			clientSecretId: 'secret-token-enterprise-1',
-			enterpriseH5Scope: {
-				platform: 'dingtalk',
-				integrationId: 'integration-1'
-			},
-			requestedUserId: 'dingtalk-user-1',
-			requestedOrganizationId: 'org-1',
-			apiKey: {
-				type: 'assistant',
-				entityId: 'xpert-1',
-				userId: 'dingtalk-user-1'
-			}
-		})
-		expect(req.headers).toMatchObject({
-			'organization-id': 'org-1',
-			'x-scope-level': ORGANIZATION_SCOPE
-		})
-	})
-
-	it('rejects legacy enterprise xpert secrets without an exact enterprise H5 channel scope', async () => {
-		const { strategy, secretTokenService, apiKeyService, userService } = createStrategy(null)
-		secretTokenService.findBySecret.mockResolvedValue({
-			id: 'secret-token-enterprise-legacy',
-			type: SecretTokenBindingType.ENTERPRISE_XPERT,
-			entityId: 'xpert-1',
-			tenantId: 'tenant-1',
-			organizationId: 'org-1',
-			createdById: 'dingtalk-user-1',
-			validUntil: new Date(Date.now() + 60_000),
-			expired: false
-		})
-
-		await expect(
-			authenticate(strategy, {
-				headers: {
-					'x-client-secret': 'cs-x-enterprise-legacy'
-				}
-			})
-		).rejects.toBeInstanceOf(UnauthorizedException)
-		expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
-		expect(userService.findOneByIdWithinTenant).not.toHaveBeenCalled()
-	})
-
-	it('rejects enterprise xpert secrets after their exact channel is disabled or changed', async () => {
-		const { strategy, secretTokenService, userService, queryBuilder } = createStrategy(null)
-		secretTokenService.findBySecret.mockResolvedValue({
-			id: 'secret-token-enterprise-disabled',
-			type: SecretTokenBindingType.ENTERPRISE_XPERT,
-			entityId: 'xpert-1',
-			tenantId: 'tenant-1',
-			organizationId: 'org-1',
-			enterpriseH5Scope: {
-				platform: 'dingtalk',
-				integrationId: 'integration-1'
-			},
-			createdById: 'dingtalk-user-1',
-			validUntil: new Date(Date.now() + 60_000),
-			expired: false
-		})
-		queryBuilder.getRawOne.mockResolvedValue(null)
-
-		await expect(
-			authenticate(strategy, {
-				headers: {
-					'x-client-secret': 'cs-x-enterprise-disabled'
-				}
-			})
-		).rejects.toBeInstanceOf(UnauthorizedException)
-		expect(userService.findOneByIdWithinTenant).not.toHaveBeenCalled()
-	})
-	it.each(['human-A', 'human-B'])(
-		'restores the real human %s with an exact conversation audience and no API key',
-		async (userId) => {
-			const { strategy, secretTokenService, apiKeyService, userService } = createStrategy('forged-org')
-			secretTokenService.findBySecret.mockResolvedValue({
-				id: 'session',
-				type: SecretTokenBindingType.USER_CONVERSATION,
-				entityId: 'group-D',
-				tenantId: 'tenant-1',
-				organizationId: 'org-1',
-				createdById: userId,
-				validUntil: new Date(Date.now() + 60_000)
-			} as never)
-			userService.findOneByIdWithinTenant.mockResolvedValue({
-				id: userId,
-				tenantId: 'tenant-1',
-				type: UserType.USER
-			})
 			const req = {
-				headers: {
-					authorization: 'Bearer cs-x-test',
-					'organization-id': 'forged-org',
-					'tenant-id': 'forged-tenant',
-					'x-principal-user-id': 'forged-user'
-				}
+				headers: { 'x-client-secret': 'cs-x-test', 'tenant-id': 'other', 'x-principal-user-id': 'other' }
 			}
-			const principal = await authenticate(strategy, req)
-			expect(principal).toMatchObject({
-				id: userId,
-				principalType: 'client_secret',
-				requestedOrganizationId: 'org-1',
-				clientSecretBindingType: SecretTokenBindingType.USER_CONVERSATION,
-				resourceScope: { kind: 'conversation', conversationId: 'group-D' }
-			})
-			expect(principal).not.toHaveProperty('apiKey')
-			expect(req.headers).toMatchObject({ 'tenant-id': 'tenant-1', 'organization-id': 'org-1' })
+			queries.execute
+				.mockResolvedValueOnce(principal)
+				.mockResolvedValueOnce({ ...principal, clientSecretExpiresAt: undefined })
+			await expect(authenticate(strategy, req)).resolves.toBe(principal)
+			expect(req.headers['tenant-id']).toBe(bound.tenantId)
 			expect(req.headers).not.toHaveProperty('x-principal-user-id')
-			expect(apiKeyService.resolvePrincipal).not.toHaveBeenCalled()
+			await expect(authenticate(strategy, req)).rejects.toThrow(UnauthorizedException)
 		}
 	)
+
+	it('rejects invalid records before dispatching a query', async () => {
+		const { strategy, secretTokenService, queries } = createStrategy(null)
+		for (const change of [
+			{ validUntil: new Date(NaN) },
+			{ type: 'unsupported' },
+			{ id: '' },
+			{ entityId: '' },
+			{ createdById: '' },
+			{ tenantId: '' }
+		]) {
+			secretTokenService.findBySecret.mockResolvedValueOnce({ ...bound, ...change })
+			await expect(authenticate(strategy, { headers: { 'x-client-secret': 'cs-x-test' } })).rejects.toThrow(
+				UnauthorizedException
+			)
+		}
+		expect(queries.execute).not.toHaveBeenCalled()
+	})
+
+	it('never falls back to a parent key on unknown bindings or missing handlers', async () => {
+		const { strategy, secretTokenService, queries, apiKeyService } = createStrategy(null)
+		secretTokenService.findBySecret
+			.mockResolvedValueOnce({ ...bound, type: 'unsupported' })
+			.mockResolvedValueOnce(bound)
+		queries.execute.mockRejectedValueOnce(new Error('resolver unavailable'))
+		for (let i = 0; i < 2; i++) {
+			await expect(
+				authenticate(strategy, { headers: { 'x-client-secret': 'cs-x-test' } })
+			).rejects.toBeInstanceOf(UnauthorizedException)
+		}
+		expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
+	})
+
 	it('returns 401 for an expired conversation credential', async () => {
 		const { strategy, secretTokenService } = createStrategy('org-1')
 		secretTokenService.findBySecret.mockResolvedValue({
@@ -472,7 +272,7 @@ describe('SecretTokenStrategy', () => {
 	it.each(['revoked', 'deleted'] as const)(
 		'rejects a %s conversation credential before restoring its user',
 		async (state) => {
-			const { strategy, secretTokenService, userService } = createStrategy('org-1')
+			const { strategy, secretTokenService, queries } = createStrategy('org-1')
 			if (state === 'deleted') secretTokenService.findBySecret.mockRejectedValue(new UnauthorizedException())
 			else
 				secretTokenService.findBySecret.mockResolvedValue({
@@ -483,7 +283,7 @@ describe('SecretTokenStrategy', () => {
 			await expect(
 				authenticate(strategy, { headers: { authorization: 'Bearer cs-x-revoked' } })
 			).rejects.toBeInstanceOf(UnauthorizedException)
-			expect(userService.findOneByIdWithinTenant).not.toHaveBeenCalled()
+			expect(queries.execute).not.toHaveBeenCalled()
 		}
 	)
 })

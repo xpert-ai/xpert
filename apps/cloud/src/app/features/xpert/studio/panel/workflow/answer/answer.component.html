@@ -21,13 +21,17 @@
 <div class="flex flex-col gap-2 p-3 mx-4 bg-background-default-subtle rounded-xl">
   <div class="flex items-center space-x-1 shrink-0">
     <div class="flex items-center justify-center w-6 h-6">
-      <i class="ri-git-commit-fill text-orange-600"></i>
+      <z-icon
+        zType="huge-git-commit"
+        class="inline-flex size-[1em] text-[length:inherit] text-orange-600"
+        aria-hidden="true"
+      />
     </div>
     <div class="text-sm font-semibold text-text-primary">{{ 'XP.Xpert.Node' | translate: { Default: 'Node' } }}</div>
   </div>
 
   <div class="flex justify-end items-center gap-1 w-full">
-    <i class="ri-volume-mute-fill text-base text-sky-700"></i>
+    <z-icon zType="huge-volume-off" class="inline-flex size-[1em] text-base text-sky-700" aria-hidden="true" />
     <div class="text-sm">{{ 'XP.Xpert.DisableOutput' | translate: { Default: 'Disable Output' } }}</div>
     <z-switch
       class="flex"

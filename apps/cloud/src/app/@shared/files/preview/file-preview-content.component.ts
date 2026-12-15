@@ -11,7 +11,7 @@ import {
   signal,
   viewChild
 } from '@angular/core'
-import { XpSpinComponent, XpTableComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent, XpTableComponent } from '@xpert-ai/headless-ui'
 import type { TChatFileElementReference } from '@xpert-ai/contracts'
 import { TranslateModule } from '@ngx-translate/core'
 import { MarkdownModule } from 'ngx-markdown'
@@ -33,6 +33,7 @@ type FilePreviewReferenceSelection = {
   selector: 'xp-file-preview-content',
   templateUrl: './file-preview-content.component.html',
   imports: [
+    ZardIconComponent,
     TranslateModule,
     MarkdownModule,
     XpSpinComponent,

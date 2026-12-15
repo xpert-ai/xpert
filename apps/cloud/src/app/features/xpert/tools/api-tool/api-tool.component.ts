@@ -12,7 +12,7 @@ import {
 import { toObservable } from '@angular/core/rxjs-interop'
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
-import { injectConfirmDelete } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, injectConfirmDelete } from '@xpert-ai/headless-ui'
 import { XpDensityDirective, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { EmojiAvatarComponent } from 'apps/cloud/src/app/@shared/avatar'
@@ -43,6 +43,7 @@ import { ZardSwitchComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     RouterModule,

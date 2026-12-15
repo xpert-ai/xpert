@@ -5,7 +5,7 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import type { DatasetSnapshot, EvaluationRun, EvolutionTargetDescriptor } from '@xpert-ai/contracts'
-import { ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { catchError, forkJoin, map, of, startWith, switchMap } from 'rxjs'
 import { injectActiveScope } from '@cloud/app/@core/state'
 import { AgentEvolutionApiService } from '../agent-evolution-api.service'
@@ -22,7 +22,7 @@ type Lookup = {
 }
 
 @Component({
-  imports: [JsonPipe, RouterLink, TranslateModule, ZardButtonComponent, ReplayResultComponent],
+  imports: [ZardIconComponent, JsonPipe, RouterLink, TranslateModule, ZardButtonComponent, ReplayResultComponent],
   templateUrl: './historical-run.component.html',
   host: { class: 'flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto' }
 })

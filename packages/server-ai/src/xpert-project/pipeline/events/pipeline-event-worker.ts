@@ -167,12 +167,10 @@ export class PipelineEventWorker implements OnModuleDestroy {
                     this.db.getRepository(ProjectPipelineRoundEntity).findOneByOrFail({ ...scope, id: event.roundId })
                 ])
                 const operation = event.nodeInstanceId
-                    ? await this.db
-                          .getRepository(ProjectPipelineOperationEntity)
-                          .findOne({
-                              where: { ...scope, nodeInstanceId: event.nodeInstanceId },
-                              order: { attempt: 'DESC' }
-                          })
+                    ? await this.db.getRepository(ProjectPipelineOperationEntity).findOne({
+                          where: { ...scope, nodeInstanceId: event.nodeInstanceId },
+                          order: { attempt: 'DESC' }
+                      })
                     : null
                 const openAttentionIds = (
                     await this.db.getRepository(ProjectPipelineAttentionEntity).find({

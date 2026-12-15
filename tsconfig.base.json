@@ -16,6 +16,7 @@
     "skipDefaultLibCheck": true,
     "baseUrl": ".",
     "paths": {
+      "@/icons/*": ["packages/shadcn-ui/src/icons/*"],
       "@cloud/web-release": [".cache/web-release/version.ts"],
       "@xpert-ai/template-installation-client": ["libs/template-installation/client.ts"],
       "@xpert-ai/shadcn-ui/brand-icons": ["packages/shadcn-ui/src/brand-icons/index.cts"],

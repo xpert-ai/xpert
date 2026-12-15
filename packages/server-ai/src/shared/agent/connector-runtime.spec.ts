@@ -1,6 +1,18 @@
 import { ForbiddenException } from '@nestjs/common'
-import { IWFNMiddleware, IXpertAgent, TXpertGraph, TXpertTeamNode, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
-import { getConnectorMiddlewareScope } from './connector-runtime'
+import {
+    type AssistantTemplateSetup,
+    IWFNMiddleware,
+    IXpertAgent,
+    TXpertGraph,
+    TXpertTeamNode,
+    WorkflowNodeTypeEnum
+} from '@xpert-ai/contracts'
+import { templateConnectorSelection } from '../../xpert/template-setup/template-connector-selection'
+import {
+    getAppConnectorGrants,
+    getChatConnectorMiddlewareScope,
+    getConnectorMiddlewareScope
+} from './connector-runtime'
 import { getRuntimeEnabledMiddlewareNodes } from './middleware'
 
 function connectorNode(key: string, provider: string, connectorId?: string, required = false): TXpertTeamNode {
@@ -37,6 +49,7 @@ describe('graph Connector runtime scope', () => {
     it('grants exact graph pins without enabling unrestricted lookup by provider', () => {
         expect(getConnectorMiddlewareScope([connectorNode('lark-node', 'lark', 'lark-1')], [])).toEqual({
             connectorBindingIds: ['lark-1'],
+            pinnedProviders: new Map([['lark-1', 'lark']]),
             connectorProviders: [],
             additionalBindings: []
         })
@@ -48,8 +61,17 @@ describe('graph Connector runtime scope', () => {
             { bindingId: 'github-1', provider: 'github' }
         ]
         const result = getConnectorMiddlewareScope([connectorNode('lark-node', 'lark', 'lark-1')], bindings)
-        expect(result.connectorBindingIds).toEqual(['lark-1', 'github-1'])
+        expect(result.connectorBindingIds).toEqual(['lark-1'])
         expect(result.additionalBindings).toEqual([bindings[1]])
+    })
+
+    it('rejects a connector ID declared under two different providers', () => {
+        expect(() =>
+            getConnectorMiddlewareScope(
+                [connectorNode('first', 'lark', 'shared-id'), connectorNode('second', 'mail', 'shared-id')],
+                []
+            )
+        ).toThrow(ForbiddenException)
     })
 
     it('rejects a manual binding that conflicts with a graph pin', () => {
@@ -68,5 +90,65 @@ describe('graph Connector runtime scope', () => {
                 []
             )
         ).toThrow(ForbiddenException)
+    })
+})
+
+describe('chat connector middleware scope', () => {
+    function mailSetup(status: 'ready' | 'expired'): AssistantTemplateSetup {
+        return {
+            assistantId: 'assistant',
+            state: { revision: 1, preferences: {}, connectors: { mail: { choice: 'binding', bindingId: 'bind-123' } } },
+            connectors: [
+                {
+                    key: 'mail',
+                    provider: 'mail',
+                    required: false,
+                    purpose: 'Read',
+                    permissions: [],
+                    status,
+                    options: [{ bindingId: 'bind-123', label: 'Account', status: 'active', runtimeUsage: 'middleware' }]
+                }
+            ],
+            routines: []
+        }
+    }
+
+    it('keeps the original provider grant when template setup pins a chat binding', () => {
+        const nodes = [connectorNode('mail-node', 'mail')]
+        const visible = templateConnectorSelection(nodes, mailSetup('ready')).nodes
+        expect(visible[0].entity).toMatchObject({ options: { connectorId: 'bind-123' } })
+        const selected = [{ provider: 'mail', bindingId: 'bind-123' }]
+        expect(getChatConnectorMiddlewareScope(nodes, visible, selected)).toEqual({
+            connectorBindingIds: ['bind-123'],
+            connectorProviders: ['mail'],
+            additionalBindings: []
+        })
+        expect(getAppConnectorGrants(nodes, visible)).toEqual({ bindingIds: [], providers: ['mail'] })
+    })
+
+    it('excludes a provider hidden by an expired template selection while keeping visible graph pins', () => {
+        const nodes = [connectorNode('mail-node', 'mail'), connectorNode('other', 'github', 'pinned')]
+        const visible = templateConnectorSelection(nodes, mailSetup('expired')).nodes
+        const selected = [{ provider: 'github', bindingId: 'pinned' }]
+        expect(getChatConnectorMiddlewareScope(nodes, visible, selected)).toEqual({
+            connectorBindingIds: ['pinned'],
+            connectorProviders: [],
+            additionalBindings: []
+        })
+        expect(getAppConnectorGrants(nodes, visible)).toEqual({ bindingIds: ['pinned'], providers: [] })
+    })
+
+    it('allows a chat-only binding without adding a graph grant', () => {
+        const selected = [{ provider: 'github', bindingId: 'bind-999' }]
+        expect(getConnectorMiddlewareScope([], selected)).toMatchObject({
+            connectorBindingIds: [],
+            connectorProviders: []
+        })
+        expect(getChatConnectorMiddlewareScope([], [], selected)).toEqual({
+            connectorBindingIds: ['bind-999'],
+            connectorProviders: [],
+            additionalBindings: selected
+        })
+        expect(getAppConnectorGrants([], [])).toEqual({ bindingIds: [], providers: [] })
     })
 })

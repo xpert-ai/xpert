@@ -7,7 +7,7 @@ import { request } from '../bridge'
 import { approvalGraphFixture } from './__fixtures__/approval-graph'
 import { pipelineTexts } from './i18n'
 
-jest.mock('../bridge', () => ({ request: jest.fn() }))
+jest.mock('../bridge', () => ({ request: jest.fn(), hasViewAction: () => true }))
 jest.mock('@xpert-ai/shadcn-ui', () => {
     const React = jest.requireActual<typeof import('react')>('react')
     const Open = React.createContext(false)

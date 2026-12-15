@@ -51,6 +51,7 @@ import { EnsureTemplateDirectoryHandler } from '../commands/handlers/ensure-temp
 import { ResolveTemplateSkillRefsHandler } from '../commands/handlers/resolve-template-skill-refs.handler'
 import { XpertTemplate } from '../xpert-template.entity'
 import { XpertTemplateService } from '../xpert-template.service'
+import type { AssistantCapabilityService } from '../capabilities/assistant-capability.service'
 
 const cleanupPaths = new Set<string>()
 export function cleanupTemplateFixtures() {
@@ -62,12 +63,14 @@ export function createService({
     serverRoot,
     dataPath,
     env = {},
-    loadedPlugins = []
+    loadedPlugins = [],
+    capabilities
 }: {
     serverRoot: string
     dataPath: string
     env?: Record<string, string>
     loadedPlugins?: unknown[]
+    capabilities?: Pick<AssistantCapabilityService, 'compose' | 'modelSetup'>
 }) {
     const cache = new Map<string, unknown>()
     const skillRepositoryService = {
@@ -109,7 +112,7 @@ export function createService({
     )
     const service = new XpertTemplateService({} as Repository<XpertTemplate>, loadedPlugins as LoadedPluginRecord[])
     Object.defineProperties(service, {
-        capabilities: { value: { compose: async (template: object) => template } },
+        capabilities: { value: capabilities ?? { compose: async (template: object) => template } },
         configService: { value: configService },
         cacheManager: { value: cacheManager },
         commands: { value: commands }

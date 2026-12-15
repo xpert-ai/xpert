@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@xpert-ai/shadcn-ui'
-import { LoaderCircle, MessageSquare, X } from 'lucide-react'
+import { LoaderCircle, MessageSquare, X } from '@/icons/hugeicons'
 import { BotAvatar } from '../avatar/BotAvatar'
 import { invoke } from '../host'
 import { t } from '../i18n'

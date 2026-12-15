@@ -1,6 +1,13 @@
 import { executionControlTestEntities, seedExecutionControlScope } from '../execution-control/testing/scope.fixture'
 import { ThreadControlProjection } from './control-view/thread-control-projection.entity'
-import { ExecutionTaskControl, TaskControlPublication, TaskControlStore, withTaskControl } from '@xpert-ai/server-core'
+import {
+    currentTaskControl,
+    currentTaskExecution,
+    ExecutionTaskControl,
+    TaskControlPublication,
+    TaskControlStore,
+    withTaskControl
+} from '@xpert-ai/server-core'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { I18nService } from 'nestjs-i18n'
 import { of, Subscriber } from 'rxjs'
@@ -191,7 +198,11 @@ integration('durable pause control / PostgreSQL', () => {
             .getRepository(ChatConversationThread)
             .save({ ...scope, id: randomUUID(), threadId, conversationId, status: 'busy' })
         await database.getRepository(ChatConversation).save({
-            ...scope, id: conversationId, createdById: userId, threadId, status: 'busy'
+            ...scope,
+            id: conversationId,
+            createdById: userId,
+            threadId,
+            status: 'busy'
         })
         await database
             .getRepository(XpertAgentExecution)
@@ -207,7 +218,9 @@ integration('durable pause control / PostgreSQL', () => {
         const threads = database.getRepository(ChatConversationThread)
         await threads.update({ threadId }, { metadata: {} })
         const owner = new ThreadRunControlService(
-            threads, database, new ExecutionControlStore(database, new TaskControlStore(database))
+            threads,
+            database,
+            new ExecutionControlStore(database, new TaskControlStore(database))
         )
         const spies = [
             jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(scope.tenantId),
@@ -224,30 +237,46 @@ integration('durable pause control / PostgreSQL', () => {
                 return of(undefined)
             })
             // Do not subscribe/finalize: simulate process loss after graph admission.
-            await admission.run({ action: 'send', conversationId, message: { input: { input: 'result ready' } } },
-                { automatic: true, execution: { id: executionId } }, graph)
+            await admission.run(
+                { action: 'send', conversationId, message: { input: { input: 'result ready' } } },
+                { automatic: true, execution: { id: executionId } },
+                graph
+            )
             expect(graph).toHaveBeenCalledTimes(1)
             const thread = await threads.findOneByOrFail({ threadId })
             const lease = readRunLease(thread.metadata)!
             const duplicateGraph = jest.fn(async () => of(undefined))
-            await expect(new ChatExecutionAdmissionService(database, second).run(
-                { action: 'send', conversationId, message: { input: { input: 'duplicate' } } },
-                { automatic: true, execution: { id: executionId } }, duplicateGraph
-            )).rejects.toThrow()
+            await expect(
+                new ChatExecutionAdmissionService(database, second).run(
+                    { action: 'send', conversationId, message: { input: { input: 'duplicate' } } },
+                    { automatic: true, execution: { id: executionId } },
+                    duplicateGraph
+                )
+            ).rejects.toThrow()
             expect(duplicateGraph).not.toHaveBeenCalled()
-            expect((await database.getRepository(XpertAgentExecution).findOneByOrFail({ id: executionId })).status)
-                .toBe(XpertAgentExecutionStatusEnum.RUNNING)
-            expect((await database.getRepository(ExecutionControl).findOneByOrFail({ executionId })).graphEnded)
-                .toBe(false)
-            await threads.update({ threadId }, { metadata: {
-                ...thread.metadata, [RUN_LEASE_KEY]: { ...lease, expiresAt: new Date(0).toISOString() }
-            } })
+            expect(
+                (await database.getRepository(XpertAgentExecution).findOneByOrFail({ id: executionId })).status
+            ).toBe(XpertAgentExecutionStatusEnum.RUNNING)
+            expect((await database.getRepository(ExecutionControl).findOneByOrFail({ executionId })).graphEnded).toBe(
+                false
+            )
+            await threads.update(
+                { threadId },
+                {
+                    metadata: {
+                        ...thread.metadata,
+                        [RUN_LEASE_KEY]: { ...lease, expiresAt: new Date(0).toISOString() }
+                    }
+                }
+            )
             expect(await second.recoverExpiredRun(threadId)).toBe(true)
             expect((await threads.findOneByOrFail({ threadId })).status).toBe('error')
-            expect((await database.getRepository(XpertAgentExecution).findOneByOrFail({ id: executionId })).status)
-                .toBe(XpertAgentExecutionStatusEnum.INTERRUPTED)
-            expect((await database.getRepository(ExecutionControl).findOneByOrFail({ executionId })).graphEnded)
-                .toBe(true)
+            expect(
+                (await database.getRepository(XpertAgentExecution).findOneByOrFail({ id: executionId })).status
+            ).toBe(XpertAgentExecutionStatusEnum.INTERRUPTED)
+            expect((await database.getRepository(ExecutionControl).findOneByOrFail({ executionId })).graphEnded).toBe(
+                true
+            )
         } finally {
             spies.forEach((spy) => spy.mockRestore())
             owner.onModuleDestroy()
@@ -255,11 +284,13 @@ integration('durable pause control / PostgreSQL', () => {
     })
 
     it('does not let another process take over an existing live execution lease', async () => {
-        const before = readRunLease((await database.getRepository(ChatConversationThread)
-            .findOneByOrFail({ threadId })).metadata)
+        const before = readRunLease(
+            (await database.getRepository(ChatConversationThread).findOneByOrFail({ threadId })).metadata
+        )
         await expect(second.start(threadId, executionId)).rejects.toThrow()
-        expect(readRunLease((await database.getRepository(ChatConversationThread)
-            .findOneByOrFail({ threadId })).metadata)).toEqual(before)
+        expect(
+            readRunLease((await database.getRepository(ChatConversationThread).findOneByOrFail({ threadId })).metadata)
+        ).toEqual(before)
     })
 
     it.each([false, true])('admits only one competing resume after publication (legacy=%s)', async (legacy) => {
@@ -440,6 +471,31 @@ integration('durable pause control / PostgreSQL', () => {
             await worker.onModuleDestroy()
             await redis.quit()
         }
+    })
+
+    it('binds a registered child execution inside an invocation and restores the caller on exit', async () => {
+        const store = new ExecutionControlStore(database, new TaskControlStore(database))
+        const root = await store.tasks.execution(executionId)
+        const invocation = await store.tasks.register({
+            ...scope,
+            kind: 'invocation',
+            resourceId: randomUUID(),
+            policy: 'attached',
+            parent: { version: 2, targetId: root.id }
+        })
+        const caller = { version: 2 as const, targetId: invocation.id }
+        await withTaskControl(caller, async () => {
+            const child = randomUUID()
+            await store.runAttached(child, executionId, async () => {
+                const task = await store.tasks.execution(child)
+                expect(task.parentId).toBe(invocation.id)
+                expect(currentTaskExecution()).toBe(child)
+                expect(currentTaskControl()?.targetId).toBe(task.id)
+                expect(await store.tasks.producer()).toEqual({ version: 2, targetId: task.id })
+            })
+            expect(currentTaskControl()).toEqual(caller)
+            expect(currentTaskExecution()).toBeUndefined()
+        })
     })
 
     it('keeps independent/shared roots and siblings alive when controlling an attached subtree', async () => {

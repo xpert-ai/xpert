@@ -12,6 +12,13 @@ import {
     type ProjectConfigurationScope,
     type ProjectSkillArchive
 } from '@xpert-ai/plugin-sdk'
+import { AuthorizationService } from '@xpert-ai/server-core'
+import {
+    configurationMemberPermissions,
+    configurationSummaryScope
+} from '../../../authorization/project-configuration-access'
+import type { ConfigurationWrite } from '../../services/project-action.policy'
+import { configurationSummary } from './project-configuration-summary'
 import { XpertProjectAccessService } from '../../services/project-access.service'
 import { XpertProjectContentService } from '../../services/project-content.service'
 import { XpertProjectMembershipService } from '../../services/project-membership.service'
@@ -26,6 +33,7 @@ import { ProjectConfigurationConnectorsAdapter } from './project-configuration-c
 @RuntimeCapabilityProvider(ProjectConfigurationRuntimeCapability)
 export class ProjectConfigurationRuntimeService implements ProjectConfigurationApi {
     constructor(
+        private readonly authorization: AuthorizationService,
         private readonly access: XpertProjectAccessService,
         private readonly content: XpertProjectContentService,
         private readonly members: XpertProjectMembershipService,
@@ -38,7 +46,7 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         @InjectRepository(XpertTask) private readonly tasks: Repository<XpertTask>
     ) {}
 
-    private async resolve(scope: ProjectConfigurationScope, runtimeRead = false) {
+    private async resolveResource(scope: ProjectConfigurationScope, runtimeRead = false) {
         const { projectId, actor, assistantId } = scope
         // Domain services use RequestContext: the host must restore the same trusted execution identity.
         if (
@@ -59,8 +67,16 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         return { ...access, projectId }
     }
 
+    private async resolve(scope: ProjectConfigurationScope, write?: ConfigurationWrite) {
+        const access = await this.resolveResource(scope)
+        const permissions = await configurationMemberPermissions(this.authorization, scope, access, write)
+        return { ...access, permissions }
+    }
+
     async getOverview(scope: ProjectConfigurationScope) {
-        const { projectId, project, role } = await this.resolve(scope)
+        const summary = configurationSummaryScope(scope)
+        if (summary) return configurationSummary(this.tasks.manager, summary, this.content, this.configurations)
+        const { projectId, project, permissions } = await this.resolve(scope)
         const { actor } = scope
         const [configuration, instruction, skills, members, experts, [automations, automationTotal]] =
             await Promise.all([
@@ -80,14 +96,11 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
                     take: 20
                 })
             ])
-        const writable = project.status !== 'archived'
         const item: ProjectConfigurationOverview = {
             projectId,
             name: project.name,
             userId: actor.userId,
-            canEdit: writable && role !== 'member',
-            canManage: writable && ['owner', 'manager'].includes(role),
-            isOwner: writable && role === 'owner',
+            ...permissions,
             applicationManaged: project.projectTypeSnapshot?.binding.kind === 'entity',
             instruction: instruction.content,
             ...configuration.taskExecution,
@@ -122,7 +135,7 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
     async getRuntimeConfiguration(
         scope: ProjectConfigurationScope
     ): ReturnType<ProjectConfigurationApi['getRuntimeConfiguration']> {
-        const { projectId } = await this.resolve(scope, true)
+        const { projectId } = await this.resolveResource(scope, true)
         const { projectType, revision, effectiveValues } = await this.configurations.get(projectId)
         return { projectType, revision, effectiveValues }
     }
@@ -142,7 +155,7 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['update']>[1]
     ): ReturnType<ProjectConfigurationApi['update']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'type-save')
         return this.editors.update(projectId, input)
     }
     async listAvailableAssistants(
@@ -156,14 +169,14 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['addAssistant']>[1]
     ): ReturnType<ProjectConfigurationApi['addAssistant']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'expert-add')
         return this.editors.addAssistant(projectId, input, scope.assistantId)
     }
     async removeAssistant(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['removeAssistant']>[1]
     ): ReturnType<ProjectConfigurationApi['removeAssistant']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'expert-remove')
         return this.editors.removeAssistant(projectId, input)
     }
     async listMemberCandidates(
@@ -177,42 +190,42 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['addMember']>[1]
     ): ReturnType<ProjectConfigurationApi['addMember']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'member-add')
         return this.editors.addMember(projectId, input)
     }
     async updateMemberRole(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['updateMemberRole']>[1]
     ): ReturnType<ProjectConfigurationApi['updateMemberRole']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'member-role')
         return this.editors.updateMemberRole(projectId, input)
     }
     async removeMember(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['removeMember']>[1]
     ): ReturnType<ProjectConfigurationApi['removeMember']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'member-remove')
         return this.editors.removeMember(projectId, input)
     }
     async transferOwnership(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['transferOwnership']>[1]
     ): ReturnType<ProjectConfigurationApi['transferOwnership']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'member-owner')
         return this.editors.transferOwnership(projectId, input)
     }
     async inviteMember(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['inviteMember']>[1]
     ): ReturnType<ProjectConfigurationApi['inviteMember']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'member-invite')
         return this.editors.inviteMember(projectId, input)
     }
     async revokeInvitation(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['revokeInvitation']>[1]
     ): ReturnType<ProjectConfigurationApi['revokeInvitation']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'invitation-revoke')
         return this.editors.revokeInvitation(projectId, input)
     }
     async listSkillCatalog(
@@ -226,28 +239,28 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['installSkill']>[1]
     ): ReturnType<ProjectConfigurationApi['installSkill']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'skill-install')
         return this.editors.installSkill(projectId, input)
     }
     async setSkillEnabled(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['setSkillEnabled']>[1]
     ): ReturnType<ProjectConfigurationApi['setSkillEnabled']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'skill-toggle')
         return this.editors.setSkillEnabled(projectId, input)
     }
     async removeSkill(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['removeSkill']>[1]
     ): ReturnType<ProjectConfigurationApi['removeSkill']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'skill-remove')
         return this.editors.removeSkill(projectId, input)
     }
     async deleteProject(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['deleteProject']>[1]
     ): ReturnType<ProjectConfigurationApi['deleteProject']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'delete')
         return this.editors.deleteProject(projectId, input)
     }
     async listAutomations(
@@ -268,35 +281,35 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['saveAutomation']>[1]
     ): ReturnType<ProjectConfigurationApi['saveAutomation']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'automation-save')
         return this.automations.saveAutomation(projectId, input)
     }
     async pauseAutomation(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['pauseAutomation']>[1]
     ): ReturnType<ProjectConfigurationApi['pauseAutomation']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'automation-pause')
         return this.automations.pauseAutomation(projectId, input)
     }
     async resumeAutomation(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['resumeAutomation']>[1]
     ): ReturnType<ProjectConfigurationApi['resumeAutomation']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'automation-resume')
         return this.automations.resumeAutomation(projectId, input)
     }
     async deleteAutomation(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['deleteAutomation']>[1]
     ): ReturnType<ProjectConfigurationApi['deleteAutomation']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'automation-delete')
         return this.automations.deleteAutomation(projectId, input)
     }
     async proposeAutomationRunAs(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['proposeAutomationRunAs']>[1]
     ): ReturnType<ProjectConfigurationApi['proposeAutomationRunAs']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'automation-propose')
         return this.automations.proposeAutomationRunAs(projectId, input)
     }
     async acceptAutomationRunAs(
@@ -321,14 +334,14 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['addConnector']>[1]
     ): ReturnType<ProjectConfigurationApi['addConnector']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'connector-add')
         return this.connectors.addConnector(projectId, input)
     }
     async removeConnector(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['removeConnector']>[1]
     ): ReturnType<ProjectConfigurationApi['removeConnector']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'connector-remove')
         return this.connectors.removeConnector(projectId, input)
     }
     async getConnectorAuthorizationStatus(
@@ -342,22 +355,22 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['cancelConnectorAuthorization']>[1]
     ): ReturnType<ProjectConfigurationApi['cancelConnectorAuthorization']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'connector-cancel')
         return this.connectors.cancelConnectorAuthorization(projectId, input)
     }
     async connectConnector(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['connectConnector']>[1]
     ): ReturnType<ProjectConfigurationApi['connectConnector']> {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'connector-connect')
         return this.connectors.connectConnector(projectId, input)
     }
     async updateInstructions(scope: ProjectConfigurationScope, content: string) {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'instructions')
         await this.content.updateInstructions(projectId, content)
     }
     async uploadSkill(scope: ProjectConfigurationScope, file: ProjectSkillArchive) {
-        const { projectId } = await this.resolve(scope)
+        const { projectId } = await this.resolve(scope, 'skill-upload')
         if (file.buffer.length > 25 * 1024 * 1024)
             throw new BadRequestException(t('server-ai:Error.ProjectSkillArchiveRequired'))
         await this.content.uploadSkills(projectId, file)

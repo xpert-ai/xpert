@@ -144,6 +144,10 @@ function Preview() {
               <Switch />
               Notifications
             </Label>
+            <Label>
+              <Switch size="sm" />
+              Sounds
+            </Label>
             <Toggle aria-label="Pin">Pin</Toggle>
             <Select defaultValue="personal">
               <SelectTrigger aria-label="Workspace">

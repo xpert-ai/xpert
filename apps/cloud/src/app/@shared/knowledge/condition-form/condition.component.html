@@ -3,13 +3,13 @@
     <div class="grow px-1 rounded-md bg-components-card-bg shadow-sm font-mono text-sm">
       @switch (variable()?.type) {
         @case ('string') {
-          <i class="ri-text-snippet"></i>
+          <z-icon zType="huge-note" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         }
         @case ('number') {
-          <i class="ri-hashtag"></i>
+          <z-icon zType="huge-hash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         }
         @case ('datetime') {
-          <i class="ri-time-line"></i>
+          <z-icon zType="huge-clock" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         }
       }
       {{ variableSelector() }}
@@ -21,7 +21,7 @@
 
     <div class="flex items-center p-1 rounded-md text-xs hover:bg-hover-bg" [cdkMenuTriggerFor]="opMenu">
       <span class="grow mr-2">{{ operatorLabel() | i18n }}</span>
-      <i class="ri-arrow-down-s-line"></i>
+      <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </div>
   </div>
 
@@ -43,7 +43,7 @@
   (mouseleave)="hoverDelete.set(false)"
   (click)="deleted.emit()"
 >
-  <i class="ri-delete-bin-5-fill"></i>
+  <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
 </div>
 
 <ng-template #opMenu>

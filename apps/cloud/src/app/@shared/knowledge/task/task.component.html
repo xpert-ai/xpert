@@ -10,7 +10,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="onClose()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody class="flex flex-col gap-[16px] space-y-0 md:flex-row">
@@ -38,7 +38,11 @@
               >
 
               @if (executionId() && executionId() === task.executionId) {
-                <i class="ri-arrow-right-s-fill text-lg absolute -right-4 text-text-secondary"></i>
+                <z-icon
+                  zType="huge-chevron-right"
+                  class="inline-flex size-[1em] text-lg absolute -right-4 text-text-secondary"
+                  aria-hidden="true"
+                />
               }
             </div>
             <div class="font-medium">

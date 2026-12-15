@@ -1,3 +1,19 @@
+import { AssistantDslService } from './assistant-creation/dsl.service'
+import { PublicSessionModule } from '../authorization/public-session/public-session.module'
+import { ConnectorModule } from '../connector/connector.module'
+import { SkillRepositoryModule } from '../skill-repository/skill-repository.module'
+import { CreationCapability } from './assistant-creation/creation.capability'
+import { CreationService } from './assistant-creation/creation.service'
+import { CreationMiddleware } from './assistant-creation/creation.middleware'
+import { AuthoringResources } from './assistant-creation/authoring-resources.service'
+import { AuthoringTools } from './assistant-creation/authoring'
+import { ReceiptProvider } from './assistant-creation/receipt.provider'
+import { AssistantSettingsAccessPolicy } from './assistant-settings/settings-access.policy'
+import { AssistantSettingsViewProvider } from './assistant-settings/settings.provider'
+import { AssistantSettingsService } from './assistant-settings/settings.service'
+import { SettingsGraphService } from './assistant-settings/graph.service'
+import { McpBindingController } from './mcp-binding.controller'
+import { ChatAppController } from './chat-app/chat-app.controller'
 import { WorkbenchNavigationController } from './workbench-navigation/workbench-navigation.controller'
 import { AssistantWorkbenchEntryHandler } from './workbench-navigation/queries/assistant-workbench-entry.query'
 import { StudioMemoryHostDefinition } from '../view-extension/hosts/studio-memory-host.definition'
@@ -33,9 +49,9 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import { DiscoveryModule, RouterModule } from '@nestjs/core'
 import {
     BusinessArea,
-    IntegrationModule,
     RedisModule,
-    SecretTokenModule,
+    StorageFileModule,
+    IntegrationModule,
     TenantModule,
     UserGroupModule,
     UserModule
@@ -58,8 +74,6 @@ import { WorkflowTriggerRegistry } from '@xpert-ai/plugin-sdk'
 import { SandboxModule } from '../sandbox/sandbox.module'
 import { HandoffQueueModule } from '../handoff/message-queue.module'
 import { XpertTriggerBootstrapRecoveryService } from './jobs/trigger-bootstrap-recovery.service'
-import { XpertAuthoringMiddleware } from './middlewares/xpert-authoring.middleware'
-import { XpertAuthoringService } from './middlewares/xpert-authoring.service'
 import { XpertToolsetModule } from '../xpert-toolset'
 import {
     XpertProfileController,
@@ -75,6 +89,8 @@ import { SkillPackageModule } from '../skill-package'
 import { XpertTemplateModule } from '../xpert-template/xpert-template.module'
 import { PromptWorkflowModule } from '../prompt-workflow'
 import { RuntimeCapabilitiesService } from './runtime-capabilities/runtime-capabilities.service'
+import { PublicRuntimeCapabilitiesService } from './runtime-capabilities/public-runtime-capabilities.service'
+import { SkillPackage } from '../skill-package/skill-package.entity'
 import { RuntimeCommandService } from './runtime-capabilities/runtime-command.service'
 import { SseStreamModule } from '../shared/stream'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
@@ -105,13 +121,17 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
             ChatConversation,
             ChatMessage,
             XpertFrequentQuestionCache,
-            AssistantUserPreference
+            AssistantUserPreference,
+            SkillPackage
         ]),
         AssistantSharingModule,
         DiscoveryModule,
+        StorageFileModule,
+        ConnectorModule,
+        SkillRepositoryModule,
         IntegrationModule,
         TenantModule,
-        SecretTokenModule,
+        PublicSessionModule,
         CqrsModule,
         RedisModule,
         forwardRef(() => KnowledgebaseModule),
@@ -139,6 +159,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         forwardRef(() => XpertProjectModule)
     ],
     controllers: [
+        ChatAppController,
         WorkbenchNavigationController,
         ModelReplacementController,
         AssistantSharingController,
@@ -152,6 +173,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         XpertTriggerConnectionController,
         XpertProfileController,
         XpertTagUsageController,
+        McpBindingController,
         XpertController,
         XpertAccessController
     ],
@@ -169,6 +191,17 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         AssistantTemplateSetupService,
         AssistantAppearanceService,
         AssistantTriggerService,
+        CreationCapability,
+        CreationService,
+        CreationMiddleware,
+        AuthoringResources,
+        AuthoringTools,
+        ReceiptProvider,
+        AssistantSettingsAccessPolicy,
+        AssistantSettingsViewProvider,
+        AssistantSettingsService,
+        SettingsGraphService,
+        AssistantDslService,
         AssistantConfigurationService,
         XpertService,
         XpertTriggerConnectionService,
@@ -180,11 +213,10 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         ViewMiddlewareRuntimeService,
         XpertProfileIdentityService,
         XpertProfileIndicatorsService,
-        XpertAuthoringService,
-        XpertAuthoringMiddleware,
         XpertPrincipalService,
         RuntimeCommandService,
         RuntimeCapabilitiesService,
+        PublicRuntimeCapabilitiesService,
         XpertFrequentQuestionsService,
         XpertTemplateWorkspaceInitializer,
         XpertModelAccessValidator,

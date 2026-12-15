@@ -41,7 +41,7 @@ async function mount(t, invoke) {
         return {
           Button: ({ variant, size, ...props }) => React.createElement('button', props)
         }
-      if (id === 'lucide-react')
+      if (id === '@/icons/hugeicons')
         return { Check: () => null, LoaderCircle: () => null, Plug: () => null, RefreshCw: () => null }
       return sharedRequire(id)
     }

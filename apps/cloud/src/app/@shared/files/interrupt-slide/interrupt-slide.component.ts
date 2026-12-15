@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { injectToastr, SandboxService } from '@cloud/app/@core/'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { uniqWith } from 'lodash-es'
 import { AbstractInterruptComponent } from '../../agent'
@@ -10,7 +10,7 @@ import { FilesUploadComponent, UploadFile } from '../upload/upload.component'
 
 @Component({
   standalone: true,
-  imports: [FormsModule, TranslateModule, FilesUploadComponent, XpSpinComponent],
+  imports: [ZardIconComponent, FormsModule, TranslateModule, FilesUploadComponent, XpSpinComponent],
   selector: 'xp-file-interrupt-slide',
   templateUrl: 'interrupt-slide.component.html',
   styleUrls: ['interrupt-slide.component.scss']

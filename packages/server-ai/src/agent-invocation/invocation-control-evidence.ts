@@ -15,14 +15,33 @@ import { executionRuntimeTargetsEqual } from '@xpert-ai/contracts'
 import type { StoredAgentInvocation } from './invocation-store'
 import { AgentInvocationError } from './invocation-errors'
 
-export function isBuiltinInlineGraph({ invocation, providerSource }: StoredAgentInvocation): boolean {
+function matchesInlineGraph(invocation: AgentInvocation, executionId?: string): boolean {
+    const { id, handle, request, controlAdapter, executionTarget } = invocation
+    if (controlAdapter !== 'native-graph' || request.target.provider !== 'xpert' || executionTarget) return false
+    if (!handle) return true
+
+    // Templates pin dependencies in a local checkpoint handle. Only the exiting
+    // host call can confirm it. Legacy checkpoint repair has no execution ID.
+    const source = request.target.configuration?.source
     return (
-        providerSource?.kind === 'builtin' &&
-        invocation.controlAdapter === 'native-graph' &&
-        invocation.request.target.provider === 'xpert' &&
-        !invocation.handle &&
-        !invocation.executionTarget
+        executionId === id &&
+        !handle.runner &&
+        handle.sessionId === id &&
+        handle.runId === id &&
+        typeof handle.metadata?.templateSnapshot === 'string' &&
+        typeof source === 'object' &&
+        source !== null &&
+        !Array.isArray(source) &&
+        source.kind === 'agent_plugin_template' &&
+        source.digest === request.target.revision
     )
+}
+
+export function isBuiltinInlineGraph(
+    { invocation, providerSource }: StoredAgentInvocation,
+    executionId?: string
+): boolean {
+    return providerSource?.kind === 'builtin' && matchesInlineGraph(invocation, executionId)
 }
 
 /** Host evidence for this synchronous call only. Attached work keeps its own receipts. */
@@ -74,11 +93,7 @@ function matchesCompletion(invocation: AgentInvocation, evidence: ExecutionContr
         return false
     return (
         evidence.source === 'host_admission' ||
-        (evidence.source === 'native_graph' &&
-            invocation.controlAdapter === 'native-graph' &&
-            invocation.request.target.provider === 'xpert' &&
-            !invocation.handle &&
-            !invocation.executionTarget) ||
+        (evidence.source === 'native_graph' && matchesInlineGraph(invocation, evidence.executionId)) ||
         (evidence.source === 'provider' &&
             evidence.sessionId === invocation.handle?.sessionId &&
             evidence.runId === invocation.handle?.runId &&

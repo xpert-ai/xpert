@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ArrowUpRight, MoreHorizontal } from 'lucide-react'
+import { ArrowUpRight, MoreHorizontal } from '@/icons/hugeicons'
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@xpert-ai/shadcn-ui'
 import type { MapNode } from '../../../schema'
 import type { Labels } from './i18n'

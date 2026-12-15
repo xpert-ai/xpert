@@ -1,4 +1,4 @@
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core'
@@ -10,7 +10,14 @@ import { ZardSwitchComponent } from '@xpert-ai/headless-ui'
 
 @Component({
   standalone: true,
-  imports: [...XpDialogFrameImports, ZardButtonComponent, FormsModule, TranslateModule, ZardSwitchComponent],
+  imports: [
+    ZardIconComponent,
+    ...XpDialogFrameImports,
+    ZardButtonComponent,
+    FormsModule,
+    TranslateModule,
+    ZardSwitchComponent
+  ],
   selector: 'xpert-export-dsl',
   templateUrl: './export-dsl.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush

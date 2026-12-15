@@ -1,18 +1,16 @@
 @if (enabled()) {
-  <section class="mb-3 min-w-0" [attr.aria-label]="'XP.Groups.Title' | translate">
+  <section class="min-w-0" [attr.aria-label]="'XP.Groups.Title' | translate">
     <div class="flex items-center gap-1 pr-2">
       <button
         type="button"
-        class="sidebar-panel-row flex min-w-0 flex-1 items-center gap-2 rounded-lg font-medium text-muted-foreground hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="sidebar-panel-row min-w-0 flex-1 rounded-lg font-medium text-muted-foreground hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         [attr.aria-expanded]="expanded()"
         [attr.aria-controls]="sectionId"
         (click)="expanded.set(!expanded())"
       >
-        <i
-          class="ri-arrow-right-s-line sidebar-panel-icon transition-transform motion-reduce:transition-none"
-          [class]="expanded() ? 'rotate-90' : ''"
-          aria-hidden="true"
-        ></i>
+        <span class="sidebar-panel-icon transition-transform motion-reduce:transition-none"
+          ><z-icon [class]="expanded() ? 'rotate-90' : ''" aria-hidden="true" zType="huge-chevron-right"
+        /></span>
         <span>{{ 'XP.Groups.Title' | translate }}</span>
       </button>
       <button
@@ -24,7 +22,7 @@
         [title]="'XP.Groups.New' | translate"
         (click)="createGroup()"
       >
-        <i class="ri-add-line text-[18px]" aria-hidden="true"></i>
+        <z-icon class="size-5" aria-hidden="true" zType="huge-add" />
       </button>
     </div>
     @if (expanded()) {
@@ -51,11 +49,11 @@
                 [attr.data-group-option]="group.id"
                 [attr.aria-current]="isActive(group) ? 'page' : null"
                 [disabled]="busy()"
-                class="flex sidebar-panel-row min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                class="sidebar-panel-row min-w-0 flex-1 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 (click)="selectGroup(group.id)"
               >
                 <span class="sidebar-panel-icon rounded-lg bg-hover-bg" aria-hidden="true">
-                  <i class="ri-group-line"></i>
+                  <z-icon zType="huge-users" aria-hidden="true" />
                 </span>
                 <span
                   class="min-w-0 flex-1 truncate"
@@ -64,7 +62,7 @@
                   >{{ group.title }}</span
                 >
                 @if (group.pinned) {
-                  <i class="ri-pushpin-line shrink-0 text-sm text-muted-foreground" aria-hidden="true"></i>
+                  <z-icon class="shrink-0 size-3.5 text-muted-foreground" aria-hidden="true" zType="huge-pin" />
                 }
               </button>
               <button
@@ -76,7 +74,7 @@
                 [attr.aria-controls]="sectionId + '-' + group.id"
                 (click)="optionsId.set(optionsId() === group.id ? null : group.id)"
               >
-                <i class="ri-more-line" aria-hidden="true"></i>
+                <z-icon class="size-5" aria-hidden="true" zType="huge-more" />
               </button>
             </div>
             @if (optionsId() === group.id) {
@@ -115,11 +113,11 @@
         <button
           type="button"
           data-toggle-archived
-          class="mt-1 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-text-secondary hover:bg-hover-bg hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="sidebar-panel-row w-full rounded-lg text-text-secondary hover:bg-hover-bg hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           [attr.aria-pressed]="archived()"
           (click)="toggleArchived()"
         >
-          <i class="ri-archive-line sidebar-panel-icon" aria-hidden="true"></i
+          <span class="sidebar-panel-icon"><z-icon aria-hidden="true" zType="huge-archive" /></span
           >{{ (archived() ? 'XP.Groups.Active' : 'XP.Groups.Archived') | translate }}
         </button>
       </div>

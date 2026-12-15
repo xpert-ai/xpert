@@ -15,7 +15,7 @@ import {
   DialogDescription,
   DialogFooter
 } from '@xpert-ai/shadcn-ui'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/icons/hugeicons'
 import { gateway } from './gateway'
 import type { Labels } from './labels'
 import { ViewSelect } from './view-select'

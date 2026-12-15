@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight } from '@/icons/hugeicons'
 import type { Texts } from './i18n'
 
 /** Keep counts and timeline legend in one row, including in narrow host panels. */

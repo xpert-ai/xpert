@@ -24,7 +24,7 @@ import {
 import { FormsModule } from '@angular/forms'
 import { Dialog } from '@angular/cdk/dialog'
 import { TranslateModule } from '@ngx-translate/core'
-import { effectAction } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, effectAction } from '@xpert-ai/headless-ui'
 import { switchMap, tap } from 'rxjs/operators'
 import { timer } from 'rxjs'
 import { MonacoEditorModule } from 'ngx-monaco-editor'
@@ -42,6 +42,7 @@ declare var monaco: any
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     CdkMenuModule,
     FormsModule,
     TranslateModule,

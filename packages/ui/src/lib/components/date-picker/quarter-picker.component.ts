@@ -45,7 +45,7 @@ import { endOfQuarter, HEIGHT_BY_SIZE, startOfQuarter } from './picker.utils'
       [attr.aria-haspopup]="true"
       [attr.aria-label]="chooseQuarterAriaLabel()"
     >
-      <z-icon zType="calendar" />
+      <z-icon zType="huge-calendar" />
       <span [class]="textClasses()">{{ displayText() }}</span>
     </button>
 
@@ -62,7 +62,7 @@ import { endOfQuarter, HEIGHT_BY_SIZE, startOfQuarter } from './picker.utils'
               (click)="shiftYear(-1)"
               [disabled]="disabled()"
             >
-              <z-icon zType="chevron-left" />
+              <z-icon zType="huge-chevron-left" />
             </button>
             <div class="text-sm font-semibold">{{ activeYear() }}</div>
             <button
@@ -74,7 +74,7 @@ import { endOfQuarter, HEIGHT_BY_SIZE, startOfQuarter } from './picker.utils'
               (click)="shiftYear(1)"
               [disabled]="disabled()"
             >
-              <z-icon zType="chevron-right" />
+              <z-icon zType="huge-chevron-right" />
             </button>
           </div>
 

@@ -11,17 +11,17 @@ import { bosiTemplate, BOSI_BASE_TEMPLATE_ID, BOSI_TEMPLATE_ID, BOSI_WELCOME_PRO
 import { parseCapabilityTemplateDraft } from './template-draft'
 import { primaryAgent } from './capability-state'
 
-it('derives the Desktop identity without losing the ClawXpert graph or changing the original template', () => {
+it('derives the Desktop identity without losing the Bosi graph or changing the original template', () => {
     const base: TXpertTemplate = {
         id: BOSI_BASE_TEMPLATE_ID,
-        name: 'ClawXpert',
-        title: 'My ClawXpert',
+        name: 'Bosi',
+        title: 'My Bosi',
         description: 'Personal assistant',
         type: XpertTypeEnum.Agent,
         category: 'Assistant',
         copyright: '',
         avatar: { url: '/claw.svg' },
-        export_data: readFileSync(join(__dirname, '../templates/xpert-my-claw-xpert.yaml'), 'utf8'),
+        export_data: readFileSync(join(__dirname, '../templates/xpert-bosi-base.yaml'), 'utf8'),
         promptWorkflows: [{ name: 'existing-workflow', template: 'Existing workflow prompt' }],
         dependencies: catalog.templates['zh-Hans'].recommendedApps.find(({ id }) => id === BOSI_BASE_TEMPLATE_ID)
             ?.dependencies,

@@ -13,7 +13,7 @@
       [zDisabled]="loading() || creating() || !!created()"
       (click)="create()"
     >
-      <z-icon zType="plus" aria-hidden="true" />{{ 'XP.PersonalApiKeys.Create' | translate }}
+      <z-icon zType="huge-add" aria-hidden="true" />{{ 'XP.PersonalApiKeys.Create' | translate }}
     </button>
   </header>
 
@@ -24,7 +24,7 @@
       <code class="block select-all break-all rounded-md bg-background p-3 font-mono text-sm">{{ result.token }}</code>
       <div class="flex flex-wrap gap-2">
         <button z-button type="button" (click)="copy()">
-          <z-icon zType="copy" aria-hidden="true" />{{
+          <z-icon zType="huge-copy" aria-hidden="true" />{{
             (copied() ? 'XP.PersonalApiKeys.Copied' : 'XP.PersonalApiKeys.Copy') | translate
           }}
         </button>
@@ -51,7 +51,7 @@
       [attr.aria-label]="'XP.PersonalApiKeys.Refresh' | translate"
       (click)="load()"
     >
-      <z-icon zType="refresh" aria-hidden="true" />
+      <z-icon zType="huge-refresh" aria-hidden="true" />
     </button>
   </div>
   @if (loading()) {
@@ -123,10 +123,10 @@
 
   <details class="group border-t border-border pt-6">
     <summary class="flex cursor-pointer list-none items-center gap-2 font-medium text-foreground">
-      <z-icon zType="code-xml" />
+      <z-icon zType="huge-code" />
       {{ 'XP.PersonalApiKeys.Usage' | translate }}
       <z-icon
-        zType="chevron-down"
+        zType="huge-chevron-down"
         class="ml-auto transition-transform group-open:rotate-180 motion-reduce:transition-none"
       />
     </summary>

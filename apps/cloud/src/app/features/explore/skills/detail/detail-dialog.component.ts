@@ -1,4 +1,4 @@
-import { ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 
 import { DialogRef, DIALOG_DATA } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
@@ -22,7 +22,7 @@ type ExploreSkillDetailDialogData = {
 @Component({
   standalone: true,
   selector: 'xp-explore-skill-detail-dialog',
-  imports: [CommonModule, TranslateModule, ZardButtonComponent, ...XpDialogFrameImports],
+  imports: [ZardIconComponent, CommonModule, TranslateModule, ZardButtonComponent, ...XpDialogFrameImports],
   templateUrl: './detail-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })

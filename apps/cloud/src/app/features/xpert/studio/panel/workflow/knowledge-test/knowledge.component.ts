@@ -17,7 +17,7 @@ import { Subscription } from 'rxjs'
 import { XpertStudioApiService } from '../../../domain'
 import { XpertStudioComponent } from '../../../studio.component'
 import { XpertWorkflowBaseComponent } from '../workflow-base.component'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   selector: 'xpert-workflow-knowledge-test',
@@ -25,7 +25,15 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   styleUrls: ['./knowledge.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ...ZardTooltipImports, TranslateModule, CdkMenuModule, CopyComponent, NgxJsonViewerModule],
+  imports: [
+    ZardIconComponent,
+    FormsModule,
+    ...ZardTooltipImports,
+    TranslateModule,
+    CdkMenuModule,
+    CopyComponent,
+    NgxJsonViewerModule
+  ],
   host: {
     tabindex: '-1'
   }

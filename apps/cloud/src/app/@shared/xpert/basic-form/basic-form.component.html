@@ -23,7 +23,11 @@
       {{ 'XP.Xpert.Checking' | translate: { Default: 'Checking' } }}...
     </div>
   } @else if (name()) {
-    <i class="ri-checkbox-circle-fill pl-12 text-text-success"></i>
+    <z-icon
+      zType="huge-check-circle"
+      class="inline-flex size-[1em] text-[length:inherit] pl-12 text-text-success"
+      aria-hidden="true"
+    />
   }
 </div>
 

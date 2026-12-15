@@ -59,9 +59,10 @@ test('searches tasks across tabs and selects a pipeline beyond the first catalog
     const page = await browser.newPage()
     await page.goto(preview.url)
     const frame = page.frameLocator('#remote-view')
-    await frame.getByRole('tab', { name: '全部任务', exact: true }).click()
+    await expect(frame.getByRole('tab', { name: '任务', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(frame.getByRole('tab', { name: /^(全部任务|任务树)$/ })).toHaveCount(0)
     await frame.getByRole('textbox', { name: /搜索任务/ }).fill('2087')
-    for (const name of ['全部任务', '任务树', '甘特图', '状态看板']) {
+    for (const name of ['任务', '甘特图', '状态看板']) {
       await frame.getByRole('tab', { name, exact: true }).click()
       await expect(frame.locator('footer')).toContainText('1 / 2')
     }
@@ -73,7 +74,7 @@ test('searches tasks across tabs and selects a pipeline beyond the first catalog
     await frame.getByRole('option', { name: /验收单 2087/ }).click()
     await expect(frame.getByRole('combobox', { name: '流水线实例', exact: true })).toHaveText(target.title)
     await frame.getByRole('combobox', { name: '流水线实例', exact: true }).press('Escape')
-    await frame.getByRole('tab', { name: '任务树', exact: true }).click()
+    await frame.getByRole('tab', { name: '任务', exact: true }).click()
     await expect(frame.locator('footer')).toContainText('1 / 2')
     await frame.getByRole('tab', { name: '流水线', exact: true }).click()
     const trigger = frame.getByRole('combobox', { name: '切换流水线', exact: true })
@@ -100,7 +101,251 @@ test('searches tasks across tabs and selects a pipeline beyond the first catalog
   }
 })
 
-test('groups tasks by pipeline stage from the compact menu in Gantt, tree and list', async () => {
+test('keeps search dimensions aligned and shows the task icons in the type filter', async () => {
+  const theme = { density: 'compact', tokens: { densityRootFontSize: '16px' } }
+  const preview = await startRemoteViewPreview(
+    { ...config, logStartup: false, hostContext: { ...config.hostContext, theme } },
+    { port: 0 }
+  )
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1080, height: 850 } })
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    const measureSearch = async (name) => {
+      await frame.getByRole('tab', { name, exact: true }).click()
+      return frame.getByRole('textbox', { name: /搜索任务/ }).evaluate((input) => {
+        const toolbar = input.closest('[role=toolbar]')
+        const { fontSize, lineHeight } = getComputedStyle(input)
+        return {
+          width: input.offsetWidth,
+          height: input.offsetHeight,
+          fontSize,
+          lineHeight,
+          padding: getComputedStyle(toolbar).paddingBlock,
+          toolbarHeight: toolbar.offsetHeight
+        }
+      })
+    }
+    assert.deepEqual(await measureSearch('甘特图'), await measureSearch('任务'))
+    await frame.getByRole('button', { name: '筛选', exact: true }).click()
+    const kind = frame.getByRole('combobox', { name: '任务类型', exact: true })
+    await kind.click()
+    for (const [name, icon] of Object.entries({
+      全部: 'Layers',
+      任务: 'FileText',
+      汇总任务: 'Folder',
+      里程碑: 'Flag'
+    })) {
+      const option = frame.getByRole('option', { name, exact: true })
+      await expect(option.locator(`svg[data-icon-name="${icon}"]`)).toBeVisible()
+    }
+    await frame.getByRole('option', { name: '里程碑', exact: true }).click()
+    await expect(kind).toHaveText('里程碑')
+    await expect(kind.locator('svg[data-icon-name="Flag"]')).toBeVisible()
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
+test('reuses themed assistant avatars in filter options, the selected value and task rows', async () => {
+  const state = structuredClone(config.state)
+  const url =
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="8" /></svg>'
+    )
+  const emoji = { id: 'memo', unified: '1f4dd' }
+  const task = (id, assigneeXpertId, assigneeName, assigneeAvatar) => ({
+    ...state.graph.tasks[0],
+    id,
+    kind: 'task',
+    assigneeXpertId,
+    assigneeName,
+    assigneeAvatar
+  })
+  state.graph.tasks = [
+    task('one', 'review', '代码审核', { url }),
+    task('two', 'review', '代码审核', null),
+    task('three', 'writer', '文档助手', { emoji, url: 'data:image/png;base64,AAAA' }),
+    task('four', 'editor', '编辑助手', null),
+    task('five', null, null, null)
+  ]
+  state.graph.executions = []
+  const theme = { tokens: { radiusMd: '3px', densityRootFontSize: '16px' } }
+  const preview = await startRemoteViewPreview(
+    { ...config, state, hostContext: { ...config.hostContext, theme }, logStartup: false },
+    { port: 0 }
+  )
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage()
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    const avatar = '[data-slot="assignee-avatar"]'
+    const rowAvatar = frame.locator(`[role="cell"] ${avatar}`).filter({ has: frame.locator('img') })
+    await expect(rowAvatar).toHaveCSS('border-radius', '3px')
+    await frame.getByRole('button', { name: '筛选', exact: true }).click()
+    const select = frame.getByRole('combobox', { name: '负责助手', exact: true })
+    const option = (name) => frame.getByRole('option', { name, exact: true })
+    await select.click()
+    await expect(option('代码审核')).toHaveCount(1)
+    await expect(option('代码审核').locator(avatar)).toHaveCSS('border-radius', '3px')
+    await expect(option('代码审核').locator('img')).toHaveAttribute('src', url)
+    const checkEmoji = async (parent) => {
+      const container = parent.locator(avatar)
+      const emoji = container.getByText('📝', { exact: true })
+      await expect(emoji).toHaveCSS('font-size', '12px')
+      await expect(emoji).toHaveCSS('line-height', '12px')
+      const box = await container.boundingBox()
+      const glyph = await emoji.boundingBox()
+      assert.ok(box && glyph && glyph.width === 12 && glyph.height === 12)
+      assert.equal(glyph.x - box.x, (box.width - glyph.width) / 2)
+      assert.equal(glyph.y - box.y, (box.height - glyph.height) / 2)
+    }
+    await checkEmoji(option('文档助手'))
+    await expect(option('编辑助手').locator('svg[data-icon-name="Bot"]')).toBeVisible()
+    await option('代码审核').click()
+    await expect(select.locator('img')).toHaveAttribute('src', url)
+    await expect(select.locator(avatar)).toHaveCSS('border-radius', '3px')
+    await expect(frame.locator('footer')).toContainText('2 / 5')
+    await select.evaluate((el) => el.ownerDocument.documentElement.style.setProperty('--xui-radius-md', '7px'))
+    await expect(select.locator(avatar)).toHaveCSS('border-radius', '7px')
+    await expect(rowAvatar).toHaveCSS('border-radius', '7px')
+    await select.click()
+    await expect(option('文档助手').locator(avatar)).toHaveCSS('border-radius', '7px')
+    await option('文档助手').click()
+    await checkEmoji(select)
+    await select.click()
+    await option('未分配').click()
+    await expect(select.locator('svg[data-icon-name="CircleDashed"]')).toBeVisible()
+    await select.click()
+    await option('全部').click()
+    await expect(select.locator('svg[data-icon-name="Users"]')).toBeVisible()
+    await expect(frame.locator('footer')).toContainText('5 / 5')
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
+test('shows the selected sort icon in the toolbar and the compact menu', async () => {
+  const preview = await startRemoteViewPreview({ ...config, logStartup: false }, { port: 0 })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 850 } })
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    const sort = frame.getByRole('combobox', { name: '排序', exact: true })
+    const icons = { 原始顺序: 'ListOrdered', 任务名称: 'ArrowDownAZ', 计划开始: 'CalendarDays' }
+    await expect(sort).toHaveText('原始顺序')
+    for (const [name, icon] of Object.entries(icons)) {
+      await sort.click()
+      const option = frame.getByRole('option', { name, exact: true })
+      await expect(option.locator(`svg[data-icon-name="${icon}"]`)).toBeVisible()
+      await option.click()
+      await expect(sort).toHaveText(name)
+      await expect(sort.locator(`[data-slot="select-value"] svg[data-icon-name="${icon}"]`)).toBeVisible()
+    }
+    await page.setViewportSize({ width: 760, height: 850 })
+    const more = frame.getByRole('button', { name: '更多操作' })
+    await more.click()
+    const submenu = frame.getByRole('menuitem', { name: /^排序/ })
+    await expect(submenu).toHaveText('计划开始')
+    await expect(submenu.locator('svg[data-icon-name="CalendarDays"]')).toBeVisible()
+    await submenu.press('ArrowRight')
+    for (const [name, icon] of Object.entries(icons)) {
+      const option = frame.getByRole('menuitemradio', { name, exact: true })
+      await expect(option.locator(`svg[data-icon-name="${icon}"]`)).toBeVisible()
+    }
+    await frame.getByRole('menuitemradio', { name: '任务名称', exact: true }).click()
+    await more.click()
+    await expect(submenu).toHaveText('任务名称')
+    await expect(submenu.locator('svg[data-icon-name="ArrowDownAZ"]')).toBeVisible()
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
+test('keeps field icons visible independently of column checkmarks in Tasks and compact Gantt', async () => {
+  const preview = await startRemoteViewPreview({ ...config, logStartup: false }, { port: 0 })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 850 } })
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    const menu = frame.getByRole('menu', { name: '显示字段', exact: true })
+    const common = { 状态: 'CircleDot', 负责助手: 'Bot' }
+    const checkFields = async (icons) => {
+      await expect(menu.getByRole('menuitemcheckbox')).toHaveCount(Object.keys(icons).length)
+      for (const [name, icon] of Object.entries(icons)) {
+        const field = menu.getByRole('menuitemcheckbox', { name, exact: true })
+        const symbol = field.locator(`svg[data-icon-name="${icon}"]`)
+        await expect(symbol).toBeVisible()
+        await field.click()
+        await expect(field).not.toBeChecked()
+        await expect(symbol).toBeVisible()
+        await field.click()
+        await expect(field).toBeChecked()
+      }
+    }
+    await frame.getByRole('button', { name: '显示字段', exact: true }).click()
+    await checkFields({ ...common, 执行记录: 'History', 计划: 'CalendarDays' })
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 760, height: 850 })
+    await frame.getByRole('tab', { name: '甘特图', exact: true }).click()
+    await frame.getByRole('button', { name: '更多操作' }).click()
+    await frame.getByRole('menuitem', { name: '显示字段', exact: true }).press('ArrowRight')
+    await checkFields(common)
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
+test('shows the current Gantt time scale icon in the select, overflow menu and wide toolbar', async () => {
+  const preview = await startRemoteViewPreview({ ...config, logStartup: false }, { port: 0 })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1080, height: 850 } })
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    await frame.getByRole('tab', { name: '甘特图', exact: true }).click()
+    const scales = Object.entries({ 小时: 'Clock', 天: 'Calendar1', 周: 'CalendarRange' })
+    const scale = frame.getByRole('combobox', { name: '时间粒度', exact: true })
+    await expect(scale).toHaveText('小时')
+    for (const [name, icon] of scales) {
+      await scale.click()
+      const item = frame.getByRole('option', { name, exact: true })
+      await expect(item.locator(`svg[data-icon-name="${icon}"]`)).toBeVisible()
+      await item.click()
+      await expect(scale).toHaveText(name)
+      await expect(scale.locator(`[data-slot="select-value"] svg[data-icon-name="${icon}"]`)).toBeVisible()
+    }
+    await page.setViewportSize({ width: 420, height: 850 })
+    await frame.getByRole('button', { name: '更多操作' }).click()
+    for (const [name, icon] of scales) {
+      const item = frame.getByRole('menuitemradio', { name, exact: true })
+      await expect(item.locator(`svg[data-icon-name="${icon}"]`)).toBeVisible()
+    }
+    await expect(frame.getByRole('menuitemradio', { name: '周', exact: true })).toBeChecked()
+    await frame.getByRole('menuitemradio', { name: '天', exact: true }).click()
+    await page.setViewportSize({ width: 1900, height: 850 })
+    const group = frame.getByRole('radiogroup', { name: '时间粒度', exact: true })
+    await expect(group.getByRole('radio', { name: '天', exact: true })).toBeChecked()
+    for (const [name, icon] of scales) {
+      const item = group.getByRole('radio', { name, exact: true })
+      await expect(item.locator(`svg[data-icon-name="${icon}"]`)).toBeVisible()
+    }
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
+test('groups tasks by pipeline stage in compact Gantt and directly in Tasks', async () => {
   const state = structuredClone(config.state)
   const longName = '本地验收 delivery-maintainer/version-service-' + 'abcdef'.repeat(12)
   const instance = { pipelineInstanceId: state.pipeline.instance.id, pipelineInstanceTitle: '订单 ' + longName }
@@ -129,11 +374,38 @@ test('groups tasks by pipeline stage from the compact menu in Gantt, tree and li
     const page = await browser.newPage({ viewport: { width: 760, height: 850 } })
     await page.goto(preview.url)
     const frame = page.frameLocator('#remote-view')
-    for (const name of ['甘特图', '任务树', '全部任务']) {
+    for (const name of ['甘特图', '任务']) {
       await frame.getByRole('tab', { name, exact: true }).click()
-      await frame.getByRole('button', { name: '更多操作' }).click()
-      await frame.getByRole('menuitem', { name: /分组/ }).press('ArrowRight')
-      await frame.getByRole('menuitemradio', { name: '按流水线阶段分组' }).click()
+      if (name === '甘特图') {
+        await frame.getByRole('button', { name: '更多操作' }).click()
+        const grouping = frame.getByRole('menuitem', { name: /分组/ })
+        await expect(grouping).toHaveText('任务层级')
+        await expect(grouping.locator('svg[data-icon-name="GitBranch"]')).toBeVisible()
+        await grouping.press('ArrowRight')
+        const stageGrouping = frame.getByRole('menuitemradio', { name: '流水线阶段', exact: true })
+        await expect(stageGrouping.locator('svg[data-icon-name="Workflow"]')).toBeVisible()
+        await stageGrouping.click()
+      } else {
+        const group = frame.getByRole('combobox', { name: '分组', exact: true })
+        await expect(group).toHaveText('任务层级')
+        const icons = {
+          不分组: 'List',
+          状态: 'CircleDot',
+          负责助手: 'Bot',
+          任务类型: 'Tags',
+          任务层级: 'GitBranch',
+          流水线阶段: 'Workflow'
+        }
+        for (const [label, icon] of Object.entries(icons)) {
+          await group.click()
+          await expect(frame.getByRole('option')).toHaveCount(6)
+          const option = frame.getByRole('option', { name: label, exact: true })
+          await expect(option.locator(`svg[data-icon-name="${icon}"]`)).toBeVisible()
+          await option.click()
+          await expect(group).toHaveText(label)
+          await expect(group.locator(`[data-slot="select-value"] svg[data-icon-name="${icon}"]`)).toBeVisible()
+        }
+      }
       await expect(frame.getByTitle('接单', { exact: true })).toBeVisible()
       const nameColumn = frame.getByRole('columnheader').first()
       const resize = nameColumn.getByRole('separator')
@@ -159,15 +431,49 @@ test('groups tasks by pipeline stage from the compact menu in Gantt, tree and li
     await page.setViewportSize({ width: 2200, height: 900 })
     await frame.getByRole('tab', { name: '甘特图', exact: true }).click()
     const groupBy = frame.getByRole('combobox', { name: '分组', exact: true })
+    await expect(groupBy).toHaveText('流水线阶段')
+    await expect(groupBy.locator('svg[data-icon-name="Workflow"]')).toBeVisible()
     await groupBy.click()
     await frame.getByRole('option', { name: /任务层级/ }).click()
     await expect(frame.getByTitle(stages[1].label, { exact: true })).toHaveCount(0)
     await groupBy.click()
-    await frame.getByRole('option', { name: /按流水线阶段分组/ }).click()
+    await frame.getByRole('option', { name: '流水线阶段', exact: true }).click()
     await expect(frame.getByTitle(stages[1].label, { exact: true })).toBeVisible()
   } finally {
     await browser.close()
     await preview.close()
+  }
+})
+
+test('opens legacy flat-list links and saved state in Tasks, even on narrow screens', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    for (const legacy of [
+      { initialQuery: { parameters: { initialTab: 'all' } } },
+      { viewState: { initialTab: 'all' } }
+    ]) {
+      const preview = await startRemoteViewPreview(
+        { ...config, hostContext: { ...config.hostContext, ...legacy }, logStartup: false },
+        { port: 0 }
+      )
+      const page = await browser.newPage({ viewport: { width: 360, height: 730 } })
+      try {
+        await page.goto(preview.url)
+        const frame = page.frameLocator('#remote-view')
+        await expect(frame.getByRole('tab', { name: '任务', exact: true })).toHaveAttribute('aria-selected', 'true')
+        const grouping = frame.getByRole('combobox', { name: '分组', exact: true })
+        await expect(grouping).toContainText('不分组')
+        await expect(grouping).toBeInViewport({ ratio: 1 })
+        await grouping.click()
+        await frame.getByRole('option', { name: /任务层级/ }).click()
+        await expect(grouping).toContainText('任务层级')
+      } finally {
+        await page.close()
+        await preview.close()
+      }
+    }
+  } finally {
+    await browser.close()
   }
 })
 
@@ -189,11 +495,11 @@ test('preserves task collapse behavior across grouping and filtering', async (t)
       await frame.getByRole('combobox', { name: '分组', exact: true }).click()
       await frame.getByRole('option', { name: new RegExp(name) }).click()
     }
-    await frame.getByRole('tab', { name: '任务树', exact: true }).click()
+    await frame.getByRole('tab', { name: '任务', exact: true }).click()
 
     await t.test('keeps hierarchy and pipeline-stage collapse independent in both directions', async () => {
       await button('折叠 资料整理').click()
-      await chooseGrouping('按流水线阶段分组')
+      await chooseGrouping('流水线阶段')
       await button('展开全部').click()
       await expect(button('导入服务文档')).toBeVisible()
       const stage = frame.getByTitle('准备阶段', { exact: true })
@@ -202,7 +508,7 @@ test('preserves task collapse behavior across grouping and filtering', async (t)
       await expect(button('导入服务文档')).toHaveCount(0)
       await button('展开全部').click()
       await expect(button('导入服务文档')).toBeVisible()
-      await chooseGrouping('按流水线阶段分组')
+      await chooseGrouping('流水线阶段')
       await expect(stage).toHaveAttribute('aria-expanded', 'false')
     })
 
@@ -284,8 +590,11 @@ test('a pending human decision appears above node details and requires an explic
           assert.equal(submitted[0].outcome, 'publish')
         } else {
           await expect(todo).toContainText('当前项目为只读')
-          await expect(submit).toHaveCount(0)
-          await expect(todo.getByRole('radio')).toHaveCount(0)
+          await expect(submit).toBeDisabled()
+          const options = todo.getByRole('radio')
+          await expect(options).toHaveCount(2)
+          for (const option of await options.all()) await expect(option).toBeDisabled()
+          assert.equal(submitted.length, 0)
         }
       } finally {
         await page.close()
@@ -499,7 +808,7 @@ test('built Project tasks uses standard dialogs with host themes, scrolling and 
         await expect(dialog).toHaveCount(0)
 
         // Keep visibility and divider alignment in the same regression check.
-        for (const name of ['全部任务', '任务树', '甘特图', '状态看板', '流水线']) {
+        for (const name of ['任务', '甘特图', '状态看板', '流水线']) {
           const tab = frame.getByRole('tab', { name, exact: true })
           await tab.click()
           await assertAttachedTabIndicator(tab)
@@ -535,7 +844,7 @@ test('built Project tasks uses standard dialogs with host themes, scrolling and 
         assert.equal(preview.state.bindings.length, 1)
         assert.equal(preview.state.bindings[0].configuration.binding.parameters.requireReferences, false)
         await page.screenshot({ path: resolve(output, `${scenario.name}-settings.png`) })
-        await settings.getByRole('button', { name: 'Close', exact: true }).click()
+        await settings.locator('button[aria-label="关闭"]').click()
         await expect(settings).toHaveCount(0)
         await expect(frame.getByRole('button', { name: '配置流水线', exact: true })).toBeFocused()
       } finally {

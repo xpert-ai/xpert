@@ -28,7 +28,8 @@ function fixture() {
         { createScopedApi: () => ({}) } as never,
         { forView: () => undefined },
         { forTurn: jest.fn() },
-        Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute: jest.fn() })
+        Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute: jest.fn() }),
+        { createScopedApi: jest.fn() }
     )
     return { platform, runtime }
 }

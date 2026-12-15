@@ -29,10 +29,18 @@
               <xp-icon class="block size-8 shrink-0" [icon]="item.strategy.meta.icon" />
               <span class="min-w-0 flex-1 break-words">{{ item.strategy.meta.label | i18n }}</span>
               @if (selectedSource()?.key === item.source.key) {
-                <i class="ri-check-line shrink-0" aria-hidden="true"></i>
+                <z-icon
+                  zType="huge-check"
+                  class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+                  aria-hidden="true"
+                />
               }
             } @else {
-              <i class="ri-error-warning-line shrink-0 text-text-destructive" aria-hidden="true"></i>
+              <z-icon
+                zType="huge-alert"
+                class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-destructive"
+                aria-hidden="true"
+              />
               <span class="min-w-0 break-words"
                 >{{ item.source.entity.provider }} ·
                 {{ 'XP.Knowledgebase.PluginNotFound' | translate: { Default: 'Plugin not found' } }}</span
@@ -52,7 +60,11 @@
       @if (integration(); as integration) {
         <div class="flex items-center justify-between gap-3 border-b border-divider-subtle pb-4 text-sm">
           <div xpDialogActionGroup="inline" class="flex min-w-0 items-center gap-2">
-            <i class="ri-plug-line text-text-tertiary" aria-hidden="true"></i>
+            <z-icon
+              zType="huge-plug"
+              class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
+              aria-hidden="true"
+            />
             <span class="truncate">{{
               selectedIntegration() ? (selectedIntegration().label | i18n) : integration.service
             }}</span>
@@ -63,8 +75,8 @@
                 zSize="icon"
                 [routerLink]="['/settings/integration', selected.value]"
                 [attr.aria-label]="'XP.KEY_WORDS.Settings' | translate: { Default: 'Settings' }"
-                ><i class="ri-settings-3-line" aria-hidden="true"></i
-              ></a>
+                ><z-icon zType="huge-settings" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+              /></a>
             }
           </div>
           @if (selectedStrategy()?.meta.helpUrl; as url) {
@@ -74,7 +86,7 @@
               rel="noopener noreferrer"
               class="shrink-0 text-text-secondary hover:underline"
             >
-              <i class="ri-book-open-line" aria-hidden="true"></i>
+              <z-icon zType="huge-book-open" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               {{ 'XP.KEY_WORDS.Help' | translate: { Default: 'Help' } }}
             </a>
           }
@@ -101,7 +113,9 @@
             >
               <h4 class="text-sm font-semibold">{{ 'XP.KEY_WORDS.Options' | translate: { Default: 'Options' } }}</h4>
               <button z-button type="button" [zDisabled]="testing()" [zLoading]="testing()" (click)="runStep()">
-                <i class="ri-play-line" aria-hidden="true"></i>{{ 'XP.ACTIONS.Run' | translate: { Default: 'Run' } }}
+                <z-icon zType="huge-play" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+                  'XP.ACTIONS.Run' | translate: { Default: 'Run' }
+                }}
               </button>
             </div>
             @if (parameters()?.length) {
@@ -174,7 +188,7 @@
               (click)="selectedDocument.set(null)"
               [attr.aria-label]="'XP.Knowledgebase.Import.Close' | translate"
             >
-              <i class="ri-close-line" aria-hidden="true"></i>
+              <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
           </header>
           <xp-knowledge-document-preview class="min-h-0 flex-1 overflow-y-auto" [document]="doc" />
@@ -187,7 +201,8 @@
       {{ 'XP.KEY_WORDS.Cancel' | translate: { Default: 'Cancel' } }}
     </button>
     <button z-button type="button" [zDisabled]="!canContinue()" (click)="nextStep()">
-      {{ 'XP.KEY_WORDS.Next' | translate: { Default: 'Next' } }}<i class="ri-arrow-right-line" aria-hidden="true"></i>
+      {{ 'XP.KEY_WORDS.Next' | translate: { Default: 'Next' }
+      }}<z-icon zType="huge-arrow-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </footer>
 </div>

@@ -39,7 +39,7 @@ export class XpertSettingsService {
     if (this.opening || this.dialogRef) return
     const organizationId = this.store.organizationId
     try {
-      const binding = await firstValueFrom(this.bindings.get(AssistantCode.CLAWXPERT, AssistantBindingScope.USER))
+      const binding = await firstValueFrom(this.bindings.get(AssistantCode.BOSI, AssistantBindingScope.USER))
       if (organizationId !== this.store.organizationId) return
       if (!binding?.assistantId || binding.enabled === false) {
         this.toastr.error(this.translate.instant('XP.AssistantSettings.BindingRequired'))
@@ -82,7 +82,7 @@ export class XpertSettingsService {
             : this.loadSource(id, organizationId, cancelled),
           resolvedBinding === undefined
             ? firstValueFrom(
-                this.bindings.get(AssistantCode.CLAWXPERT, AssistantBindingScope.USER).pipe(takeUntil(cancelled))
+                this.bindings.get(AssistantCode.BOSI, AssistantBindingScope.USER).pipe(takeUntil(cancelled))
               )
             : resolvedBinding,
           import('../../@shared/xpert/assistant-settings/xpert-settings-dialog.component')
@@ -166,7 +166,7 @@ export class XpertSettingsService {
       subscriptions.add(
         this.bindings.changes$.subscribe((change) => {
           if (
-            change.code === AssistantCode.CLAWXPERT &&
+            change.code === AssistantCode.BOSI &&
             change.scope === AssistantBindingScope.USER &&
             (state().status !== 'ready' || binding)
           )

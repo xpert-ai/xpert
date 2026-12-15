@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { PERSONAL_API_KEY_LIFETIMES, PersonalApiKeyCreateInput, PersonalApiKeyLifetime } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   ZardFormImports,
@@ -15,6 +16,7 @@ import {
   standalone: true,
   selector: 'xp-personal-api-key-dialog',
   imports: [
+    ZardIconComponent,
     ReactiveFormsModule,
     TranslateModule,
     ...XpDialogFrameImports,
@@ -38,7 +40,7 @@ import {
           [attr.aria-label]="'XP.ACTIONS.Close' | translate"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>

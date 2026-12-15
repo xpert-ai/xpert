@@ -14,15 +14,18 @@
     (click)="closed.emit()"
     [attr.aria-label]="'XP.Knowledgebase.Import.Close' | translate"
   >
-    <i class="ri-close-line" aria-hidden="true"></i>
+    <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
   </button>
 </header>
 <main class="min-h-0 flex-1 overflow-y-auto px-6 py-5" aria-live="polite">
   @if (previewState() | async; as state) {
     @if (state.loading) {
       <div class="flex min-h-64 items-center justify-center gap-2 text-sm text-text-tertiary">
-        <i class="ri-loader-2-line animate-spin" aria-hidden="true"></i
-        >{{ 'XP.Knowledgebase.PipelineFlow.PreviewLoading' | translate }}
+        <z-icon
+          zType="huge-loader"
+          class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+          aria-hidden="true"
+        />{{ 'XP.Knowledgebase.PipelineFlow.PreviewLoading' | translate }}
       </div>
     } @else if (state.documents; as docs) {
       <p class="mb-4 text-xs text-text-tertiary">

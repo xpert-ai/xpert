@@ -1,5 +1,5 @@
 import { booleanAttribute, Component, computed, input } from '@angular/core'
-import { XpHighlightDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpHighlightDirective } from '@xpert-ai/headless-ui'
 import { XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { injectHelpWebsite, IXpertToolset, XpertToolsetCategoryEnum } from '../../../@core'
@@ -9,7 +9,15 @@ import { TagComponent } from '../../tag'
 
 @Component({
   standalone: true,
-  imports: [TranslateModule, XpHighlightDirective, EmojiAvatarComponent, XpI18nPipe, TagComponent, UserPipe],
+  imports: [
+    ZardIconComponent,
+    TranslateModule,
+    XpHighlightDirective,
+    EmojiAvatarComponent,
+    XpI18nPipe,
+    TagComponent,
+    UserPipe
+  ],
   selector: 'xpert-toolset-card',
   templateUrl: 'toolset.component.html',
   styleUrls: ['toolset.component.scss']

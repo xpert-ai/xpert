@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import { z } from 'zod/v3'
 import z4 from 'zod/v4'
 import { BaseLanguageModel } from '@langchain/core/language_models/base'
@@ -138,7 +139,7 @@ export class LLMToolSelectorNameMiddleware implements IAgentMiddlewareStrategy {
         },
         icon: {
             type: 'svg',
-            value: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 731.69 727.49"><defs><style>.cls-1{fill:#fff;}.cls-2,.cls-5{fill:none;}.cls-2,.cls-3,.cls-4{stroke:#000;}.cls-2{stroke-linecap:round;stroke-width:18px;}.cls-2,.cls-3,.cls-4,.cls-5{stroke-miterlimit:10;}.cls-3{stroke-width:30px;}.cls-4{fill:#009245;stroke-width:21px;}.cls-5{stroke:#fff;stroke-width:38px;}</style></defs><path class="cls-1" d="M1091.38,808.44A36,36,0,0,1,1064.11,796L890.85,595.13a36,36,0,0,1,3.74-50.76l59.26-51.12a36,36,0,0,1,50.76,3.74l173.26,200.83a36,36,0,0,1-3.74,50.76l-59.26,51.12A35.94,35.94,0,0,1,1091.38,808.44Z" transform="translate(-538.81 -131.01)"/><path d="M977.34,478v13a29.46,29.46,0,0,1,22.34,10.22L1173,702.07a29.49,29.49,0,0,1-3.07,41.59l-59.25,51.12a29.51,29.51,0,0,1-41.6-3.06L895.77,590.88a29.49,29.49,0,0,1,3.07-41.59l59.25-51.12A29.47,29.47,0,0,1,977.34,491V478m0,0a42.32,42.32,0,0,0-27.74,10.32l-59.26,51.12a42.5,42.5,0,0,0-4.41,59.93l173.26,200.83a42.51,42.51,0,0,0,59.93,4.42l59.25-51.13a42.48,42.48,0,0,0,4.42-59.92L1009.53,492.74A42.39,42.39,0,0,0,977.34,478Z" transform="translate(-538.81 -131.01)"/><line class="cls-2" x1="382.39" y1="444.13" x2="549.96" y2="638.36"/><line class="cls-2" x1="412.69" y1="417.11" x2="580.26" y2="611.34"/><line class="cls-2" x1="445.75" y1="388.6" x2="613.31" y2="582.83"/><polyline class="cls-3" points="385.21 380.97 191.5 162.6 164.91 159.54 135.88 114.79 155.5 97.87 197.54 135.5 191.5 162.6"/><rect class="cls-3" x="851.22" y="251.99" width="54" height="410" transform="translate(41.56 -618.16) rotate(45)"/><circle class="cls-3" cx="144.25" cy="520.43" r="108.5"/><circle class="cls-3" cx="523.26" cy="141.42" r="108.5"/><path class="cls-1" d="M1042.08,150.13h122a0,0,0,0,1,0,0V260.88a53.24,53.24,0,0,1-53.24,53.24h-15.51a53.24,53.24,0,0,1-53.24-53.24V150.13a0,0,0,0,1,0,0Z" transform="translate(-51.58 -843.02) rotate(45)"/><path class="cls-1" d="M578.92,611.87h122a0,0,0,0,1,0,0V722.63a53.24,53.24,0,0,1-53.24,53.24H632.17a53.24,53.24,0,0,1-53.24-53.24V611.87a0,0,0,0,1,0,0Z" transform="translate(62.97 1505.99) rotate(-135)"/><circle class="cls-4" cx="554.69" cy="550.49" r="166.5"/><polyline class="cls-5" points="446.19 523.99 528.69 625.49 672.19 496.99"/></svg>`
+            value: builtinIcon('filter')
         },
         configSchema: {
             type: 'object',

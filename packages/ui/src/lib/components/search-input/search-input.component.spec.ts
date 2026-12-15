@@ -24,7 +24,7 @@ describe('ZardSearchInputComponent', () => {
 
     const input = fixture.nativeElement.querySelector('input[type="search"]') as HTMLInputElement
 
-    expect(fixture.nativeElement.querySelector('z-icon')).not.toBeNull()
+    expect(fixture.nativeElement.querySelectorAll('hugeicons-icon svg')).toHaveLength(2)
     expect(input.placeholder).toBe('Search plugins')
     expect(input.value).toBe('installed')
 

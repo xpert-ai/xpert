@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, model } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TSelectOption, TVariableAssigner, TWorkflowVarGroup, TXpertParameter } from '@xpert-ai/contracts'
-import { attrModel } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { NgxControlValueAccessor } from 'ngxtension/control-value-accessor'
 import { XpSelectComponent } from '../../common'
@@ -13,6 +13,7 @@ import { TXpertVariablesOptions } from '@cloud/app/@core'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     CdkMenuModule,

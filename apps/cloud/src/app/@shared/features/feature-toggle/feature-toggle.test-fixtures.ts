@@ -37,10 +37,10 @@ export const legacyTopLevelXpertFeature: IFeature = {
 }
 
 export const xpertClawxpertFeature: IFeature = {
-  id: 'feature-xpert-clawxpert',
-  code: AiFeatureEnum.FEATURE_XPERT_CLAWXPERT,
-  name: 'ClawXpert',
-  description: 'ClawXpert feature'
+  id: 'feature-xpert-bosi',
+  code: AiFeatureEnum.FEATURE_XPERT_BOSI,
+  name: 'Bosi',
+  description: 'Bosi feature'
 }
 
 export const xpertFeatureGroup: IFeature = {

@@ -22,6 +22,7 @@ describe('FileWorkbenchComponent', () => {
     expect(opener).toHaveBeenCalledWith('deck.pptx')
     expect(fileLoader).not.toHaveBeenCalled()
     expect(component.activeFilePath()).toBe(previous)
+    expect(component.treeActivePath()).toBe('deck.pptx')
     await component.openFile({ filePath: 'guide.md', fullPath: 'docs/guide.md', hasChildren: false } as FileTreeNode)
     expect(fileLoader).toHaveBeenCalledWith('docs/guide.md')
     expect(component.activeFilePath()).toBe('docs/guide.md')
@@ -76,6 +77,43 @@ describe('FileWorkbenchComponent', () => {
     expect(fixture.nativeElement.querySelector('xp-file-tree')).not.toBeNull()
     expect(fixture.nativeElement.querySelector('xp-file-document')).not.toBeNull()
     expect(component.activeFilePath()).toBeNull()
+  })
+
+  it('routes the library empty state to the file and folder pickers only when uploads are allowed', async () => {
+    const { fixture, component } = await setup({ rootFiles: [] })
+    fixture.componentRef.setInput('layout', 'library')
+    fixture.detectChanges()
+    const host: HTMLElement = fixture.nativeElement
+    const actions = host.querySelectorAll<HTMLButtonElement>('z-empty button')
+    const files = jest.spyOn(component.uploadInput()!.nativeElement, 'click').mockImplementation(() => {})
+    const folder = jest.spyOn(component.folderUploadInput()!.nativeElement, 'click').mockImplementation(() => {})
+    actions[0].click()
+    expect(files).toHaveBeenCalledTimes(1)
+    expect(folder).not.toHaveBeenCalled()
+    actions[1].click()
+    expect(folder).toHaveBeenCalledTimes(1)
+
+    fixture.componentRef.setInput('fileUploader', null)
+    fixture.detectChanges()
+    expect(host.querySelector('z-empty')).not.toBeNull()
+    expect(host.querySelectorAll('z-empty button')).toHaveLength(0)
+  })
+
+  it('keeps the library document mounted and avoids showing empty actions while a file loads', async () => {
+    const { fixture, component } = await setup({ rootFiles: [] })
+    fixture.componentRef.setInput('layout', 'library')
+    fixture.detectChanges()
+    const host: HTMLElement = fixture.nativeElement
+    const document = host.querySelector('xp-file-document')
+    component.fileLoading.set(true)
+    fixture.detectChanges()
+    expect(host.querySelector('z-empty')).toBeNull()
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('XP.Common.Loading')
+    await component.openFile({ filePath: 'SKILL.md', fullPath: 'SKILL.md', hasChildren: false } as FileTreeNode)
+    fixture.detectChanges()
+    expect(host.querySelector('xp-file-document')).toBe(document)
+    expect(host.querySelector('xp-file-viewer')).not.toBeNull()
+    expect(host.querySelector('[role="status"]')).toBeNull()
   })
 
   const originalCreateObjectURL = URL.createObjectURL
@@ -134,18 +172,36 @@ describe('FileWorkbenchComponent', () => {
   })
 
   it('filters loaded workspace files by path in library search', async () => {
-    const { component } = await setup()
+    const { component, fixture } = await setup()
+    fixture.componentRef.setInput('layout', 'library')
+    fixture.detectChanges()
+    const host: HTMLElement = fixture.nativeElement
+    const search = host.querySelector<HTMLInputElement>('z-search-input input')!
+    const previous = component.activeFilePath()
     const docsNode = component.fileTree().find((item) => item.fullPath === 'docs')
     if (!docsNode) {
       throw new Error('Expected docs node to be present')
     }
 
     await component.toggleDirectory(docsNode)
-    component.treeSearchQuery.set('guide')
+    search.value = 'guide'
+    search.dispatchEvent(new Event('input'))
+    fixture.detectChanges()
 
     expect(component.visibleFileTree()).toHaveLength(1)
     expect(component.visibleFileTree()[0]?.fullPath).toBe('docs')
     expect((component.visibleFileTree()[0]?.children as FileTreeNode[])?.[0]?.fullPath).toBe('docs/guide.md')
+    search.value = 'missing-file'
+    search.dispatchEvent(new Event('input'))
+    fixture.detectChanges()
+    expect(component.visibleFileTree()).toHaveLength(0)
+    expect(fixture.debugElement.query(By.directive(MockFileTreeComponent)).componentInstance.emptyTitle).toBe(
+      'XP.Chat.NoResults'
+    )
+    host.querySelector<HTMLButtonElement>('z-search-input button')!.click()
+    fixture.detectChanges()
+    expect(component.visibleFileTree()).toHaveLength(2)
+    expect(component.activeFilePath()).toBe(previous)
   })
 
   it('downloads folder nodes through the configured downloader', async () => {
@@ -359,6 +415,78 @@ describe('FileWorkbenchComponent', () => {
     expect(fileDownloader).toHaveBeenCalledTimes(downloadCallsBefore)
   })
 
+  it('opts both panes into the editor layout without confusing upload progress with the destination', async () => {
+    const { component, fixture } = await setup()
+    const tree = fixture.debugElement.query(By.directive(MockFileTreeComponent)).componentInstance
+    const viewer = fixture.debugElement.query(By.directive(MockFileViewerComponent)).componentInstance
+    expect(tree.surface).toBe('card')
+    expect(viewer.surface).toBe('card')
+    fixture.componentRef.setInput('layout', 'editor')
+    fixture.detectChanges()
+    expect(tree.surface).toBe('editor')
+    expect(viewer.surface).toBe('editor')
+    expect(tree.uploadTargetHint).toBeNull()
+    component.selectedTreeItem.set({ path: 'scripts/main.py', isDirectory: false })
+    fixture.detectChanges()
+    expect(component.uploadTargetPath()).toBe('scripts')
+    expect(tree.uploadTargetHint).toBe('XP.Files.UploadTarget')
+    fixture.componentRef.setInput('layout', 'library')
+    fixture.detectChanges()
+    expect(tree.surface).toBe('plain')
+    expect(viewer.surface).toBe('plain')
+    expect(tree.uploadTargetHint).toBe('XP.Files.UploadTarget')
+    expect(component.uploadTargetDisplayPath()).toBe('./scripts')
+  })
+
+  it('keeps the draft, tree highlight and upload destination when a file switch is cancelled', async () => {
+    const { component, fixture, fileLoader, fileUploader } = await setup()
+    fixture.componentRef.setInput('layout', 'editor')
+    await component.openFile({ filePath: 'guide.md', fullPath: 'docs/guide.md', hasChildren: false } as FileTreeNode)
+    await component.switchPanelMode('edit')
+    component.document.changeContent('# Unsaved guide')
+    fileLoader.mockClear()
+
+    await component.openFile({ filePath: 'SKILL.md', fullPath: 'SKILL.md', hasChildren: false } as FileTreeNode)
+    await component.document.resolveDirtyDialog('cancel')
+    fixture.detectChanges()
+
+    const tree = fixture.debugElement.query(By.directive(MockFileTreeComponent)).componentInstance
+    expect(fileLoader).not.toHaveBeenCalled()
+    expect(component.activeFilePath()).toBe('docs/guide.md')
+    expect(component.draftContent()).toBe('# Unsaved guide')
+    expect(component.dirty()).toBe(true)
+    expect(tree.activePath).toBe('docs/guide.md')
+    expect(component.uploadTargetPath()).toBe('docs')
+    const input = document.createElement('input')
+    const file = new File(['notes'], 'notes.txt')
+    Object.defineProperty(input, 'files', { value: [file] })
+    await component.onUploadFiles({ target: input } as Event)
+    expect(fileUploader).toHaveBeenCalledWith(file, 'docs')
+  })
+
+  it.each(['save', 'discard'] as const)('moves the tree selection and upload target only after %s', async (action) => {
+    const { component } = await setup()
+    await component.switchPanelMode('edit')
+    component.document.changeContent('# Unsaved draft')
+
+    await component.openFile({ filePath: 'guide.md', fullPath: 'docs/guide.md', hasChildren: false } as FileTreeNode)
+    expect(component.treeActivePath()).toBe('SKILL.md')
+    expect(component.uploadTargetPath()).toBe('')
+
+    await component.document.resolveDirtyDialog(action)
+    expect(component.activeFilePath()).toBe('docs/guide.md')
+    expect(component.treeActivePath()).toBe('docs/guide.md')
+    expect(component.uploadTargetPath()).toBe('docs')
+  })
+
+  it('keeps the selection when the requested file does not load', async () => {
+    const { component } = await setup()
+    await component.openFile({ filePath: 'gone.md', fullPath: 'docs/gone.md', hasChildren: false } as FileTreeNode)
+    expect(component.activeFilePath()).toBe('SKILL.md')
+    expect(component.treeActivePath()).toBe('SKILL.md')
+    expect(component.uploadTargetPath()).toBe('')
+  })
+
   it('uses root as the upload target until a tree item is selected', async () => {
     const { component } = await setup()
 
@@ -386,7 +514,7 @@ describe('FileWorkbenchComponent', () => {
     expect(component.uploadTargetDisplayPath()).toBe('./docs')
   })
 
-  it('highlights the selected directory in the tree', async () => {
+  it('highlights a directory until the active file is selected again', async () => {
     const { component } = await setup()
 
     expect(component.treeActivePath()).toBe('SKILL.md')
@@ -400,6 +528,10 @@ describe('FileWorkbenchComponent', () => {
     } as FileTreeNode)
 
     expect(component.treeActivePath()).toBe('docs')
+
+    await component.openFile({ filePath: 'SKILL.md', fullPath: 'SKILL.md', hasChildren: false } as FileTreeNode)
+    expect(component.treeActivePath()).toBe('SKILL.md')
+    expect(component.uploadTargetPath()).toBe('')
   })
 
   it('toggles the desktop file tree from the viewer header control', async () => {

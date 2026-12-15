@@ -17,6 +17,7 @@ import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import type { DatasetSnapshot, EvolutionCandidate, EvolutionTargetDescriptor } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   XpDialogControlDirective,
   ZardButtonComponent,
@@ -31,6 +32,7 @@ import { CaseDraft, emptyCase, importCases, inspectDataset } from './dataset-dra
   selector: 'xp-replay-dataset-editor',
   standalone: true,
   imports: [
+    ZardIconComponent,
     TranslateModule,
     ReactiveFormsModule,
     ZardButtonComponent,

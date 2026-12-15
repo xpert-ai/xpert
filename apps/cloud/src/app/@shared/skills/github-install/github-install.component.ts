@@ -77,7 +77,7 @@ import { firstValueFrom } from 'rxjs'
         @if (showActions()) {
           <div xpDialogActionGroup="inline" class="flex justify-end">
             <button z-button type="submit" [zLoading]="installing()" [zDisabled]="installing()">
-              <z-icon zType="file_download" />
+              <z-icon zType="huge-download" />
               {{ 'XP.Skill.InstallGithubSkills' | translate: { Default: 'Install skills' } }}
             </button>
           </div>

@@ -1,16 +1,7 @@
 import { buttonVariants } from '@xpert-ai/shadcn-ui'
-import search from 'remixicon/icons/System/search-line.svg'
-import copy from 'remixicon/icons/Document/file-copy-line.svg'
-import download from 'remixicon/icons/System/download-2-line.svg'
-import close from 'remixicon/icons/System/close-line.svg'
-import up from 'remixicon/icons/Arrows/arrow-up-line.svg'
-import down from 'remixicon/icons/Arrows/arrow-down-line.svg'
-import check from 'remixicon/icons/System/checkbox-circle-fill.svg'
-import error from 'remixicon/icons/System/close-circle-line.svg'
-import running from 'remixicon/icons/System/loader-4-line.svg'
-import pause from 'remixicon/icons/Media/pause-line.svg'
+import { createStatusIcon, statusIcons } from '@/icons/rounded-dom'
 
-export const icons = { search, copy, download, close, up, down, check, error, running, pause }
+export const icons = statusIcons
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', classes = '') {
     const node = document.createElement(tag)
     if (text) node.append(document.createTextNode(text))
@@ -20,8 +11,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cla
 export function icon(name: keyof typeof icons) {
     const node = el('span', '', 'icon')
     node.setAttribute('aria-hidden', 'true')
-    // Static Remix Icon assets only. Activity content always uses text nodes.
-    node.innerHTML = icons[name]
+    node.append(createStatusIcon(name))
     return node
 }
 export function button(title: string, action: () => void, name?: keyof typeof icons) {

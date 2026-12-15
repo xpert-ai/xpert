@@ -27,7 +27,10 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { ApiKeyBindingType, SecretTokenBindingType, XpertTypeEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { Repository } from 'typeorm'
-import { UserOrganization } from '@xpert-ai/server-core'
+import { AssertUserXpertGrantQuery, UserOrganization } from '@xpert-ai/server-core'
+import { QueryBus } from '@nestjs/cqrs'
+import { Test } from '@nestjs/testing'
+import { getRepositoryToken } from '@nestjs/typeorm'
 import { PublishedXpertAccessService } from './published-xpert-access.service'
 import { Xpert } from '../xpert.entity'
 import { runWithPublishedAgent, publishedAgentDelegation } from '../published-agent/with-published-agent'
@@ -206,6 +209,7 @@ describe('PublishedXpertAccessService', () => {
         const repository = {
             findOne: jest.fn().mockResolvedValue({
                 id: 'xpert-public-1',
+                latest: true,
                 tenantId: 'tenant-1',
                 organizationId: null,
                 publishAt: new Date(),
@@ -377,7 +381,10 @@ describe('PublishedXpertAccessService', () => {
         expect(repository.findOne).not.toHaveBeenCalled()
     })
 
-    it('accepts the exact Assistant audience of a delegated user session without replacing Project access with catalog access', async () => {
+    it.each([
+        { kind: 'project', projectId: 'project' },
+        { kind: 'conversation', conversationId: 'chat', requesterXpertId: 'requester' }
+    ])('revalidates the original $kind grant on every resource read without an HTTP guard', async (grantSource) => {
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
             id: 'user-1',
             tenantId: 'tenant-1',
@@ -385,7 +392,7 @@ describe('PublishedXpertAccessService', () => {
             requestedUserId: 'user-1',
             principalType: 'client_secret',
             clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
-            grantSource: { kind: 'project', projectId: 'project' },
+            grantSource,
             resourceScope: { kind: 'assistant', xpertId: 'xpert-user-1' },
             apiKey: {
                 type: ApiKeyBindingType.ASSISTANT,
@@ -402,14 +409,28 @@ describe('PublishedXpertAccessService', () => {
             }),
             createQueryBuilder: jest.fn().mockReturnValue(createQueryBuilderMock({ count: 1 }))
         }
-        const service = new PublishedXpertAccessService(asXpertRepository(repository))
+        const execute = jest.fn()
+        const module = await Test.createTestingModule({
+            providers: [
+                PublishedXpertAccessService,
+                { provide: getRepositoryToken(Xpert), useValue: repository },
+                { provide: QueryBus, useValue: { execute } }
+            ]
+        }).compile()
+        const service = module.get(PublishedXpertAccessService)
 
         await expect(service.getAccessiblePublishedXpert('xpert-user-1')).resolves.toMatchObject({
             id: 'xpert-user-1'
         })
+        expect(execute).toHaveBeenCalledWith(expect.any(AssertUserXpertGrantQuery))
+        execute.mockRejectedValueOnce(new ForbiddenException())
+        await expect(service.getAccessiblePublishedXpert('xpert-user-1')).rejects.toThrow(ForbiddenException)
+        expect(execute).toHaveBeenCalledTimes(2)
+        expect(repository.findOne).toHaveBeenCalledTimes(1)
         expect(repository.createQueryBuilder).toHaveBeenCalled()
         repository.createQueryBuilder.mockReturnValue(createQueryBuilderMock({ count: 0 }))
         await expect(service.getAccessiblePublishedXpert('xpert-user-1')).rejects.toThrow(ForbiddenException)
+        await module.close()
     })
 
     it('discovers resources for the exact delegated audience using the actor organization and membership filters', async () => {

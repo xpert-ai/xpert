@@ -1,3 +1,4 @@
+import { checkDraftRevision } from '../../shared/draft-revision'
 import {
     agentLabel,
     IKnowledgebase,
@@ -74,6 +75,7 @@ export class XpertPublishHandler implements ICommandHandler<XpertPublishCommand>
             ]
         })
 
+        if (command.expectedRevision !== undefined) checkDraftRevision(xpert, command.expectedRevision)
         if (command.resumePublished) {
             if (
                 !xpert.publishAt ||

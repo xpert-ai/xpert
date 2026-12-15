@@ -9,7 +9,7 @@ import { injectOrganization } from '@cloud/app/@core/state'
 import { RemoteEditorClose } from './remote-editor-close'
 import { matchesHost, matchesSubscription, createRemoteHostEvent } from './remote-host-event-filters'
 import { createLocalDraftBridge } from '@xpert-ai/xpert-sdk/workbench/browser'
-import { getAvailableFrameHeight } from './remote-frame-layout'
+import { getAvailableFrameHeight, RemoteFramePaint, RETAINED_VIEW_TAB } from './remote-frame-layout'
 import { remoteViewState } from './remote-view-state'
 import { remoteFileDataUrl } from './remote-file-data-url'
 import { createRemoteTheme, type RemoteComponentTheme, type RemoteComponentThemeMode } from './remote-component-theme'
@@ -54,14 +54,10 @@ import {
   type XpertViewHostEventMessage
 } from '../view-host-event-bus.service'
 
-type RemoteComponentDebugState = {
-  enabled: boolean
-  production: boolean
-}
-
 @Component({
   standalone: true,
   selector: 'xp-remote-component-renderer',
+  host: { '[class.relative]': 'retained' },
   imports: [CommonModule, SafePipe, TranslateModule, ErrorStateComponent],
   template: `
     @if (error()) {
@@ -91,10 +87,21 @@ type RemoteComponentDebugState = {
         </div>
       </div>
     } @else {
+      @if (starting()) {
+        <div
+          role="status"
+          aria-busy="true"
+          class="absolute inset-0 flex items-center justify-center bg-background text-sm text-muted-foreground"
+        >
+          {{ 'XP.KEY_WORDS.Loading' | translate: { Default: 'Loading...' } }}
+        </div>
+      }
       @if (entryUrl()) {
         @if (isolatedOrigin()) {
           <iframe
             #frame
+            [style.color-scheme]="retained ? remoteThemeMode() : null"
+            [class.invisible]="starting()"
             [attr.inert]="contextReady() ? null : ''"
             class="block w-full border-0"
             [class.h-full]="fillAvailableHeight()"
@@ -109,6 +116,8 @@ type RemoteComponentDebugState = {
         } @else {
           <iframe
             #frame
+            [style.color-scheme]="retained ? remoteThemeMode() : null"
+            [class.invisible]="starting()"
             [attr.inert]="contextReady() ? null : ''"
             class="block w-full border-0"
             [class.h-full]="fillAvailableHeight()"
@@ -158,6 +167,9 @@ export class RemoteComponentRendererComponent {
   readonly frame = viewChild('frame', { read: ElementRef<HTMLIFrameElement> })
 
   readonly contextReady = signal(false)
+  readonly #paint = new RemoteFramePaint()
+  readonly retained = inject(RETAINED_VIEW_TAB, { optional: true })
+  readonly starting = computed(() => this.retained && !this.#paint.painted())
   readonly #contextCancelled = new Subject<void>()
   readonly entryUrl = signal<string | null>(null)
   readonly error = signal<string | null>(null)
@@ -309,6 +321,7 @@ export class RemoteComponentRendererComponent {
         return
       }
       this.sendToFrame('viewActive', { active })
+      if (this.retained) this.sendToFrame('visibility', { visible: active })
     })
   }
 
@@ -391,10 +404,16 @@ export class RemoteComponentRendererComponent {
     const objectUrl = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
     this.#entryObjectUrl = objectUrl
     this.entryUrl.set(objectUrl)
+    if (this.retained)
+      this.#paint.waitForInit(() => {
+        this.clearEntryUrl()
+        this.error.set('Timed out waiting for the view to send ready.')
+      })
     this.scheduleSrcdocFallbackCheck()
   }
 
   private clearEntryUrl() {
+    this.#paint.reset()
     this.cancelSrcdocFallbackCheck()
     const objectUrl = this.#entryObjectUrl
     this.#entryObjectUrl = null
@@ -709,6 +728,7 @@ export class RemoteComponentRendererComponent {
 
     if (commandKey === WORKBENCH_CONTENT_DRAFT_COMMAND)
       return this.#localDraft()(message.payload, this.#draftAbort.signal)
+    if (this.retained && !this.active()) return { success: false, code: 'inactive' }
     return this.#clientCommands.execute(commandKey, message.payload, {
       instanceId: this.instanceId(),
       hostType: this.hostType(),
@@ -910,6 +930,8 @@ export class RemoteComponentRendererComponent {
   private sendInitToFrame() {
     if (!this.contextReady()) return
     this.#initializedRevision = this.#entryRequestId
+    // Retained tabs deliver activation through visibility without reinitializing the document.
+    const active = this.retained ? untracked(this.active) : this.active()
     this.sendToFrame('init', {
       manifest: this.manifest(),
       payload: {},
@@ -922,20 +944,15 @@ export class RemoteComponentRendererComponent {
       scopeRevision: this.#entryRequestId,
       locale: this.remoteLocale(),
       theme: this.getRemoteTheme(),
-      debug: this.getRemoteDebugState(),
-      active: this.active()
+      debug: { enabled: !environment.production, production: environment.production },
+      active,
+      ...(this.retained ? { visible: active } : {})
     })
+    if (this.retained) this.#paint.afterInit()
   }
 
   private getRemoteTheme(): RemoteComponentTheme {
     return createRemoteTheme(this.#document, this.remoteThemeMode())
-  }
-
-  private getRemoteDebugState(): RemoteComponentDebugState {
-    return {
-      enabled: !environment.production,
-      production: environment.production
-    }
   }
 }
 

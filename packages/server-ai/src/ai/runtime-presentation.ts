@@ -18,6 +18,7 @@ import { z } from 'zod/v3'
 import type { SseMessageEvent } from '../shared/stream/redis-sse.service'
 import { publicAppPlatformRuntimeError } from '../plugin-resource/app-platform/platform-error'
 import { executionDuration } from '../shared/stream/execution-duration'
+import { runtimeSubAgentIdentity } from '../shared/stream/agent-run-identity'
 
 const optionalText = z.string().optional()
 const date = z.union([z.string(), z.date()]).optional()
@@ -53,6 +54,7 @@ const appPart = identity.extend({
 })
 const lifecycle = z.object({
     id: optionalText,
+    metadata: z.unknown().optional(),
     conversationId: optionalText,
     threadId: optionalText,
     parentId: optionalText.nullable(),
@@ -67,6 +69,15 @@ const lifecycle = z.object({
     updatedAt: date
 })
 const envelope = z.object({ type: z.string(), event: optionalText, data: z.unknown().optional() })
+// The receipt replaces a local optimistic input; it must not expose the message body or internal envelope.
+const inputAcknowledgement = z.object({
+    userMessage: z.object({
+        id: z.string().min(1),
+        clientMessageId: z.string().min(1),
+        createdAt: date,
+        updatedAt: date
+    })
+})
 
 export function usesRuntimePresentation() {
     return (
@@ -149,11 +160,19 @@ export function runtimeStreamPayload(value: unknown): unknown | null {
         return null
     const data = lifecycle.safeParse(payload.data)
     if (!data.success) return null
-    const { error, ...fields } = data.data
+    const { error, metadata, ...fields } = data.data
+    const isAgent = payload.event === 'on_agent_start' || payload.event === 'on_agent_end'
+    const acknowledgement =
+        payload.event === 'on_conversation_start' ? inputAcknowledgement.safeParse(payload.data) : null
     return {
         type: 'event',
         event: payload.event,
-        data: { ...fields, ...(fields.status === 'error' ? { error: runtimePresentationError(error) } : {}) }
+        data: {
+            ...fields,
+            ...(isAgent ? runtimeSubAgentIdentity(metadata) : {}),
+            ...(acknowledgement?.success ? acknowledgement.data : {}),
+            ...(fields.status === 'error' ? { error: runtimePresentationError(error) } : {})
+        }
     }
 }
 

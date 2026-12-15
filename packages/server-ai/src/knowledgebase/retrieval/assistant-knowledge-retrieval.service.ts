@@ -2,8 +2,10 @@ import { Injectable } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { UserType } from '@xpert-ai/contracts'
+import { isPublicVisitorSession } from '@xpert-ai/server-core'
 import type { AssistantRuntimeCredential } from '@xpert-ai/server-core'
-import { FindOneOptions, Repository } from 'typeorm'
+import { FindOneOptions, Repository, SelectQueryBuilder } from 'typeorm'
 import { applyAssistantRuntimeCredential } from '../../xpert/shared/index'
 import { GetAccessiblePublishedXpertQuery } from '../../xpert/published-agent/get-accessible-published-xpert.query'
 import { publishedAgentDelegation } from '../../xpert/published-agent/with-published-agent'
@@ -25,6 +27,58 @@ export class AssistantKnowledgeRetrievalService {
         private readonly resources: KnowledgeResourceAccessService,
         private readonly queries: QueryBus
     ) {}
+
+    async findPublicBound(
+        ids: string[],
+        scope: SearchScope,
+        options?: Pick<FindOneOptions<Knowledgebase>, 'select' | 'relations'>
+    ): Promise<Knowledgebase[]> {
+        const visitor = RequestContext.currentApiPrincipal()
+        const delegation = publishedAgentDelegation()
+        if (
+            !isPublicVisitorSession(visitor) ||
+            visitor.type !== UserType.COMMUNICATION ||
+            visitor.isActive === false ||
+            !visitor.id ||
+            !visitor.clientSecretId ||
+            !visitor.tenantId ||
+            visitor.tenantId !== RequestContext.currentTenantId() ||
+            visitor.resourceScope?.kind !== 'assistant' ||
+            !visitor.resourceScope.xpertId?.trim() ||
+            !ids?.length ||
+            (scope.tenantId != null && scope.tenantId !== visitor.tenantId)
+        )
+            throw knowledgebaseAccessDenied()
+
+        const assistantId = visitor.resourceScope.xpertId
+        if (
+            (scope.xpertId != null && scope.xpertId !== assistantId) ||
+            (delegation && (delegation.requesterXpertId !== assistantId || delegation.xpertId !== assistantId))
+        )
+            throw knowledgebaseAccessDenied()
+
+        // Public execution consumes only the current publication's dependencies.
+        // It does not acquire the owner's identity or authoring workspace permissions.
+        const binding = this.libraries.manager
+            .createQueryBuilder(Xpert, 'xpert')
+            .where('xpert.id = :publicAssistantId AND xpert."tenantId" = :publicTenantId', {
+                publicAssistantId: assistantId,
+                publicTenantId: visitor.tenantId
+            })
+            .andWhere('xpert."organizationId" IS NOT DISTINCT FROM :publicOrganizationId', {
+                publicOrganizationId: visitor.requestedOrganizationId ?? null
+            })
+            .andWhere('xpert.latest = true AND xpert.active IS DISTINCT FROM false')
+            .andWhere('xpert."publishAt" IS NOT NULL AND xpert."deletedAt" IS NULL')
+            .andWhere(`COALESCE(xpert.app::jsonb ->> 'enabled', 'false') = 'true'`)
+            .andWhere(`COALESCE(xpert.app::jsonb ->> 'public', 'false') = 'true'`)
+            .andWhere(`EXISTS (SELECT 1 FROM xpert_workspace public_workspace
+                WHERE public_workspace.id = xpert."workspaceId"
+                  AND public_workspace."tenantId" = xpert."tenantId"
+                  AND public_workspace."organizationId" IS NOT DISTINCT FROM xpert."organizationId"
+                  AND public_workspace.status IS DISTINCT FROM 'archived')`)
+        return this.findLibraries(binding, 'xpert', ids, scope, options)
+    }
 
     async findBound(
         credential: AssistantRuntimeCredential,
@@ -66,6 +120,16 @@ export class AssistantKnowledgeRetrievalService {
                 { targetId: target.id, targetWorkspaceId: target.workspaceId ?? null }
             )
         }
+        return this.findLibraries(binding, owner, ids, scope, options)
+    }
+
+    private async findLibraries(
+        binding: SelectQueryBuilder<Xpert>,
+        owner: string,
+        ids: string[],
+        scope: SearchScope,
+        options?: Pick<FindOneOptions<Knowledgebase>, 'select' | 'relations'>
+    ): Promise<Knowledgebase[]> {
         binding
             .innerJoin(`${owner}.knowledgebases`, 'bound')
             .select('bound.id')

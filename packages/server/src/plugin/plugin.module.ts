@@ -1,9 +1,9 @@
+import { ApplicationPluginInstaller } from './application-dependencies/application-plugin-installer.service'
+import { ApplicationPluginSource } from './application-dependencies/application-plugin-source.service'
 import { PluginPublicationRecovery } from './installation/plugin-publication-recovery.service'
+import { SetupApplicationCatalog } from './setup-applications/setup-application-catalog'
+import { SetupApplicationMarketplace } from './setup-applications/setup-application-marketplace.service'
 import { runPluginStartupStep } from './plugin-startup-step'
-import { SetupPluginsCatalog } from './setup/setup-plugins.catalog'
-import { SetupPluginsController } from './setup/setup-plugins.controller'
-import { SetupPluginsService } from './setup/setup-plugins.service'
-import { SetupPluginsStore } from './setup/setup-plugins.store'
 import { ConfigModule, ConfigService, getConfig } from '@xpert-ai/server-config'
 import { DynamicModule, Global, Inject, Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
 import { DiscoveryModule, ModuleRef } from '@nestjs/core'
@@ -64,12 +64,7 @@ import { PluginConfigurationReader } from './configuration/plugin-configuration-
 		TypeOrmModule.forFeature([PluginInstance, PluginMarketplaceSource, PluginMarketplaceRegistryItem, Integration]),
 		CqrsModule
 	],
-	controllers: [
-		PluginController,
-		PluginMarketplacePublicController,
-		PluginMarketplaceController,
-		SetupPluginsController
-	],
+	controllers: [PluginController, PluginMarketplacePublicController, PluginMarketplaceController],
 	exports: [
 		StrategyBus,
 		XpertToolProviderRegistry,
@@ -80,10 +75,11 @@ import { PluginConfigurationReader } from './configuration/plugin-configuration-
 		LOADED_PLUGINS
 	],
 	providers: [
+		SetupApplicationCatalog,
+		SetupApplicationMarketplace,
+		ApplicationPluginInstaller,
+		ApplicationPluginSource,
 		PluginPublicationRecovery,
-		SetupPluginsService,
-		SetupPluginsStore,
-		SetupPluginsCatalog,
 		{ provide: LOADED_PLUGINS, useValue: loaded },
 		PluginConfigResolverProvider,
 		{

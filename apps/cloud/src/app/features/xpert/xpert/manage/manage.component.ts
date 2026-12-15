@@ -6,7 +6,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 import { Component, computed, inject, signal, ViewContainerRef } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { Router } from '@angular/router'
-import { uploadYamlFile } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, uploadYamlFile } from '@xpert-ai/headless-ui'
 import { CdkConfirmDeleteComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { pick } from 'lodash-es'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
@@ -25,6 +25,7 @@ import { createOverwriteDraftFromDsl, TImportedXpertDsl } from './import-dsl.uti
   selector: 'xpert-basic-manage',
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     TranslateModule,

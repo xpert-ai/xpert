@@ -8,7 +8,7 @@ import {
     ListTodo,
     Activity,
     CircleAlert
-} from 'lucide-react'
+} from '@/icons/hugeicons'
 import { Button, Badge } from '@xpert-ai/shadcn-ui'
 import { treeLabels, statusLabel } from './tree-labels'
 import { useTreeContext } from './use-tree'

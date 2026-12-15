@@ -6,7 +6,7 @@ import { trigger } from '@angular/animations'
 import { of } from 'rxjs'
 import { AiFeatureEnum, Store } from '../../../@core'
 import { XpertHomeService } from '../../../xpert'
-import { ClawXpertFacade } from '../clawxpert/clawxpert.facade'
+import { BosiFacade } from '../bosi/bosi.facade'
 import { ChatHomeService } from '../home.service'
 import { ChatHomeComponent } from './home.component'
 
@@ -20,7 +20,7 @@ jest.mock('../../../@core', () => {
   return {
     AiFeatureEnum: {
       FEATURE_XPERT: 'FEATURE_XPERT',
-      FEATURE_XPERT_CLAWXPERT: 'FEATURE_XPERT_CLAWXPERT'
+      FEATURE_XPERT_BOSI: 'FEATURE_XPERT_BOSI'
     },
     Store
   }
@@ -34,8 +34,8 @@ jest.mock('../home.service', () => ({
   ChatHomeService: class ChatHomeService {}
 }))
 
-jest.mock('../clawxpert/clawxpert.facade', () => ({
-  ClawXpertFacade: class ClawXpertFacade {}
+jest.mock('../bosi/bosi.facade', () => ({
+  BosiFacade: class BosiFacade {}
 }))
 
 @Component({
@@ -68,7 +68,7 @@ describe('ChatHomeComponent', () => {
       featureContextHydrationLoading$: of(false),
       featureContextHydrationLoading: false,
       hasFeatureEnabled: jest.fn((feature: string) =>
-        [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_CLAWXPERT].includes(feature as AiFeatureEnum)
+        [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_BOSI].includes(feature as AiFeatureEnum)
       )
     }
 
@@ -85,7 +85,7 @@ describe('ChatHomeComponent', () => {
             useValue: homeService
           },
           {
-            provide: ClawXpertFacade,
+            provide: BosiFacade,
             useValue: {}
           }
         ]
@@ -96,7 +96,7 @@ describe('ChatHomeComponent', () => {
       imports: [ChatHomeComponent],
       providers: [
         provideRouter([
-          { path: 'chat/clawxpert/c', component: DummyComponent },
+          { path: 'chat/bosi/c', component: DummyComponent },
           { path: '**', component: DummyComponent }
         ]),
         provideNoopAnimations(),
@@ -122,13 +122,13 @@ describe('ChatHomeComponent', () => {
     expect(fixture.nativeElement.querySelector('[data-chat-sidebar-xperts]')).toBeNull()
   })
 
-  it('redirects ClawXpert routes to Explore when the feature is disabled after hydration', async () => {
+  it('redirects Bosi routes to Explore when the feature is disabled after hydration', async () => {
     store.hasFeatureEnabled.mockImplementation((feature: string) => feature === AiFeatureEnum.FEATURE_XPERT)
 
     const router = TestBed.inject(Router)
     Object.defineProperty(router, 'url', {
       configurable: true,
-      get: () => '/chat/clawxpert/c'
+      get: () => '/chat/bosi/c'
     })
     const navigateSpy = jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true)
 
@@ -139,7 +139,7 @@ describe('ChatHomeComponent', () => {
     expect(navigateSpy).toHaveBeenCalledWith('/explore')
   })
 
-  it('does not redirect away from ClawXpert while feature hydration is loading', async () => {
+  it('does not redirect away from Bosi while feature hydration is loading', async () => {
     store.featureContextHydrationLoading$ = of(true)
     store.featureContextHydrationLoading = true
     store.hasFeatureEnabled.mockImplementation((feature: string) => feature === AiFeatureEnum.FEATURE_XPERT)
@@ -147,7 +147,7 @@ describe('ChatHomeComponent', () => {
     const router = TestBed.inject(Router)
     Object.defineProperty(router, 'url', {
       configurable: true,
-      get: () => '/chat/clawxpert/c'
+      get: () => '/chat/bosi/c'
     })
     const navigateSpy = jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true)
 

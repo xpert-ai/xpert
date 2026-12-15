@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import { Injectable } from '@nestjs/common'
 import { ToolMessage } from '@langchain/core/messages'
 import { tool } from '@langchain/core/tools'
@@ -43,7 +44,7 @@ const toolName = 'desktop_window_control'
 export class DesktopComputerMiddleware implements IAgentMiddlewareStrategy {
     meta: TAgentMiddlewareMeta = {
         name: 'DesktopComputerUse',
-        icon: { type: 'emoji', value: '🖥️' },
+        icon: { type: 'svg', value: builtinIcon('browser') },
         label: { en_US: 'Local window control', zh_Hans: '本机窗口操作' },
         description: {
             en_US: 'Read and operate the window selected for this task in Bosi for macOS.',

@@ -115,14 +115,15 @@ export class KnowledgeWorkbenchViewProvider implements IXpertViewExtensionProvid
         return context.hostType === 'agent'
     }
 
-    getViewManifests(_context: XpertResolvedViewHostContext, slot: string): XpertExtensionViewManifest[] {
-        if (slot !== AGENT_WORKBENCH_SLOT) {
+    getViewManifests(context: XpertResolvedViewHostContext, slot: string): XpertExtensionViewManifest[] {
+        if (slot !== AGENT_WORKBENCH_SLOT || !this.supports(context)) {
             return []
         }
 
         return [
             {
                 key: KNOWLEDGE_WORKBENCH_VIEW_KEY,
+                access: { publicVisitor: 'deny' },
                 title: text('Knowledgebase Workbench', '知识库 Workbench'),
                 description: text(
                     'Browse, preview, upload, select, and cite knowledgebase documents from the assistant workbench.',
@@ -229,14 +230,14 @@ export class KnowledgeWorkbenchViewProvider implements IXpertViewExtensionProvid
                     {
                         key: 'refresh',
                         label: text('Refresh', '刷新'),
-                        icon: 'ri-refresh-line',
+                        icon: 'huge-refresh',
                         placement: 'toolbar',
                         actionType: 'refresh'
                     },
                     {
                         key: 'create_folder',
                         label: text('New Folder', '新建文件夹'),
-                        icon: 'ri-folder-add-line',
+                        icon: 'huge-folder-add',
                         placement: 'toolbar',
                         actionType: 'invoke',
                         inputSchema: createFolderInputSchema
@@ -244,7 +245,7 @@ export class KnowledgeWorkbenchViewProvider implements IXpertViewExtensionProvid
                     {
                         key: 'upload_document',
                         label: text('Upload', '上传'),
-                        icon: 'ri-upload-line',
+                        icon: 'huge-upload',
                         placement: 'toolbar',
                         actionType: 'invoke',
                         transport: 'file'
@@ -252,7 +253,7 @@ export class KnowledgeWorkbenchViewProvider implements IXpertViewExtensionProvid
                     {
                         key: 'start_processing',
                         label: text('Process', '处理'),
-                        icon: 'ri-cpu-line',
+                        icon: 'huge-cpu',
                         placement: 'toolbar',
                         actionType: 'invoke',
                         inputSchema: documentIdsInputSchema

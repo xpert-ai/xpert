@@ -25,7 +25,7 @@
   <header class="border-b border-border px-5 pb-5 pt-3">
     <div class="flex items-center gap-2">
       <z-badge zType="secondary" zShape="pill">
-        <z-icon zType="folder" class="mr-1 inline size-3.5" />
+        <z-icon zType="huge-folder" class="mr-1 inline size-3.5" />
         {{ 'XP.Knowledgebase.Folder' | translate: { Default: 'Folder' } }}
       </z-badge>
       <span class="flex-1"></span>
@@ -37,7 +37,7 @@
         [attr.aria-label]="'XP.Knowledgebase.CloseInspector' | translate: { Default: 'Close details' }"
         (click)="vm().closeDocumentInspector()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
       <button
         z-button
@@ -48,13 +48,13 @@
         [cdkMenuTriggerFor]="rowMenu()"
         [cdkMenuTriggerData]="{ doc: document }"
       >
-        <z-icon zType="ellipsis" />
+        <z-icon zType="huge-more" />
       </button>
     </div>
 
     <div class="mt-3 flex items-start gap-3">
       <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <z-icon zType="folder" class="size-5" />
+        <z-icon zType="huge-folder" class="size-5" />
       </span>
       <div class="min-w-0">
         <h2 class="truncate text-xl font-semibold tracking-tight text-text-primary">{{ document.name }}</h2>
@@ -69,7 +69,7 @@
     <section class="grid grid-cols-2 gap-3">
       <div class="rounded-lg border border-border bg-muted/20 p-3">
         <div class="flex items-center gap-2 text-xs text-text-tertiary">
-          <z-icon zType="description" class="size-4" />
+          <z-icon zType="huge-file-text" class="size-4" />
           {{ 'XP.Knowledgebase.DirectDocuments' | translate: { Default: 'Direct documents' } }}
         </div>
         <p class="mt-2 text-2xl font-semibold tabular-nums text-text-primary">
@@ -78,7 +78,7 @@
       </div>
       <div class="rounded-lg border border-border bg-muted/20 p-3">
         <div class="flex items-center gap-2 text-xs text-text-tertiary">
-          <z-icon zType="folder" class="size-4" />
+          <z-icon zType="huge-folder" class="size-4" />
           {{ 'XP.Knowledgebase.DirectSubfolders' | translate: { Default: 'Direct subfolders' } }}
         </div>
         <p class="mt-2 text-2xl font-semibold tabular-nums text-text-primary">
@@ -89,7 +89,7 @@
 
     <section class="mt-4 grid grid-cols-2 gap-2.5">
       <button z-button zType="default" class="w-full" (click)="vm().openFolder(document)">
-        <z-icon zType="folder-open" />
+        <z-icon zType="huge-folder-open" />
         {{ 'XP.Knowledgebase.OpenFolder' | translate: { Default: 'Open folder' } }}
       </button>
       <button
@@ -99,7 +99,7 @@
         [zDisabled]="vm().vectorMutationLocked()"
         (click)="vm().uploadIntoFolder(document)"
       >
-        <z-icon zType="upload" />
+        <z-icon zType="huge-upload" />
         {{ 'XP.Knowledgebase.UploadHere' | translate: { Default: 'Upload here' } }}
       </button>
     </section>
@@ -119,7 +119,7 @@
 
       <div class="mt-3 overflow-hidden rounded-lg border border-border bg-background">
         <div class="flex h-10 items-center gap-2 border-b border-border bg-muted/30 px-3 text-sm font-medium">
-          <z-icon zType="folder-open" class="size-4 text-primary" />
+          <z-icon zType="huge-folder-open" class="size-4 text-primary" />
           <span class="min-w-0 flex-1 truncate text-text-primary">{{ document.name }}</span>
           <span class="text-xs font-normal text-text-tertiary">
             {{ vm().folderChildCount(document.id).documentCount + vm().folderChildCount(document.id).folderCount }}
@@ -128,7 +128,7 @@
 
         @if (vm().folderBrowserLoading()) {
         <div class="flex h-28 items-center justify-center gap-2 text-sm text-text-tertiary" aria-live="polite">
-          <z-icon zType="loader-circle" class="size-4 animate-spin" />
+          <z-icon zType="huge-loader" class="size-4 animate-spin" />
           {{ 'XP.KEY_WORDS.Loading' | translate: { Default: 'Loading' } }}
         </div>
         } @else if (vm().folderBrowserNodes().length) {
@@ -140,7 +140,7 @@
         </div>
         } @else {
         <div class="flex h-28 flex-col items-center justify-center px-4 text-center text-sm text-text-tertiary">
-          <z-icon zType="folder-open" class="mb-2 size-5" />
+          <z-icon zType="huge-folder-open" class="mb-2 size-5" />
           {{ 'XP.Knowledgebase.EmptyFolder' | translate: { Default: 'This folder is empty.' } }}
         </div>
         }
@@ -167,20 +167,20 @@
             >
               @if (node.document.sourceType === vm().eKDocumentSourceType.FOLDER) { @if
               (vm().isFolderBrowserNodeLoading(node.document.id)) {
-              <z-icon zType="loader-circle" class="size-3.5 shrink-0 animate-spin text-text-tertiary" />
+              <z-icon zType="huge-loader" class="size-3.5 shrink-0 animate-spin text-text-tertiary" />
               } @else {
               <z-icon
-                [zType]="vm().isFolderBrowserExpanded(node.document.id) ? 'chevron-down' : 'chevron-right'"
+                [zType]="vm().isFolderBrowserExpanded(node.document.id) ? 'huge-chevron-down' : 'huge-chevron-right'"
                 class="size-3.5 shrink-0 text-text-tertiary"
               />
               }
               <z-icon
-                [zType]="vm().isFolderBrowserExpanded(node.document.id) ? 'folder-open' : 'folder'"
+                [zType]="vm().isFolderBrowserExpanded(node.document.id) ? 'huge-folder-open' : 'huge-folder'"
                 class="size-4 shrink-0 text-primary"
               />
               } @else {
               <span class="size-3.5 shrink-0"></span>
-              <z-icon zType="description" class="size-4 shrink-0 text-text-tertiary" />
+              <z-icon zType="huge-file-text" class="size-4 shrink-0 text-text-tertiary" />
               }
               <span class="min-w-0 flex-1 truncate text-text-primary" [title]="node.document.name">
                 {{ node.document.name }}
@@ -196,7 +196,7 @@
               [attr.aria-label]="'XP.Knowledgebase.OpenFolder' | translate: { Default: 'Open folder' }"
               (click)="$event.stopPropagation(); vm().openFolder(node.document)"
             >
-              <z-icon zType="arrow-right" class="size-3.5" />
+              <z-icon zType="huge-arrow-right" class="size-3.5" />
             </button>
             }
           </div>
@@ -215,7 +215,7 @@
     <section class="mt-6 rounded-lg border border-border bg-muted/20 p-4">
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-2">
-          <z-icon zType="tune" class="size-4 text-text-secondary" />
+          <z-icon zType="huge-sliders" class="size-4 text-text-secondary" />
           <h2 class="text-sm font-semibold text-text-primary">
             {{ 'XP.Knowledgebase.FolderProcessingPolicy' | translate: { Default: 'Folder processing policy' } }}
           </h2>
@@ -241,19 +241,19 @@
         [compact]="true"
       >
         <z-badge zType="outline" zShape="pill" class="border-text-success/30 bg-text-success/10 text-text-success">
-          <z-icon zType="circle" class="mr-1 inline size-2 fill-current" />
+          <z-icon zType="huge-circle" class="mr-1 inline size-2 fill-current" />
           {{ 'XP.Knowledgebase.ParsingComplete' | translate: { Default: 'Parsing complete' } }}
         </z-badge>
       </xp-parser-coverage>
       } @case (vm().eKBDocumentStatusEnum.ERROR) {
       <z-badge zType="destructive" zShape="pill">
-        <z-icon zType="circle" class="mr-1 inline size-2 fill-current" />
+        <z-icon zType="huge-circle" class="mr-1 inline size-2 fill-current" />
         {{ 'XP.Knowledgebase.ParsingFailed' | translate: { Default: 'Parsing failed' } }}
       </z-badge>
       } @default {
       <z-badge [zType]="vm().isProcessing(document.status) ? 'secondary' : 'outline'" zShape="pill">
         @if (vm().isProcessing(document.status)) {
-        <z-icon zType="loader-circle" zSize="sm" class="mr-1 inline-flex animate-spin" />
+        <z-icon zType="huge-loader" zSize="sm" class="mr-1 inline-flex animate-spin" />
         } {{ vm().documentStatusLabelKey(document.status) | translate: { Default:
         vm().documentStatusDefaultLabel(document.status) } }}
       </z-badge>
@@ -268,7 +268,7 @@
         [attr.aria-label]="'XP.Knowledgebase.CloseInspector' | translate: { Default: 'Close details' }"
         (click)="vm().closeDocumentInspector()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
       <button
         z-button
@@ -279,7 +279,7 @@
         [cdkMenuTriggerFor]="rowMenu()"
         [cdkMenuTriggerData]="{ doc: document }"
       >
-        <z-icon zType="ellipsis" />
+        <z-icon zType="huge-more" />
       </button>
     </div>
 
@@ -311,7 +311,7 @@
         <span
           class="pointer-events-none absolute -inset-x-px -bottom-px flex translate-y-full items-center justify-center gap-1 rounded-b-xl border-t border-border bg-background px-2 py-1.5 text-xs font-medium text-text-primary transition-transform duration-150 ease-out group-hover:translate-y-0 group-focus-visible:translate-y-0"
         >
-          <z-icon zType="fullscreen" class="size-3.5" />
+          <z-icon zType="huge-expand" class="size-3.5" />
           {{ 'XP.Knowledgebase.OpenDocumentDetails' | translate: { Default: 'Open details' } }}
         </span>
       </button>
@@ -319,7 +319,7 @@
       <div
         class="flex h-44 w-32 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 p-3 text-center"
       >
-        <z-icon zType="document_scanner" class="size-7 text-text-tertiary" />
+        <z-icon zType="huge-scan-text" class="size-7 text-text-tertiary" />
         <p class="mt-2 text-xs leading-5 text-text-tertiary">
           {{ 'XP.Knowledgebase.CoverUnavailable' | translate: { Default: 'Cover unavailable.' } }}
         </p>
@@ -391,7 +391,7 @@
         [zDisabled]="vm().vectorMutationLocked() || vm().isSystemManagedDocument(document)"
         (click)="vm().reprocess([document.id])"
       >
-        <z-icon zType="autorenew" />
+        <z-icon zType="huge-refresh" />
         {{ 'XP.Knowledgebase.Reprocess' | translate: { Default: 'Reprocess' } }}
       </button>
       <button
@@ -402,7 +402,7 @@
         [zDisabled]="!vm().canViewOriginalFile(document) || vm().isOriginalFileViewing(document.id)"
         (click)="vm().viewOriginalFile(document)"
       >
-        <z-icon zType="open_in_new" />
+        <z-icon zType="huge-external-link" />
         {{ 'XP.Knowledgebase.ViewOriginalFile' | translate: { Default: 'Original' } }}
       </button>
       <button
@@ -413,7 +413,7 @@
         [zDisabled]="vm().vectorMutationLocked()"
         (click)="vm().openChunkSettings(document)"
       >
-        <z-icon zType="tune" />
+        <z-icon zType="huge-sliders" />
         {{ 'XP.Knowledgebase.ModifyProcessingSettings' | translate: { Default: 'Settings' } }}
       </button>
     </section>
@@ -438,7 +438,7 @@
           <ng-template zStepLabel>
             <span [class.text-text-destructive]="vm().processStageState(document, $any(stage.key)) === 'error'">
               @if (vm().processStageState(document, $any(stage.key)) === 'active') {
-              <z-icon zType="loader-circle" zSize="sm" class="mr-1 inline-flex animate-spin text-text-accent" />
+              <z-icon zType="huge-loader" zSize="sm" class="mr-1 inline-flex animate-spin text-text-accent" />
               } {{ stage.labelKey | translate: { Default: stage.defaultLabel } }}
             </span>
           </ng-template>

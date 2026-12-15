@@ -56,7 +56,7 @@ import { getErrorMessage, IXpertAccessRequest } from '../../@core/types'
 
           @if (searchTerm()) {
             <button z-button zType="ghost" [zSize]="inDialog ? 'default' : 'sm'" type="button" (click)="resetSearch()">
-              <z-icon zType="x" />
+              <z-icon zType="huge-close" />
               {{ 'XP.KEY_WORDS.Reset' | translate: { Default: 'Reset' } }}
             </button>
           }
@@ -79,7 +79,7 @@ import { getErrorMessage, IXpertAccessRequest } from '../../@core/types'
             [zDisabled]="loading()"
             (click)="load()"
           >
-            <z-icon zType="autorenew" [class.animate-spin]="loading()" />
+            <z-icon zType="huge-refresh" [class.animate-spin]="loading()" />
             {{ 'XP.ACTIONS.Refresh' | translate: { Default: 'Refresh' } }}
           </button>
         </div>
@@ -89,7 +89,7 @@ import { getErrorMessage, IXpertAccessRequest } from '../../@core/types'
         <div
           class="m-4 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
         >
-          <z-icon zType="triangle-alert" class="mt-0.5 size-4" />
+          <z-icon zType="huge-alert" class="mt-0.5 size-4" />
           <span>{{ error() }}</span>
         </div>
       }
@@ -104,7 +104,7 @@ import { getErrorMessage, IXpertAccessRequest } from '../../@core/types'
         <div class="flex min-h-64 flex-1 items-center justify-center px-6 py-10 text-center">
           <div class="max-w-md">
             <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-              <z-icon zType="inbox" zSize="lg" />
+              <z-icon zType="huge-inbox" zSize="lg" />
             </div>
             <h3 class="mt-4 text-base font-semibold text-foreground">
               {{ 'XP.XpertAccessRequests.EmptyTitle' | translate: { Default: 'No pending requests' } }}
@@ -121,7 +121,7 @@ import { getErrorMessage, IXpertAccessRequest } from '../../@core/types'
         <div class="flex min-h-64 flex-1 items-center justify-center px-6 py-10 text-center">
           <div class="max-w-md">
             <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-              <z-icon zType="search" zSize="lg" />
+              <z-icon zType="huge-search" zSize="lg" />
             </div>
             <h3 class="mt-4 text-base font-semibold text-foreground">
               {{ 'XP.XpertAccessRequests.NoSearchResultsTitle' | translate: { Default: 'No matching requests' } }}
@@ -233,7 +233,7 @@ import { getErrorMessage, IXpertAccessRequest } from '../../@core/types'
                         [zDisabled]="processingId() === request.id"
                         (click)="reject(request)"
                       >
-                        <z-icon zType="block" />
+                        <z-icon zType="huge-ban" />
                         {{ 'XP.ACTIONS.Reject' | translate: { Default: 'Reject' } }}
                       </button>
                       <button
@@ -244,7 +244,7 @@ import { getErrorMessage, IXpertAccessRequest } from '../../@core/types'
                         [zDisabled]="processingId() === request.id"
                         (click)="approve(request)"
                       >
-                        <z-icon zType="done" />
+                        <z-icon zType="huge-check" />
                         {{ 'XP.ACTIONS.Approve' | translate: { Default: 'Approve' } }}
                       </button>
                     </div>

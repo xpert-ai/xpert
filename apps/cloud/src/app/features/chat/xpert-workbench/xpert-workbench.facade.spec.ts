@@ -4,7 +4,7 @@ jest.mock('../../../@core', () => ({
     USER: 'user'
   },
   AssistantCode: {
-    CLAWXPERT: 'clawxpert'
+    BOSI: 'bosi'
   },
   AssistantBindingService: class AssistantBindingService {},
   XpertAPIService: class XpertAPIService {},
@@ -29,8 +29,8 @@ import { ActivatedRoute, NavigationEnd, Router } from '@angular/router'
 import { TestBed } from '@angular/core/testing'
 import { signal } from '@angular/core'
 import type { XpertExtensionViewManifest, XpertViewQuery } from '@xpert-ai/contracts'
-import { createWorkbenchProjectNavigation } from '../clawxpert/workbench-project-navigation'
-import type { ClawXpertWorkspaceTab } from '../clawxpert/conversation-detail/workspace/tabs'
+import { createWorkbenchProjectNavigation } from '../bosi/workbench-project-navigation'
+import type { BosiWorkspaceTab } from '../bosi/conversation-detail/workspace/tabs'
 import { BehaviorSubject, Subject, map, of, throwError } from 'rxjs'
 import { TranslateService } from '@ngx-translate/core'
 import type { ChatKitControl } from '@xpert-ai/chatkit-angular'
@@ -442,7 +442,7 @@ describe('XpertWorkbenchFacade', () => {
       view: { type: 'table' },
       dataSource: { mode: 'platform' }
     }
-    const tabs = signal<ClawXpertWorkspaceTab[]>([])
+    const tabs = signal<BosiWorkspaceTab[]>([])
     const navigation = TestBed.runInInjectionContext(() =>
       createWorkbenchProjectNavigation({
         hostId: facade.assistantId,

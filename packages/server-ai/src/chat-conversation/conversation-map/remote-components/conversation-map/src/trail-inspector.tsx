@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronDown, ChevronRight, Crosshair, GitBranch, X } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ChevronRight, Crosshair, GitBranch, X } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import type { TrailGraph, TrailStep } from '@xpert-ai/contracts'
 import type { TrailLabels } from './trail-i18n'

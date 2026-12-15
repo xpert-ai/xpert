@@ -10,18 +10,18 @@
       <p class="mt-2 text-sm text-muted-foreground">{{ 'XP.ModelGateway.AccountDescription' | translate }}</p>
     </div>
     <button z-button zType="outline" type="button" [disabled]="loading()" (click)="load()">
-      <z-icon [zType]="loading() ? 'loader-circle' : 'refresh'" [class]="loading() ? 'animate-spin' : ''" />
+      <z-icon [zType]="loading() ? 'huge-loader' : 'huge-refresh'" [class]="loading() ? 'animate-spin' : ''" />
       {{ 'XP.ACTIONS.Refresh' | translate }}
     </button>
   </header>
 
   @if (loading()) {
     <div role="status" class="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground">
-      <z-icon zType="loader-circle" class="animate-spin" />{{ 'XP.KEY_WORDS.Loading' | translate }}
+      <z-icon zType="huge-loader" class="animate-spin" />{{ 'XP.KEY_WORDS.Loading' | translate }}
     </div>
   } @else if (loadFailed()) {
     <z-empty
-      zIcon="circle-alert"
+      zIcon="huge-alert"
       [zTitle]="'XP.ModelGatewaySettings.LoadFailed' | translate"
       [zDescription]="'XP.UsageDashboard.RetryHint' | translate"
     >
@@ -47,7 +47,7 @@
               <z-card-subtitle class="block mt-2">{{ 'XP.ModelGateway.KeysHint' | translate }}</z-card-subtitle>
             </div>
             <button z-button type="button" (click)="createKey()">
-              <z-icon zType="plus" />{{ 'XP.ModelGateway.CreateKey' | translate }}
+              <z-icon zType="huge-add" />{{ 'XP.ModelGateway.CreateKey' | translate }}
             </button>
           </z-card-header>
           <z-card-content class="p-0">
@@ -95,7 +95,7 @@
                                 "
                                 (click)="toggleKey(key.id)"
                               >
-                                <z-icon [zType]="revealedKeys().has(key.id) ? eyeOffIcon : 'eye'" />
+                                <z-icon [zType]="revealedKeys().has(key.id) ? eyeOffIcon : 'huge-eye'" />
                               </button>
                               <button
                                 z-button
@@ -106,7 +106,7 @@
                                 [zTooltip]="'XP.ModelGatewaySettings.CopyKey' | translate"
                                 (click)="copy(secret)"
                               >
-                                <z-icon zType="copy" />
+                                <z-icon zType="huge-copy" />
                               </button>
                             </div>
                           } @else {
@@ -138,12 +138,12 @@
               </div>
             } @else {
               <z-empty
-                zIcon="shield"
+                zIcon="huge-shield"
                 [zTitle]="'XP.ModelGateway.NoKeys' | translate"
                 [zDescription]="'XP.ModelGatewaySettings.KeysEmptyHint' | translate"
               >
                 <button z-button zType="outline" type="button" (click)="selectedTabIndex.set(4)">
-                  {{ 'XP.ModelGatewaySettings.Guide' | translate }}<z-icon zType="arrow-right" />
+                  {{ 'XP.ModelGatewaySettings.Guide' | translate }}<z-icon zType="huge-arrow-right" />
                 </button>
               </z-empty>
             }
@@ -201,7 +201,7 @@
                           [zTooltip]="'XP.ModelGatewaySettings.CopyModelId' | translate"
                           (click)="copy(item.externalModelId)"
                         >
-                          <z-icon zType="copy" />
+                          <z-icon zType="huge-copy" />
                         </button>
                       </div>
                       <p
@@ -270,7 +270,7 @@
           </div>
         } @else if (catalog()?.items?.length) {
           <z-empty
-            zIcon="search"
+            zIcon="huge-search"
             [zTitle]="'XP.ModelGateway.NoMatchingModels' | translate"
             [zDescription]="'XP.ModelGatewaySettings.NoMatchesHint' | translate"
           >
@@ -279,7 +279,7 @@
             </button>
           </z-empty>
         } @else {
-          <z-empty zIcon="sparkles" [zTitle]="'XP.ModelGateway.NoAvailableApiModels' | translate" />
+          <z-empty zIcon="huge-sparkles" [zTitle]="'XP.ModelGateway.NoAvailableApiModels' | translate" />
         }
       </z-tab>
 
@@ -380,9 +380,9 @@
                 </div>
               </div>
             } @else {
-              <z-empty zIcon="file-text" [zTitle]="'XP.ModelGateway.NoRequests' | translate">
+              <z-empty zIcon="huge-file-text" [zTitle]="'XP.ModelGateway.NoRequests' | translate">
                 <button z-button zType="outline" type="button" (click)="selectedTabIndex.set(1)">
-                  {{ 'XP.ModelGatewaySettings.ModelAccess' | translate }}<z-icon zType="arrow-right" />
+                  {{ 'XP.ModelGatewaySettings.ModelAccess' | translate }}<z-icon zType="huge-arrow-right" />
                 </button>
               </z-empty>
             }
@@ -462,7 +462,7 @@
                 </div>
               </div>
             } @else {
-              <z-empty zIcon="activity" [zTitle]="'XP.ModelGateway.NoCalls' | translate" />
+              <z-empty zIcon="huge-activity" [zTitle]="'XP.ModelGateway.NoCalls' | translate" />
             }
           </z-card-content>
         </z-card>
@@ -487,7 +487,7 @@
               <div class="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-muted/40 p-2">
                 <code class="min-w-0 flex-1 break-all px-1 text-xs leading-relaxed">{{ apiBaseUrl() }}</code>
                 <button z-button zType="outline" zSize="sm" type="button" (click)="copy(apiBaseUrl())">
-                  <z-icon zType="copy" />{{ 'XP.ACTIONS.Copy' | translate }}
+                  <z-icon zType="huge-copy" />{{ 'XP.ACTIONS.Copy' | translate }}
                 </button>
               </div>
             </div>
@@ -502,7 +502,7 @@
                   [disabled]="!exampleModel()"
                   (click)="copy(curlExample())"
                 >
-                  <z-icon zType="copy" />{{ 'XP.ModelGateway.CopyExample' | translate }}
+                  <z-icon zType="huge-copy" />{{ 'XP.ModelGateway.CopyExample' | translate }}
                 </button>
               </div>
               <div class="mb-4 grid gap-4 md:grid-cols-2">
@@ -550,7 +550,7 @@
               <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-sm font-medium">{{ 'XP.ModelGateway.VSCodeExample' | translate }}</h3>
                 <button z-button zType="outline" zSize="sm" type="button" (click)="copy(vsCodeExample())">
-                  <z-icon zType="copy" />{{ 'XP.ModelGateway.CopyVSCodeExample' | translate }}
+                  <z-icon zType="huge-copy" />{{ 'XP.ModelGateway.CopyVSCodeExample' | translate }}
                 </button>
               </div>
               <p class="mb-3 text-xs leading-relaxed text-muted-foreground">

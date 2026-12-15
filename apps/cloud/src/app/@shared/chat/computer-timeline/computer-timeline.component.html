@@ -10,9 +10,13 @@
           (click)="togglePin()"
         >
           @if (pin()) {
-            <i class="ri-pushpin-2-fill text-primary-500"></i>
+            <z-icon
+              zType="huge-pin"
+              class="inline-flex size-[1em] text-[length:inherit] text-primary-500"
+              aria-hidden="true"
+            />
           } @else {
-            <i class="ri-pushpin-line"></i>
+            <z-icon zType="huge-pin" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           }
         </button>
 
@@ -45,7 +49,7 @@
               </div>
             } @empty {
               <div class="flex h-full flex-col items-center justify-center p-4 text-text-secondary">
-                <div><i class="ri-shopping-cart-line text-xl"></i></div>
+                <div><z-icon zType="huge-cart" class="inline-flex size-[1em] text-xl" aria-hidden="true" /></div>
                 <div>{{ 'XP.Chat.NoResults' | translate: { Default: 'No results found' } }}</div>
               </div>
             }
@@ -68,7 +72,7 @@
               </div>
             } @empty {
               <div class="flex h-full flex-col items-center justify-center p-4 text-text-secondary">
-                <div><i class="ri-shopping-cart-line text-xl"></i></div>
+                <div><z-icon zType="huge-cart" class="inline-flex size-[1em] text-xl" aria-hidden="true" /></div>
                 <div>{{ 'XP.Chat.NoResults' | translate: { Default: 'No results found' } }}</div>
               </div>
             }
@@ -88,13 +92,13 @@
                 >
                   @switch (item.filePath | fileType) {
                     @case ('code') {
-                      <i class="ri-code-s-slash-line text-lg"></i>
+                      <z-icon zType="huge-code" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                     }
                     @case ('zip') {
-                      <i class="ri-folder-zip-line text-lg"></i>
+                      <z-icon zType="huge-folder-zip" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                     }
                     @default {
-                      <i class="ri-file-line text-lg"></i>
+                      <z-icon zType="huge-file" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                     }
                   }
                 </div>
@@ -108,7 +112,7 @@
               </div>
             } @empty {
               <div class="flex h-full flex-col items-center justify-center p-4 text-text-secondary">
-                <div><i class="ri-file-list-3-line text-xl"></i></div>
+                <div><z-icon zType="huge-file-text" class="inline-flex size-[1em] text-xl" aria-hidden="true" /></div>
                 <div>
                   {{ 'XP.Chat.NoFiles' | translate: { Default: 'No files were captured for this step.' } }}
                 </div>
@@ -215,7 +219,7 @@
             [disabled]="stepIndex() <= 0"
             (click)="prevStep()"
           >
-            <i class="ri-skip-back-line"></i>
+            <z-icon zType="huge-skip-back" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -223,7 +227,7 @@
             [disabled]="stepIndex() >= stepMessageLength() - 1"
             (click)="nextStep()"
           >
-            <i class="ri-skip-forward-line"></i>
+            <z-icon zType="huge-skip-forward" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </div>
         <z-slider
@@ -243,7 +247,7 @@
       <div
         class="flex h-14 w-14 items-center justify-center rounded-2xl bg-background-default-subtle text-text-tertiary"
       >
-        <i class="ri-computer-line text-2xl"></i>
+        <z-icon zType="huge-monitor" class="inline-flex size-[1em] text-2xl" aria-hidden="true" />
       </div>
       <div class="mt-4 text-base font-medium text-text-primary">
         {{ 'XP.Chat.ComputerTimelineEmptyTitle' | translate: { Default: 'No computer activity yet' } }}

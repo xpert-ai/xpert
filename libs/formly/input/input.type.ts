@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
-import { XpHighlightDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpHighlightDirective } from '@xpert-ai/headless-ui'
 import { ISelectOption } from '@xpert-ai/headless-ui'
 import { FieldType, FormlyModule } from '@ngx-formly/core'
 import { TranslateModule } from '@ngx-translate/core'
@@ -22,6 +22,7 @@ import { ZardFormImports, ZardInputStatusVariants, ZardInputDirective } from '@x
     class: 'xp-formly-input'
   },
   imports: [
+    ZardIconComponent,
     TranslateModule,
     ZardComboboxDeprecatedComponent,
     ZardComboboxDeprecatedOptionTemplateDirective,

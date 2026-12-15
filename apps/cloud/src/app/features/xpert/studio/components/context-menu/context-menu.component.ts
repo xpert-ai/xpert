@@ -5,7 +5,7 @@ import { ChangeDetectorRef, Component, computed, inject, model, signal, Template
 import { I18nService } from '@cloud/app/@shared/i18n'
 import { XpertWorkflowIconComponent } from '@cloud/app/@shared/workflow'
 import { TranslateModule } from '@ngx-translate/core'
-import { debouncedSignal, XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, debouncedSignal, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { IconComponent } from '@cloud/app/@shared/avatar'
 import {
   IWFNClassifier,
@@ -105,6 +105,7 @@ import { groupAgentMiddlewares } from './middleware-groups'
   exportAs: 'menuComponent',
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     CdkMenuModule,

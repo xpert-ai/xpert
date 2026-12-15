@@ -12,6 +12,7 @@ import { menuItemVariants, type ZardMenuItemTypeVariants } from './menu.variants
   selector: 'button[z-menu-item], [z-menu-item]',
   host: {
     '[class]': 'classes()',
+    '[attr.data-variant]': 'zType()',
     '[attr.data-orientation]': "'horizontal'",
     '[attr.data-state]': 'isOpenState()',
     '[attr.aria-disabled]': "disabledState() ? '' : undefined",

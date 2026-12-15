@@ -1,5 +1,6 @@
 import { toSignal } from '@angular/core/rxjs-interop'
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   XpDialogActionGroupDirective,
@@ -39,6 +40,7 @@ import { ChatProjectMembersComponent } from '../members/members.component'
   selector: 'chat-project-manage',
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     XpDialogActionGroupDirective,

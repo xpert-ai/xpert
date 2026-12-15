@@ -1,3 +1,4 @@
+import { toolFingerprint } from '../upgrade/fingerprint'
 import { mcpToolTaskSupport } from './mcp-tool-task-support'
 import {
     MCP_EXECUTION_CONTROL_EXTENSION_ID,
@@ -284,6 +285,7 @@ export class McpConsumerTools {
             responseFormat: 'content_and_artifact',
             metadata: {
                 annotations: tool.annotations,
+                mcpFingerprint: toolFingerprint(serverName, tool),
                 mcpApp: appMeta
             },
             func: async (input, _runManager, config) => {

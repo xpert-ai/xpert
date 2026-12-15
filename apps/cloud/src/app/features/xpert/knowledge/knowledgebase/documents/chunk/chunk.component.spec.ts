@@ -154,10 +154,10 @@ describe('Document chunk page loading failures', () => {
     await settle()
     expect(fixture.componentInstance.total()).toBe(1)
     expect(root().textContent).toContain('ManagedDocumentHelp')
-    expect(root().querySelector('.ri-file-add-line')?.closest('button')?.disabled).toBe(true)
+    expect(root().querySelector('z-icon[zType="huge-file-add"]')?.closest('button')?.disabled).toBe(true)
     expect(root().querySelector('z-switch button')?.hasAttribute('disabled')).toBe(true)
-    expect(root().querySelector('.ri-delete-bin-3-line')).toBeNull()
-    expect(root().querySelector('.ri-database-2-line')).not.toBeNull()
+    expect(root().querySelector('z-icon[zType="huge-trash"]')).toBeNull()
+    expect(root().querySelector('z-icon[zType="huge-database"]')).not.toBeNull()
   })
 
   it.each([

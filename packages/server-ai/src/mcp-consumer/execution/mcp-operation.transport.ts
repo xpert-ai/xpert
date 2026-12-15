@@ -1,4 +1,5 @@
 // Original runtime grants and authoring grants are distinct. Reconnection cannot select a new endpoint.
+import { assertCurrentTool, readToolSnapshot } from '../upgrade/policy'
 import { Injectable } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -45,7 +46,13 @@ export class McpOperationTransport {
               ]
             : [{ ...base, organizationId: IsNull() }]
     }
-    async prepare(toolsetId: string, serverName: string, toolName: string, authority?: McpOperationAuthority) {
+    async prepare(
+        toolsetId: string,
+        serverName: string,
+        toolName: string,
+        authority?: McpOperationAuthority,
+        consumer?: McpConsumer
+    ) {
         const actor = {
             tenantId: RequestContext.currentTenantId(),
             organizationId: RequestContext.getOrganizationId() ?? null,
@@ -63,6 +70,10 @@ export class McpOperationTransport {
             authority: currentMcpPublicationAuthority() ?? authority ?? { kind: 'workspace' }
         })
         await this.authorize(scope, toolName)
+        if (consumer && toolset && !getPluginManagedMcpOptions(toolset)) {
+            const snapshot = await readToolSnapshot(this.toolsets.manager, toolset)
+            if (snapshot) await assertCurrentTool(toolset, snapshot, consumer, serverName, toolName)
+        }
         return {
             scope,
             connectionVersion: mcpConnectionVersion(toolset),

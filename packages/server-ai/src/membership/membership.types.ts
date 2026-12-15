@@ -8,6 +8,39 @@ export enum XpertBillingPayer {
     Creator = 'xpert_creator'
 }
 
+/** Pins the payer and multiplier at admission. No resource metadata is needed for settlement. */
+export type ConsumptionEntitlement = Readonly<
+    {
+        organizationId: string | null
+        planId: string
+        multiplier: number
+        runtimeOrganizationId: string | null
+        cnyPerPoint: number
+    } & (
+        | {
+              personalPointsOnly?: false
+              membershipId: string
+              membershipPeriodId: string
+              periodStart: string
+              allowPersonalPoints: boolean
+          }
+        | {
+              personalPointsOnly: true
+              allowPersonalPoints: true
+              membershipId?: never
+              membershipPeriodId?: never
+              periodStart?: never
+          }
+    )
+>
+
+export type ModelDebitResult =
+    | { status: 'charged' | 'already_charged'; ledger: MembershipPointLedger; exceeded: boolean }
+    | { status: 'exempt'; reason: 'direct' }
+    | { status: 'review'; reason: 'missing_entitlement' }
+
+export type BilledModelAccess = IModelAccessResolution & { entitlement?: ConsumptionEntitlement }
+
 export type RecordUsageInput = {
     tenantId: string
     organizationId?: string | null
@@ -23,10 +56,12 @@ export type RecordUsageInput = {
     exchangeRate?: number | null
     sourceReference?: string | null
     usageHour?: string
+    recordedAt?: Date
+    actorId?: string
     xpertId?: string
     threadId?: string
     copilotId?: string
-    modelAccess?: IModelAccessResolution
+    modelAccess?: BilledModelAccess
 }
 
 export type RecordGatewayUsageInput = RecordUsageInput & {

@@ -11,7 +11,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -33,7 +33,7 @@
       [zLoading]="loading()"
       (click)="upload()"
     >
-      <z-icon zType="upload" aria-hidden="true" />{{ 'Story.Common.Upload' | translate: { Default: 'Upload' } }}
+      <z-icon zType="huge-upload" aria-hidden="true" />{{ 'Story.Common.Upload' | translate: { Default: 'Upload' } }}
     </button>
   </footer>
 </section>

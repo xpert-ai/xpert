@@ -1,3 +1,4 @@
+import { Organization } from '@xpert-ai/server-core'
 import { NotificationChannelsModule } from '../user-notification/channels/notification-channels.module'
 import { ApplicationNotificationsService } from './application-setup/application-notifications.service'
 import { ApplicationModelReaderService } from './application-setup/application-model-reader.service'
@@ -40,7 +41,10 @@ import { TemplateInstallationService } from './template-installation/template-in
 import { TemplateInstallationEntity } from './template-installation/template-installation.entity'
 import { TemplateInstallationLocks } from './template-installation/template-installation-locks'
 import { PluginApplicationSuiteService } from './application-suite/plugin-application-suite.service'
+import { PluginApplicationConnectorsService } from './application-connectors/plugin-application-connectors.service'
 import { PluginApplicationToolsetsService } from './application-toolsets/plugin-application-toolsets.service'
+import { ConnectorModule } from '../connector/connector.module'
+import { Connector } from '../connector/connector.entity'
 import { OrganizationSettingsService } from './application-setup/organization-settings.service'
 import { PluginApplicationSetupService } from './application-setup/plugin-application-setup.service'
 import { TenantModule } from '@xpert-ai/server-core'
@@ -80,7 +84,8 @@ import { PluginHooksMiddleware } from './hooks/plugin-hooks.middleware'
 import { PluginResourceController } from './plugin-resource.controller'
 import { PluginResourceInstallation } from './plugin-resource-installation.entity'
 import { PluginResourceInstallerService } from './installation/plugin-resource-installer.service'
-import { QueryHandlers } from './queries/handlers'
+import { CommandHandlers } from './commands/handlers/index'
+import { QueryHandlers } from './queries/handlers/index'
 import { McpPublicationModule } from '../mcp-publication'
 import { McpPublication } from '../mcp-publication/entities/mcp-publication.entity'
 import { McpPublicationAccess } from '../mcp-publication/entities/mcp-publication-access.entity'
@@ -105,17 +110,20 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
             PluginResourceInstallation,
             TemplateInstallationEntity,
             PluginApplicationInstallation,
+            Organization,
             SkillPackage,
             XpertToolset,
             XpertTool,
             XpertWorkspace,
             Knowledgebase,
             Xpert,
+            Connector,
             McpPublication,
             McpPublicationAccess
         ]),
         TenantModule,
         CqrsModule,
+        ConnectorModule,
         EnvironmentModule,
         forwardRef(() => XpertModule),
         XpertTemplateModule,
@@ -166,6 +174,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         TemplateInstallationLocks,
         OrganizationSettingsService,
         PluginApplicationSetupService,
+        PluginApplicationConnectorsService,
         PluginApplicationToolsetsService,
         PluginApplicationSuiteService,
         PluginResourceInstallerService,
@@ -176,8 +185,15 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         PluginHooksMiddleware,
         PluginTemplateInstallHandler,
         PluginTemplateSyncDependenciesHandler,
+        ...CommandHandlers,
         ...QueryHandlers
     ],
-    exports: [PluginResourceInstallerService, PluginMcpServerService, PluginApplicationService]
+    exports: [
+        PluginResourceInstallerService,
+        PluginMcpServerService,
+        PluginApplicationService,
+        OrganizationSettingsService,
+        ApplicationNotificationsService
+    ]
 })
 export class PluginResourceModule {}

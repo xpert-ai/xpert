@@ -1,3 +1,4 @@
+import { configurationPermissions } from './permissions'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -11,7 +12,7 @@ import {
     TabsTrigger,
     Textarea
 } from '@xpert-ai/shadcn-ui'
-import { Clock3, FolderOpen, RefreshCw, UserRound, UsersRound } from 'lucide-react'
+import { Clock3, FolderOpen, RefreshCw, UserRound, UsersRound } from '@/icons/hugeicons'
 import { z } from 'zod'
 import type { ProjectConfigurationOverview, ProjectConfigurationSection } from '@xpert-ai/contracts'
 import { connect, request } from '@xpert-ai/plugin-sdk/remote-component'
@@ -20,13 +21,21 @@ import { EditorPageContext, mutate } from './editors/shared'
 import { configurationI18n } from './i18n'
 import { projectConfigurationOverviewSchema } from './model'
 
-const response = z.object({ item: projectConfigurationOverviewSchema })
+const response = z.object({
+    item: projectConfigurationOverviewSchema,
+    sections: z
+        .array(z.enum(['experts', 'members', 'skills', 'automations']))
+        .nonempty()
+        .optional()
+})
 const pages = ['instructions', 'type', 'experts', 'members', 'skills', 'connectors', 'automations', 'delete'] as const
 type Page = ProjectConfigurationSection | 'instructions'
 
 function ProjectPage({ locale, initialRequest }: { locale: string; initialRequest?: string }) {
     const t = configurationI18n(locale)
     const [overview, setOverview] = useState<ProjectConfigurationOverview | null>(null)
+    const [sections, setSections] = useState<readonly Page[]>()
+    const permissions = configurationPermissions(overview, !!sections)
     const [active, setActive] = useState<Page>(initialRequest ? 'type' : 'instructions')
     const [visited, setVisited] = useState<Partial<Record<Page, boolean>>>({
         instructions: true,
@@ -49,11 +58,18 @@ function ProjectPage({ locale, initialRequest }: { locale: string; initialReques
         setLoading(true)
         setError('')
         try {
-            const { item } = response.parse(await request('requestData'))
+            const { item, sections } = response.parse(await request('requestData'))
             if (sequence.current !== version) return
             setOverview(item)
-            if (!item.canEdit) setDraft(null)
-            if (!item.isOwner) setActive((page) => (page === 'delete' ? 'instructions' : page))
+            setSections(sections)
+            if (sections) {
+                const first = sections[0]
+                setVisited((current) => ({ ...current, [first]: true }))
+                setActive((page) => (sections.some((allowed) => page === allowed) ? page : first))
+            }
+            const nextPermissions = configurationPermissions(item, !!sections)
+            if (!nextPermissions.can('project.configuration.update')) setDraft(null)
+            if (!nextPermissions.can('project.delete')) setActive((page) => (page === 'delete' ? 'instructions' : page))
         } catch (reason) {
             if (sequence.current === version) setError(reason instanceof Error ? reason.message : 'Request failed')
         } finally {
@@ -76,14 +92,19 @@ function ProjectPage({ locale, initialRequest }: { locale: string; initialReques
     }
     function select(value: string) {
         const page = pages.find((key) => key === value)
-        if (!page || (page === 'delete' && !overview?.isOwner)) return
+        if (
+            !page ||
+            (sections && !sections.includes(page)) ||
+            (page === 'delete' && !permissions.can('project.delete'))
+        )
+            return
         setVisited((current) => ({ ...current, [page]: true }))
         setActive(page)
     }
 
     const dirty = draft !== null && draft !== overview?.instruction
     async function saveInstructions() {
-        if (!overview?.canEdit || draft === null || !dirty || saving) return
+        if (!permissions.can('project.configuration.update') || draft === null || !dirty || saving) return
         setSaving(true)
         setSaveError('')
         try {
@@ -106,7 +127,7 @@ function ProjectPage({ locale, initialRequest }: { locale: string; initialReques
                 {t.t('deleted')}
             </main>
         )
-    const available = pages.filter((page) => page !== 'delete' || overview?.isOwner)
+    const available = sections ?? pages.filter((page) => page !== 'delete' || permissions.can('project.delete'))
     const owner = overview?.members.find((member) => member.role === 'owner')
     return (
         <main className="flex h-full min-w-0 flex-col bg-background text-foreground">
@@ -137,7 +158,7 @@ function ProjectPage({ locale, initialRequest }: { locale: string; initialReques
                     </div>
                     {overview && (
                         <dl className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
-                            {owner && (
+                            {owner?.name && (
                                 <div className="flex min-w-0 items-center gap-1.5">
                                     <UserRound aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                                     <dt className="text-muted-foreground">{t.t('owner')}</dt>
@@ -158,7 +179,7 @@ function ProjectPage({ locale, initialRequest }: { locale: string; initialReques
                             </div>
                         </dl>
                     )}
-                    {overview && !overview.canEdit && (
+                    {overview && !permissions.can('project.configuration.update') && (
                         <Badge variant="secondary" className="mt-2">
                             {t.t('readonly')}
                         </Badge>
@@ -217,7 +238,7 @@ function ProjectPage({ locale, initialRequest }: { locale: string; initialReques
                                             <Textarea
                                                 aria-label={t.t(page)}
                                                 className="min-h-44"
-                                                disabled={!overview.canEdit || saving}
+                                                disabled={!permissions.can('project.configuration.update') || saving}
                                                 value={draft ?? overview.instruction}
                                                 onChange={(event) => {
                                                     setDraft(event.target.value)
@@ -230,7 +251,7 @@ function ProjectPage({ locale, initialRequest }: { locale: string; initialReques
                                                     {saveError}
                                                 </p>
                                             )}
-                                            {overview.canEdit && (
+                                            {permissions.can('project.configuration.update') && (
                                                 <div className="flex flex-wrap items-center gap-3">
                                                     <Button type="submit" disabled={!dirty || saving}>
                                                         {t.t(saving ? 'saving' : 'save')}
@@ -254,8 +275,10 @@ function ProjectPage({ locale, initialRequest }: { locale: string; initialReques
                                         >
                                             <ConfigurationEditor
                                                 section={page}
+                                                summaryOnly={!!sections}
                                                 initialRequest={initialRequest}
                                                 overview={overview}
+                                                permissions={permissions}
                                                 locale={locale}
                                                 onDeleted={() => setDeleted(true)}
                                             />

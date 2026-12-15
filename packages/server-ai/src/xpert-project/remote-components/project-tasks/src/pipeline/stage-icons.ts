@@ -17,12 +17,12 @@ import {
     Calculator,
     FileCheck,
     Truck,
-    type LucideIcon
-} from 'lucide-react'
+    type RoundedIcon
+} from '@/icons/hugeicons'
 import type { PipelineGraph } from './bridge'
 
 type StageIcon = NonNullable<PipelineGraph['definition']['stages'][number]['icon']>
-export const pipelineStageIcons: Record<StageIcon, LucideIcon> = {
+export const pipelineStageIcons: Record<StageIcon, RoundedIcon> = {
     layers: Layers,
     'file-text': FileText,
     'folder-open': FolderOpen,

@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { t } from '../i18n'
 import { ChatPanel } from '../ChatPanel'
@@ -37,11 +37,11 @@ export function ProjectWorkspace({
       <div className={chat ? 'hidden' : 'flex min-h-0 flex-1 flex-col'} inert={!!chat}>
         <NativeProjectPage
           scope={{ projectId: project.id, organizationId }}
-          name={project.name}
+          project={project}
           active={navigation.active && !chat}
+          leaveGuard={navigation.leaveGuard}
           error={navigation.error}
           busy={navigation.busy}
-          onClose={navigation.leave}
           onExpert={(id) => void navigation.expert(id)}
           onConversation={(id, executionId) => void navigation.expert('', id, executionId)}
           renderAssistantChat={(bot) => (

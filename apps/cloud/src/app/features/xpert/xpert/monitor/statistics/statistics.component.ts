@@ -1,7 +1,14 @@
 import { DecimalPipe } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, effect, inject, model } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { calcTimeRange, TimeRangeEnum, TimeRangeOptions, TSelectOption, XpI18nPipe } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  calcTimeRange,
+  TimeRangeEnum,
+  TimeRangeOptions,
+  TSelectOption,
+  XpI18nPipe
+} from '@xpert-ai/headless-ui'
 import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpertAPIService } from '../../../../../@core'
@@ -18,6 +25,7 @@ import { XpertComponent } from '../../xpert.component'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     DecimalPipe,
     FormsModule,
     TranslateModule,

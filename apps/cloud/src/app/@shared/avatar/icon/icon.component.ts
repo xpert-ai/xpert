@@ -2,11 +2,12 @@ import { CommonModule } from '@angular/common'
 import { Component, computed, inject, input, numberAttribute } from '@angular/core'
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser'
 import { IconDefinition } from '@cloud/app/@core'
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 
 @Component({
   selector: 'xp-icon',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, ZardIconComponent],
   template: `
     <div class="icon-root" [ngStyle]="inlineStyle()">
       @if (icon(); as i) {
@@ -33,13 +34,24 @@ import { IconDefinition } from '@cloud/app/@core'
           }
 
           @case ('font') {
-            <i
-              class="icon-font"
-              [class]="i.value"
-              [attr.aria-hidden]="i.alt ? 'false' : 'true'"
-              [attr.title]="i.alt || null"
-              [style.fontSize]="sizePx()"
-            ></i>
+            @if (i.value?.startsWith('huge-')) {
+              <z-icon
+                [zType]="i.value"
+                class="size-[1em] text-[length:inherit]"
+                [attr.aria-hidden]="i.alt ? 'false' : 'true'"
+                [attr.aria-label]="i.alt || null"
+                [attr.title]="i.alt || null"
+                [style.fontSize]="sizePx()"
+              />
+            } @else {
+              <i
+                class="icon-font"
+                [class]="i.value"
+                [attr.aria-hidden]="i.alt ? 'false' : 'true'"
+                [attr.title]="i.alt || null"
+                [style.fontSize]="sizePx()"
+              ></i>
+            }
           }
 
           @case ('emoji') {

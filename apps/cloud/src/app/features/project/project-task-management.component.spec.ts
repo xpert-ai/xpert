@@ -18,8 +18,8 @@ it('preserves node focus query parameters through the actual Project host regist
         provide: ActivatedRoute,
         useValue: {
           queryParamMap: of(convertToParamMap({})),
-          snapshot: { data: {}, queryParamMap: convertToParamMap({}) },
-          parent: { paramMap: of(paramMap), snapshot: { paramMap } }
+          snapshot: { paramMap, queryParamMap: convertToParamMap({}) },
+          paramMap: of(paramMap)
         }
       },
       { provide: Dialog, useValue: {} },
@@ -66,8 +66,8 @@ it('opens only a selected execution View in the current Project and never routes
         provide: ActivatedRoute,
         useValue: {
           queryParamMap: of(convertToParamMap({})),
-          snapshot: { data: {}, queryParamMap: convertToParamMap({}) },
-          parent: { paramMap: of(paramMap), snapshot: { paramMap } }
+          snapshot: { paramMap, queryParamMap: convertToParamMap({}) },
+          paramMap: of(paramMap)
         }
       },
       { provide: Dialog, useValue: { open } },
@@ -127,8 +127,8 @@ it('preserves a validated pipeline return focus without opening configuration', 
         provide: ActivatedRoute,
         useValue: {
           queryParamMap: of(focus),
-          snapshot: { data: { pipelineManagement: true }, queryParamMap: focus },
-          parent: { paramMap: of(paramMap), snapshot: { paramMap } }
+          snapshot: { paramMap, queryParamMap: focus },
+          paramMap: of(paramMap)
         }
       },
       { provide: Dialog, useValue: {} },
@@ -136,11 +136,12 @@ it('preserves a validated pipeline return focus without opening configuration', 
       { provide: XpertProjectService, useValue: {} }
     ]
   })
-  const component = TestBed.runInInjectionContext(() => new XpertProjectTaskManagementComponent())
-  expect(component.entryQuery()).toEqual({
+  const fixture = TestBed.createComponent(XpertProjectTaskManagementComponent)
+  fixture.componentRef.setInput('pipelineManagement', true)
+  expect(fixture.componentInstance.entryQuery()).toEqual({
     parameters: { initialTab: 'pipeline', pipelineInstanceId: id, pipelineRoundId: id, pipelineNodeId: id }
   })
-  component.ngOnDestroy()
+  fixture.destroy()
 })
 
 it('uses current user identity and rejects mismatched or stale conversation navigation', async () => {
@@ -156,8 +157,8 @@ it('uses current user identity and rejects mismatched or stale conversation navi
         provide: ActivatedRoute,
         useValue: {
           queryParamMap: of(convertToParamMap({})),
-          snapshot: { data: {}, queryParamMap: convertToParamMap({}) },
-          parent: { paramMap: params, snapshot: { paramMap: params.value } }
+          snapshot: { paramMap: params.value, queryParamMap: convertToParamMap({}) },
+          paramMap: params
         }
       },
       { provide: Dialog, useValue: { open } },

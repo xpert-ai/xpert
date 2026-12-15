@@ -260,7 +260,8 @@ export class AgentInvocationFactoryService implements AgentRuntimeFactory {
                 title: binding.title,
                 provider: target.provider,
                 revision: target.revision,
-                ...(describe ? describe(target) : {})
+                ...(describe ? describe(target) : {}),
+                delivery: this.runtime.deliveryCapabilities(target, scope.organizationId)
             })
         }
         return items

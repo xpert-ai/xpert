@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, effect, inject, OnDestroy, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { Router, RouterModule } from '@angular/router'
-import { injectConfirmDelete, ZardButtonComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, injectConfirmDelete, ZardButtonComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { catchError, firstValueFrom, forkJoin, map, of, switchMap, take } from 'rxjs'
 import {
@@ -20,7 +20,7 @@ import {
   ToastrService,
   XpertWorkspaceService
 } from '../../../@core'
-import { ClawXpertBindingTargetService } from '../../chat/clawxpert/clawxpert-binding-target.service'
+import { BosiBindingTargetService } from '../../chat/bosi/bosi-binding-target.service'
 import { XpertNewKnowledgeComponent } from './new/new.component'
 
 type KnowledgeScope = 'all' | 'favorites' | 'recents' | 'personal' | 'team'
@@ -53,7 +53,15 @@ type KnowledgeScopeOption = {
   selector: 'xpert-workspace-knowledgebases',
   templateUrl: './home.component.html',
   styleUrls: ['./home.component.scss'],
-  imports: [CommonModule, RouterModule, TranslateModule, CdkMenuModule, ZardButtonComponent, ...ZardTooltipImports],
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    RouterModule,
+    TranslateModule,
+    CdkMenuModule,
+    ZardButtonComponent,
+    ...ZardTooltipImports
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class KnowledgebaseHomeComponent implements OnDestroy {
@@ -67,22 +75,22 @@ export class KnowledgebaseHomeComponent implements OnDestroy {
   readonly #knowledgeDocumentService = inject(KnowledgeDocumentService)
   readonly #toastr = inject(ToastrService)
   readonly #translate = inject(TranslateService)
-  readonly #clawXpertBindingTargetService = inject(ClawXpertBindingTargetService)
+  readonly #bosiBindingTargetService = inject(BosiBindingTargetService)
   readonly #workspaceService = inject(XpertWorkspaceService)
   readonly confirmDelete = injectConfirmDelete()
 
   readonly scopeOptions: KnowledgeScopeOption[] = [
-    { key: 'all', label: 'XP.Knowledgebase.ScopeAll', icon: 'ri-stack-line' },
-    { key: 'favorites', label: 'XP.Knowledgebase.ScopeFavorites', icon: 'ri-star-line' },
-    { key: 'recents', label: 'XP.Knowledgebase.ScopeRecents', icon: 'ri-history-line' },
-    { key: 'personal', label: 'XP.Knowledgebase.ScopePersonal', icon: 'ri-user-line' },
-    { key: 'team', label: 'XP.Knowledgebase.ScopeTeam', icon: 'ri-team-line' }
+    { key: 'all', label: 'XP.Knowledgebase.ScopeAll', icon: 'huge-layers' },
+    { key: 'favorites', label: 'XP.Knowledgebase.ScopeFavorites', icon: 'huge-star' },
+    { key: 'recents', label: 'XP.Knowledgebase.ScopeRecents', icon: 'huge-history' },
+    { key: 'personal', label: 'XP.Knowledgebase.ScopePersonal', icon: 'huge-user' },
+    { key: 'team', label: 'XP.Knowledgebase.ScopeTeam', icon: 'huge-users' }
   ]
 
-  readonly #clawXpertContext = toSignal(
+  readonly #bosiContext = toSignal(
     this.#store.selectOrganizationId().pipe(
       switchMap(() =>
-        this.#clawXpertBindingTargetService.getCurrentUserTarget().pipe(
+        this.#bosiBindingTargetService.getCurrentUserTarget().pipe(
           switchMap((target) =>
             target
               ? this.#workspaceService.getAllMy(undefined, { purpose: 'authoring' }).pipe(
@@ -100,9 +108,9 @@ export class KnowledgebaseHomeComponent implements OnDestroy {
     { initialValue: undefined }
   )
 
-  readonly workspaceId = computed(() => this.#clawXpertContext()?.target?.workspaceId ?? null)
+  readonly workspaceId = computed(() => this.#bosiContext()?.target?.workspaceId ?? null)
   readonly canWriteWorkspace = computed(() => {
-    const workspace = this.#clawXpertContext()?.workspace
+    const workspace = this.#bosiContext()?.workspace
     return !!workspace && this.#workspaceService.canWrite(workspace)
   })
 
@@ -203,7 +211,7 @@ export class KnowledgebaseHomeComponent implements OnDestroy {
 
   constructor() {
     effect(() => {
-      const context = this.#clawXpertContext()
+      const context = this.#bosiContext()
       if (context === undefined) {
         return
       }
@@ -487,12 +495,12 @@ export class KnowledgebaseHomeComponent implements OnDestroy {
 
   permissionIcon(item: IKnowledgebase) {
     if (item.permission === KnowledgebasePermission.Public) {
-      return 'ri-earth-line'
+      return 'huge-globe'
     }
     if (item.permission === KnowledgebasePermission.Organization) {
-      return 'ri-team-line'
+      return 'huge-users'
     }
-    return 'ri-lock-line'
+    return 'huge-lock'
   }
 
   creatorLabel(item: IKnowledgebase) {

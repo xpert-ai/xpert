@@ -26,11 +26,12 @@ import { ChatService } from '../chat.service'
 import { ChatConversationsComponent } from '../conversations/conversations.component'
 import { XpertHomeService } from '../home.service'
 import { XpertChatAppComponent } from '../xpert/xpert.component'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     RouterModule,

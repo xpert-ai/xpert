@@ -12,7 +12,7 @@ import {
     TabsList,
     TabsTrigger
 } from '@xpert-ai/shadcn-ui'
-import { Check, ChevronRight, ExternalLink, FileText } from 'lucide-react'
+import { Check, ChevronRight, ExternalLink, FileText } from '@/icons/hugeicons'
 import { MarkdownPreview } from './document-components'
 import { KnowledgeGraphInspector } from './graph-components'
 import { t } from './i18n'

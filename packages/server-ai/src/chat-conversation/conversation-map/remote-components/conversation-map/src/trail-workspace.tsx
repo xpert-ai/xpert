@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, PanelRight, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, PanelRight, RefreshCw } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { trailGraphSchema, type TrailGraph, type TrailStep } from '@xpert-ai/contracts'
 import type { MapNode } from '../../../schema'

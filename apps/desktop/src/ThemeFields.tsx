@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@xpert-ai/shadcn-ui'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw } from '@/icons/hugeicons'
 export const fontSizes = [14, 15, 16, 17, 18].map((value) => ({ value, label: `${value} px` }))
 
 export function ThemeSection({

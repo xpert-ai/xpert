@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input
 import { FormsModule } from '@angular/forms'
 import { StateVariableSelectComponent } from '@cloud/app/@shared/agent'
 import { CodeEditorCardComponent } from '@cloud/app/@shared/editors'
-import { attrModel, linkedModel } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, linkedModel } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
   IWFNTemplate,
@@ -24,6 +24,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ...ZardTooltipImports,
     TranslateModule,

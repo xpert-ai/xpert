@@ -4,7 +4,9 @@
     <span class="text-sm text-text-tertiary">{{ experts().length }}</span>
   </h3>
   <button z-button zType="outline" [zDisabled]="loading() || busy()" (click)="load()">
-    <i class="ri-add-line" aria-hidden="true"></i>{{ 'XP.XpertSettings.Delegation.AddExpert' | translate }}
+    <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+      'XP.XpertSettings.Delegation.AddExpert' | translate
+    }}
   </button>
 </div>
 @if (choosing()) {
@@ -83,7 +85,10 @@
             target="_blank"
             rel="noopener noreferrer"
             >{{ 'XP.XpertSettings.Delegation.OpenExpert' | translate
-            }}<i class="ri-external-link-line" aria-hidden="true"></i></a
+            }}<z-icon
+              zType="huge-external-link"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true" /></a
           ><button z-button zType="outline" [zDisabled]="busy()" (click)="remove(expert.key)">
             {{ 'XP.XpertSettings.Delegation.Remove' | translate }}
           </button>

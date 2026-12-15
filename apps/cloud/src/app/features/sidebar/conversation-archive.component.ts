@@ -1,4 +1,4 @@
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { Dialog, DialogModule, DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
@@ -13,17 +13,15 @@ type ArchiveData = { xpertId: string; routeBase: string[] }
 @Component({
   standalone: true,
   selector: 'xp-sidebar-conversation-archive',
-  imports: [DialogModule, TranslateModule],
+  imports: [ZardIconComponent, DialogModule, TranslateModule],
   template: `
     <button
       type="button"
       class="sidebar-panel-row flex min-h-9 pointer-coarse:min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-base leading-5 text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       (click)="$event.stopPropagation(); open()"
     >
-      <i
-        class="ri-archive-line sidebar-panel-icon inline-flex size-[24px] shrink-0 items-center justify-center text-[20px] leading-none"
-        aria-hidden="true"
-      ></i
+      <span class="sidebar-panel-icon inline-flex shrink-0 items-center justify-center leading-none"
+        ><z-icon class="size-[20px]" aria-hidden="true" zType="huge-archive" /></span
       >{{ 'XP.Sidebar.ArchivedConversations' | translate }}
     </button>
   `,
@@ -46,7 +44,13 @@ export class SidebarConversationArchiveButtonComponent {
 
 @Component({
   standalone: true,
-  imports: [...XpDialogFrameImports, ZardButtonComponent, TranslateModule, CloudSidebarConversationComponent],
+  imports: [
+    ZardIconComponent,
+    ...XpDialogFrameImports,
+    ZardButtonComponent,
+    TranslateModule,
+    CloudSidebarConversationComponent
+  ],
   template: `
     <section xpDialogLayout="wide" class="w-[min(560px,calc(100vw-32px))] max-h-[84dvh]">
       <header xpDialogHeader>
@@ -60,7 +64,7 @@ export class SidebarConversationArchiveButtonComponent {
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="dialog.close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>

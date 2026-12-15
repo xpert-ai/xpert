@@ -8,7 +8,9 @@
       <h2 class="mt-1 text-xl font-semibold text-text-primary">{{ resourceId() }}</h2>
     </div>
     <a z-button zType="outline" routerLink="../../"
-      ><i class="ri-arrow-left-line"></i>{{ 'XP.AgentEvolution.Back' | translate }}</a
+      ><z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+        'XP.AgentEvolution.Back' | translate
+      }}</a
     >
   </div>
   <z-card class="border border-divider-regular bg-components-card-bg shadow-none">

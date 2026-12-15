@@ -11,6 +11,7 @@
     "agent_output_message",
     "agent_output_preference",
     "agent_plugin_package",
+    "agent_plugin_publication",
     "agent_resource_binding",
     "agent_runtime_binding",
     "agent_runtime_delivery",
@@ -106,6 +107,7 @@
     "core/database/platform-baseline/migrations/checks/20261020000500-validate-adoption.sql"
   ],
   "checks": [
+    "ai/copilot/migrations/checks/20261213000100-provider-ownership.sql",
     "ai/plugin-resource/migrations/checks/20261123000000-organization-application-settings.sql",
     "ai/chat-message/widgets/migrations/checks/20261119010000-message-widget-reference.sql",
     "ai/xpert-project/migrations/checks/20261119000000-conversation-project-move.sql",
@@ -140,6 +142,8 @@
     "ai/model-execution/migrations/checks/20261112160000-cli-native-authentication.sql",
     "ai/agent-evolution/migrations/checks/20261115010000-execution-review.sql",
     "ai/agent-evolution/migrations/checks/20261115020000-execution-review-audit.sql",
-    "ai/xpert-project/pipeline/migrations/checks/20261209010000-lifecycle-events.sql"
+    "ai/xpert-project/pipeline/migrations/checks/20261209010000-lifecycle-events.sql",
+    "ai/agent-plugin/migrations/checks/20261209020000-pipeline-publication.sql",
+    "ai/xpert-project/migrations/checks/20261210000000-task-file-delivery.sql"
   ]
 }

@@ -2,7 +2,7 @@ import { FilePreviewBody } from './FilePreviewBody'
 import { useFilePreviewContent } from './useFilePreviewContent'
 import * as React from 'react'
 import type { Client, WorkspaceFileScope, XpertWorkspaceFile } from './client'
-import { File, Folders, Loader2 } from 'lucide-react'
+import { File, Folders, Loader2 } from '@/icons/hugeicons'
 import { useFilesTranslation } from './i18n'
 import { fileName, previewKind } from './workspace-file-utils'
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from '@/icons/hugeicons'
 import { t, getLocale } from '../i18n'
 
 export function useProjectResource<T>(load: () => Promise<T>, key: string, keepPrevious = false) {

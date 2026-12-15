@@ -6,8 +6,8 @@ import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, model, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { XpertMCPManageComponent } from '@cloud/app/@shared/mcp'
-import { XpHighlightDirective, ZardSearchInputComponent } from '@xpert-ai/headless-ui'
+import { TXpertMCPManageComponentRet, XpertMCPManageComponent } from '@cloud/app/@shared/mcp'
+import { ZardIconComponent, XpHighlightDirective, ZardSearchInputComponent } from '@xpert-ai/headless-ui'
 import { XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { IToolProvider, IXpertToolset, XpertToolsetCategoryEnum } from 'apps/cloud/src/app/@core'
@@ -24,6 +24,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     CommonModule,
     ReactiveFormsModule,
     TranslateModule,
@@ -146,24 +147,18 @@ export class XpertStudioToolsetMenuComponent {
   }
 
   createMCPToolset() {
-    let toolset: Partial<IXpertToolset> = null
     this.#dialog
-      .open<{ toolset: IXpertToolset }>(XpertMCPManageComponent, {
+      .open<TXpertMCPManageComponentRet>(XpertMCPManageComponent, {
         backdropClass: 'backdrop-blur-xs-black',
         panelClass: 'xp-overlay-pane-dialog',
         maxWidth: 'calc(100vw - 32px)',
         disableClose: true,
-        data: {
-          workspaceId: this.workspaceId(),
-          toolset
-        }
+        data: { workspaceId: this.workspaceId() }
       })
-      .closed.subscribe({
-        next: ({ toolset }) => {
-          if (toolset) {
-            this.onSelect()?.({ toolset, provider: null })
-          }
-        }
+      .closed.subscribe((result) => {
+        if (!result?.saved || !result.toolset?.id) return
+        const { name } = result.toolset
+        if (name) this.onSelect()?.({ toolset: { ...result.toolset, name }, provider: null })
       })
   }
 }

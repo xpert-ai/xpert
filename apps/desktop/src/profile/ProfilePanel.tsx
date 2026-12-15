@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronDown, MessageCircle, Pencil, Pin, PinOff, Puzzle, X } from 'lucide-react'
+import { ChevronDown, MessageCircle, Pencil, Pin, PinOff, Puzzle, X } from '@/icons/hugeicons'
 import type { XpertExtensionViewManifest } from '@xpert-ai/contracts'
 import type { AssistantRow } from '../assistant-list-model'
 import { assistantStatusLabel } from '../assistant-list-model'

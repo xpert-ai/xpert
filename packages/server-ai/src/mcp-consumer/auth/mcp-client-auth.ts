@@ -1,9 +1,14 @@
 import type { TToolsetParams } from '@xpert-ai/contracts'
-import { resolveMcpConsumerAuthProvider, type McpConsumerAuthProviderRequest } from './mcp-consumer-auth.registry'
+import {
+    resolveMcpConsumerAuthProvider,
+    workspaceMcpCatalog,
+    type McpConsumerAuthProviderRequest
+} from './mcp-consumer-auth.registry'
 
 export type McpClientAuthOptions = Pick<McpConsumerAuthProviderRequest, 'toolset' | 'serverName' | 'server'> & {
-    runtimeContext?: Partial<TToolsetParams>
+    runtimeContext?: Partial<TToolsetParams> & Pick<McpConsumerAuthProviderRequest, typeof workspaceMcpCatalog>
     xpertId?: string
+    workspacePreview?: true
     fallbackIdentity?: Pick<McpConsumerAuthProviderRequest, 'tenantId' | 'userId'>
 }
 
@@ -13,6 +18,7 @@ export function resolveMcpClientAuthProvider({
     serverName,
     server,
     runtimeContext = {},
+    workspacePreview,
     xpertId,
     fallbackIdentity
 }: McpClientAuthOptions) {
@@ -24,6 +30,8 @@ export function resolveMcpClientAuthProvider({
         toolset,
         serverName,
         server,
+        ...(workspacePreview && { workspacePreview }),
+        ...(runtimeContext[workspaceMcpCatalog] && { [workspaceMcpCatalog]: true as const }),
         tenantId,
         organizationId,
         userId,

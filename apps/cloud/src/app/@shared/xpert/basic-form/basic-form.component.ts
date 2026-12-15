@@ -5,7 +5,7 @@ import { TextFieldModule } from '@angular/cdk/text-field'
 import { ChangeDetectionStrategy, Component, computed, effect, inject, model, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { nonBlank } from '@xpert-ai/contracts'
-import { ZardInputDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
 import {
   AiModelTypeEnum,
   convertToUrlPath,
@@ -24,6 +24,7 @@ import { CopilotModelSelectComponent } from '../../copilot/copilot-model-select/
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     ZardInputDirective,

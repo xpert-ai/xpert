@@ -24,6 +24,7 @@ import { ChatAttachmentsComponent, isChatAgentFile, type ChatAgentFile } from '@
 import { CopilotEnableModelComponent, CopilotPromptGeneratorComponent } from '@cloud/app/@shared/copilot'
 import { injectI18nService } from '@cloud/app/@shared/i18n'
 import {
+  ZardIconComponent,
   attrModel,
   FileTypePipe,
   linkedModel,
@@ -56,6 +57,7 @@ import { ExtensionHostOutletComponent } from '@cloud/app/@shared/view-extension'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     RouterModule,
     ReactiveFormsModule,

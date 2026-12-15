@@ -32,7 +32,7 @@
             [zDisabled]="loading()"
             (click)="refresh()"
           >
-            <i class="ri-refresh-line"></i>
+            <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span>{{ 'XP.ACTIONS.Refresh' | translate: { Default: 'Refresh' } }}</span>
           </button>
         </div>
@@ -253,7 +253,7 @@
         <div
           class="mb-4 flex items-start gap-2 rounded-lg border border-text-destructive bg-status-error-bg px-4 py-3 text-sm text-text-destructive"
         >
-          <i class="ri-error-warning-line pt-0.5"></i>
+          <z-icon zType="huge-alert" class="inline-flex size-[1em] text-[length:inherit] pt-0.5" aria-hidden="true" />
           <div class="min-w-0 break-words">{{ error() }}</div>
         </div>
       }
@@ -266,7 +266,11 @@
             </div>
           } @else if (!sortedRuntimes().length) {
             <div class="flex min-h-[360px] flex-col items-center justify-center gap-3 px-6 py-10 text-center">
-              <i class="ri-inbox-line text-3xl text-text-tertiary"></i>
+              <z-icon
+                zType="huge-inbox"
+                class="inline-flex size-[1em] text-3xl text-text-tertiary"
+                aria-hidden="true"
+              />
               <div class="text-lg font-semibold text-text-primary">
                 {{ 'XP.Operations.NoRuntimes' | translate: { Default: 'No MCP runtimes found' } }}
               </div>
@@ -372,7 +376,11 @@
                         [zDisabled]="killing() || !actionableCount()"
                         (click)="killMatching()"
                       >
-                        <i class="ri-stop-circle-line"></i>
+                        <z-icon
+                          zType="huge-stop-circle"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                         <span>{{ 'XP.Operations.StopFiltered' | translate: { Default: 'Stop filtered' } }}</span>
                         @if (actionableCount()) {
                           <span>({{ actionableCount() }})</span>
@@ -569,7 +577,11 @@
                         [zDisabled]="!canStop(runtime) || stoppingRuntimeId() === runtime.id"
                         (click)="stopRuntime(runtime)"
                       >
-                        <i class="ri-stop-circle-line"></i>
+                        <z-icon
+                          zType="huge-stop-circle"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                         <span>{{ 'XP.Operations.StopAction' | translate: { Default: 'Stop' } }}</span>
                       </button>
                     </td>

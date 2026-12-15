@@ -55,7 +55,7 @@ async function mount(t, { compact = false, membershipRequired = false } = {}) {
     },
     AssistantPreview: { AssistantPreview: fragment },
     AssistantDialog: { AssistantDialog: noop },
-    AssistantScrollArea: { AssistantScrollArea: ({ children }) => React.createElement('div', null, children) },
+    SidebarScrollArea: { SidebarScrollArea: ({ children }) => React.createElement('div', null, children) },
     SidebarResizer: { SidebarResizer: noop },
     SidebarAccount: { SidebarAccount: noop },
     useAssistantList: {
@@ -79,7 +79,7 @@ async function mount(t, { compact = false, membershipRequired = false } = {}) {
         if (id === 'react' || id === 'react/jsx-runtime') return require(id)
         if (id === '@xpert-ai/shadcn-ui') return ui
         if (id === '@xpert-ai/contracts') return { orderAssistantXperts: (items) => items }
-        if (id === 'lucide-react') return new Proxy({}, { get: () => noop })
+        if (id === '@/icons/hugeicons') return new Proxy({}, { get: () => noop })
         const path = resolve(dirname(file), id)
         const key = relative(src, path)
           .split(sep)

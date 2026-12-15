@@ -5,12 +5,12 @@
     </h3>
     <button z-button zType="ghost" zSize="sm" type="button" (click)="viewMore.emit()">
       {{ 'XP.KEY_WORDS.More' | translate: { Default: 'View more' } }}
-      <z-icon zType="arrow-right" zSize="sm" />
+      <z-icon zType="huge-arrow-right" zSize="sm" />
     </button>
   </div>
 
   @if (items().length) {
-    <div class="grid grid-cols-1 gap-3 lg:grid-cols-3">
+    <div class="grid grid-cols-1 gap-3 @5xl/explore:grid-cols-3">
       @for (hot of items(); track hot.item.id) {
         <z-card
           class="cursor-pointer overflow-hidden rounded-lg border-border py-0 shadow-none transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
@@ -30,11 +30,11 @@
               </p>
               <div class="mt-4 flex items-center gap-3 text-sm text-muted-foreground">
                 <span class="inline-flex items-center gap-1">
-                  <z-icon zType="file_download" zSize="sm" />
+                  <z-icon zType="huge-download" zSize="sm" />
                   {{ hot.downloads ?? '--' }}
                 </span>
                 <span class="inline-flex items-center gap-1">
-                  <z-icon zType="star" zSize="sm" />
+                  <z-icon zType="huge-star" zSize="sm" />
                   {{ hot.stars ?? '--' }}
                 </span>
               </div>
@@ -47,7 +47,7 @@
                 type="button"
                 class="size-9 bg-primary text-primary-foreground hover:bg-primary/90"
               >
-                <z-icon zType="chevron-right" zSize="sm" />
+                <z-icon zType="huge-chevron-right" zSize="sm" />
               </button>
             </div>
           </div>

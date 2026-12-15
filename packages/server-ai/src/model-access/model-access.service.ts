@@ -1,3 +1,6 @@
+import type { BilledModelAccess } from '../membership/membership.types'
+import type { ManagedModelInvocation } from './queries/index'
+import { consumeManagedModel } from './managed-model-invocation'
 import { Injectable } from '@nestjs/common'
 import {
     AiModelTypeEnum,
@@ -134,7 +137,12 @@ export class ModelAccessService {
         return this.catalog.getCatalogModelLabels(input)
     }
 
-    async assertCanUseModel(input: ResolveModelInput): Promise<IModelAccessResolution> {
+    async assertCanUseModel(
+        input: ResolveModelInput & {
+            managed?: { invocation: ManagedModelInvocation; providerId: string }
+        }
+    ): Promise<BilledModelAccess> {
+        if (input.managed) return consumeManagedModel(input.managed.invocation, input, input.managed.providerId)
         return this.catalog.assertCanUseModel(input)
     }
 

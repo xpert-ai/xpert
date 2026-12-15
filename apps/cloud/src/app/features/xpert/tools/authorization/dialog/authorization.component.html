@@ -10,7 +10,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="cancel()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -91,7 +91,7 @@
     <button z-button zType="outline" type="button" (click)="cancel()">
       {{ 'XP.ACTIONS.Cancel' | translate: { Default: 'Cancel' } }}</button
     ><button z-button zType="default" type="button" (click)="save()">
-      <z-icon zType="save" aria-hidden="true" />{{ 'XP.ACTIONS.Save' | translate: { Default: 'Save' } }}
+      <z-icon zType="huge-save" aria-hidden="true" />{{ 'XP.ACTIONS.Save' | translate: { Default: 'Save' } }}
     </button>
   </footer>
 </section>

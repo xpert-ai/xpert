@@ -11,7 +11,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -35,7 +35,7 @@
   </div>
   <footer xpDialogFooter>
     <button z-button zType="outline" type="button" [zDisabled]="loading()" (click)="exportAsTemplate()">
-      <z-icon zType="save" aria-hidden="true" />{{
+      <z-icon zType="huge-save" aria-hidden="true" />{{
         'XP.Xpert.ExportAsTemplate' | translate: { Default: 'Export as template' }
       }}</button
     ><button
@@ -46,7 +46,7 @@
       [zDisabled]="loading()"
       (click)="exportDsl()"
     >
-      <z-icon zType="file_download" aria-hidden="true" />{{ 'XP.ACTIONS.Export' | translate: { Default: 'Export' } }}
+      <z-icon zType="huge-download" aria-hidden="true" />{{ 'XP.ACTIONS.Export' | translate: { Default: 'Export' } }}
     </button>
   </footer>
 </section>

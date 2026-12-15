@@ -11,7 +11,7 @@
     </div>
     @if (state() && requestableModels().length) {
       <button z-button type="button" (click)="apply()">
-        <z-icon zType="plus" />{{ 'XP.ModelAccess.Apply' | translate }}
+        <z-icon zType="huge-add" />{{ 'XP.ModelAccess.Apply' | translate }}
       </button>
     }
   </header>
@@ -126,7 +126,7 @@
               </z-accordion>
             } @else {
               <z-empty
-                zIcon="search"
+                zIcon="huge-search"
                 [zTitle]="'XP.ModelGateway.NoMatchingModels' | translate"
                 [zDescription]="'XP.ModelSettings.NoMatchesHint' | translate"
               >
@@ -137,14 +137,14 @@
             }
           } @else {
             <z-empty
-              zIcon="sparkles"
+              zIcon="huge-sparkles"
               [zTitle]="'XP.ModelAccess.NoAvailableModels' | translate"
               [zDescription]="'XP.ModelAccess.NoAvailableModelsDescription' | translate"
             />
           }
         } @else if (catalogLoadFailed()) {
           <z-empty
-            zIcon="sparkles"
+            zIcon="huge-sparkles"
             [zTitle]="'XP.ModelAccess.LoadFailed' | translate"
             [zDescription]="'XP.UsageDashboard.RetryHint' | translate"
           >
@@ -219,7 +219,9 @@
                             >
                               {{ 'XP.ModelAccess.Details' | translate
                               }}<z-icon
-                                [zType]="expandedRequestId() === request.id ? 'chevron-down' : 'chevron-right'"
+                                [zType]="
+                                  expandedRequestId() === request.id ? 'huge-chevron-down' : 'huge-chevron-right'
+                                "
                               />
                             </button>
                             @if (request.status === requestedStatus) {
@@ -279,7 +281,7 @@
             } @else {
               <z-empty
                 class="border-t border-border py-12"
-                zIcon="inbox"
+                zIcon="huge-inbox"
                 [zTitle]="'XP.ModelAccess.NoRequests' | translate"
                 [zDescription]="
                   (requestAvailability() !== false
@@ -342,7 +344,7 @@
                           }}</z-badge>
                           @if (item.lastUnavailableReason) {
                             <p class="mt-2 flex items-start gap-2 text-xs text-text-warning">
-                              <z-icon zType="info" class="size-3.5 shrink-0" />{{
+                              <z-icon zType="huge-info" class="size-3.5 shrink-0" />{{
                                 'XP.ModelAccess.Unavailable.' + item.lastUnavailableReason | translate
                               }}
                             </p>
@@ -363,7 +365,7 @@
             } @else {
               <z-empty
                 class="border-t border-border py-12"
-                zIcon="shield"
+                zIcon="huge-shield"
                 [zTitle]="'XP.ModelAccess.NoGrants' | translate"
                 [zDescription]="'XP.ModelAccess.NoPersonalGrantsDescription' | translate"
               >
@@ -382,7 +384,7 @@
     <ng-container [ngTemplateOutlet]="loadingState" />
   } @else {
     <z-empty
-      zIcon="sparkles"
+      zIcon="huge-sparkles"
       [zTitle]="'XP.ModelAccess.LoadFailed' | translate"
       [zDescription]="'XP.UsageDashboard.RetryHint' | translate"
     >
@@ -394,6 +396,6 @@
 </div>
 <ng-template #loadingState>
   <div role="status" class="flex min-h-60 items-center justify-center gap-3 text-sm text-muted-foreground">
-    <z-icon zType="loader-circle" class="motion-safe:animate-spin" />{{ 'XP.KEY_WORDS.Loading' | translate }}
+    <z-icon zType="huge-loader" class="motion-safe:animate-spin" />{{ 'XP.KEY_WORDS.Loading' | translate }}
   </div>
 </ng-template>

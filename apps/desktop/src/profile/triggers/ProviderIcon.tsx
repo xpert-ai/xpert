@@ -1,4 +1,4 @@
-import { AlarmClock, AtSign, Hash, Mail, MessageCircle, Send, Webhook, Zap } from 'lucide-react'
+import { AlarmClock, AtSign, Hash, Mail, MessageCircle, Send, Webhook, Zap } from '@/icons/hugeicons'
 
 export function ProviderIcon({ provider, kind }: { provider?: string; kind?: string }) {
   const Icon =

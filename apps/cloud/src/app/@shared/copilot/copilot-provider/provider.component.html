@@ -30,7 +30,9 @@
       >
       @if (!readonly()) {
         <button z-button zType="outline" (click)="openSetup()">
-          <i class="ri-equalizer-line" aria-hidden="true"></i>{{ 'XP.Copilot.Configure' | translate }}
+          <z-icon zType="huge-sliders" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+            'XP.Copilot.Configure' | translate
+          }}
         </button>
       }
     }
@@ -44,23 +46,34 @@
     (click)="toggleShowModels()"
     [attr.aria-expanded]="modelsExpanded()"
   >
-    <i [class]="modelsExpanded() ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'" aria-hidden="true"></i
-    >{{ (modelsExpanded() ? 'XP.Copilot.Collapse' : 'XP.Copilot.Management.ShowModels') | translate }}
+    <z-icon
+      [zType]="modelsExpanded() ? 'huge-chevron-up' : 'huge-chevron-down'"
+      class="inline-flex size-[1em] text-[length:inherit]"
+      aria-hidden="true"
+    />{{ (modelsExpanded() ? 'XP.Copilot.Collapse' : 'XP.Copilot.Management.ShowModels') | translate }}
     <span class="text-text-tertiary">{{ enabledCount() }} / {{ modelCount() }}</span>
   </button>
   @if (!readonly()) {
     <div class="flex flex-wrap items-center gap-2">
       <button z-button zType="ghost" (click)="manageModels()">
-        <i class="ri-list-check" aria-hidden="true"></i>{{ 'XP.Copilot.Management.ManageModels' | translate }}
+        <z-icon zType="huge-checklist" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          'XP.Copilot.Management.ManageModels' | translate
+        }}
       </button>
       @if (discoverySupported()) {
         <button z-button zType="ghost" (click)="discoverModels()">
-          <i class="ri-download-cloud-line" aria-hidden="true"></i>{{ 'XP.Copilot.Discovery.Title' | translate }}
+          <z-icon
+            zType="huge-cloud-download"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />{{ 'XP.Copilot.Discovery.Title' | translate }}
         </button>
       }
       @if (canCustomizableModel()) {
         <button z-button zType="ghost" (click)="addModel()">
-          <i class="ri-add-line" aria-hidden="true"></i>{{ 'XP.Copilot.AddModel' | translate }}
+          <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+            'XP.Copilot.AddModel' | translate
+          }}
         </button>
       }
     </div>
@@ -128,7 +141,7 @@
             </td>
             <td z-table-cell class="whitespace-nowrap py-3 pr-5 text-right">
               <button z-button zType="ghost" (click)="showProperties(row)">
-                {{ 'XP.ModelSettings.PropertiesAndParameters' | translate }}<z-icon zType="chevron-right" />
+                {{ 'XP.ModelSettings.PropertiesAndParameters' | translate }}<z-icon zType="huge-chevron-right" />
               </button>
               @if (row.configuredModel && !readonly() && canCustomizableModel()) {
                 <button
@@ -137,7 +150,7 @@
                   (click)="editModel(row.configuredModel)"
                   [attr.aria-label]="('XP.Copilot.Configure' | translate) + ' ' + row.name"
                 >
-                  {{ 'XP.Copilot.Configure' | translate }}<z-icon zType="chevron-right" />
+                  {{ 'XP.Copilot.Configure' | translate }}<z-icon zType="huge-chevron-right" />
                 </button>
               }
             </td>

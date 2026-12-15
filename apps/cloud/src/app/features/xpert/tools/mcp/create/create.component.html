@@ -12,7 +12,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="cancel()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody>
@@ -28,7 +28,11 @@
           1
         </span>
         {{ 'XP.MCP.BasicInfo' | translate: { Default: 'Basic Info' } }}
-        <i class="ri-arrow-right-double-line ml-4"></i>
+        <z-icon
+          zType="huge-chevrons-right"
+          class="inline-flex size-[1em] text-[length:inherit] ml-4"
+          aria-hidden="true"
+        />
       </li>
       <li class="step-option flex items-center cursor-pointer" [cdkOption]="1" [class.active]="steps()[0] === 1">
         <span
@@ -66,12 +70,12 @@
 
       @if (steps()[0] === 0) {
         <button type="button" z-button [zDisabled]="basic.inValid()" (click)="steps.set([1])">
-          <i class="ri-arrow-right-line"></i>
+          <z-icon zType="huge-arrow-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ 'XP.MCP.NextStep' | translate: { Default: 'Next Step' } }}
         </button>
       } @else {
         <button type="button" z-button (click)="createTool()">
-          <i class="ri-save-line"></i>
+          <z-icon zType="huge-save" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ 'XP.ACTIONS.CREATE' | translate: { Default: 'Create' } }}
         </button>
       }

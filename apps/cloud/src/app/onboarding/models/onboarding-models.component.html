@@ -1,0 +1,225 @@
+<xp-onboarding-header [activeStep]="1" />
+<main class="mx-auto w-full max-w-[1440px] px-8 pb-8 pt-4 sm:px-12">
+  <header class="mb-8 flex flex-col gap-2">
+    <p class="max-w-3xl text-base text-muted-foreground">
+      {{ 'XP.Onboarding.ConnectFirstModelDescription' | translate }}
+    </p>
+  </header>
+  @if (error()) {
+    <div role="alert" class="mb-6 flex flex-wrap items-center gap-3 text-sm text-destructive">
+      <p class="min-w-0 break-words">{{ error() }}</p>
+      <button z-button zType="outline" (click)="refreshAll()" [zDisabled]="loading() || busy()">
+        {{ 'XP.ACTIONS.Retry' | translate }}
+      </button>
+    </div>
+  }
+  <div class="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10">
+    <section aria-labelledby="provider-directory-title" class="min-w-0 lg:border-r lg:border-border lg:pr-8">
+      <header class="mb-5 flex items-center justify-between gap-3">
+        <h2 id="provider-directory-title" class="text-lg font-semibold">
+          {{ 'XP.Onboarding.ProviderDirectory' | translate }}
+        </h2>
+        <button z-button zType="ghost" [zDisabled]="loading() || busy()" (click)="refreshAll()">
+          <i class="ri-refresh-line" aria-hidden="true"></i>{{ 'XP.ACTIONS.Refresh' | translate }}
+        </button>
+      </header>
+      <section aria-labelledby="installed-providers-title" [attr.aria-busy]="loading()">
+        <h3 id="installed-providers-title" class="mb-3 text-sm font-medium text-muted-foreground">
+          {{ 'XP.Onboarding.InstalledProviders' | translate }} · {{ providers().length }}
+        </h3>
+        @if (loading() && !providers().length) {
+          <p role="status" class="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+            <z-loader />{{ 'XP.Onboarding.LoadingProviders' | translate }}
+          </p>
+        } @else {
+          <div class="flex flex-col gap-1">
+            @for (provider of providers(); track provider.provider) {
+              <button
+                type="button"
+                (click)="selectProvider(provider)"
+                [disabled]="busy()"
+                [attr.aria-pressed]="selectedProviderName() === provider.provider"
+                [attr.aria-controls]="'provider-configuration'"
+                [class]="
+                  selectedProviderName() === provider.provider
+                    ? 'flex w-full items-center gap-3 rounded-lg bg-muted px-3 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60'
+                    : 'flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60'
+                "
+              >
+                @if (provider.icon_small || provider.icon_large) {
+                  <img
+                    class="size-9 shrink-0 object-contain"
+                    [src]="provider.icon_small || provider.icon_large | i18n"
+                    alt=""
+                  />
+                }
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate font-semibold">{{ provider.label | i18n }}</span>
+                  <span class="mt-1 block text-sm text-muted-foreground">{{
+                    providerState(provider) | translate
+                  }}</span>
+                </span>
+                <i
+                  [class]="
+                    selectedProviderName() === provider.provider
+                      ? 'ri-check-line text-foreground'
+                      : 'ri-arrow-right-s-line text-muted-foreground'
+                  "
+                  aria-hidden="true"
+                ></i>
+              </button>
+            } @empty {
+              <p role="status" class="py-3 text-sm leading-relaxed text-muted-foreground">
+                {{ 'XP.Onboarding.InstallFirst' | translate }}
+              </p>
+            }
+          </div>
+        }
+      </section>
+      <xp-provider-marketplace
+        [onboarding]="true"
+        [compact]="true"
+        [activePluginNames]="activePluginNames()"
+        (providersChanged)="refreshProviders()"
+        (providerInstalled)="providerInstalled($event)"
+      />
+    </section>
+    <section
+      id="provider-configuration"
+      aria-labelledby="provider-configuration-title"
+      class="min-w-0 scroll-mt-6"
+      [attr.aria-busy]="busy()"
+    >
+      @if (selectedProvider(); as provider) {
+        <header class="mb-6 flex items-center gap-3">
+          @if (provider.icon_small || provider.icon_large) {
+            <img
+              class="size-10 shrink-0 object-contain"
+              [src]="provider.icon_small || provider.icon_large | i18n"
+              alt=""
+            />
+          }
+          <h2 id="provider-configuration-title" class="min-w-0 break-words text-xl font-semibold sm:text-2xl">
+            {{ 'XP.Onboarding.ConfigureProvider' | translate: { provider: provider.label | i18n } }}
+          </h2>
+          <span class="shrink-0 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">{{
+            'XP.Plugin.Installed' | translate
+          }}</span>
+        </header>
+        @if (providerConnections().length > 1) {
+          <z-select
+            class="mb-5 w-full"
+            [ngModel]="selectedConnection()?.id"
+            (ngModelChange)="selectConnection($event)"
+            [zDisabled]="busy()"
+            [zLabel]="'XP.Copilot.Management.ConnectionName' | translate"
+          >
+            @for (connection of providerConnections(); track connection.id) {
+              <z-select-item [zValue]="connection.id">{{ connection.name }}</z-select-item>
+            }
+          </z-select>
+        }
+        @for (panel of authorizationPanels(); track panel.key) {
+          <copilot-ai-provider-auth-dialog
+            [inline]="true"
+            [configuration]="panel.data"
+            [initialDraft]="draftFor(panel.key)"
+            (saved)="authorizationSaved()"
+          />
+        }
+        @if (modelConnection(); as connection) {
+          <div class="mt-8 border-t border-border pt-6">
+            @if (modelScoped()) {
+              <copilot-provider
+                [providerId]="connection.modelProvider.id"
+                [managedConnections]="true"
+                (addedModel)="authorizationSaved()"
+                (modelsImported)="authorizationSaved()"
+                (changed)="authorizationSaved()"
+              />
+            }
+            <xp-copilot-config-form
+              [copilot]="connection"
+              [inline]="true"
+              [showProviderCard]="false"
+              [showProviderSelection]="false"
+              [showManagementLink]="false"
+            />
+            <p class="mt-3 text-sm text-muted-foreground">{{ 'XP.Onboarding.DefaultModelPurpose' | translate }}</p>
+          </div>
+        } @else {
+          <p class="mt-8 border-t border-border pt-5 text-sm text-muted-foreground">
+            {{ 'XP.Onboarding.SaveAuthorizationFirst' | translate }}
+          </p>
+        }
+      } @else {
+        <div class="flex flex-col items-start gap-4 py-6 lg:py-12">
+          <i class="ri-plug-line text-3xl text-muted-foreground" aria-hidden="true"></i>
+          <h2 id="provider-configuration-title" class="text-xl font-semibold">
+            {{ 'XP.Onboarding.StartWithProvider' | translate }}
+          </h2>
+          <p class="max-w-md text-base leading-relaxed text-muted-foreground">
+            {{ 'XP.Onboarding.StartWithProviderDescription' | translate }}
+          </p>
+          <ol class="mt-2 flex flex-col gap-4 text-sm text-muted-foreground">
+            <li class="flex items-center gap-3">
+              <span class="flex size-6 items-center justify-center rounded-full bg-muted font-medium">1</span
+              >{{ 'XP.Onboarding.InstallProvider' | translate }}
+            </li>
+            <li class="flex items-center gap-3">
+              <span class="flex size-6 items-center justify-center rounded-full bg-muted font-medium">2</span
+              >{{ 'XP.Onboarding.SaveAuthorization' | translate }}
+            </li>
+            <li class="flex items-center gap-3">
+              <span class="flex size-6 items-center justify-center rounded-full bg-muted font-medium">3</span
+              >{{ 'XP.Onboarding.ChooseDefaultModel' | translate }}
+            </li>
+          </ol>
+        </div>
+      }
+      @if (runtime.isApplyingInBackground()) {
+        <p role="status" class="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
+          <z-loader />{{ 'XP.Onboarding.ProvidersActivating' | translate }}
+        </p>
+      }
+      @if (runtime.lastError()) {
+        <p role="alert" class="mt-4 break-words text-sm text-destructive">{{ runtime.lastError() }}</p>
+      }
+      @if (runtime.requiresManualRestart()) {
+        <div role="status" class="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-border p-4">
+          <p class="flex-1 text-sm">{{ 'XP.Onboarding.ProvidersRestartRequired' | translate }}</p>
+          <button
+            z-button
+            zType="outline"
+            [zDisabled]="!runtime.canRestart() || busy()"
+            (click)="runtime.confirmAndRestart()"
+          >
+            {{ 'XP.Plugin.RestartNow' | translate }}
+          </button>
+        </div>
+      }
+    </section>
+  </div>
+</main>
+<footer class="sticky bottom-0 z-10 mt-auto w-full shrink-0 border-t border-border bg-background px-4 py-4 sm:px-12">
+  <div class="mx-auto flex max-w-[1356px] flex-wrap items-center justify-between gap-4">
+    <p class="flex items-center gap-2 text-sm text-muted-foreground">
+      <i class="ri-save-line" aria-hidden="true"></i>{{ 'XP.Onboarding.SavedProgressHint' | translate }}
+    </p>
+    <div class="flex flex-wrap items-center gap-4">
+      <p id="model-continue-hint" role="status" class="max-w-sm text-sm text-muted-foreground">
+        {{ blockingReason() || 'XP.Onboarding.NextApplicationSetup' | translate }}
+      </p>
+      <button
+        z-button
+        type="button"
+        [zDisabled]="busy() || !!blockingReason()"
+        [zLoading]="saving()"
+        aria-describedby="model-continue-hint"
+        (click)="continue()"
+      >
+        {{ 'XP.Onboarding.SaveAndContinue' | translate }}<i class="ri-arrow-right-line" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+</footer>

@@ -9,6 +9,7 @@ import { I18nService } from '@cloud/app/@shared/i18n'
 import { TranslateModule } from '@ngx-translate/core'
 import { JSONValue, XpertTypeEnum } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   myRxResource,
   XpI18nPipe,
   XpSpinComponent,
@@ -30,6 +31,7 @@ import { pluginMarketplaceError } from './plugin-marketplace-error'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     RouterModule,
     TranslateModule,
@@ -277,7 +279,7 @@ function toPluginWithDownloads(item: IPluginMarketplaceDetailItem): TPluginWithD
     category: item.category ?? 'integration',
     icon: item.icon ?? {
       type: 'font',
-      value: 'ri-puzzle-2-line'
+      value: 'huge-puzzle'
     },
     author: normalizeAuthor(item.author),
     source: normalizeSource(item.source),

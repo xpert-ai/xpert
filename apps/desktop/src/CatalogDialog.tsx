@@ -18,7 +18,7 @@ import {
   TabsList,
   TabsTrigger
 } from '@xpert-ai/shadcn-ui'
-import { ArrowLeft, ArrowUpRight, LoaderCircle, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, LoaderCircle, Plus, RefreshCw, Search, X } from '@/icons/hugeicons'
 import { CatalogAvatar } from './catalog/CatalogAvatar'
 import { ApplicationCard } from './catalog/ApplicationCard'
 import { CatalogSetup } from './CatalogSetup'

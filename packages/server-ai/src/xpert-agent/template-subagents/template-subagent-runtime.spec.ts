@@ -19,6 +19,8 @@ import { AgentRuntimeRegistry, BUILTIN_GLOBAL_SCOPE, RequestContext } from '@xpe
 import { XpertTypeEnum, XpertToolsetCategoryEnum } from '@xpert-ai/contracts'
 import type { AssistantTemplateDefinition, IXpert, IXpertAgentExecution } from '@xpert-ai/contracts'
 import { AgentInvocationRuntime } from '../../agent-invocation/invocation-runtime'
+import { invocationCanRelease, isBuiltinInlineGraph } from '../../agent-invocation/invocation-control-evidence'
+import { ExecutionCancelledError } from '../../execution-control/execution-cancelled.error'
 import { MemoryInvocationStore } from '../../agent-invocation/invocation-test-store'
 import { NativeAgentRuntimeStrategy } from '../../agent-invocation/native-agent.strategy'
 import type { AgentInvocationBuildContext } from '../../agent-invocation/agent-invocation-graph.service'
@@ -314,9 +316,33 @@ describe('template invocation lifecycle', () => {
         const pending = f.invoke()
         await ready
         f.controller.abort(new Error('parent cancelled'))
-        await expect(pending).rejects.toThrow()
-        expect([...f.store.rows.values()][0].invocation.status).toBe('cancelled')
+        await expect(pending).rejects.toBeInstanceOf(ExecutionCancelledError)
+        const [record] = f.store.rows.values()
+        const { invocation } = record
+        expect(invocation).toMatchObject({
+            status: 'cancelled',
+            controlEvidence: { source: 'native_graph', state: 'settled', executionId: invocation.id }
+        })
+        expect(f.executions.get(invocation.id)?.status).toBe('interrupted')
+        expect(invocationCanRelease(invocation)).toBe(true)
+        expect(isBuiltinInlineGraph(record)).toBe(false)
+        expect(isBuiltinInlineGraph(record, 'different-child')).toBe(false)
+        expect(invocationCanRelease({ ...invocation, handle: { ...invocation.handle, runId: 'remote' } })).toBe(false)
         expect(f.cancellations.unregister).toHaveBeenCalledTimes(1)
+        f.context.options.signal = new AbortController().signal
+        await expect(f.invoke()).rejects.toMatchObject({ executionId: invocation.id })
+        expect(f.compile).toHaveBeenCalledTimes(1)
+    })
+
+    it('disposes the scope when cancellation wins before compilation', async () => {
+        const f = fixture()
+        f.cancellations.check.mockRejectedValueOnce(new ExecutionCancelledError('parent', 'Stopped'))
+        await expect(f.invoke()).rejects.toBeInstanceOf(ExecutionCancelledError)
+        const [record] = f.store.rows.values()
+        expect(record.invocation.status).toBe('cancelled')
+        expect(f.cancellations.unregister).toHaveBeenCalledWith(record.invocation.id, expect.any(AbortController))
+        expect(f.compile).not.toHaveBeenCalled()
+        expect(f.executions.size).toBe(0)
     })
 
     it('resumes an approval inside the child without restarting completed work', async () => {

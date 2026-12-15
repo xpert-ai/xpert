@@ -25,7 +25,7 @@
           [routerLinkActiveOptions]="{ exact: true }"
           [class]="rla.isActive ? 'bg-muted font-semibold' : 'font-medium'"
         >
-          <z-icon zType="room_preferences" class="shrink-0" />
+          <z-icon zType="huge-home" class="shrink-0" />
           {{ 'XP.MENU.TENANT.SETTINGS' | translate: { Default: 'Settings' } }}
         </a>
 
@@ -40,7 +40,7 @@
           [routerLinkActiveOptions]="{ exact: true }"
           [class]="rlaSkills.isActive ? 'bg-muted font-semibold' : 'font-medium'"
         >
-          <z-icon zType="auto_awesome" class="shrink-0" />
+          <z-icon zType="huge-sparkles" class="shrink-0" />
           {{ 'XP.KEY_WORDS.Skills' | translate: { Default: 'Skills' } }}
         </a>
 
@@ -55,7 +55,7 @@
           [routerLinkActiveOptions]="{ exact: true }"
           [class]="rla2.isActive ? 'bg-muted font-semibold' : 'font-medium'"
         >
-          <z-icon zType="sell" class="shrink-0" />
+          <z-icon zType="huge-tag" class="shrink-0" />
           {{ 'XP.KEY_WORDS.Tags' | translate: { Default: 'Tags' } }}
         </a>
 
@@ -71,7 +71,7 @@
             [routerLinkActiveOptions]="{ exact: true }"
             [class]="rlaSmtp.isActive ? 'bg-muted font-semibold' : 'font-medium'"
           >
-            <z-icon zType="alternate_email" class="shrink-0" />
+            <z-icon zType="huge-at-sign" class="shrink-0" />
             {{ 'XP.MENU.Custom SMTP' | translate: { Default: 'Custom SMTP' } }}
           </a>
         }
@@ -88,7 +88,7 @@
             [routerLinkActiveOptions]="{ exact: true }"
             [class]="rlaRetention.isActive ? 'bg-muted font-semibold' : 'font-medium'"
           >
-            <z-icon zType="database" class="shrink-0" />
+            <z-icon zType="huge-database" class="shrink-0" />
             {{ 'XP.MENU.TENANT.RETENTION' | translate: { Default: 'Retention' } }}
           </a>
         }
@@ -105,7 +105,7 @@
             [routerLinkActiveOptions]="{ exact: true }"
             [class]="rlaMembership.isActive ? 'bg-muted font-semibold' : 'font-medium'"
           >
-            <z-icon zType="credit-card" class="shrink-0" />
+            <z-icon zType="huge-credit-card" class="shrink-0" />
             {{ 'XP.MENU.TENANT.MEMBERSHIP_MANAGEMENT' | translate: { Default: 'Membership Management' } }}
           </a>
         }

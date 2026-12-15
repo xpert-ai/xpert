@@ -1,3 +1,10 @@
+// Keep the real feature services without loading the unrelated auth module through the barrel.
+jest.mock('../../../@core/services', () => ({
+  ...jest.requireActual('../../../@core/services/feature/feature.service'),
+  ...jest.requireActual('../../../@core/services/feature/feature-store.service'),
+  ...jest.requireActual('../../../@core/services/store.service')
+}))
+
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { TestBed } from '@angular/core/testing'
@@ -147,7 +154,7 @@ describe('FeatureToggleComponent', () => {
           isEnabled: true
         },
         {
-          id: 'tenant-clawxpert',
+          id: 'tenant-bosi',
           featureId: xpertClawxpertFeature.id,
           feature: xpertClawxpertFeature,
           isEnabled: false
@@ -241,7 +248,7 @@ describe('FeatureToggleComponent', () => {
           isEnabled: true
         },
         {
-          id: 'tenant-clawxpert',
+          id: 'tenant-bosi',
           featureId: xpertClawxpertFeature.id,
           feature: xpertClawxpertFeature,
           isEnabled: true
@@ -317,7 +324,7 @@ describe('FeatureToggleComponent', () => {
           isEnabled: false
         },
         {
-          id: 'tenant-clawxpert',
+          id: 'tenant-bosi',
           featureId: xpertClawxpertFeature.id,
           feature: xpertClawxpertFeature,
           isEnabled: false
@@ -371,7 +378,7 @@ describe('FeatureToggleComponent', () => {
           isEnabled: true
         },
         {
-          id: 'tenant-clawxpert',
+          id: 'tenant-bosi',
           featureId: xpertClawxpertFeature.id,
           feature: xpertClawxpertFeature,
           isEnabled: true
@@ -434,7 +441,7 @@ describe('FeatureToggleComponent', () => {
           isEnabled: true
         },
         {
-          id: 'tenant-clawxpert',
+          id: 'tenant-bosi',
           featureId: xpertClawxpertFeature.id,
           feature: xpertClawxpertFeature,
           isEnabled: false
@@ -562,19 +569,19 @@ describe('FeatureToggleComponent', () => {
     expect(featureService.featuresToggle).not.toHaveBeenCalled()
   })
 
-  it('ships translations for the ClawXpert feature toggle description', () => {
+  it('ships translations for the Bosi feature toggle description', () => {
     const locales = [
-      ['en', 'Show the ClawXpert entry in the chat sidebar.'],
-      ['zh-Hans', '在聊天左侧边栏中显示 ClawXpert 入口。'],
-      ['zh-Hant', '在聊天左側邊欄中顯示 ClawXpert 入口。'],
-      ['zh-CN', '在聊天左侧边栏中显示 ClawXpert 入口。']
+      ['en', 'Show the Bosi entry in the chat sidebar.'],
+      ['zh-Hans', '在聊天左侧边栏中显示 Bosi 入口。'],
+      ['zh-Hant', '在聊天左側邊欄中顯示 Bosi 入口。'],
+      ['zh-CN', '在聊天左侧边栏中显示 Bosi 入口。']
     ]
 
     locales.forEach(([locale, expected]) => {
       const messages = JSON.parse(readFileSync(join(__dirname, '../../../../assets/i18n', `${locale}.json`), 'utf8'))
       const features = messages.XP?.Feature?.Features ?? messages.Feature?.Features
 
-      expect(features[AiFeatureEnum.FEATURE_XPERT_CLAWXPERT].Description).toBe(expected)
+      expect(features[AiFeatureEnum.FEATURE_XPERT_BOSI].Description).toBe(expected)
     })
   })
 

@@ -1,0 +1,97 @@
+import type { IPluginDescriptor } from '@xpert-ai/contracts'
+import { of, Subject } from 'rxjs'
+import { InstalledPluginsResource } from './installed-plugins.resource'
+
+const plugins: IPluginDescriptor[] = ['A', 'B', 'C'].map((name) => ({
+  name,
+  scopeKey: 'org-1',
+  meta: { name, version: '1.0.0' }
+}))
+
+describe('InstalledPluginsResource', () => {
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => jest.useRealTimers())
+
+  it('retains data and order through a slow refresh, while applying additions and removals', () => {
+    const response = new Subject<IPluginDescriptor[]>()
+    const fetch = jest.fn().mockReturnValueOnce(of(plugins)).mockReturnValue(response)
+    const resource = new InstalledPluginsResource(fetch, jest.fn())
+    resource.setContext('first')
+    resource.reload()
+    jest.advanceTimersByTime(100)
+    expect(resource.loading()).toBe(true)
+    expect(resource.hasValue()).toBe(true)
+    expect(resource.value()).toEqual(plugins)
+    response.next([{ ...plugins[2], currentVersion: '2.0.0' }, plugins[0], { ...plugins[1], name: 'D' }])
+    expect(resource.value().map((plugin) => plugin.name)).toEqual(['A', 'C', 'D'])
+    expect(resource.value()[1].currentVersion).toBe('2.0.0')
+    expect(resource.loading()).toBe(false)
+    resource.destroy()
+  })
+
+  it('coalesces completion bursts and follows an active read with only one fresh read', () => {
+    const response = new Subject<IPluginDescriptor[]>()
+    const fetch = jest.fn().mockReturnValueOnce(of(plugins)).mockReturnValueOnce(response).mockReturnValue(of(plugins))
+    const resource = new InstalledPluginsResource(fetch, jest.fn())
+    resource.setContext('first')
+    resource.reload()
+    resource.reload()
+    resource.reload()
+    jest.advanceTimersByTime(100)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    resource.reload()
+    resource.reload()
+    jest.advanceTimersByTime(500)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(response.observed).toBe(true)
+    response.next(plugins)
+    jest.advanceTimersByTime(100)
+    expect(fetch).toHaveBeenCalledTimes(3)
+    resource.destroy()
+  })
+
+  it('preserves a successfully loaded empty list on refresh failure and supports retry', () => {
+    const response = new Subject<IPluginDescriptor[]>()
+    const failure = new Error('Plugin list unavailable')
+    const onError = jest.fn()
+    const fetch = jest.fn().mockReturnValueOnce(of([])).mockReturnValueOnce(response).mockReturnValue(of(plugins))
+    const resource = new InstalledPluginsResource(fetch, onError)
+    resource.setContext('first')
+    resource.reload()
+    jest.advanceTimersByTime(100)
+    response.error(failure)
+    expect(resource.hasValue()).toBe(true)
+    expect(resource.value()).toEqual([])
+    expect(resource.error()).toBe(failure)
+    expect(onError).toHaveBeenCalledWith(failure)
+    resource.reload()
+    jest.advanceTimersByTime(100)
+    expect(resource.value()).toEqual(plugins)
+    expect(resource.error()).toBeNull()
+    resource.destroy()
+  })
+
+  it('clears old context data immediately and cancels stale reads and queued refreshes', () => {
+    const stale = new Subject<IPluginDescriptor[]>()
+    const current = new Subject<IPluginDescriptor[]>()
+    const fetch = jest.fn().mockReturnValueOnce(of(plugins)).mockReturnValueOnce(stale).mockReturnValue(current)
+    const resource = new InstalledPluginsResource(fetch, jest.fn())
+    resource.setContext('first')
+    resource.reload()
+    jest.advanceTimersByTime(100)
+    resource.reload()
+    resource.setContext('second')
+    expect(stale.observed).toBe(false)
+    expect(resource.hasValue()).toBe(false)
+    expect(resource.value()).toEqual([])
+    stale.next(plugins)
+    current.next([{ ...plugins[0], scopeKey: 'org-2' }])
+    jest.advanceTimersByTime(100)
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(resource.value()[0].scopeKey).toBe('org-2')
+    resource.reload()
+    resource.destroy()
+    jest.runAllTimers()
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+})

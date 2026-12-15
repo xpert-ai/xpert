@@ -1,6 +1,8 @@
 import { ForbiddenException } from '@nestjs/common'
 import { templateManifestSchema } from '@xpert-ai/contracts'
 import { t } from 'i18next'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { isPublicVisitorSession } from '@xpert-ai/server-core'
 import { resolveXpertDataVolumeScope } from '../../shared/volume'
 import { assistantTemplateDependencyLocks } from '../assistant-template/assistant-template-dependencies'
 import type { Xpert } from '../xpert.entity'
@@ -25,7 +27,14 @@ export function resolveFileAccess(
     const source = options?.templateSource
     const declaredManifest = options?.templateDefinition?.manifest ?? source?.manifest
     const manifest = declaredManifest === undefined ? undefined : templateManifestSchema.parse(declaredManifest)
-    if (manifest?.files && manifest.files.scope !== xpert.workspaceDataScope) throw assistantFileAccessDenied()
+    // Public runtime projections isolate files by visitor, including declared template defaults.
+    // The original shared volume and persisted template remain unchanged.
+    const publicProjection =
+        entry === 'runtime' &&
+        xpert.workspaceDataScope === 'user' &&
+        isPublicVisitorSession(RequestContext.currentApiPrincipal())
+    if (manifest?.files && manifest.files.scope !== xpert.workspaceDataScope && !publicProjection)
+        throw assistantFileAccessDenied()
     // Explicit file policy: authorized users collaborate with full CRUD in shared volumes;
     // user-isolated volumes grant the same operations only within the current user's root.
     return {

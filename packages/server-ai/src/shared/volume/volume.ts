@@ -3,7 +3,8 @@
 // Public string roots still undergo the normal directory checks.
 import { existingCreateOnlyTarget, publishCreateOnlyFile } from './volume-create-only'
 import { randomUUID } from 'node:crypto'
-import { assertPublicWorkspacePath, isManagedWorkspacePath } from './workspace-managed-path'
+import { listOpenedVolumeDirectory, type VolumeListOptions } from './volume-list'
+import { assertPublicWorkspacePath } from './workspace-managed-path'
 import { removeVolumePath, type VolumeRemoveOptions } from './volume-remove'
 import { assertWorkspaceLeases } from './workspace-storage-lock'
 import type { VolumeWriteBudget } from './volume-write-budget'
@@ -19,7 +20,7 @@ import {
     type SandboxWorkspaceMapper,
     type SandboxWorkspaceMappingOptions
 } from '@xpert-ai/plugin-sdk'
-import { Injectable } from '@nestjs/common'
+import { ForbiddenException, Injectable } from '@nestjs/common'
 import { environment } from '@xpert-ai/server-config'
 import { normalizeUploadedFileName, urlJoin } from '@xpert-ai/server-common'
 import { constants as fsConstants } from 'fs'
@@ -816,7 +817,7 @@ type TOpenedVolumePath = Awaited<ReturnType<typeof VolumeHandle.openExistingFile
 export async function listVolumeFiles(
     root: string,
     relativePath: string | null | undefined,
-    options: { baseUrl: string; boundaryRoot: string; depth: number }
+    options: VolumeListOptions
 ): Promise<TFileDirectory[]> {
     const normalizedPath = normalizeRelativePathForVolume(relativePath)
     assertPublicWorkspacePath(normalizedPath)
@@ -826,76 +827,16 @@ export async function listVolumeFiles(
     })
     try {
         assertPublicWorkspacePath(openedRoot.volumeRelativePath)
+        if (options.canReadPath && !options.canReadPath(openedRoot.volumeRelativePath)) throw new ForbiddenException()
         if (!openedRoot.fileStat.isDirectory()) {
             return []
         }
-        return (await listOpenedVolumeDirectory(openedRoot, normalizedPath, options, 0)) ?? []
+        return (
+            (await listOpenedVolumeDirectory(openedRoot, normalizedPath, options, VolumeHandle.openExistingFile)) ?? []
+        )
     } finally {
         await openedRoot.fileHandle.close()
     }
-}
-
-async function listOpenedVolumeDirectory(
-    openedDirectory: TOpenedVolumePath,
-    logicalDirectory: string,
-    options: { baseUrl: string; boundaryRoot: string; depth: number },
-    currentDepth: number
-): Promise<TFileDirectory[] | null> {
-    if (currentDepth >= options.depth) {
-        return null
-    }
-
-    const entries = await fsPromises.readdir(openedDirectory.descriptorPath, { withFileTypes: true })
-    const files: TFileDirectory[] = []
-    for (const entry of entries) {
-        if (entry.isSymbolicLink() || isManagedWorkspacePath(entry.name)) {
-            continue
-        }
-
-        let openedEntry: TOpenedVolumePath | null = null
-        try {
-            openedEntry = await VolumeHandle.openExistingFile(openedDirectory.descriptorPath, entry.name, {
-                boundaryRoot: options.boundaryRoot,
-                flags: entry.isDirectory()
-                    ? fsConstants.O_RDONLY | (typeof fsConstants.O_DIRECTORY === 'number' ? fsConstants.O_DIRECTORY : 0)
-                    : fsConstants.O_RDONLY
-            })
-            if (openedEntry.fileStat.isFile() && openedEntry.fileStat.nlink > 1) continue
-            assertPublicWorkspacePath(openedEntry.volumeRelativePath)
-            const fullPath = path.posix.join(logicalDirectory, entry.name)
-            if (openedEntry.fileStat.isDirectory()) {
-                const children = await listOpenedVolumeDirectory(openedEntry, fullPath, options, currentDepth + 1)
-                files.push({
-                    filePath: entry.name,
-                    fullPath,
-                    directory: logicalDirectory || '/',
-                    fileType: 'directory',
-                    hasChildren: true,
-                    children,
-                    size: 0,
-                    createdAt: openedEntry.fileStat.mtime,
-                    updatedAt: openedEntry.fileStat.mtime
-                } as TFileDirectory)
-            } else if (openedEntry.fileStat.isFile()) {
-                files.push({
-                    filePath: entry.name,
-                    fullPath,
-                    directory: logicalDirectory || '/',
-                    fileType: path.extname(entry.name).slice(1),
-                    hasChildren: false,
-                    size: openedEntry.fileStat.size,
-                    createdAt: openedEntry.fileStat.birthtime,
-                    updatedAt: openedEntry.fileStat.mtime,
-                    url: urlJoin(options.baseUrl, fullPath)
-                } as TFileDirectory)
-            }
-        } catch {
-            continue
-        } finally {
-            await openedEntry?.fileHandle.close()
-        }
-    }
-    return files
 }
 
 abstract class BaseRuntimeVolumeClient extends VolumeClient {

@@ -14,6 +14,9 @@ export interface ProfileMessage {
   parameters?: unknown
   state?: unknown
   file?: unknown
+  fileKey?: unknown
+  purpose?: unknown
+  ready?: unknown
   payload?: unknown
   message?: string
 }

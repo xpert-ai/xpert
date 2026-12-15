@@ -21,4 +21,11 @@ describe('Assistant audience uses normalized resource scope', () => {
         } as IApiPrincipal)
         expect(() => assertAssistantAudience('C')).toThrow()
     })
+    it('rejects a project credential even when the project contains the Assistant', () => {
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
+            principalType: 'client_secret',
+            resourceScope: { kind: 'project', projectId: 'project' }
+        })
+        expect(() => assertAssistantAudience('C')).toThrow()
+    })
 })

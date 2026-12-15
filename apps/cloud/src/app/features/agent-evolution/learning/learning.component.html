@@ -100,15 +100,24 @@
             z-menu
             [zMenuTriggerFor]="kindMenu"
           >
-            <i class="ri-filter-3-line" aria-hidden="true"></i>{{ prefix + 'Kind_' + filters().kind | translate
-            }}<i class="ri-arrow-down-s-line" aria-hidden="true"></i></button
+            <z-icon zType="huge-filter" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+              prefix + 'Kind_' + filters().kind | translate
+            }}<z-icon
+              zType="huge-chevron-down"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            /></button
           ><ng-template #kindMenu
             ><div z-menu-content>
               @for (value of kinds; track value) {
                 <button type="button" z-menu-item (menuItemTriggered)="setFilter({ kind: value })">
                   {{ prefix + 'Kind_' + value | translate }}
                   @if (filters().kind === value) {
-                    <i class="ri-check-line ml-auto"></i>
+                    <z-icon
+                      zType="huge-check"
+                      class="inline-flex size-[1em] text-[length:inherit] ml-auto"
+                      aria-hidden="true"
+                    />
                   }
                 </button>
               }</div></ng-template
@@ -121,15 +130,24 @@
             z-menu
             [zMenuTriggerFor]="markMenu"
           >
-            <i class="ri-filter-3-line" aria-hidden="true"></i>{{ prefix + 'Mark_' + filters().status | translate
-            }}<i class="ri-arrow-down-s-line" aria-hidden="true"></i></button
+            <z-icon zType="huge-filter" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+              prefix + 'Mark_' + filters().status | translate
+            }}<z-icon
+              zType="huge-chevron-down"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            /></button
           ><ng-template #markMenu
             ><div z-menu-content>
               @for (value of feedbackStatuses; track value) {
                 <button type="button" z-menu-item (menuItemTriggered)="setFilter({ status: value })">
                   {{ prefix + 'Mark_' + value | translate }}
                   @if (filters().status === value) {
-                    <i class="ri-check-line ml-auto"></i>
+                    <z-icon
+                      zType="huge-check"
+                      class="inline-flex size-[1em] text-[length:inherit] ml-auto"
+                      aria-hidden="true"
+                    />
                   }
                 </button>
               }</div
@@ -144,15 +162,24 @@
             z-menu
             [zMenuTriggerFor]="historyMenu"
           >
-            <i class="ri-filter-3-line" aria-hidden="true"></i>{{ prefix + 'Status_' + filters().status | translate
-            }}<i class="ri-arrow-down-s-line" aria-hidden="true"></i></button
+            <z-icon zType="huge-filter" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+              prefix + 'Status_' + filters().status | translate
+            }}<z-icon
+              zType="huge-chevron-down"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            /></button
           ><ng-template #historyMenu
             ><div z-menu-content>
               @for (value of proposalStatuses; track value) {
                 <button type="button" z-menu-item (menuItemTriggered)="setFilter({ status: value })">
                   {{ prefix + 'Status_' + value | translate }}
                   @if (filters().status === value) {
-                    <i class="ri-check-line ml-auto"></i>
+                    <z-icon
+                      zType="huge-check"
+                      class="inline-flex size-[1em] text-[length:inherit] ml-auto"
+                      aria-hidden="true"
+                    />
                   }
                 </button>
               }</div
@@ -181,7 +208,13 @@
             aria-hidden="true"
             class="hidden min-h-[34px] items-center gap-x-3 border-b border-border bg-muted/40 px-4 text-sm font-medium text-text-secondary @4xl/learn:grid @4xl/learn:grid-cols-[24px_minmax(6.5rem,.9fr)_minmax(9rem,1.4fr)_minmax(10rem,1.48fr)_minmax(5rem,.95fr)_7rem]"
           >
-            <span></span><span>{{ prefix + 'Time' | translate }} <i class="ri-arrow-down-line"></i></span
+            <span></span
+            ><span
+              >{{ prefix + 'Time' | translate }}
+              <z-icon
+                zType="huge-arrow-down"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true" /></span
             ><span>{{ prefix + 'Target' | translate }}</span
             ><span>{{ prefix + 'Comparison' | translate }}</span
             ><span>{{ prefix + 'Mark' | translate }}</span
@@ -199,13 +232,19 @@
                 [attr.aria-expanded]="open"
                 (click)="toggle(event.eventId, first)"
               >
-                <i class="text-text-secondary" [class]="open ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'"></i
-                ><span class="tabular-nums">{{ event.createdAt | date: 'HH:mm:ss' }}</span
+                <z-icon
+                  [zType]="open ? 'huge-chevron-down' : 'huge-chevron-right'"
+                  class="inline-flex size-[1em] text-[length:inherit] text-text-secondary"
+                  aria-hidden="true"
+                /><span class="tabular-nums">{{ event.createdAt | date: 'HH:mm:ss' }}</span
                 ><span class="col-start-2 truncate @4xl/learn:col-start-auto">{{ name(event.targetId) }}</span>
                 <span class="col-start-2 flex min-w-0 items-center gap-2 @4xl/learn:col-start-auto"
                   ><span class="truncate">{{ summary(event.predictionSummary, event.targetId) }}</span
-                  ><i class="ri-arrow-right-line shrink-0 text-text-secondary"></i
-                  ><span class="truncate">{{ summary(event.finalOutcomeSummary, event.targetId) }}</span></span
+                  ><z-icon
+                    zType="huge-arrow-right"
+                    class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-secondary"
+                    aria-hidden="true"
+                  /><span class="truncate">{{ summary(event.finalOutcomeSummary, event.targetId) }}</span></span
                 >
                 <span
                   class="col-start-2 inline-flex w-fit items-center rounded-md border border-border px-2 py-0.5 text-sm text-text-secondary @4xl/learn:col-start-auto"
@@ -246,7 +285,11 @@
                 >
                   @for (v of [event.predictionSummary, event.finalOutcomeSummary]; track $index) {
                     @if ($index) {
-                      <i class="ri-arrow-right-line hidden text-text-secondary @lg/learn:block"></i>
+                      <z-icon
+                        zType="huge-arrow-right"
+                        class="inline-flex size-[1em] text-[length:inherit] hidden text-text-secondary @lg/learn:block"
+                        aria-hidden="true"
+                      />
                     }
                     <div class="min-w-0">
                       <div class="mb-1 text-sm text-text-secondary">
@@ -271,7 +314,12 @@
                     [attr.aria-expanded]="details()"
                     (click)="details.set(!details())"
                   >
-                    {{ prefix + 'Details' | translate }} <i class="ri-arrow-right-s-line"></i>
+                    {{ prefix + 'Details' | translate }}
+                    <z-icon
+                      zType="huge-chevron-right"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                   </button>
                 </div>
                 @if (details()) {
@@ -319,8 +367,11 @@
                       [zDisabled]="facade.mutating()"
                       (click)="review(event, event.reviewStatus === 'golden' ? 'pending' : 'golden')"
                     >
-                      <i class="ri-bookmark-3-line"></i
-                      >{{ prefix + (event.reviewStatus === 'golden' ? 'Unmark' : 'Golden') | translate }}
+                      <z-icon
+                        zType="huge-bookmark"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />{{ prefix + (event.reviewStatus === 'golden' ? 'Unmark' : 'Golden') | translate }}
                     </button>
                     <button
                       z-button
@@ -331,7 +382,11 @@
                       [zDisabled]="facade.mutating()"
                       (click)="review(event, 'ignored')"
                     >
-                      <i class="ri-eye-off-line"></i>{{ prefix + 'Ignore' | translate }}
+                      <z-icon
+                        zType="huge-eye-off"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />{{ prefix + 'Ignore' | translate }}
                     </button>
                   }
                   <button
@@ -342,7 +397,11 @@
                     [zDisabled]="event.reviewStatus === 'ignored' || facade.mutating()"
                     (click)="check(event)"
                   >
-                    <i class="ri-list-check-2"></i>{{ prefix + 'Check' | translate }}
+                    <z-icon
+                      zType="huge-checklist"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />{{ prefix + 'Check' | translate }}
                   </button>
                 </div>
               </section>
@@ -369,8 +428,11 @@
               [attr.aria-expanded]="open"
               (click)="toggle(key(row), first)"
             >
-              <i [class]="open ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'"></i
-              ><strong class="break-words font-medium">{{ p.title }}</strong
+              <z-icon
+                [zType]="open ? 'huge-chevron-down' : 'huge-chevron-right'"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              /><strong class="break-words font-medium">{{ p.title }}</strong
               ><span class="col-start-2 @4xl/learn:col-start-auto">{{ name(p.targetId) }}</span
               ><span
                 class="col-start-2 inline-flex w-fit items-center rounded-md border border-border px-2 py-0.5 text-sm text-text-secondary @4xl/learn:col-start-auto"
@@ -407,7 +469,11 @@
                       (click)="navigate('feedback', { citedBy: p.proposalId, revision: p.revision })"
                     >
                       {{ prefix + 'ViewEvidence' | translate: { n: p.evidenceEventIds.length } }}
-                      <i class="ri-arrow-right-s-line"></i>
+                      <z-icon
+                        zType="huge-chevron-right"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </button>
                   </dd>
                 </dl>
@@ -419,7 +485,11 @@
                     class="shrink-0 text-sm"
                     zType="outline"
                     [routerLink]="['/agent-evolution/candidates', row.candidateId]"
-                    ><i class="ri-arrow-right-line"></i>{{ prefix + 'ViewCandidate' | translate }}</a
+                    ><z-icon
+                      zType="huge-arrow-right"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />{{ prefix + 'ViewCandidate' | translate }}</a
                   >
                 } @else if (p.status === 'ready') {
                   <xp-learning-candidate-form
@@ -463,7 +533,11 @@
               [zDisabled]="filters().page <= 1"
               (click)="page(filters().page - 1)"
             >
-              <i class="ri-arrow-left-s-line"></i></button
+              <z-icon
+                zType="huge-chevron-left"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              /></button
             ><button
               z-button
               zSize="icon-sm"
@@ -474,15 +548,20 @@
               [zDisabled]="filters().page >= maxPage()"
               (click)="page(filters().page + 1)"
             >
-              <i class="ri-arrow-right-s-line"></i>
+              <z-icon
+                zType="huge-chevron-right"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
             </button>
           </div>
         </div>
       }
     </section>
     <p class="mt-3 flex items-center gap-2 text-sm text-text-secondary">
-      <i class="ri-information-line"></i
-      >{{ prefix + (view() === 'feedback' ? 'FeedbackHint' : 'HistoryHint') | translate }}
+      <z-icon zType="huge-info" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+        prefix + (view() === 'feedback' ? 'FeedbackHint' : 'HistoryHint') | translate
+      }}
     </p>
   </div>
 </main>

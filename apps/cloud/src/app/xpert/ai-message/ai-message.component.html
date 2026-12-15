@@ -13,9 +13,13 @@
           (click)="expandExecutions.set(!expandExecutions())"
         >
           @if (expandExecutions()) {
-            <i class="ri-arrow-down-s-line"></i>
+            <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           } @else {
-            <i class="ri-arrow-right-s-line"></i>
+            <z-icon
+              zType="huge-chevron-right"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            />
           }
           <div class="mr-3 font-semibold">{{ 'XP.Xpert.Executions' | translate: { Default: 'Executions' } }}</div>
         </div>
@@ -133,7 +137,11 @@
             [class.bg-components-card-bg]="!isAgentEventError(event)"
             [class.text-text-secondary]="!isAgentEventError(event)"
           >
-            <i class="ri-information-line mt-0.5 shrink-0"></i>
+            <z-icon
+              zType="huge-info"
+              class="inline-flex size-[1em] text-[length:inherit] mt-0.5 shrink-0"
+              aria-hidden="true"
+            />
             <div class="min-w-0 flex-1">
               <div class="truncate font-medium">{{ agentEventLabel(event) }}</div>
               @if (agentEventDetail(event); as detail) {
@@ -157,9 +165,11 @@
           >
             <div class="min-w-0 flex-1">
               <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-                <i
-                  class="ri-robot-2-line shrink-0 text-base text-text-tertiary transition-colors group-hover/agent:text-text-secondary"
-                ></i>
+                <z-icon
+                  zType="huge-bot"
+                  class="inline-flex size-[1em] shrink-0 text-base text-text-tertiary transition-colors group-hover/agent:text-text-secondary"
+                  aria-hidden="true"
+                />
                 <span
                   class="min-w-0 max-w-64 truncate text-sm font-medium text-text-secondary transition-colors group-hover/agent:text-text-primary"
                 >
@@ -168,14 +178,23 @@
                 <span
                   class="inline-flex shrink-0 items-center gap-1 text-xs text-text-tertiary transition-colors group-hover/agent:text-text-secondary"
                 >
-                  <i [class]="agentRunStatusIcon(node)"></i>
+                  <z-icon
+                    [zType]="agentRunStatusIcon(node).split(' ')[0]"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    [class]="agentRunStatusIcon(node)"
+                    aria-hidden="true"
+                  />
                   {{ agentRunStatusLabel(node) }}
                 </span>
                 @if (agentRunDuration(node); as duration) {
                   <span
                     class="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-text-tertiary transition-colors group-hover/agent:text-text-secondary"
                   >
-                    <i class="ri-time-line"></i>
+                    <z-icon
+                      zType="huge-clock"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                     {{ duration }}
                   </span>
                 }
@@ -185,7 +204,11 @@
                     [zTooltip]="inputTooltip"
                     zPosition="top"
                   >
-                    <i class="ri-braces-line"></i>
+                    <z-icon
+                      zType="huge-variable"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                   </span>
                 }
                 @for (item of agentRunCountItems(node); track item.key) {
@@ -194,16 +217,22 @@
                     [zTooltip]="item.label"
                     zPosition="top"
                   >
-                    <i [class]="item.icon"></i>
+                    <z-icon
+                      [zType]="item.icon"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                     {{ item.count }}
                   </span>
                 }
               </div>
             </div>
-            <i
-              class="ri-arrow-right-s-line mt-0.5 shrink-0 text-base text-text-tertiary transition-all group-hover/agent:text-text-secondary"
+            <z-icon
+              zType="huge-chevron-right"
+              class="inline-flex size-[1em] mt-0.5 shrink-0 text-base text-text-tertiary transition-all group-hover/agent:text-text-secondary"
               [class.rotate-90]="expanded"
-            ></i>
+              aria-hidden="true"
+            />
           </button>
 
           @if (expanded) {
@@ -306,7 +335,7 @@
         [class.opacity-40]="!canRetry()"
         (click)="onRetryMessage()"
       >
-        <i class="ri-repeat-2-line"></i>
+        <z-icon zType="huge-repeat" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </div>
       <div
         class="shrink-0 w-6 h-6 p-1 flex items-center justify-center rounded-md font-medium pressable bg-components-card-bg text-text-secondary hover:bg-hover-bg cursor-pointer hover:text-text-primary"
@@ -314,7 +343,7 @@
         zPosition="top"
         (click)="openLogs()"
       >
-        <i class="ri-chat-thread-line"></i>
+        <z-icon zType="huge-message" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </div>
       <div
         class="shrink-0 w-6 h-6 p-1 flex items-center justify-center rounded-md font-medium pressable bg-components-card-bg text-text-secondary hover:bg-hover-bg cursor-pointer hover:text-text-primary"
@@ -338,7 +367,7 @@
             zPosition="top"
             (click)="cancelFeedback(message(), feedback.id)"
           >
-            <i class="ri-thumb-up-line"></i>
+            <z-icon zType="huge-thumb-up" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </div>
         } @else if (feedback.rating === eFeedbackRatingEnum.DISLIKE) {
           <div
@@ -347,7 +376,7 @@
             zPosition="top"
             (click)="cancelFeedback(message(), feedback.id)"
           >
-            <i class="ri-thumb-down-line"></i>
+            <z-icon zType="huge-thumb-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </div>
         }
       } @else {
@@ -360,7 +389,7 @@
             zPosition="top"
             (click)="feedback(message(), eFeedbackRatingEnum.LIKE)"
           >
-            <i class="ri-thumb-up-line"></i>
+            <z-icon zType="huge-thumb-up" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </div>
           <div
             class="flex items-center justify-center w-6 h-6 rounded-md hover:bg-hover-bg hover:text-text-primary cursor-pointer"
@@ -368,7 +397,7 @@
             zPosition="top"
             (click)="feedback(message(), eFeedbackRatingEnum.DISLIKE)"
           >
-            <i class="ri-thumb-down-line"></i>
+            <z-icon zType="huge-thumb-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </div>
         </div>
       }
@@ -385,9 +414,13 @@
         (click)="readAloud(message())"
       >
         @if (synthesizeLoading() || isPlaying()) {
-          <i class="ri-stop-circle-line text-primary-500"></i>
+          <z-icon
+            zType="huge-stop-circle"
+            class="inline-flex size-[1em] text-[length:inherit] text-primary-500"
+            aria-hidden="true"
+          />
         } @else {
-          <i class="ri-speak-ai-line"></i>
+          <z-icon zType="huge-speech" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         }
       </div>
     }
@@ -397,23 +430,9 @@
 <ng-template #buttonTemplate>
   <button #copyButton class="btn btn-small rounded-xl" (click)="onCopy(copyButton)">
     @if ($any(copyButton).copied) {
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path
-          fill-rule="evenodd"
-          clip-rule="evenodd"
-          d="M18.0633 5.67375C18.5196 5.98487 18.6374 6.607 18.3262 7.06331L10.8262 18.0633C10.6585 18.3093 10.3898 18.4678 10.0934 18.4956C9.79688 18.5234 9.50345 18.4176 9.29289 18.2071L4.79289 13.7071C4.40237 13.3166 4.40237 12.6834 4.79289 12.2929C5.18342 11.9023 5.81658 11.9023 6.20711 12.2929L9.85368 15.9394L16.6738 5.93664C16.9849 5.48033 17.607 5.36263 18.0633 5.67375Z"
-          fill="currentColor"
-        ></path>
-      </svg>
+      <z-icon zType="huge-check" style="width: 20px; height: 20px" aria-hidden="true" />
     } @else {
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path
-          fill-rule="evenodd"
-          clip-rule="evenodd"
-          d="M12 4C10.8954 4 10 4.89543 10 6H14C14 4.89543 13.1046 4 12 4ZM8.53513 4C9.22675 2.8044 10.5194 2 12 2C13.4806 2 14.7733 2.8044 15.4649 4H17C18.6569 4 20 5.34315 20 7V19C20 20.6569 18.6569 22 17 22H7C5.34315 22 4 20.6569 4 19V7C4 5.34315 5.34315 4 7 4H8.53513ZM8 6H7C6.44772 6 6 6.44772 6 7V19C6 19.5523 6.44772 20 7 20H17C17.5523 20 18 19.5523 18 19V7C18 6.44772 17.5523 6 17 6H16C16 7.10457 15.1046 8 14 8H10C8.89543 8 8 7.10457 8 6Z"
-          fill="currentColor"
-        ></path>
-      </svg>
+      <z-icon zType="huge-clipboard" style="width: 20px; height: 20px" aria-hidden="true" />
     }
   </button>
 </ng-template>

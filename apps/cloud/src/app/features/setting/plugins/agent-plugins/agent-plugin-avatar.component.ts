@@ -1,6 +1,8 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { Component, effect, input, signal } from '@angular/core'
 
 @Component({
+  imports: [ZardIconComponent],
   standalone: true,
   selector: 'xp-agent-plugin-avatar',
   host: {
@@ -12,7 +14,12 @@ import { Component, effect, input, signal } from '@angular/core'
     @if (src() && !failed()) {
       <img class="h-full w-full object-contain" [src]="src()" alt="" (error)="failed.set(true)" />
     } @else {
-      <i class="ri-puzzle-2-line text-text-tertiary" [style.font-size.px]="size() * 0.75" aria-hidden="true"></i>
+      <z-icon
+        zType="huge-puzzle"
+        class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
+        [style.font-size.px]="size() * 0.75"
+        aria-hidden="true"
+      />
     }
   `
 })

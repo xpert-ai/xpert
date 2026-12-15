@@ -1,3 +1,5 @@
+import { queueIdentityFixture } from '../../../../../server/src/managed-queue/managed-queue-identity.test-fixture'
+import { projectAuthorization } from '../../../authorization/project-authorization.test-fixture'
 // Disposable Redis/PostgreSQL only. Real platform queue delivery with a two-connection database pool.
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { randomUUID } from 'node:crypto'
@@ -193,9 +195,12 @@ integration('managed project task projection concurrency', () => {
         managed = new ManagedQueueService(
             queue,
             queue,
-            { getJob: jest.fn().mockResolvedValue(null) } as never,
-            { getJob: jest.fn().mockResolvedValue(null) } as never,
-            { producer: jest.fn().mockResolvedValue(undefined) } as never
+            queue,
+            queue,
+            { producer: jest.fn().mockResolvedValue(undefined) } as never,
+            queue,
+            queue,
+            { requireQueueWorker: jest.fn().mockRejectedValue(new Error('Unexpected controlled dispatch')) } as never
         )
         const enqueue = managed.enqueue.bind(managed)
         // Keep real queue delivery/backoff, shortening only test timing.
@@ -227,7 +232,7 @@ integration('managed project task projection concurrency', () => {
                     actor.tenantId === context.actor.tenantId &&
                     actor.organizationId === context.actor.organizationId &&
                     projectIds[0] === context.projectId
-                        ? [{ role: 'editor', archived: false }]
+                        ? [{ projectId: context.projectId, role: 'editor', archived: false }]
                         : []
             )
         }
@@ -258,7 +263,8 @@ integration('managed project task projection concurrency', () => {
             module.get(ProjectAccessRuntimeService),
             registry,
             service,
-            { listForActor: () => [] } as never
+            { listForActor: () => [] } as never,
+            projectAuthorization
         )
     })
 
@@ -284,8 +290,12 @@ integration('managed project task projection concurrency', () => {
             concurrency: 1,
             handler: (job, scope) => replica.handle(job, scope)
         })
-        const users = { resolve: jest.fn(async (id: string, tenantId: string) => ({ id, tenantId })) }
-        const processor = new ManagedQueueProcessor(handlers, users as never, undefined as never, undefined as never)
+        const processor = new ManagedQueueProcessor(
+            handlers,
+            queueIdentityFixture().adapter,
+            undefined as never,
+            undefined as never
+        )
         const worker = new Worker<ManagedQueueEnvelope>(queue.name, (job) => processor.process(job), {
             connection: connection(),
             concurrency: 10,

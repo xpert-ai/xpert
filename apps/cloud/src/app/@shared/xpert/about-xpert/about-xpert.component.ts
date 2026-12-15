@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { IXpert } from '../../../@core'
 import { EmojiAvatarComponent } from '../../avatar/emoji-avatar/avatar.component'
 import { KnowledgebaseCardComponent } from '../../copilot'
@@ -14,6 +14,7 @@ import { Z_MODAL_DATA, ZardDialogRef, ZardDialogService } from '@xpert-ai/headle
   templateUrl: './about-xpert.component.html',
   styleUrls: ['about-xpert.component.scss'],
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     FormsModule,

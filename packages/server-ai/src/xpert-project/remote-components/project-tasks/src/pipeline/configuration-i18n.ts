@@ -1,4 +1,25 @@
 const zh = {
+    responsibilities: '执行分工',
+    accessFailure: '无法打开项目管理页面。请在平台中打开此项目的“流水线”页面，使用有相应项目权限的用户账号登录后继续。',
+    accessDenied:
+        '当前会话可查看流水线，但不支持保存配置或执行流水线操作。请在项目管理页面使用有相应项目权限的用户账号继续。',
+    accessUnknown: '服务尚未确认当前会话的流水线操作权限。请刷新页面；若问题仍存在，请联系管理员升级服务。',
+    opening: '正在打开…',
+    openManagement: '打开项目流水线管理',
+    runtime: 'Runtime 执行器',
+    runtimeAccess: '选择管理员授权的执行器和工作空间。此选择不授予编排编辑或文件访问权限。',
+    noRuntime: '当前会话中没有可用的 Runtime，请在平台管理页检查授权与绑定。',
+    chooseRuntime: '选择 Runtime',
+    workspace: '工作空间',
+    chooseWorkspace: '选择授权工作空间',
+    budget: '原生模型预算',
+    budgetHelp:
+        '所有轮次和重试共用实例额度，未知用量保持预留。配置保存后只用于新实例，不能替换既有实例预算，也不构成硬费用封顶。',
+    maxCalls: '最多原生模型调用',
+    maxTokens: '实例 Token 额度',
+    reservationTokens: '每次调用预留 Token',
+    includeVersions: '包含文件模板历史版本',
+    versionNotice: '选择旧版会新建配置；已有绑定和运行继续使用原版本。',
     configure: '配置流水线',
     currentBinding: '当前绑定模板',
     templateInfo: '模板信息',
@@ -21,6 +42,10 @@ const zh = {
     saved: '配置已保存，可由接入应用使用此配置发起流水线。',
     failed: '配置未保存，请检查输入和当前权限后重试。',
     unavailable: '无法读取流水线配置，请重试。',
+    incompatibleHost:
+        '当前服务未确认支持此模板所需的流水线能力。请由管理员完成服务升级后重试，原有配置和执行记录会保留。',
+    managePipelines: '在平台管理流水线',
+    unavailableRuntimeBindings: '已保存的 Runtime 或工作空间当前不可用，请重新选择。原配置未更改。',
     lines: '每行一项',
     saving: '正在保存…',
     version: '版本',
@@ -31,7 +56,89 @@ const zh = {
     unavailableBindings:
         '以下角色的已保存绑定在当前会话中不可选。原配置未更改；请在 Project 管理页面配置，或重新选择当前可用的智能体：'
 }
-const en: { [K in keyof typeof zh]: string } = {
+const zhHant: typeof zh = {
+    responsibilities: '執行分工',
+    accessFailure: '無法開啟專案管理頁面。請在平台開啟此專案的「流水線」頁面，使用具備相應專案權限的帳號登入後繼續。',
+    accessDenied:
+        '目前的工作階段可以檢視流水線，但無法儲存設定或操作流水線。請在專案管理頁面使用具備相應專案權限的帳號繼續。',
+    accessUnknown: '服務尚未確認此工作階段的流水線操作權限。請重新整理頁面。若問題持續發生，請聯絡管理員升級服務。',
+    opening: '正在開啟…',
+    openManagement: '開啟專案流水線管理',
+    runtime: 'Runtime 執行器',
+    runtimeAccess: '選擇管理員授權的執行器和工作空間。此選擇不授予編排編輯或檔案存取權限。',
+    noRuntime: '目前的工作階段沒有可用的 Runtime，請在平台管理頁檢查授權與綁定。',
+    chooseRuntime: '選擇 Runtime',
+    workspace: '工作空間',
+    chooseWorkspace: '選擇已授權的工作空間',
+    budget: '原生模型預算',
+    budgetHelp:
+        '所有輪次與重試共用執行個體的額度，用量未知時會保留額度。儲存後僅適用於新執行個體，不會取代既有預算，也不保證費用上限。',
+    maxCalls: '原生模型呼叫次數上限',
+    maxTokens: '執行個體 Token 額度',
+    reservationTokens: '每次呼叫預留 Token',
+    includeVersions: '包含檔案範本的歷史版本',
+    versionNotice: '選擇舊版會建立新設定，既有綁定與執行記錄會保留原版本。',
+    configure: '設定流水線',
+    currentBinding: '目前綁定的範本',
+    templateInfo: '範本資訊',
+    openingApplicationFailed: '無法開啟應用程式工作台，請重試。',
+    template: '範本',
+    key: '識別碼',
+    providerDescription: '查看目前綁定的範本，或前往應用程式工作台管理。',
+    providerBinding: '範本綁定、版本與執行設定由應用程式管理。此處僅顯示目前的綁定。',
+    openApplication: '開啟應用程式工作台',
+    choose: '選擇範本',
+    description: '選擇執行器並設定此範本開放的參數。',
+    assistants: '執行助理',
+    parameters: '流程參數',
+    save: '儲存設定',
+    close: '關閉',
+    empty: '目前的專案類型沒有可設定的流水線範本',
+    noAssistants: '專案中沒有可用的已發佈助理，請先在專案設定中綁定。',
+    chooseAssistant: '選擇助理',
+    provider: '此流水線的設定由應用程式管理。',
+    saved: '設定已儲存，應用程式可使用此設定啟動流水線。',
+    failed: '設定未儲存，請檢查輸入與目前的權限後重試。',
+    unavailable: '無法讀取流水線設定，請重試。',
+    incompatibleHost:
+        '目前的服務尚未確認支援此範本所需的流水線功能。請管理員升級服務後重試，既有設定與執行記錄會保留。',
+    managePipelines: '在平台管理流水線',
+    unavailableRuntimeBindings: '已儲存的 Runtime 或工作空間目前無法使用，請重新選擇。原設定未變更。',
+    lines: '每行一項',
+    saving: '正在儲存…',
+    version: '版本',
+    loading: '正在讀取設定…',
+    savedList: '已儲存的設定',
+    copy: '複製設定',
+    more: '載入更多',
+    unavailableBindings: '下列角色的綁定目前無法選取。原設定未變更，請前往專案管理頁設定，或重新選擇可用的助理。'
+}
+const en: typeof zh = {
+    responsibilities: 'Responsibilities',
+    accessFailure:
+        'Could not open Project management. Open this Project’s Pipelines page in the platform and sign in with a user account that has the required Project access.',
+    accessDenied:
+        'This session can view pipelines but cannot save configurations or perform pipeline actions. Continue in Project management with a user account that has the required Project access.',
+    accessUnknown:
+        'The service has not confirmed pipeline command access for this session. Refresh the page, or ask an administrator to update the service.',
+    opening: 'Opening…',
+    openManagement: 'Open Project pipeline management',
+    runtime: 'Runtime executors',
+    runtimeAccess:
+        'Select an administrator-authorized executor and workspace. This selection does not grant authoring or file access.',
+    noRuntime: 'No Runtime is available in this session. Check grants and bindings in platform management.',
+    chooseRuntime: 'Choose a Runtime',
+    workspace: 'workspace',
+    chooseWorkspace: 'Choose an authorized workspace',
+    budget: 'Native model budget',
+    budgetHelp:
+        'All rounds and retries share the instance budget. Unknown usage retains its hold. Saved changes apply to new instances and cannot replace an existing budget. This is not a hard cost cap.',
+    maxCalls: 'Maximum native model calls',
+    maxTokens: 'Instance token budget',
+    reservationTokens: 'Tokens reserved per call',
+    includeVersions: 'Include historical file template versions',
+    versionNotice:
+        'Selecting an older version creates a new configuration. Existing bindings and runs keep their pinned versions.',
     configure: 'Configure pipeline',
     currentBinding: 'Current template binding',
     templateInfo: 'Template information',
@@ -55,6 +162,11 @@ const en: { [K in keyof typeof zh]: string } = {
     saved: 'Configuration saved. The connected application can use it to start a pipeline.',
     failed: 'Configuration was not saved. Check the inputs and your current access, then retry.',
     unavailable: 'Unable to load pipeline configuration. Please retry.',
+    incompatibleHost:
+        'This service has not confirmed support for the pipeline capabilities required by this template. Ask an administrator to finish the service upgrade, then retry. Saved configurations and executions are preserved.',
+    managePipelines: 'Manage pipelines in platform',
+    unavailableRuntimeBindings:
+        'A saved Runtime or workspace is unavailable. Select an available grant. The saved configuration is unchanged.',
     lines: 'One item per line',
     saving: 'Saving…',
     version: 'Version',
@@ -66,4 +178,7 @@ const en: { [K in keyof typeof zh]: string } = {
         'Saved bindings for these roles are unavailable in this session. The saved configuration is unchanged. Use Project management or select currently available Assistants:'
 }
 
-export const pipelineConfigurationTexts = (locale: string) => (locale.startsWith('zh') ? zh : en)
+export const pipelineConfigurationTexts = (locale: string) => {
+    if (/^zh[-_]Hant($|[-_])/i.test(locale)) return zhHant
+    return locale.startsWith('zh') ? zh : en
+}

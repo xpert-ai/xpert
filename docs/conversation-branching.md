@@ -51,7 +51,7 @@ AI 消息通过 `branching: { available, reason? }` 暴露能力。内部 output
 2. 使用已发布的 `@xpert-ai/xpert-sdk@0.4.0`，ChatKit UI 的 SDK 依赖为 `^0.4.0`。
 3. Xpert 宿主升级到已发布的 `@xpert-ai/chatkit-types@0.6.1` 和 `@xpert-ai/chatkit-ui@0.6.1`，并更新锁文件。旧服务端不返回 branching 时不显示分叉按钮；宿主可设置 `threadItemActions.branch: false` 关闭。
 
-依赖从 npm registry 安装，锁文件记录已发布包的完整性校验值，不依赖本地 tarball。ClawXpert 已设置 `messagePresentation.collapseProcess: true`。更新依赖不会自动执行数据库迁移，部署时仍须先完成第 1 步。
+依赖从 npm registry 安装，锁文件记录已发布包的完整性校验值，不依赖本地 tarball。Bosi 已设置 `messagePresentation.collapseProcess: true`。更新依赖不会自动执行数据库迁移，部署时仍须先完成第 1 步。
 
 ## 验证与观测
 

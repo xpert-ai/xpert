@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms'
 import { I18nObject, IconDefinition, injectHelpWebsite } from '@cloud/app/@core'
 import { IconComponent } from '@cloud/app/@shared/avatar'
 import { PluginLevel } from '@xpert-ai/contracts'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 
@@ -31,7 +31,7 @@ export type TPlugin = {
 
 @Component({
   standalone: true,
-  imports: [TranslateModule, FormsModule, XpI18nPipe, IconComponent, ...ZardTooltipImports],
+  imports: [ZardIconComponent, TranslateModule, FormsModule, XpI18nPipe, IconComponent, ...ZardTooltipImports],
   selector: 'xp-plugin',
   templateUrl: './plugin.component.html',
   styleUrls: ['./plugin.component.scss'],

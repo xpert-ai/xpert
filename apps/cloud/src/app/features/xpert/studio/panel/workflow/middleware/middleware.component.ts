@@ -6,7 +6,7 @@ import { IconComponent } from '@cloud/app/@shared/avatar'
 import { JSONSchemaFormComponent } from '@cloud/app/@shared/forms'
 import { XpertVariablesAssignerComponent } from '@cloud/app/@shared/xpert'
 import { XpertToolTestComponent } from '@cloud/app/features/xpert/tools'
-import { attrModel, linkedModel, myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, linkedModel, myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { isEqual, uniq } from 'lodash-es'
@@ -30,6 +30,7 @@ import { middlewareFeatureItems } from './middleware-features'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     TranslateModule,

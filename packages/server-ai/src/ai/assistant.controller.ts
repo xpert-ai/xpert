@@ -1,5 +1,7 @@
+import { AssistantOperations } from '../authorization/assistant-operations'
 import { usesRuntimePresentation } from './runtime-presentation'
-import { Permissions } from '@xpert-ai/server-core'
+import { allowedRuntimeActions } from '../authorization/sandbox-service.policy'
+import { AuthorizationService, Permissions } from '@xpert-ai/server-core'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { Assistant } from '@langchain/langgraph-sdk'
 import {
@@ -9,8 +11,8 @@ import {
     TAssistantModelPreferenceInput
 } from '@xpert-ai/contracts'
 import {
-    PublicVisitorChatGuard,
     AllowClientSecretBindings,
+    ResourceAction,
     ApiKeyOrClientSecretAuthGuard,
     Public,
     TransformInterceptor
@@ -21,6 +23,7 @@ import {
     Body,
     Controller,
     Get,
+    Inject,
     Logger,
     Param,
     Post,
@@ -61,7 +64,8 @@ export class AssistantsController {
         private readonly publishedXpertAccessService: PublishedXpertAccessService,
         private readonly commandBus: CommandBus,
         private readonly assistantModelSelectionService: AssistantModelSelectionService,
-        private readonly queryBus: QueryBus
+        private readonly queryBus: QueryBus,
+        @Inject(AuthorizationService) private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>
     ) {}
 
     @Post('search')
@@ -87,7 +91,8 @@ export class AssistantsController {
     }
 
     @Get(':id')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     async getOne(@Param('id') id: string) {
         const item = await this.publishedXpertAccessService.getAccessiblePublishedXpert(id, {
             relations: ASSISTANT_RELATIONS
@@ -104,7 +109,8 @@ export class AssistantsController {
     }
 
     @Get(':id/runtime-capabilities')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @ApiQuery({ name: 'isDraft', required: false, type: Boolean })
     @ApiQuery({ name: 'projectId', required: false, type: String })
     async getRuntimeCapabilities(
@@ -119,11 +125,13 @@ export class AssistantsController {
             throw new ForbiddenException(t('server-ai:Error.ApplicationAuthoringDenied'))
         }
         const xpert = resolveRuntimeXpert(sourceXpert, parseQueryBoolean(isDraft))
-        return this.commandBus.execute(new GetRuntimeCapabilitiesCommand(xpert, id, projectId))
+        const capabilities = await this.commandBus.execute(new GetRuntimeCapabilitiesCommand(xpert, id, projectId))
+        return { ...capabilities, allowedActions: await allowedRuntimeActions(this.authorization, id) }
     }
 
     @Get(':id/models')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     async getModels(@Param('id') id: string) {
         const xpert = await this.publishedXpertAccessService.getAccessiblePublishedXpert(id, {
             relations: ASSISTANT_RELATIONS
@@ -133,7 +141,8 @@ export class AssistantsController {
     }
 
     @Put(':id/model-preference')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.SetModelPreference)
     async setModelPreference(@Param('id') id: string, @Body() input: TAssistantModelPreferenceInput) {
         if (!input || !Object.prototype.hasOwnProperty.call(input, 'model_id')) {
             throw new BadRequestException(

@@ -1,8 +1,11 @@
+import { AssistantOperations } from '../authorization/assistant-operations'
+import { WorkerProgressQuery } from '../xpert-agent/dynamic-subagents/queries/index'
+import { runtimeSubAgentIdentity } from '../shared/stream/agent-run-identity'
 import { threadMetadataPatchSchema, ThreadMetadataPatch } from '../chat-conversation/thread-title.schema'
 import { MessageWidgets } from '../chat-message/widgets/message-widgets'
 import { Permissions } from '@xpert-ai/server-core'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
-import { runtimeStream, usesRuntimePresentation } from './runtime-presentation'
+import { runtimePresentationError, runtimeStream, usesRuntimePresentation } from './runtime-presentation'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ReadThreadControlViewQuery } from '../chat-conversation/control-view/read-thread-control-view.query'
 import { publicRunControl } from '../chat-conversation/control-view/public-run-control'
@@ -23,8 +26,9 @@ import {
     USAGE_HOUR_FORMAT
 } from '@xpert-ai/contracts'
 import {
-    PublicVisitorChatGuard,
     AllowClientSecretBindings,
+    ResourceAction,
+    AuthorizationService,
     ApiKeyOrClientSecretAuthGuard,
     CurrentUser,
     Public,
@@ -86,6 +90,7 @@ import { CopilotUserUsageQuery } from '../copilot-user/queries'
 import { formatInUTC0 } from '../shared/utils'
 import { ChatConversationThreadService } from '../chat-conversation'
 import { assertPublicXpertSessionConversationAccess } from './public-xpert-principal'
+import { assertSideChatCopy, assertSideChatMutation } from './side-chat-access'
 import { ThreadRunControlService } from '../chat-conversation/thread-run-control.service'
 import { CancelExternalAssistantCommand } from '../chat-conversation/commands/cancel-external-assistant.command'
 import { toAgentRunSummary } from './agent-run-summary'
@@ -129,7 +134,8 @@ export class ThreadsController {
         @Optional() private readonly conversationThreadService?: ChatConversationThreadService,
         @Optional() private readonly threadRunControl?: ThreadRunControlService,
         @Optional() private readonly activity?: ThreadActivityService,
-        @Optional() private readonly widgets?: MessageWidgets
+        @Optional() private readonly widgets?: MessageWidgets,
+        @Optional() private readonly authorization?: AuthorizationService
     ) {}
 
     private presentRunStream(stream: Parameters<typeof runtimeStream>[0], threadId: string) {
@@ -144,7 +150,8 @@ export class ThreadsController {
     // Threads: A thread contains the accumulated outputs of a group of runs.
 
     @Post()
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.CreateConversation)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async createThread(@Body() body: components['schemas']['ThreadCreate'], @CurrentUser() user: IUser) {
         return await this.commandBus.execute(new ThreadCreateCommand(body))
@@ -152,6 +159,8 @@ export class ThreadsController {
 
     @HttpCode(HttpStatus.OK)
     @Post('search')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async searchThreads(@Body() req: components['schemas']['ThreadSearchRequest']) {
         return this.queryBus.execute(new SearchThreadsQuery(req))
@@ -159,7 +168,8 @@ export class ThreadsController {
 
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThread(@Param('thread_id') thread_id: string) {
         return await this.queryBus.execute(new FindThreadQuery(thread_id))
@@ -169,14 +179,15 @@ export class ThreadsController {
     @Header('Connection', 'keep-alive')
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/stream')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async streamThreadActivity(@Req() req: Request, @Res() res: Response, @Param('thread_id') threadId: string) {
         await this.ensureThreadAccess(threadId)
         if (!this.activity) throw new UnimplementedException()
         startSseHeartbeat(res)
         const events = threadActivityStream(async () => {
-            const conversation = await this.ensureThreadAccess(threadId)
+            const { conversation } = await this.ensureThreadAccess(threadId)
             const activity = await this.activity.snapshot(conversation, threadId)
             const { controlView } = await this.queryBus.execute(new ReadThreadControlViewQuery(threadId))
             return { ...activity, controlView }
@@ -185,6 +196,8 @@ export class ThreadsController {
     }
 
     @Patch(':thread_id')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.ManageOwnConversation)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async patchThread(
         @Param('thread_id') threadId: string,
@@ -202,8 +215,9 @@ export class ThreadsController {
         )
         body: ThreadMetadataPatch
     ) {
-        await this.ensureThreadAccess(threadId, 'manage')
+        const access = await this.ensureThreadAccess(threadId, 'manage')
         if (!this.conversationThreadService) throw new UnimplementedException()
+        await assertSideChatMutation(this.authorization, access, threadId, this.conversationThreadService)
         const thread =
             'archived' in body.metadata
                 ? await this.conversationThreadService.archiveSideChat(threadId, body.metadata.archived)
@@ -214,9 +228,12 @@ export class ThreadsController {
 
     @HttpCode(HttpStatus.ACCEPTED)
     @Delete(':thread_id')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.ManageOwnConversation)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async deleteThread(@Param('thread_id') thread_id: string) {
-        await this.ensureThreadAccess(thread_id, 'manage')
+        const access = await this.ensureThreadAccess(thread_id, 'manage')
+        await assertSideChatMutation(this.authorization, access, thread_id, this.conversationThreadService)
         return await this.commandBus.execute(new ThreadDeleteCommand(thread_id))
     }
 
@@ -260,6 +277,9 @@ export class ThreadsController {
     }
 
     @Post(':thread_id/copy')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.CreateConversation)
+    @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async copyThread(
         @Param('thread_id') thread_id: string,
         @Body(
@@ -270,7 +290,8 @@ export class ThreadsController {
         )
         body: CopyConversationThreadInput = {}
     ) {
-        await this.ensureThreadAccess(thread_id, 'contribute')
+        const access = await this.ensureThreadAccess(thread_id, 'contribute')
+        await assertSideChatCopy(this.authorization, access, body)
         if (!this.conversationThreadService) throw new UnimplementedException()
         const thread = await this.conversationThreadService.copyThread(thread_id, body)
         const { ThreadDTO } = await import('./dto/thread.dto')
@@ -331,7 +352,8 @@ export class ThreadsController {
     @Header('content-type', 'text/event-stream')
     @Header('Connection', 'keep-alive')
     @Post(':thread_id/runs/stream')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Chat)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async runStream(
         @Req() req: Request,
@@ -438,7 +460,8 @@ export class ThreadsController {
     @Header('Connection', 'keep-alive')
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/runs/:run_id/stream')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     @Sse()
     async joinRunStream(
@@ -483,7 +506,8 @@ export class ThreadsController {
 
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/runs/:run_id/status')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThreadRunStatus(@Param('thread_id') threadId: string, @Param('run_id') runId: string) {
         await this.ensureThreadAccess(threadId)
@@ -501,7 +525,10 @@ export class ThreadsController {
                     id: execution.id,
                     status: execution.status,
                     elapsedTime: execution.elapsedTime,
-                    error: execution.error,
+                    error:
+                        execution.error && usesRuntimePresentation()
+                            ? runtimePresentationError(execution.error)
+                            : execution.error,
                     businessOutcome: execution.businessOutcome ?? undefined,
                     updatedAt: execution.updatedAt.toISOString(),
                     endedAt: execution.completedAt?.toISOString()
@@ -512,7 +539,8 @@ export class ThreadsController {
 
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/runs/:run_id')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThreadRun(@Param('thread_id') thread_id: string, @Param('run_id') run_id: string) {
         await this.ensureThreadAccess(thread_id)
@@ -521,7 +549,23 @@ export class ThreadsController {
             throw new ForbiddenException()
         }
         const { controlView } = await this.queryBus.execute(new ReadThreadControlViewQuery(thread_id))
-        return { ...transformRun(execution), controlView }
+        const run = transformRun(execution)
+        const worker = runtimeSubAgentIdentity(execution.metadata)?.worker
+        if (worker?.returnMode === 'async') {
+            const progress = await this.queryBus.execute(
+                new WorkerProgressQuery(run_id, thread_id, usesRuntimePresentation())
+            )
+            if (progress)
+                return {
+                    ...run,
+                    controlView,
+                    metadata: {
+                        ...run.metadata,
+                        agentRun: { ...toAgentRunSummary(execution), worker: { ...worker, ...progress } }
+                    }
+                }
+        }
+        return { ...run, controlView }
     }
 
     @Post(':thread_id/runs/:run_id/cancel')
@@ -597,7 +641,8 @@ export class ThreadsController {
 
     // Others
     @Get(':thread_id/context-usage')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThreadContextUsage(@Param('thread_id') threadId: string, @Query('agentKey') agentKey?: string) {
         await this.ensureThreadAccess(threadId)
@@ -618,8 +663,8 @@ export class ThreadsController {
 
     private async ensureThreadAccess(threadId: string, operation: ChatConversationAccessOperation = 'read') {
         const conversation = await this.queryBus.execute(new AssertChatConversationAccessQuery({ threadId }, operation))
-        await assertPublicXpertSessionConversationAccess(conversation, this.queryBus)
-        return conversation
+        const assistantId = await assertPublicXpertSessionConversationAccess(conversation, this.queryBus)
+        return { conversation, assistantId }
     }
 
     private async ensureThreadRunAccess(

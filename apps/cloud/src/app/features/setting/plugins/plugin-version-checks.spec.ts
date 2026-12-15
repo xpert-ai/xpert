@@ -27,6 +27,41 @@ const latest: IPluginLatestVersionStatus = {
 }
 
 describe('PluginVersionChecks', () => {
+  it('retains unchanged update actions and only checks a changed installation', async () => {
+    const other = { ...plugin, name: '@test/other' }
+    const plugins = signal<IPluginDescriptor[]>([])
+    const fetchVersions = jest.fn(async (names: string[]) => names.map((name) => ({ ...latest, name })))
+    const checks = new PluginVersionChecks(plugins, fetchVersions)
+    checks.reconcile([plugin, other])
+    await Promise.resolve()
+    const otherCheck = checks.states()[pluginVersionCheckKey(other)]
+    checks.reconcile([{ ...plugin, installedVersion: '0.5.0' }, other])
+    expect(fetchVersions).toHaveBeenLastCalledWith([plugin.name], false)
+    expect(plugins()[1].hasUpdate).toBe(true)
+    expect(checks.states()[pluginVersionCheckKey(other)]).toBe(otherCheck)
+    await Promise.resolve()
+    checks.reconcile([{ ...plugin, installedVersion: '0.5.0' }, other])
+    expect(fetchVersions).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores a late version response for an older installation but keeps its unchanged peers', async () => {
+    const other = { ...plugin, name: '@test/other' }
+    const plugins = signal<IPluginDescriptor[]>([])
+    const pending: Array<(statuses: IPluginLatestVersionStatus[]) => void> = []
+    const fetchVersions = jest.fn(() => new Promise<IPluginLatestVersionStatus[]>((resolve) => pending.push(resolve)))
+    const checks = new PluginVersionChecks(plugins, fetchVersions)
+    checks.reconcile([plugin, other])
+    checks.reconcile([{ ...plugin, installedVersion: '0.5.1' }, other])
+    pending[1]([{ ...latest, hasUpdate: false }])
+    await Promise.resolve()
+    pending[0]([latest, { ...latest, name: other.name }])
+    await Promise.resolve()
+    expect(plugins()[0].installedVersion).toBe('0.5.1')
+    expect(plugins()[0].hasUpdate).toBe(false)
+    expect(plugins()[1].hasUpdate).toBe(true)
+    expect(checks.states()[pluginVersionCheckKey(other)].checking).toBe(false)
+  })
+
   it('discards a response after a scope change even when the plugin has the same name', async () => {
     let resolveRequest!: (statuses: IPluginLatestVersionStatus[]) => void
     const fetchVersions = jest.fn(

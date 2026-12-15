@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '../../../../../components/icon'
 import { DragDropModule } from '@angular/cdk/drag-drop'
 import { ZardButtonComponent, XpDialogFrameImports } from '../../../../../components'
 
@@ -12,6 +13,7 @@ import { TranslateModule } from '@ngx-translate/core'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     DragDropModule,
     ...XpDialogFrameImports,
     ZardButtonComponent,

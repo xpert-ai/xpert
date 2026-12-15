@@ -1,6 +1,6 @@
 import { NgModule } from '@angular/core'
 import { RouterModule } from '@angular/router'
-import { XpCommonModule, ZardTableImports, ZardPaginatorComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpCommonModule, ZardTableImports, ZardPaginatorComponent } from '@xpert-ai/headless-ui'
 import { DemoComponent } from './demo/demo.component'
 import { SettingsComponent } from './settings/settings.component'
 import { SettingValueComponent } from './settings/setting-value.component'
@@ -13,6 +13,7 @@ import { SMTPComponent } from '../../../@shared/smtp/smtp.component'
 
 @NgModule({
   imports: [
+    ZardIconComponent,
     SharedModule,
     SharedUiModule,
     RouterModule,

@@ -8,6 +8,11 @@ jest.mock('./project-configuration-editors.adapter', () => ({
     ProjectConfigurationEditorsAdapter: class ProjectConfigurationEditorsAdapter {}
 }))
 jest.mock('../../project.service', () => ({ XpertProjectService: class XpertProjectService {} }))
+import { AuthorizationModule, AuthorizationService, type PolicyScope } from '@xpert-ai/server-core'
+import { ProjectPolicy } from '../../../authorization/project.policy'
+import { projectHostPermissions } from '../../../view-extension/hosts/project-view-access'
+import { configuration } from '../../views/project-views'
+import { withProjectViewRead } from '../../services/project-view-read-access'
 import { ProjectConfigurationEditorsAdapter } from './project-configuration-editors.adapter'
 import { ProjectConfigurationAutomationAdapter } from './project-configuration-automation.adapter'
 import { ProjectConfigurationConnectorsAdapter } from './project-configuration-connectors.adapter'
@@ -29,7 +34,29 @@ const context: ProjectConfigurationScope = {
     assistantId: 'assistant'
 }
 async function fixture() {
-    const accessValue = { project: { id: 'project', name: 'Project', status: 'active' }, role: 'owner' }
+    const denied = new Set<string>()
+    class Source {
+        async load(scope: PolicyScope) {
+            return {
+                ...scope,
+                rules: [
+                    { action: 'project.configuration.read', effect: 'allow' },
+                    { action: 'project.configuration.update', effect: 'allow' },
+                    ...Array.from(denied, (action) => ({ action, effect: 'deny' }))
+                ]
+            }
+        }
+    }
+    const accessValue = {
+        project: {
+            id: 'project',
+            tenantId: 'tenant',
+            organizationId: 'organization',
+            name: 'Project',
+            status: 'active'
+        },
+        role: 'owner'
+    }
     const access = {
         assertCanRead: jest.fn().mockResolvedValue(accessValue),
         assertCanUseXpert: jest.fn().mockResolvedValue(accessValue)
@@ -37,14 +64,43 @@ async function fixture() {
     const content = {
         readInstructions: jest.fn().mockResolvedValue({ content: 'Instructions' }),
         listSkills: jest.fn().mockResolvedValue({ items: [] }),
+        configurationSkills: jest
+            .fn()
+            .mockResolvedValue([{ name: 'Review cs-x-private', enabled: true, source: 'private' }]),
         updateInstructions: jest.fn().mockResolvedValue({ content: 'Updated' }),
         uploadSkills: jest.fn()
     }
-    const tasks = { findAndCount: jest.fn().mockResolvedValue([[], 0]) }
+    const builder = {
+        leftJoin: jest.fn().mockReturnThis(),
+        select: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue({
+            name: 'Demo private@example.test',
+            settings: 'private',
+            xperts: [{ id: 'private', title: 'Assistant ghp_private', draft: 'private' }]
+        })
+    }
+    const manager = {
+        createQueryBuilder: () => builder,
+        find: jest
+            .fn()
+            .mockResolvedValueOnce([{ role: 'member', userId: 'private', email: 'private' }])
+            .mockResolvedValueOnce([
+                {
+                    name: 'Run Bearer private',
+                    prompt: 'private',
+                    status: 'scheduled',
+                    options: 'private',
+                    schedule: '0 * * * *'
+                }
+            ])
+    }
+    const tasks = { manager, findAndCount: jest.fn().mockResolvedValue([[], 0]) }
     const editors = { get: jest.fn().mockResolvedValue(null), update: jest.fn() }
     const automations = { listAutomations: jest.fn().mockResolvedValue(null) }
     const connectors = { listConnectors: jest.fn().mockResolvedValue(null) }
     const module = await Test.createTestingModule({
+        imports: [AuthorizationModule.forRoot([ProjectPolicy], { source: Source })],
         providers: [
             ProjectConfigurationRuntimeService,
             { provide: ProjectConfigurationEditorsAdapter, useValue: editors },
@@ -56,6 +112,7 @@ async function fixture() {
             {
                 provide: ProjectConfigurationService,
                 useValue: {
+                    sharedTaskDuration: jest.fn().mockResolvedValue(3600),
                     get: jest.fn().mockResolvedValue({
                         projectType: { applicationKey: 'coding', projectTypeKey: 'coding' },
                         revision: 3,
@@ -80,22 +137,82 @@ async function fixture() {
     }).compile()
     return {
         provider: module.get(ProjectConfigurationRuntimeService),
+        authorization: module.get(AuthorizationService),
+        denied,
         access,
         accessValue,
         content,
         tasks,
+        builder,
         editors,
         automations,
         connectors
     }
 }
 beforeEach(() => {
+    jest.spyOn(RequestContext, 'currentUser').mockReturnValue({ id: 'user', tenantId: 'tenant' })
     jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user')
     jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
     jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('organization')
 })
 afterEach(() => jest.restoreAllMocks())
 
+it('binds the configuration summary to the View grant and projects only display fields', async () => {
+    const { provider, content, access, builder } = await fixture()
+    const grant = {
+        ...context.actor,
+        projectId: 'project',
+        ownerId: 'owner',
+        viewKey: configuration.viewKey,
+        readActions: []
+    }
+    const principal = {
+        principalType: 'client_secret' as const,
+        id: 'user',
+        tenantId: 'tenant',
+        requestedOrganizationId: 'organization',
+        resourceScope: { kind: 'project' as const, projectId: 'project' }
+    }
+    jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(principal)
+    const input = { ...context, assistantId: undefined }
+    await withProjectViewRead(grant, async () => {
+        await expect(provider.getOverview(context)).rejects.toThrow()
+        await expect(provider.getOverview({ ...input, projectId: 'other' })).rejects.toThrow()
+        await expect(provider.getOverview({ ...input, actor: { ...input.actor, userId: 'owner' } })).rejects.toThrow()
+        const item = await provider.getOverview(input)
+        expect(builder.where).toHaveBeenCalledWith({
+            id: 'project',
+            ownerId: 'owner',
+            tenantId: 'tenant',
+            organizationId: 'organization',
+            isPublic: true,
+            status: 'active'
+        })
+        expect(item).toMatchObject({
+            name: 'Demo [REDACTED]',
+            canEdit: false,
+            canManage: false,
+            isOwner: false,
+            instruction: '',
+            userId: '',
+            members: [
+                { role: 'owner', name: '' },
+                { role: 'member', name: '' }
+            ],
+            experts: [{ name: 'Assistant [REDACTED]' }],
+            skills: [{ name: 'Review [REDACTED]' }],
+            automations: [{ name: 'Run Bearer [REDACTED]' }]
+        })
+        expect(JSON.stringify(item)).not.toContain('private')
+        builder.getOne.mockResolvedValueOnce(null)
+        await expect(provider.getOverview(input)).rejects.toThrow()
+        expect(content.configurationSkills).toHaveBeenCalledTimes(1)
+    })
+    await expect(provider.getOverview(input)).rejects.toThrow()
+    expect(content.readInstructions).not.toHaveBeenCalled()
+    expect(content.listSkills).not.toHaveBeenCalled()
+    expect(access.assertCanRead).not.toHaveBeenCalled()
+})
 it('uses the current authorized project, scopes scheduled tasks and strips private Assistant fields', async () => {
     const { provider, access, tasks } = await fixture()
     const result = await provider.getOverview(context)
@@ -121,6 +238,74 @@ it('rejects missing scope, mismatched identities, machine principals and revoked
     access.assertCanUseXpert.mockRejectedValue(Error('revoked'))
     await expect(provider.updateInstructions(context, 'Changed')).rejects.toThrow('revoked')
 })
+it.each(['project', 'agent'] as const)(
+    'applies a live configuration policy to %s metadata, controls and capability calls',
+    async (hostType) => {
+        const { provider, authorization, denied, content, editors } = await fixture()
+        const scope = hostType === 'project' ? { ...context, assistantId: undefined } : context
+        const resolveHost = () =>
+            projectHostPermissions(
+                {
+                    ...scope.actor,
+                    hostId: scope.assistantId ?? scope.projectId,
+                    hostType,
+                    runtimeScope: {
+                        projectId: 'project',
+                        conversationId: null,
+                        dataScopeKey: 'project:project',
+                        project: { id: 'project', name: 'Project', status: 'active' },
+                        projectAccess: { role: 'owner', canRead: true, canEdit: true, canManage: true, canUse: true },
+                        workspaceFiles: { catalog: 'projects', scopeId: 'project', projectId: 'project' }
+                    }
+                },
+                authorization
+            )
+        const key = configuration.viewKey
+        denied.add('project.configuration.update')
+        const host = await resolveHost()
+        expect(host?.allows?.(key)).toBe(true)
+        expect(host?.allows?.(key, 'instructions')).toBe(false)
+        await expect(provider.getOverview(scope)).resolves.toMatchObject({
+            canEdit: false,
+            canManage: false,
+            isOwner: false
+        })
+        await expect(provider.updateInstructions(scope, 'change')).rejects.toThrow()
+        await expect(provider.update(scope, { revision: 1, values: {} })).rejects.toThrow()
+        await expect(provider.uploadSkill(scope, { buffer: Buffer.from('file') })).rejects.toThrow()
+        expect(content.updateInstructions).not.toHaveBeenCalled()
+        expect(content.uploadSkills).not.toHaveBeenCalled()
+        expect(editors.update).not.toHaveBeenCalled()
+        denied.clear()
+        expect((await resolveHost())?.allows?.(key, 'instructions')).toBe(true)
+        await expect(provider.getOverview(scope)).resolves.toMatchObject({
+            canEdit: true,
+            canManage: true,
+            isOwner: true
+        })
+        await provider.updateInstructions(scope, 'change')
+        denied.add('project.configuration.read')
+        expect((await resolveHost())?.allows?.(key)).toBe(false)
+        await expect(provider.getOverview(scope)).rejects.toThrow()
+        await expect(provider.updateInstructions(scope, 'change')).rejects.toThrow()
+        expect(content.readInstructions).toHaveBeenCalledTimes(2)
+        expect(content.updateInstructions).toHaveBeenCalledTimes(1)
+    }
+)
+
+it('rejects a foreign resource or actor before reading configuration fields', async () => {
+    const { provider, content, accessValue } = await fixture()
+    for (const change of [{ id: 'other' }, { tenantId: 'other' }, { organizationId: 'other' }]) {
+        const saved = accessValue.project
+        accessValue.project = { ...saved, ...change }
+        await expect(provider.getOverview(context)).rejects.toThrow()
+        accessValue.project = saved
+    }
+    jest.spyOn(RequestContext, 'currentUser').mockReturnValue({ id: 'other', tenantId: 'tenant' })
+    await expect(provider.getOverview(context)).rejects.toThrow()
+    expect(content.readInstructions).not.toHaveBeenCalled()
+})
+
 it('retains content write authorization behind the capability', async () => {
     const { provider, content } = await fixture()
     await provider.updateInstructions(context, 'Changed')
@@ -146,9 +331,13 @@ it('renders member and archived access as read only', async () => {
 })
 
 it('resolves scope anew on every operation and never shares project scope between calls', async () => {
-    const { provider, access, editors, automations, connectors } = await fixture()
+    const { provider, access, accessValue, editors, automations, connectors } = await fixture()
     await provider.get(context)
     const second = { ...context, projectId: 'second', assistantId: undefined }
+    access.assertCanRead.mockResolvedValueOnce({
+        ...accessValue,
+        project: { ...accessValue.project, id: second.projectId }
+    })
     await provider.get(second)
     expect(editors.get.mock.calls.map(([projectId]) => projectId)).toEqual(['project', 'second'])
     access.assertCanUseXpert.mockRejectedValue(Error('revoked'))

@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms'
 import { CopyComponent } from '@cloud/app/@shared/common'
 import { FileEditorComponent } from '@cloud/app/@shared/files'
 import { TChatMessageStep, TFile } from '@xpert-ai/contracts'
-import { FileTypePipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, FileTypePipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { firstValueFrom } from 'rxjs'
 import { ZardTooltipImports } from '@xpert-ai/headless-ui'
@@ -13,6 +13,7 @@ import { createCanvasFilePreviewState, toCanvasFilePreviewSource } from '../file
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     ...ZardTooltipImports,

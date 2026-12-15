@@ -5,6 +5,7 @@ import { OperationActions } from './operation-actions'
 import { readOperationActions, submitOperationAction } from './bridge'
 import { approvalGraphFixture } from './__fixtures__/approval-graph'
 import { pipelineTexts } from './i18n'
+jest.mock('../bridge', () => ({ hasViewAction: (key: string) => key === 'pipeline-operation-action' }))
 jest.mock('./bridge', () => ({ readOperationActions: jest.fn(), submitOperationAction: jest.fn() }))
 jest.mock('../view-visibility', () => ({ useViewVisible: () => true }))
 jest.mock('@xpert-ai/shadcn-ui', () => ({
@@ -16,6 +17,7 @@ it('requires confirmation of the displayed version, submits once and removes the
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
     const graph = {
         ...approvalGraphFixture(),
+        permissions: { canEdit: true, canManage: true },
         instance: {
             id: 'pipeline',
             title: 'Pipeline',
@@ -56,17 +58,23 @@ it('requires confirmation of the displayed version, submits once and removes the
         reload = jest.fn()
     document.body.appendChild(container)
     try {
-        await act(async () =>
-            root.render(
-                <OperationActions
-                    graph={graph}
-                    node={graph.nodes[0]}
-                    locale="en"
-                    t={pipelineTexts('en')}
-                    reload={reload}
-                />
+        const show = (canManage: boolean) =>
+            act(async () =>
+                root.render(
+                    <OperationActions
+                        graph={{ ...graph, permissions: { canEdit: true, canManage } }}
+                        node={graph.nodes[0]}
+                        locale="en"
+                        t={pipelineTexts('en')}
+                        reload={reload}
+                    />
+                )
             )
-        )
+        await show(false)
+        expect(container.querySelector<HTMLButtonElement>('[role="checkbox"]')!.disabled).toBe(true)
+        expect(container.querySelector<HTMLButtonElement>('button:not([role="checkbox"])')!.disabled).toBe(true)
+        expect(submit).not.toHaveBeenCalled()
+        await show(true)
         const checkbox = container.querySelector<HTMLButtonElement>('[role="checkbox"]')!
         const action = container.querySelector<HTMLButtonElement>('button:not([role="checkbox"])')!
         expect(action.disabled).toBe(true)

@@ -5,16 +5,13 @@ import {
     requiresKnowledgebaseEmbeddingMigration,
     TCopilotModel
 } from '@xpert-ai/contracts'
-import { createHash } from 'crypto'
 import { t } from 'i18next'
 
-export type TEmbeddingFingerprintInput = {
-    provider?: string | null
-    model?: string | null
-    dimensions?: number | null
-    options?: unknown
-    providerConfig?: unknown
-}
+export {
+    createEmbeddingFingerprint,
+    configuredEmbeddingFingerprint,
+    type TEmbeddingFingerprintInput
+} from '../../copilot-model/utils/embedding-configuration'
 
 export type TEmbeddingModelState = {
     id?: string
@@ -57,34 +54,6 @@ export type TEmbeddingModelUpdatePatch = {
     pendingEmbeddingRevision: number | null
     rebuildTaskId: string | null
     embeddingRebuildError: string | null
-}
-
-function normalizeForFingerprint(value: unknown): unknown {
-    if (Array.isArray(value)) {
-        return value.map((item) => normalizeForFingerprint(item))
-    }
-
-    if (value && typeof value === 'object') {
-        const entries = Object.entries(value)
-            .filter(([, entryValue]) => entryValue !== undefined)
-            .sort(([left], [right]) => left.localeCompare(right))
-
-        return Object.fromEntries(entries.map(([key, entryValue]) => [key, normalizeForFingerprint(entryValue)]))
-    }
-
-    return value
-}
-
-export function createEmbeddingFingerprint(input: TEmbeddingFingerprintInput) {
-    const payload = normalizeForFingerprint({
-        provider: input.provider ?? null,
-        model: input.model ?? null,
-        dimensions: input.dimensions ?? null,
-        options: input.options ?? null,
-        providerConfig: input.providerConfig ?? null
-    })
-
-    return createHash('sha256').update(JSON.stringify(payload)).digest('hex')
 }
 
 export function createEmbeddingCollectionName(knowledgebaseId: string, fingerprint: string) {

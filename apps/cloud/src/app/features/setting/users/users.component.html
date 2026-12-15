@@ -19,17 +19,17 @@
         <div class="flex flex-wrap items-center gap-2">
           @if (isListRoute() && canBatchImport()) {
             <button type="button" z-button zType="outline" class="pointer-coarse:min-h-[44px]" (click)="batImport()">
-              <z-icon zType="upload" />{{ 'XP.USERS_PAGE.BatchImport' | translate }}
+              <z-icon zType="huge-upload" />{{ 'XP.USERS_PAGE.BatchImport' | translate }}
             </button>
           }
           @if (canInviteUsers()) {
             <button type="button" z-button class="pointer-coarse:min-h-[44px]" (click)="invite()">
-              <z-icon zType="person_add" />{{ 'XP.UserSettings.InviteUser' | translate }}
+              <z-icon zType="huge-user-add" />{{ 'XP.UserSettings.InviteUser' | translate }}
             </button>
           }
           @if (isListRoute() && canCreateUsers()) {
             <button type="button" z-button class="pointer-coarse:min-h-[44px]" (click)="addUser()">
-              <z-icon zType="plus" />{{ 'XP.UserSettings.AddUser' | translate }}
+              <z-icon zType="huge-add" />{{ 'XP.UserSettings.AddUser' | translate }}
             </button>
           }
         </div>

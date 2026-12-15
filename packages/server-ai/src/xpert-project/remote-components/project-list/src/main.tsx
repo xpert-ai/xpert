@@ -4,7 +4,7 @@ import { parseTreeState } from '../../../../chat-conversation/project-tree/schem
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { z } from 'zod'
-import { ArrowDown, ArrowUpRight, Folder, RefreshCw, Search, UserRound } from 'lucide-react'
+import { ArrowDown, ArrowUpRight, Folder, RefreshCw, Search, UserRound } from '@/icons/hugeicons'
 import {
     applyRemoteComponentTheme,
     Button,
@@ -263,7 +263,7 @@ function Directory({
                     target: WORKBENCH_ASSISTANT_PROJECT_TARGET,
                     projectId,
                     viewKey: 'platform.project-tasks__timeline',
-                    parameters: { initialTab: 'all', taskId: row.id }
+                    parameters: { initialTab: 'tree', taskId: row.id }
                 },
                 t.openFailed
             )

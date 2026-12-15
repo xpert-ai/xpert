@@ -42,7 +42,12 @@ export enum SecretTokenBindingType {
    * createdById is the AccountBinding-resolved Xpert user.
    */
   ENTERPRISE_XPERT = 'enterprise_xpert',
-  /** entityId is a public Xpert id and public-app access rules apply. */
+  /** A visitor bound to a single public grant. Its current resource and permitted operations must be verified. */
+  PUBLIC = 'public',
+  /**
+   * Public Assistant binding whose entityId is the published Xpert id.
+   * @deprecated Use {@link SecretTokenBindingType.PUBLIC} for grant-based access.
+   */
   PUBLIC_XPERT = 'public_xpert'
 }
 

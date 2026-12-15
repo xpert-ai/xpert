@@ -29,6 +29,7 @@ import { EntityManager, In, Repository } from 'typeorm'
 import { ExecutionUserLoader } from '../../../../server/src/user/execution-identity/execution-user-loader'
 import { ResolveExecutionIdentityHandler } from '../../../../server/src/user/execution-identity/resolve-execution-identity.handler'
 import { ResolveUserOrganizationAccessHandler } from '../../../../server/src/user-organization/commands/handlers/resolve-user-organization-access.handler'
+import { aiAuthorization } from '../../authorization/ai-authorization'
 import { HandoffQueueService } from '../../handoff/message-queue.service'
 import { AgentChatRealtimeService } from '../../handoff/agent-chat-realtime.service'
 import { AgentChatDispatchHandoffProcessor } from '../../handoff/plugins/agent-chat/agent-chat-dispatch.processor'
@@ -153,7 +154,7 @@ describe('Knowledge pipeline dispatch identity', () => {
             workspaceId: 'workspace'
         })
         module = await Test.createTestingModule({
-            imports: [CqrsModule],
+            imports: [CqrsModule, aiAuthorization],
             providers: [
                 ExecutionUserLoader,
                 ResolveExecutionIdentityHandler,

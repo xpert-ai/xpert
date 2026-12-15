@@ -121,16 +121,20 @@ export class ChatConversationUpsertHandler implements ICommandHandler<ChatConver
     private pickMutableFields(
         entity: ChatConversationUpsertCommand['entity']
     ): QueryDeepPartialEntity<ChatConversation> {
-        return {
+        const update: QueryDeepPartialEntity<ChatConversation> = {
             ...(entity.title !== undefined ? { title: entity.title } : {}),
             ...(entity.status !== undefined ? { status: entity.status } : {}),
             ...(entity.options !== undefined ? { options: entity.options } : {}),
             ...(entity.sourceAudit !== undefined ? { sourceAudit: entity.sourceAudit } : {}),
             ...(entity.error !== undefined ? { error: entity.error } : {}),
-            ...(entity.operation !== undefined ? { operation: entity.operation } : {}),
             ...(entity.from !== undefined ? { from: entity.from } : {}),
             ...(entity.fromEndUserId !== undefined ? { fromEndUserId: entity.fromEndUserId } : {}),
             ...(entity.taskId !== undefined ? { taskId: entity.taskId } : {})
         }
+        // The JSON column is replaced as a whole. Check its stored type without recursively mapping the agent graph.
+        if (entity.operation !== undefined) {
+            Object.assign(update, { operation: entity.operation } satisfies Pick<ChatConversation, 'operation'>)
+        }
+        return update
     }
 }

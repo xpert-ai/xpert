@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   ZardFormImports,
   ZardInputDirective,
@@ -20,6 +21,7 @@ import { AcceptInviteFormComponent } from './accept-invite-form/accept-invite-fo
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -97,7 +99,7 @@ export class AcceptInvitePageComponent implements OnInit {
       })
 
       // }
-      this.toastrService.success('Auth.ACCEPT_INVITE.PROFILE_UPDATED')
+      this.toastrService.success('Auth.ACCEPT_INVITE.PROFILE_UPDATED', { Default: 'Your profile has been updated.' })
       this.router.navigate(['/auth/login'])
     } catch (error) {
       this.toastrService.danger(error, null, 'Could not create your account')

@@ -1,4 +1,4 @@
-import { configureAvailableClawXpertModel, createService } from './testing/bootstrap-service.fixture'
+import { configureAvailableBosiModel, createService } from './testing/bootstrap-service.fixture'
 
 const event = { tenantId: 'tenant-1', organizationId: 'org-1', userId: 'member-1' }
 const membershipFilter = { where: { ...event, isActive: true } }
@@ -27,12 +27,12 @@ describe('membership authorization for delayed user bootstrap jobs', () => {
         expectNoWorkspaceWrites(fixture)
     })
 
-    it('rechecks membership after a failed Claw initialization and cleanup before allowing a retry', async () => {
+    it('rechecks membership after workspace initialization and cleanup before allowing a retry', async () => {
         const fixture = createService()
-        configureAvailableClawXpertModel(fixture)
+        configureAvailableBosiModel(fixture)
         fixture.commandBus.execute.mockRejectedValue(new Error('template temporarily unavailable'))
         const result = await fixture.service.bootstrapUserInOrganization(event)
-        expect(result.clawXpertError).toBe('template temporarily unavailable')
+        expect(result.createdNewUserDefaultWorkspace).toBe(true)
         expect(fixture.workspaceService.create).toHaveBeenCalledTimes(1)
 
         await fixture.service.cleanupUserInOrganization(event)
@@ -52,7 +52,7 @@ describe('membership authorization for delayed user bootstrap jobs', () => {
 
     it('still bootstraps an active member with the exact queued tenant, organization and user', async () => {
         const fixture = createService()
-        configureAvailableClawXpertModel(fixture)
+        configureAvailableBosiModel(fixture)
         fixture.queryBus.execute.mockResolvedValue([])
 
         await expect(fixture.service.bootstrapUserInOrganization(event)).resolves.toMatchObject({

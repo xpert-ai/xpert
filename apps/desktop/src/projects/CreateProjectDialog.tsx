@@ -10,7 +10,7 @@ import {
   Label,
   Textarea
 } from '@xpert-ai/shadcn-ui'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from '@/icons/hugeicons'
 import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { HostError, invoke } from '../host'
 import { t } from '../i18n'

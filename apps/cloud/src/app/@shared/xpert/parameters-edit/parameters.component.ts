@@ -4,7 +4,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 
 import { Component, effect, inject } from '@angular/core'
 import { FormArray, FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { ZardInputDirective, ZardSwitchComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardInputDirective, ZardSwitchComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { XpDensityDirective } from '@xpert-ai/headless-ui'
 import { DisplayBehaviour } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
@@ -18,6 +18,7 @@ import { TXpertParameter, XpertParameterTypeEnum } from '../../../@core'
   templateUrl: './parameters.component.html',
   styleUrl: 'parameters.component.scss',
   imports: [
+    ZardIconComponent,
     TranslateModule,
     FormsModule,
     ReactiveFormsModule,

@@ -11,56 +11,56 @@ export const RESERVED_PARSER_ROWS: ParserEngineRow[] = [
     key: 'word',
     labelKey: 'Parser.FileTypes.Word',
     extensions: ['.docx', '.doc'],
-    icon: 'ri-file-word-2-line'
+    icon: 'huge-file-doc'
   },
   {
     key: 'presentation',
     labelKey: 'Parser.FileTypes.Presentation',
     extensions: ['.pptx', '.ppt'],
-    icon: 'ri-file-ppt-2-line'
+    icon: 'huge-file-presentation'
   },
   {
     key: 'excel',
     labelKey: 'Parser.FileTypes.Excel',
     extensions: ['.xlsx', '.xls'],
-    icon: 'ri-file-excel-2-line',
+    icon: 'huge-file-spreadsheet',
     hasHeaderToggle: true
   },
   {
     key: 'epub',
     labelKey: 'Parser.FileTypes.Ebook',
     extensions: ['.epub'],
-    icon: 'ri-book-2-line'
+    icon: 'huge-book'
   },
   {
     key: 'mhtml',
     labelKey: 'Parser.FileTypes.WebArchive',
     extensions: ['.mhtml'],
-    icon: 'ri-file-code-line'
+    icon: 'huge-file-code'
   },
   {
     key: 'csv',
     labelKey: 'Parser.FileTypes.Csv',
     extensions: ['.csv'],
-    icon: 'ri-file-excel-2-line'
+    icon: 'huge-file-spreadsheet'
   },
   {
     key: 'markdown',
     labelKey: 'Parser.FileTypes.Markdown',
     extensions: ['.md', '.markdown', '.mdx'],
-    icon: 'ri-markdown-line'
+    icon: 'huge-markdown'
   },
   {
     key: 'text',
     labelKey: 'Parser.FileTypes.PlainText',
     extensions: ['.txt'],
-    icon: 'ri-file-text-line'
+    icon: 'huge-file-text'
   },
   {
     key: 'json',
     labelKey: 'Parser.FileTypes.Json',
     extensions: ['.json'],
-    icon: 'ri-braces-line'
+    icon: 'huge-variable'
   },
   {
     key: 'image',
@@ -80,72 +80,72 @@ export const RESERVED_PARSER_ROWS: ParserEngineRow[] = [
       '.heif',
       '.svg'
     ],
-    icon: 'ri-image-line'
+    icon: 'huge-image'
   },
   {
     key: 'audio',
     labelKey: 'Parser.FileTypes.Audio',
     extensions: ['.mp3', '.wav', '.m4a', '.flac', '.ogg'],
-    icon: 'ri-volume-up-line'
+    icon: 'huge-volume'
   },
   {
     key: 'docm',
     labelKey: 'Parser.FileTypes.Docm',
     extensions: ['.docm'],
-    icon: 'ri-file-word-2-line'
+    icon: 'huge-file-doc'
   },
   {
     key: 'htm',
     labelKey: 'Parser.FileTypes.Htm',
     extensions: ['.htm'],
-    icon: 'ri-file-code-line'
+    icon: 'huge-file-code'
   },
   {
     key: 'html',
     labelKey: 'Parser.FileTypes.Html',
     extensions: ['.html'],
-    icon: 'ri-file-code-line'
+    icon: 'huge-file-code'
   },
   {
     key: 'odp',
     labelKey: 'Parser.FileTypes.Odp',
     extensions: ['.odp'],
-    icon: 'ri-file-ppt-2-line'
+    icon: 'huge-file-presentation'
   },
   {
     key: 'ods',
     labelKey: 'Parser.FileTypes.Ods',
     extensions: ['.ods'],
-    icon: 'ri-file-excel-2-line'
+    icon: 'huge-file-spreadsheet'
   },
   {
     key: 'odt',
     labelKey: 'Parser.FileTypes.Odt',
     extensions: ['.odt'],
-    icon: 'ri-file-text-line'
+    icon: 'huge-file-text'
   },
   {
     key: 'pptm',
     labelKey: 'Parser.FileTypes.Pptm',
     extensions: ['.pptm'],
-    icon: 'ri-file-ppt-2-line'
+    icon: 'huge-file-presentation'
   },
   {
     key: 'rtf',
     labelKey: 'Parser.FileTypes.Rtf',
     extensions: ['.rtf'],
-    icon: 'ri-file-text-line'
+    icon: 'huge-file-text'
   },
   {
     key: 'xlsm',
     labelKey: 'Parser.FileTypes.Xlsm',
     extensions: ['.xlsm'],
-    icon: 'ri-file-excel-2-line'
+    icon: 'huge-file-spreadsheet'
   },
   {
     key: 'xmind',
     labelKey: 'Parser.FileTypes.Xmind',
     extensions: ['.xmind'],
-    icon: 'ri-mind-map'
+    icon: 'huge-mind-map'
   }
 ]

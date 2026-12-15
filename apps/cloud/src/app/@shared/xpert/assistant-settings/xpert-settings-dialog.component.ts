@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardAlertDialogService,
   ZardButtonComponent,
   XpDialogFrameImports,
@@ -44,6 +45,7 @@ import { SettingsMiddlewareComponent } from './settings-middleware.component'
   selector: 'xp-xpert-settings-dialog',
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     RouterLink,
     TranslateModule,

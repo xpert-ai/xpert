@@ -219,7 +219,7 @@
                     "name": "Authoring Assistant",
                     "type": "agent",
                     "title": "Authoring Assistant",
-                    "description": "Execution-first authoring assistant profile for platform ChatKit workspace creation and Studio edits.",
+                    "description": "Create assistants and edit YAML workflows in Assistant settings.",
                     "avatar": {
                         "emoji": {
                             "id": "money_mouth_face"
@@ -260,7 +260,7 @@
             "categories": [
                 "Agent",
                 "Workflow",
-                "Claw",
+                "Bosi",
                 "HR",
                 "Programming",
                 "Writing",
@@ -285,18 +285,13 @@
                     }
                 },
                 {
-                    "name": "Claw Xpert",
+                    "name": "Bosi",
                     "type": "agent",
-                    "title": "Claw 智能体",
-                    "description": "Claw 是一个智能体，能够通过工具使用和环境交互来完成复杂任务。它具有计划、工具使用、环境交互和学习的能力，使其能够适应各种任务和挑战。",
-                    "avatar": {
-                        "emoji": {
-                            "id": "lobster"
-                        },
-                        "background": "rgba(254, 247, 195, 0.8)"
-                    },
-                    "id": "xpert-my-claw-xpert",
-                    "category": "claw",
+                    "title": "Bosi 智能体",
+                    "description": "Bosi 是一个智能体，能够通过工具使用和环境交互来完成复杂任务。它具有计划、工具使用、环境交互和学习的能力，使其能够适应各种任务和挑战。",
+                    "avatar": {},
+                    "id": "xpert-bosi-base",
+                    "category": "Bosi",
                     "copyright": null,
                     "privacyPolicy": null,
                     "copilotModel": {
@@ -377,7 +372,7 @@
                     "name": "Authoring Assistant",
                     "type": "agent",
                     "title": "创作助理",
-                    "description": "面向平台 ChatKit 工作区创建与 Studio 编辑的执行优先创作助理。",
+                    "description": "创建助手，在专家设置的编排页编辑并校验 YAML 工作流。",
                     "avatar": {
                         "emoji": {
                             "id": "money_mouth_face"

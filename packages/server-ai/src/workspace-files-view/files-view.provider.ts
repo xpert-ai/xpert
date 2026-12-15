@@ -1,3 +1,5 @@
+import { fileOperations, projectHostAccess } from '../xpert-project/services/project-action.policy'
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import { t } from 'i18next'
 import { BadRequestException, Inject } from '@nestjs/common'
 import { z } from 'zod'
@@ -51,17 +53,23 @@ export class WorkspaceFilesViewProvider implements IXpertViewExtensionProvider {
             slot !== (agent ? AGENT_WORKBENCH_SLOT : context.hostType === 'user' ? 'user.files' : FILES_VIEW_SLOT)
         )
             return []
+        const project = context.hostType === 'project' || (agent && !!context.runtimeScope?.projectId)
+        const required = (key: string) =>
+            project ? { requiredHostAccess: projectHostAccess(fileOperations, key) } : {}
         return [
             {
                 key: 'files',
-                title: label('Files', '文件'),
+                title:
+                    agent && !project
+                        ? { en_US: 'Resource library', zh_Hans: '资料库', zh_Hant: '資料庫' }
+                        : label('Files', '文件'),
                 hostType: context.hostType,
                 slot,
                 source: { provider: FILES_VIEW_PROVIDER },
                 refreshable: true,
                 icon: {
                     type: 'svg',
-                    value: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3z"/></svg>'
+                    value: builtinIcon('files')
                 },
                 ...(agent
                     ? {
@@ -83,10 +91,17 @@ export class WorkspaceFilesViewProvider implements IXpertViewExtensionProvider {
                 actions: [
                     ...['list', 'read', 'download', 'save', 'delete'].map((key) => ({
                         key,
+                        ...required(key),
                         label: label('Files', '文件'),
                         actionType: 'invoke' as const
                     })),
-                    { key: 'upload', label: label('Upload', '上传'), actionType: 'invoke', transport: 'file' }
+                    {
+                        key: 'upload',
+                        ...required('upload'),
+                        label: label('Upload', '上传'),
+                        actionType: 'invoke',
+                        transport: 'file'
+                    }
                 ]
             }
         ]

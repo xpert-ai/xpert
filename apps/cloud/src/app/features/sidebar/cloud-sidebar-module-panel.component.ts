@@ -19,7 +19,7 @@ import { modulePanelLinks } from './cloud-sidebar-module-navigation'
   template: `
     @if (menu().data.panel === 'settings') {
       @for (group of settingsGroups(); track group.key) {
-        <h3 class="mb-1 mt-4 px-[12px] text-sm font-medium text-muted-foreground">
+        <h3 class="sidebar-panel-heading text-muted-foreground">
           {{ 'XP.SettingsShell.' + group.key | translate: { Default: group.label } }}
         </h3>
         <xp-sidebar-panel-links [items]="group.links" />
@@ -106,9 +106,10 @@ export class CloudSidebarModulePanelComponent {
     const links = modulePanelLinks(this.menu().data.panel, {
       resourceAdmin: [RolesEnum.ADMIN, RolesEnum.SUPER_ADMIN].some((role) => role === this.user()?.role?.name),
       monitoring:
-        !this.hydrated() ||
-        this.scope().level === RequestScopeLevel.TENANT ||
-        this.store.hasFeatureEnabled(AiFeatureEnum.FEATURE_COPILOT_MONITORING),
+        this.store.hasPermission(AIPermissionsEnum.COPILOT_EDIT) &&
+        (!this.hydrated() ||
+          this.scope().level === RequestScopeLevel.TENANT ||
+          this.store.hasFeatureEnabled(AiFeatureEnum.FEATURE_COPILOT_MONITORING)),
       usage: this.store.hasPermission(AIPermissionsEnum.MODEL_USAGE_MONITOR)
     })
     if (this.menu().data.panel !== 'evolution') return links

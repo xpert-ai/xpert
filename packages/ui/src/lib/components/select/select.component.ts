@@ -84,7 +84,7 @@ const COMPACT_MODE_WIDTH_THRESHOLD = 100
       @if (showClear()) {
         <span class="size-4 shrink-0" aria-hidden="true"></span>
       } @else {
-        <z-icon zType="chevron-down" zSize="lg" class="opacity-50" />
+        <z-icon zType="huge-chevron-down" zSize="lg" class="opacity-50" />
       }
     </button>
 
@@ -97,7 +97,7 @@ const COMPACT_MODE_WIDTH_THRESHOLD = 100
         (click)="clearSelection($event)"
         (keydown)="$event.stopPropagation()"
       >
-        <z-icon zType="x" class="size-4" />
+        <z-icon zType="huge-close" class="size-4" />
       </button>
     }
 
@@ -112,7 +112,7 @@ const COMPACT_MODE_WIDTH_THRESHOLD = 100
       >
         @if (zSearchable()) {
           <div class="flex items-center gap-2 border-b px-2.5 pb-1 pt-1.5">
-            <z-icon zType="search" class="shrink-0 opacity-50" />
+            <z-icon zType="huge-search" class="shrink-0 opacity-50" />
             <input
               #searchInput
               class="h-8 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"

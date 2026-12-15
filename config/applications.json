@@ -1,0 +1,29 @@
+[
+  {
+    "pluginName": "@xpert-ai/plugin-code-review",
+    "appName": "code-review",
+    "version": "latest",
+    "displayName": {
+      "en_US": "Code Review",
+      "zh_Hans": "代码审查"
+    }
+  },
+  {
+    "pluginName": "@xpert-ai/plugin-db-studio",
+    "appName": "db-studio",
+    "version": "latest",
+    "displayName": {
+      "en_US": "DB Studio",
+      "zh_Hans": "数据库工作台"
+    }
+  },
+  {
+    "pluginName": "@xpert-ai/plugin-meetings",
+    "appName": "meetings",
+    "version": "latest",
+    "displayName": {
+      "en_US": "Meetings",
+      "zh_Hans": "会议助手"
+    }
+  }
+]

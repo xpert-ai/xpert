@@ -27,26 +27,26 @@ export const XPERT_DRAFT_SETTINGS_SECTIONS: ReadonlyArray<{
   group: 'Basic' | 'Experience' | 'Execution'
   icon: string
 }> = [
-  { key: 'general', group: 'Basic', icon: 'ri-settings-3-line' },
-  { key: 'models', group: 'Basic', icon: 'ri-box-3-line' },
-  { key: 'conversation', group: 'Experience', icon: 'ri-chat-1-line' },
-  { key: 'workbench', group: 'Experience', icon: 'ri-palette-line' },
-  { key: 'files', group: 'Experience', icon: 'ri-attachment-2' },
-  { key: 'speech', group: 'Experience', icon: 'ri-mic-line' },
-  { key: 'memory', group: 'Execution', icon: 'ri-database-2-line' },
-  { key: 'runtime', group: 'Execution', icon: 'ri-play-line' }
+  { key: 'general', group: 'Basic', icon: 'huge-settings' },
+  { key: 'models', group: 'Basic', icon: 'huge-box' },
+  { key: 'conversation', group: 'Experience', icon: 'huge-message' },
+  { key: 'workbench', group: 'Experience', icon: 'huge-palette' },
+  { key: 'files', group: 'Experience', icon: 'huge-attachment' },
+  { key: 'speech', group: 'Experience', icon: 'huge-mic' },
+  { key: 'memory', group: 'Execution', icon: 'huge-database' },
+  { key: 'runtime', group: 'Execution', icon: 'huge-play' }
 ]
 
 export const XPERT_SETTINGS_SECTIONS = [
   ...XPERT_DRAFT_SETTINGS_SECTIONS.filter(({ key }) => key !== 'runtime'),
-  { key: 'capabilities', group: 'Execution', icon: 'ri-flashlight-line' },
-  { key: 'externalExperts', group: 'Execution', icon: 'ri-team-line' },
-  { key: 'subagents', group: 'Execution', icon: 'ri-node-tree' },
-  { key: 'skills', group: 'Execution', icon: 'ri-lightbulb-line' },
-  { key: 'middleware', group: 'Execution', icon: 'ri-puzzle-line' },
-  { key: 'personalization', group: 'Experience', icon: 'ri-sparkling-line' },
-  { key: 'assistant', group: 'Execution', icon: 'ri-robot-2-line' },
-  { key: 'statistics', group: 'Execution', icon: 'ri-bar-chart-box-line' }
+  { key: 'capabilities', group: 'Execution', icon: 'huge-energy' },
+  { key: 'externalExperts', group: 'Execution', icon: 'huge-users' },
+  { key: 'subagents', group: 'Execution', icon: 'huge-network' },
+  { key: 'skills', group: 'Execution', icon: 'huge-idea' },
+  { key: 'middleware', group: 'Execution', icon: 'huge-puzzle' },
+  { key: 'personalization', group: 'Experience', icon: 'huge-sparkles' },
+  { key: 'assistant', group: 'Execution', icon: 'huge-bot' },
+  { key: 'statistics', group: 'Execution', icon: 'huge-chart' }
 ] as const
 
 /** The dialog edits the active draft; it must never create a second Studio store. */

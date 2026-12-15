@@ -66,7 +66,10 @@
           <span class="slash-palette-alias">{{ option.aliases[0] }}</span>
         }
         @if (option.childCount !== undefined) {
-          <z-icon class="text-text-tertiary" [zType]="option.expanded ? 'chevron-down' : 'chevron-right'"></z-icon>
+          <z-icon
+            class="text-text-tertiary"
+            [zType]="option.expanded ? 'huge-chevron-down' : 'huge-chevron-right'"
+          ></z-icon>
         }
       </button>
 
@@ -97,7 +100,7 @@
                 }
               </span>
               @if (child.selected) {
-                <z-icon class="text-primary" zType="check"></z-icon>
+                <z-icon class="text-primary" zType="huge-check"></z-icon>
               }
             </button>
           }
@@ -107,7 +110,7 @@
   } @else {
     <z-empty
       class="slash-palette-empty-state"
-      zIcon="search"
+      zIcon="huge-search"
       [zTitle]="'XP.Chat.NoCommandsFound' | translate: { Default: 'No commands found.' }"
     />
   }

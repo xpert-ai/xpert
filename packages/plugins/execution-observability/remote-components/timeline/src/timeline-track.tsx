@@ -1,5 +1,5 @@
 import { Button } from '@xpert-ai/shadcn-ui'
-import { CircleHelp } from 'lucide-react'
+import { CircleHelp } from '@/icons/hugeicons'
 import type { ExecutionObservationRecord, ExecutionObservationSegment } from '@xpert-ai/contracts'
 import { useI18n } from './i18n'
 import { executionKind, inViewport, packExecutions, position, type TimelineViewport } from './timeline-layout'

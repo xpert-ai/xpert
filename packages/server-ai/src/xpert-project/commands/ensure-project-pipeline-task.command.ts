@@ -1,3 +1,4 @@
+import type { ProjectTaskFileDelivery } from '@xpert-ai/contracts'
 import { Command } from '@nestjs/cqrs'
 import type { ProjectPipelineAssistantContext } from '@xpert-ai/plugin-sdk'
 
@@ -6,7 +7,9 @@ export class EnsureProjectPipelineTaskCommand extends Command<{ taskId: string }
     constructor(
         readonly context: ProjectPipelineAssistantContext,
         readonly title: string,
-        readonly requirements: string[]
+        readonly requirements: string[],
+        readonly fileDelivery?: ProjectTaskFileDelivery,
+        readonly description?: string
     ) {
         super()
     }

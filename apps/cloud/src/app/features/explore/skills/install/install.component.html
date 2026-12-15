@@ -24,7 +24,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -71,7 +71,7 @@
       [zLoading]="loading()"
       (click)="install()"
     >
-      <z-icon zType="file_download" aria-hidden="true" />{{
+      <z-icon zType="huge-download" aria-hidden="true" />{{
         'XP.Explore.InstallOrUpdate' | translate: { Default: 'Install or Update' }
       }}
     </button>

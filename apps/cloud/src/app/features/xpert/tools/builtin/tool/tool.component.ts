@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, input, model } from '@angular/core'
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import {
+  ZardIconComponent,
   routeAnimations,
   XpDensityDirective,
   XpI18nPipe,
@@ -18,6 +19,7 @@ import { XpertToolBuiltinParametersComponent } from '../parameters/parameters.co
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,

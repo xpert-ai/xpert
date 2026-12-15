@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   XpDialogActionGroupDirective,
@@ -55,6 +56,7 @@ export interface DocumentImportDialogData {
   standalone: true,
   selector: 'xp-document-import-dialog',
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     CdkMenuModule,
@@ -146,14 +148,14 @@ export class DocumentImportDialogComponent {
     }
   })
   readonly sections = [
-    { id: 'tags', key: 'Tags', icon: 'ri-price-tag-3-line', available: true },
-    { id: 'parser', key: 'Parser', icon: 'ri-file-search-line', available: true },
-    { id: 'chunks', key: 'Chunks', icon: 'ri-file-copy-line', available: true },
-    { id: 'images', key: 'Images', icon: 'ri-image-line', available: true },
-    { id: 'audio', key: 'Audio', icon: 'ri-volume-up-line', available: true },
-    { id: 'questions', key: 'Questions', icon: 'ri-question-answer-line', available: true },
-    { id: 'table', key: 'TableMetadata', icon: 'ri-table-line', available: true },
-    { id: 'graph', key: 'Graph', icon: 'ri-node-tree', available: false }
+    { id: 'tags', key: 'Tags', icon: 'huge-tag', available: true },
+    { id: 'parser', key: 'Parser', icon: 'huge-file-search', available: true },
+    { id: 'chunks', key: 'Chunks', icon: 'huge-copy', available: true },
+    { id: 'images', key: 'Images', icon: 'huge-image', available: true },
+    { id: 'audio', key: 'Audio', icon: 'huge-volume', available: true },
+    { id: 'questions', key: 'Questions', icon: 'huge-message', available: true },
+    { id: 'table', key: 'TableMetadata', icon: 'huge-table', available: true },
+    { id: 'graph', key: 'Graph', icon: 'huge-network', available: false }
   ].filter(
     (section) =>
       (section.id !== 'tags' || !this.editing) &&

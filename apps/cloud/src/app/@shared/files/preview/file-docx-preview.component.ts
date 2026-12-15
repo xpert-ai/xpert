@@ -1,7 +1,9 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { ChangeDetectionStrategy, Component, ElementRef, effect, input, output, signal, viewChild } from '@angular/core'
 import { renderAsync } from 'docx-preview'
 
 @Component({
+  imports: [ZardIconComponent],
   standalone: true,
   selector: 'xp-file-docx-preview',
   template: `
@@ -10,12 +12,16 @@ import { renderAsync } from 'docx-preview'
         <div
           class="absolute inset-0 z-10 flex items-center justify-center bg-components-panel-bg/60 text-text-secondary"
         >
-          <i class="ri-loader-4-line mr-2 animate-spin"></i>
+          <z-icon
+            zType="huge-loader"
+            class="inline-flex size-[1em] text-[length:inherit] mr-2 animate-spin"
+            aria-hidden="true"
+          />
           <span>{{ loadingLabel() }}</span>
         </div>
       } @else if (error()) {
         <div class="flex h-full flex-col items-center justify-center gap-3 text-center text-text-tertiary">
-          <i class="ri-file-warning-line text-3xl"></i>
+          <z-icon zType="huge-alert" class="inline-flex size-[1em] text-3xl" aria-hidden="true" />
           <div>{{ errorLabel() }}</div>
         </div>
       }

@@ -10,14 +10,14 @@
   [zMenuTriggerFor]="composerMenu"
   zPlacement="topLeft"
 >
-  <i class="ri-add-line text-lg leading-none"></i>
+  <z-icon zType="huge-add" class="inline-flex size-[1em] text-lg leading-none" aria-hidden="true" />
 </button>
 
 <ng-template #composerMenu>
   <div z-menu-content class="composer-menu-panel">
     @if (attachmentEnabled()) {
       <button z-menu-item type="button" class="composer-menu-row" (click)="upload.emit()">
-        <z-icon zType="paperclip"></z-icon>
+        <z-icon zType="huge-attachment"></z-icon>
         <span>{{ 'XP.XProject.UploadAFile' | translate: { Default: 'Upload a file' } }}</span>
       </button>
 
@@ -51,7 +51,7 @@
                 [attr.aria-label]="'XP.Chat.RemoveAttachment' | translate: { Default: 'Remove attachment' }"
                 (click)="$event.stopPropagation(); deleteRecentAttachment.emit(file.id)"
               >
-                <z-icon zType="x"></z-icon>
+                <z-icon zType="huge-close"></z-icon>
               </button>
             </div>
           }
@@ -67,7 +67,7 @@
       (keydown.enter)="togglePlanMode()"
       (keydown.space)="$event.preventDefault(); togglePlanMode()"
     >
-      <z-icon zType="list-filter-plus"></z-icon>
+      <z-icon zType="huge-filter"></z-icon>
       <span class="min-w-0 flex-1 text-left">
         <span class="block text-sm font-medium">{{ 'XP.Chat.PlanMode' | translate: { Default: 'Plan mode' } }}</span>
         <span class="block truncate text-xs text-text-tertiary">
@@ -96,14 +96,16 @@
       } @else if (groups().length) {
         @for (group of groups(); track trackGroup($index, group)) {
           <button z-menu-item type="button" class="composer-menu-row" (click)="selectGroup(group.kind)">
-            <z-icon [zType]="group.kind === 'skill' ? 'hammer' : group.kind === 'plugin' ? 'puzzle' : 'users'"></z-icon>
+            <z-icon
+              [zType]="group.kind === 'skill' ? 'huge-tools' : group.kind === 'plugin' ? 'huge-puzzle' : 'huge-users'"
+            ></z-icon>
             <span class="min-w-0 flex-1 text-left">
               {{ group.labelKey | translate: { Default: group.label } }}
             </span>
             <z-badge zType="secondary">
               {{ group.options.length }}
             </z-badge>
-            <z-icon [zType]="activeGroup() === group.kind ? 'chevron-down' : 'chevron-right'"></z-icon>
+            <z-icon [zType]="activeGroup() === group.kind ? 'huge-chevron-down' : 'huge-chevron-right'"></z-icon>
           </button>
 
           @if (activeGroup() === group.kind) {
@@ -130,7 +132,7 @@
       } @else {
         <z-empty
           class="composer-menu-empty-state"
-          zIcon="box"
+          zIcon="huge-box"
           [zTitle]="'XP.Chat.NoRuntimeCapabilities' | translate: { Default: 'No runtime capabilities available.' }"
         />
       }

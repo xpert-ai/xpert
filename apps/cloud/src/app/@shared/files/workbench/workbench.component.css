@@ -14,30 +14,79 @@
   overflow: hidden;
 }
 
-.xp-file-workbench__library-header {
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--sys-border);
-  padding: 1.25rem 1rem 1rem;
-}
-
-.xp-file-workbench__search {
+/* The workspace can be narrow even on a desktop with both sidebars open. */
+:host(.xp-file-workbench--library) {
+  container: workspace-files / inline-size;
   display: flex;
-  height: 2.25rem;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 1rem;
-  padding: 0 0.625rem;
-  border: 1px solid var(--sys-border);
-  border-radius: var(--radius-md, 0.375rem);
-  background: var(--sys-surface-overlay);
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease;
+  gap: 0;
+  overflow: hidden;
 }
 
-.xp-file-workbench__search:focus-within {
-  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 10%, transparent);
+:host(.xp-file-workbench--library) .xp-file-workbench__navigation {
+  flex: 1 1 0;
+  min-width: 0;
+  background: color-mix(in srgb, var(--muted) 38%, var(--background));
+}
+
+.xp-file-workbench__welcome {
+  display: none;
+}
+
+@container workspace-files (width < 640px) {
+  .xp-file-workbench__navigation.hidden,
+  xp-file-document.hidden {
+    display: none;
+  }
+}
+
+@container workspace-files (width >= 640px) {
+  :host(.xp-file-workbench--library) .xp-file-workbench__navigation {
+    display: flex;
+    flex: 0 0 clamp(260px, 29%, 320px);
+    border-inline-end: 1px solid var(--border);
+  }
+
+  :host(.xp-file-workbench--library.xp-file-workbench--tree-hidden) .xp-file-workbench__navigation {
+    display: none;
+  }
+
+  .xp-file-workbench__welcome {
+    display: flex;
+  }
+
+  xp-file-document.hidden {
+    display: block;
+  }
+}
+
+:host(.xp-file-workbench--editor) {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 1023px) {
+  :host(.xp-file-workbench--editor) .xp-file-workbench__navigation.hidden,
+  :host(.xp-file-workbench--editor) xp-file-document.hidden {
+    display: none;
+  }
+
+  :host(.xp-file-workbench--editor) .xp-file-workbench__navigation:not(.hidden) {
+    display: flex;
+  }
+}
+
+@media (min-width: 1024px) {
+  :host(.xp-file-workbench--editor:not(.xp-file-workbench--tree-hidden)) {
+    grid-template-columns: clamp(15rem, 24%, 21rem) minmax(0, 1fr);
+  }
+
+  :host(.xp-file-workbench--editor) .xp-file-workbench__navigation {
+    border-inline-end: 1px solid var(--border);
+  }
 }
 
 @media (max-width: 639px) {
@@ -56,30 +105,8 @@
   /* The host collapses to one column when the tree is hidden. Hide the
    * navigation explicitly so its base display:flex rule cannot leave it as
    * the first row of that single-column layout. */
-  :host(.xp-file-workbench--tree-hidden) .xp-file-workbench__navigation {
+  :host(.xp-file-workbench--tree-hidden:not(.xp-file-workbench--library)) .xp-file-workbench__navigation {
     display: none;
-  }
-
-  :host(.xp-file-workbench--library) {
-    gap: 0;
-    grid-template-columns: minmax(250px, 296px) minmax(0, 1fr);
-  }
-
-  :host(.xp-file-workbench--library.xp-file-workbench--tree-hidden) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  :host(.xp-file-workbench--library:not(.xp-file-workbench--tree-hidden)) .xp-file-workbench__navigation {
-    display: flex;
-  }
-
-  :host(.xp-file-workbench--library) xp-file-document.hidden {
-    display: block;
-  }
-
-  :host(.xp-file-workbench--library) .xp-file-workbench__navigation {
-    border-right: 1px solid var(--sys-border);
-    background: var(--color-background-default-subtle);
   }
 }
 

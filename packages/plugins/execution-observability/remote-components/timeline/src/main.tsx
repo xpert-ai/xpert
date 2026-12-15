@@ -20,7 +20,7 @@ import {
   DialogTitle,
   DialogDescription
 } from '@xpert-ai/shadcn-ui'
-import { RefreshCw, Pause, Play, Search, SlidersHorizontal, List, ChartNoAxesGantt, X } from 'lucide-react'
+import { RefreshCw, Pause, Play, Search, SlidersHorizontal, List, ChartNoAxesGantt, X } from '@/icons/hugeicons'
 import {
   executionObservationQuerySchema,
   executionObservationOverviewSchema,

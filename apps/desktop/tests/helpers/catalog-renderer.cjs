@@ -155,7 +155,7 @@ async function mountCatalog(t, handler, onUse = async () => {}) {
       './app-activation': { subscribeAppActivation },
       '@xpert-ai/contracts': require('@xpert-ai/contracts'),
       '@xpert-ai/shadcn-ui': ui,
-      'lucide-react': Object.fromEntries(
+      '@/icons/hugeicons': Object.fromEntries(
         [
           'ArrowLeft',
           'ArrowUpRight',

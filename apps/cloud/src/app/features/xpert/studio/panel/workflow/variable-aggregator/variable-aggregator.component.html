@@ -16,7 +16,7 @@
           class="cursor-pointer select-none w-6 h-6 rounded-md p-1 flex justify-center items-center hover:bg-hover-bg"
           (click)="addInput()"
         >
-          <i class="ri-add-line"></i>
+          <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </div>
       </div>
     </div>
@@ -38,7 +38,7 @@
               class="cursor-pointer select-none w-6 h-6 rounded-lg flex justify-center items-center hover:bg-hover-bg text-text-tertiary hover:text-text-destructive"
               (click)="removeInput(i)"
             >
-              <i class="ri-delete-bin-line"></i>
+              <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
           </div>
         }
@@ -49,7 +49,7 @@
           class="system-xs-regular flex min-h-[42px] w-full items-center justify-center rounded-lg cursor-pointer bg-background-default-subtle hover:bg-hover-bg text-text-tertiary"
           (click)="addInput()"
         >
-          <i class="ri-add-line mr-1"></i>
+          <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
           {{ 'XP.Workflow.AddAssignVariables' | translate: { Default: 'Add the variables to be assigned' } }}
         </div>
       </div>
@@ -62,7 +62,12 @@
 <div class="p-4">
   <div class="flex items-center">
     <div class="h-4 w-4 shrink-0 flex justify-center items-center text-text-secondary">
-      <i class="ri-arrow-right-s-line" [class.rotate-90]="expandOutputVariables()"></i>
+      <z-icon
+        zType="huge-chevron-right"
+        class="inline-flex size-[1em] text-[length:inherit]"
+        [class.rotate-90]="expandOutputVariables()"
+        aria-hidden="true"
+      />
     </div>
     <div
       class="font-semibold uppercase flex h-6 cursor-pointer items-center text-text-secondary"

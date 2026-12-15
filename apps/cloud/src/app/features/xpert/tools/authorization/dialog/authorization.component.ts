@@ -1,4 +1,4 @@
-import { XpDialogFrameImports, ZardInputDirective, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardInputDirective, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { DragDropModule } from '@angular/cdk/drag-drop'
 import { CdkListboxModule } from '@angular/cdk/listbox'
@@ -12,6 +12,7 @@ import { ApiAuthType } from 'apps/cloud/src/app/@core/types'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardInputDirective,
     TranslateModule,

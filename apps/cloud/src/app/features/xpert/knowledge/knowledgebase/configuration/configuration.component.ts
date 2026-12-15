@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router'
 import { XpSelectComponent } from '@cloud/app/@shared/common'
 import { I18nService } from '@cloud/app/@shared/i18n'
 import { KnowledgeRetrievalSettingsComponent } from '@cloud/app/@shared/knowledge'
-import { attrModel, injectConfirm, linkedModel } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, injectConfirm, linkedModel } from '@xpert-ai/headless-ui'
 import { DisplayBehaviour } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
@@ -57,6 +57,7 @@ function hasRebuildingStatus(value: unknown): value is { status: KnowledgebaseSt
   templateUrl: './configuration.component.html',
   styleUrls: ['./configuration.component.scss'],
   imports: [
+    ZardIconComponent,
     RouterModule,
     FormsModule,
     ReactiveFormsModule,

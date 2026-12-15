@@ -10,7 +10,7 @@
       </div>
       @if (canCreateOrganizations()) {
         <button z-button type="button" class="pointer-coarse:min-h-[44px]" (click)="addOrganization()">
-          <z-icon zType="add" />{{ 'XP.OrganizationSettings.Create' | translate }}
+          <z-icon zType="huge-add" />{{ 'XP.OrganizationSettings.Create' | translate }}
         </button>
       }
     </header>
@@ -36,7 +36,7 @@
           [attr.aria-label]="'XP.ACTIONS.Refresh' | translate"
           class="pointer-coarse:size-[44px]"
         >
-          <z-icon zType="refresh" [class]="loading() ? 'animate-spin motion-reduce:animate-none' : ''" />
+          <z-icon zType="huge-refresh" [class]="loading() ? 'animate-spin motion-reduce:animate-none' : ''" />
         </button>
       </div>
     </div>
@@ -44,13 +44,13 @@
 
   @if (loading()) {
     <div role="status" class="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
-      <z-icon zType="loader-circle" class="animate-spin motion-reduce:animate-none" />{{
+      <z-icon zType="huge-loader" class="animate-spin motion-reduce:animate-none" />{{
         'XP.UserSettings.Loading' | translate
       }}
     </div>
   } @else if (error()) {
     <div role="alert" class="flex flex-wrap items-center gap-4 rounded-lg border border-border p-5">
-      <z-icon zType="circle-alert" class="text-muted-foreground" />
+      <z-icon zType="huge-alert" class="text-muted-foreground" />
       <div class="min-w-0 flex-1">
         <h2 class="font-medium">{{ 'XP.Organization.LoadFailed' | translate }}</h2>
         <p class="mt-1 break-words text-sm text-muted-foreground">{{ error() }}</p>
@@ -134,7 +134,7 @@
                       [attr.aria-label]="'XP.OrganizationSettings.Open' | translate: { name: organization.name }"
                       [title]="'XP.OrganizationSettings.Open' | translate: { name: organization.name }"
                     >
-                      <z-icon zType="arrow-right" />
+                      <z-icon zType="huge-arrow-right" />
                     </button>
                     @if (canCreateOrganizations()) {
                       <button
@@ -147,7 +147,7 @@
                         [attr.aria-label]="'XP.OrganizationSettings.Delete' | translate: { name: organization.name }"
                         [title]="'XP.OrganizationSettings.Delete' | translate: { name: organization.name }"
                       >
-                        <z-icon zType="delete" />
+                        <z-icon zType="huge-trash" />
                       </button>
                     }
                   </div>
@@ -157,7 +157,7 @@
               <tr z-table-row class="hover:bg-transparent">
                 <td z-table-cell colspan="5">
                   <div role="status" class="mx-auto flex max-w-sm flex-col items-center gap-2 px-4 py-12 text-center">
-                    <z-icon [zType]="searchText() ? 'search' : 'users'" class="mb-2 text-muted-foreground" />
+                    <z-icon [zType]="searchText() ? 'huge-search' : 'huge-users'" class="mb-2 text-muted-foreground" />
                     <p class="font-medium">
                       {{
                         (searchText() ? 'XP.OrganizationSettings.NoResults' : 'XP.Organization.EmptyStateTitle')
@@ -193,7 +193,7 @@
           class="-ml-3 w-fit text-muted-foreground"
           (click)="backToRegistry()"
         >
-          <z-icon zType="arrow-left" />{{ 'XP.Organization.BackToList' | translate }}
+          <z-icon zType="huge-arrow-left" />{{ 'XP.Organization.BackToList' | translate }}
         </button>
       }
       <div class="flex min-w-0 items-center gap-4">
@@ -330,7 +330,7 @@
                       [attr.aria-label]="'XP.OrganizationSettings.CopyId' | translate"
                       [title]="'XP.OrganizationSettings.CopyId' | translate"
                     >
-                      <z-icon zType="copy" />
+                      <z-icon zType="huge-copy" />
                     </button>
                   </div>
                 </div>
@@ -474,7 +474,7 @@
               </section>
             } @else {
               <p class="flex items-start gap-2 text-sm text-muted-foreground">
-                <z-icon zType="lock" class="shrink-0" />{{ governanceReadonlyHint() }}
+                <z-icon zType="huge-lock" class="shrink-0" />{{ governanceReadonlyHint() }}
               </p>
             }
             <ng-container *ngTemplateOutlet="saveActions" />
@@ -568,7 +568,7 @@
       </button>
     } @else {
       <p class="flex items-center gap-2 text-sm text-muted-foreground">
-        <z-icon zType="lock" />{{ 'XP.OrganizationSettings.ReadOnly' | translate }}
+        <z-icon zType="huge-lock" />{{ 'XP.OrganizationSettings.ReadOnly' | translate }}
       </p>
     }
   </footer>

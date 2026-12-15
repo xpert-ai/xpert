@@ -1,7 +1,7 @@
 import { DragDropModule } from '@angular/cdk/drag-drop'
 import { CdkMenuModule } from '@angular/cdk/menu'
 
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core'
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { isNil } from '@xpert-ai/contracts'
 import {
@@ -62,6 +62,8 @@ export class CopilotCredentialFormComponent {
 
   // Inputs
   readonly credentialFormSchemas = input<CredentialFormSchema[]>([])
+  readonly allowSecretReveal = input(false)
+  readonly revealedSecrets = signal<ReadonlySet<string>>(new Set())
   readonly modelType = input<AiModelTypeEnum>()
 
   // Models
@@ -127,6 +129,15 @@ export class CopilotCredentialFormComponent {
           this.cva.writeValue(defaultValues)
         })
       }
+    })
+  }
+
+  toggleSecret(name: string) {
+    this.revealedSecrets.update((current) => {
+      const next = new Set(current)
+      if (next.has(name)) next.delete(name)
+      else next.add(name)
+      return next
     })
   }
 

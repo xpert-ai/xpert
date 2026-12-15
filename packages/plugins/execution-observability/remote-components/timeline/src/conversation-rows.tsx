@@ -1,7 +1,7 @@
 import { RefreshError } from './refresh-error'
 import { RecordCounts } from './record-counts'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { ChevronDown, ChevronRight, GitBranch, MessageSquare } from 'lucide-react'
+import { ChevronDown, ChevronRight, GitBranch, MessageSquare } from '@/icons/hugeicons'
 import {
   executionObservationListSchema,
   type ExecutionObservationQuery,

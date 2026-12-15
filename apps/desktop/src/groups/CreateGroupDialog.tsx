@@ -9,7 +9,7 @@ import {
   Input,
   Label
 } from '@xpert-ai/shadcn-ui'
-import { LoaderCircle, Search, Check, Users } from 'lucide-react'
+import { LoaderCircle, Search, Check, Users } from '@/icons/hugeicons'
 import { invoke } from '../host'
 import { t } from '../i18n'
 import { BotAvatar } from '../avatar'

@@ -1,7 +1,7 @@
 import { t } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input, Label } from '@xpert-ai/shadcn-ui'
-import { ArrowLeft, ArrowRight, Eye, EyeOff, LoaderCircle, Settings2, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Eye, EyeOff, LoaderCircle, Settings2, ShieldCheck } from '@/icons/hugeicons'
 import { BrandLogo } from './branding/BrandLogo'
 import branding from '../electron/branding.json'
 import { invoke } from './host'

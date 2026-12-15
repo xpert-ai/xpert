@@ -1,3 +1,4 @@
+import { aiAuthorization } from './authorization/ai-authorization'
 import { SkillGovernanceModule } from './skill-package/governance/skill-governance.module'
 import { AgentEventModule } from './agent-event/agent-event.module'
 import { UserNotificationModule } from './user-notification/notification.module'
@@ -55,6 +56,7 @@ import { SkillRepositoryIndexModule, SkillRepositoryModule } from './skill-repos
 import { SkillPackageModule } from './skill-package'
 import { PromptWorkflowModule } from './prompt-workflow'
 import { PluginResourceModule } from './plugin-resource'
+import { OnboardingModule } from './onboarding'
 import { FileUploadTargetsModule } from './shared'
 import { InitializationModule } from './initialization/initialization.module'
 import { ViewHostCacheSubscriber } from './view-extension/view-host-cache.subscriber'
@@ -78,6 +80,7 @@ import { AgentPluginModule } from './agent-plugin/agent-plugin.module'
 
 @Module({
     imports: [
+        aiAuthorization,
         UserNotificationModule,
         forwardRef(() => CqrsModule),
         forwardRef(() => UserModule),
@@ -134,6 +137,7 @@ import { AgentPluginModule } from './agent-plugin/agent-plugin.module'
         SkillPackageModule,
         SkillGovernanceModule,
         PluginResourceModule,
+        OnboardingModule,
         AgentPluginModule,
         PromptWorkflowModule,
         InitializationModule,

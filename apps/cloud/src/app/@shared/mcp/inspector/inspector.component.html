@@ -1,0 +1,242 @@
+@if (!identityOnly()) {
+  <div class="flex min-w-0 items-center gap-2">
+    <h2 class="min-w-0 flex-1 truncate text-base font-semibold">{{ item().name }}</h2>
+    @if (canWrite()) {
+      <button z-button zType="outline" (click)="edit.emit()">{{ 'XP.MCP.ManageService' | translate }}</button>
+    }
+    @if (mobile()) {
+      <button
+        z-button
+        zType="ghost"
+        zSize="icon"
+        (click)="closePanel.emit()"
+        [attr.aria-label]="'XP.ACTIONS.Close' | translate"
+      >
+        <z-icon zType="huge-close" />
+      </button>
+    }
+  </div>
+  @if (item().description) {
+    <p class="mt-2 text-sm text-muted-foreground">{{ item().description }}</p>
+  }
+}
+<div class="divide-y divide-border text-sm">
+  @if (identityOnly() && !row().servers.length) {
+    <p role="alert" class="py-3 text-destructive">{{ 'XP.MCP.InvalidServer' | translate }}</p>
+  }
+  @for (entry of row().servers; track entry.key) {
+    <section class="space-y-2 py-4">
+      <div class="flex items-center justify-between gap-3">
+        <span class="truncate font-medium">{{
+          entry.key || entry.host || (entry.server.type === 'http' ? 'Streamable HTTP' : entry.server.type)
+        }}</span>
+        <span class="text-muted-foreground">{{ 'XP.MCP.' + entry.identity | translate }}</span>
+      </div>
+      @if (entry.server.type === 'stdio' || entry.server.type === 'code') {
+        <p class="text-muted-foreground">{{ 'XP.MCP.RunHost' | translate }}</p>
+      }
+      @if (entry.server.type === 'sse') {
+        <p class="text-muted-foreground">{{ 'XP.MCP.LegacySseNotice' | translate }}</p>
+      }
+      @if (entry.server.auth?.type === 'oauth') {
+        <p class="text-muted-foreground">
+          {{ (entry.identity === 'UserIdentity' ? 'XP.MCP.UserHint' : 'XP.MCP.OrgHint') | translate }}
+        </p>
+        @if (entry.status) {
+          <p role="status" class="text-sm font-medium">{{ 'XP.MCP.' + signInLabel(entry.status) | translate }}</p>
+        }
+        @if (identityOnly() && entry.identity === 'UserIdentity' && !entry.status) {
+          <p role="status" class="text-muted-foreground">{{ 'XP.COMMON.Loading' | translate }}</p>
+        } @else if (canAuthorize(entry)) {
+          @if (confirmDisconnect().key === entry.key) {
+            <p class="text-text-warning">
+              {{
+                (entry.identity === 'UserIdentity' ? 'XP.MCP.DisconnectHint' : 'XP.MCP.DisconnectOrgHint') | translate
+              }}
+            </p>
+            <button z-button zType="outline" (click)="confirmDisconnect.set({ id: item().id, key: null })">
+              {{ 'XP.ACTIONS.Cancel' | translate }}
+            </button>
+            <button z-button zType="destructive" [zDisabled]="busy()" (click)="authorize(entry, true)">
+              {{ 'XP.MCP.DisconnectOAuth' | translate }}
+            </button>
+          } @else if (!login().link) {
+            @if (identityOnly() && entry.status === 'error') {
+              <button z-button zType="outline" [zDisabled]="busy()" (click)="retryStatus.emit(entry.key)">
+                {{ 'XP.MCP.RefreshOAuthStatus' | translate }}
+              </button>
+            }
+            @if (entry.status !== 'connected') {
+              <button z-button [zDisabled]="busy()" (click)="authorize(entry)">
+                {{ 'XP.MCP.AuthorizeOAuth' | translate }}
+              </button>
+            }
+            @if (entry.status === 'connected' || entry.status === 'expired') {
+              <button
+                z-button
+                zType="outline"
+                [zDisabled]="busy()"
+                (click)="confirmDisconnect.set({ id: item().id, key: entry.key })"
+              >
+                {{ 'XP.MCP.DisconnectOAuth' | translate }}
+              </button>
+            }
+          }
+        }
+      }
+    </section>
+  }
+  @if (login().link) {
+    <div class="space-y-2 py-4">
+      <a z-button [href]="login().link" target="_blank" rel="noopener noreferrer"
+        >{{ 'XP.MCP.LoginAt' | translate }} {{ login().host }} <z-icon zType="huge-arrow-up-right"
+      /></a>
+      <p class="text-muted-foreground">{{ 'XP.MCP.LoginHint' | translate }}</p>
+      <button z-button zType="ghost" (click)="refresh.emit()">{{ 'XP.ACTIONS.Cancel' | translate }}</button>
+    </div>
+  }
+  @if (error()) {
+    <p role="alert" class="py-3 text-destructive">{{ 'XP.MCP.' + error() | translate }}</p>
+  }
+  @if (version.required() && !version.ready()) {
+    @if (toolVersion() === null) {
+      <div role="alert" class="flex items-center justify-between gap-2 py-4 text-destructive">
+        {{ 'XP.MCP.ToolVersionFailed' | translate }}
+        <button z-button zType="outline" (click)="refresh.emit()">{{ 'XP.ACTIONS.Retry' | translate }}</button>
+      </div>
+    } @else {
+      <p role="status" class="py-4 text-muted-foreground">{{ 'XP.COMMON.Loading' | translate }}</p>
+    }
+  } @else if (version.required() && canManage() && canRun() && row().servers.length) {
+    <xp-mcp-upgrade class="block py-4" [item]="item()" [(status)]="toolVersion" (saved)="refresh.emit()" />
+  }
+  @if (canWrite() && (available().length || linked().length)) {
+    <section class="space-y-3 py-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="font-medium">
+          {{ 'XP.MCP.Assistants' | translate }}
+          @if (assistants()) {
+            · {{ linked().length }}
+          }
+        </h3>
+        <button
+          z-button
+          zType="outline"
+          [zDisabled]="busy() || !assistants() || !available().length"
+          [attr.aria-expanded]="binding()"
+          (click)="editing.set(''); target.set(''); binding.set(!binding())"
+        >
+          {{ 'XP.MCP.Bind' | translate }}
+        </button>
+      </div>
+      @for (assistant of linked(); track assistant.id) {
+        <div class="flex items-center justify-between gap-2">
+          <span class="truncate">{{ assistant.title || assistant.name }}</span>
+          @if (!assistant.locked) {
+            <button z-button zType="ghost" [zDisabled]="busy() || !version.ready()" (click)="editBinding(assistant.id)">
+              {{ 'XP.MCP.EditBinding' | translate }}
+            </button>
+          }
+        </div>
+      }
+      @if (assistants() === undefined) {
+        <p role="status" class="text-muted-foreground">{{ 'XP.COMMON.Loading' | translate }}</p>
+      } @else if (assistants() === null) {
+        <p role="alert" class="text-destructive">{{ 'XP.MCP.BindFailed' | translate }}</p>
+      }
+      @if (bound().length) {
+        <p role="status" class="text-text-success">{{ 'XP.MCP.Bound' | translate }}</p>
+      }
+      @if (binding() && assistants()) {
+        @if (editing() || candidates().length) {
+          @if (editing()) {
+            <p class="font-medium">{{ editingName() }}</p>
+          } @else {
+            <z-select
+              class="block w-full"
+              [zPlaceholder]="'XP.MCP.ChooseAssistant' | translate"
+              [zValue]="target()"
+              (zSelectionChange)="selectTarget($event)"
+            >
+              @for (assistant of candidates(); track assistant.id) {
+                <z-select-item [zValue]="assistant.id">{{ assistant.title || assistant.name }}</z-select-item>
+              }
+            </z-select>
+          }
+          @if (target()) {
+            <xp-mcp-tool-picker [tools]="available()" [(selection)]="selection" [disabled]="busy()" />
+          }
+          <p class="text-muted-foreground">{{ 'XP.MCP.BindHint' | translate }}</p>
+          <div class="flex flex-wrap gap-2">
+            <button z-button [zDisabled]="!canSave()" (click)="bind()">
+              {{ (editing() ? 'XP.MCP.SaveBinding' : 'XP.MCP.AddDraft') | translate }}
+            </button>
+            @if (editing()) {
+              <button z-button zType="outline" [zDisabled]="busy()" (click)="bind(true)">
+                {{ 'XP.MCP.Unbind' | translate }}
+              </button>
+            }
+          </div>
+        } @else {
+          <p class="text-muted-foreground">{{ 'XP.MCP.NoAssistant' | translate }}</p>
+        }
+      }
+    </section>
+  }
+  @if (!identityOnly() && version.ready()) {
+    <section class="space-y-3 py-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="font-medium">{{ 'XP.MCP.EnabledTools' | translate }} · {{ available().length }}</h3>
+        @if (trialAllowed()) {
+          <button z-button zType="outline" [zDisabled]="busy()" (click)="discover()">
+            {{ 'XP.MCP.Inspect' | translate }}
+          </button>
+        }
+      </div>
+      @for (tool of available(); track tool.name) {
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p class="break-all font-medium">{{ tool.name }}</p>
+            <p class="line-clamp-3 break-words text-muted-foreground">{{ tool.description }}</p>
+          </div>
+          @if (readOnly(tool)) {
+            <button z-button zType="outline" (click)="test(tool)">{{ 'XP.MCP.TryRead' | translate }}</button>
+          }
+        </div>
+      }
+      @if (trialAllowed()) {
+        <p class="text-xs text-muted-foreground">{{ 'XP.MCP.TrialHint' | translate }}</p>
+      }
+    </section>
+  }
+  @for (server of preview(); track server.serverName) {
+    @if (server.errors) {
+      <p class="py-2 text-text-warning">{{ 'XP.MCP.Partial' | translate }}</p>
+    }
+    @for (
+      group of [
+        { title: 'Resources', list: server.resources },
+        { title: 'ResourceTemplates', list: server.resourceTemplates },
+        { title: 'Prompts', list: server.prompts }
+      ];
+      track group.title
+    ) {
+      @if (group.list.length) {
+        <section class="space-y-2 py-4">
+          <h3 class="font-medium">{{ 'XP.MCP.' + group.title | translate }} · {{ group.list.length }}</h3>
+          @for (resource of group.list; track $index) {
+            <p class="break-words text-muted-foreground">{{ resource.title || resource.name }}</p>
+          }
+        </section>
+      }
+    }
+    @if (server.apps.length) {
+      <section class="space-y-2 py-4">
+        <h3 class="font-medium">{{ 'XP.MCP.Apps' | translate }} · {{ server.apps.length }}</h3>
+        @for (app of server.apps; track $index) {
+          <p class="break-words text-muted-foreground">{{ app.title || app.toolName }}</p>
+        }
+      </section>
+    }
+  }
+</div>

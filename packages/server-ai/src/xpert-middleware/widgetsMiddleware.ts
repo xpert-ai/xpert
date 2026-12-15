@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import { dispatchCustomEvent } from '@langchain/core/callbacks/dispatch'
 import { AIMessage, isHumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages'
 import { tool } from '@langchain/core/tools'
@@ -33,7 +34,7 @@ const RENDER_TOOL = 'render_a2ui_surface'
 const CATALOG_TOOL = 'a2ui_catalog'
 const WIDGETS_ICON: IconDefinition = {
     type: 'svg',
-    value: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"><path d="M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-5" fill="#6366f1" fill-opacity=".12"/><g stroke="#6366f1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-5M3 9h9"/><rect x="6" y="12" width="4" height="6" rx="1" fill="#6366f1" fill-opacity=".2"/><path d="M13 13h4m-4 4h4"/></g><path d="m18 2 1.2 3.8L23 7l-3.8 1.2L18 12l-1.2-3.8L13 7l3.8-1.2L18 2Z" fill="#14b8a6" fill-opacity=".2" stroke="#14b8a6" stroke-width="1.4" stroke-linejoin="round"/></svg>'
+    value: builtinIcon('widgets')
 }
 
 async function emitWidgets(

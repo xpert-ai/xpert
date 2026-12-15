@@ -155,6 +155,15 @@
 }
 
 @layer components {
+  /* Keep the divider underneath the active tab, on the content side of any scrollbar. */
+  .z-tab-divider {
+    background-image: linear-gradient(var(--z-tab-divider-color, var(--border)) 0 0);
+    background-position: bottom;
+    background-size: 100% 1px;
+    background-repeat: no-repeat;
+    background-attachment: local;
+  }
+
   .xp-ui-shell {
     border-radius: 1rem;
     border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);

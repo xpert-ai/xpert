@@ -14,12 +14,13 @@ import { ChatPlatformService } from '../chat.service'
 import { ChatHomeService } from '../home.service'
 import { ChatHomeComponent } from '../home/home.component'
 import { ChatXpertsComponent } from '../xperts/xperts.component'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 /**
  */
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     RouterModule,
     CdkMenuModule,
     FormsModule,

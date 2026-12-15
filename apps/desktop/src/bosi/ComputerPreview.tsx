@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Monitor, MousePointer2 } from 'lucide-react'
+import { Monitor, MousePointer2 } from '@/icons/hugeicons'
 import computerPreview from './assets/computer-preview.png'
 import { t } from '../i18n'
 import './ComputerPreview.css'

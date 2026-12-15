@@ -11,7 +11,7 @@ export let DEFAULT_FEATURES: IFeatureCreateInput[] = [
 		image: 'organization-detail.png',
 		link: 'organizations',
 		isEnabled: features.FEATURE_ORGANIZATION,
-		icon: 'file-text-outline',
+		icon: 'huge-file-text',
 		status: 'info',
 		children: [
 			// {
@@ -33,7 +33,7 @@ export let DEFAULT_FEATURES: IFeatureCreateInput[] = [
 		image: 'user.png',
 		link: 'users',
 		isEnabled: features.FEATURE_USER,
-		icon: 'file-text-outline',
+		icon: 'huge-file-text',
 		status: 'primary',
 		children: [
 			{
@@ -43,7 +43,7 @@ export let DEFAULT_FEATURES: IFeatureCreateInput[] = [
 				image: 'user.png',
 				link: 'users',
 				isEnabled: features.FEATURE_USERS,
-				icon: 'file-text-outline',
+				icon: 'huge-file-text',
 				status: 'primary'
 			},
 			{
@@ -53,7 +53,7 @@ export let DEFAULT_FEATURES: IFeatureCreateInput[] = [
 				image: 'user.png',
 				link: 'groups',
 				isEnabled: features.FEATURE_USER_GROUPS,
-				icon: 'file-text-outline',
+				icon: 'huge-file-text',
 				status: 'primary'
 			}
 		]
@@ -65,7 +65,7 @@ export let DEFAULT_FEATURES: IFeatureCreateInput[] = [
 		image: 'user.png',
 		link: 'settings/referrals',
 		isEnabled: false,
-		icon: 'share',
+		icon: 'huge-share',
 		status: 'primary'
 	},
 
@@ -87,7 +87,7 @@ export let DEFAULT_FEATURES: IFeatureCreateInput[] = [
 		image: 'email-history.png',
 		link: 'settings/email-history',
 		isEnabled: features.FEATURE_EMAIL,
-		icon: 'file-text-outline',
+		icon: 'huge-file-text',
 		status: 'info',
 		children: [
 			{
@@ -97,7 +97,7 @@ export let DEFAULT_FEATURES: IFeatureCreateInput[] = [
 				image: 'email-template.png',
 				link: 'settings/email-templates',
 				isEnabled: features.FEATURE_EMAIL_TEMPLATE,
-				icon: 'file-text-outline',
+				icon: 'huge-file-text',
 				status: 'info'
 			},
 			{
@@ -107,7 +107,7 @@ export let DEFAULT_FEATURES: IFeatureCreateInput[] = [
 				image: 'smtp.png',
 				link: 'settings/custom-smtp',
 				isEnabled: features.FEATURE_SMTP,
-				icon: 'file-text-outline',
+				icon: 'huge-file-text',
 				status: 'success'
 			}
 		]
@@ -129,7 +129,7 @@ export let DEFAULT_FEATURES: IFeatureCreateInput[] = [
 		image: 'role-permission.png',
 		link: 'settings/roles',
 		isEnabled: features.FEATURE_ROLES_PERMISSION,
-		icon: 'home-outline',
+		icon: 'huge-shield',
 		status: 'primary'
 	},
 
@@ -140,7 +140,7 @@ export let DEFAULT_FEATURES: IFeatureCreateInput[] = [
 		image: 'integration.png',
 		link: 'settings/integration',
 		isEnabled: features.FEATURE_INTEGRATION,
-		icon: 'assistant',
+		icon: 'huge-network',
 		status: 'accent'
 	},
 	{
@@ -150,7 +150,7 @@ export let DEFAULT_FEATURES: IFeatureCreateInput[] = [
 		image: 'estimate.png',
 		link: 'settings/data-sources',
 		isEnabled: true,
-		icon: 'database',
+		icon: 'huge-database',
 		status: 'success'
 	}
 ]

@@ -1,4 +1,10 @@
-import { XpDialogFrameImports, ZardButtonComponent, XpI18nPipe, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpDialogFrameImports,
+  ZardButtonComponent,
+  XpI18nPipe,
+  ZardTooltipImports
+} from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 
 import { Clipboard } from '@angular/cdk/clipboard'
@@ -15,6 +21,7 @@ export type EmbeddedType = 'iframe' | 'scripts' | 'chromeplugin'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     FormsModule,

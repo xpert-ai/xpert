@@ -1,3 +1,4 @@
+import { sharedProviderVisibility } from '../provider-access'
 import { AiModelTypeEnum, DefaultModelRole, DEFAULT_MODEL_DEFINITIONS, RoleDefaultInput } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { CopilotRoleDefaultService } from './role-default.service'
@@ -116,7 +117,12 @@ describe('role default resolution', () => {
             copilotModel: binding
         })
         expect(connections.findOne).toHaveBeenCalledWith({
-            where: { id: binding.copilotId, tenantId: 'tenant', organizationId: 'org' }
+            where: {
+                id: binding.copilotId,
+                tenantId: 'tenant',
+                organizationId: 'org',
+                visibility: sharedProviderVisibility()
+            }
         })
     })
     it('setup cannot edit a tenant-owned connection through an organization assignment', async () => {

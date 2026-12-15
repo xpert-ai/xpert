@@ -1,8 +1,19 @@
+import { AIModelGetProviderQuery } from '../../ai-model/queries/get-provider.query'
+import { GetCopilotProviderModelQuery } from '../../copilot-provider/queries/get-model.query'
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { AiModelTypeEnum, KnowledgebaseTypeEnum } from '@xpert-ai/contracts'
 import { createEmbeddingFingerprint } from '../embedding/embedding-state'
 import { Knowledgebase } from '../persistence/knowledgebase.entity'
 import { createService, runInRequestContext } from '../testing/knowledgebase-service.fixture'
+
+function providerQueries(connection: object) {
+    return async (input: unknown) => {
+        if (input instanceof GetCopilotProviderModelQuery) return []
+        if (input instanceof AIModelGetProviderQuery)
+            return { getProviderModels: () => [], getModelManager: () => ({ getParameterRules: () => [] }) }
+        return connection
+    }
+}
 
 function fixture(type: KnowledgebaseTypeEnum | null | undefined) {
     const knowledgebase = Object.assign(new Knowledgebase(), {
@@ -54,10 +65,12 @@ describe('legacy knowledgebase configuration', () => {
         async (providerId) => {
             const f = fixture(null)
             const modelProvider = { id: 'provider-1', providerName: 'test-provider' }
-            f.queryBus.execute.mockResolvedValue({
-                id: 'selected-embedding',
-                modelProvider: { ...modelProvider, id: providerId }
-            })
+            f.queryBus.execute.mockImplementation(
+                providerQueries({
+                    id: 'selected-embedding',
+                    modelProvider: { ...modelProvider, id: providerId }
+                })
+            )
             const copilotModel = {
                 copilotId: 'selected-embedding',
                 model: 'embedding-model',
@@ -104,7 +117,9 @@ describe('legacy knowledgebase configuration', () => {
 
     it('keeps a legacy library ID collection when rebinding the same model before metadata initialization', async () => {
         const f = fixture(null)
-        f.queryBus.execute.mockResolvedValue({ id: 'new-connection', modelProvider: { id: 'new-provider' } })
+        f.queryBus.execute.mockImplementation(
+            providerQueries({ id: 'new-connection', modelProvider: { id: 'new-provider' } })
+        )
         const rebuild = jest.spyOn(f.service, 'startEmbeddingRebuild')
         const saved = await runInRequestContext(() =>
             f.service.updateWikiConfiguration('kb-legacy', {

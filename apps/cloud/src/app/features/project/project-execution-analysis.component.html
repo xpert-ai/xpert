@@ -2,7 +2,7 @@
   <div class="mx-auto w-full max-w-[1600px] px-5 py-6 sm:px-8 lg:px-10">
     <header class="mb-8">
       <a z-button zType="ghost" routerLink="/project">
-        <z-icon zType="arrow-left" />{{ 'XP.XProject.BackToProjects' | translate }}
+        <z-icon zType="huge-arrow-left" />{{ 'XP.XProject.BackToProjects' | translate }}
       </a>
       <h1 class="mt-4 text-3xl font-semibold tracking-tight">{{ 'XP.XProject.Portfolio.Title' | translate }}</h1>
     </header>
@@ -85,7 +85,7 @@
               [disabled]="skip() === 0 || facade.loading()"
               (click)="page(-1)"
             >
-              <z-icon zType="chevron-left" />
+              <z-icon zType="huge-chevron-left" />
             </button>
             <button
               z-button
@@ -96,7 +96,7 @@
               [disabled]="skip() + 50 >= facade.projectsTotal() || facade.loading()"
               (click)="page(1)"
             >
-              <z-icon zType="chevron-right" />
+              <z-icon zType="huge-chevron-right" />
             </button>
           </div>
         </div>

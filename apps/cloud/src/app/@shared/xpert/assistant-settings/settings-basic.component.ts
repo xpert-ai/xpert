@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core
 import { FormControl, ReactiveFormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { AiModelTypeEnum, TagCategoryEnum, type TCopilotModel } from '@xpert-ai/contracts'
-import { ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
 import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
 import { SettingsModelSelectComponent } from './settings-model-select.component'
 import { TagSelectComponent } from '@cloud/app/@shared/tag'
@@ -15,6 +15,7 @@ import { modelValidator } from './xpert-settings.form'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     ReactiveFormsModule,
     TranslateModule,
     DragDropModule,

@@ -20,7 +20,7 @@ import { Router } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { getErrorMessage } from '@cloud/app/@core/types'
 import { XpI18nPipe } from '@xpert-ai/headless-ui'
-import { ZardButtonComponent, ZardCardImports } from '@xpert-ai/headless-ui'
+import { ZardButtonComponent, ZardCardImports, ZardIconComponent } from '@xpert-ai/headless-ui'
 import { StatsViewRendererComponent } from './renderers/stats-view-renderer.component'
 import { TableViewRendererComponent } from './renderers/table-view-renderer.component'
 import { ListViewRendererComponent } from './renderers/list-view-renderer.component'
@@ -36,6 +36,7 @@ import { RemoteComponentRendererComponent } from './renderers/remote-component-r
     TranslateModule,
     XpI18nPipe,
     ZardButtonComponent,
+    ZardIconComponent,
     ...ZardCardImports,
     StatsViewRendererComponent,
     TableViewRendererComponent,
@@ -50,6 +51,9 @@ import { RemoteComponentRendererComponent } from './renderers/remote-component-r
         <div class="flex flex-wrap gap-2 px-4 pt-2">
           @for (action of toolbarActions(); track action.key) {
             <button z-button type="button" zType="outline" zSize="lg" zShape="circle" (click)="executeAction(action)">
+              @if (action.icon) {
+                <z-icon [zType]="action.icon" class="size-4" aria-hidden="true" />
+              }
               {{ action.label | i18n }}
             </button>
           }

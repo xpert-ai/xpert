@@ -1,5 +1,6 @@
+import { WorkspaceAuthoringGuard } from '../../xpert-workspace/guards/workspace-authoring.guard'
+import { invalidSetup, oauthDraft, OAuthDraft } from '../mcp-setup.schema'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
-import { Permissions } from '@xpert-ai/server-core'
 import {
     Body,
     Controller,
@@ -15,22 +16,22 @@ import {
     UseInterceptors
 } from '@nestjs/common'
 import { ConfigService } from '@xpert-ai/server-config'
-import { Public, TransformInterceptor } from '@xpert-ai/server-core'
+import { Permissions, Public, TransformInterceptor, ZodValidationPipe } from '@xpert-ai/server-core'
 import type { Response } from 'express'
 import { WorkspaceGuard } from '../../xpert-workspace/guards/workspace.guard'
 import { WorkspaceOwnerGuard } from '../../xpert-workspace/guards/workspace-owner.guard'
-import { McpConsumerOAuthService } from './mcp-consumer-oauth.service'
+import { McpConsumerOAuthService, mcpCallbackUrl } from './mcp-consumer-oauth.service'
 import { renderMcpConsumerOAuthResultPage } from './mcp-consumer-oauth-result-page'
 
 @UseInterceptors(TransformInterceptor)
 @Controller('mcp-consumer/oauth')
-@Permissions(AIPermissionsEnum.XPERT_EDIT)
 export class McpConsumerOAuthController {
     constructor(
         private readonly service: McpConsumerOAuthService,
         @Optional() @Inject(ConfigService) private readonly configService?: ConfigService
     ) {}
 
+    @Permissions(AIPermissionsEnum.XPERT_EDIT)
     @UseGuards(WorkspaceOwnerGuard)
     @Post(':workspaceId/:toolsetId/authorize')
     authorize(
@@ -56,6 +57,7 @@ export class McpConsumerOAuthController {
         return this.service.status({ workspaceId, toolsetId, serverName })
     }
 
+    @Permissions(AIPermissionsEnum.XPERT_EDIT)
     @UseGuards(WorkspaceOwnerGuard)
     @Delete(':workspaceId/:toolsetId')
     disconnect(
@@ -64,6 +66,62 @@ export class McpConsumerOAuthController {
         @Query('serverName') serverName: string
     ) {
         return this.service.disconnect({ workspaceId, toolsetId, serverName })
+    }
+
+    @Permissions(AIPermissionsEnum.XPERT_EDIT)
+    @UseGuards(WorkspaceAuthoringGuard)
+    @Post('draft/:workspaceId')
+    beginDraft(
+        @Param('workspaceId') workspaceId: string,
+        @Body(new ZodValidationPipe(oauthDraft, invalidSetup)) body: OAuthDraft
+    ) {
+        return this.service.beginDraft(workspaceId, body, this.callbackUrl)
+    }
+
+    @Permissions(AIPermissionsEnum.XPERT_EDIT)
+    @UseGuards(WorkspaceAuthoringGuard)
+    @Get('draft/:workspaceId/:id/state')
+    draftStatus(@Param('workspaceId') workspaceId: string, @Param('id') id: string) {
+        return this.service.draftStatus(workspaceId, id)
+    }
+
+    @UseGuards(WorkspaceGuard)
+    @Delete('draft/:workspaceId/:id/discard')
+    discard(@Param('workspaceId') workspaceId: string, @Param('id') id: string) {
+        return this.service.cancelDraft(workspaceId, id)
+    }
+
+    @Permissions(AIPermissionsEnum.CHAT_VIEW)
+    @Get('me/:workspaceId/:toolsetId/status')
+    statusMe(
+        @Param('workspaceId') workspaceId: string,
+        @Param('toolsetId') toolsetId: string,
+        @Query('serverName') serverName: string
+    ) {
+        return this.service.status({ workspaceId, toolsetId, serverName }, true)
+    }
+
+    @Permissions(AIPermissionsEnum.CHAT_VIEW)
+    @Post('me/:workspaceId/:toolsetId/authorize')
+    authorizeMe(
+        @Param('workspaceId') workspaceId: string,
+        @Param('toolsetId') toolsetId: string,
+        @Body() body: { serverName: string }
+    ) {
+        return this.service.begin(
+            { workspaceId, toolsetId, serverName: body.serverName, redirectUri: this.callbackUrl },
+            true
+        )
+    }
+
+    @Permissions(AIPermissionsEnum.CHAT_VIEW)
+    @Delete('me/:workspaceId/:toolsetId/disconnect')
+    disconnectMe(
+        @Param('workspaceId') workspaceId: string,
+        @Param('toolsetId') toolsetId: string,
+        @Query('serverName') serverName: string
+    ) {
+        return this.service.disconnect({ workspaceId, toolsetId, serverName }, true)
     }
 
     @Public()
@@ -104,11 +162,7 @@ export class McpConsumerOAuthController {
     }
 
     private get callbackUrl() {
-        const apiBaseUrl =
-            (this.configService?.get('baseUrl') as string | undefined) ||
-            process.env.API_BASE_URL ||
-            'http://localhost:3000'
-        return new URL('/api/xpert-toolset/mcp-consumer/oauth/callback', apiBaseUrl).toString()
+        return mcpCallbackUrl(this.configService)
     }
 }
 

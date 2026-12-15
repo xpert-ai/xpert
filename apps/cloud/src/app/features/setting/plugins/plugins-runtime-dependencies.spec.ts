@@ -1,3 +1,6 @@
+// The editor runtime is unrelated to plugin-page dependency wiring.
+jest.mock('@milkdown/crepe', () => ({ Crepe: class {} }))
+
 import { TestBed } from '@angular/core/testing'
 import { PluginsMarketplaceComponent } from './marketplace/marketplace.component'
 import { PluginsComponent } from './plugins.component'

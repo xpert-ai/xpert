@@ -5,11 +5,11 @@ import { catchError, of } from 'rxjs'
 import { BUILTIN_KNOWLEDGE_FILE_TYPES, knowledgeUploadFileTypes } from '@xpert-ai/contracts'
 import { KnowledgebaseService, KnowledgeFileUploader } from '@cloud/app/@core'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardButtonComponent, ZardProgressBarComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, ZardProgressBarComponent } from '@xpert-ai/headless-ui'
 
 @Component({
   standalone: true,
-  imports: [CommonModule, TranslateModule, ZardButtonComponent, ZardProgressBarComponent],
+  imports: [ZardIconComponent, CommonModule, TranslateModule, ZardButtonComponent, ZardProgressBarComponent],
   selector: 'xp-knowledge-local-file',
   templateUrl: 'local-file.component.html',
   styleUrls: ['local-file.component.scss']

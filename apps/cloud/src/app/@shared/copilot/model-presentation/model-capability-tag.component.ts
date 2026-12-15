@@ -2,16 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { TranslateModule } from '@ngx-translate/core'
 import { ModelFeature } from '@xpert-ai/contracts'
 import { ZardButtonComponent, ZardIconComponent } from '@xpert-ai/headless-ui'
-import { Brain, Braces, Eye, Layers, LucideIconData, Radio, Sparkles, Video, Wrench } from 'lucide-angular'
 
-const featureIcons: Record<ModelFeature, LucideIconData> = {
-  [ModelFeature.TOOL_CALL]: Wrench,
-  [ModelFeature.MULTI_TOOL_CALL]: Layers,
-  [ModelFeature.AGENT_THOUGHT]: Brain,
-  [ModelFeature.VISION]: Eye,
-  [ModelFeature.STREAM_TOOL_CALL]: Radio,
-  [ModelFeature.VIDEO]: Video,
-  [ModelFeature.STRUCTURED_OUTPUT]: Braces
+const featureIcons: Record<ModelFeature, string> = {
+  [ModelFeature.TOOL_CALL]: 'huge-tools',
+  [ModelFeature.MULTI_TOOL_CALL]: 'huge-layers',
+  [ModelFeature.AGENT_THOUGHT]: 'huge-brain',
+  [ModelFeature.VISION]: 'huge-eye',
+  [ModelFeature.STREAM_TOOL_CALL]: 'huge-radio',
+  [ModelFeature.VIDEO]: 'huge-video',
+  [ModelFeature.STRUCTURED_OUTPUT]: 'huge-variable'
 }
 
 @Component({
@@ -43,5 +42,5 @@ const featureIcons: Record<ModelFeature, LucideIconData> = {
 })
 export class ModelCapabilityTagComponent {
   readonly feature = input.required<ModelFeature>()
-  readonly icon = computed(() => featureIcons[this.feature()] ?? Sparkles)
+  readonly icon = computed(() => featureIcons[this.feature()] ?? 'huge-sparkles')
 }

@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   ZardInputDirective,
@@ -37,6 +38,7 @@ export type SourceDialogMode = 'url' | 'crawl' | 'remote'
   standalone: true,
   selector: 'xp-document-import-source',
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     TranslateModule,

@@ -28,16 +28,21 @@ async function mount(t, handler, overrides = {}) {
       return handler(method, input)
     }
   }
-  const { NativeProjectPage } = projectRenderer('NativeProjectPage', { host })
+  const icons = new Proxy(
+    {},
+    {
+      get: (_, icon) => (props) => React.createElement('svg', { ...props, 'data-icon': icon })
+    }
+  )
+  const { NativeProjectPage } = projectRenderer('NativeProjectPage', { host, modules: { '@/icons/hugeicons': icons } })
   const { createRoot } = require('react-dom/client')
   const root = createRoot(dom.window.document.getElementById('root'))
   const props = {
     scope,
-    name: 'Native project',
+    project: facts.project,
     active: true,
     error: '',
     busy: false,
-    onClose() {},
     onExpert() {},
     onConversation() {},
     renderAssistantChat: (bot) => React.createElement('textarea', { 'data-chat-assistant': bot.id }),
@@ -64,6 +69,24 @@ async function mount(t, handler, overrides = {}) {
   }
   return { dom, calls, render, click, button }
 }
+test('the project header shows the directory type and a non-interactive folder', async (t) => {
+  const project = { ...facts.project, applicationKey: 'app', projectTypeKey: 'review' }
+  const app = await mount(t, () => facts, {
+    project: { ...project, projectTypeSnapshot: { title: 'Code review', applicationTitle: 'Tools' } }
+  })
+  const header = app.dom.window.document.querySelector('header')
+  const title = () => header.querySelector('h1').previousElementSibling.textContent
+  assert.equal(title(), 'Code review')
+  assert.equal(header.querySelector('h1').textContent, 'Native project')
+  const folder = header.querySelector('[data-icon="Folder"]')
+  assert.ok(folder.closest('[aria-hidden="true"]'))
+  assert.equal(folder.closest('button, a, [role="button"], [tabindex]'), null)
+  assert.equal(header.querySelector('[data-icon="ArrowLeft"], [aria-label="Close project"]'), null)
+  await app.render({ project })
+  assert.equal(title(), 'review')
+  await app.render({ project: facts.project })
+  assert.equal(title(), 'Unclassified')
+})
 test('native project loads domain facts without an iframe, routes a bound expert', async (t) => {
   let expert
   const app = await mount(
@@ -132,7 +155,7 @@ test('overview and expert picker render shared image, emoji and default avatars 
   assert.equal(picker.querySelector('img').src, experts[1].avatarUrl)
   assert.equal(picker.querySelectorAll('[data-assistant-mascot]').length, 1)
 })
-test('project tabs mount the authorized task/configuration/files iframes and preserve them across chat navigation', async (t) => {
+test('project tabs mount the authorized task/configuration/library iframes and preserve them across chat navigation', async (t) => {
   const manifest = (key) => ({
     key,
     title: { en_US: key },
@@ -153,6 +176,7 @@ test('project tabs mount the authorized task/configuration/files iframes and pre
     }
     if (method === 'projectExpert') return { id: input.assistantId, name: 'Engineer' }
     if (method === 'projectViewManifest') return manifest(input.viewKey)
+    if (method === 'projectContentViews') return [{ ...manifest('spaces'), slot: 'project.content' }]
     if (method === 'openProjectView')
       return {
         sessionId: input.viewKey,
@@ -191,11 +215,15 @@ test('project tabs mount the authorized task/configuration/files iframes and pre
   await announce({ type: 'executeAction', instanceId: init.instanceId, requestId: 'hidden', actionKey: 'change' })
   assert.equal(app.calls.filter((call) => call.method === 'projectViewRequest').length, 1)
   assert.ok(sent.some((message) => message.type === 'error' && message.requestId === 'hidden'))
-  await app.click('Files')
-  const filesFrame = [...app.dom.window.document.querySelectorAll('iframe')].find((frame) =>
-    frame.src.endsWith('platform.workspace-files__files')
+  assert.equal(app.button('Files'), undefined)
+  await app.click('Library')
+  const libraryFrame = [...app.dom.window.document.querySelectorAll('iframe')].find((frame) =>
+    frame.src.endsWith('spaces')
   )
-  assert.ok(filesFrame)
+  assert.ok(libraryFrame)
+  assert.ok(
+    app.calls.some((call) => call.method === 'openProjectView' && call.input.content && call.input.viewKey === 'spaces')
+  )
   assert.equal(
     app.calls.some((call) => /^project(?:Files|File|SaveFile)$/.test(call.method)),
     false
@@ -209,8 +237,8 @@ test('project tabs mount the authorized task/configuration/files iframes and pre
   assert.equal(picker.hidden, false)
   assert.equal(picker.querySelector('textarea').dataset.chatAssistant, 'expert')
   assert.equal(app.calls.filter((call) => call.method === 'setProjectDefaultAssistant').length, 1)
-  assert.equal(app.button('Files').getAttribute('aria-selected'), 'true')
-  assert.ok(filesFrame.isConnected)
+  assert.equal(app.button('Library').getAttribute('aria-selected'), 'true')
+  assert.ok(libraryFrame.isConnected)
   assert.equal(app.calls.filter((call) => call.method === 'openProjectView').length, 3)
   await app.render({ active: false })
   await app.render({ active: true })
@@ -219,6 +247,133 @@ test('project tabs mount the authorized task/configuration/files iframes and pre
   assert.equal(app.calls.filter((call) => call.method === 'openProjectView').length, 3)
   await announce({ type: 'executeAction', instanceId: 'obsolete', requestId: 'stale' })
   assert.equal(app.calls.filter((call) => call.method === 'projectViewRequest').length, 1)
+})
+test('library has a retryable empty state and never promotes an on-demand editor to the home view', async (t) => {
+  const app = await mount(t, (method) => {
+    if (method === 'projectPage') return facts
+    if (method === 'projectContentViews') return [{ key: 'editor', workbench: { openMode: 'on-demand' } }]
+    throw Error(method)
+  })
+  await app.click('Library')
+  assert.match(app.dom.window.document.body.textContent, /No library is available/)
+  await app.click('Retry')
+  assert.equal(app.calls.filter((call) => call.method === 'projectContentViews').length, 2)
+  assert.equal(app.dom.window.document.querySelector('iframe'), null)
+})
+async function mountLibrary(t) {
+  const view = (key, command) => ({
+    key,
+    slot: 'project.content',
+    title: { en_US: key },
+    view: { type: 'remote_component' },
+    clientCommands: [{ key: command }]
+  })
+  const views = [
+    { ...view('Editor', 'workbench.content.status'), workbench: { openMode: 'on-demand' } },
+    view('Spaces', 'workbench.navigation.open')
+  ]
+  const target = { viewKey: 'Editor', selectionId: 'page', parameters: { blockId: 'heading' } }
+  const app = await mount(t, (method, input) => {
+    if (method === 'projectPage') return facts
+    if (method === 'projectContentViews') return views
+    if (method === 'openProjectView')
+      return {
+        sessionId: input.viewKey,
+        entryUrl: 'http://localhost/' + input.viewKey,
+        manifest: views.find((view) => view.key === input.viewKey)
+      }
+    if (method === 'projectContentCommand') return { kind: 'navigate', location: target }
+    if (method === 'projectViewRequest') return { items: [] }
+    if (method === 'closeProjectView') return { closed: true }
+    throw Error(method)
+  })
+  const win = app.dom.window
+  const connect = async (key) => {
+    const frame = win.document.querySelector('iframe[src$="/' + key + '"]')
+    const sent = []
+    frame.contentWindow.postMessage = (message) => sent.push(message)
+    const post = async (data) =>
+      React.act(async () => {
+        win.dispatchEvent(
+          new win.MessageEvent('message', {
+            source: frame.contentWindow,
+            data: {
+              channel: 'xpertai.remote_component',
+              protocolVersion: 1,
+              instanceId: sent[0]?.instanceId,
+              ...data
+            }
+          })
+        )
+      })
+    await post({ type: 'ready' })
+    return { frame, sent, post, init: sent[0] }
+  }
+  await app.click('Library')
+  return { app, win, connect, target }
+}
+test('library defers its first init until visible if ready arrives after switching away', async (t) => {
+  const { app, win, connect } = await mountLibrary(t)
+  await app.click('Overview')
+  const home = await connect('Spaces')
+  await home.post({ type: 'ready' })
+  await React.act(async () => win.document.documentElement.setAttribute('lang', 'en'))
+  assert.equal(home.sent.length, 0)
+  await app.click('Library')
+  const init = home.sent[0]
+  assert.equal(init.type, 'init')
+  assert.equal(init.visible, true)
+  await home.post({ type: 'requestData', requestId: 'first-read', query: {} })
+  assert.equal(home.sent.at(-1).type, 'data')
+  await app.click('Overview')
+  await home.post({ type: 'requestData', requestId: 'hidden-read', query: {} })
+  assert.equal(home.sent.at(-1).type, 'error')
+  await app.click('Library')
+  assert.equal(home.sent.filter((message) => message.type === 'init').length, 1)
+  assert.equal(app.calls.filter(({ method }) => method === 'projectViewRequest').length, 1)
+  assert.equal(win.document.querySelector('iframe'), home.frame)
+})
+test('library preserves the entry view and waits for the active editor to confirm a dirty document was saved', async (t) => {
+  const { app, win, connect, target } = await mountLibrary(t)
+  const home = await connect('Spaces')
+  assert.equal(home.init.runtimeScope.projectId, scope.projectId)
+  await home.post({
+    type: 'invokeClientCommand',
+    requestId: 'open',
+    commandKey: 'workbench.navigation.open',
+    payload: target
+  })
+  const doc = await connect('Editor')
+  assert.equal(doc.init.initialQuery.selectionId, 'page')
+  assert.equal(doc.init.initialQuery.parameters.blockId, 'heading')
+  assert.ok(home.sent.some((m) => m.type === 'visibility' && !m.visible))
+  const dirty = (resourceId) =>
+    doc.post({
+      type: 'invokeClientCommand',
+      requestId: resourceId,
+      commandKey: 'workbench.content.status',
+      payload: { resourceId, dirty: true }
+    })
+  await dirty('stale')
+  assert.equal(doc.sent.at(-1).type, 'error')
+  await dirty('page')
+  assert.equal(win.dispatchEvent(new win.Event('beforeunload', { cancelable: true })), false)
+  await app.click('Overview')
+  const request = doc.sent.at(-1)
+  assert.equal(request.kind, 'prepareClose')
+  assert.equal(request.resourceId, 'page')
+  await doc.post({ type: 'closePrepared', requestId: 'stale', ready: true })
+  assert.equal(app.button('Library').getAttribute('aria-selected'), 'true')
+  await doc.post({ type: 'closePrepared', requestId: request.requestId, ready: false })
+  assert.match(win.document.body.textContent, /Changes could not be saved/)
+  assert.ok(doc.frame.isConnected)
+  await app.click('Spaces')
+  const retry = doc.sent.at(-1)
+  assert.notEqual(retry.requestId, request.requestId)
+  await doc.post({ type: 'closePrepared', requestId: retry.requestId, ready: true })
+  assert.equal(doc.frame.isConnected, false)
+  assert.equal(win.document.querySelector('iframe'), home.frame)
+  assert.equal(win.dispatchEvent(new win.Event('beforeunload', { cancelable: true })), true)
 })
 test('project conversation navigation uses host-resolved expert and thread and discards stale selection', async (t) => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' })
@@ -260,7 +415,16 @@ test('project conversation navigation uses host-resolved expert and thread and d
   assert.equal(navigation.current.threadId, 'existing-thread')
   assert.equal(navigation.current.bot.id, 'actual-expert')
   assert.equal(calls[1].input.assistantId, 'actual-expert')
+  await React.act(async () =>
+    navigation.open({ id: 'project', name: 'Project', projectTypeSnapshot: { title: 'Delivery' } })
+  )
+  assert.equal(navigation.current.project.projectTypeSnapshot.title, 'Delivery')
+  assert.equal(navigation.current.threadId, 'existing-thread')
   delayed = true
+  navigation.leaveGuard.current = async () => false
+  await React.act(async () => navigation.open({ id: 'blocked', name: 'Blocked' }))
+  assert.equal(navigation.current.project.id, 'project')
+  navigation.leaveGuard.current = null
   let pending
   await React.act(async () => {
     pending = navigation.expert('old-expert')

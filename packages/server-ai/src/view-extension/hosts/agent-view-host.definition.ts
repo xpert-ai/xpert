@@ -1,15 +1,14 @@
+import { projectHostPermissions } from './project-view-access'
+import { agentViewFeatures } from './agent-view-features'
 import { toProjectViewAccess } from '../../xpert-project/services/project-view-access'
 import { t } from 'i18next'
 import { assertAppPlatformUpload } from '../../shared/app-platform-resource-policy'
 import { agentCapabilities } from '../../xpert/published-agent/agent-capabilities'
 import {
     AIPermissionsEnum,
-    PermissionsEnum,
     UserType,
     AGENT_PROFILE_TABS_SLOT,
     AGENT_WORKBENCH_SLOT,
-    EVENT_INBOX_FEATURE,
-    WORKSPACE_FILES_FEATURE,
     IXpert,
     resolveRuntimeXpert,
     XpertResolvedViewHostContext,
@@ -23,14 +22,19 @@ import {
 } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
 import {
+    AuthorizationService,
+    PublicPluginViews,
+    type ViewAuthorization,
+    type ViewHostAccess,
     ViewExtensionFileActionFile,
     ViewHostDefinition,
     ViewHostDefinitionContract,
     ViewHostResolution,
     ViewHostResolutionOptions
 } from '@xpert-ai/server-core'
+import { authorizeAgentViewHost, currentViewActorAccess, assistantViewPermissions } from './agent-view-access'
 import { normalizeUploadedFileName } from '@xpert-ai/server-common'
-import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common'
+import { ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
@@ -79,7 +83,10 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         private readonly volumeClient: VolumeClient,
         private readonly profileIdentity: XpertProfileIdentityService,
         @Inject(ApplicationRuntimeService)
-        private readonly applicationRuntime: Pick<ApplicationRuntimeService, 'resolveInstallation'>
+        private readonly applicationRuntime: Pick<ApplicationRuntimeService, 'resolveInstallation'>,
+        @Inject(AuthorizationService)
+        private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>,
+        @Optional() private readonly pluginViews?: PublicPluginViews
     ) {}
 
     async resolve(hostId: string, options?: ViewHostResolutionOptions) {
@@ -96,10 +103,22 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         return { xpert, resolution }
     }
 
+    resolveViewAccess(context: XpertViewHostContext, authorization?: ViewAuthorization): ViewHostAccess {
+        if (!authorization) return { mode: 'standard' }
+        if (authorization.permission !== AIPermissionsEnum.CHAT_VIEW || authorization.resourceId !== context.hostId)
+            return { mode: 'denied' }
+        const { allowedSlots } = authorizeAgentViewHost(context.hostType, context.hostId)
+        return { mode: 'standard', allowedSlots }
+    }
+
     private async loadRuntimeAssistant(hostId: string, options?: ViewHostResolutionOptions) {
-        const xpert = await this.xpertService.findOneByIdWithinTenant(hostId, {
-            relations: ['agent', 'organization', 'workspace']
-        })
+        const actorAccess = authorizeAgentViewHost('agent', hostId, options)
+        const relations = ['agent', 'organization', 'workspace']
+        const xpert = actorAccess.publishedOnly
+            ? await this.publishedXpertAccessService.getAccessiblePublishedXpert(hostId, { relations })
+            : await this.xpertService.findOneByIdWithinTenant(hostId, {
+                  relations
+              })
         if (xpert.type !== XpertTypeEnum.Agent) {
             return null
         }
@@ -108,34 +127,26 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
     }
 
     private async describeRuntimeAssistant(runtimeXpert: IXpert, options?: ViewHostResolutionOptions) {
-        const agentContext = await this.resolveAgentContext(runtimeXpert)
         const runtimeScope = await this.resolveRuntimeScope(runtimeXpert, options)
 
-        let canManage = false
+        let canAuthor = false
         if (
+            runtimeXpert.tenantId === RequestContext.currentTenantId() &&
             RequestContext.currentUser()?.type === UserType.USER &&
             RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT, false)
         ) {
             try {
                 await this.xpertService.assertCanAuthorById(runtimeXpert.id, runtimeXpert.workspaceId)
-                canManage = true
+                canAuthor = true
             } catch (error) {
                 if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) throw error
             }
         }
-        const current = RequestContext.currentUser()
-        const permissions = (current?.role?.rolePermissions ?? [])
-            .filter(({ enabled }) => enabled)
-            .map(({ permission }) => permission)
-            .filter((permission) => permission && (permission !== AIPermissionsEnum.XPERT_EDIT || canManage))
-            .filter(
-                (permission) =>
-                    current?.type === UserType.USER ||
-                    ![PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.SUPER_ADMIN_EDIT].some(
-                        (value) => value === permission
-                    )
-            )
+        const permissions = assistantViewPermissions(canAuthor)
+        const agentContext = await this.resolveAgentContext(runtimeXpert)
         return {
+            permissions: (context: XpertResolvedViewHostContext) =>
+                projectHostPermissions(context, this.authorization, this.pluginViews),
             workspaceId: runtimeXpert.workspaceId ?? null,
             hostSnapshot: {
                 id: runtimeXpert.id,
@@ -178,6 +189,7 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
 
     async canRead(context: XpertViewHostContext, resolution: ViewHostResolution, options?: ViewHostResolutionOptions) {
         if (options?.isDraft) {
+            if (!currentViewActorAccess().allowDrafts) return false
             if (!RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT, false)) {
                 return false
             }
@@ -267,6 +279,8 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
     ): Promise<XpertViewRuntimeScope> {
         const requestedProjectId = options?.runtimeScope?.projectId ?? null
         const conversationId = options?.runtimeScope?.conversationId ?? null
+        const actorAccess = currentViewActorAccess()
+        if (!actorAccess.allowProjects && requestedProjectId) throw new ForbiddenException()
         let projectId = requestedProjectId
 
         if (conversationId) {
@@ -274,11 +288,22 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
                 where: {
                     id: conversationId,
                     tenantId: RequestContext.currentTenantId(),
-                    organizationId: RequestContext.getOrganizationId() ?? IsNull()
+                    organizationId: RequestContext.getOrganizationId() ?? IsNull(),
+                    ...(actorAccess.conversationOwnerId
+                        ? { createdById: actorAccess.conversationOwnerId, projectId: IsNull() }
+                        : {})
                 },
                 relations: ['xpert']
             })
             if (!conversation) throw new NotFoundException('The requested conversation was not found')
+            if (
+                actorAccess.conversationOwnerId &&
+                (conversation.createdById !== actorAccess.conversationOwnerId ||
+                    conversation.projectId ||
+                    conversation.purpose === 'group' ||
+                    conversation.purpose === 'group_assistant_runtime')
+            )
+                throw new ForbiddenException()
             if (requestedProjectId && requestedProjectId !== (conversation.projectId ?? null)) {
                 throw new ForbiddenException('The requested Project does not match the conversation Project')
             }
@@ -296,12 +321,7 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
                       .catch(async (error: unknown) => {
                           if (!(error instanceof ForbiddenException)) throw error
                           const readable = await this.projectAccessService.assertCanReadXpert(projectId, xpert.id)
-                          if (
-                              readable.project.status !== 'archived' ||
-                              readable.project.applicationKey !== 'platform' ||
-                              readable.project.projectTypeKey !== 'space'
-                          )
-                              throw error
+                          if (readable.project.status !== 'archived') throw error
                           return readable
                       })
             return {
@@ -356,7 +376,7 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         return {
             agentKey,
             capabilities: {
-                features: [...new Set([...features, EVENT_INBOX_FEATURE, WORKSPACE_FILES_FEATURE])]
+                features: agentViewFeatures(xpert, features)
             },
             hostState: {
                 agent: {
@@ -380,7 +400,11 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         const candidates = await Promise.all(
             targetIds.map(async (id) => {
                 try {
-                    return await this.xpertService.findOneByIdWithinTenant(id, { relations: ['agent'] })
+                    return currentViewActorAccess().publishedOnly
+                        ? await this.publishedXpertAccessService.getAccessiblePublishedXpert(id, {
+                              relations: ['agent']
+                          })
+                        : await this.xpertService.findOneByIdWithinTenant(id, { relations: ['agent'] })
                 } catch {
                     return null
                 }

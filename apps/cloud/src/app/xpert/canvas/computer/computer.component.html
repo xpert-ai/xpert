@@ -5,7 +5,12 @@
       [zTooltip]="'XP.Chat.ExpandCanvas' | translate: { Default: 'Expand canvas' }"
       (click)="toggleExpand()"
     >
-      <i class="ri-expand-left-line transition-transform" [class.rotate-180]="expand()"></i>
+      <z-icon
+        zType="huge-expand-left"
+        class="inline-flex size-[1em] text-[length:inherit] transition-transform"
+        [class.rotate-180]="expand()"
+        aria-hidden="true"
+      />
     </button>
     <div class="text-text-primary text-lg font-semibold">
       {{ 'XP.Chat.WhosComputer' | translate: { value: 'Xpert', Default: "Xpert's Computer" } }}
@@ -47,7 +52,7 @@
       [zTooltip]="'XP.Chat.FileList' | translate: { Default: 'File list' }"
       (click)="openFiles()"
     >
-      <i class="ri-file-list-3-line"></i>
+      <z-icon zType="huge-file-text" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
 
     <button
@@ -55,7 +60,7 @@
       [zTooltip]="'XP.Chat.CloseCanvas' | translate: { Default: 'Close canvas' }"
       (click)="close()"
     >
-      <i class="ri-collapse-diagonal-line"></i>
+      <z-icon zType="huge-collapse" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </div>
 

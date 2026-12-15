@@ -26,7 +26,6 @@ import { XpDialogControlDirective, XpHighlightDirective } from '@xpert-ai/headle
 import { debouncedSignal, myRxResource, XpI18nPipe, nonBlank } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { firstValueFrom, map, of } from 'rxjs'
-import { ExternalLink, SlidersHorizontal } from 'lucide-angular'
 import {
   AiModelTypeEnum,
   ModelFeature,
@@ -102,6 +101,7 @@ export class CopilotModelSelectComponent implements ControlValueAccessor {
   readonly #dialog = inject(Dialog)
 
   // Inputs
+  readonly showManagementLink = input(true)
   readonly modelType = input<AiModelTypeEnum>()
   readonly features = input<ModelFeature[]>()
   /** Undefined uses the shared catalog; an empty list allows no models. */
@@ -131,8 +131,8 @@ export class CopilotModelSelectComponent implements ControlValueAccessor {
   readonly label = input<string | I18nObject>()
 
   readonly modelDisplayTags = providerModelDisplayTags
-  readonly parametersIcon = SlidersHorizontal
-  readonly externalLinkIcon = ExternalLink
+  readonly parametersIcon = 'huge-sliders'
+  readonly externalLinkIcon = 'huge-external-link'
   readonly interactionDisabled = computed(() => this.readonly() || this.disabled())
   private readonly menuTriggers = viewChildren(ZardMenuDirective)
 

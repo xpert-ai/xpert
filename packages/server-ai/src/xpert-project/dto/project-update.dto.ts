@@ -3,6 +3,7 @@ import { BadRequestException, ValidationPipe } from '@nestjs/common'
 import { ApiPropertyOptional } from '@nestjs/swagger'
 import { Type } from 'class-transformer'
 import {
+    IsBoolean,
     IsIn,
     IsNotEmpty,
     IsObject,
@@ -26,11 +27,13 @@ export class ProjectSettingsUpdateDTO implements Pick<TXpertProjectSettings, 'mo
     managementMode?: TXpertProjectManagementMode
 }
 
-/**
- * The ordinary Project update route only owns basic presentation and mode fields.
- * Ownership, lifecycle, content, capabilities, and relations use dedicated endpoints.
- */
 export class ProjectUpdateInputDTO {
+    // Changing visibility requires the current project owner, even when other fields are editable.
+    @ApiPropertyOptional()
+    @ValidateIf(isProvided)
+    @IsBoolean()
+    isPublic?: boolean
+
     @ApiPropertyOptional()
     @ValidateIf(isProvided)
     @IsString()

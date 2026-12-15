@@ -15,7 +15,11 @@
           } @else {
             {{ 'XP.Workflow.Or' | translate: { Default: 'Or' } }}
           }
-          <i class="ri-refresh-line text-sm ml-0.5 w-4 h-4 flex justify-center items-center"></i>
+          <z-icon
+            zType="huge-refresh"
+            class="text-sm ml-0.5 w-4 h-4 flex justify-center items-center"
+            aria-hidden="true"
+          />
         </div>
       </div>
     }
@@ -41,7 +45,7 @@
       #trigger="cdkMenuTriggerFor"
       [cdkMenuTriggerData]="{ trigger: trigger }"
     >
-      <i class="ri-add-line"></i>
+      <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       {{ 'XP.Workflow.AddCondition' | translate: { Default: 'Add Condition' } }}
     </button>
   </div>

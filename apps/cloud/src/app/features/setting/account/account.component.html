@@ -33,6 +33,11 @@
   <router-outlet #o="outlet" class="hidden"></router-outlet>
   @if (o.isActivated && o.activatedRoute.snapshot.routeConfig?.path === 'profile') {
     <xp-shared-links-settings />
+    @if (canUseMcp()) {
+      @defer (on immediate) {
+        <xp-my-mcp-authorizations />
+      }
+    }
     @if (canUseReferral() && referralCode()) {
       <section
         class="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5"

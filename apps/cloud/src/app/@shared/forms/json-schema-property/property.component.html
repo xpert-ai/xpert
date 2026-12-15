@@ -16,7 +16,12 @@
         }
         @if (hasCustomWidget()) {
           @if (propertyDescription(); as desc) {
-            <z-icon zType="info" class="ml-2 text-text-tertiary opacity-80" [zTooltip]="desc | i18n" zPosition="top" />
+            <z-icon
+              zType="huge-info"
+              class="ml-2 text-text-tertiary opacity-80"
+              [zTooltip]="desc | i18n"
+              zPosition="top"
+            />
           }
         }
         @if (xUiHelp(); as helpUrl) {
@@ -26,7 +31,7 @@
             target="_blank"
             rel="noopener noreferrer"
           >
-            <z-icon zType="book-open" />
+            <z-icon zType="huge-book-open" />
           </a>
         }
       </div>
@@ -41,7 +46,7 @@
           [attr.aria-label]="'XP.KEY_WORDS.AddItem' | translate"
           (click)="addArray()"
         >
-          <z-icon zType="plus" />
+          <z-icon zType="huge-add" />
         </button>
       }
       @if (collapsibleObject()) {
@@ -60,7 +65,7 @@
           zPosition="top"
           (click)="toggleObjectCollapsed()"
         >
-          <z-icon [zType]="objectCollapsed() ? 'chevron-down' : 'chevron-up'" />
+          <z-icon [zType]="objectCollapsed() ? 'huge-chevron-down' : 'huge-chevron-up'" />
         </button>
       }
       @if (arrayItem() && !readonly()) {
@@ -76,7 +81,7 @@
           zPosition="top"
           (click)="removeItem.emit()"
         >
-          <z-icon zType="trash" />
+          <z-icon zType="huge-trash" />
         </button>
       }
     </div>
@@ -153,7 +158,7 @@
           }
           {{ label() | i18n }}
           @if (propertyDescription(); as desc) {
-            <z-icon zType="info" class="ml-2 text-text-tertiary" [zTooltip]="desc | i18n" />
+            <z-icon zType="huge-info" class="ml-2 text-text-tertiary" [zTooltip]="desc | i18n" />
           }
         </z-checkbox>
       }
@@ -339,7 +344,7 @@
                 (ngModelChange)="update($event)"
               >
                 @if (propertyDescription(); as desc) {
-                  <z-icon zType="info" class="ml-2 text-text-tertiary opacity-80" [zTooltip]="desc | i18n" />
+                  <z-icon zType="huge-info" class="ml-2 text-text-tertiary opacity-80" [zTooltip]="desc | i18n" />
                 }
               </z-switch>
             }

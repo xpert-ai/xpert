@@ -178,7 +178,7 @@ function projectRenderer(
           if (id === '../i18n') return i18n
           if (id === '../ChatPanel') return { ChatPanel }
           if (id === '@xpert-ai/shadcn-ui' || id === '../ui') return ui
-          if (id === 'lucide-react') return new Proxy({}, { get: () => () => null })
+          if (id === '@/icons/hugeicons') return new Proxy({}, { get: () => () => null })
           if (id === 'react' || id === 'react/jsx-runtime') return require(id)
           if (id === '@emoji-mart/data/sets/15/native.json') return require(id)
           if (id === './motion' && name === '../avatar/AnimatedAssistantAvatar')

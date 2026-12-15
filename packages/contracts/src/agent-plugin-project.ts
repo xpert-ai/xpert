@@ -16,6 +16,21 @@ export const agentPluginFilePathSchema = z
       path.split('/').every((part) => part !== '' && part !== '.' && part !== '..'),
     'PACKAGE_RELATIVE_PATH_REQUIRED'
   )
+/** A package resource may provide one path per locale while retaining string compatibility. */
+export const agentPluginLocalizedFilePathSchema = z.union([
+  agentPluginFilePathSchema,
+  z
+    .object({
+      en_US: agentPluginFilePathSchema,
+      zh_Hans: agentPluginFilePathSchema.optional(),
+      zh_Hant: agentPluginFilePathSchema.optional()
+    })
+    .strict()
+])
+export type AgentPluginLocalizedFilePath = z.output<typeof agentPluginLocalizedFilePathSchema>
+export function agentPluginFilePathVariants(value: AgentPluginLocalizedFilePath): string[] {
+  return typeof value === 'string' ? [value] : Object.values(value)
+}
 const key = projectPipelineKeySchema
 const text = z.union([
   z.string().min(1),
@@ -38,7 +53,7 @@ export const agentProjectDocumentSchema = z
 
 export const agentProjectStageSchema = z
   .object({
-    instructions: agentPluginFilePathSchema,
+    instructions: agentPluginLocalizedFilePathSchema,
     /** Files required among the formally accepted task artifacts. */
     files: z
       .array(agentProjectFileNameSchema)

@@ -83,7 +83,9 @@
         [zDisabled]="!candidateDraftValid()"
         (click)="buildCandidate()"
       >
-        <i class="ri-flask-line"></i>{{ 'XP.AgentEvolution.BuildIsolatedCandidate' | translate }}
+        <z-icon zType="huge-flask" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          'XP.AgentEvolution.BuildIsolatedCandidate' | translate
+        }}
       </button>
     </div>
   } @else {

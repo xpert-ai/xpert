@@ -1,10 +1,9 @@
-import { ZardTableImports, ZardCheckboxComponent } from '@xpert-ai/headless-ui'
-import { ZardSelectImports } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import {
+  AiModelTypeEnum,
   EnabledModelSelection,
   ICopilotProvider,
   isConfiguredModelAvailable,
@@ -12,7 +11,16 @@ import {
   modelIdentityKey,
   ProviderModelCatalog
 } from '@xpert-ai/contracts'
-import { XpDialogFrameImports, ZardButtonComponent, ZardInputDirective, XpI18nPipe } from '@xpert-ai/headless-ui'
+import {
+  XpDialogFrameImports,
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardCheckboxComponent,
+  ZardIconComponent,
+  ZardInputDirective,
+  ZardSelectImports,
+  ZardTableImports
+} from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { CopilotProviderService, getErrorMessage } from '../../../@core'
 
@@ -20,6 +28,7 @@ import { CopilotProviderService, getErrorMessage } from '../../../@core'
   standalone: true,
   selector: 'xp-enabled-models-dialog',
   imports: [
+    ZardIconComponent,
     ...ZardTableImports,
     ZardCheckboxComponent,
     ...ZardSelectImports,
@@ -33,14 +42,15 @@ import { CopilotProviderService, getErrorMessage } from '../../../@core'
   templateUrl: './models.component.html'
 })
 export class EnabledModelsDialogComponent {
-  readonly data = inject<{ provider: ICopilotProvider }>(DIALOG_DATA)
+  readonly provider = inject<{ provider: ICopilotProvider }>(DIALOG_DATA).provider
   readonly dialog = inject(DialogRef<boolean>)
   readonly service = inject(CopilotProviderService)
   readonly loading = signal(true)
   readonly saving = signal(false)
   readonly error = signal('')
   readonly search = signal('')
-  readonly modelType = signal('')
+  readonly allModelTypes = '__all__'
+  readonly modelType = signal<AiModelTypeEnum | typeof this.allModelTypes>(this.allModelTypes)
   readonly modelTypes = computed(() => [...new Set(this.rows().map((row) => row.modelType))])
   toggleFiltered(enabled: boolean) {
     this.selected.update((current) => {
@@ -61,14 +71,14 @@ export class EnabledModelsDialogComponent {
       const entry = { model: model.model, modelType: model.model_type }
       rows.set(modelIdentityKey(entry), {
         ...entry,
-        available: !model.deprecated && isConfiguredModelAvailable(this.data.provider, null)
+        available: !model.deprecated && isConfiguredModelAvailable(this.provider, null)
       })
     }
     for (const model of catalog?.custom ?? []) {
       const entry = { model: model.modelName, modelType: model.modelType }
       rows.set(modelIdentityKey(entry), {
         ...entry,
-        available: model.isValid !== false && isConfiguredModelAvailable(this.data.provider, model)
+        available: model.isValid !== false && isConfiguredModelAvailable(this.provider, model)
       })
     }
     return [...rows.values()]
@@ -76,9 +86,15 @@ export class EnabledModelsDialogComponent {
   readonly filtered = computed(() =>
     this.rows().filter(
       (row) =>
-        (!this.modelType() || row.modelType === this.modelType()) &&
+        (this.modelType() === this.allModelTypes || row.modelType === this.modelType()) &&
         `${row.model} ${row.modelType}`.toLowerCase().includes(this.search().trim().toLowerCase())
     )
+  )
+  readonly canSelectFiltered = computed(() =>
+    this.filtered().some((row) => row.available && !this.selected().has(this.key(row)))
+  )
+  readonly canClearFiltered = computed(() =>
+    this.filtered().some((row) => row.available && this.selected().has(this.key(row)))
   )
   readonly key = modelIdentityKey
   constructor() {
@@ -88,7 +104,7 @@ export class EnabledModelsDialogComponent {
     this.loading.set(true)
     this.error.set('')
     try {
-      const catalog = await firstValueFrom(this.service.getModels(this.data.provider.id))
+      const catalog = await firstValueFrom(this.service.getModels(this.provider.id))
       this.catalog.set(catalog)
       this.selected.set(
         new Set(
@@ -120,7 +136,7 @@ export class EnabledModelsDialogComponent {
     try {
       await firstValueFrom(
         this.service.saveEnabledModels(
-          this.data.provider.id,
+          this.provider.id,
           this.rows()
             .filter((row) => this.selected().has(this.key(row)))
             .map(({ model, modelType }) => ({ model, modelType }))

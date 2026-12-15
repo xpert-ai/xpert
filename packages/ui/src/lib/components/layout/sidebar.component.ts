@@ -89,9 +89,9 @@ export class SidebarComponent {
     const reverse = this.zReverseArrow()
 
     if (reverse) {
-      return collapsed ? 'chevron-left' : 'chevron-right'
+      return collapsed ? 'huge-chevron-left' : 'huge-chevron-right'
     }
-    return collapsed ? 'chevron-right' : 'chevron-left'
+    return collapsed ? 'huge-chevron-right' : 'huge-chevron-left'
   })
 
   protected readonly classes = computed(() => mergeClasses(sidebarVariants(), this.class()))

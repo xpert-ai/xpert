@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 // Invariants: compression updates are checkpointed before the model runs.
 // Manual compaction remains deterministic; automatic compression preserves the latest user request.
 // Completed tool output may be truncated even within the latest user turn to fit its remaining budget.
@@ -62,7 +63,7 @@ export class ContextCompressionMiddleware implements IAgentMiddlewareStrategy {
         },
         icon: {
             type: 'svg',
-            value: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8m-4-4h8"/></svg>`
+            value: builtinIcon('compress')
         },
         description: {
             en_US: 'Two-phase context compression: first prunes old tool outputs, then generates summaries when needed. Preserves recent interactions and critical coding context.',

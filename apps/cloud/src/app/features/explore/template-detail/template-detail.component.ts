@@ -11,7 +11,7 @@ import { firstValueFrom } from 'rxjs'
 import { getErrorMessage, XpertTemplateService } from '@cloud/app/@core'
 import { type BlankXpertWizardResult, XpertNewBlankComponent } from '../../xpert/xpert'
 import { createAgentTemplateWizardData } from '../agents/agent-template-wizard'
-import { ExploreScopeService } from '../explore-scope.service'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import { ExploreScopeComponent } from '../explore-scope.component'
 import { TemplateRequirementsComponent } from './template-requirements.component'
 
@@ -31,7 +31,7 @@ import { TemplateRequirementsComponent } from './template-requirements.component
 })
 export class TemplateDetailComponent {
   readonly language = injectLanguage()
-  readonly scope = inject(ExploreScopeService)
+  readonly scope = inject(ApplicationScopeService)
   readonly route = inject(ActivatedRoute)
   readonly router = inject(Router)
   readonly api = inject(XpertTemplateService)

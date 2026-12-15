@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import {
     AssistantBindingScope,
+    AssistantCapabilityClient,
     AssistantCode,
     BosiCapability,
     BosiSetup,
@@ -82,7 +83,7 @@ export class BosiBootstrapService {
         const userId = RequestContext.currentUserId()
         if (!tenantId || !organizationId || !userId)
             throw new ForbiddenException(t('server-ai:Error.BosiScopeRequired'))
-        return { tenantId, organizationId, userId, code: AssistantCode.CLAWXPERT, scope: AssistantBindingScope.USER }
+        return { tenantId, organizationId, userId, code: AssistantCode.BOSI, scope: AssistantBindingScope.USER }
     }
 
     private language() {
@@ -93,7 +94,7 @@ export class BosiBootstrapService {
         const scope = this.scope()
         const user = await this.commands.execute(new ResolveUserOrganizationAccessCommand(scope))
         if (!user) throw new ForbiddenException(t('server-ai:Error.BosiOrganizationAccessDenied'))
-        const binding = await this.bindings.getBinding(AssistantCode.CLAWXPERT, AssistantBindingScope.USER)
+        const binding = await this.bindings.getBinding(AssistantCode.BOSI, AssistantBindingScope.USER)
         if (binding?.enabled === false) throw new ForbiddenException(t('server-ai:Error.BosiBindingUnavailable'))
         if (binding?.desktopBootstrap) binding.desktopBootstrap = bosiProgressSchema.parse(binding.desktopBootstrap)
         if (binding?.assistantId) {
@@ -108,7 +109,7 @@ export class BosiBootstrapService {
         return binding
     }
 
-    async setup(selected: BosiCapability[] = []): Promise<BosiSetup> {
+    async setup(selected: BosiCapability[] = [], client: AssistantCapabilityClient = 'desktop'): Promise<BosiSetup> {
         const binding = await this.binding()
         if (binding?.assistantId) {
             if (!binding.desktopBootstrap) return { assistantId: binding.assistantId, progress: null }
@@ -119,16 +120,20 @@ export class BosiBootstrapService {
             })
         }
         const template = await this.templates.getTemplateDetail(BOSI_TEMPLATE_ID, this.language())
-        const base = await this.capabilities.setup(template, this.language(), [])
-        const options = await Promise.all(
-            (['cloud-computer', 'desktop-shell', 'desktop-computer-use'] as const).map(async (key) => {
-                if (!base.optionalCapabilities.some((option) => option.key === key))
-                    return { key, available: false, reason: t('server-ai:Error.BosiCapabilityUnavailable') }
-                const check = await this.capabilities.setup(template, this.language(), [key])
-                return { key, available: check.canInstall, reason: check.reason }
-            })
+        // Persisted choices win on recovery, including capabilities chosen on another client.
+        const choices = binding?.desktopBootstrap?.capabilities ?? selected
+        if (!binding?.desktopBootstrap) await this.capabilities.assertCreationSelection(template, choices, client)
+        const workspaceId = binding?.desktopOnboarding?.workspaceId
+        const options = await this.capabilities.creationOptions(template, this.language(), client, workspaceId)
+        const setup = await this.capabilities.setup(
+            template,
+            this.language(),
+            choices,
+            undefined,
+            undefined,
+            workspaceId
         )
-        const setup = await this.capabilities.setup(template, this.language(), selected)
+        setup.optionalCapabilities = options
         const scope = this.scope()
         const primary = await this.queries.execute<ResolveDefaultModelQuery, ICopilot>(
             new ResolveDefaultModelQuery(scope.tenantId, scope.organizationId, DefaultModelRole.Primary, [
@@ -182,7 +187,16 @@ export class BosiBootstrapService {
             const template = await this.templates.getTemplateDetail(BOSI_TEMPLATE_ID, this.language())
             const selected = binding?.desktopBootstrap?.capabilities ?? [...new Set(input.capabilities)]
             const modelId = binding?.desktopBootstrap?.modelId ?? input.modelId
-            const check = await this.capabilities.setup(template, this.language(), selected)
+            if (!binding?.desktopBootstrap)
+                await this.capabilities.assertCreationSelection(template, selected, input.client ?? 'desktop')
+            const check = await this.capabilities.setup(
+                template,
+                this.language(),
+                selected,
+                undefined,
+                undefined,
+                binding?.desktopOnboarding?.workspaceId
+            )
             const model = check.models.find((item) => item.id === modelId)?.copilotModel
             if (!check.canInstall || !model)
                 throw new BadRequestException(check.reason || t('server-ai:Error.TemplateCapabilityModelRequired'))
@@ -250,7 +264,7 @@ export class BosiBootstrapService {
             if (latest?.assistantId && latest.assistantId !== assistantId)
                 throw new ConflictException(t('server-ai:Error.BosiBindingChanged'))
             await this.bindings.upsertBinding({
-                code: AssistantCode.CLAWXPERT,
+                code: AssistantCode.BOSI,
                 scope: AssistantBindingScope.USER,
                 assistantId
             })

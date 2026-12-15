@@ -10,7 +10,7 @@
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
         (click)="close()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
       <div class="flex items-start gap-4">
         <xp-icon
@@ -89,7 +89,11 @@
                       @if (activeTrialShortcutId() === shortcut.id) {
                         <xp-spin small />
                       } @else {
-                        <i class="ri-arrow-right-line"></i>
+                        <z-icon
+                          zType="huge-arrow-right"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                       }
                     </span>
                   </button>
@@ -130,7 +134,11 @@
                 <span
                   class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-divider-regular bg-components-panel-bg text-text-secondary"
                 >
-                  <i [class]="contentTypeIcon(content.type)"></i>
+                  <z-icon
+                    [zType]="contentTypeIcon(content.type)"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                 </span>
                 <span class="min-w-0 grow basis-40">
                   <span class="flex flex-wrap items-center gap-2">
@@ -166,7 +174,11 @@
                         [zDisabled]="!plugin.installed"
                         (click)="initializeResource(resource, $event)"
                       >
-                        <i class="ri-apps-2-add-line"></i>
+                        <z-icon
+                          zType="huge-apps-add"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                         <span>
                           {{ 'XP.Plugin.InstallResource' | translate: { Default: 'Install' } }}
                         </span>
@@ -179,7 +191,11 @@
                         [zDisabled]="!plugin.installed"
                         (click)="initializeResource(resource, $event)"
                       >
-                        <i class="ri-apps-2-add-line"></i>
+                        <z-icon
+                          zType="huge-apps-add"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                         <span>
                           {{ 'XP.Plugin.InstallResource' | translate: { Default: 'Install' } }}
                         </span>
@@ -204,7 +220,11 @@
                       [zDisabled]="!plugin.installed"
                       (click)="initializeAssistantTemplate(content, $event)"
                     >
-                      <i class="ri-play-circle-line"></i>
+                      <z-icon
+                        zType="huge-play-circle"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                       <span>
                         {{ 'XP.Plugin.InitializeAssistantTemplate' | translate: { Default: 'Initialize' } }}
                       </span>
@@ -252,7 +272,11 @@
                     <span
                       class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-divider-regular bg-components-panel-bg text-text-secondary"
                     >
-                      <i [class]="contentTypeIcon(app.type)"></i>
+                      <z-icon
+                        [zType]="contentTypeIcon(app.type)"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </span>
                     <span class="min-w-0 grow basis-40">
                       <span class="flex flex-wrap items-center gap-2">
@@ -301,21 +325,37 @@
                         >
                           @switch (action.type) {
                             @case ('install-app') {
-                              <i class="ri-apps-2-add-line"></i>
+                              <z-icon
+                                zType="huge-apps-add"
+                                class="inline-flex size-[1em] text-[length:inherit]"
+                                aria-hidden="true"
+                              />
                               <span>{{ 'XP.Plugin.InstallApp' | translate: { Default: 'Install app' } }}</span>
                             }
                             @case ('initialize-template') {
-                              <i class="ri-play-circle-line"></i>
+                              <z-icon
+                                zType="huge-play-circle"
+                                class="inline-flex size-[1em] text-[length:inherit]"
+                                aria-hidden="true"
+                              />
                               <span>{{
                                 'XP.Plugin.InitializeAssistantTemplate' | translate: { Default: 'Initialize' }
                               }}</span>
                             }
                             @case ('select-template') {
-                              <i class="ri-list-check-2"></i>
+                              <z-icon
+                                zType="huge-checklist"
+                                class="inline-flex size-[1em] text-[length:inherit]"
+                                aria-hidden="true"
+                              />
                               <span>{{ 'XP.Plugin.ChooseTemplate' | translate: { Default: 'Choose template' } }}</span>
                             }
                             @default {
-                              <i class="ri-arrow-right-s-line"></i>
+                              <z-icon
+                                zType="huge-chevron-right"
+                                class="inline-flex size-[1em] text-[length:inherit]"
+                                aria-hidden="true"
+                              />
                               <span>{{ 'XP.Plugin.ViewDetails' | translate: { Default: 'View details' } }}</span>
                             }
                           }
@@ -348,7 +388,11 @@
                       <span
                         class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-divider-regular bg-components-panel-bg text-text-secondary"
                       >
-                        <i [class]="contentTypeIcon(mcp.type)"></i>
+                        <z-icon
+                          [zType]="contentTypeIcon(mcp.type)"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                       </span>
                       <span class="min-w-0 grow basis-40">
                         <span class="flex flex-wrap items-center gap-2">
@@ -384,7 +428,11 @@
                             [zDisabled]="!plugin.installed"
                             (click)="initializeResource(resource, $event)"
                           >
-                            <i class="ri-apps-2-add-line"></i>
+                            <z-icon
+                              zType="huge-apps-add"
+                              class="inline-flex size-[1em] text-[length:inherit]"
+                              aria-hidden="true"
+                            />
                             <span>{{ 'XP.Plugin.InstallResource' | translate: { Default: 'Install' } }}</span>
                           </button>
                         </span>
@@ -465,7 +513,11 @@
                       <span
                         class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-divider-regular bg-components-panel-bg text-text-secondary"
                       >
-                        <i [class]="contentTypeIcon(template.type)"></i>
+                        <z-icon
+                          [zType]="contentTypeIcon(template.type)"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                       </span>
                       <div class="min-w-0 flex-1" xpDialogActionGroup="inline">
                         <div class="flex flex-wrap items-center gap-2">
@@ -493,7 +545,11 @@
                             [zDisabled]="!plugin.installed"
                             (click)="initializeAssistantTemplate(template, $event)"
                           >
-                            <i class="ri-play-circle-line"></i>
+                            <z-icon
+                              zType="huge-play-circle"
+                              class="inline-flex size-[1em] text-[length:inherit]"
+                              aria-hidden="true"
+                            />
                             <span>{{
                               'XP.Plugin.InitializeAssistantTemplate' | translate: { Default: 'Initialize' }
                             }}</span>
@@ -520,7 +576,11 @@
                         <span
                           class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-divider-regular bg-components-panel-bg text-text-secondary"
                         >
-                          <i [class]="contentTypeIcon(capability.type)"></i>
+                          <z-icon
+                            [zType]="contentTypeIcon(capability.type)"
+                            class="inline-flex size-[1em] text-[length:inherit]"
+                            aria-hidden="true"
+                          />
                         </span>
                         <div class="min-w-0 flex-1">
                           <div class="flex flex-wrap items-center gap-2">

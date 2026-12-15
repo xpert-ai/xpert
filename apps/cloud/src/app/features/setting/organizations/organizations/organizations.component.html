@@ -29,10 +29,12 @@
         <tr class="group bg-components-card-bg border-b border-divider-regular hover:bg-hover-bg">
           <th scope="row" class="px-4 py-2 font-medium text-text-primary whitespace-nowrap dark:text-white">
             @if (row.isDefault) {
-              <i
-                class="ri-shield-star-line text-lg text-text-tertiary"
+              <z-icon
+                zType="huge-shield-star"
+                class="inline-flex size-[1em] text-lg text-text-tertiary"
                 [zTooltip]="'XP.KEY_WORDS.IsDefault' | translate: { Default: 'Is Default' }"
-              ></i>
+                aria-hidden="true"
+              />
             }
           </th>
           <td class="px-4 py-2">
@@ -54,7 +56,7 @@
                 class="btn action-btn w-7 h-7 rounded-lg flex justify-center items-center"
                 (click)="editOrganization(row.id)"
               >
-                <i class="ri-edit-box-line"></i>
+                <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               </button>
 
               <button
@@ -62,7 +64,7 @@
                 class="btn action-btn danger w-7 h-7 rounded-lg flex justify-center items-center"
                 (click)="deleteOrganization(row.id)"
               >
-                <i class="ri-delete-bin-2-line"></i>
+                <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               </button>
             </div>
           </td>

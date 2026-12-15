@@ -384,7 +384,16 @@ export interface PluginRuntimePolicy {
   uninstall: 'hot' | 'restart'
 }
 
+/** A platform plugin prerequisite, independent of npm library dependencies. */
+export interface PluginDependency {
+  pluginName: string
+  /** Supported semantic version range; omitted accepts any installed version. */
+  version?: string
+}
+
 export interface PluginMeta {
+  /** Runtime prerequisites also declared in package.json xpert.plugin.dependencies. */
+  dependencies?: PluginDependency[]
   /** Explicit lifecycle support, independent of scope. Declared in package.json xpert.plugin. */
   runtimePolicy?: PluginRuntimePolicy
   name: PluginName

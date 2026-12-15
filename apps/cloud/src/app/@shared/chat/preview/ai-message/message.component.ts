@@ -1,7 +1,7 @@
 import { PreviewFileActivityComponent } from './file-activity.component'
 import { CommonModule } from '@angular/common'
 import { Component, computed, effect, input, signal } from '@angular/core'
-import { ListHeightStaggerAnimation } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ListHeightStaggerAnimation } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { CONTEXT_COMPRESSION_COMPONENT_TYPE, IChatConversation, IChatMessage } from 'apps/cloud/src/app/@core'
 import { NgxJsonViewerModule } from 'ngx-json-viewer'
@@ -13,6 +13,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     ...ZardTooltipImports,

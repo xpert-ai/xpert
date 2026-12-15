@@ -8,6 +8,8 @@ const methods = new Set([
   'projectExpert',
   'projectChatSession',
   'projectViewManifest',
+  'projectContentViews',
+  'projectContentCommand',
   'openProjectView',
   'closeProjectView',
   'projectViewRequest',

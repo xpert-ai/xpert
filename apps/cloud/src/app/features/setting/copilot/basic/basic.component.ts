@@ -4,18 +4,32 @@ import { ModelReplacementDialogComponent } from '../model-replacement/replacemen
 import { Dialog } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core'
+import { toSignal } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
 import { NgTemplateOutlet } from '@angular/common'
 import { ModelAccessService } from '../../../../@core/services/model-access.service'
-import { groupPlanConnections, PlanProviderConnection, planConnectionMatches } from './plan-connections'
-import { PlanProviderComponent } from './plan-provider.component'
+import { groupReadOnlyConnections, ReadOnlyProviderConnection, connectionMatches } from './plan-connections'
+import { ReadOnlyProviderComponent } from './plan-provider.component'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
-import { IAiProviderEntity, ICopilot, IPluginDescriptor, ProviderModelCatalog } from '@xpert-ai/contracts'
-import { ZardBadgeComponent, XpI18nPipe, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
-import { firstValueFrom } from 'rxjs'
+import {
+  AIPermissionsEnum,
+  IAiProviderEntity,
+  ICopilot,
+  IPluginDescriptor,
+  ModelAccessOwnershipScopeEnum,
+  ProviderModelCatalog
+} from '@xpert-ai/contracts'
+import {
+  ZardIconComponent,
+  ZardBadgeComponent,
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardInputDirective
+} from '@xpert-ai/headless-ui'
+import { firstValueFrom, map } from 'rxjs'
 import { CopilotProviderService, CopilotServerService, getErrorMessage, injectToastr } from '../../../../@core'
-import { injectOrganizationId, PluginAPIService } from '../../../../@core/state'
+import { injectOrganizationId, PluginAPIService, Store } from '../../../../@core/state'
 import { CopilotAiProvidersComponent } from '../../../../@shared/copilot/ai-providers/providers.component'
 import { CopilotProviderComponent } from '../../../../@shared/copilot/copilot-provider/provider.component'
 import { CopilotAiProviderAuthComponent } from '../../../../@shared/copilot/provider-authorization/authorization.component'
@@ -28,7 +42,7 @@ type ProviderStatus = 'configured' | 'pending' | 'error'
 interface ProviderGroup {
   id: string
   schema?: IAiProviderEntity
-  planConnections: PlanProviderConnection[]
+  readOnlyConnections: ReadOnlyProviderConnection[]
   connections: ICopilot[]
   status: ProviderStatus
 }
@@ -38,10 +52,11 @@ interface ProviderGroup {
   selector: 'xp-settings-copilot-basic',
   templateUrl: './basic.component.html',
   imports: [
+    ZardIconComponent,
     CommonModule,
     RouterLink,
     NgTemplateOutlet,
-    PlanProviderComponent,
+    ReadOnlyProviderComponent,
     FormsModule,
     TranslateModule,
     ZardBadgeComponent,
@@ -56,14 +71,26 @@ interface ProviderGroup {
   host: { class: 'block w-full overflow-auto p-6' }
 })
 export class CopilotBasicComponent {
-  readonly modelAccess = inject(ModelAccessService)
-  readonly planConnections = signal<PlanProviderConnection[]>([])
-  readonly planLoading = signal(false)
-  readonly planError = signal('')
-  readonly planModelCount = computed(() =>
-    this.planConnections().reduce((sum, connection) => sum + connection.models.length, 0)
+  private readonly store = inject(Store)
+  readonly canEditShared = toSignal(
+    this.store.userRolePermissions$.pipe(map(() => this.store.hasPermission(AIPermissionsEnum.COPILOT_EDIT))),
+    { initialValue: this.store.hasPermission(AIPermissionsEnum.COPILOT_EDIT) }
   )
-  private planLoadVersion = 0
+  readonly modelAccess = inject(ModelAccessService)
+  readonly readOnlyConnections = signal<ReadOnlyProviderConnection[]>([])
+  readonly readOnlyLoading = signal(false)
+  readonly readOnlyError = signal('')
+  readonly planSummary = computed(() => {
+    const connections = this.readOnlyConnections()
+      .map((connection) =>
+        connection.models.filter(
+          (model) => model.ownershipScope === ModelAccessOwnershipScopeEnum.Tenant && model.planIncluded
+        )
+      )
+      .filter((models) => models.length)
+    return { connections: connections.length, models: connections.reduce((sum, models) => sum + models.length, 0) }
+  })
+  private readOnlyLoadVersion = 0
   readonly copilotServer = inject(CopilotServerService)
   readonly providers = inject(CopilotProviderService)
   readonly pluginAPI = inject(PluginAPIService)
@@ -88,19 +115,24 @@ export class CopilotBasicComponent {
     const ids = [
       ...new Set([
         ...this.schemas().map((schema) => schema.provider),
-        ...this.planConnections().map((connection) => connection.provider)
+        ...this.readOnlyConnections().map((connection) => connection.provider)
       ])
     ]
     return ids.map((id) => {
       const schema = this.schemas().find((item) => item.provider === id)
       const connections = this.connections().filter((item) => item.modelProvider?.providerName === id)
+      const readOnlyConnections = this.readOnlyConnections().filter(
+        (connection) => connection.provider === id && !connections.some((item) => item.id === connection.id)
+      )
       return {
         id,
         schema,
         connections,
-        planConnections: this.planConnections().filter((connection) => connection.provider === id),
+        readOnlyConnections,
         status: !connections.length
-          ? 'pending'
+          ? readOnlyConnections.length
+            ? 'configured'
+            : 'pending'
           : connections.some((item) => item.modelProvider?.isValid === false || this.catalogErrors().has(item.id))
             ? 'error'
             : connections.some((item) => item.enabled && item.modelProvider?.options?.enabledModels?.length !== 0)
@@ -117,7 +149,7 @@ export class CopilotBasicComponent {
           (this.status() === 'all' || group.status === this.status()) &&
           (!query ||
             [
-              ...group.planConnections.flatMap((connection) => [
+              ...group.readOnlyConnections.flatMap((connection) => [
                 connection.name,
                 ...connection.models.flatMap((model) => [
                   model.model,
@@ -147,7 +179,9 @@ export class CopilotBasicComponent {
   constructor() {
     effect(() => {
       this.organizationId()
+      this.canEditShared()
       untracked(() => {
+        this.schemas.set([])
         this.selected.set({})
         this.selectionQueries.set({})
         void this.load()
@@ -155,16 +189,14 @@ export class CopilotBasicComponent {
     })
   }
   count(status: 'all' | ProviderStatus) {
-    return this.groups()
-      .filter((group) => group.schema)
-      .filter((group) => status === 'all' || group.status === status).length
+    return this.groups().filter((group) => status === 'all' || group.status === status).length
   }
   private activeId(group: ProviderGroup) {
     const query = this.search().trim().toLowerCase()
     const selected = this.selected()[group.id]
     const exists =
       group.connections.some((item) => item.id === selected) ||
-      group.planConnections.some((item) => item.id === selected)
+      group.readOnlyConnections.some((item) => item.id === selected)
     if (exists && (!query || this.selectionQueries()[group.id] === query)) return selected
     if (query) {
       const managed = group.connections.find((item) => {
@@ -179,43 +211,58 @@ export class CopilotBasicComponent {
           .some((value) => value.toLowerCase().includes(query))
       })
       if (managed) return managed.id
-      const plan = group.planConnections.find((item) => planConnectionMatches(item, query))
-      if (plan) return plan.id
+      const readOnly = group.readOnlyConnections.find((item) => connectionMatches(item, query))
+      if (readOnly) return readOnly.id
     }
-    return (exists ? selected : undefined) ?? group.connections[0]?.id ?? group.planConnections[0]?.id
+    return (exists ? selected : undefined) ?? group.connections[0]?.id ?? group.readOnlyConnections[0]?.id
   }
   active(group: ProviderGroup) {
     return group.connections.find((item) => item.id === this.activeId(group))
   }
-  activePlan(group: ProviderGroup) {
-    return group.planConnections.find((item) => item.id === this.activeId(group))
+  activeReadOnly(group: ProviderGroup) {
+    return group.readOnlyConnections.find((item) => item.id === this.activeId(group))
   }
   choose(group: ProviderGroup, id: string) {
     this.selected.update((value) => ({ ...value, [group.id]: id }))
     this.selectionQueries.update((value) => ({ ...value, [group.id]: this.search().trim().toLowerCase() }))
   }
+  canEditConnection(connection: ICopilot) {
+    const organizationId = this.organizationId()
+    if ((connection.organizationId ?? null) !== (organizationId ?? null)) return false
+    return connection.visibility === 'private'
+      ? !!organizationId &&
+          !!connection.createdById &&
+          connection.createdById === (this.store.user?.id ?? this.store.userId)
+      : this.canEditShared()
+  }
   async load() {
     const version = ++this.loadVersion
     this.loading.set(true)
-    void this.loadPlanConnections(version)
+    void this.loadReadOnlyConnections(version)
     this.error.set('')
     this.connections.set([])
     this.catalogs.set({})
     this.catalogErrors.set(new Set())
     this.plugins.set([])
     try {
-      const [schemas, result] = await Promise.all([
+      const canEditShared = this.canEditShared()
+      if (!canEditShared && !this.organizationId()) {
+        this.schemas.set([])
+        return
+      }
+      const [schemas, items] = await Promise.all([
         this.copilotServer.refreshAiProviders(),
-        firstValueFrom(this.copilotServer.getAllInOrg())
+        firstValueFrom(this.copilotServer.getAllInOrg()).then((result) => result.items)
       ])
       if (version !== this.loadVersion) return
+      const editable = items.filter((item) => this.canEditConnection(item))
       this.schemas.set(schemas)
-      this.connections.set(result.items)
-      void this.loadPluginVersions(schemas, version)
+      this.connections.set(editable)
+      if (canEditShared) void this.loadPluginVersions(schemas, version)
       const catalogs: Record<string, ProviderModelCatalog> = {}
       const errors = new Set<string>()
       await Promise.all(
-        result.items
+        editable
           .filter((item) => item.modelProvider?.id)
           .map(async (item) => {
             try {
@@ -234,26 +281,26 @@ export class CopilotBasicComponent {
       if (version === this.loadVersion) this.loading.set(false)
     }
   }
-  async loadPlanConnections(version = this.loadVersion) {
-    const planVersion = ++this.planLoadVersion
-    this.planConnections.set([])
-    this.planLoading.set(true)
-    this.planError.set('')
+  async loadReadOnlyConnections(version = this.loadVersion) {
+    const catalogVersion = ++this.readOnlyLoadVersion
+    this.readOnlyConnections.set([])
+    this.readOnlyLoading.set(true)
+    this.readOnlyError.set('')
     // Tenant management already includes these connections; don't duplicate them as read-only entries.
     if (!this.organizationId()) {
-      this.planLoading.set(false)
+      this.readOnlyLoading.set(false)
       return
     }
     try {
       const catalog = await firstValueFrom(this.modelAccess.getCatalog())
-      if (version === this.loadVersion && planVersion === this.planLoadVersion) {
-        this.planConnections.set(groupPlanConnections(catalog.items))
+      if (version === this.loadVersion && catalogVersion === this.readOnlyLoadVersion) {
+        this.readOnlyConnections.set(groupReadOnlyConnections(catalog.items, this.canEditShared()))
       }
     } catch (error) {
-      if (version === this.loadVersion && planVersion === this.planLoadVersion)
-        this.planError.set(getErrorMessage(error))
+      if (version === this.loadVersion && catalogVersion === this.readOnlyLoadVersion)
+        this.readOnlyError.set(getErrorMessage(error))
     } finally {
-      if (version === this.loadVersion && planVersion === this.planLoadVersion) this.planLoading.set(false)
+      if (version === this.loadVersion && catalogVersion === this.readOnlyLoadVersion) this.readOnlyLoading.set(false)
     }
   }
   providerPlugin(schema: IAiProviderEntity) {
@@ -290,6 +337,7 @@ export class CopilotBasicComponent {
     await this.load()
   }
   async addProvider(schema?: IAiProviderEntity) {
+    if (!this.organizationId() && !this.canEditShared()) return
     const provider =
       schema ??
       (await firstValueFrom(
@@ -307,12 +355,13 @@ export class CopilotBasicComponent {
         panelClass: 'xp-overlay-pane-dialog',
         maxWidth: 'calc(100vw - 32px)',
         disableClose: true,
-        data: { provider }
+        data: { provider, organizationId: this.organizationId(), canShare: this.canEditShared() }
       }).closed
     )
     if (result) await this.refresh()
   }
   async editConnection(provider: IAiProviderEntity, copilot: ICopilot) {
+    if (!this.canEditConnection(copilot)) return
     const result = await firstValueFrom(
       this.dialog.open(CopilotAiProviderAuthComponent, {
         backdropClass: 'backdrop-blur-xs-black',
@@ -325,6 +374,7 @@ export class CopilotBasicComponent {
     if (result) await this.refresh()
   }
   bulkReplace() {
+    if (!this.canEditShared()) return
     this.dialog.open(ModelReplacementDialogComponent, {
       backdropClass: 'backdrop-blur-xs-black',
       panelClass: 'xp-overlay-pane-dialog',
@@ -333,6 +383,7 @@ export class CopilotBasicComponent {
     })
   }
   async defaults() {
+    if (!this.canEditShared()) return
     const saved = await firstValueFrom(
       this.dialog.open<boolean>(DefaultModelsDialogComponent, {
         backdropClass: 'backdrop-blur-xs-black',
@@ -344,6 +395,7 @@ export class CopilotBasicComponent {
     if (saved) await this.refresh()
   }
   async toggleConnection(connection: ICopilot) {
+    if (!this.canEditConnection(connection)) return
     if (
       connection.enabled &&
       !(await firstValueFrom(
@@ -365,7 +417,7 @@ export class CopilotBasicComponent {
   }
 
   async deleteConnection(connection: ICopilot) {
-    if (connection.enabled) return
+    if (connection.enabled || !this.canEditConnection(connection)) return
     const deleted = await firstValueFrom(
       this.dialog.open<boolean>(ConnectionDeletionDialogComponent, {
         backdropClass: 'backdrop-blur-xs-black',

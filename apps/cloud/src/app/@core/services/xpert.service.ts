@@ -1,3 +1,5 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
+import { SKIP_AUTH_REFRESH } from '../auth/http-context'
 import type { AssistantSharingState, AssistantSharingUser, AssistantSharingGroup } from '@xpert-ai/contracts'
 import { computed, inject, Injectable } from '@angular/core'
 import {
@@ -10,7 +12,7 @@ import {
   TWorkflowTriggerMeta
 } from '@cloud/app/@core/state'
 import { toParams } from '@xpert-ai/headless-ui'
-import { HttpErrorResponse, HttpParams } from '@angular/common/http'
+import { HttpContext, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { derivedFrom } from 'ngxtension/derived-from'
 import { NGXLogger } from 'ngx-logger'
 import { BehaviorSubject, catchError, map, Observable, pipe, tap, throwError } from 'rxjs'
@@ -128,6 +130,7 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
 
   constructor() {
     super(API_XPERT_ROLE)
+    this.publications.changes$.pipe(takeUntilDestroyed()).subscribe(() => this.refresh())
   }
 
   getTagUsage(tagId: string, skip = 0) {
@@ -187,6 +190,36 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
 
   setAsLatest(id: string) {
     return this.httpClient.post(this.apiBaseUrl + `/${id}/latest`, {})
+  }
+
+  listMcpBindingTargets(workspaceId: string, toolsetId: string) {
+    return this.httpClient.get<
+      Array<Pick<IXpert, 'id' | 'name' | 'title'> & { linked: boolean; enabled?: string[]; locked?: boolean }>
+    >(
+      this.apiBaseUrl + `/by-workspace/${encodeURIComponent(workspaceId)}/mcp-bindings/${encodeURIComponent(toolsetId)}`
+    )
+  }
+
+  bindMcp(id: string, workspaceId: string, toolsetId: string, enabled: string[]) {
+    return this.httpClient.post<{ id: string }>(this.apiBaseUrl + `/${id}/draft/mcp`, {
+      workspaceId,
+      toolsetId,
+      enabled
+    })
+  }
+
+  composeMcp(id: string, workspaceId: string, toolsetId: string, enabled: string[] | null) {
+    return this.httpClient.post<{
+      agentKey: string
+      key: string
+      enabled: string[] | null
+      node?: TXpertTeamDraft['nodes'][number]
+      edge?: TXpertTeamDraft['connections'][number]
+    }>(this.apiBaseUrl + `/${id}/draft/mcp/preview`, { workspaceId, toolsetId, enabled })
+  }
+
+  unbindMcp(id: string, workspaceId: string, toolsetId: string) {
+    return this.httpClient.delete<{ id: string }>(this.apiBaseUrl + `/${id}/draft/mcp/${workspaceId}/${toolsetId}`)
   }
 
   saveDraft(id: string, draft: TXpertTeamDraft) {
@@ -295,7 +328,6 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
       })
       .pipe(
         tap(() => {
-          this.refresh()
           this.publications.changes$.next({ assistantId: id, organizationId })
         })
       )
@@ -509,7 +541,10 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
   }
 
   getChatApp(slug: string) {
-    return this.httpClient.get<IXpert>(this.apiBaseUrl + `/${slug}/app`, { withCredentials: true })
+    return this.httpClient.get<IXpert>(this.apiBaseUrl + `/${encodeURIComponent(slug)}/app`, {
+      withCredentials: true,
+      context: new HttpContext().set(SKIP_AUTH_REFRESH, true)
+    })
   }
 
   createPublicChatkitSession(identifier: string, currentClientSecret?: string | null) {

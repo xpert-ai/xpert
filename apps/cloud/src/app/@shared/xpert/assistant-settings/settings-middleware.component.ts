@@ -25,6 +25,7 @@ import {
   WorkflowNodeTypeEnum
 } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   myRxResource,
   XpI18nPipe,
   ZardButtonComponent,
@@ -53,6 +54,7 @@ import { XpertSettingsEditor } from './xpert-settings.editor'
   standalone: true,
   providers: [JsonSchemaWidgetStrategyRegistry, ...provideJsonSchemaWidgets()],
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     TranslateModule,

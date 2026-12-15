@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { OpenConversationAction, XpertExtensionViewManifest } from '@xpert-ai/contracts'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft } from '@/icons/hugeicons'
 import { invoke } from '../host'
 import { t } from '../i18n'
 import { ProfileError, ProfileLoading } from './ProfileState'

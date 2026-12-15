@@ -4,6 +4,7 @@ import { Component, computed, inject, signal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import type { IXpert, IXpertProject } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   ZardBadgeComponent,
   ZardButtonComponent,
   ZardSelectImports,
@@ -23,6 +24,7 @@ export interface XpertProjectAssistantsDialogData {
   standalone: true,
   selector: 'xp-project-assistants-dialog',
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     XpDialogActionGroupDirective,
     CommonModule,
@@ -50,7 +52,7 @@ export interface XpertProjectAssistantsDialogData {
           [attr.aria-label]="'XP.XProject.Close' | translate"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
 
@@ -92,7 +94,11 @@ export interface XpertProjectAssistantsDialogData {
                   [attr.aria-label]="'XP.XProject.RemoveXpert' | translate"
                   (click)="remove(assistant)"
                 >
-                  <i class="ri-delete-bin-line text-text-destructive"></i>
+                  <z-icon
+                    zType="huge-trash"
+                    class="inline-flex size-[1em] text-[length:inherit] text-text-destructive"
+                    aria-hidden="true"
+                  />
                 </button>
               </div>
             } @empty {
@@ -120,7 +126,9 @@ export interface XpertProjectAssistantsDialogData {
               }
             </z-select>
             <button z-button zType="default" type="button" [zDisabled]="!selectedId() || busy()" (click)="add()">
-              <i class="ri-add-line"></i>{{ 'XP.XProject.AddExpert' | translate }}
+              <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+                'XP.XProject.AddExpert' | translate
+              }}
             </button>
           </div>
           @if (!availableCandidates().length) {

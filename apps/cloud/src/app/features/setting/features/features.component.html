@@ -6,7 +6,9 @@
     </div>
     @if (canUpgrade()) {
       <button z-button zType="outline" type="button" [zDisabled]="loading()" (click)="upgrade()">
-        <i class="ri-loop-left-line" aria-hidden="true"></i>{{ 'XP.KEY_WORDS.Upgrade' | translate }}
+        <z-icon zType="huge-repeat" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          'XP.KEY_WORDS.Upgrade' | translate
+        }}
       </button>
     }
   </header>

@@ -1,5 +1,22 @@
 @reference "../../../../../styles/tailwind-reference.css";
 
 :host {
-  @apply relative flex grow flex-col px-12 pb-4 min-h-0 overflow-hidden;
+  @apply relative mx-auto flex h-full min-h-0 w-full max-w-[1440px] flex-col overflow-auto px-4 py-4 sm:px-6 lg:px-8;
+  container-type: inline-size;
+}
+
+.skill-art {
+  isolation: isolate;
+}
+
+.skill-art::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(currentColor 0.8px, transparent 1px) 0 0 / 14px 14px,
+    radial-gradient(ellipse, currentColor, transparent 70%);
+  opacity: 0.14;
+  mask-image: radial-gradient(ellipse, currentColor 40%, transparent 72%);
 }

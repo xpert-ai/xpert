@@ -28,10 +28,10 @@ const HIDDEN_MODEL_FEATURE_TAGS = new Set<string>([
 ])
 
 const MULTIMODAL_FEATURE_ICON_CLASSES: Record<string, string> = {
-  [ModelFeature.VISION]: 'ri-eye-line',
-  [ModelFeature.VIDEO]: 'ri-video-line',
-  audio: 'ri-volume-up-line',
-  document: 'ri-file-text-line'
+  [ModelFeature.VISION]: 'huge-eye',
+  [ModelFeature.VIDEO]: 'huge-video',
+  audio: 'huge-volume',
+  document: 'huge-file-text'
 }
 
 export function providerModelDisplayTags(model: ProviderModel | null | undefined): ModelTag[] {

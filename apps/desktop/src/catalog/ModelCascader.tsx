@@ -12,7 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger
 } from '@xpert-ai/shadcn-ui'
-import { Brain, Check, ChevronDown, ChevronRight, Eye, ScanText, Sparkles, Wrench, Boxes } from 'lucide-react'
+import { Brain, Check, ChevronDown, ChevronRight, Eye, ScanText, Sparkles, Wrench, Boxes } from '@/icons/hugeicons'
 import { t } from '../i18n'
 import { isComputerModel, matchesModel, modelTags, providerGroups, rankModels, type ModelOption } from './model-options'
 

@@ -1,34 +1,46 @@
+import { SkillReadmeComponent } from './skill-readme.component'
 import {
-  ZardButtonComponent,
-  XpDialogFrameImports,
-  ZardInputDirective,
+  installMethods,
+  skillInitials,
+  skillTone,
+  skillSource,
+  type InstallMethod,
+  type SkillSource
+} from './skill-library'
+import {
   OverlayAnimation1,
-  injectConfirmDelete,
+  XpDialogFrameImports,
   XpSpinComponent,
-  myRxResource,
-  XpI18nPipe,
-  cx,
   ZardBadgeComponent,
+  ZardButtonComponent,
   ZardCardImports,
   ZardCheckboxComponent,
+  ZardEmptyComponent,
   ZardIconComponent,
-  ZardInputGroupComponent
+  ZardMenuImports,
+  ZardSearchInputComponent,
+  injectConfirmDelete
 } from '@xpert-ai/headless-ui'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
-import { CdkMenuModule } from '@angular/cdk/menu'
 import { CommonModule } from '@angular/common'
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
   model,
+  linkedSignal,
+  untracked,
   signal,
   TemplateRef,
   viewChild
 } from '@angular/core'
+import { rxResource } from '@angular/core/rxjs-interop'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
+import { injectLanguage } from '@cloud/app/@core/providers/translate'
 import {
   FileWorkbenchComponent,
   FileWorkbenchDownloadPayload,
@@ -46,24 +58,25 @@ import {
 } from '@cloud/app/@shared/skills'
 import { IconComponent } from '@cloud/app/@shared/avatar'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { firstValueFrom, forkJoin } from 'rxjs'
+import { resolveI18nText } from '@xpert-ai/contracts'
+import { EMPTY, catchError, firstValueFrom, forkJoin, of, take, throwIfEmpty } from 'rxjs'
 import { getErrorMessage, injectSkillPackageAPI, injectToastr } from '../../../../@core'
+import { PageLeaveService } from '../../../../@core/services/page-leave.service'
 import type { IconDefinition, ISkillPackage, ISkillRepository, ISkillRepositoryIndex } from '../../../../@core'
 import { XpertAssistantFacade } from '../../assistant-shell/assistant.facade'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { XpertSkillUploadDialogComponent } from './skill-upload-dialog.component'
 
-type MobilePane = 'skills' | 'tree' | 'file'
-
 @Component({
   standalone: true,
   imports: [
+    SkillReadmeComponent,
+    ...ZardMenuImports,
+    ZardEmptyComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
     TranslateModule,
-    CdkMenuModule,
-    XpI18nPipe,
     XpSpinComponent,
     FileWorkbenchComponent,
     XpertGithubSkillInstallComponent,
@@ -74,8 +87,7 @@ type MobilePane = 'skills' | 'tree' | 'file'
     ZardButtonComponent,
     ZardCheckboxComponent,
     ZardIconComponent,
-    ZardInputDirective,
-    ZardInputGroupComponent,
+    ZardSearchInputComponent,
     ...ZardCardImports,
     ...XpDialogFrameImports
   ],
@@ -86,64 +98,100 @@ type MobilePane = 'skills' | 'tree' | 'file'
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertWorkspaceSkillsComponent {
-  readonly cx = cx
+  readonly installMethods = installMethods
+  readonly skillSource = skillSource
+  readonly visibilityKeys = {
+    private: 'XP.Skill.PrivateVisibility',
+    team: 'XP.Skill.TeamVisibility',
+    tenant: 'XP.Xpert.TenantShared'
+  } as const
+  readonly sourceOptions = {
+    github: { icon: 'ri-github-fill', labelKey: 'XP.Skill.GithubSource' },
+    local: { icon: 'huge-file-zip', labelKey: 'XP.Skill.LocalAuthor' },
+    repository: { icon: 'huge-layers', labelKey: 'XP.Skill.RepositorySource' },
+    embedded: { icon: 'huge-box', labelKey: 'XP.Skill.OtherSources' }
+  } as const
+  readonly formatDialog = viewChild.required<TemplateRef<unknown>>('formatDialog')
+  readonly view = signal<'list' | 'grid'>('list')
+  readonly showDetail = signal(false)
+  readonly #editorWorkspaceId = signal<string | null>(null)
+  readonly showFiles = computed(() => !!this.#editorWorkspaceId())
+  readonly workbenchPane = signal<'tree' | 'file'>('tree')
+  readonly filter = signal<SkillSource | null>(null)
+  readonly sources = computed(() => Array.from(new Set(this.skills().map(skillSource))))
+  readonly batch = signal(false)
+  readonly managing = computed(() => this.batch() && this.canWrite())
 
-  readonly defaultSkillIcon: IconDefinition = {
-    type: 'emoji',
-    value: '🧩',
-    size: 20
-  }
+  readonly skillInitials = skillInitials
+  readonly workspaceId = computed(() => this.workspace()?.id)
 
   readonly #translate = inject(TranslateService)
+  readonly #language = injectLanguage()
   readonly #dialog = inject(Dialog)
   readonly #toastr = injectToastr()
   readonly #assistantFacade = inject(XpertAssistantFacade, { optional: true })
   readonly homeComponent = inject(XpertWorkspaceHomeComponent)
   readonly skillPackageAPI = injectSkillPackageAPI()
   readonly confirmDelete = injectConfirmDelete()
-  readonly #compactNumber = new Intl.NumberFormat('en', {
-    notation: 'compact',
-    maximumFractionDigits: 1
-  })
+  readonly #compactNumber = computed(
+    () =>
+      new Intl.NumberFormat(this.#language(), {
+        notation: 'compact',
+        maximumFractionDigits: 1
+      })
+  )
 
   readonly registerRepositoryDialog = viewChild<TemplateRef<unknown>>('registerRepositoryDialog')
   readonly githubInstallDialog = viewChild<TemplateRef<unknown>>('githubInstallDialog')
   readonly fileWorkbench = viewChild(FileWorkbenchComponent)
 
   readonly workspace = this.homeComponent.workspace
-  readonly #skillsResource = myRxResource({
-    request: () => this.workspace()?.id,
-    loader: ({ request: workspaceId }) =>
-      workspaceId
-        ? this.skillPackageAPI.getAllByWorkspace(workspaceId, {
-            relations: ['skillIndex', 'skillIndex.repository']
-          })
-        : null
+  readonly canWrite = this.homeComponent.canWriteWorkspace
+
+  constructor() {
+    inject(PageLeaveService).register(() => this.confirmLeave(), inject(DestroyRef))
+    onWorkspaceLaunch(this.homeComponent, 'skills', {
+      create: () => this.openUploadDialog(),
+      items: () => this.skills(),
+      open: (item) => this.#pendingAssistantSkillId.set(item.id)
+    })
+  }
+  readonly #skillsResource = rxResource({
+    params: () => this.workspaceId() || undefined,
+    stream: ({ params: workspaceId }) =>
+      this.skillPackageAPI.getAllByWorkspace(workspaceId, {
+        relations: ['skillIndex', 'skillIndex.repository']
+      })
   })
 
   readonly #loading = signal(false)
-  readonly loading = computed(() => this.#skillsResource.status() === 'loading' || this.#loading())
-  readonly skills = computed(() => this.#skillsResource.value()?.items ?? [])
+  readonly loading = computed(() => this.#skillsResource.isLoading() || this.#loading())
+  readonly listError = this.#skillsResource.error
+  readonly skills = computed(() => (this.#skillsResource.hasValue() ? (this.#skillsResource.value().items ?? []) : []))
   readonly search = model<string>('')
   readonly selectedRepository = model<ISkillRepository | null>(null)
-  readonly mobilePane = model<MobilePane>('skills')
-  readonly workbenchPane = computed<'tree' | 'file'>(() => (this.mobilePane() === 'file' ? 'file' : 'tree'))
-
-  readonly selectedSkillIds = signal<Set<string>>(new Set())
+  readonly selectedSkillIds = linkedSignal(() => {
+    this.search()
+    this.filter()
+    this.managing()
+    this.workspaceId()
+    return new Set<string>()
+  })
   readonly activeSkillId = signal<string | null>(null)
   readonly downloadingSkillIds = signal<Set<string>>(new Set())
   readonly #pendingAssistantSkillId = signal<string | null>(null)
-  readonly activeSkill = computed(
-    () => this.skills().find((skill) => skill.id && skill.id === this.activeSkillId()) ?? null
-  )
+  readonly activeSkill = computed(() => {
+    if (this.showFiles() && this.#editorWorkspaceId() !== this.workspaceId()) return null
+    return this.skills().find((skill) => skill.id && skill.id === this.activeSkillId()) ?? null
+  })
   readonly filteredSkills = computed(() => {
     const term = this.search().trim().toLowerCase()
-    if (!term) {
-      return this.skills()
-    }
-
-    return this.skills().filter((skill) =>
+    const source = this.filter()
+    const skills = source ? this.skills().filter((skill) => skillSource(skill) === source) : this.skills()
+    if (!term) return skills
+    return skills.filter((skill) =>
       [
+        skill.name,
         this.displayName(skill),
         this.skillSummary(skill),
         this.repositoryLabel(skill),
@@ -159,14 +207,24 @@ export class XpertWorkspaceSkillsComponent {
         .includes(term)
     )
   })
-  readonly hasSelection = computed(() => this.selectedSkillIds().size > 0)
-  readonly allSelected = computed(
-    () => this.skills().length > 0 && this.selectedSkillIds().size === this.skills().length
+  readonly selectedSkills = computed(() =>
+    this.filteredSkills().filter((skill) => skill.id && this.selectedSkillIds().has(skill.id))
   )
-  readonly partialSelected = computed(() => {
-    const total = this.skills().length
-    const selected = this.selectedSkillIds().size
-    return selected > 0 && selected < total
+  readonly allSelected = computed(
+    () => this.filteredSkills().length > 0 && this.selectedSkills().length === this.filteredSkills().length
+  )
+  readonly partialSelected = computed(() => !!this.selectedSkills().length && !this.allSelected())
+
+  readonly #resetWorkspace = effect(() => {
+    const workspaceId = this.workspaceId()
+    this.#pendingAssistantSkillId.set(null)
+    this.resetFilters()
+    this.batch.set(false)
+    this.showDetail.set(false)
+    // The workspace can also change outside a router transition (e.g. membership updates).
+    untracked(() => {
+      if (this.showFiles() && this.#editorWorkspaceId() !== workspaceId) void this.backToSkills()
+    })
   })
 
   readonly registering = signal(false)
@@ -203,65 +261,50 @@ export class XpertWorkspaceSkillsComponent {
       return
     }
 
-    this.activeSkillId.set(pendingSkillId)
-    this.mobilePane.set('tree')
     this.#pendingAssistantSkillId.set(null)
+    untracked(() => {
+      // A background refresh must never replace a file being edited.
+      if (this.showFiles()) return
+      this.focusSkill(pendingSkillId)
+    })
   })
 
-  readonly loadActiveSkillFiles: FileWorkbenchFilesLoader = (path?: string) => {
-    const workspaceId = this.workspace()?.id
+  private fileContext() {
+    const workspaceId = this.#editorWorkspaceId()
     const skillId = this.activeSkillId()
-    if (!workspaceId || !skillId) {
-      return []
+    if (!workspaceId || workspaceId !== this.workspaceId() || !skillId) {
+      throw new Error(this.#translate.instant('XP.Skill.ActiveSkillRequired'))
     }
+    return { workspaceId, skillId }
+  }
+
+  readonly loadActiveSkillFiles: FileWorkbenchFilesLoader = (path?: string) => {
+    const { workspaceId, skillId } = this.fileContext()
     return this.skillPackageAPI.getFiles(workspaceId, skillId, path)
   }
 
   readonly loadActiveSkillFile: FileWorkbenchFileLoader = (path: string) => {
-    const workspaceId = this.workspace()?.id
-    const skillId = this.activeSkillId()
-    if (!workspaceId || !skillId) {
-      throw new Error('Active skill is required')
-    }
+    const { workspaceId, skillId } = this.fileContext()
     return this.skillPackageAPI.getFile(workspaceId, skillId, path)
   }
 
   readonly saveActiveSkillFile: FileWorkbenchFileSaver = (path: string, content: string) => {
-    const workspaceId = this.workspace()?.id
-    const skillId = this.activeSkillId()
-    if (!workspaceId || !skillId) {
-      throw new Error('Active skill is required')
-    }
+    const { workspaceId, skillId } = this.fileContext()
     return this.skillPackageAPI.saveFile(workspaceId, skillId, path, content)
   }
 
   readonly uploadActiveSkillFile: FileWorkbenchFileUploader = (file: File, path: string) => {
-    const workspaceId = this.workspace()?.id
-    const skillId = this.activeSkillId()
-    if (!workspaceId || !skillId) {
-      throw new Error('Active skill is required')
-    }
-
+    const { workspaceId, skillId } = this.fileContext()
     return this.skillPackageAPI.uploadFile(workspaceId, skillId, file, path)
   }
 
   readonly deleteActiveSkillFile: FileWorkbenchFileDeleter = (path: string) => {
-    const workspaceId = this.workspace()?.id
-    const skillId = this.activeSkillId()
-    if (!workspaceId || !skillId) {
-      throw new Error('Active skill is required')
-    }
-
+    const { workspaceId, skillId } = this.fileContext()
     return this.skillPackageAPI.deleteFile(workspaceId, skillId, path)
   }
 
   readonly downloadActiveSkillFile: FileWorkbenchFileDownloader = async (path, item) => {
-    const workspaceId = this.workspace()?.id
-    const skillId = this.activeSkillId()
-    if (!workspaceId || !skillId) {
-      throw new Error('Active skill is required')
-    }
-
+    const { workspaceId, skillId } = this.fileContext()
     const blob = await firstValueFrom(this.skillPackageAPI.downloadFile(workspaceId, skillId, path))
     return {
       kind: 'blob',
@@ -270,47 +313,53 @@ export class XpertWorkspaceSkillsComponent {
     } satisfies FileWorkbenchDownloadPayload
   }
 
-  readonly #syncSelectionWithData = effect(() => {
-    const ids = new Set(
-      this.skills()
-        .map((skill) => skill.id)
-        .filter((id): id is string => !!id)
-    )
-    this.selectedSkillIds.update((selected) => {
-      const next = new Set<string>()
-      selected.forEach((id) => {
-        if (ids.has(id)) {
-          next.add(id)
-        }
-      })
-      if (next.size === selected.size) {
-        return selected
-      }
-      return next
-    })
-  })
-
   readonly #syncActiveSkillWithData = effect(() => {
-    const skills = this.skills()
-    const activeId = this.activeSkillId()
-
-    if (!skills.length) {
-      this.activeSkillId.set(null)
+    if (this.showFiles()) {
+      if (this.#editorWorkspaceId() !== this.workspaceId() || this.loading() || this.listError()) return
+      if (!this.activeSkill() && !this.fileWorkbench()?.dirty()) this.#editorWorkspaceId.set(null)
       return
     }
-
-    if (!activeId || !skills.some((skill) => skill.id === activeId)) {
-      this.activeSkillId.set(skills[0]?.id ?? null)
-    }
+    const rows = this.filteredSkills()
+    if (!rows.some((skill) => skill.id === this.activeSkillId())) this.activeSkillId.set(rows[0]?.id ?? null)
   })
 
-  getSkillIcon(skill: ISkillPackage | null | undefined): IconDefinition {
+  retrySkills() {
+    this.#skillsResource.reload()
+  }
+
+  resetFilters() {
+    this.filter.set(null)
+    this.search.set('')
+  }
+
+  private focusSkill(id: string) {
+    this.resetFilters()
+    this.view.set('list')
+    this.batch.set(false)
+    this.activeSkillId.set(id)
+    this.showDetail.set(true)
+  }
+
+  openFormatDialog() {
+    this.#dialog.open(this.formatDialog(), {
+      backdropClass: 'backdrop-blur-xs-black',
+      panelClass: 'xp-overlay-pane-dialog',
+      maxWidth: 'calc(100vw - 2rem)'
+    })
+  }
+
+  install(method: InstallMethod) {
+    if (method === 'github') this.openGithubInstallDialog()
+    else if (method === 'local') this.openUploadDialog()
+    else this.registerFromRepository()
+  }
+
+  getSkillIcon(skill: ISkillPackage): IconDefinition | null {
     const icon =
       normalizeSkillIcon(skill?.metadata?.icon) ??
-      normalizeSkillIcon(skill?.metadata?.commands?.find((command) => normalizeSkillIcon(command.icon))?.icon) ??
-      this.defaultSkillIcon
+      normalizeSkillIcon(skill?.metadata?.commands?.find((command) => normalizeSkillIcon(command.icon))?.icon)
 
-    if (icon.color || icon.type === 'image') {
+    if (!icon || icon.color || icon.type === 'image') {
       return icon
     }
 
@@ -321,11 +370,7 @@ export class XpertWorkspaceSkillsComponent {
   }
 
   skillAccentColor(skill: ISkillPackage | null | undefined): string {
-    return readSkillMetadataColor(skill?.metadata) || 'var(--primary)'
-  }
-
-  skillCardBackground(active: boolean): string {
-    return active ? 'var(--muted)' : 'var(--card)'
+    return readSkillMetadataColor(skill?.metadata) || skillTone(skill?.name || skill?.id || '')
   }
 
   skillIconBackground(active: boolean): string {
@@ -335,18 +380,25 @@ export class XpertWorkspaceSkillsComponent {
   }
 
   displayName(skill: ISkillPackage | null | undefined): string {
-    return readI18nText(skill?.metadata?.displayName) || skill?.name || skill?.metadata?.name || '-'
+    return (
+      resolveI18nText(skill?.metadata?.displayName, this.#language()) || skill?.name || skill?.metadata?.name || '-'
+    )
   }
 
   skillSummary(skill: ISkillPackage | null | undefined): string {
-    return readI18nText(skill?.metadata?.summary) || readI18nText(skill?.metadata?.description) || '-'
+    const summary = [
+      resolveI18nText(skill?.metadata?.summary, this.#language()),
+      resolveI18nText(skill?.metadata?.description, this.#language()),
+      skill?.skillIndex?.description
+    ].find((value) => value?.trim() && !/^[|>][+-]?$/.test(value.trim()))
+    return summary || skill?.metadata?.tags?.join(' · ') || this.repositoryLabel(skill)
   }
 
   repositoryLabel(skill: ISkillPackage | null | undefined): string {
     return (
       skill?.skillIndex?.repository?.name ||
       readGithubProvenanceText(skill?.metadata, 'repositoryUrl') ||
-      this.translateDefault('XP.Skill.DirectUpload', 'Direct Upload')
+      this.#translate.instant('XP.Skill.DirectUpload')
     )
   }
 
@@ -356,8 +408,7 @@ export class XpertWorkspaceSkillsComponent {
     }
 
     return (
-      readGithubProvenanceText(skill?.metadata, 'sourceProvider') ||
-      this.translateDefault('XP.Skill.LocalProvider', 'local')
+      readGithubProvenanceText(skill?.metadata, 'sourceProvider') || this.#translate.instant('XP.Skill.LocalProvider')
     )
   }
 
@@ -367,12 +418,12 @@ export class XpertWorkspaceSkillsComponent {
       skill?.skillIndex?.publisher?.name ||
       skill?.skillIndex?.publisher?.handle ||
       skill?.metadata?.author?.name ||
-      this.translateDefault('XP.Skill.LocalAuthor', 'Local upload')
+      this.#translate.instant('XP.Skill.LocalAuthor')
     )
   }
 
   formatStat(value?: number | null): string {
-    return typeof value === 'number' && Number.isFinite(value) ? this.#compactNumber.format(value) : '--'
+    return typeof value === 'number' && Number.isFinite(value) ? this.#compactNumber().format(value) : '--'
   }
 
   isDownloadingSkill(skillId: string | null | undefined) {
@@ -382,18 +433,17 @@ export class XpertWorkspaceSkillsComponent {
   async onInstalling(skill: ISkillRepositoryIndex) {
     const workspaceId = this.workspace()?.id
     const indexId = skill.id
-    if (!workspaceId || !indexId) {
+    if (!this.canWrite() || !workspaceId || !indexId) {
       return
     }
 
     this.registering.set(true)
     try {
-      await firstValueFrom(this.skillPackageAPI.installPackage(workspaceId, indexId))
-      this.#toastr.success(
-        this.#translate.instant('XP.Skill.SkillPackageInstalled', {
-          Default: 'Skill is ready. Existing installs are reused, and newer versions update automatically.'
-        })
-      )
+      const installed = await firstValueFrom(this.skillPackageAPI.installPackage(workspaceId, indexId))
+      if (this.workspaceId() !== workspaceId) return
+      this.resetFilters()
+      this.#pendingAssistantSkillId.set(installed?.id ?? null)
+      this.#toastr.success(this.#translate.instant('XP.Skill.SkillPackageInstalled'))
       this.#skillsResource.reload()
     } catch (error) {
       this.#toastr.danger(getErrorMessage(error))
@@ -404,9 +454,7 @@ export class XpertWorkspaceSkillsComponent {
 
   openUploadDialog() {
     const workspaceId = this.workspace()?.id
-    if (!workspaceId) {
-      return
-    }
+    if (!this.canWrite() || !workspaceId) return
 
     this.#dialog
       .open<ISkillPackage[] | null>(XpertSkillUploadDialogComponent, {
@@ -416,15 +464,17 @@ export class XpertWorkspaceSkillsComponent {
         data: { workspaceId }
       })
       .closed.subscribe((result) => {
-        if (result?.length) {
+        if (result?.length && workspaceId === this.workspace()?.id) {
+          this.resetFilters()
           this.#skillsResource.reload()
+          this.#pendingAssistantSkillId.set(result[0]?.id ?? null)
         }
       })
   }
 
   openGithubInstallDialog() {
     const dialogTemplate = this.githubInstallDialog()
-    if (!dialogTemplate || !this.workspace()?.id) {
+    if (!this.canWrite() || !dialogTemplate || !this.workspace()?.id) {
       return
     }
 
@@ -442,17 +492,18 @@ export class XpertWorkspaceSkillsComponent {
   }
 
   onGithubSkillsInstalled(packages: ISkillPackage[]) {
+    this.resetFilters()
     this.#skillsResource.reload()
     const firstPackageId = packages.find((item) => !!item.id)?.id
     if (firstPackageId) {
-      this.activeSkillId.set(firstPackageId)
+      this.#pendingAssistantSkillId.set(firstPackageId)
     }
     this.closeGithubInstallDialog()
   }
 
   registerFromRepository() {
     const dialogTemplate = this.registerRepositoryDialog()
-    if (!dialogTemplate) {
+    if (!this.canWrite() || !dialogTemplate || !this.workspace()?.id) {
       return
     }
 
@@ -475,27 +526,39 @@ export class XpertWorkspaceSkillsComponent {
   }
 
   async activateSkill(skill: ISkillPackage) {
-    const skillId = skill.id
-    if (!skillId) {
+    const id = skill.id
+    if (!id) return
+    if (this.managing()) {
+      this.setSkillSelection(id, !this.selectedSkillIds().has(id))
       return
     }
-
-    if (skillId === this.activeSkillId()) {
-      this.mobilePane.set('tree')
-      return
+    const select = () => {
+      this.activeSkillId.set(id)
+      this.view.set('list')
+      this.showDetail.set(true)
     }
+    const workbench = this.fileWorkbench()
+    if (workbench) await workbench.guardDirtyBefore(select)
+    else select()
+  }
 
-    const run = async () => {
-      this.activeSkillId.set(skillId)
-      this.mobilePane.set('tree')
-    }
+  openFiles(skill: ISkillPackage) {
+    const workspaceId = this.workspaceId()
+    if (!workspaceId || !skill.id || this.managing()) return
+    this.activeSkillId.set(skill.id)
+    this.workbenchPane.set('tree')
+    this.#editorWorkspaceId.set(workspaceId)
+  }
 
-    const fileWorkbench = this.fileWorkbench()
-    if (fileWorkbench) {
-      await fileWorkbench.guardDirtyBefore(run)
-    } else {
-      await run()
-    }
+  async confirmLeave(): Promise<boolean> {
+    return this.fileWorkbench()?.guardDirtyBefore() ?? true
+  }
+
+  async backToSkills() {
+    const back = () => this.#editorWorkspaceId.set(null)
+    const workbench = this.fileWorkbench()
+    if (workbench) await workbench.guardDirtyBefore(back)
+    else back()
   }
 
   async downloadSkillPackage(skill: ISkillPackage, event?: MouseEvent) {
@@ -518,6 +581,7 @@ export class XpertWorkspaceSkillsComponent {
   }
 
   deleteSkill(skill: ISkillPackage) {
+    if (!this.canWrite()) return
     const skillId = skill.id
     const workspaceId = this.workspace()?.id
     if (!skillId) {
@@ -529,26 +593,19 @@ export class XpertWorkspaceSkillsComponent {
 
     this.confirmDelete(
       {
-        title: this.#translate.instant('XP.Skill.DeleteSkillPackageTitle', {
-          Default: 'Delete Skill Package'
-        }),
+        title: this.#translate.instant('XP.Skill.DeleteSkillPackageTitle'),
         value: skill.name,
-        information: this.#translate.instant('XP.Skill.DeleteSkillPackageInfo', {
-          Default: 'Are you sure you want to delete this skill package? This action cannot be undone.'
-        })
+        information: this.#translate.instant('XP.Skill.DeleteSkillPackageInfo')
       },
       () => {
+        if (!this.canWrite() || workspaceId !== this.workspaceId()) return EMPTY
         this.#loading.set(true)
         return this.skillPackageAPI.uninstallPackageInWorkspace(workspaceId, skillId)
       }
     ).subscribe({
       next: () => {
         this.#loading.set(false)
-        this.#toastr.success(
-          this.#translate.instant('XP.Skill.SkillPackageDeleted', {
-            Default: 'Skill Package Deleted'
-          })
-        )
+        this.#toastr.success(this.#translate.instant('XP.Skill.SkillPackageDeleted'))
         this.#skillsResource.reload()
       },
       error: (error) => {
@@ -558,30 +615,16 @@ export class XpertWorkspaceSkillsComponent {
     })
   }
 
-  toggleSelectAll(event: Event) {
-    const checked = (event.target as HTMLInputElement).checked
-    this.setAllSkillSelection(checked)
-  }
-
   setAllSkillSelection(checked: boolean) {
     this.selectedSkillIds.set(
       checked
         ? new Set(
-            this.skills()
+            this.filteredSkills()
               .map((skill) => skill.id)
               .filter((id): id is string => !!id)
           )
         : new Set()
     )
-  }
-
-  toggleSkillSelection(skillId: string | null | undefined, event: Event) {
-    if (!skillId) {
-      return
-    }
-
-    const checked = (event.target as HTMLInputElement).checked
-    this.setSkillSelection(skillId, checked)
   }
 
   setSkillSelection(skillId: string | null | undefined, checked: boolean) {
@@ -606,49 +649,57 @@ export class XpertWorkspaceSkillsComponent {
       return
     }
 
-    const ids = Array.from(this.selectedSkillIds())
+    if (!this.managing()) return
+    const ids = this.selectedSkills().flatMap((skill) => (skill.id ? [skill.id] : []))
     if (!ids.length) {
       return
     }
 
+    const failures: { id: string; error: unknown }[] = []
     this.confirmDelete(
       {
-        title: this.#translate.instant('XP.Skill.DeleteSkillPackageTitle', {
-          Default: 'Delete Skill Package'
-        }),
+        title: this.#translate.instant('XP.Skill.DeleteSkillPackageTitle'),
         value: this.#translate.instant('XP.Skill.SelectedSkillPackages', {
-          Default: `${ids.length} selected`,
           count: ids.length
         }),
-        information: this.#translate.instant('XP.Skill.DeleteSkillPackageInfo', {
-          Default: 'Are you sure you want to delete this skill package? This action cannot be undone.'
-        })
+        information: this.#translate.instant('XP.Skill.DeleteSkillPackageInfo')
       },
       () => {
+        if (!this.canWrite() || workspaceId !== this.workspaceId()) return EMPTY
         this.#loading.set(true)
-        return forkJoin(ids.map((id) => this.skillPackageAPI.uninstallPackageInWorkspace(workspaceId, id)))
+        return forkJoin(
+          ids.map((id) =>
+            this.skillPackageAPI.uninstallPackageInWorkspace(workspaceId, id).pipe(
+              take(1),
+              throwIfEmpty(),
+              catchError((error: unknown) => {
+                failures.push({ id, error })
+                return of(null)
+              })
+            )
+          )
+        )
       }
     ).subscribe({
       next: () => {
         this.#loading.set(false)
-        this.selectedSkillIds.set(new Set())
-        this.#toastr.success(
-          this.#translate.instant('XP.Skill.SkillPackagesDeleted', {
-            Default: 'Selected Skill Packages Deleted'
-          })
-        )
+        if (workspaceId !== this.workspaceId()) return
         this.#skillsResource.reload()
+        if (failures.length) {
+          this.selectedSkillIds.update(
+            (selected) => new Set(failures.map(({ id }) => id).filter((id) => selected.has(id)))
+          )
+          this.#toastr.danger(getErrorMessage(failures[0].error))
+          return
+        }
+        this.batch.set(false)
+        this.#toastr.success(this.#translate.instant('XP.Skill.SkillPackagesDeleted'))
       },
       error: (error) => {
         this.#loading.set(false)
         this.#toastr.danger(getErrorMessage(error))
       }
     })
-  }
-
-  private translateDefault(key: string, fallback: string) {
-    const result = this.#translate.instant(key, { Default: fallback })
-    return !result || result === key ? fallback : result
   }
 
   private markDownloadingSkill(skillId: string, downloading: boolean) {
@@ -661,10 +712,6 @@ export class XpertWorkspaceSkillsComponent {
       }
       return next
     })
-  }
-
-  setWorkbenchPane(pane: 'tree' | 'file') {
-    this.mobilePane.set(pane)
   }
 }
 
@@ -681,19 +728,6 @@ function triggerSkillPackageDownload(blob: Blob, fileName: string) {
 
 function toDownloadFileName(value: string) {
   return value.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'skill'
-}
-
-function readI18nText(value: unknown) {
-  if (!value) {
-    return ''
-  }
-  if (typeof value === 'string') {
-    return value
-  }
-  if (isObjectValue(value)) {
-    return readStringProperty(value, 'zh_Hans') || readStringProperty(value, 'en_US')
-  }
-  return ''
 }
 
 function readGithubProvenanceText(metadata: ISkillPackage['metadata'] | null | undefined, key: string): string {

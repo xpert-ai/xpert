@@ -78,12 +78,16 @@
           'XP.Pipeline.ChunkVariableTooltip' | translate: { Default: 'Select the processed blocks for storage.' }
         "
       >
-        <i class="ri-information-2-line text-text-quaternary hover:text-text-tertiary"></i>
+        <z-icon
+          zType="huge-info"
+          class="inline-flex size-[1em] text-[length:inherit] text-text-quaternary hover:text-text-tertiary"
+          aria-hidden="true"
+        />
       </div>
     </div>
 
     <button type="button" class="btn btn-ghost-accent btn-small ml-auto" (click)="addInput()">
-      <i class="ri-add-line"></i>
+      <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </div>
   <div class="space-y-1">
@@ -100,7 +104,7 @@
           class="absolute top-1 right-1 btn w-6 h-6 rounded-lg flex justify-center items-center danger opacity-0 group-hover:opacity-100 transition-opacity"
           (click)="removeInput(i)"
         >
-          <i class="ri-close-line"></i>
+          <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       </div>
     }
@@ -128,13 +132,13 @@
       class="btn btn-secondary btn-medium w-fit"
       [routerLink]="['/xpert/knowledges', knowledgebaseId(), 'configuration']"
     >
-      <i class="ri-settings-3-line mr-1"></i>
+      <z-icon zType="huge-settings" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       {{ 'XP.Knowledgebase.OpenConfiguration' | translate: { Default: 'Open configuration' } }}
     </a>
   }
 </div>
 
-<!-- 
+<!--
 <ng-template #strcutureMenu>
   <div
     cdkMenu

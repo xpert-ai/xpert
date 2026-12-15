@@ -48,6 +48,7 @@ jest.mock('@xpert-ai/headless-ui', () => ({
     }
     return state
   },
+  ZardMenuImports: [],
   ZardButtonComponent: class ZardButtonComponent {},
   ZardIconComponent: class ZardIconComponent {}
 }))
@@ -60,8 +61,10 @@ jest.mock('../../xpert/xpert', () => ({
   XpertNewBlankComponent: class XpertNewBlankComponent {}
 }))
 
-jest.mock('../explore-scope.service', () => ({ ExploreScopeService: class ExploreScopeService {} }))
-jest.mock('../explore-scope.component', () => ({ ExploreScopeComponent: class ExploreScopeComponent {} }))
+jest.mock('@cloud/app/@core/services/application-scope.service', () => ({
+  ApplicationScopeService: class ApplicationScopeService {}
+}))
+jest.mock('../directory/directory.component', () => ({ ExploreDirectoryComponent: class ExploreDirectoryComponent {} }))
 
 jest.mock('./access-request-dialog.component', () => ({
   AgentSquareAccessRequestDialogComponent: class AgentSquareAccessRequestDialogComponent {}
@@ -82,10 +85,11 @@ import {
   XpertTemplateService,
   XpertTypeEnum
 } from '@cloud/app/@core'
-import { ExploreScopeService } from '../explore-scope.service'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import { XpertNewBlankComponent } from '../../xpert/xpert'
 import { AgentSquareAccessRequestDialogComponent } from './access-request-dialog.component'
-import { ExploreAgentSquareComponent, normalizeAgentSquareCatalog } from './agent-square.component'
+import { normalizeAgentSquareCatalog } from '../explore-navigation'
+import { ExploreAgentSquareComponent } from './agent-square.component'
 
 const EMPTY_RESPONSE: IXpertMarketplaceListResponse = {
   items: [],
@@ -167,7 +171,6 @@ describe('ExploreAgentSquareComponent', () => {
   let templateService: { getSummaries: jest.Mock }
   let dialog: { open: jest.Mock }
   let router: { navigate: jest.Mock }
-  let matchMedia: jest.Mock
   let scope: { key: WritableSignal<string>; isTenant: WritableSignal<boolean>; choose: jest.Mock }
 
   beforeEach(async () => {
@@ -180,13 +183,10 @@ describe('ExploreAgentSquareComponent', () => {
     templateService = { getSummaries: jest.fn(() => of([])) }
     dialog = { open: jest.fn(() => ({ closed: of(null) })) }
     router = { navigate: jest.fn() }
-    matchMedia = jest.fn(() => ({ matches: false }))
-    Object.defineProperty(window, 'matchMedia', { configurable: true, value: matchMedia })
-
     await TestBed.configureTestingModule({
       imports: [ExploreAgentSquareComponent],
       providers: [
-        { provide: ExploreScopeService, useValue: scope },
+        { provide: ApplicationScopeService, useValue: scope },
         { provide: XpertMarketplaceService, useValue: marketplaceService },
         { provide: PluginApplicationService, useValue: applicationService },
         { provide: XpertTemplateService, useValue: templateService },
@@ -293,50 +293,40 @@ describe('ExploreAgentSquareComponent', () => {
     expect(fixture.componentInstance.filteredApplications()).toEqual([])
   })
 
-  it('exposes valid application screenshots and a localized accessible label for catalog cards', () => {
-    const application = createApplication('factory')
-    application.application.config.presentation = {
-      screenshots: ['data:image/png;base64,preview', '  ', 'https://cdn.example.com/detail.webp']
-    }
-
-    expect(fixture.componentInstance.applicationScreenshots(application)).toEqual([
-      'data:image/png;base64,preview',
-      'https://cdn.example.com/detail.webp'
-    ])
-    expect(fixture.componentInstance.applicationScreenshotAlt(application)).toBe('Screenshot of Application factory')
+  it('marks the top ranked expert inline without inserting an extra result', () => {
+    const page = fixture.componentInstance
+    page.experts.set([createPublished('one', 'accessible'), createPublished('two')])
+    expect(page.catalogRows().map((row) => row.featured)).toEqual([true, false])
+    expect(page.catalogRows()[0].action).toBe('XP.Explore.Directory.Start')
+    expect(page.catalogRows()[1].action).toBe('Request access')
+    page.toggleBusinessCategory('sales')
+    expect(page.catalogRows().every((row) => !row.featured)).toBe(true)
   })
 
-  it('links a featured expert to its initialized App so the hero can show App screenshots', () => {
-    const featured = createPublished('factory-xpert')
+  it('keeps real featured metadata while suppressing the default pick after sorting or searching', () => {
+    const page = fixture.componentInstance
+    const highlighted = createPublished('featured')
+    highlighted.marketplace.featured = true
+    page.experts.set([createPublished('ordinary'), highlighted])
+    page.setExpertSort('updated')
+    expect(page.catalogRows().map((row) => row.featured)).toEqual([false, true])
+    page.setExpertSort('match')
+    fixture.componentRef.setInput('search', 'filtered')
+    expect(page.catalogRows().map((row) => row.featured)).toEqual([false, true])
+  })
+
+  it('keeps the details and primary actions distinct in application rows', () => {
+    const page = fixture.componentInstance
+    page.catalog.set('applications')
     const application = createApplication('factory', 'ready')
-    application.status.xpertId = featured.xpert.id
-    application.application.config.presentation = { screenshots: ['data:image/jpeg;base64,preview'] }
-
-    fixture.componentInstance.featuredExperts.set([featured])
-    fixture.componentInstance.applications.set([application])
-
-    const linkedApplication = fixture.componentInstance.featuredApplication()
-    expect(linkedApplication).toBe(application)
-    expect(linkedApplication && fixture.componentInstance.applicationScreenshots(linkedApplication)).toEqual([
-      'data:image/jpeg;base64,preview'
-    ])
-    expect(fixture.componentInstance.featuredApplicationPreview()).toEqual({
-      application,
-      screenshot: 'data:image/jpeg;base64,preview'
+    page.applications.set([application])
+    const row = page.catalogRows()[0]
+    row.details?.()
+    expect(router.navigate).toHaveBeenCalledWith(['/explore/apps', 'factory'], {
+      queryParams: { plugin: '@acme/plugin' }
     })
-  })
-
-  it('links a featured expert to one uniquely named App when legacy status has no Xpert reference', () => {
-    const featured = createPublished('legacy-factory-xpert')
-    const application = createApplication('factory', 'ready')
-    featured.xpert.title = 'Application factory'
-    application.status.xpertId = undefined
-    application.status.assistantSlug = undefined
-
-    fixture.componentInstance.featuredExperts.set([featured])
-    fixture.componentInstance.applications.set([application])
-
-    expect(fixture.componentInstance.featuredApplication()).toBe(application)
+    expect(row.title).toBe('Application factory')
+    expect(row.disabled).toBe(false)
   })
 
   it('keeps template categories independent from expert and App categories', () => {
@@ -377,7 +367,7 @@ describe('ExploreAgentSquareComponent', () => {
       of({ ...EMPTY_RESPONSE, total: 129, reviewableCount: 3, items: [createPublished('featured')] })
     )
 
-    await fixture.componentInstance.loadFeaturedExperts(true)
+    await fixture.componentInstance.loadReviewCount()
 
     expect(fixture.componentInstance.expertTotal()).toBe(129)
     expect(fixture.componentInstance.reviewableCount()).toBe(3)
@@ -475,30 +465,26 @@ describe('ExploreAgentSquareComponent', () => {
     expect(fixture.componentInstance.expertTotal()).toBe(1)
   })
 
-  it('stops the hero carousel timer when the component is destroyed', () => {
-    jest.useFakeTimers()
-    fixture.componentInstance.featuredExperts.set([createPublished('one'), createPublished('two')])
-
-    fixture.componentInstance.resumeHeroCarousel()
-    jest.advanceTimersByTime(6000)
-    expect(fixture.componentInstance.featuredIndex()).toBe(1)
-
-    fixture.destroy()
-    jest.advanceTimersByTime(6000)
-    expect(fixture.componentInstance.featuredIndex()).toBe(1)
+  it('resets the category and sort when switching between resource types', () => {
+    const page = fixture.componentInstance
+    page.toggleBusinessCategory('sales')
+    page.setExpertSort('updated')
+    page.catalog.set('applications')
+    expect(page.selectedBusinessCategories()).toEqual([])
+    expect(page.expertSort()).toBe('match')
   })
 
-  it('does not start the hero carousel when reduced motion is requested', () => {
-    jest.useFakeTimers()
-    matchMedia.mockReturnValue({ matches: true })
-    fixture.componentInstance.featuredExperts.set([createPublished('one'), createPublished('two')])
-
-    fixture.componentInstance.resumeHeroCarousel()
-    jest.advanceTimersByTime(12000)
-
-    expect(matchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)')
-    expect(fixture.componentInstance.featuredIndex()).toBe(0)
+  it('keeps template pagination independent from the other categories', () => {
+    const page = fixture.componentInstance
+    page.catalog.set('templates')
+    page.templates.set(Array.from({ length: 25 }, (_, i) => createTemplate(String(i))))
+    expect(page.catalogRows()).toHaveLength(24)
+    page.visibleTemplateCount.set(48)
+    expect(page.catalogRows()).toHaveLength(25)
+    page.catalog.set('experts')
+    expect(page.catalogRows()).toHaveLength(0)
   })
+
   it('chooses an organization before continuing application setup and does nothing on cancel', async () => {
     const item = createApplication('new')
     item.status.initializationAccess = 'organization_required'
@@ -528,7 +514,7 @@ describe('ExploreAgentSquareComponent', () => {
     expect(fixture.componentInstance.templateLoadError()).toBeTruthy()
   })
 
-  it('clears all old scope results and ignores late expert, featured, App and template responses', async () => {
+  it('clears all old scope results and ignores late expert, App and template responses', async () => {
     const oldExperts = new Subject<IXpertMarketplaceListResponse>()
     const oldApps = new Subject<PluginApplicationCatalogItem[]>()
     const oldTemplates = new Subject<TXpertTemplate[]>()
@@ -539,7 +525,6 @@ describe('ExploreAgentSquareComponent', () => {
     fixture.detectChanges()
     const oldTemplateLoad = fixture.componentInstance.loadTemplates()
     fixture.componentInstance.experts.set([createPublished('old')])
-    fixture.componentInstance.featuredExperts.set([createPublished('old-featured')])
     fixture.componentInstance.applications.set([createApplication('old-app')])
     fixture.componentInstance.templates.set([createTemplate('old-template')])
     fixture.componentRef.setInput('search', 'kept search')
@@ -549,7 +534,6 @@ describe('ExploreAgentSquareComponent', () => {
     scope.key.set('user:tenant:tenant')
     fixture.detectChanges()
     expect(fixture.componentInstance.experts()).toEqual([])
-    expect(fixture.componentInstance.featuredExperts()).toEqual([])
     expect(fixture.componentInstance.applications()).toEqual([])
     expect(fixture.componentInstance.templates()).toEqual([])
     oldExperts.next({ ...EMPTY_RESPONSE, items: [createPublished('late')], total: 99 })
@@ -559,10 +543,34 @@ describe('ExploreAgentSquareComponent', () => {
     await oldTemplateLoad
     await Promise.resolve()
     expect(fixture.componentInstance.experts()).toEqual([])
-    expect(fixture.componentInstance.featuredExperts()).toEqual([])
     expect(fixture.componentInstance.applications()).toEqual([])
     expect(fixture.componentInstance.templates()).toEqual([])
     expect(fixture.componentInstance.expertTotal()).toBe(0)
     expect(fixture.componentInstance.search()).toBe('kept search')
+  })
+
+  it('loads the mixed directory without a second featured query, and honors resource permissions', async () => {
+    fixture.destroy()
+    const pending = createPublished('waiting', 'requested')
+    marketplaceService.findMarketplace.mockReturnValue(of({ ...EMPTY_RESPONSE, items: [pending], total: 2 }))
+    applicationService.getCatalog.mockReturnValue(of([createApplication('setup'), createApplication('ready', 'ready')]))
+    templateService.getSummaries.mockReturnValue(of([createTemplate('reuse')]))
+    fixture = TestBed.createComponent(ExploreAgentSquareComponent)
+    fixture.componentRef.setInput('directory', true)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const [experts, applications, templates] = fixture.componentInstance.groups()
+    expect(marketplaceService.findMarketplace).toHaveBeenCalledTimes(1)
+    expect(experts[0].disabled).toBe(true)
+    expect(applications.map((item) => item.title)).toEqual(['Application ready', 'Application setup'])
+    expect(templates[0].title).toBe('Template reuse')
+    templates[0].details?.()
+    expect(router.navigate).toHaveBeenCalledWith(['/explore/templates', 'reuse'])
+    marketplaceService.findMarketplace.mockReturnValue(
+      of({ ...EMPTY_RESPONSE, items: [createPublished('next')], total: 2 })
+    )
+    await fixture.componentInstance.loadExperts(undefined, true)
+    expect(marketplaceService.findMarketplace).toHaveBeenLastCalledWith(expect.objectContaining({ skip: 1 }))
+    expect(fixture.componentInstance.groups()[0].map((row) => row.key)).toEqual(['expert-waiting', 'expert-next'])
   })
 })

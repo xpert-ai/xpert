@@ -66,11 +66,12 @@ describe('RuntimeCapabilitiesService', () => {
                     getUserPreferenceByAssistantId: jest.fn(async () => null)
                 } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[4],
                 { assertCanUseXpert: jest.fn() } as unknown as XpertProjectAccessService,
-                { listSkills: jest.fn() } as unknown as XpertProjectContentService
+                { listSkills: jest.fn() } as unknown as XpertProjectContentService,
+                {} as never
             )
 
             const result = await service.getRuntimeCapabilities({
-                id: 'clawxpert',
+                id: 'bosi',
                 workspaceId: 'workspace-1',
                 agent: {
                     key: 'agent-1'
@@ -94,7 +95,7 @@ describe('RuntimeCapabilitiesService', () => {
                 {
                     id: createRuntimeSkillCapabilityId({
                         type: 'xpert',
-                        ownerId: 'clawxpert',
+                        ownerId: 'bosi',
                         skillId: 'documents-skill'
                     }),
                     workspaceId: 'workspace-1',
@@ -106,8 +107,8 @@ describe('RuntimeCapabilitiesService', () => {
                         color: '#2563EB',
                         skillSource: {
                             type: 'xpert',
-                            ownerId: 'clawxpert',
-                            label: 'clawxpert',
+                            ownerId: 'bosi',
+                            label: 'bosi',
                             skillId: 'documents-skill'
                         }
                     }
@@ -148,13 +149,14 @@ describe('RuntimeCapabilitiesService', () => {
                 getUserPreferenceByAssistantId: jest.fn(async () => null)
             } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[4],
             { assertCanUseXpert: jest.fn() } as unknown as XpertProjectAccessService,
-            { listSkills: jest.fn() } as unknown as XpertProjectContentService
+            { listSkills: jest.fn() } as unknown as XpertProjectContentService,
+            {} as never
         )
 
         const result = await service.getRuntimeCapabilities({
-            id: 'clawxpert',
-            slug: 'clawxpert',
-            name: 'ClawXpert',
+            id: 'bosi',
+            slug: 'bosi',
+            name: 'Bosi',
             type: XpertTypeEnum.Agent,
             workspaceId: 'workspace-1',
             agent: {
@@ -177,7 +179,7 @@ describe('RuntimeCapabilitiesService', () => {
 
         expect(result.skills.map((skill) => skill.id)).toEqual(
             skillPackages.map((skill) =>
-                createRuntimeSkillCapabilityId({ type: 'xpert', ownerId: 'clawxpert', skillId: skill.id })
+                createRuntimeSkillCapabilityId({ type: 'xpert', ownerId: 'bosi', skillId: skill.id })
             )
         )
         const query = getAllByWorkspaceForRuntime.mock.calls[0]?.[1]
@@ -215,7 +217,8 @@ describe('RuntimeCapabilitiesService', () => {
                 typeof RuntimeCapabilitiesService
             >[4],
             { assertCanUseXpert: jest.fn() } as unknown as XpertProjectAccessService,
-            { listSkills: jest.fn() } as unknown as XpertProjectContentService
+            { listSkills: jest.fn() } as unknown as XpertProjectContentService,
+            {} as never
         )
 
         await expect(
@@ -289,7 +292,8 @@ describe('RuntimeCapabilitiesService', () => {
                 } as unknown as XpertProjectAccessService,
                 {
                     listSkills: async () => ({ items: [{ id: 'writing', name: 'writing', enabled: true }] })
-                } as unknown as XpertProjectContentService
+                } as unknown as XpertProjectContentService,
+                {} as never
             )
             const result = await service.getRuntimeCapabilities(
                 {
@@ -381,7 +385,8 @@ describe('RuntimeCapabilitiesService', () => {
                 getUserPreferenceByAssistantId: jest.fn(async () => null)
             } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[4],
             { assertCanUseXpert } as unknown as XpertProjectAccessService,
-            { listSkills } as unknown as XpertProjectContentService
+            { listSkills } as unknown as XpertProjectContentService,
+            {} as never
         )
 
         const result = await service.getRuntimeCapabilities(

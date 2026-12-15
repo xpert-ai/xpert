@@ -11,7 +11,7 @@
       target="_blank"
       rel="noopener noreferrer"
     >
-      <i class="ri-book-open-line"></i>
+      <z-icon zType="huge-book-open" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       {{ 'XP.KEY_WORDS.Help' | translate: { Default: 'Help' } }}
     </a>
   }
@@ -24,10 +24,14 @@
         <span class="system-sm-semibold-uppercase text-text-secondary">{{
           'XP.KEY_WORDS.Options' | translate: { Default: 'Options' }
         }}</span>
-        <i class="ri-arrow-down-s-fill shrink-0 text-text-quaternary"></i>
+        <z-icon
+          zType="huge-chevron-down"
+          class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-quaternary"
+          aria-hidden="true"
+        />
       </div>
       <button type="button" class="btn disabled:btn-disabled btn-primary btn-medium shrink-0 gap-x-0.5" (click)="run()">
-        <i class="ri-play-line"></i>
+        <z-icon zType="huge-play" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <span class="px-0.5">{{ 'XP.ACTIONS.Run' | translate: { Default: 'Run' } }}</span>
       </button>
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronsUpDown } from 'lucide-react'
+import { ChevronsUpDown } from '@/icons/hugeicons'
 import {
     buttonVariants,
     Command,

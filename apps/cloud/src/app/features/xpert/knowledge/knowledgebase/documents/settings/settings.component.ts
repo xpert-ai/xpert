@@ -12,7 +12,13 @@ import {
   KnowledgebaseService,
   KnowledgeDocumentService
 } from '@cloud/app/@core'
-import { linkedModel, myRxResource, XpSpinComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  linkedModel,
+  myRxResource,
+  XpSpinComponent,
+  ZardButtonComponent
+} from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { pick } from 'lodash-es'
 import { finalize, switchMap } from 'rxjs/operators'
@@ -28,6 +34,7 @@ import { KnowledgeDocumentPipelineSettingsComponent } from '../pipeline/settings
   templateUrl: './settings.component.html',
   styleUrls: ['./settings.component.scss'],
   imports: [
+    ZardIconComponent,
     RouterModule,
     FormsModule,
     TranslateModule,

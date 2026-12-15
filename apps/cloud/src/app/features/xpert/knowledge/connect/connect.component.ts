@@ -4,7 +4,7 @@ import { Component, computed, inject, model, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { ActivatedRoute, Router } from '@angular/router'
 import { injectWorkspace } from '@cloud/app/@core/state'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { attrModel, linkedModel, myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
@@ -26,6 +26,7 @@ import { ZardSwitchComponent } from '@xpert-ai/headless-ui'
   selector: 'xpert-connect-knowledge',
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     FormsModule,

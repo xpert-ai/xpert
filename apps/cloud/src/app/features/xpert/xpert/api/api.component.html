@@ -117,7 +117,7 @@
           zPosition="top"
           (click)="copy(apiUrl())"
         >
-          <i class="ri-clipboard-line text-lg"></i>
+          <z-icon zType="huge-clipboard" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
         </div>
       </div>
     </div>
@@ -129,7 +129,7 @@
       (click)="openApiKey()"
     >
       <div class="flex items-center justify-center">
-        <i class="ri-key-2-line text-lg mr-1.5"></i>
+        <z-icon zType="huge-key" class="inline-flex size-[1em] text-lg mr-1.5" aria-hidden="true" />
       </div>
       <div class="text-[13px] text-text-primary font-medium">
         API {{ 'XP.KEY_WORDS.SecretKey' | translate: { Default: 'Key' } }}
@@ -137,7 +137,7 @@
     </button>
     <button type="button" class="btn disabled:btn-disabled btn-secondary btn-medium mr-2" (click)="openApiReference()">
       <div class="flex flex-row items-center">
-        <i class="ri-file-text-line text-lg mr-1.5"></i>
+        <z-icon zType="huge-file-text" class="inline-flex size-[1em] text-lg mr-1.5" aria-hidden="true" />
         <span class="text-[13px]">
           {{ 'XP.Xpert.APIReference' | translate: { Default: 'API Reference' } }}
         </span>

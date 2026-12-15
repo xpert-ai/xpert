@@ -20,7 +20,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="cancel()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
 
@@ -62,7 +62,7 @@
             </span>
 
             @if (selectedOrganizationId() === organization.id) {
-              <z-icon zType="check" class="shrink-0 text-text-accent"></z-icon>
+              <z-icon zType="huge-check" class="shrink-0 text-text-accent"></z-icon>
             }
           </button>
         }

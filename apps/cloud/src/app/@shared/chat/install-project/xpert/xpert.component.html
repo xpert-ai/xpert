@@ -14,7 +14,7 @@
         [zDisabled]="!project() || loading() || createdXpert()"
         [cdkMenuTriggerFor]="xpertsMenu"
       >
-        <i class="ri-links-line"></i>
+        <z-icon zType="huge-link" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         @if (bindedXpert()) {
           <span class="truncate">
             {{ bindedXpert().title || bindedXpert().name }}
@@ -35,15 +35,17 @@
           [attr.aria-label]="'XP.ACTIONS.Remove' | translate: { Default: 'Remove' }"
           (click)="removeBindedXpert()"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       }
       @if (createdXpert()) {
-        <i
-          class="ri-checkbox-circle-fill ml-1 text-text-success"
+        <z-icon
+          zType="huge-check-circle"
+          class="inline-flex size-[1em] text-[length:inherit] ml-1 text-text-success"
           [zTooltip]="'XP.XProject.HaveImported' | translate: { Default: 'Imported' }"
           zPosition="top"
-        ></i>
+          aria-hidden="true"
+        />
       }
     </div>
     <div class="text-sm text-text-secondary font-body line-clamp-2 whitespace-pre-line truncate mt-2">

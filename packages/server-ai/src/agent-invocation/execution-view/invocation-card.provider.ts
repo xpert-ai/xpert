@@ -1,3 +1,4 @@
+import { builtinIcon } from '../../shared/icons/builtin-icons'
 import { codingToolBrand } from '../../shared/coding-tools/branding'
 import { Injectable } from '@nestjs/common'
 import { DataSource, In } from 'typeorm'
@@ -26,7 +27,9 @@ export class InvocationCardProvider implements IResourceCardProvider {
             resource: { namespace: 'platform.agent-invocation', type: 'execution', id: invocation.id },
             title: brand?.name ?? invocation.handle?.runner?.tool.id ?? invocation.request.target.provider,
             description: t(`server-ai:ProjectTaskCard.Status.${invocation.status}`),
-            icon: brand ? { type: 'svg', value: brand.svg, alt: brand.name } : { type: 'emoji', value: '⌘' },
+            icon: brand
+                ? { type: 'svg', value: brand.svg, alt: brand.name }
+                : { type: 'svg', value: builtinIcon('sandbox') },
             open: {
                 target: 'workbench.view',
                 viewKey:

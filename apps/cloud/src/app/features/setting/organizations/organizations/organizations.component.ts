@@ -2,7 +2,7 @@ import { SelectionModel } from '@angular/cdk/collections'
 import { CommonModule } from '@angular/common'
 import { Component, inject } from '@angular/core'
 import { Router, RouterModule } from '@angular/router'
-import { injectConfirmDelete } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, injectConfirmDelete } from '@xpert-ai/headless-ui'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { firstValueFrom, map, shareReplay, switchMap } from 'rxjs'
 import { getErrorMessage, IOrganization, OrganizationsService, ToastrService } from '../../../../@core'
@@ -15,7 +15,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   selector: 'xp-all-organizations',
   templateUrl: './organizations.component.html',
   styleUrls: ['./organizations.component.scss'],
-  imports: [CommonModule, TranslateModule, RouterModule, ...ZardTooltipImports, OrgAvatarComponent]
+  imports: [ZardIconComponent, CommonModule, TranslateModule, RouterModule, ...ZardTooltipImports, OrgAvatarComponent]
 })
 export class AllOrganizationsComponent extends TranslationBaseComponent {
   readonly #organizationsComponent = inject(OrganizationsComponent)

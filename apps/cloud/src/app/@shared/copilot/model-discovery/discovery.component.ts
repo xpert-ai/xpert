@@ -15,7 +15,13 @@ import {
   ModelImportInput,
   ModelImportResult
 } from '@xpert-ai/contracts'
-import { XpDialogFrameImports, ZardButtonComponent, ZardInputDirective, ZardSelectImports } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpDialogFrameImports,
+  ZardButtonComponent,
+  ZardInputDirective,
+  ZardSelectImports
+} from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { injectCopilotProviderService } from '../../../@core/services/copilot-provider.service'
 import { ModelConfigurationComponent } from '../model-configuration/configuration.component'
@@ -30,6 +36,7 @@ type DiscoveryRow = ModelDiscoveryItem & { expanded: boolean }
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './discovery.component.html',
   imports: [
+    ZardIconComponent,
     FormsModule,
     DecimalPipe,
     TranslateModule,

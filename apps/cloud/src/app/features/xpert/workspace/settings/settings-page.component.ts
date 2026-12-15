@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
 import { toObservable, toSignal } from '@angular/core/rxjs-interop'
@@ -45,7 +46,7 @@ function countItems<T>(source: Observable<{ items: T[] }>): Observable<number | 
 @Component({
   standalone: true,
   selector: 'xp-xpert-workspace-settings-page',
-  imports: [CommonModule],
+  imports: [ZardIconComponent, CommonModule],
   templateUrl: './settings-page.component.html',
   styleUrl: './settings-page.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -63,22 +64,22 @@ export class XpertWorkspaceSettingsPageComponent {
 
   readonly resourceModules = [
     {
-      icon: 'ri-database-2-line',
+      icon: 'huge-database',
       title: '数据源',
       description: '授权组织数据源'
     },
     {
-      icon: 'ri-node-tree',
+      icon: 'huge-network',
       title: '语义模型',
       description: '设计与发布模型'
     },
     {
-      icon: 'ri-play-large-line',
+      icon: 'huge-play',
       title: '查询分析',
       description: 'SQL / MDX 实验室'
     },
     {
-      icon: 'ri-bar-chart-box-line',
+      icon: 'huge-chart',
       title: '指标管理',
       description: '治理业务指标'
     }
@@ -128,11 +129,11 @@ export class XpertWorkspaceSettingsPageComponent {
   readonly metrics = computed(() => {
     const counts = this.#overviewState().counts
     return [
-      { icon: 'ri-robot-2-line', label: '业务助理', value: counts.assistants },
-      { icon: 'ri-box-3-line', label: '技能', value: counts.skills },
-      { icon: 'ri-key-2-line', label: '环境变量', value: counts.environments },
-      { icon: 'ri-tools-line', label: 'MCP工具', value: counts.mcpTools },
-      { icon: 'ri-database-2-line', label: '知识库', value: counts.knowledgebases }
+      { icon: 'huge-bot', label: '业务助理', value: counts.assistants },
+      { icon: 'huge-box', label: '技能', value: counts.skills },
+      { icon: 'huge-key', label: '环境变量', value: counts.environments },
+      { icon: 'huge-tools', label: 'MCP工具', value: counts.mcpTools },
+      { icon: 'huge-database', label: '知识库', value: counts.knowledgebases }
     ] as const
   })
 

@@ -1,3 +1,5 @@
+import { projectOverviewAction } from './services/project-action.policy'
+import { projectReadScope } from '../authorization/project.policy'
 import { ConversationProjectMoveService } from './services/conversation-project-move'
 import { runtimeProject } from './dto/runtime-project'
 import { z } from 'zod/v3'
@@ -5,6 +7,7 @@ import { XpertProjectPlanningController } from './project-planning.controller'
 import { XpertProjectTypeService } from './services/project-type.service'
 import {
     AIPermissionsEnum,
+    SecretTokenBindingType,
     type ConversationProjectMoveConfirmation,
     IKnowledgebase,
     IPagination,
@@ -13,13 +16,16 @@ import {
     IXpertProjectAutomation,
     IXpertProjectCreateInput,
     IXpertToolset,
-    OrderTypeEnum,
     TXpertProjectMemberRole,
     TXpertProjectSkillFile
 } from '@xpert-ai/contracts'
 import { getErrorMessage } from '@xpert-ai/server-common'
 import {
     Public,
+    AllowClientSecretBindings,
+    Permissions,
+    ResourceEndpointPermission,
+    ResourceAction,
     PaginationParams,
     ParseJsonPipe,
     ZodValidationPipe,
@@ -28,6 +34,7 @@ import {
     requireFileAssetDestination
 } from '@xpert-ai/server-core'
 import {
+    ParseUUIDPipe,
     BadRequestException,
     Body,
     Controller,
@@ -48,18 +55,17 @@ import {
     UseInterceptors,
     UsePipes
 } from '@nestjs/common'
-import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import { CommandBus } from '@nestjs/cqrs'
 import { FileInterceptor } from '@nestjs/platform-express'
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
 import { FindOptionsWhere } from 'typeorm'
 import { t } from 'i18next'
-import { ChatConversationPublicDTO } from '../chat-conversation/dto'
-import { FindChatConversationQuery } from '../chat-conversation/queries'
 import { ProjectUpdateInputDTO, XpertProjectDto, createProjectUpdateValidationPipe } from './dto'
 import { XpertProject } from './entities/project.entity'
 import { XpertProjectTask } from './entities/project-task.entity'
 import {
     ProjectPermission,
+    RequireProjectAction,
     XpertProjectAuthGuard,
     XpertProjectFeatureGuard,
     XpertProjectGuard,
@@ -96,7 +102,6 @@ export class XpertProjectController extends XpertProjectPlanningController {
         private readonly service: XpertProjectService,
         private readonly projectTypes: XpertProjectTypeService,
         private readonly commandBus: CommandBus,
-        private readonly queryBus: QueryBus,
         private readonly planService: XpertProjectPlanService,
         private readonly activityService: XpertProjectActivityService,
         private readonly assetService: XpertProjectAssetService,
@@ -135,8 +140,13 @@ export class XpertProjectController extends XpertProjectPlanningController {
     }
 
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
+    @AllowClientSecretBindings(SecretTokenBindingType.PUBLIC)
+    @Permissions(AIPermissionsEnum.XPERT_PROJECT_VIEW)
+    @ResourceAction(projectOverviewAction)
     @Get('overview')
     async overview(@Query('projectId') projectId?: string) {
+        const scope = projectReadScope(projectId, projectOverviewAction)
+        if (scope) return this.service.getOverviewSummary(scope.projectId, scope.tenantId, scope.organizationId)
         const id = projectId?.trim()
         if (!id) return this.service.findAllMy({ take: 25, skip: 0, order: {}, where: {}, withDeleted: false })
         await this.service.assertProjectAccess(id)
@@ -465,19 +475,21 @@ export class XpertProjectController extends XpertProjectPlanningController {
     }
 
     @Get(':id/conversations')
-    @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
+    @AllowClientSecretBindings(SecretTokenBindingType.PUBLIC)
+    @ResourceEndpointPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
+    @RequireProjectAction('conversation.read')
     @UseGuards(XpertProjectGuard)
-    async getConversations(@Param('id') id: string) {
-        const { items, total } = await this.queryBus.execute(
-            new FindChatConversationQuery(
-                { projectId: id },
-                { relations: ['createdBy', 'xpert'], order: { updatedAt: OrderTypeEnum.DESC } }
-            )
-        )
-        return {
-            items: items.map((_) => new ChatConversationPublicDTO(_)),
-            total
-        }
+    getConversations(@Param('id') id: string) {
+        return this.service.conversations(id)
+    }
+
+    @Get(':id/conversations/:conversationId/messages')
+    @AllowClientSecretBindings(SecretTokenBindingType.PUBLIC)
+    @ResourceEndpointPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
+    @RequireProjectAction('conversation.read')
+    @UseGuards(XpertProjectGuard)
+    transcript(@Param('id') id: string, @Param('conversationId', ParseUUIDPipe) conversationId: string) {
+        return this.service.transcript(id, conversationId)
     }
 
     @Get(':id/toolsets')
@@ -700,10 +712,10 @@ export class XpertProjectController extends XpertProjectPlanningController {
         return this.activityService.list(id, take)
     }
 
-    // Assets
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
     @UseGuards(XpertProjectGuard)
     @Get(':id/workspace/files')
+    @RequireProjectAction('file.read')
     listWorkspaceFiles(@Param('id') id: string, @Query('path') filePath?: string, @Query('deepth') deepth?: number) {
         return this.projectWorkspaceFilesService.list(id, filePath, deepth)
     }
@@ -711,6 +723,7 @@ export class XpertProjectController extends XpertProjectPlanningController {
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
     @UseGuards(XpertProjectGuard)
     @Get(':id/workspace/file')
+    @RequireProjectAction('file.read')
     readWorkspaceFile(@Param('id') id: string, @Query('path') filePath: string) {
         return this.projectWorkspaceFilesService.read(id, filePath)
     }
@@ -718,6 +731,7 @@ export class XpertProjectController extends XpertProjectPlanningController {
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_EDIT)
     @UseGuards(XpertProjectGuard)
     @Put(':id/workspace/file')
+    @RequireProjectAction('file.update')
     saveWorkspaceFile(@Param('id') id: string, @Body() input: { path: string; content?: string }) {
         return this.projectWorkspaceFilesService.save(id, input.path, input.content ?? '')
     }
@@ -725,6 +739,7 @@ export class XpertProjectController extends XpertProjectPlanningController {
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_EDIT)
     @UseGuards(XpertProjectGuard)
     @Post(':id/workspace/file/upload')
+    @RequireProjectAction('file.upload')
     @UseInterceptors(FileInterceptor('file', { limits: { fileSize: PROJECT_WORKSPACE_FILE_UPLOAD_MAX_BYTES } }))
     uploadWorkspaceFile(
         @Param('id') id: string,
@@ -742,6 +757,7 @@ export class XpertProjectController extends XpertProjectPlanningController {
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_EDIT)
     @UseGuards(XpertProjectGuard)
     @Delete(':id/workspace/file')
+    @RequireProjectAction('file.delete')
     deleteWorkspaceFile(@Param('id') id: string, @Query('path') filePath: string) {
         return this.projectWorkspaceFilesService.delete(id, filePath)
     }
@@ -863,14 +879,6 @@ export class XpertProjectController extends XpertProjectPlanningController {
     }
 
     // Files
-    /**
-     * List files in volume of project
-     *
-     * @param id Project
-     * @param deepth Deepth of the directory structure to list
-     * @param path Path to list files from
-     * @returns
-     */
     @UseGuards(XpertProjectGuard)
     @Get(':id/files')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
@@ -888,13 +896,6 @@ export class XpertProjectController extends XpertProjectPlanningController {
         return await client.list({ path, deepth })
     }
 
-    /**
-     * Upload a file to the project volume.
-     *
-     * @param id
-     * @param file
-     * @returns
-     */
     @Post(':id/file/upload')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_EDIT)
     @UseGuards(XpertProjectGuard)
@@ -941,12 +942,6 @@ export class XpertProjectController extends XpertProjectPlanningController {
         return { url: destination.url, asset: metadata }
     }
 
-    /**
-     * Delete a file from the project volume.
-     *
-     * @param id
-     * @param filePath
-     */
     @UseGuards(XpertProjectGuard)
     @Delete(':id/file')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_EDIT)

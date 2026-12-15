@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core'
-import { HttpParams } from '@angular/common/http'
+import { HttpContext, HttpParams } from '@angular/common/http'
 import { API_PREFIX } from './constants'
 import {
   IPlugin,
@@ -36,6 +36,8 @@ import {
 } from './types'
 import { OrganizationBaseCrudService } from './organization-base-crud.service'
 import { PluginMarketplaceCache } from './marketplace/plugin-marketplace-cache'
+
+import { TENANT_SCOPE_REQUEST } from '../auth/http-context'
 
 const API_BASE = API_PREFIX + '/plugin'
 
@@ -271,8 +273,10 @@ export class PluginAPIService extends OrganizationBaseCrudService<IPlugin> {
     )
   }
 
-  install(input: IPluginInstallInput) {
-    return this.httpClient.post<IPluginInstallResult>(this.apiBaseUrl, input)
+  install(input: IPluginInstallInput, tenantScope = false) {
+    return this.httpClient.post<IPluginInstallResult>(this.apiBaseUrl, input, {
+      context: new HttpContext().set(TENANT_SCOPE_REQUEST, tenantScope)
+    })
   }
 
   installArchive(file: File, config?: Record<string, any>) {
@@ -285,8 +289,12 @@ export class PluginAPIService extends OrganizationBaseCrudService<IPlugin> {
     return this.httpClient.post<IPluginInstallResult>(`${this.apiBaseUrl}/archive`, formData)
   }
 
-  getByNames(names: string[]) {
-    return this.httpClient.post<IPluginDescriptor[]>(`${this.apiBaseUrl}/by-names`, { names })
+  getByNames(names: string[], tenantScope = false) {
+    return this.httpClient.post<IPluginDescriptor[]>(
+      `${this.apiBaseUrl}/by-names`,
+      { names },
+      { context: new HttpContext().set(TENANT_SCOPE_REQUEST, tenantScope) }
+    )
   }
 
   getLatestVersions(names?: string[], forceRefresh = false) {

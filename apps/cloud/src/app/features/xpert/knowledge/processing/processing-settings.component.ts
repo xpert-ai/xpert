@@ -6,6 +6,7 @@ import { IntegrationSelectComponent } from '@cloud/app/@shared/integration'
 import { CopilotModelSelectComponent } from '@cloud/app/@shared/copilot'
 import { AiModelTypeEnum, IKnowledgeDocument, ModelFeature, isNativeKnowledgeTableDocument } from '@cloud/app/@core'
 import {
+  ZardIconComponent,
   XpI18nPipe,
   ZardAccordionImports,
   ZardButtonComponent,
@@ -27,6 +28,7 @@ import { isRecordSpreadsheetFormat } from './spreadsheet-parser-mode'
   standalone: true,
   selector: 'xp-knowledge-processing-settings',
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     TranslateModule,

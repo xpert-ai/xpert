@@ -8,6 +8,7 @@ import {
     AgentInvocationRuntimeCapability,
     AgentRuntimeFactoryCapability,
     ConnectorRuntimeFactoryCapability,
+    ConnectorActionsRuntimeCapability,
     KnowledgeDocumentVisualAssetsRuntimeFactoryCapability,
     ActorTokenRuntimeCapability,
     AgentMiddlewareEvent,
@@ -29,12 +30,15 @@ import {
     RequestContext,
     SkillEngineeringRuntimeCapability,
     ToolImagesRuntimeCapability,
+    type RuntimeCapabilityKey,
     type RuntimeCapabilityRegistry,
     WorkspaceFilesRuntimeCapability,
     XPERT_RUNTIME_CAPABILITIES_TOKEN
 } from '@xpert-ai/plugin-sdk'
 import { ArtifactsService } from '../../../artifacts/artifacts.service'
+import { ConnectorActionsRuntimeService } from '../../../connector/connector-actions.service'
 import { CollaborationService } from '../../../collaboration/collaboration.service'
+import type { ConnectorGraphGrants } from '../connector-runtime'
 import { resolveAgentExecutionScope, type AuthorizedMiddlewareView } from './execution-scope'
 import { WorkspaceFilesRuntimeCapabilityService } from '../../runtime/workspace-files-runtime-capability.service'
 import { FileRuntimeService } from '../../../file-understanding/runtime/file-runtime.service'
@@ -74,7 +78,9 @@ export class AgentMiddlewareRuntimeService {
         private readonly executionObservation: Pick<ExecutionObservationService, 'createScopedApi'>,
         @Inject(ExecutionReviewService) private readonly reviews: Pick<ExecutionReviewService, 'forView'>,
         @Inject(ConversationRuntimeService) private readonly conversations: Pick<ConversationRuntimeService, 'forTurn'>,
-        private readonly commands: CommandBus
+        private readonly commands: CommandBus,
+        @Inject(ConnectorActionsRuntimeService)
+        private readonly connectorActions: Pick<ConnectorActionsRuntimeService, 'createScopedApi'>
     ) {}
 
     createModelClient<T = AgentMiddlewareModelClient>(
@@ -122,8 +128,9 @@ export class AgentMiddlewareRuntimeService {
      */
     createScopedApi(
         scope: AgentMiddlewareRuntimeScope = {},
-        authorizedView?: AuthorizedMiddlewareView,
-        conversationTurn?: ConversationTurn
+        authorizedView?: AuthorizedMiddlewareView & { draftConnectors?: ConnectorGraphGrants },
+        conversationTurn?: ConversationTurn,
+        connectorAuthority: 'host' | 'plugin' = 'host'
     ): AgentMiddlewareRuntimeApi {
         scope = {
             ...scope,
@@ -141,7 +148,11 @@ export class AgentMiddlewareRuntimeService {
         const actorTokenApi = this.platformCapabilities
             .require(ActorTokenRuntimeFactoryCapability)
             .createScopedApi({ ...scope, act: { sub: 'xpert_agent' } })
-        const connectorApi = this.platformCapabilities.require(ConnectorRuntimeFactoryCapability).createScopedApi(scope)
+        const connectorScope = connectorAuthority === 'host' ? scope : {}
+        const connectorApi = this.platformCapabilities
+            .require(ConnectorRuntimeFactoryCapability)
+            .createScopedApi(connectorScope)
+        const draft = connectorAuthority === 'host' ? authorizedView?.draftConnectors : undefined
         const capabilities = new DefaultRuntimeCapabilityRegistry(
             [
                 ['platform.middleware.mcp-apps', { version: 1 }],
@@ -149,10 +160,19 @@ export class AgentMiddlewareRuntimeService {
                 [FileRuntimeCapability, this.fileRuntime.createScopedApi(scope)],
                 [ExecutionObservabilityRuntimeCapability, this.executionObservation.createScopedApi(scope)],
                 [ConnectorRuntimeCapability, connectorApi],
+                [ConnectorActionsRuntimeCapability, this.connectorActions.createScopedApi(connectorScope, draft)],
                 [ArtifactsRuntimeCapability, artifactsApi],
                 [CollaborationRuntimeCapability, collaborationApi]
             ],
-            this.platformCapabilities
+            {
+                // The parent factory accepts trusted host scopes only. Never expose it to middleware.
+                get: <T>(key: RuntimeCapabilityKey<T> | string) => {
+                    const id = typeof key === 'string' ? key : key.id
+                    return id === ConnectorRuntimeFactoryCapability.id
+                        ? undefined
+                        : this.platformCapabilities.get<T>(id)
+                }
+            }
         )
         const pipelines = this.platformCapabilities.get(ProjectPipelineCommandsRuntimeCapability)
         if (pipelines && scope.projectId)

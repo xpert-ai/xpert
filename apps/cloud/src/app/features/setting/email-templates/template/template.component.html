@@ -2,7 +2,7 @@
   <header class="flex flex-wrap items-start justify-between gap-4">
     <div class="space-y-3">
       <button z-button zType="ghost" zSize="sm" type="button" (click)="close()">
-        <z-icon zType="arrow-left" />{{ 'XP.SettingsRemaining.BackToTemplates' | translate }}
+        <z-icon zType="huge-arrow-left" />{{ 'XP.SettingsRemaining.BackToTemplates' | translate }}
       </button>
       <h1 class="break-all text-2xl font-semibold tracking-tight">{{ name() }}</h1>
       <p class="text-sm text-muted-foreground">
@@ -13,7 +13,7 @@
       </p>
     </div>
     <button z-button type="submit" [zDisabled]="form.invalid || form.pristine">
-      <z-icon zType="save" />{{ 'XP.ACTIONS.Save' | translate }}
+      <z-icon zType="huge-save" />{{ 'XP.ACTIONS.Save' | translate }}
     </button>
   </header>
   <div class="grid min-w-0 gap-6 xl:grid-cols-2">

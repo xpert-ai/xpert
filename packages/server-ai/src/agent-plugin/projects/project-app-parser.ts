@@ -5,6 +5,7 @@ import {
     agentProjectAppSchema,
     agentProjectDocumentSchema,
     agentPluginFilePathSchema,
+    agentPluginFilePathVariants,
     projectPipelineConfigurationDeclarationSchema,
     projectPipelineConfigurationFormSchema,
     validateProjectPipelineConfigurationForm,
@@ -64,6 +65,8 @@ export async function parseProjectApp(root: string, path: string): Promise<Agent
     validateProjectFileFlow(configuration)
     const document = agentProjectDocumentSchema.parse(await read(declaration.document))
     if (document.template) await readProjectPackageFile(root, document.template)
-    for (const stage of Object.values(declaration.stages)) await readProjectPackageFile(root, stage.instructions)
+    for (const stage of Object.values(declaration.stages))
+        for (const instructionPath of agentPluginFilePathVariants(stage.instructions))
+            await readProjectPackageFile(root, instructionPath)
     return { declaration, configuration, form, document }
 }

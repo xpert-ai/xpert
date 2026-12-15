@@ -1,6 +1,6 @@
 import * as React from 'react'
 import type { XpertWorkspaceFile } from './client'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/icons/hugeicons'
 import { Popover, PopoverContent, PopoverTrigger } from '@xpert-ai/shadcn-ui'
 import { useFilesTranslation } from './i18n'
 import { WorkspaceFileTree } from './WorkspaceFileTree'

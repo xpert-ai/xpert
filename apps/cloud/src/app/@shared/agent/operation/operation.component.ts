@@ -1,6 +1,6 @@
 import { booleanAttribute, Component, computed, effect, input, model, output, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { SlashSvgComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, SlashSvgComponent } from '@xpert-ai/headless-ui'
 import { attrModel, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { agentLabel, TInterruptCommand, TSensitiveOperation, TToolCall } from '../../../@core'
@@ -71,6 +71,7 @@ function readClientToolCalls(value: unknown, depth = 0): ClientToolCall[] {
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     SlashSvgComponent,

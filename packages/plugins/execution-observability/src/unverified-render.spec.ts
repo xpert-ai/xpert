@@ -32,7 +32,7 @@ jest.mock(
   },
   { virtual: true }
 )
-jest.mock('lucide-react', () => ({ CircleHelp: () => null, CircleX: () => null }), { virtual: true })
+jest.mock('@/icons/hugeicons', () => ({ CircleHelp: () => null, CircleX: () => null }), { virtual: true })
 
 const start = Date.parse('2026-11-01T00:00:00Z'),
   end = start + 7 * 86400000

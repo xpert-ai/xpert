@@ -11,7 +11,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody>
@@ -92,7 +92,7 @@
       </button>
       @if (runtimeRestart.canRestart()) {
         <button type="button" z-button (click)="restartNow()">
-          <i class="ri-restart-line"></i>
+          <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ 'XP.Plugin.RestartNow' | translate: { Default: 'Restart now' } }}
         </button>
       }

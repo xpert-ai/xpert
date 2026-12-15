@@ -91,6 +91,8 @@ export type BlankXpertWizardResult = {
 }
 
 export const BLANK_XPERT_DIALOG_CATEGORY = {
+  BOSI: 'bosi',
+  /** Historical dialog data remains readable. */
   CLAW: 'claw'
 } as const
 
@@ -103,7 +105,8 @@ export function normalizeBlankXpertDialogCategory(
 
   switch (value) {
     case BLANK_XPERT_DIALOG_CATEGORY.CLAW:
-      return value
+    case BLANK_XPERT_DIALOG_CATEGORY.BOSI:
+      return BLANK_XPERT_DIALOG_CATEGORY.BOSI
     default:
       return null
   }
@@ -139,7 +142,7 @@ export const EMPTY_BLANK_SKILL_STATE: BlankSkillState = {
   errorMessage: null
 }
 
-export const CLAWXPERT_PRIMARY_AGENT_PROMPT_TEMPLATE = [
+export const BOSI_PRIMARY_AGENT_PROMPT_TEMPLATE = [
   'When available, use the following runtime preference context to guide how you respond.',
   '',
   'Assistant soul:',

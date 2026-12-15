@@ -1,3 +1,4 @@
+import { viewPermissions } from '../permissions'
 import { pipelineExecutions } from './executions'
 import { useEffect, useRef, useState } from 'react'
 import { Button, cn } from '@xpert-ai/shadcn-ui'
@@ -124,7 +125,9 @@ export function ExecutionTimeline({
                         {visible
                             .sort((a, b) => a.task.id.localeCompare(b.task.id) || a.attempt.attempt - b.attempt.attempt)
                             .map((row) => {
-                                const canOpen = !!(row.attempt.invocationId || row.attempt.agentExecutionId)
+                                const canOpen =
+                                    viewPermissions.can('execution.open') &&
+                                    !!(row.attempt.invocationId || row.attempt.agentExecutionId)
                                 const left =
                                     row.start === null ? 0 : Math.max(0, (row.start - start) / duration) * width
                                 const barWidth =
@@ -162,7 +165,11 @@ export function ExecutionTimeline({
                                                 <button
                                                     disabled={!canOpen || !!busy}
                                                     onClick={() => void open(row.attempt.id)}
-                                                    title={`${row.task.title} · ${runtimeLabel(row.state, texts(locale))} · ${dateTime(new Date(row.start).toISOString(), locale)} → ${row.end === null ? '—' : dateTime(new Date(row.end).toISOString(), locale)}`}
+                                                    title={
+                                                        !viewPermissions.can('execution.open')
+                                                            ? t.readOnlyHint
+                                                            : `${row.task.title} · ${runtimeLabel(row.state, texts(locale))} · ${dateTime(new Date(row.start).toISOString(), locale)} → ${row.end === null ? '—' : dateTime(new Date(row.end).toISOString(), locale)}`
+                                                    }
                                                     aria-label={`${t.openExecution}: ${row.task.title} #${row.attempt.attempt}`}
                                                     className={cn(
                                                         'absolute top-7 h-10 overflow-hidden rounded-lg border px-2 text-left text-xs focus-visible:outline-ring disabled:cursor-default',

@@ -10,6 +10,7 @@ import type {
     ConnectorStrategyRuntime
 } from '@xpert-ai/plugin-sdk'
 import { FindOperator, type FindOptionsWhere } from 'typeorm'
+import { PluginApplicationInstallation } from '../plugin-resource/plugin-application-installation.entity'
 import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 import { ConnectorOAuthSession } from './connector-oauth-session.entity'
@@ -25,6 +26,7 @@ describe('ConnectorService', () => {
     let personalAccounts: InMemoryRepository<ConnectorPersonalAccount>
     let personalGrants: InMemoryRepository<ConnectorPersonalGrant>
     let runtimeAudits: InMemoryRepository<ConnectorRuntimeAudit>
+    let installations: InMemoryRepository<PluginApplicationInstallation>
     let service: ConnectorService
     let strategy: ConnectorStrategyRuntime
     let currentUserId: string
@@ -131,8 +133,22 @@ describe('ConnectorService', () => {
             assertCanRun: jest.fn()
         }
 
+        installations = new InMemoryRepository<PluginApplicationInstallation>()
+        const tables = new Map<unknown, object>([
+            [PluginApplicationInstallation, installations],
+            [Connector, connectors],
+            [ConnectorOAuthSession, sessions],
+            [ConnectorPersonalGrant, personalGrants]
+        ])
+        const manager = {
+            transaction: jest
+                .fn()
+                .mockImplementation((operation) =>
+                    operation({ getRepository: (entity: unknown) => tables.get(entity) ?? { find: async () => [] } })
+                )
+        }
         service = new ConnectorService(
-            connectors,
+            Object.assign(connectors, { manager }),
             sessions,
             workspaceAccess,
             {
@@ -358,6 +374,55 @@ describe('ConnectorService', () => {
         expect(personalAccounts.items).toEqual([personalAccount])
         expect(runtimeAudits.items).toHaveLength(1)
         expect(strategy.revokeCredential).not.toHaveBeenCalled()
+    })
+
+    it('locks the installation before deleting its binding and removes only exact connector references', async () => {
+        const binding = await service.createBinding({
+            scope: { type: 'workspace', workspaceId: 'workspace-1' },
+            provider: 'example',
+            authorizationMode: 'shared'
+        })
+        const installation = await installations.save(
+            installations.create({
+                tenantId: 'tenant-1',
+                organizationId: 'org-1',
+                workspaceId: 'workspace-1',
+                resourceRefs: { 'connector:mailbox': binding.id, 'connector:other': 'other', assistant: binding.id }
+            })
+        )
+        const selectInstallations = jest.spyOn(installations, 'find')
+        const selectBinding = jest.spyOn(connectors, 'findOne')
+        await service.deleteBinding(binding.id)
+        expect(selectInstallations).toHaveBeenCalledWith(
+            expect.objectContaining({ lock: { mode: 'pessimistic_write' } })
+        )
+        expect(selectBinding).toHaveBeenLastCalledWith(expect.objectContaining({ lock: { mode: 'pessimistic_write' } }))
+        expect(selectInstallations.mock.invocationCallOrder[0]).toBeLessThan(
+            selectBinding.mock.invocationCallOrder.at(-1)
+        )
+        expect(installation.resourceRefs).toEqual({ 'connector:other': 'other', assistant: binding.id })
+        expect(connectors.items).toHaveLength(0)
+    })
+
+    it('cannot resurrect a deleted binding when a reconnect resumes', async () => {
+        const binding = await service.createBinding({
+            scope: { type: 'workspace', workspaceId: 'workspace-1' },
+            provider: 'example',
+            authorizationMode: 'shared'
+        })
+        const original = connectors.update.bind(connectors)
+        jest.spyOn(connectors, 'update').mockImplementationOnce(async (criteria, values) => {
+            await connectors.delete({ id: binding.id })
+            return original(criteria, values)
+        })
+        await expect(
+            service.connectBinding(binding.id, {
+                app: connectorApp(),
+                redirectUri: 'https://xpert.test/callback'
+            })
+        ).rejects.toMatchObject({ code: 'connector_binding_changed' })
+        expect(connectors.items).toHaveLength(0)
+        expect(strategy.buildAuthorizationUrl).not.toHaveBeenCalled()
     })
 
     it('revokes a shared provider credential before deleting its Binding locally', async () => {
@@ -1004,7 +1069,9 @@ describe('ConnectorService', () => {
             })
         ).rejects.toBeInstanceOf(BadRequestException)
         expect(connectors.items[0].status).toBe('expired')
-        expect(connectors.items[0].lastError).toBe('Connector credential refresh failed: refresh denied')
+        expect(connectors.items[0].lastError).toBe(
+            'Connector credential refresh failed. Check the account and reconnect.'
+        )
     })
 
     it('rejects runtime credentials when the refresh token has expired', async () => {
@@ -2088,7 +2155,7 @@ describe('ConnectorService', () => {
                 authorizationMode
             })
             await service.connectBinding(binding.id, { redirectUri: 'https://xpert.test/callback', xpertId: 'xpert-1' })
-            const state = (strategy.buildAuthorizationUrl as jest.Mock).mock.calls[0][0].state
+            const state = (strategy.buildAuthorizationUrl as jest.Mock).mock.calls.at(-1)[0].state
             await service.completeOAuthCallback({ state, code: 'code' })
             return binding
         }
@@ -2316,6 +2383,29 @@ describe('ConnectorService', () => {
             await expect(service.resolveSelectedRuntimeBindings([binding.id], runtimeScope())).rejects.toBeInstanceOf(
                 ForbiddenException
             )
+        })
+
+        it('checks scoped credential identity and reports deletion without selecting another account', async () => {
+            await connectTestBinding()
+            const project = { type: 'project' as const, projectId: 'project-1' }
+            const binding = await connectTestBinding(project)
+            const [listed] = await service.listBindings(project)
+            expect(listed.connectorId).toBe(binding.id)
+            expect(listed.connectorVersion).toMatch(/^[a-f0-9]{64}$/)
+            const request = {
+                provider: 'example',
+                expectedConnectorId: listed.connectorId,
+                expectedConnectorVersion: listed.connectorVersion
+            }
+            const scope = { ...runtimeScope(), projectId: project.projectId }
+            await expect(service.getRuntimeConnectorCredentialForScope(request, scope)).resolves.toMatchObject({
+                connectorId: binding.id
+            })
+            await service.deleteBinding(binding.id)
+            await expect(service.getRuntimeConnectorCredentialForScope(request, scope)).rejects.toMatchObject({
+                status: 409,
+                code: 'connector_binding_changed'
+            })
         })
 
         it('resolves shared Project providers after connecting', async () => {

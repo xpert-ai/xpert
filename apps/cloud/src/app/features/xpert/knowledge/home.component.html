@@ -18,7 +18,7 @@
             (click)="selectScope(scope.key)"
             [attr.aria-current]="activeScope() === scope.key ? 'page' : null"
           >
-            <i [class]="scope.icon"></i>
+            <z-icon [zType]="scope.icon" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span>{{ scope.label | translate: { Default: scope.label } }}</span>
             @if (scopeCount(scope.key)) {
               <span class="scope-rail__count">{{ scopeCount(scope.key) }}</span>
@@ -58,7 +58,11 @@
                 [zTooltip]="'XP.Knowledgebase.NewKnowledgebase' | translate: { Default: 'New knowledge base' }"
                 zPosition="bottom"
               >
-                <i class="ri-folder-add-line"></i>
+                <z-icon
+                  zType="huge-folder-add"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />
               </button>
             }
           </div>
@@ -73,7 +77,7 @@
       <main class="knowledge-collection">
         @if (loadError(); as error) {
           <div class="collection-state collection-state--error">
-            <i class="ri-error-warning-line"></i>
+            <z-icon zType="huge-alert" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <strong>{{
               'XP.Knowledgebase.LoadFailed' | translate: { Default: 'Knowledge bases failed to load' }
             }}</strong>
@@ -110,14 +114,16 @@
                   aria-controls="pinned-knowledgebases"
                 >
                   <span class="collection-section__title" id="pinned-knowledgebases-heading">
-                    <i class="ri-pushpin-line"></i>
+                    <z-icon zType="huge-pin" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                     <span>{{ 'XP.Knowledgebase.Pin' | translate: { Default: 'Pinned' } }}</span>
                     <span class="collection-section__count">{{ pinnedKnowledgebases().length }}</span>
                   </span>
-                  <i
-                    class="ri-arrow-right-s-line collection-section__toggle"
+                  <z-icon
+                    zType="huge-chevron-right"
+                    class="inline-flex size-[1em] text-[length:inherit] collection-section__toggle"
                     [class.expanded]="sectionExpanded('pinned')"
-                  ></i>
+                    aria-hidden="true"
+                  />
                 </button>
                 @if (sectionExpanded('pinned')) {
                   <div id="pinned-knowledgebases" class="knowledge-grid">
@@ -141,14 +147,16 @@
                 aria-controls="regular-knowledgebases"
               >
                 <span class="collection-section__title" id="regular-knowledgebases-heading">
-                  <i class="ri-user-line"></i>
+                  <z-icon zType="huge-user" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                   <span>{{ regularSectionTitle() | translate: { Default: 'Knowledge bases' } }}</span>
                   <span class="collection-section__count">{{ unpinnedKnowledgebases().length }}</span>
                 </span>
-                <i
-                  class="ri-arrow-right-s-line collection-section__toggle"
+                <z-icon
+                  zType="huge-chevron-right"
+                  class="inline-flex size-[1em] text-[length:inherit] collection-section__toggle"
                   [class.expanded]="sectionExpanded('regular')"
-                ></i>
+                  aria-hidden="true"
+                />
               </button>
               @if (sectionExpanded('regular')) {
                 <div id="regular-knowledgebases" class="knowledge-grid">
@@ -164,20 +172,22 @@
           </div>
         } @else {
           <div class="collection-state collection-state--empty">
-            <i
-              [class]="
+            <z-icon
+              [zType]="
                 activeScope() === 'favorites'
-                  ? 'ri-star-line'
+                  ? 'huge-star'
                   : activeScope() === 'recents'
-                    ? 'ri-history-line'
-                    : 'ri-folder-open-line'
+                    ? 'huge-history'
+                    : 'huge-folder-open'
               "
-            ></i>
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            />
             <strong>{{ emptyTitle() | translate: { Default: 'No knowledge bases yet' } }}</strong>
             <span>{{ emptyDescription() | translate: { Default: 'Create a knowledge base to get started.' } }}</span>
             @if (canWriteWorkspace() && activeScope() !== 'favorites' && activeScope() !== 'recents') {
               <button type="button" (click)="newKnowledgebase()">
-                <i class="ri-add-line"></i>
+                <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 {{ 'XP.Knowledgebase.NewKnowledgebase' | translate: { Default: 'New knowledge base' } }}
               </button>
             }
@@ -214,7 +224,7 @@
         "
         (click)="toggleFavorite(item, $event)"
       >
-        <i [class]="isFavorite(item) ? 'ri-star-fill' : 'ri-star-line'"></i>
+        <z-icon zType="huge-star" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
 
       <button
@@ -226,27 +236,36 @@
         [cdkMenuTriggerData]="{ item: item }"
         (click)="$event.stopPropagation()"
       >
-        <i class="ri-more-2-fill"></i>
+        <z-icon zType="huge-more-vertical" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     </div>
 
     <div class="knowledge-card__header">
       <div class="knowledge-card__title-row">
         @if (isPinned(item)) {
-          <i
-            class="ri-pushpin-fill knowledge-card__pin-icon"
+          <z-icon
+            zType="huge-pin"
+            class="inline-flex size-[1em] text-[length:inherit] knowledge-card__pin-icon"
             [attr.title]="'XP.Knowledgebase.Pinned' | translate: { Default: 'Pinned' }"
-          ></i>
+            aria-hidden="true"
+          />
         }
         @if (item.graphRag?.enabled) {
-          <i class="ri-node-tree knowledge-card__type-icon"></i>
+          <z-icon
+            zType="huge-network"
+            class="inline-flex size-[1em] text-[length:inherit] knowledge-card__type-icon"
+            aria-hidden="true"
+          />
         }
         <h2 [title]="item.name">{{ item.name }}</h2>
       </div>
       @if (item.status === KnowledgebaseStatusEnum.REBUILDING) {
         <span class="processing-status"
-          ><i class="ri-loader-4-line animate-spin"></i
-          >{{ 'XP.Knowledgebase.Rebuilding' | translate: { Default: 'Rebuilding' } }}</span
+          ><z-icon
+            zType="huge-loader"
+            class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+            aria-hidden="true"
+          />{{ 'XP.Knowledgebase.Rebuilding' | translate: { Default: 'Rebuilding' } }}</span
         >
       }
     </div>
@@ -263,14 +282,14 @@
           class="feature-badge"
           [attr.title]="'XP.Knowledgebase.FolderCount' | translate: { Default: 'Folder count' }"
         >
-          <i class="ri-folder-3-line"></i>
+          <z-icon zType="huge-folder" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ item.folderNum ?? '—' }}
         </span>
         <span
           class="feature-badge"
           [attr.title]="'XP.Knowledgebase.DocumentCount' | translate: { Default: 'Document count' }"
         >
-          <i class="ri-file-list-3-line"></i>
+          <z-icon zType="huge-file-text" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ item.documentNum ?? '—' }}
         </span>
         @if (item.graphRag?.enabled) {
@@ -278,12 +297,16 @@
             class="feature-badge feature-badge--graph"
             [attr.title]="'XP.Knowledgebase.GraphEnabled' | translate: { Default: 'Knowledge graph enabled' }"
           >
-            <i class="ri-node-tree"></i>
+            <z-icon zType="huge-network" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </span>
         }
       </div>
       <span class="permission-badge" [title]="creatorLabel(item)">
-        <i [class]="permissionIcon(item)"></i>
+        <z-icon
+          [zType]="permissionIcon(item)"
+          class="inline-flex size-[1em] text-[length:inherit]"
+          aria-hidden="true"
+        />
         {{ permissionLabel(item) }}
       </span>
     </footer>
@@ -293,7 +316,11 @@
 <ng-template #knowledgebaseMenu let-item="item">
   <div class="knowledgebase-menu" cdkMenu>
     <button cdkMenuItem type="button" (click)="togglePinned(item)">
-      <i [class]="isPinned(item) ? 'ri-unpin-line' : 'ri-pushpin-line'"></i>
+      <z-icon
+        [zType]="isPinned(item) ? 'huge-pin-off' : 'huge-pin'"
+        class="inline-flex size-[1em] text-[length:inherit]"
+        aria-hidden="true"
+      />
       <span>{{
         (isPinned(item) ? 'XP.Knowledgebase.Unpin' : 'XP.Knowledgebase.Pin')
           | translate: { Default: isPinned(item) ? 'Unpin' : 'Pin' }
@@ -301,12 +328,12 @@
     </button>
     @if (canManage(item)) {
       <button cdkMenuItem type="button" (click)="editKnowledgebase(item)">
-        <i class="ri-settings-3-line"></i>
+        <z-icon zType="huge-settings" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <span>{{ 'XP.Knowledgebase.Settings' | translate: { Default: 'Knowledge base settings' } }}</span>
       </button>
       <div class="knowledgebase-menu__separator"></div>
       <button cdkMenuItem type="button" class="danger" (click)="deleteKnowledgebase(item)">
-        <i class="ri-delete-bin-line"></i>
+        <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <span>{{ 'XP.Knowledgebase.Delete' | translate: { Default: 'Delete knowledge base' } }}</span>
       </button>
     }

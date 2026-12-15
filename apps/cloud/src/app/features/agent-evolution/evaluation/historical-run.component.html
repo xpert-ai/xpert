@@ -6,7 +6,9 @@
     </div>
     @if (slice() !== null && lookup().run?.targetId; as targetId) {
       <a z-button zType="outline" zSize="lg" [routerLink]="['/agent-evolution/targets', targetId]">
-        <i class="ri-arrow-left-line" aria-hidden="true"></i>{{ 'XP.AgentEvolution.TargetDetail.Title' | translate }}
+        <z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          'XP.AgentEvolution.TargetDetail.Title' | translate
+        }}
       </a>
     } @else {
       <a
@@ -16,8 +18,9 @@
         [routerLink]="overview() ? '/agent-evolution/overview' : '/agent-evolution/evaluation'"
         [queryParams]="returnQuery()"
       >
-        <i class="ri-arrow-left-line" aria-hidden="true"></i
-        >{{ p + (overview() ? 'BackOverview' : 'BackRuns') | translate }}</a
+        <z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          p + (overview() ? 'BackOverview' : 'BackRuns') | translate
+        }}</a
       >
     }
   </div>

@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { booleanAttribute, Component, computed, input, model, output, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
@@ -17,7 +18,7 @@ type FileEditorReferenceButtonPosition = {
 
 @Component({
   standalone: true,
-  imports: [FormsModule, TranslateModule, MonacoEditorModule],
+  imports: [ZardIconComponent, FormsModule, TranslateModule, MonacoEditorModule],
   selector: 'xp-file-editor',
   templateUrl: './editor.component.html',
   styleUrls: ['./editor.component.scss']
@@ -26,6 +27,7 @@ export class FileEditorComponent {
   // Inputs
   readonly fileName = input<string>()
   readonly content = model<string>()
+  readonly comfortable = input(false)
   readonly referenceable = input(false)
   readonly editable = input<boolean, boolean | string>(false, {
     transform: booleanAttribute
@@ -54,6 +56,9 @@ export class FileEditorComponent {
   readonly editorOptions = computed(() => {
     return {
       ...this.defaultOptions,
+      ...(this.comfortable()
+        ? { fontSize: 14, lineHeight: 23, padding: { top: 14, bottom: 14 }, renderLineHighlight: 'none' }
+        : {}),
       theme: this.editorTheme(),
       lineNumbers: this.lineNumbers() ? 'on' : 'off',
       wordWrap: this.wordWrap(),

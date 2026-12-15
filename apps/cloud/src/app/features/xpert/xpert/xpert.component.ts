@@ -3,7 +3,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 import { ChangeDetectionStrategy, Component, computed, inject, model, signal } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { RouterModule } from '@angular/router'
-import { DisappearSlideLeft, OverlayAnimations } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, DisappearSlideLeft, OverlayAnimations } from '@xpert-ai/headless-ui'
 import { XpCommonModule } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { routeAnimations, XpertTypeEnum } from '../../../@core'
@@ -17,6 +17,7 @@ import { XpertHeaderSwitcherComponent } from './switcher/switcher.component'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     TranslateModule,

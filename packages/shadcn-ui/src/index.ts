@@ -43,3 +43,6 @@ export * from './components/ui/hover-card'
 export * from './components/ui/input-group'
 
 export * from './components/ui/avatar'
+
+export * from './components/ui/slider'
+export * from './components/schema-form'

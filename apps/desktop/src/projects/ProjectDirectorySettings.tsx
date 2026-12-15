@@ -8,7 +8,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem
 } from '@xpert-ai/shadcn-ui'
-import { SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from '@/icons/hugeicons'
 import { t } from '../i18n'
 import type { ProjectDirectoryPreferences } from './project-directory-model'
 

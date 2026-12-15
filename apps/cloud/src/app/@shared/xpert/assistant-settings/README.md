@@ -1,10 +1,10 @@
 # Assistant settings Dialog
 
-Shared Assistant settings component. Studio's existing Basic Info, Agent Settings and Features interfaces remain unchanged. The sidebar's Assistant settings action (formerly Workspace settings) opens this dialog directly; the standalone Assistant menu is removed. Old ClawXpert overview/settings URLs redirect to the conversation entry instead of rendering their old pages.
+Shared Assistant settings component. Studio's existing Basic Info, Agent Settings and Features interfaces remain unchanged. The sidebar's Assistant settings action (formerly Workspace settings) opens this dialog directly; the standalone Assistant menu is removed. Legacy ClawXpert URLs redirect to Bosi, and old overview/settings URLs redirect to the conversation entry instead of rendering their old pages.
 
 ## Open the current bound Assistant
 
-Call `settings.openBoundAssistant(viewContainerRef)` from the Assistant settings sidebar action. It resolves the current organization's user-level ClawXpert binding and opens Usage statistics by default without navigating. Missing or disabled bindings produce a clear message. The dynamic Assistant list remains available in the sidebar.
+Call `settings.openBoundAssistant(viewContainerRef)` from the Assistant settings sidebar action. It resolves the current organization's user-level Bosi binding and opens Usage statistics by default without navigating. Missing or disabled bindings produce a clear message. The dynamic Assistant list remains available in the sidebar.
 
 ## Open a saved Assistant
 
@@ -59,7 +59,7 @@ Only valid, edited fields are merged into the current draft. Unknown configurati
 
 Valid draft field changes remain local until an explicit Save or Save and publish action. Opening a page, toggling a capability, selecting a sandbox provider, switching categories and closing never persist a draft. Invalid edits stay in the form across category changes and are identified in navigation. Personalization uses explicit Save/Reset and the binding preference API, never the Assistant draft API; its unsaved form stays mounted across category changes. Sub-agent forms also use explicit Save/Reset and stay mounted across category changes. Closing protects all unsaved draft inputs, unapplied capability/sub-agent edits and unsaved personal documents. Discard restores the last explicitly saved draft without a server request. Failed saves keep the dialog open with a retry action. Ctrl/Cmd+S saves the current editable category.
 
-The optional `ASSISTANT_SETTINGS_CONTEXT` adapter lets the existing personalization/trigger components use the same active dialog draft without depending on the ClawXpert page facade. Trigger configuration preserves unrelated graph/form changes. QR connections retain their existing immediate activation semantics; other trigger changes require publication. Statistics are read-only, with loading/error/retry states.
+The optional `ASSISTANT_SETTINGS_CONTEXT` adapter lets the existing personalization/trigger components use the same active dialog draft without depending on the Bosi page facade. Trigger configuration preserves unrelated graph/form changes. QR connections retain their existing immediate activation semantics; other trigger changes require publication. Statistics are read-only, with loading/error/retry states.
 
 The four layout previews live in `assets/images/assistant-settings/`. All text uses `XP.XpertSettings` translations and existing shared controls; colors use theme tokens. The compact layout uses Zard Select below the small-screen breakpoint. Collapsible feature settings use Zard Accordion with an independent enable switch. The sidebar header shows the Assistant avatar, name and translated draft identity.
 

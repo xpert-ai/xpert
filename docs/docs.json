@@ -15,6 +15,20 @@
     "light": "/images/logo.svg",
     "dark": "/images/logo-dark.svg"
   },
+  "redirects": [
+    {
+      "source": "/zh-Hans/plans/follow-up-behavior-agent-chat",
+      "destination": "/zh-Hans/guides/follow-up-architecture"
+    },
+    {
+      "source": "/zh-Hans/plans/agent-evolution-framework",
+      "destination": "/zh-Hans/architecture/agent-evolution"
+    },
+    {
+      "source": "/zh-Hans/plans/PLAN_xpert_user_workspace",
+      "destination": "/zh-Hans/guides/volume-workspace-architecture"
+    }
+  ],
   "navigation": {
     "languages": [
       {
@@ -33,6 +47,9 @@
                 "pages": [
                   "en/architecture/ai-agent-architecture",
                   "en/architecture/runtime-control",
+                  "en/architecture/resource-authorization",
+                  "en/architecture/api-identity-and-scope",
+                  "en/architecture/agent-evolution",
                   "en/architecture/assistant-template-lifecycle",
                   "en/architecture/file-lifecycle-data-flow",
                   "en/architecture/file-access-preview-architecture",
@@ -49,6 +66,7 @@
                   "en/guides/project-pipelines/overview",
                   "en/guides/project-pipelines/architecture",
                   "en/guides/project-pipelines/events-and-delivery",
+                  "en/guides/project-pipelines/declarative-authoring",
                   "en/guides/project-pipelines/operations"
                 ]
               },
@@ -86,7 +104,13 @@
                   "en/guides/plugin-installation-publication",
                   "en/guides/model-provider-management",
                   "en/guides/assistant-capabilities",
+                  "en/guides/assistant-profile",
+                  "en/guides/agent-invocation",
+                  "en/guides/studio-checkpoints",
+                  "en/guides/assistant-settings-workbench",
+                  "en/guides/dynamic-subagents",
                   "en/guides/tool-call-timeline",
+                  "en/guides/organization-entry-onboarding",
                   "en/guides/bosi-desktop-onboarding",
                   "en/guides/bosi-macos-island",
                   "en/guides/bosi-macos-agent-dock",
@@ -130,6 +154,8 @@
                   "en/guides/minio-file-storage",
                   "en/guides/rustfs-file-storage",
                   "en/guides/agent-middleware",
+                  "en/guides/mcp-publication",
+                  "en/guides/workspace-mcp",
                   "en/guides/mcp-app-tools",
                   "en/guides/workspace-skill-creator",
                   "en/guides/chatkit-slash-commands",
@@ -137,6 +163,7 @@
                   "en/guides/conversation-project-bootstrap",
                   "en/guides/conversation-project-move",
                   "en/guides/runtime-user-input",
+                  "en/guides/follow-up-architecture",
                   "en/guides/handoff",
                   "en/guides/icon-schema",
                   "en/guides/ui-token-guidance",
@@ -156,7 +183,8 @@
                   "en/guides/knowledgebase/retrieval-pipeline",
                   "en/guides/knowledgebase/faq",
                   "en/guides/knowledgebase/faq-semantic-exclusion",
-                  "en/guides/knowledgebase/wiki"
+                  "en/guides/knowledgebase/wiki",
+                  "en/guides/graphrag"
                 ]
               },
               {
@@ -215,6 +243,9 @@
                 "pages": [
                   "zh-Hans/architecture/ai-agent-architecture",
                   "zh-Hans/architecture/runtime-control",
+                  "zh-Hans/architecture/resource-authorization",
+                  "zh-Hans/architecture/api-identity-and-scope",
+                  "zh-Hans/architecture/agent-evolution",
                   "zh-Hans/architecture/assistant-template-lifecycle",
                   "zh-Hans/architecture/file-lifecycle-data-flow",
                   "zh-Hans/architecture/file-access-preview-architecture",
@@ -235,6 +266,7 @@
                   "zh-Hans/guides/project-pipelines/overview",
                   "zh-Hans/guides/project-pipelines/architecture",
                   "zh-Hans/guides/project-pipelines/events-and-delivery",
+                  "zh-Hans/guides/project-pipelines/declarative-authoring",
                   "zh-Hans/guides/project-pipelines/operations"
                 ]
               },
@@ -272,7 +304,13 @@
                   "zh-Hans/guides/plugin-installation-publication",
                   "zh-Hans/guides/model-provider-management",
                   "zh-Hans/guides/assistant-capabilities",
+                  "zh-Hans/guides/assistant-profile",
+                  "zh-Hans/guides/agent-invocation",
+                  "zh-Hans/guides/studio-checkpoints",
+                  "zh-Hans/guides/assistant-settings-workbench",
+                  "zh-Hans/guides/dynamic-subagents",
                   "zh-Hans/guides/tool-call-timeline",
+                  "zh-Hans/guides/organization-entry-onboarding",
                   "zh-Hans/guides/bosi-desktop-onboarding",
                   "zh-Hans/guides/bosi-macos-island",
                   "zh-Hans/guides/bosi-macos-agent-dock",
@@ -317,8 +355,10 @@
                   "zh-Hans/guides/rustfs-file-storage",
                   "zh-Hans/guides/chatkit-third-party-integration",
                   "zh-Hans/guides/assistant-architecture",
-                  "zh-Hans/guides/clawxpert-skill-selection",
+                  "zh-Hans/guides/bosi-skill-selection",
                   "zh-Hans/guides/agent-middleware",
+                  "zh-Hans/guides/mcp-publication",
+                  "zh-Hans/guides/workspace-mcp",
                   "zh-Hans/guides/mcp-app-tools",
                   "zh-Hans/guides/workspace-skill-creator",
                   "zh-Hans/guides/view-extension-runtime-features",
@@ -393,10 +433,7 @@
             "groups": [
               {
                 "group": "计划",
-                "pages": [
-                  "zh-Hans/plans/2026-09-04-agent-plugin-runtime-export-assistant-mcp-tasks",
-                  "zh-Hans/plans/follow-up-behavior-agent-chat"
-                ]
+                "pages": ["zh-Hans/plans/2026-09-04-agent-plugin-runtime-export-assistant-mcp-tasks"]
               },
               {
                 "group": "项目架构",

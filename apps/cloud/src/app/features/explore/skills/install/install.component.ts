@@ -1,4 +1,4 @@
-import { XpDialogFrameImports, ZardButtonComponent, ZardSelectImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent, ZardSelectImports } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, effect, inject, model, signal } from '@angular/core'
@@ -22,6 +22,7 @@ import { map } from 'rxjs/operators'
   standalone: true,
   selector: 'xp-explore-skill-install',
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     CommonModule,

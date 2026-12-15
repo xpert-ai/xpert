@@ -22,7 +22,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
 
@@ -97,7 +97,7 @@
       @if (repository()) {
         {{ 'Pro.UpdateRepositoryConfig' | translate: { Default: 'Save Config' } }}
       } @else {
-        <z-icon zType="plus" aria-hidden="true" />{{
+        <z-icon zType="huge-add" aria-hidden="true" />{{
           'Pro.RegisterAndSync' | translate: { Default: 'Register & Sync' }
         }}
       }

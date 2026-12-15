@@ -36,7 +36,13 @@ export class TenantLibraryAccessService {
     private boundary() {
         const tenantId = RequestContext.currentTenantId()
         if (!RequestContext.currentUserId() || !tenantId) throw new ForbiddenException()
-        return { tenantId, organizationId: IsNull(), workspaceId: IsNull(), permission: KnowledgebasePermission.Public }
+        return {
+            tenantId,
+            organizationId: IsNull(),
+            workspaceId: IsNull(),
+            resourceRef: IsNull(),
+            permission: KnowledgebasePermission.Public
+        }
     }
 
     async list() {

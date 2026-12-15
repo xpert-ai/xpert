@@ -8,7 +8,7 @@ import { SidebarSearchService } from '../../../@core/services/sidebar-search.ser
 import { SidebarSearchPage } from './sidebar-search.types'
 
 const page = (id: string, total = 1): SidebarSearchPage => ({
-  items: [{ id, title: id, icon: 'ri-folder-line', route: ['/project', id] }],
+  items: [{ id, title: id, icon: 'huge-folder', route: ['/project', id] }],
   total
 })
 

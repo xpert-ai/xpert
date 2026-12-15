@@ -3,7 +3,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 import { CommonModule } from '@angular/common'
 import { Component, computed, inject, model, signal } from '@angular/core'
 import { ControlValueAccessor, FormsModule } from '@angular/forms'
-import { debouncedSignal, myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, debouncedSignal, myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { ZardSearchInputComponent, ZardSwitchComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpCommonModule } from '@xpert-ai/headless-ui'
@@ -18,6 +18,7 @@ import { JSON_SCHEMA_WIDGET_CONTEXT, JsonSchemaWidgetContext } from '../../forms
   styleUrls: ['./skill.component.scss'],
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     ClipboardModule,

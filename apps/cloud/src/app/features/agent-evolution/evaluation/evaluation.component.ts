@@ -9,6 +9,7 @@ import { Store, AIPermissionsEnum } from '@cloud/app/@core'
 import { injectActiveScope } from '@cloud/app/@core/state'
 import type { EvaluationRun, EvolutionCandidate, ImprovementProposal } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   ZardComboboxComponent,
   ZardDialogService,
@@ -31,6 +32,7 @@ import { DatasetEditorComponent } from './dataset-editor.component'
   selector: 'xp-agent-evolution-evaluation',
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     RouterLink,
     TranslateModule,

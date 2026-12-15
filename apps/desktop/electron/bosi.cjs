@@ -1,12 +1,11 @@
 // All identities and OAuth destinations stay scoped to the authenticated host.
 module.exports.createBosiMethods = (ClientError) => {
-  const capabilityKeys = ['cloud-computer', 'desktop-shell', 'desktop-computer-use']
   function selection(input) {
     const keys = input?.capabilities ?? []
     if (
       !Array.isArray(keys) ||
-      keys.length > capabilityKeys.length ||
-      keys.some((key) => !capabilityKeys.includes(key))
+      keys.length > 32 ||
+      keys.some((key) => typeof key !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(key))
     )
       throw new ClientError('Invalid assistant settings.')
     return [...new Set(keys)]
@@ -78,7 +77,7 @@ module.exports.createBosiMethods = (ClientError) => {
       return { status: result.connected ? 'connected' : 'pending' }
     },
     bosiSetup(input) {
-      return call(this, `setup?capabilities=${selection(input).join(',')}`)
+      return call(this, `setup?capabilities=${selection(input).join(',')}&client=desktop`)
     },
     bosiWorkspace() {
       return call(this, 'workspace', { method: 'POST', body: {}, retry: false })
@@ -90,7 +89,7 @@ module.exports.createBosiMethods = (ClientError) => {
         method: 'POST',
         retry: false,
         timeout: 180000,
-        body: { modelId: input.modelId, capabilities: selection(input) }
+        body: { modelId: input.modelId, capabilities: selection(input), client: 'desktop' }
       })
     },
     bosiWelcome() {

@@ -1,0 +1,208 @@
+@let snapshot = state();
+@let operation = snapshot.operation;
+@let editing = !operation && !snapshot.uncertain;
+@if (editing) {
+  <ol
+    class="flex shrink-0 items-center gap-2 px-(--xp-dialog-padding) pt-1 pb-6 text-sm font-medium max-[360px]:text-xs sm:gap-3"
+    [attr.aria-label]="'XP.AssistantCreate.Steps' | translate"
+  >
+    <li class="flex min-w-0 items-center gap-2" [attr.aria-current]="step() === 0 ? 'step' : null">
+      <span
+        class="flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+        [class]="step() === 0 ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'"
+        aria-hidden="true"
+      >
+        @if (step() === 0) {
+          1
+        } @else {
+          <z-icon zType="huge-check" class="size-4" />
+        }
+      </span>
+      <span class="min-w-0 text-balance wrap-anywhere">{{ 'XP.AssistantCreate.Basic' | translate }}</span>
+    </li>
+    <li
+      class="flex min-w-0 grow items-center gap-2 before:h-px before:min-w-2 before:grow before:bg-border sm:before:me-1"
+      [class]="step() === 1 ? 'text-foreground' : 'text-muted-foreground'"
+      [attr.aria-current]="step() === 1 ? 'step' : null"
+    >
+      <span
+        class="flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+        [class]="step() === 1 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'"
+        aria-hidden="true"
+        >2</span
+      >
+      <span class="min-w-0 text-balance wrap-anywhere">{{ 'XP.AssistantCreate.Capabilities' | translate }}</span>
+    </li>
+  </ol>
+}
+<div xpDialogBody class="max-h-[500px] space-y-5">
+  @if (editing) {
+    @if (step() === 0) {
+      <form [formGroup]="form" (ngSubmit)="next()" class="space-y-5">
+        <div class="flex items-start gap-4">
+          <div class="relative shrink-0">
+            <emoji-avatar
+              #avatarPicker
+              editable
+              xlarge
+              role="button"
+              tabindex="0"
+              class="overflow-hidden rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              [attr.aria-label]="'XP.XpertSettings.Avatar' | translate"
+              [(avatar)]="avatar"
+              (keydown.enter)="avatarPicker.onClick()"
+              (keydown.space)="$event.preventDefault(); avatarPicker.onClick()"
+            />
+            <span
+              class="pointer-events-none absolute -end-1 -bottom-1 flex size-6 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-xs"
+              aria-hidden="true"
+            >
+              <z-icon zType="huge-edit" class="size-3.5" />
+            </span>
+          </div>
+          <div class="min-w-0 flex-1 space-y-1.5">
+            @let invalidName =
+              form.controls.title.touched && (form.controls.title.invalid || !form.controls.title.value.trim());
+            <label class="block space-y-1.5">
+              <span class="block font-medium">{{ 'XP.AssistantCreate.Name' | translate }}</span>
+              <input
+                z-input
+                cdkFocusInitial
+                class="w-full"
+                formControlName="title"
+                [placeholder]="'XP.AssistantCreate.NamePlaceholder' | translate"
+                [attr.aria-invalid]="invalidName"
+                [attr.aria-describedby]="invalidName ? 'assistant-name-error' : null"
+                required
+                maxlength="100"
+              />
+            </label>
+            @if (invalidName) {
+              <p id="assistant-name-error" role="alert" class="text-sm text-destructive">
+                {{ 'XP.AssistantCreate.NameRequired' | translate }}
+              </p>
+            }
+          </div>
+        </div>
+        <label class="block space-y-2">
+          <span class="flex items-center justify-between gap-2 font-medium">
+            {{ 'XP.AssistantCreate.Description' | translate }}
+            <span class="text-xs font-normal text-muted-foreground tabular-nums" aria-hidden="true">
+              {{ form.controls.description.value.length }} / 1000
+            </span>
+          </span>
+          <textarea
+            z-input
+            rows="4"
+            class="block w-full resize-y"
+            formControlName="description"
+            [placeholder]="'XP.AssistantCreate.DescriptionPlaceholder' | translate"
+            maxlength="1000"
+          ></textarea>
+        </label>
+        @if (workspaces().length > 1) {
+          <label class="block space-y-2">
+            <span class="block font-medium">{{ 'XP.Installation.Workspace' | translate }}</span>
+            <z-select
+              class="w-full"
+              [zValue]="workspaceId()"
+              (zSelectionChange)="workspaceChanged($event)"
+              [zPlaceholder]="'XP.Installation.Workspace' | translate"
+            >
+              @for (workspace of workspaces(); track workspace.id) {
+                <z-select-item [zValue]="workspace.id">{{ workspace.name }}</z-select-item>
+              }
+            </z-select>
+          </label>
+        } @else if (workspaces()[0]; as workspace) {
+          <div class="flex items-center justify-between gap-3 text-sm">
+            <span class="shrink-0 text-muted-foreground">{{ 'XP.Installation.Workspace' | translate }}</span>
+            <span class="truncate font-medium" [title]="workspace.name">{{ workspace.name }}</span>
+          </div>
+        } @else if (!error()) {
+          <p role="status" class="text-sm text-muted-foreground">
+            {{ (loadingWorkspaces() ? 'XP.COMMON.Loading' : 'XP.XProject.NoAuthoringWorkspace') | translate }}
+          </p>
+        }
+      </form>
+    } @else {
+      @if (setup()) {
+        <xp-assistant-capabilities
+          layout="dialog"
+          class="block"
+          [setup]="setup()"
+          [(selected)]="selected"
+          [(modelId)]="modelId"
+          [unavailable]="unavailable()"
+          [disabled]="checking() || snapshot.busy"
+        />
+        <p class="flex items-start gap-2 text-sm text-muted-foreground">
+          <z-icon zType="huge-info" class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          {{ 'XP.AssistantCreate.ConfigureLater' | translate }}
+        </p>
+      } @else if (checking()) {
+        <p role="status" class="flex items-center justify-center gap-2 py-8 text-muted-foreground">
+          <z-icon zType="huge-loader" class="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          {{ 'XP.COMMON.Loading' | translate }}
+        </p>
+      }
+    }
+  } @else {
+    <div class="flex flex-col items-center gap-3 py-8 text-center" role="status">
+      @if (snapshot.uncertain || operation?.status === 'running') {
+        <z-icon zType="huge-loader" class="size-7 motion-safe:animate-spin" aria-hidden="true" />
+        {{ (snapshot.uncertain ? 'XP.AssistantCreate.Reconnecting' : 'XP.AssistantCreate.Creating') | translate }}
+      } @else if (operation?.status === 'succeeded') {
+        <z-icon zType="huge-check-circle" class="size-8 text-text-success" aria-hidden="true" />
+        {{ 'XP.AssistantCreate.Ready' | translate }}
+      } @else {
+        <z-icon zType="huge-alert" class="size-7 text-destructive" aria-hidden="true" />
+        {{
+          (operation?.status === 'interrupted'
+            ? 'XP.Installation.Installation interrupted'
+            : 'XP.Installation.Installation failed'
+          ) | translate
+        }}
+        @if (operation?.error) {
+          <p role="alert" class="text-sm wrap-anywhere text-destructive">{{ operation.error.message }}</p>
+        }
+      }
+    </div>
+  }
+  @if (error() || snapshot.error) {
+    <p role="alert" class="text-sm wrap-anywhere text-destructive">{{ error() || snapshot.error }}</p>
+  }
+</div>
+<footer xpDialogFooter>
+  <button z-button zType="ghost" class="me-auto" (click)="cancelled.emit()">
+    {{ 'XP.ACTIONS.Cancel' | translate }}
+  </button>
+  @if (operation && operation.status !== 'running' && !snapshot.busy && !snapshot.uncertain) {
+    <button z-button zType="outline" (click)="newAssistant()">
+      {{ 'XP.AssistantCreate.CreateAnother' | translate }}
+    </button>
+  }
+  @if (operation?.status === 'succeeded') {
+    <button z-button (click)="open()">{{ 'XP.Installation.Open' | translate }}</button>
+  } @else if (operation?.retryable) {
+    <button z-button [zDisabled]="snapshot.busy" (click)="client.retry()">{{ 'XP.ACTIONS.Retry' | translate }}</button>
+  } @else if (!editing) {
+    <button z-button [zDisabled]="snapshot.busy" (click)="client.refresh()">
+      {{ 'XP.Installation.Check' | translate }}
+    </button>
+  } @else if (step() === 0) {
+    <button z-button [zDisabled]="!workspaceId()" (click)="next()">
+      {{ 'XP.ACTIONS.Next' | translate }} <z-icon zType="huge-arrow-right" aria-hidden="true" />
+    </button>
+  } @else {
+    <button z-button zType="outline" [zDisabled]="snapshot.busy" (click)="step.set(0)">
+      {{ 'XP.ACTIONS.Back' | translate }}
+    </button>
+    @if (error()) {
+      <button z-button zType="outline" (click)="refresh()">{{ 'XP.ACTIONS.Retry' | translate }}</button>
+    }
+    <button z-button [zDisabled]="!canCreate()" [zLoading]="snapshot.busy || checking()" (click)="create()">
+      {{ 'XP.ACTIONS.Create' | translate }}
+    </button>
+  }
+</footer>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from '@/icons/hugeicons'
 import { t } from '../i18n'
 import { useReducedMotion } from './AppearancePreview'
 import { imageAvatarPresets, type ImageAvatarPreset } from './image-avatar-presets'

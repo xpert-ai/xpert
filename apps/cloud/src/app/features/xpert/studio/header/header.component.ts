@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { Dialog } from '@angular/cdk/dialog'
 import { CdkMenuModule, CdkMenuTrigger } from '@angular/cdk/menu'
 import { CommonModule } from '@angular/common'
@@ -45,6 +46,7 @@ import { createStudioSettingsSource } from './studio-settings-source'
   selector: 'xpert-studio-header',
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     CdkMenuModule,

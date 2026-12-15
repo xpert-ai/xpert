@@ -1,13 +1,14 @@
 import { z } from 'zod/v3'
 import {
   projectPipelineInputBindingSchema,
+  projectPipelineI18nTextSchema,
   projectPipelineKeySchema,
   projectPipelineRefSchema
 } from './primitives.schema'
 
 const base = {
   key: projectPipelineKeySchema,
-  label: z.string().min(1).max(240).optional(),
+  label: projectPipelineI18nTextSchema(240).optional(),
   stageKey: projectPipelineKeySchema,
   inputBindings: z.record(projectPipelineKeySchema, projectPipelineInputBindingSchema).optional(),
   outputPorts: z.record(projectPipelineKeySchema, projectPipelineRefSchema).optional()
@@ -54,7 +55,7 @@ export const projectPipelineNodeSchema = z.discriminatedUnion('kind', [
       policyRef: projectPipelineRefSchema,
       candidateRoleKey: projectPipelineKeySchema,
       outcomes,
-      outcomeLabels: z.record(projectPipelineKeySchema, z.string().min(1).max(120)).optional()
+      outcomeLabels: z.record(projectPipelineKeySchema, projectPipelineI18nTextSchema(120)).optional()
     })
     .strict(),
   z

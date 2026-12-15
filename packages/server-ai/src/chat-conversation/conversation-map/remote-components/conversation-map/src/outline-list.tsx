@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bot, ChevronDown, ChevronRight, UserRound } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, UserRound } from '@/icons/hugeicons'
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@xpert-ai/shadcn-ui'
 import type { MapNode } from '../../../schema'
 import type { Labels } from './i18n'

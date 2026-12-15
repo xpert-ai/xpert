@@ -83,7 +83,7 @@ export type XpertSkillInstallDialogData = {
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="close()"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
 
@@ -95,7 +95,7 @@ export type XpertSkillInstallDialogData = {
             </div>
             @if (!isProject()) {
               <button z-button zType="outline" type="button" (click)="showGithubInstall.update(toggleBoolean)">
-                <z-icon zType="add"></z-icon>
+                <z-icon zType="huge-add"></z-icon>
                 {{ 'XP.Skill.AddSkill' | translate: { Default: 'Add Skill' } }}
               </button>
             }

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import type { XpertWorkspaceFile } from './client'
-import { Loader2, Search } from 'lucide-react'
+import { Loader2, Search } from '@/icons/hugeicons'
 import { Input } from '@xpert-ai/shadcn-ui'
 import { useFilesTranslation } from './i18n'
 import type { useWorkspaceFileTree } from './useWorkspaceFileTree'

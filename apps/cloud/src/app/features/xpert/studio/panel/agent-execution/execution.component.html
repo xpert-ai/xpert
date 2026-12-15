@@ -8,7 +8,7 @@
     class="btn-close btn btn-secondary flex items-center justify-center w-6 h-6 cursor-pointer z-20"
     (click)="close.emit()"
   >
-    <i class="ri-close-line"></i>
+    <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
   </button>
 </div>
 
@@ -49,7 +49,7 @@
     @if (loading()) {
       <button type="button" class="btn disabled:btn-disabled h-10 btn-danger pressable" (click)="stopAgent()">
         <div class="w-full text-center">
-          <i class="ri-stop-line"></i>
+          <z-icon zType="huge-stop" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ 'XP.Xpert.Stop' | translate: { Default: 'Stop' } }}
         </div>
       </button>
@@ -100,9 +100,17 @@
             (click)="toggleExpand(item.agent?.key)"
           >
             @if (item.expand) {
-              <i class="ri-arrow-drop-down-line"></i>
+              <z-icon
+                zType="huge-chevron-down"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
             } @else {
-              <i class="ri-arrow-drop-right-line"></i>
+              <z-icon
+                zType="huge-chevron-right"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
             }
             <div class="mr-3">{{ item.agent?.title || item.agent?.name || item.agent?.key }}</div>
           </div>

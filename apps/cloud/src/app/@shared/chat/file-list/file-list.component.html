@@ -23,12 +23,26 @@
 
         @if (item.hasChildren) {
           @if (item.expanded) {
-            <i class="ri-arrow-down-s-line cursor-pointer" (click)="toggleFolder(item)"></i>
+            <z-icon
+              zType="huge-chevron-down"
+              class="inline-flex size-[1em] text-[length:inherit] cursor-pointer"
+              (click)="toggleFolder(item)"
+              aria-hidden="true"
+            />
           } @else {
-            <i class="ri-arrow-right-s-line cursor-pointer" (click)="toggleFolder(item)"></i>
+            <z-icon
+              zType="huge-chevron-right"
+              class="inline-flex size-[1em] text-[length:inherit] cursor-pointer"
+              (click)="toggleFolder(item)"
+              aria-hidden="true"
+            />
           }
         } @else {
-          <i class="ri-folder-line opacity-0"></i>
+          <z-icon
+            zType="huge-folder"
+            class="inline-flex size-[1em] text-[length:inherit] opacity-0"
+            aria-hidden="true"
+          />
         }
         <xp-file-icon [fileType]="item.filePath | fileType" [directory]="item.hasChildren" />
         <div class="flex flex-col justify-center flex-1 min-w-0 max-w-[100%] min-h-[36px]">
@@ -47,7 +61,7 @@
             [cdkMenuTriggerData]="{ file: item }"
             [attr.aria-label]="'XP.KEY_WORDS.More' | translate: { Default: 'More actions' }"
           >
-            <z-icon zType="ellipsis" />
+            <z-icon zType="huge-more" />
           </button>
         </div>
       </div>
@@ -65,11 +79,17 @@
       {{'XP.Chat.Preview' | translate: {Default: 'Preview'} }}
     </div> -->
     <div cdkMenuItem (click)="download(file.url)">
-      <i class="ri-file-download-line mr-1"></i>{{ 'XP.Chat.Download' | translate: { Default: 'Download' } }}
+      <z-icon
+        zType="huge-file-download"
+        class="inline-flex size-[1em] text-[length:inherit] mr-1"
+        aria-hidden="true"
+      />{{ 'XP.Chat.Download' | translate: { Default: 'Download' } }}
     </div>
     @if (editable()) {
       <div cdkMenuItem class="danger" (click)="deleteFile(file)">
-        <i class="ri-delete-bin-4-line mr-1"></i>{{ 'XP.Chat.Delete' | translate: { Default: 'Delete' } }}
+        <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />{{
+          'XP.Chat.Delete' | translate: { Default: 'Delete' }
+        }}
       </div>
     }
   </div>

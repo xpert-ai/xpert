@@ -425,28 +425,28 @@ export class FeatureToggleComponent {
     return [
       {
         id: 'enabled',
-        icon: 'circle-check',
+        icon: 'huge-check-circle',
         labelKey: 'XP.Feature.Summary.Enabled',
         labelDefault: 'Enabled modules',
         value: enabledCount
       },
       {
         id: 'disabled',
-        icon: 'circle-x',
+        icon: 'huge-close-circle',
         labelKey: 'XP.Feature.Summary.Disabled',
         labelDefault: 'Disabled modules',
         value: allFeatures.length - enabledCount
       },
       {
         id: 'groups',
-        icon: 'layers',
+        icon: 'huge-layers',
         labelKey: 'XP.Feature.Summary.Groups',
         labelDefault: 'Feature groups',
         value: featureGroups.length
       },
       {
         id: 'items',
-        icon: 'code',
+        icon: 'huge-code',
         labelKey: 'XP.Feature.Summary.Items',
         labelDefault: 'Feature items',
         value: allFeatures.length
@@ -494,40 +494,40 @@ export class FeatureToggleComponent {
   featureIcon(feature: IFeature) {
     switch (feature.code) {
       case FeatureEnum.FEATURE_HOME:
-        return 'house'
+        return 'huge-home'
       case FeatureEnum.FEATURE_DASHBOARD:
-        return 'layout-dashboard'
+        return 'huge-dashboard'
       case FeatureEnum.FEATURE_ORGANIZATION:
       case FeatureEnum.FEATURE_ORGANIZATIONS:
-        return 'corporate_fare'
+        return 'huge-building'
       case FeatureEnum.FEATURE_USER:
       case FeatureEnum.FEATURE_USERS:
       case FeatureEnum.FEATURE_EMPLOYEES:
-        return 'users'
+        return 'huge-users'
       case FeatureEnum.FEATURE_USER_GROUPS:
-        return 'group'
+        return 'huge-users'
       case FeatureEnum.FEATURE_ROLES_PERMISSION:
-        return 'shield'
+        return 'huge-shield'
       case FeatureEnum.FEATURE_SETTING:
-        return 'settings'
+        return 'huge-settings'
       case FeatureEnum.FEATURE_FILE_STORAGE:
-        return 'folder'
+        return 'huge-folder'
       case FeatureEnum.FEATURE_SMTP:
       case FeatureEnum.FEATURE_EMAIL_HISTORY:
       case FeatureEnum.FEATURE_EMAIL_TEMPLATE:
-        return 'mail'
+        return 'huge-mail'
       case FeatureEnum.FEATURE_INTEGRATION:
-        return 'hub'
+        return 'huge-network'
       case 'GROUP_COPILOT':
       case AiFeatureEnum.FEATURE_COPILOT:
-        return 'robot_2'
+        return 'huge-bot'
       case AiFeatureEnum.FEATURE_XPERT:
       case 'GROUP_XPERT':
-        return 'sparkles'
+        return 'huge-sparkles'
       case AiFeatureEnum.FEATURE_XPERT_MARKETPLACE:
-        return 'robot_2'
+        return 'huge-bot'
       default:
-        return 'extension'
+        return 'huge-puzzle'
     }
   }
 

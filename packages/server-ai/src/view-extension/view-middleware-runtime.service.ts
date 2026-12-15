@@ -62,7 +62,7 @@ export class ViewMiddlewareRuntimeService implements ViewMiddlewareRuntimeResolv
             provider: resolvedProvider
         } = requireAssistantMiddleware(xpert, this.middlewareRegistry, input)
 
-        const { connectorBindingIds, connectorProviders } = getConnectorMiddlewareScope(nodes, [])
+        const graphConnectors = getConnectorMiddlewareScope(nodes, [])
         const runtimeScope = resolution.context.runtimeScope
         const scope: AgentMiddlewareRuntimeScope = {
             tenantId: context.tenantId,
@@ -78,8 +78,8 @@ export class ViewMiddlewareRuntimeService implements ViewMiddlewareRuntimeResolv
             catalog: runtimeScope.workspaceFiles.catalog,
             scopeId: runtimeScope.workspaceFiles.scopeId,
             isolateByUser: runtimeScope.workspaceFiles.isolateByUser,
-            connectorBindingIds,
-            connectorProviders
+            connectorBindingIds: graphConnectors.connectorBindingIds,
+            connectorProviders: graphConnectors.connectorProviders
         }
         const options = normalizeMiddlewareOptions(node.options)
         return {
@@ -100,7 +100,8 @@ export class ViewMiddlewareRuntimeService implements ViewMiddlewareRuntimeResolv
                 tools: new Map(),
                 runtime: this.middlewareRuntime.createScopedApi(scope, {
                     feature: requiredFeature,
-                    projectAccess: runtimeScope.projectAccess
+                    projectAccess: runtimeScope.projectAccess,
+                    ...(input.isDraft === true ? { draftConnectors: graphConnectors } : {})
                 })
             }
         }

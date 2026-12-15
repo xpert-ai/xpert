@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import semver from 'semver'
 import { parse, stringify } from 'yaml'
 import { chatkitPackages, selectVersions, validateCompatibility, validateLock } from './chatkit-locks.mjs'
 import { profilesFor, updateChatkit } from './update-chatkit.mjs'
@@ -43,6 +44,12 @@ test('patch ranges exclude next minor and prereleases without changing the catal
   assert.deepEqual(selectVersions(catalog, published), selected)
   assert.equal(catalog[chatkitPackages[0]], '~0.16.0')
   assert.throws(() => selectVersions(catalog, { ...published, [chatkitPackages[0]]: ['0.17.0'] }), /No stable release/)
+})
+
+test('the host catalog excludes ChatKit UI releases that request sandbox services before authorization', () => {
+  const workspace = parse(readFileSync(new URL('../../pnpm-workspace.yaml', import.meta.url), 'utf8'))
+  const range = workspace.catalog['@xpert-ai/chatkit-ui']
+  assert.ok(semver.subset(range, '>=0.31.1'), `ChatKit UI ${range} permits a release without sandbox grants`)
 })
 
 test('declared cross-package incompatibilities stop the update', () => {

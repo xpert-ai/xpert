@@ -17,7 +17,12 @@
       [disabled]="isLoading() || repositoriesLoadingMore()"
       (click)="handleRefresh()"
     >
-      <i class="ri-refresh-line mr-1" [class.animate-spin]="isLoading() || repositoriesLoadingMore()"></i>
+      <z-icon
+        zType="huge-refresh"
+        class="inline-flex size-[1em] text-[length:inherit] mr-1"
+        [class.animate-spin]="isLoading() || repositoriesLoadingMore()"
+        aria-hidden="true"
+      />
       Refresh
     </button>
   </div>
@@ -40,10 +45,18 @@
               class="inline-flex items-center rounded-md bg-background-default-subtle px-2 py-1 text-xs font-medium text-text-secondary inset-ring inset-ring-gray-500/10"
             >
               @if (repo.private) {
-                <i class="ri-git-repository-private-line mr-1"></i>
+                <z-icon
+                  zType="huge-git-repository"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />
                 Private
               } @else {
-                <i class="ri-global-line mr-1"></i>
+                <z-icon
+                  zType="huge-globe"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />
                 Public
               }
             </span>
@@ -56,7 +69,7 @@
 
           <div class="text-muted-foreground flex items-center gap-4 text-sm">
             <div class="flex items-center gap-1">
-              <i class="ri-git-branch-line"></i>
+              <z-icon zType="huge-git-branch" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               <span class="font-mono"> Default: {{ repo.default_branch }} </span>
             </div>
           </div>
@@ -67,7 +80,7 @@
           class="btn btn-ghost btn-medium flex justify-center items-center"
           (click)="openRepository(repo)"
         >
-          <i class="ri-external-link-line"></i>
+          <z-icon zType="huge-external-link" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -88,7 +101,11 @@
         (click)="loadMoreRepositories()"
       >
         @if (repositoriesLoadingMore()) {
-          <i class="ri-refresh-line animate-spin"></i>
+          <z-icon
+            zType="huge-refresh"
+            class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+            aria-hidden="true"
+          />
           Loading...
         } @else {
           Load More Repositories

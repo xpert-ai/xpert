@@ -32,13 +32,13 @@ import { BrowserAudioDevices, closeAudioDevices, openAudioDevices } from './brow
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="cancel()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>
         <div xpDialogActionGroup="inline" class="grid gap-2">
           <button z-button zType="outline" class="w-full justify-start" [zDisabled]="busy()" (click)="start(false)">
-            <z-icon zType="mic" class="shrink-0" />
+            <z-icon zType="huge-mic" class="shrink-0" />
             <span>{{ 'BrowserCapture.Microphone' | translate }}</span>
           </button>
           <button
@@ -48,7 +48,7 @@ import { BrowserAudioDevices, closeAudioDevices, openAudioDevices } from './brow
             [zDisabled]="busy() || !sharing"
             (click)="start(true)"
           >
-            <z-icon zType="monitor" class="shrink-0" />
+            <z-icon zType="huge-monitor" class="shrink-0" />
             <span>{{ 'BrowserCapture.Shared' | translate }}</span>
           </button>
         </div>

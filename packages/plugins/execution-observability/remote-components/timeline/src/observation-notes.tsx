@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@xpert-ai/shadcn-ui'
-import { Info } from 'lucide-react'
+import { Info } from '@/icons/hugeicons'
 import { EXECUTION_OBSERVATION_INACTIVITY_MINUTES, type ExecutionObservationOverview } from '@xpert-ai/contracts'
 import { useI18n } from './i18n'
 

@@ -55,6 +55,7 @@
     "workbench.files.terminalComputerRequired": "当前会话使用 Computer。请切换到“电脑”视图，接管后使用桌面内的终端。",
     "workbench.files.terminalUnsupported": "当前环境不支持独立终端。",
     "workbench.files.terminalSandboxDisabled": "当前会话未启用沙箱。",
+    "workbench.files.readOnlyHint": "当前为只读模式",
     "workbench.files.readOnly": "只读：当前没有此文件的编辑权限。",
     "workbench.files.find": "查找",
     "workbench.files.replace": "替换",

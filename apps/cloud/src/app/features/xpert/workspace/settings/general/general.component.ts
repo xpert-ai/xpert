@@ -1,5 +1,7 @@
 import {
   XpDialogActionGroupDirective,
+  ZardBadgeComponent,
+  ZardSwitchComponent,
   ZardButtonComponent,
   ZardInputDirective,
   injectConfirmDelete,
@@ -28,6 +30,8 @@ import {
   standalone: true,
   imports: [
     XpDialogActionGroupDirective,
+    ZardBadgeComponent,
+    ZardSwitchComponent,
     ZardButtonComponent,
     ZardInputDirective,
     FormsModule,

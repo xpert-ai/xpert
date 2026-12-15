@@ -5,7 +5,7 @@
     [attr.data-graph-state]="state()"
     [attr.title]="state() === 'failed' ? progress()?.error : null"
   >
-    <i class="ri-node-tree" aria-hidden="true"></i>
+    <z-icon zType="huge-network" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     {{ 'XP.Knowledgebase.GraphDocumentProgress.States.' + state() | translate }}
   </span>
 } @else {
@@ -29,7 +29,7 @@
             <ng-template zStepLabel>
               <span [ngClass]="stageClasses[stages[stage]]">
                 @if (stages[stage] === 'running') {
-                  <z-icon zType="loader-circle" zSize="sm" class="mr-1 inline-flex animate-spin" />
+                  <z-icon zType="huge-loader" zSize="sm" class="mr-1 inline-flex animate-spin" />
                 }
                 {{ 'XP.Knowledgebase.GraphDocumentProgress.Stages.' + stage | translate }}
               </span>

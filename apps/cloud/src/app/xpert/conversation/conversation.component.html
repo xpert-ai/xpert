@@ -7,7 +7,7 @@
     </div>
     <div class="flex items-center justify-between w-full text-text-secondary">
       <div class="flex items-center gap-1">
-        <i class="ri-repeat-2-line"></i>
+        <z-icon zType="huge-repeat" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <h1 class="text-sm font-mono">{{ task.scheduleDescription }}</h1>
       </div>
       <button
@@ -96,7 +96,7 @@
     (mousedown)="$event.preventDefault()"
     (click)="quoteSelectedText()"
   >
-    <i class="ri-double-quotes-l text-base"></i>
+    <z-icon zType="huge-quote" class="inline-flex size-[1em] text-base" aria-hidden="true" />
     <span>{{ 'XP.Chat.QuoteSelection' | translate: { Default: 'Quote selection' } }}</span>
   </button>
 }
@@ -104,7 +104,11 @@
 @if (suggestion_enabled()) {
   @if (suggesting()) {
     <div class="flex cursor-pointer justify-center items-center">
-      <i class="ri-loader-2-line flex justify-center items-center w-3.5 h-3.5 animate-spin"></i>
+      <z-icon
+        zType="huge-loader"
+        class="text-[length:inherit] flex justify-center items-center w-3.5 h-3.5 animate-spin"
+        aria-hidden="true"
+      />
       <div class="text-text-tertiary ml-2">{{ 'XP.Xpert.Suggesting' | translate: { Default: 'Suggesting' } }}...</div>
     </div>
   } @else if (suggestionQuestions()?.length) {
@@ -136,7 +140,7 @@
     class="w-full flex items-start gap-2 p-4 rounded-3xl text-text-warning bg-background-default-subtle border border-solid border-text-warning"
   >
     <div>
-      <i class="ri-information-2-line text-xl"></i>
+      <z-icon zType="huge-info" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
     </div>
     <div class="flex-1 py-1 break-all">{{ error() }}</div>
 

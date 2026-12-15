@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react'
-import { ChevronDown, ChevronUp, Info } from 'lucide-react'
+import { ChevronDown, ChevronUp, Info } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import type { TrailGraph } from '@xpert-ai/contracts'
 import { ActivityGlyph } from './trail-glyph'

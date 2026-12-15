@@ -10,7 +10,7 @@ import {
   type ReplayCaseResult
 } from '@xpert-ai/contracts'
 import { Clipboard } from '@angular/cdk/clipboard'
-import { ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import {
   bundleVersion,
   caseOutcome,
@@ -23,7 +23,7 @@ import {
 @Component({
   selector: 'xp-replay-result',
   standalone: true,
-  imports: [CommonModule, TranslateModule, ZardButtonComponent],
+  imports: [ZardIconComponent, CommonModule, TranslateModule, ZardButtonComponent],
   templateUrl: './replay-result.component.html'
 })
 export class ReplayResultComponent {

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
     Search,
     ListFilter,
@@ -7,8 +7,22 @@ import {
     ChevronDown,
     ChevronsDownUp,
     ChevronsUpDown,
-    MoreHorizontal
-} from 'lucide-react'
+    MoreHorizontal,
+    GitBranch,
+    Workflow,
+    List,
+    CircleDot,
+    CircleDashed,
+    Users,
+    Bot,
+    Tags,
+    Layers,
+    ListOrdered,
+    ArrowDownAZ,
+    CalendarDays,
+    History,
+    type RoundedIcon
+} from '@/icons/hugeicons'
 import {
     Button,
     Input,
@@ -37,10 +51,67 @@ import { PipelineInstanceSelect } from './pipeline/instance-select'
 import { pipelineTexts } from './pipeline/i18n'
 import { type Filters, type Grouping, type Sort, type View, statuses, owner } from './model'
 import { Choice, IconButton } from './ui'
+import { AssigneeAvatar } from './assignee'
+import { taskKindIcon } from './task-type-icon'
 import { ExecutionLegend } from './execution-legend'
 import { TimelineControls, TimelineMenuItems, type TimelineControlsProps } from './timeline-controls'
 
 export type Fields = { status: boolean; assignee: boolean; attempts: boolean; dates: boolean }
+type ToolbarOption<T extends string> = { value: T; label: string; icon: RoundedIcon }
+
+function assigneeOptions(tasks: Node[], t: Texts) {
+    const owners = new Map<string, Node>()
+    for (const task of tasks) {
+        const id = task.assigneeXpertId ?? 'unassigned'
+        if (task.assigneeAvatar || !owners.get(id)?.assigneeAvatar) owners.set(id, task)
+    }
+    return [
+        { value: 'all', label: t.all, leading: <Users aria-hidden className="size-5 text-muted-foreground" /> },
+        ...Array.from(owners, ([value, task]) => ({
+            value,
+            label: owner(task, t.unassigned, t.unnamedAssistant),
+            leading: task.assigneeXpertId ? (
+                <AssigneeAvatar avatar={task.assigneeAvatar} className="size-5 text-xs" />
+            ) : (
+                <CircleDashed aria-hidden className="size-5 text-muted-foreground" />
+            )
+        }))
+    ]
+}
+
+function ChoiceSubmenu({
+    label,
+    value,
+    options,
+    onChange
+}: {
+    label: string
+    value: string
+    options: ToolbarOption<string>[]
+    onChange: (value: string) => void
+}) {
+    const current = options.find((option) => option.value === value)
+    if (!current) return null
+    return (
+        <DropdownMenuSub>
+            <DropdownMenuSubTrigger aria-label={`${label}: ${current.label}`}>
+                <current.icon aria-hidden className="size-4 text-muted-foreground" />
+                {current.label}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+                    {options.map(({ value, label, icon: Icon }) => (
+                        <DropdownMenuRadioItem key={value} value={value}>
+                            <Icon aria-hidden className="size-4 text-muted-foreground" />
+                            {label}
+                        </DropdownMenuRadioItem>
+                    ))}
+                </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+        </DropdownMenuSub>
+    )
+}
+
 export function Toolbar({
     t,
     locale,
@@ -88,20 +159,18 @@ export function Toolbar({
     const wide = width >= (timeline ? 108 : 66)
     const showTimeline = width >= 44
     const hierarchical = view !== 'board' && (grouping === 'hierarchy' || grouping === 'pipelineStage')
-    const choices: Array<{ value: Grouping; label: string }> = [
-        { value: 'hierarchy', label: t.hierarchy },
-        { value: 'pipelineStage', label: t.pipelineStage },
-        { value: 'none', label: t.none },
-        { value: 'status', label: t.status },
-        { value: 'assignee', label: t.assignee },
-        { value: 'kind', label: t.kind }
+    const groups: ToolbarOption<Grouping>[] = [
+        { value: 'hierarchy', label: t.hierarchy, icon: GitBranch },
+        { value: 'pipelineStage', label: t.pipelineStage, icon: Workflow },
+        { value: 'none', label: t.none, icon: List },
+        { value: 'status', label: t.status, icon: CircleDot },
+        { value: 'assignee', label: t.assignee, icon: Bot },
+        { value: 'kind', label: t.kind, icon: Tags }
     ]
-    const groups =
-        view === 'tree' ? choices.filter(({ value }) => value === 'hierarchy' || value === 'pipelineStage') : choices
-    const sorts: Array<{ value: Sort; label: string }> = [
-        { value: 'source', label: t.sourceOrder },
-        { value: 'title', label: t.titleOrder },
-        { value: 'start', label: t.startOrder }
+    const sorts: ToolbarOption<Sort>[] = [
+        { value: 'source', label: t.sourceOrder, icon: ListOrdered },
+        { value: 'title', label: t.titleOrder, icon: ArrowDownAZ },
+        { value: 'start', label: t.startOrder, icon: CalendarDays }
     ]
     const changeGrouping = (value: string) => {
         const choice = groups.find((item) => item.value === value)
@@ -110,16 +179,23 @@ export function Toolbar({
     const changeSort = (value: string) => {
         if (value === 'source' || value === 'title' || value === 'start') setSort(value)
     }
-    const fieldItems = (['status', 'assignee', 'attempts', 'dates'] as const)
-        .filter((key) => view !== 'gantt' || key === 'status' || key === 'assignee')
-        .map((key) => (
+    const fieldOptions: ToolbarOption<keyof Fields>[] = [
+        { value: 'status', label: t.status, icon: CircleDot },
+        { value: 'assignee', label: t.assignee, icon: Bot },
+        { value: 'attempts', label: t.history, icon: History },
+        { value: 'dates', label: t.planned, icon: CalendarDays }
+    ]
+    const fieldItems = fieldOptions
+        .filter(({ value }) => view !== 'gantt' || value === 'status' || value === 'assignee')
+        .map(({ value: key, label, icon: Icon }) => (
             <DropdownMenuCheckboxItem
                 key={key}
                 checked={fields[key]}
                 onSelect={(event) => event.preventDefault()}
                 onCheckedChange={(checked) => setFields({ ...fields, [key]: checked })}
             >
-                {key === 'dates' ? t.planned : t[key]}
+                <Icon aria-hidden className="size-4 text-muted-foreground" />
+                {label}
             </DropdownMenuCheckboxItem>
         ))
     const count =
@@ -129,17 +205,16 @@ export function Toolbar({
         Number(!!filters.pipelineInstance) +
         Number(!!filters.includeInactive)
     const pipeline = pipelineTexts(locale)
-    const owners = new Map(
-        tasks.map((task) => [task.assigneeXpertId ?? 'unassigned', owner(task, t.unassigned, t.unnamedAssistant)])
-    )
+    const owners = useMemo(() => assigneeOptions(tasks, t), [tasks, t])
     return (
         <div
             ref={toolbar}
             role="toolbar"
             aria-label={t.actions}
             className={cn(
-                'flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-1.5',
-                view === 'board' && 'flex-wrap gap-y-1.5 compact:gap-y-1 compact:py-1'
+                'flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-1.5 text-sm',
+                view !== 'gantt' && 'flex-wrap gap-y-1.5 compact:gap-y-1',
+                view === 'board' && 'compact:py-1'
             )}
         >
             <div className={cn('relative min-w-16 max-w-64 flex-1', view === 'board' && 'max-w-80')}>
@@ -215,10 +290,7 @@ export function Toolbar({
                         <Choice
                             label={t.assignee}
                             value={filters.assignee || 'all'}
-                            options={[
-                                { value: 'all', label: t.all },
-                                ...[...owners].map(([value, label]) => ({ value, label }))
-                            ]}
+                            options={owners}
                             onChange={(value) => setFilters({ ...filters, assignee: value === 'all' ? '' : value })}
                             className="w-full"
                         />
@@ -228,16 +300,10 @@ export function Toolbar({
                         <Choice
                             label={t.kind}
                             value={filters.kind || 'all'}
-                            options={['all', 'task', 'summary', 'milestone'].map((value) => ({
+                            options={(['all', 'task', 'summary', 'milestone'] as const).map((value) => ({
                                 value,
-                                label:
-                                    value === 'all'
-                                        ? t.all
-                                        : value === 'task'
-                                          ? t.task
-                                          : value === 'summary'
-                                            ? t.summary
-                                            : t.milestone
+                                label: t[value],
+                                icon: value === 'all' ? Layers : taskKindIcon(value)
                             }))}
                             onChange={(value) => setFilters({ ...filters, kind: value === 'all' ? '' : value })}
                             className="w-full"
@@ -253,16 +319,11 @@ export function Toolbar({
                     </Button>
                 </PopoverContent>
             </Popover>
+            {(view === 'tree' || (wide && view === 'gantt')) && (
+                <Choice label={t.grouping} value={grouping} options={groups} onChange={changeGrouping} />
+            )}
             {wide && (
                 <>
-                    {view !== 'board' && (
-                        <Choice
-                            label={t.grouping}
-                            value={grouping}
-                            options={groups.map(({ value, label }) => ({ value, label: `${t.grouping}: ${label}` }))}
-                            onChange={changeGrouping}
-                        />
-                    )}
                     <Choice label={t.sort} value={sort} options={sorts} onChange={changeSort} />
                     {view !== 'board' && (
                         <DropdownMenu>
@@ -297,36 +358,15 @@ export function Toolbar({
                         <MoreHorizontal />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-1rem)]">
-                        {view !== 'board' && (
-                            <DropdownMenuSub>
-                                <DropdownMenuSubTrigger>
-                                    {t.grouping}: {groups.find((item) => item.value === grouping)?.label}
-                                </DropdownMenuSubTrigger>
-                                <DropdownMenuSubContent>
-                                    <DropdownMenuRadioGroup value={grouping} onValueChange={changeGrouping}>
-                                        {groups.map(({ value, label }) => (
-                                            <DropdownMenuRadioItem key={value} value={value}>
-                                                {label}
-                                            </DropdownMenuRadioItem>
-                                        ))}
-                                    </DropdownMenuRadioGroup>
-                                </DropdownMenuSubContent>
-                            </DropdownMenuSub>
+                        {view === 'gantt' && (
+                            <ChoiceSubmenu
+                                label={t.grouping}
+                                value={grouping}
+                                options={groups}
+                                onChange={changeGrouping}
+                            />
                         )}
-                        <DropdownMenuSub>
-                            <DropdownMenuSubTrigger>
-                                {t.sort}: {sorts.find((item) => item.value === sort)?.label}
-                            </DropdownMenuSubTrigger>
-                            <DropdownMenuSubContent>
-                                <DropdownMenuRadioGroup value={sort} onValueChange={changeSort}>
-                                    {sorts.map(({ value, label }) => (
-                                        <DropdownMenuRadioItem key={value} value={value}>
-                                            {label}
-                                        </DropdownMenuRadioItem>
-                                    ))}
-                                </DropdownMenuRadioGroup>
-                            </DropdownMenuSubContent>
-                        </DropdownMenuSub>
+                        <ChoiceSubmenu label={t.sort} value={sort} options={sorts} onChange={changeSort} />
                         {view !== 'board' && (
                             <DropdownMenuSub>
                                 <DropdownMenuSubTrigger>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button, Input, Label } from '@xpert-ai/shadcn-ui'
-import { LoaderCircle, Square, Terminal } from 'lucide-react'
+import { LoaderCircle, Square, Terminal } from '@/icons/hugeicons'
 import type { ShellResult, ShellSettings as Settings } from '@xpert-ai/contracts'
 import { invoke } from '../host'
 import { t } from '../i18n'

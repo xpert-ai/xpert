@@ -13,7 +13,7 @@
       <p class="mt-2 text-sm text-muted-foreground">{{ 'XP.IntegrationSettings.Description' | translate }}</p>
     </div>
     <button z-button type="button" class="pointer-coarse:min-h-[44px]" (click)="newIntegration()">
-      <z-icon zType="add" />{{ 'XP.Integration.AddIntegration' | translate: { Default: 'Add Integration' } }}
+      <z-icon zType="huge-add" />{{ 'XP.Integration.AddIntegration' | translate: { Default: 'Add Integration' } }}
     </button>
   </header>
 
@@ -44,7 +44,7 @@
         (click)="refresh()"
         [attr.aria-label]="'XP.Referral.Refresh' | translate"
       >
-        <z-icon zType="refresh" [class]="loading() ? 'animate-spin motion-reduce:animate-none' : ''" />
+        <z-icon zType="huge-refresh" [class]="loading() ? 'animate-spin motion-reduce:animate-none' : ''" />
       </button>
     </div>
   </div>
@@ -54,13 +54,13 @@
       role="status"
       class="flex min-h-64 items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground"
     >
-      <z-icon zType="loader-circle" class="animate-spin motion-reduce:animate-none" />{{
+      <z-icon zType="huge-loader" class="animate-spin motion-reduce:animate-none" />{{
         'XP.Common.Loading' | translate
       }}
     </div>
   } @else if (loadFailed()) {
     <div role="alert" class="flex flex-wrap items-center gap-3 rounded-lg border border-border p-5">
-      <z-icon zType="circle-alert" class="text-muted-foreground" />
+      <z-icon zType="huge-alert" class="text-muted-foreground" />
       <p class="min-w-0 flex-1 text-sm">{{ 'XP.IntegrationSettings.LoadFailed' | translate }}</p>
       <button z-button zType="outline" type="button" (click)="refresh()">
         {{ 'XP.UserSettings.Retry' | translate }}
@@ -107,7 +107,7 @@
               class="shrink-0 pointer-coarse:size-[44px]"
               [attr.aria-label]="('XP.IntegrationSettings.MoreActions' | translate) + ' · ' + item.name"
             >
-              <z-icon zType="ellipsis" />
+              <z-icon zType="huge-more" />
             </button>
           </div>
           <p class="mx-5 mb-4 line-clamp-2 min-h-10 text-sm leading-5 text-muted-foreground" [title]="item.description">
@@ -121,7 +121,7 @@
           </div>
           <div class="mt-auto flex justify-end border-t border-border px-4 py-2">
             <a z-button zType="ghost" [routerLink]="[item.id]" class="pointer-coarse:min-h-[44px]"
-              >{{ 'XP.IntegrationSettings.ViewConfiguration' | translate }}<z-icon zType="arrow-right"
+              >{{ 'XP.IntegrationSettings.ViewConfiguration' | translate }}<z-icon zType="huge-arrow-right"
             /></a>
           </div>
         </article>
@@ -132,7 +132,7 @@
       class="flex min-h-72 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border px-6 py-10 text-center"
     >
       <span class="flex size-11 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-        ><z-icon zType="ri-plug-line"
+        ><z-icon zType="huge-plug"
       /></span>
       <div>
         <h2 class="text-base font-semibold">
@@ -163,7 +163,7 @@
     target="_blank"
     rel="noopener noreferrer"
   >
-    <z-icon zType="help_outline" zSize="sm" />{{
+    <z-icon zType="huge-help" zSize="sm" />{{
       'XP.Integration.AddIntegrationHelp' | translate: { Default: 'Learn more about custom integrations' }
     }}
   </a>
@@ -171,10 +171,10 @@
 <ng-template #menu let-item="item">
   <div z-menu-content>
     <button z-menu-item type="button" (click)="edit(item)">
-      <z-icon zType="edit" />{{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
+      <z-icon zType="huge-edit" />{{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
     </button>
     <button z-menu-item zType="destructive" type="button" (click)="remove(item)">
-      <z-icon zType="delete" />{{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}
+      <z-icon zType="huge-trash" />{{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}
     </button>
   </div>
 </ng-template>

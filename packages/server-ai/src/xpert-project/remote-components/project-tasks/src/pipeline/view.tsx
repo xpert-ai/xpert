@@ -1,3 +1,4 @@
+import { viewPermissions, pipelinePermissions } from '../permissions'
 import { participantBlocked, participantNeedsAttention } from './participants'
 import { participantTexts } from './participant-i18n'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
@@ -11,7 +12,8 @@ import { PipelineStatistics } from './statistics'
 import { PipelineAnalytics } from './analytics'
 import { PipelineAttentionList } from './attention-list'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, Workflow, Clock3 } from 'lucide-react'
+import { pipelineConfigurationTexts } from './configuration-i18n'
+import { RefreshCw, Workflow, Clock3, Settings2 } from '@/icons/hugeicons'
 import {
     Button,
     Select,
@@ -30,6 +32,7 @@ import { pipelineTexts } from './i18n'
 import {
     listPipelines,
     readPipeline,
+    localizePipelineGraph,
     readPipelineRounds,
     type PipelineRoundSummary,
     refreshPipeline,
@@ -61,6 +64,8 @@ export function PipelineView({
     onTask: (task: Node, graph: Graph) => void
 }) {
     const visible = useViewVisible()
+    const canConfigure = viewPermissions.can('pipeline.catalog')
+    const canNavigate = viewPermissions.can('workspace.open')
     const t = pipelineTexts(locale)
     const [items, setItems] = useState<PipelineSummary[]>([]),
         [next, setNext] = useState<string | null>(null)
@@ -89,7 +94,7 @@ export function PipelineView({
     const [focusNode, setFocusNode] = useState<string | null>(
         initialFocus.pipelineReturn === 'canvas' ? (initialFocus.pipelineNodeId ?? null) : null
     )
-    const stageMap = useMemo(() => graph && approvalStageMap(graph), [graph])
+    const stageMap = useMemo(() => graph && approvalStageMap(graph, locale), [graph, locale])
     // Older views can point to a service lane without an explicit expansion preference.
     const showApprovalSteps =
         expandApprovalSteps ??
@@ -139,7 +144,9 @@ export function PipelineView({
                 }
                 if (instanceId) {
                     const [data, history] = await Promise.all([
-                        readPipeline(instanceId, roundId || undefined),
+                        readPipeline(instanceId, roundId || undefined).then((value) =>
+                            localizePipelineGraph(value, locale)
+                        ),
                         readPipelineRounds(instanceId)
                     ])
                     if (revision !== generation.current) return
@@ -173,7 +180,7 @@ export function PipelineView({
                 if (revision === generation.current) setBusy(false)
             }
         },
-        [instanceId, roundId]
+        [instanceId, roundId, locale]
     )
     useEffect(() => {
         if (!visible) return
@@ -231,7 +238,7 @@ export function PipelineView({
         }
         setBusy(true)
         try {
-            await refreshPipeline(instanceId)
+            if (viewPermissions.can('pipeline.refresh')) await refreshPipeline(instanceId)
             await load(true)
         } catch (error) {
             setError(error instanceof Error ? error.message : String(error))
@@ -240,6 +247,7 @@ export function PipelineView({
         }
     }
     const nextNode = graph && nextActionableNode(graph)
+    const canStartRound = pipelinePermissions(graph).can('pipeline.nextRound')
     const counts = graph?.statistics
     const businessCounts = counts?.business ?? counts?.work
     const nextRound = async () => {
@@ -414,6 +422,9 @@ export function PipelineView({
                 <div className="flex-1" />
                 {projectId && (
                     <Button
+                        disabled={!canNavigate}
+                        title={canNavigate ? undefined : t.readOnlyHint}
+                        className="disabled:pointer-events-auto disabled:cursor-not-allowed"
                         variant="outline"
                         size="sm"
                         onClick={() => {
@@ -430,7 +441,18 @@ export function PipelineView({
                         {t.applicationWorkspace}
                     </Button>
                 )}
-                {graph?.instance.id === instanceId ? (
+                {!canConfigure ? (
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled
+                        title={t.readOnlyHint}
+                        className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+                    >
+                        <Settings2 />
+                        {pipelineConfigurationTexts(locale).configure}
+                    </Button>
+                ) : graph?.instance.id === instanceId ? (
                     graph.definition.executionAuthority === 'provider' ? (
                         <ProviderTemplateDialog
                             locale={locale}
@@ -485,7 +507,9 @@ export function PipelineView({
                     <Button
                         variant="outline"
                         size="sm"
-                        disabled={actionBusy || graph.dispatchEnabled === false || !graph.permissions.canEdit}
+                        disabled={actionBusy || graph.dispatchEnabled === false || !canStartRound}
+                        title={!canStartRound ? t.readOnlyHint : undefined}
+                        className="disabled:pointer-events-auto disabled:cursor-not-allowed"
                         onClick={() => void nextRound()}
                     >
                         {t.nextRound}
@@ -579,7 +603,7 @@ export function PipelineView({
             )}
             <TabsContent value={mode} className="flex min-h-0 min-w-0 flex-1 flex-col">
                 {mode !== 'stage' && status && <div className="flex shrink-0 border-b px-3 py-2">{status}</div>}
-                {!graph && loaded && !instanceId ? (
+                {!graph && loaded && !instanceId && canConfigure ? (
                     <PipelineEmpty locale={locale} revision={configurationRevision} />
                 ) : !graph ? (
                     <div className="grid flex-1 place-content-center gap-2 p-8 text-center text-sm text-muted-foreground">

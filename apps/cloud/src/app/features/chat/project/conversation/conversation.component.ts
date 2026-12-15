@@ -11,7 +11,7 @@ import { injectParams } from 'ngxtension/inject-params'
 import { ChatProjectService } from '../chat-project.service'
 import { ChatProjectComponent } from '../project.component'
 import { ProjectService } from '../project.service'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { readNavigationInput } from '@cloud/app/@shared/chat/references'
 
 /**
@@ -19,7 +19,15 @@ import { readNavigationInput } from '@cloud/app/@shared/chat/references'
  */
 @Component({
   standalone: true,
-  imports: [RouterModule, FormsModule, CdkMenuModule, ...ZardTooltipImports, TranslateModule, XpertChatAppComponent],
+  imports: [
+    ZardIconComponent,
+    RouterModule,
+    FormsModule,
+    CdkMenuModule,
+    ...ZardTooltipImports,
+    TranslateModule,
+    XpertChatAppComponent
+  ],
   selector: 'xp-chat-project-conv',
   templateUrl: './conversation.component.html',
   styleUrl: 'conversation.component.scss',

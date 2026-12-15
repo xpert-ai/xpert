@@ -14,7 +14,7 @@
       [attr.aria-label]="'XP.AssistantProfile.Close' | translate"
       (click)="closed.emit()"
     >
-      <i class="ri-close-line text-lg" aria-hidden="true"></i>
+      <z-icon zType="huge-close" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
     </button>
     <div class="flex items-start gap-3 pr-7">
       <emoji-avatar
@@ -74,7 +74,7 @@
   <div
     role="tablist"
     [attr.aria-label]="'XP.AssistantProfile.Title' | translate"
-    class="flex shrink-0 gap-4 overflow-x-auto border-b border-divider-regular px-4"
+    class="z-tab-divider flex shrink-0 gap-4 overflow-x-auto px-4 [--z-tab-divider-color:var(--color-divider-regular)]"
     (keydown)="onTabKey($event)"
   >
     <button

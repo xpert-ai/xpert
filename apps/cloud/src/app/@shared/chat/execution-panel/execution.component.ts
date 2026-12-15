@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   XpDialogActionGroupDirective,
@@ -31,6 +32,7 @@ import { XpertAgentExecutionAccordionComponent, XpertAgentExecutionComponent } f
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     XpSpinComponent,

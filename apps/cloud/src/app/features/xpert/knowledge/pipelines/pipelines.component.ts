@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 
 import { Component, inject } from '@angular/core'
 import { ActivatedRoute, Router } from '@angular/router'
@@ -11,7 +12,7 @@ import { injectToastr, IXpert, KnowledgebaseService, routeAnimations } from '../
   selector: 'xp-knowledgebase-pipelines',
   templateUrl: './pipelines.component.html',
   styleUrls: ['./pipelines.component.scss'],
-  imports: [TranslateModule, XpertPipelinesComponent],
+  imports: [ZardIconComponent, TranslateModule, XpertPipelinesComponent],
   animations: [routeAnimations]
 })
 export class KnowledgePipelinesComponent {

@@ -17,13 +17,13 @@ export type KnowledgePipelineImportResult = { taskId: string }
 export type ImportParserConfig = IKnowledgeDocument['parserConfig']
 
 export const DOCUMENT_IMPORT_SOURCES = [
-  { id: 'files', key: 'UploadFiles', icon: 'ri-upload-2-line', available: true },
-  { id: 'folder', key: 'UploadFolder', icon: 'ri-folder-upload-line', available: false },
-  { id: 'url', key: 'ImportUrl', icon: 'ri-link', available: true },
-  { id: 'online', key: 'OnlineEdit', icon: 'ri-edit-line', available: false },
-  { id: 'pipeline', key: 'Pipeline', icon: 'ri-flow-chart', available: true },
-  { id: 'remote', key: 'RemoteFiles', icon: 'ri-cloud-line', available: true },
-  { id: 'crawl', key: 'WebCrawl', icon: 'ri-global-line', available: true }
+  { id: 'files', key: 'UploadFiles', icon: 'huge-upload', available: true },
+  { id: 'folder', key: 'UploadFolder', icon: 'huge-folder-upload', available: false },
+  { id: 'url', key: 'ImportUrl', icon: 'huge-link', available: true },
+  { id: 'online', key: 'OnlineEdit', icon: 'huge-edit', available: false },
+  { id: 'pipeline', key: 'Pipeline', icon: 'huge-workflow', available: true },
+  { id: 'remote', key: 'RemoteFiles', icon: 'huge-cloud', available: true },
+  { id: 'crawl', key: 'WebCrawl', icon: 'huge-globe', available: true }
 ] as const
 
 export function quickWebOptions(url: string): TRagWebOptions {

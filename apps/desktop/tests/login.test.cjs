@@ -40,7 +40,7 @@ async function mount(t, options = {}, override) {
     './host': { invoke },
     './branding/BrandLogo': { BrandLogo: () => null },
     '../electron/branding.json': { fullName: 'Bosi' },
-    'lucide-react': new Proxy({}, { get: () => () => null }),
+    '@/icons/hugeicons': new Proxy({}, { get: () => () => null }),
     '@xpert-ai/shadcn-ui': {
       Input: 'input',
       Label: 'label',

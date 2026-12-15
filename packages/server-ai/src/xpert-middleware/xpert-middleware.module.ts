@@ -1,4 +1,8 @@
+import { McpAccessWidgetModule } from '../mcp-consumer/discovery/access-widgets'
+import { McpDiscoveryCapability } from '../mcp-consumer/discovery/discovery.capability'
+import { McpDiscoveryMiddleware } from '../mcp-consumer/discovery/discovery.middleware'
 import { Module } from '@nestjs/common'
+import { CqrsModule } from '@nestjs/cqrs'
 import { McpAppToolsMiddleware } from './mcp-app-tools.middleware'
 import { ChatConversationModule } from '../chat-conversation'
 import { BrowserAutomationMiddleware } from './browser-automation.middleware'
@@ -18,8 +22,10 @@ import { RequestUserInputMiddleware } from './request-user-input.middleware'
 import { WidgetsMiddleware } from './widgetsMiddleware'
 
 @Module({
-    imports: [ChatConversationModule],
+    imports: [CqrsModule, ChatConversationModule, McpAccessWidgetModule],
     providers: [
+        McpDiscoveryMiddleware,
+        McpDiscoveryCapability,
         WidgetsMiddleware,
         McpAppToolsMiddleware,
         ThreadReferenceMiddleware,
@@ -38,6 +44,7 @@ import { WidgetsMiddleware } from './widgetsMiddleware'
         TodoListMiddleware
     ],
     exports: [
+        McpDiscoveryMiddleware,
         WidgetsMiddleware,
         McpAppToolsMiddleware,
         ThreadReferenceMiddleware,

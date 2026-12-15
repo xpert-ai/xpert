@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { CdkListboxModule } from '@angular/cdk/listbox'
 
 import { booleanAttribute, Component, input, model } from '@angular/core'
@@ -9,7 +10,15 @@ import { EmojiAvatarComponent } from '../../avatar'
 
 @Component({
   standalone: true,
-  imports: [FormsModule, ReactiveFormsModule, SharedUiModule, CdkListboxModule, TranslateModule, EmojiAvatarComponent],
+  imports: [
+    ZardIconComponent,
+    FormsModule,
+    ReactiveFormsModule,
+    SharedUiModule,
+    CdkListboxModule,
+    TranslateModule,
+    EmojiAvatarComponent
+  ],
   selector: 'xp-toolset-list',
   templateUrl: 'list.component.html',
   styleUrls: ['list.component.scss']

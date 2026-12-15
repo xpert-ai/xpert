@@ -10,7 +10,7 @@
   zSize="sm"
   (click)="open()"
 >
-  <z-icon zType="edit"></z-icon>{{props?.title ?? ('FORMLY.TABLE.Open' | translate: {Default: 'Open'} ) }}
+  <z-icon zType="huge-edit"></z-icon>{{props?.title ?? ('FORMLY.TABLE.Open' | translate: {Default: 'Open'} ) }}
 </button>
 }
 
@@ -34,21 +34,7 @@
           @for (row of data; track $index; let i = $index) {
           <tr z-table-row cdkDrag cdkDragLockAxis="y">
             <td z-table-cell cdkDragHandle class="xp-formly-table__drag-handle">
-              <svg
-                t="1630562920128"
-                class="cursor-pointer fill-current text-muted-foreground"
-                viewBox="0 0 1024 1024"
-                version="1.1"
-                xmlns="http://www.w3.org/2000/svg"
-                p-id="2318"
-                width="20"
-                height="20"
-              >
-                <path
-                  d="M469.333333 256a85.333333 85.333333 0 1 1-85.333333-85.333333 85.333333 85.333333 0 0 1 85.333333 85.333333z m-85.333333 170.666667a85.333333 85.333333 0 1 0 85.333333 85.333333 85.333333 85.333333 0 0 0-85.333333-85.333333z m0 256a85.333333 85.333333 0 1 0 85.333333 85.333333 85.333333 85.333333 0 0 0-85.333333-85.333333z m256-341.333334a85.333333 85.333333 0 1 0-85.333333-85.333333 85.333333 85.333333 0 0 0 85.333333 85.333333z m0 85.333334a85.333333 85.333333 0 1 0 85.333333 85.333333 85.333333 85.333333 0 0 0-85.333333-85.333333z m0 256a85.333333 85.333333 0 1 0 85.333333 85.333333 85.333333 85.333333 0 0 0-85.333333-85.333333z"
-                  p-id="2319"
-                ></path>
-              </svg>
+              <z-icon zType="huge-grip" class="size-5 cursor-pointer text-muted-foreground" />
             </td>
 
             @for (column of columns; track column.key; let j = $index) {
@@ -66,7 +52,7 @@
                   [attr.aria-label]="'XP.ACTIONS.Delete' | translate: {Default: 'Delete'}"
                   (click)="deleteRow(i)"
                 >
-                  <z-icon zType="close"></z-icon>
+                  <z-icon zType="huge-close"></z-icon>
                 </button>
               </div>
             </td>
@@ -84,7 +70,7 @@
     <div xpDialogActionGroup="inline" class="mt-3">
       <button z-button zType="outline" class="border-dashed" (click)="addRow()">
         <div class="flex items-center justify-start">
-          <z-icon zType="add"></z-icon>
+          <z-icon zType="huge-add"></z-icon>
           {{'FORMLY.TABLE.AddRow' | translate: {Default: 'Add'} }}
         </div>
       </button>
@@ -107,7 +93,7 @@
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
         (click)="dialogRef.close()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody><ng-container *ngTemplateOutlet="inlineTable" /></div>

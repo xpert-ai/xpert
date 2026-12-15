@@ -13,6 +13,7 @@ import {
 } from '@xpert-ai/contracts'
 import z from 'zod'
 import { executionDuration } from '../execution-duration'
+import { agentRunIdentity } from '../agent-run-identity'
 import {
     appendMessageSteps,
     sanitizeMessageContentForPersistence
@@ -20,6 +21,7 @@ import {
 
 const agentSchema = z.object({
     id: z.string(),
+    metadata: z.unknown().optional(),
     parentId: z.string().optional(),
     agentKey: z.string().optional(),
     xpertId: z.string().optional(),
@@ -136,8 +138,8 @@ export class DisplaySnapshotCapture {
         if (agent.success) {
             let runs = this.agents.get(message.id)
             if (!runs) this.agents.set(message.id, (runs = new Map()))
-            const value = agent.data.data
-            runs.set(value.id, { ...runs.get(value.id), ...value })
+            const { metadata, ...value } = agent.data.data
+            runs.set(value.id, { ...runs.get(value.id), ...value, ...agentRunIdentity(metadata) })
             this.dirty = true
             receivedActivity = true
         }

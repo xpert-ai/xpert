@@ -13,7 +13,7 @@
     </div>
     @if (canCreate()) {
       <button z-button [zSize]="'lg'" (click)="open('edit')" [zDisabled]="loading() || saving()">
-        <z-icon zType="add" class="mr-2" />{{ 'XP.TagDirectory.Create' | translate }}
+        <z-icon zType="huge-add" class="mr-2" />{{ 'XP.TagDirectory.Create' | translate }}
       </button>
     }
   </div>
@@ -35,7 +35,7 @@
       }
     </div>
     <span class="flex items-center gap-2 text-xs text-text-tertiary"
-      ><z-icon zType="users" />{{
+      ><z-icon zType="huge-users" />{{
         (isTenantScope() ? 'XP.TagDirectory.TenantScope' : 'XP.TagDirectory.Scope') | translate
       }}</span
     >
@@ -101,7 +101,7 @@
           <tr z-table-row>
             <th z-table-head class="px-4 py-3 font-normal" [attr.aria-sort]="ascending() ? 'ascending' : 'descending'">
               <button z-button zType="ghost" class="px-0" (click)="ascending.set(!ascending())">
-                {{ 'XP.TagDirectory.Name' | translate }}<z-icon zType="chevrons-up-down" class="ml-1" />
+                {{ 'XP.TagDirectory.Name' | translate }}<z-icon zType="huge-chevrons-up-down" class="ml-1" />
               </button>
             </th>
             <th z-table-head class="px-4 py-3 font-normal">{{ 'XP.TagDirectory.Targets' | translate }}</th>
@@ -165,7 +165,7 @@
                   (click)="open('usage', tag)"
                 >
                   {{ 'XP.TagDirectory.UsageCount' | translate: { count: total(tag) }
-                  }}<z-icon zType="chevron-right" class="ml-1" />
+                  }}<z-icon zType="huge-chevron-right" class="ml-1" />
                 </button>
               </td>
               <td z-table-cell class="whitespace-nowrap px-4 py-5">
@@ -190,7 +190,7 @@
                     [zDisabled]="saving()"
                     [attr.aria-label]="'XP.TagDirectory.Actions' | translate"
                   >
-                    <z-icon zType="more_vert" />
+                    <z-icon zType="huge-more-vertical" />
                   </button>
                 } @else {
                   <button
@@ -201,7 +201,7 @@
                     [attr.aria-label]="readOnlyReason(tag)"
                     (click)="open('usage', tag)"
                   >
-                    <z-icon zType="lock" class="text-text-tertiary" />
+                    <z-icon zType="huge-lock" class="text-text-tertiary" />
                   </button>
                 }
               </td>
@@ -224,18 +224,18 @@
 <ng-template #actions let-tag="tag"
   ><div z-menu-content class="min-w-40 p-1">
     <button z-menu-item (click)="open('edit', tag)">
-      <z-icon zType="edit" class="mr-2" />{{ 'XP.TagDirectory.Edit' | translate }}
+      <z-icon zType="huge-edit" class="mr-2" />{{ 'XP.TagDirectory.Edit' | translate }}
     </button>
     <button z-menu-item (click)="open('usage', tag)">
-      <z-icon zType="link" class="mr-2" />{{ 'XP.TagDirectory.usage' | translate }}
+      <z-icon zType="huge-link" class="mr-2" />{{ 'XP.TagDirectory.usage' | translate }}
     </button>
     <button z-menu-item (click)="open(tag.isActive === false ? 'enable' : 'disable', tag)">
-      <z-icon [zType]="tag.isActive === false ? 'circle-check' : 'ban'" class="mr-2" />
+      <z-icon [zType]="tag.isActive === false ? 'huge-check-circle' : 'huge-ban'" class="mr-2" />
       {{ (tag.isActive === false ? 'XP.TagDirectory.enable' : 'XP.TagDirectory.disable') | translate }}
     </button>
     @if (!total(tag)) {
       <button z-menu-item zType="destructive" (click)="open('delete', tag)">
-        <z-icon zType="trash" class="mr-2 text-destructive!" />
+        <z-icon zType="huge-trash" class="mr-2 text-destructive!" />
         <span class="text-destructive">{{ 'XP.TagDirectory.delete' | translate }}</span>
       </button>
     }
@@ -266,7 +266,7 @@
         [zDisabled]="saving()"
         [attr.aria-label]="'XP.TagDirectory.Close' | translate"
       >
-        <z-icon zType="close" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody>

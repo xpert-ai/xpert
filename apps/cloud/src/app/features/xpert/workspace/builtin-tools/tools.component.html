@@ -1,41 +1,56 @@
-<div
-  class="flex items-center px-12 py-4 text-lg font-semibold text-text-tertiary uppercase sticky top-0 pb-3 pt-5 bg-background-body z-30"
->
-  <div class="mr-3">{{ 'XP.Xpert.BuiltinToolsets' | translate: { Default: 'Builtin Toolsets' } }}</div>
-  <div class="grow w-0 h-px bg-divider-regular"></div>
-</div>
-
-<div class="xpert-card-container" xpDynamicGrid colWidth="280" box="content-box">
-  @for (toolset of builtinToolsets(); track toolset.id) {
-    <xpert-toolset-card
-      class="col-span-1 min-h-[160px] cursor-pointer bg-[var(--sys-surface-subtle)]"
-      [toolset]="toolset"
-      (click)="navigateTo(toolset)"
-    />
-  } @empty {
-    <div class="px-4 text-text-secondary">
-      <i class="ri-information-2-line text-lg mr-1"></i>
-      <span>{{
+@if (builtinToolsets()?.length) {
+  <xp-workspace-heading [title]="'XP.Xpert.BuiltinToolsets' | translate: { Default: 'Built-in toolsets' }" />
+  <div class="resource-grid">
+    @for (toolset of builtinToolsets(); track toolset.id) {
+      <button
+        type="button"
+        z-button
+        zType="ghost"
+        class="resource-card border-border bg-card text-card-foreground hover:bg-muted/50 focus-visible:outline-ring block h-auto p-0 text-left font-normal whitespace-normal"
+        (click)="navigateTo(toolset)"
+      >
+        <xpert-toolset-card
+          class="min-h-40 h-full shadow-none! hover:shadow-none!"
+          [highlight]="searchText()"
+          [toolset]="toolset"
+        />
+      </button>
+    }
+  </div>
+}
+<section [class.mt-8]="builtinToolsets()?.length">
+  @if (builtinToolsets()?.length) {
+    <h2 class="mb-4 text-lg font-semibold">
+      {{ 'XP.Xpert.ToolProviders' | translate: { Default: 'Tool providers' } }}
+    </h2>
+  } @else {
+    <xp-workspace-heading
+      [title]="'XP.Xpert.ToolProviders' | translate: { Default: 'Tool providers' }"
+      [description]="
         'XP.Xpert.CreateBuiltinToolsetTip' | translate: { Default: 'Select a tool provider below to configure.' }
-      }}</span>
-    </div>
-  }
-</div>
-
-<div
-  class="flex items-center px-12 text-lg font-semibold text-text-tertiary uppercase sticky top-0 pb-3 pt-5 bg-background-body z-30"
->
-  <div class="mr-3">{{ 'XP.Xpert.ToolProviders' | translate: { Default: 'Tool Providers' } }}</div>
-  <div class="grow w-0 h-px bg-divider-regular"></div>
-</div>
-
-<div class="xpert-card-container" xpDynamicGrid colWidth="280" box="content-box">
-  @for (provider of builtinToolProviders(); track provider.name) {
-    <xpert-tool-provider-card
-      class="bg-[var(--sys-surface-subtle)]"
-      [provider]="provider"
-      [builtinTags]="builtinTags()"
-      (click)="configureToolBuiltin(provider)"
+      "
     />
   }
-</div>
+  <div class="resource-grid">
+    @for (provider of builtinToolProviders(); track provider.name) {
+      <button
+        z-button
+        type="button"
+        zType="ghost"
+        class="resource-card border-border bg-card text-card-foreground hover:bg-muted/50 focus-visible:outline-ring block h-auto p-0 text-left font-normal whitespace-normal [&>xpert-tool-provider-card>div]:h-full [&>xpert-tool-provider-card>div]:shadow-none"
+        (click)="configureToolBuiltin(provider)"
+      >
+        <xpert-tool-provider-card class="block h-full" [provider]="provider" [builtinTags]="builtinTags()" />
+      </button>
+    } @empty {
+      @if (builtinToolProviders()) {
+        <z-empty
+          role="status"
+          class="col-span-full min-h-72"
+          zIcon="huge-apps"
+          [zTitle]="(searchText() || tags()?.length ? copy.noResults : copy.empty) | i18n"
+        />
+      }
+    }
+  </div>
+</section>

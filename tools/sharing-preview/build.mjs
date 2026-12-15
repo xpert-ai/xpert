@@ -72,6 +72,6 @@ await fs.writeFile(path.join(output, 'app.css'), compiler.build(new Scanner({ so
 await fs.cp(path.join(root, 'node_modules/remixicon/fonts'), path.join(output, 'fonts'), { recursive: true })
 await fs.writeFile(
   path.join(output, 'index.html'),
-  '<!doctype html><html lang="zh-Hans"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClawXpert · 分享与访问</title><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/fonts/remixicon.css"></head><body><sharing-preview></sharing-preview><script type="module" src="/app.js"></script></body></html>'
+  '<!doctype html><html lang="zh-Hans"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bosi · 分享与访问</title><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/fonts/remixicon.css"></head><body><sharing-preview></sharing-preview><script type="module" src="/app.js"></script></body></html>'
 )
 console.log(`Sharing preview built at ${output}`)

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { Button, Tabs, TabsContent, TabsHeader, TabsList, TabsTrigger } from '@xpert-ai/shadcn-ui'
 import {
   Activity,
@@ -11,42 +12,45 @@ import {
   RefreshCw,
   Settings2,
   Users
-} from 'lucide-react'
+} from '@/icons/hugeicons'
 import { invoke } from '../host'
 import { t } from '../i18n'
 import { BotAvatar } from '../avatar/BotAvatar'
 import { ProjectWorkbenchView } from './ProjectWorkbenchView'
 import type { ProjectViewNavigation } from './project-view-types'
 import { ProjectConversations } from './ProjectConversations'
+import { ProjectLibrary } from './ProjectLibrary'
+import type { ProjectLeaveGuard } from './content-bridge'
 import { ProjectAssistantPopover } from './ProjectAssistantPopover'
 import type { Bot } from '../types'
 import { dateLabel, Empty, ResourceState, Status, useProjectResource } from './project-ui'
 import type { ProjectPageData, ProjectScope } from './project-types'
+import { projectTypeTitle } from './project-groups'
 
 const tabs = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare },
   { id: 'conversations', label: 'Conversations', icon: MessageSquare },
-  { id: 'files', label: 'Files', icon: Folder },
+  { id: 'library', label: 'Library', icon: Folder },
   { id: 'settings', label: 'Configuration', icon: Settings2 }
 ]
 export function NativeProjectPage({
   scope,
-  name,
+  project,
   active,
   error,
   busy,
-  onClose,
+  leaveGuard,
   onExpert,
   onConversation,
   renderAssistantChat
 }: {
   scope: ProjectScope
-  name: string
+  project: ProjectDirectoryItem
   active: boolean
   error: string
   busy: boolean
-  onClose: () => void
+  leaveGuard?: ProjectLeaveGuard
   onExpert: (id: string) => void
   onConversation: (id: string, executionId?: string) => void
   renderAssistantChat: (bot: Bot) => ReactNode
@@ -69,24 +73,31 @@ export function NativeProjectPage({
   }, [active])
   const resource = useProjectResource(() => invoke('projectPage', scope), `${scope.projectId}:${revision}`, true)
   const data = resource.data
+  const name = data?.project.name || project.name
+  const typeTitle = projectTypeTitle(project) || t('Unclassified')
   const actionsBlocked = busy || Boolean(resource.error)
-  const selectTab = (value: string) => {
+  const localGuard = useRef<ProjectLeaveGuard['current']>(null)
+  const guard = leaveGuard ?? localGuard
+  const selectTab = async (value: string) => {
+    if (tab === 'library' && value !== tab && guard.current && !(await guard.current())) return
     setTab(value)
     setVisited((visited) => new Set([...visited, value]))
   }
   return (
     <section aria-label={t('Project page')} className="relative flex min-h-0 flex-1 flex-col bg-background">
       <header className="window-drag flex min-h-16 shrink-0 flex-wrap items-center gap-3 border-b px-5 py-3">
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('Close project')}>
-          <ArrowLeft className="size-4" />
-        </Button>
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+        >
           <Folder className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-muted-foreground">{t('Project')}</p>
-          <h1 className="truncate text-base font-semibold" title={data?.project.name || name}>
-            {data?.project.name || name}
+          <p className="truncate text-xs text-muted-foreground" title={typeTitle}>
+            {typeTitle}
+          </p>
+          <h1 className="truncate text-base font-semibold" title={name}>
+            {name}
           </h1>
         </div>
         {data && <Status value={data.project.status} />}
@@ -136,7 +147,7 @@ export function NativeProjectPage({
         </TabsHeader>
         <div
           className={
-            tab === 'tasks' || tab === 'settings' || tab === 'files'
+            tab === 'tasks' || tab === 'settings' || tab === 'library'
               ? 'min-h-0 flex-1 overflow-hidden'
               : 'min-h-0 flex-1 overflow-y-auto px-6 py-6'
           }
@@ -254,13 +265,12 @@ export function NativeProjectPage({
                   />
                 </TabsContent>
               )}
-              {visited.has('files') && (
-                <TabsContent value="files" forceMount className="m-0 h-full data-[state=inactive]:hidden">
-                  <ProjectWorkbenchView
+              {visited.has('library') && (
+                <TabsContent value="library" forceMount className="m-0 h-full min-h-0 data-[state=inactive]:hidden">
+                  <ProjectLibrary
                     scope={scope}
-                    viewKey="platform.workspace-files__files"
-                    active={active && tab === 'files' && !detail && !resource.error}
-                    onNavigate={navigateView}
+                    guard={guard}
+                    active={active && tab === 'library' && !detail && !resource.error}
                   />
                 </TabsContent>
               )}

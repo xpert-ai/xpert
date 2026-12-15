@@ -71,6 +71,12 @@ services:
     expose:
       - '3000'
     volumes: &api-volumes
+      - type: bind
+        source: ../config/applications.json
+        target: /srv/xpert/config/applications.json
+        read_only: true
+        bind:
+          create_host_path: false
       - ./volumes/api/public:/srv/xpert/public
       - ./volumes/api/sandbox/:/sandbox/
       - ./volumes/api/plugins:/srv/xpert/plugins

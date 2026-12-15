@@ -78,7 +78,7 @@ describe('model discovery dialog', () => {
     })
     expect(close).toHaveBeenCalledWith({ added: 2, skipped: 0 })
     expect(fixture.nativeElement.textContent).not.toContain('Discovery.BatchType')
-    expect(fixture.nativeElement.querySelectorAll('button .ri-settings-5-line')).toHaveLength(3)
+    expect(fixture.nativeElement.querySelectorAll('button z-icon[zType="huge-settings"]')).toHaveLength(3)
   })
 
   it('edits an existing row repeatedly while preserving unsaved choices for new models', async () => {

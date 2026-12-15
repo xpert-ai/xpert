@@ -50,6 +50,8 @@ export interface AgentTarget {
 
 /** Provider support flags; they do not grant caller permissions. */
 export interface AgentRuntimeCapabilities {
+  /** Supported output modes and passive recovery; omission declares no output delivery support. */
+  delivery?: import('@xpert-ai/contracts').AgentOutputDeliveryCapabilities
   /** Explicitly allow repeat delivery of the same cancellation after an ambiguous response. */
   idempotentCancellation?: boolean
   /** Versioned proof of original operation completion, including its owned work. Omitted is unsupported. */

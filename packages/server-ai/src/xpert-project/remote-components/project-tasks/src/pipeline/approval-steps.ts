@@ -1,4 +1,5 @@
 import type { PipelineGraph, PipelineNode } from './bridge'
+import { resolveI18nText } from '@xpert-ai/contracts'
 
 type Edge = PipelineGraph['edges'][number]
 export interface ApprovalStep {
@@ -8,7 +9,7 @@ export interface ApprovalStep {
     destination: PipelineNode
 }
 
-export function approvalStageMap(graph: PipelineGraph) {
+export function approvalStageMap(graph: PipelineGraph, locale = 'en-US') {
     const steps = new Map<string, ApprovalStep[]>()
     const definition = graph.definition
     if (definition.executionAuthority !== 'platform') return { graph, steps }
@@ -67,11 +68,11 @@ export function approvalStageMap(graph: PipelineGraph) {
                 node,
                 destination,
                 selectedOutcome: selected?.outcome
-                    ? (gate.outcomeLabels?.[selected.outcome] ?? selected.outcome)
+                    ? (resolveI18nText(gate.outcomeLabels?.[selected.outcome], locale) ?? selected.outcome)
                     : undefined,
                 outcomes: gate.outcomes
                     .filter((key) => before.some((e) => e.outcome === key))
-                    .map((key) => gate.outcomeLabels?.[key] ?? key)
+                    .map((key) => resolveI18nText(gate.outcomeLabels?.[key], locale) ?? key)
             }
         ])
         bypasses.push({

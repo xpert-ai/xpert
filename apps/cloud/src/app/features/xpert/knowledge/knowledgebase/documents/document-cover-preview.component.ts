@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import 'pdfjs-dist/build/pdf.worker.entry'
 
 import {
@@ -31,7 +32,7 @@ export type KnowledgeDocumentCoverSource = {
 @Component({
   standalone: true,
   selector: 'xp-knowledge-document-cover-preview',
-  imports: [TranslateModule],
+  imports: [ZardIconComponent, TranslateModule],
   template: `
     <div
       #host
@@ -49,13 +50,13 @@ export type KnowledgeDocumentCoverSource = {
 
       @if (loading()) {
         <div class="absolute inset-0 flex items-center justify-center text-text-tertiary">
-          <i class="ri-loader-4-line animate-spin text-xl"></i>
+          <z-icon zType="huge-loader" class="inline-flex size-[1em] animate-spin text-xl" aria-hidden="true" />
         </div>
       }
 
       @if (error()) {
         <div class="absolute inset-0 flex flex-col items-center justify-center p-5 text-center">
-          <i class="ri-file-warning-line text-2xl text-text-tertiary"></i>
+          <z-icon zType="huge-alert" class="inline-flex size-[1em] text-2xl text-text-tertiary" aria-hidden="true" />
           <span class="mt-2 text-sm text-text-tertiary">
             {{ 'XP.Knowledgebase.CoverUnavailable' | translate: { Default: 'Document cover is unavailable.' } }}
           </span>

@@ -1,3 +1,4 @@
+import type { BilledModelAccess } from '../../membership/membership.types'
 import { Injectable } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { ResolveAssistantModelCommand } from '../../xpert/assistant-principal/resolve-assistant-model.command'
@@ -17,7 +18,7 @@ import {
     UserType
 } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { User } from '@xpert-ai/server-core'
+import { User, ResolveUserOrganizationAccessCommand } from '@xpert-ai/server-core'
 import { Repository } from 'typeorm'
 import { ExceedingLimitException } from '../../core/errors'
 import { MembershipModelAccess, MembershipService } from '../../membership/membership.service'
@@ -48,6 +49,7 @@ import {
     userHasPermission
 } from '../model-access.utils'
 import { resolveTargetAccessMode } from './model-target.utils'
+import { providerActorId } from '../../copilot/provider-access'
 
 @Injectable()
 export class ModelAccessCatalogService {
@@ -168,7 +170,7 @@ export class ModelAccessCatalogService {
         }
     }
 
-    async resolveModelAccess(input: ResolveModelInput): Promise<IModelAccessResolution> {
+    async resolveModelAccess(input: ResolveModelInput, forInvocation = false): Promise<IModelAccessResolution> {
         const billableUserId = await this.membershipService.resolveBillableUserId({
             tenantId: input.tenantId,
             userId: input.userId,
@@ -185,6 +187,7 @@ export class ModelAccessCatalogService {
             modelType: input.modelType
         })
         const target = await this.targets.loadTarget(input, runtimeOrganizationId)
+        if (forInvocation) await this.assertProviderUsage(input, target)
         const grant = await this.records.findActiveGrantByInput(input, billableUserId)
 
         return this.resolveModelAccessWithContext(input, target, grant, {
@@ -350,6 +353,18 @@ export class ModelAccessCatalogService {
                 organizationId: grant?.organizationId ?? null,
                 unavailableReason: ModelAccessUnavailableReasonEnum.ModelDeleted
             }
+        }
+
+        if (
+            target.visibility === 'private' &&
+            (target.createdById !== input.userId ||
+                input.userId !== providerActorId() ||
+                target.tenantId !== input.tenantId ||
+                target.organizationId !== input.organizationId)
+        ) {
+            throw new ExceedingLimitException(
+                translate('server-ai:Error.ProviderAccessDenied', 'Provider unavailable.')
+            )
         }
 
         const membershipFeatureState = await context.membershipFeatureState()
@@ -519,8 +534,25 @@ export class ModelAccessCatalogService {
         }
     }
 
-    async assertCanUseModel(input: ResolveModelInput): Promise<IModelAccessResolution> {
-        const resolution = await this.resolveModelAccess(input)
+    private async assertProviderUsage(input: ResolveModelInput, target: ModelTarget | null) {
+        if (
+            target?.visibility === 'private' &&
+            !(await this.commands.execute(
+                new ResolveUserOrganizationAccessCommand({
+                    tenantId: input.tenantId,
+                    organizationId: input.organizationId,
+                    userId: input.userId
+                })
+            ))
+        ) {
+            throw new ExceedingLimitException(
+                translate('server-ai:Error.ProviderAccessDenied', 'Provider unavailable.')
+            )
+        }
+    }
+
+    async assertCanUseModel(input: ResolveModelInput): Promise<BilledModelAccess> {
+        const resolution = await this.resolveModelAccess(input, true)
         if (!resolution.allowed) {
             throw new ExceedingLimitException(
                 translate(
@@ -529,7 +561,7 @@ export class ModelAccessCatalogService {
                 )
             )
         }
-        await this.membershipService.assertCanUse(
+        const entitlement = await this.membershipService.assertCanUse(
             {
                 tenantId: input.tenantId,
                 organizationId: input.organizationId,
@@ -541,7 +573,9 @@ export class ModelAccessCatalogService {
             },
             resolution
         )
-        return resolution
+        return entitlement
+            ? { ...resolution, planId: entitlement.planId, entitlement: Object.freeze(entitlement) }
+            : resolution
     }
 
     async canUseCatalogModel(input: ResolveModelInput): Promise<boolean> {

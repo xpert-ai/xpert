@@ -2,7 +2,7 @@
   <div class="mb-3 flex shrink-0 flex-wrap items-center gap-2">
     <xp-select
       class="w-44"
-      icon="ri-bar-chart-box-line"
+      icon="huge-chart"
       [placeholder]="modalities()[0].label"
       [selectOptions]="modalities()"
       [(ngModel)]="modalityFilter"
@@ -17,7 +17,7 @@
     />
     <xp-select
       class="w-48"
-      icon="ri-calendar-line"
+      icon="huge-calendar"
       [selectOptions]="timeRanges()"
       [ngModel]="timeRangeValue()"
       (ngModelChange)="changeTimeRange($event)"
@@ -115,7 +115,7 @@
       <div
         class="flex h-9 max-w-64 items-center gap-2 rounded-md border border-solid border-divider-regular bg-components-card-bg px-3 text-sm text-text-secondary"
       >
-        <z-icon class="text-text-quaternary" zType="corporate_fare" />
+        <z-icon class="text-text-quaternary" zType="huge-building" />
         <span class="truncate" [title]="scopeName()">{{ scopeName() }}</span>
       </div>
     }
@@ -155,7 +155,7 @@
       }
     </datalist>
     <button z-button zType="outline" zSize="sm" (click)="reload()">
-      <z-icon zType="search" />
+      <z-icon zType="huge-search" />
       {{ 'XP.ACTIONS.Apply' | translate: { Default: 'Apply' } }}
     </button>
     <button
@@ -256,7 +256,7 @@
                 <button z-button zType="link" zSize="sm" type="button" (click)="backToAccounts()">
                   {{ 'XP.Copilot.AllUsers' | translate: { Default: 'All users' } }}
                 </button>
-                <z-icon class="text-text-quaternary" zType="chevron-right" />
+                <z-icon class="text-text-quaternary" zType="huge-chevron-right" />
                 <span class="max-w-72 truncate font-medium text-text-primary" [title]="account.userName || ''">
                   {{ account.userName || ('XP.KEY_WORDS.Unknown' | translate: { Default: 'Unknown' }) }}
                 </span>

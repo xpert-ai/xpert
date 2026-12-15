@@ -11,7 +11,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="cancel()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -73,7 +73,7 @@
   <footer xpDialogFooter>
     @if (loading()) {
       <span role="status" class="mr-auto flex items-center gap-2 text-muted-foreground"
-        ><z-icon zType="loader-circle" class="animate-spin" aria-hidden="true" />{{
+        ><z-icon zType="huge-loader" class="animate-spin" aria-hidden="true" />{{
           'XP.KEY_WORDS.Loading' | translate: { Default: 'Loading' }
         }}</span
       >

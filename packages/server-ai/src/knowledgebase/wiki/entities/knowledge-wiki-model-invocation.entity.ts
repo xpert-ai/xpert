@@ -3,11 +3,12 @@ import { TenantOrganizationBaseEntity } from '@xpert-ai/server-core'
 import { Column, Entity, Index, JoinColumn, ManyToOne, RelationId } from 'typeorm'
 import { Knowledgebase } from '../../persistence/knowledgebase.entity'
 import { KnowledgeWikiJob } from './knowledge-wiki-job.entity'
+import type { WikiBillingReport } from '../knowledge-wiki-billing'
 import type { KnowledgeWikiModelOutput } from '../types'
 
 type KnowledgeWikiReconciliationStatus = 'not_available' | 'pending' | 'recovered' | 'not_executed' | 'indeterminate'
 
-type KnowledgeWikiBillingStatus = 'pending' | 'delivered' | 'failed'
+type KnowledgeWikiBillingStatus = 'pending' | 'delivered' | 'failed' | 'review'
 
 @Entity('knowledge_wiki_model_invocation')
 @Index(['requestId'], { unique: true })
@@ -69,6 +70,7 @@ export class KnowledgeWikiModelInvocation extends TenantOrganizationBaseEntity {
         outputTokens: number
         totalTokens: number
         estimatedTokens?: number
+        reports?: WikiBillingReport[]
     } | null
 
     @Column({ type: 'jsonb', nullable: true })

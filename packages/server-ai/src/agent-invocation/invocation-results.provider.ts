@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 // Cards are presentation only. Every read/download rechecks owner, Assistant and current binding access.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -41,7 +42,7 @@ export class InvocationResultsProvider implements IXpertViewExtensionProvider {
                 hostType: context.hostType,
                 slot,
                 title: { en_US: 'Task results', zh_Hans: '任务结果' },
-                icon: { type: 'emoji', value: '📋' },
+                icon: { type: 'svg', value: builtinIcon('tasks') },
                 source: { provider: 'platform.agent-results' },
                 ...(context.hostType === 'agent'
                     ? {

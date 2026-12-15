@@ -1,3 +1,5 @@
+import { library } from '../workspace-labels'
+import { ZardEmptyComponent, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateModule } from '@ngx-translate/core'
@@ -17,12 +19,13 @@ import {
 @Component({
   standalone: true,
   selector: 'xp-xpert-workspace-files',
-  imports: [TranslateModule, FileWorkbenchComponent],
+  imports: [ZardEmptyComponent, XpI18nPipe, TranslateModule, FileWorkbenchComponent],
   templateUrl: './files.component.html',
   styleUrl: './files.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertWorkspaceFilesComponent {
+  readonly library = library
   readonly #assistantBindingService = inject(AssistantBindingService)
   readonly #xpertService = inject(XpertAPIService)
 
@@ -30,10 +33,10 @@ export class XpertWorkspaceFilesComponent {
     merge(
       of(null),
       this.#assistantBindingService.changes$.pipe(
-        filter((event) => event.code === AssistantCode.CLAWXPERT && event.scope === AssistantBindingScope.USER)
+        filter((event) => event.code === AssistantCode.BOSI && event.scope === AssistantBindingScope.USER)
       )
     ).pipe(
-      switchMap(() => this.#assistantBindingService.get(AssistantCode.CLAWXPERT, AssistantBindingScope.USER)),
+      switchMap(() => this.#assistantBindingService.get(AssistantCode.BOSI, AssistantBindingScope.USER)),
       map((binding) => binding?.assistantId?.trim() || null),
       catchError(() => of(null)),
       startWith(null)
@@ -78,7 +81,7 @@ export class XpertWorkspaceFilesComponent {
   private requireXpertId() {
     const xpertId = this.xpertId()
     if (!xpertId) {
-      throw new Error('Claw Xpert is not configured')
+      throw new Error('Bosi is not configured')
     }
     return xpertId
   }

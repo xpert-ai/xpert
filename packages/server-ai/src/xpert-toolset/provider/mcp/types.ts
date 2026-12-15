@@ -28,7 +28,8 @@ export async function createMCPClient(
     schema: TMCPSchema,
     envState: Record<string, unknown>,
     xpertId?: string,
-    runtimeContext: Partial<TBuiltinToolsetParams> = {}
+    runtimeContext: Partial<TBuiltinToolsetParams> = {},
+    options?: { workspacePreview: true }
 ) {
     const logs: string[] = []
     const mcpServers = {}
@@ -48,6 +49,7 @@ export async function createMCPClient(
                 serverName: name,
                 server,
                 runtimeContext,
+                workspacePreview: options?.workspacePreview,
                 xpertId
             })
             const remoteServer = withoutConsumerAuth(server)

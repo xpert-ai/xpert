@@ -50,7 +50,7 @@ describe('conversation entry resolver', () => {
     expect(await resolve('thread')).toEqual({ entry, organizationId: 'org', error: null })
     expect(service.getEntryByThreadId).toHaveBeenCalledWith('thread', 'org')
   })
-  it('allows group members without the personal ClawXpert feature', async () => {
+  it('allows group members without the personal Bosi feature', async () => {
     store.hasFeatureEnabled.mockReturnValue(false)
     expect(await resolve('thread')).toMatchObject({ entry, error: null })
     expect(router.createUrlTree).not.toHaveBeenCalled()

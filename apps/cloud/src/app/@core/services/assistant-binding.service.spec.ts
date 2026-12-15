@@ -35,7 +35,7 @@ describe('AssistantBindingService', () => {
 
     service
       .upsert({
-        code: AssistantCode.CLAWXPERT,
+        code: AssistantCode.BOSI,
         scope: AssistantBindingScope.USER,
         assistantId: 'xpert-1'
       })
@@ -43,14 +43,14 @@ describe('AssistantBindingService', () => {
 
     const request = httpMock.expectOne((item) => item.method === 'POST' && item.url.endsWith('/assistant-binding'))
     request.flush({
-      code: AssistantCode.CLAWXPERT,
+      code: AssistantCode.BOSI,
       scope: AssistantBindingScope.USER,
       assistantId: 'xpert-1'
     } satisfies Partial<IAssistantBinding>)
 
     expect(events).toEqual([
       {
-        code: AssistantCode.CLAWXPERT,
+        code: AssistantCode.BOSI,
         scope: AssistantBindingScope.USER
       }
     ])

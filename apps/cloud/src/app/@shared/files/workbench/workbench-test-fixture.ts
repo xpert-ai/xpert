@@ -58,6 +58,9 @@ jest.mock('@xpert-ai/headless-ui', () => {
   }
 
   return {
+    ZardIconComponent: jest.requireActual('@xpert-ai/headless-ui').ZardIconComponent,
+    ZardSearchInputComponent: jest.requireActual('@xpert-ai/headless-ui').ZardSearchInputComponent,
+    ZardEmptyComponent: jest.requireActual('@xpert-ai/headless-ui').ZardEmptyComponent,
     injectConfirmDelete: () => (_config: unknown, action: () => ReturnType<typeof of>) => action(),
     ZardButtonComponent,
     XpDialogFrameImports: jest.requireActual('@xpert-ai/headless-ui').XpDialogFrameImports
@@ -73,7 +76,7 @@ jest.mock('../tree/tree.component', () => {
   })
   class MockFileTreeComponentImpl {
     @Input() zSize?: 'sm' | 'default' | 'lg'
-    @Input() surface?: 'card' | 'plain'
+    @Input() surface?: 'card' | 'plain' | 'editor'
     @Input() title?: string
     @Input() subtitle?: string | null
     @Input() hasContext?: boolean
@@ -117,7 +120,7 @@ jest.mock('../viewer/viewer.component', () => {
     template: ''
   })
   class MockFileViewerComponentImpl {
-    @Input() surface?: 'card' | 'plain'
+    @Input() surface?: 'card' | 'plain' | 'editor'
     @Input() file?: TFile | null
     @Input() filePath?: string | null
     @Input() content?: string

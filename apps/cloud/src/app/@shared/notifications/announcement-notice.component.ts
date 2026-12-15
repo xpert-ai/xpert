@@ -19,7 +19,7 @@ import { NotificationTextComponent } from './notification-text.component'
         class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
         aria-hidden="true"
       >
-        <z-icon zType="bell" />
+        <z-icon zType="huge-bell" />
       </span>
       <div class="min-w-0 flex-1" role="status">
         <p class="text-xs text-muted-foreground">
@@ -40,7 +40,7 @@ import { NotificationTextComponent } from './notification-text.component'
         [attr.aria-label]="'XP.Notifications.Dismiss' | translate"
         (click)="dismissed.emit()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </z-card-header>
     <z-card-content

@@ -68,7 +68,7 @@
       }
     }
     @if (!interactionDisabled()) {
-      <z-icon zType="chevron-down" class="shrink-0 text-muted-foreground" />
+      <z-icon zType="huge-chevron-down" class="shrink-0 text-muted-foreground" />
     }
   </button>
   @if (!isInherit() && !interactionDisabled() && clearable()) {
@@ -80,7 +80,7 @@
       [attr.aria-label]="'XP.ACTIONS.Clear' | translate"
       (click)="delete()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   }
   @if (!interactionDisabled() && showParameters()) {
@@ -147,7 +147,11 @@
               (click)="$event.stopPropagation(); toggleModelFilter(filter.id)"
             >
               @if (filter.iconClass) {
-                <i class="mr-0.5 text-[11px] leading-none" [ngClass]="filter.iconClass"></i>
+                <z-icon
+                  [zType]="filter.iconClass"
+                  class="inline-flex size-[1em] mr-0.5 text-[11px] leading-none"
+                  aria-hidden="true"
+                />
               }
               {{ filter.defaultText }}
             </button>
@@ -252,6 +256,11 @@
                       <span class="min-w-0 flex-1">
                         <span class="block truncate text-[13px] font-semibold">
                           {{ copilot.providerWithModels?.label | i18n }}
+                          @if (copilot.visibility === 'private') {
+                            <span class="text-xs font-normal text-muted-foreground">{{
+                              'XP.Copilot.Management.OnlyMe' | translate
+                            }}</span>
+                          }
                         </span>
                         <span class="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-text-tertiary">
                           <span class="min-w-0 truncate uppercase tracking-[0.04em]">{{
@@ -285,19 +294,21 @@
       }
     </div>
 
-    <div class="flex shrink-0 justify-end border-t border-divider-subtle bg-components-panel-bg px-2 py-1">
-      <a
-        z-button
-        zType="ghost"
-        href="/copilot/basic"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="w-auto gap-1.5 text-text-accent"
-      >
-        <span class="system-xs-medium">{{ 'XP.Copilot.ModelConfig' | translate: { Default: 'Model config' } }}</span>
-        <z-icon [zType]="externalLinkIcon" aria-hidden="true" />
-      </a>
-    </div>
+    @if (showManagementLink()) {
+      <div class="flex shrink-0 justify-end border-t border-divider-subtle bg-components-panel-bg px-2 py-1">
+        <a
+          z-button
+          zType="ghost"
+          href="/copilot/basic"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="w-auto gap-1.5 text-text-accent"
+        >
+          <span class="system-xs-medium">{{ 'XP.Copilot.ModelConfig' | translate: { Default: 'Model config' } }}</span>
+          <z-icon [zType]="externalLinkIcon" aria-hidden="true" />
+        </a>
+      </div>
+    }
 
     <ng-template #copilotModels let-copilot let-menuWidth="menuWidth" let-menuRailWidth="menuRailWidth">
       @let showInlineTags = showInlineModelTags(menuWidth, menuRailWidth);
@@ -335,7 +346,11 @@
                   class="flex items-center px-1 h-[18px] rounded-[5px] border border-divider-regular bg-components-panel-bg text-[10px] font-medium text-text-tertiary cursor-default whitespace-nowrap"
                 >
                   @if (tag.iconClass) {
-                    <i class="mr-0.5 text-[11px] leading-none" [ngClass]="tag.iconClass"></i>
+                    <z-icon
+                      [zType]="tag.iconClass"
+                      class="inline-flex size-[1em] mr-0.5 text-[11px] leading-none"
+                      aria-hidden="true"
+                    />
                   }
                   {{ tag.defaultText }}
                 </z-badge>
@@ -388,7 +403,11 @@
                 class="flex items-center px-1 h-[18px] rounded-[5px] border border-divider-regular bg-components-panel-bg text-[10px] font-medium text-text-tertiary cursor-default ml-1 whitespace-nowrap opacity-60"
               >
                 @if (tag.iconClass) {
-                  <i class="mr-0.5 text-[11px] leading-none" [ngClass]="tag.iconClass"></i>
+                  <z-icon
+                    [zType]="tag.iconClass"
+                    class="inline-flex size-[1em] mr-0.5 text-[11px] leading-none"
+                    aria-hidden="true"
+                  />
                 }
                 {{ tag.defaultText }}
               </z-badge>

@@ -7,7 +7,7 @@ import { RouterModule } from '@angular/router'
 import { injectProjectService, injectToastr, TFileDirectory } from '@cloud/app/@core'
 import { ChatFileListComponent } from '@cloud/app/@shared/chat/'
 import { injectI18nService } from '@cloud/app/@shared/i18n'
-import { XpDndDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDndDirective } from '@xpert-ai/headless-ui'
 import { injectConfirmDelete, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { NGXLogger } from 'ngx-logger'
@@ -19,6 +19,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     RouterModule,
     ReactiveFormsModule,
     FormsModule,

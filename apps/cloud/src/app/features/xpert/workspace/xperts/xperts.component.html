@@ -1,91 +1,44 @@
-<div class="flex flex-wrap items-center justify-between gap-3 px-12 pt-3 pb-2">
+<xp-workspace-heading [title]="sections.xperts.label | i18n">
+  <button
+    z-button
+    zType="ghost"
+    zSize="icon"
+    type="button"
+    [zDisabled]="loading()"
+    (click)="refresh()"
+    [attr.aria-label]="'XP.Xpert.ArchiveManagement.Refresh' | translate"
+    [title]="'XP.Xpert.ArchiveManagement.Refresh' | translate"
+  >
+    <z-icon zType="huge-refresh" />
+  </button>
+  @if (canWriteWorkspace() && !showArchived()) {
+    <button z-button zType="outline" (click)="importDSL()">
+      <z-icon zType="huge-import" />{{ 'XP.Xpert.ImportDSL' | translate: { Default: 'Import DSL' } }}
+    </button>
+    <button z-button (click)="newBlank()"><z-icon zType="huge-add" />{{ copy.newAssistant | i18n }}</button>
+  }
+</xp-workspace-heading>
+<div class="mb-4">
   <z-segmented
     [zAriaLabel]="'XP.Xpert.ArchiveManagement.StatusFilter' | translate"
     [zOptions]="[
-      { value: 'available', label: ('XP.Xpert.ArchiveManagement.Available' | translate) },
+      { value: 'available', label: (copy.currentAssistants | i18n) },
       { value: 'archived', label: ('XP.Xpert.ArchiveManagement.Archived' | translate) + ' (' + archivedCount() + ')' }
     ]"
     [ngModel]="showArchived() ? 'archived' : 'available'"
     (ngModelChange)="showArchived.set($event === 'archived')"
   />
-  <button z-button zType="outline" zSize="sm" type="button" [disabled]="loading()" (click)="refresh()">
-    {{ 'XP.Xpert.ArchiveManagement.Refresh' | translate }}
-  </button>
 </div>
 @if (showArchived()) {
-  <p class="px-12 pb-3 text-sm text-muted-foreground">{{ 'XP.Xpert.ArchiveManagement.Help' | translate }}</p>
+  <p class="pb-3 text-sm text-muted-foreground">{{ 'XP.Xpert.ArchiveManagement.Help' | translate }}</p>
   @if (!canWriteWorkspace()) {
-    <p class="px-12 pb-3 text-sm text-muted-foreground">{{ 'XP.Xpert.ArchiveManagement.ReadOnly' | translate }}</p>
+    <p class="pb-3 text-sm text-muted-foreground">{{ 'XP.Xpert.ArchiveManagement.ReadOnly' | translate }}</p>
   }
 }
 @if (loadError()) {
-  <p role="alert" class="px-12 pb-3 text-sm text-destructive">{{ loadError() }}</p>
+  <p role="alert" class="pb-3 text-sm text-destructive">{{ loadError() }}</p>
 }
-<div class="xpert-card-container" xpDynamicGrid colWidth="280" box="content-box">
-  @if (canWriteWorkspace() && !showArchived()) {
-    <a
-      class="xp-card-shadow relative col-span-1 flex flex-col justify-between min-h-[160px] bg-[var(--sys-surface-subtle)] rounded-xl border-[0.5px] border-components-panel-border"
-    >
-      <div class="grow p-2 rounded-t-xl">
-        <div class="px-6 pt-2 pb-1 text-sm font-medium leading-[18px] text-text-tertiary">
-          {{ 'XP.Xpert.CreateXpert' | translate: { Default: 'Create Xpert' } }}
-        </div>
-        <div
-          class="flex items-center mb-1 px-6 py-[7px] rounded-lg text-[13px] font-medium leading-[18px] text-text-secondary cursor-pointer hover:text-primary-600 hover:bg-hover-bg"
-          (click)="newBlank()"
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            class="shrink-0 mr-2 w-4 h-4"
-          >
-            <g id="file-plus-01">
-              <path
-                id="Icon"
-                d="M13.3332 6.99967V4.53301C13.3332 3.4129 13.3332 2.85285 13.1152 2.42503C12.9234 2.0487 12.6175 1.74274 12.2412 1.55099C11.8133 1.33301 11.2533 1.33301 10.1332 1.33301H5.8665C4.7464 1.33301 4.18635 1.33301 3.75852 1.55099C3.3822 1.74274 3.07624 2.0487 2.88449 2.42503C2.6665 2.85285 2.6665 3.4129 2.6665 4.53301V11.4663C2.6665 12.5864 2.6665 13.1465 2.88449 13.5743C3.07624 13.9506 3.3822 14.2566 3.75852 14.4484C4.18635 14.6663 4.7464 14.6663 5.8665 14.6663H7.99984M11.9998 13.9997V9.99967M9.99984 11.9997H13.9998"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              ></path>
-            </g>
-          </svg>
-          {{ 'XP.Xpert.CreateBlankXpert' | translate: { Default: 'Create blank Xpert' } }}
-        </div>
-      </div>
-      <div class="p-2 border-t-[0.5px] border-components-panel-border rounded-b-xl">
-        <div
-          class="flex items-center px-6 py-[7px] rounded-lg text-[13px] font-medium leading-[18px] text-text-secondary cursor-pointer hover:text-primary-600 hover:bg-hover-bg"
-          (click)="importDSL()"
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            class="shrink-0 mr-2 w-4 h-4"
-          >
-            <g id="file-arrow-01">
-              <path
-                id="Vector"
-                d="M3.33333 12.333C3.33333 12.6426 3.33333 12.7974 3.35044 12.9274C3.4686 13.8249 4.17481 14.5311 5.07228 14.6492C5.20225 14.6663 5.35705 14.6663 5.66667 14.6663H10.8C11.9201 14.6663 12.4802 14.6663 12.908 14.4484C13.2843 14.2566 13.5903 13.9506 13.782 13.5743C14 13.1465 14 12.5864 14 11.4663V6.65849C14 6.16931 14 5.92472 13.9447 5.69454C13.8957 5.49047 13.8149 5.29538 13.7053 5.11644C13.5816 4.91461 13.4086 4.74165 13.0627 4.39575L10.9373 2.27027C10.5914 1.92436 10.4184 1.75141 10.2166 1.62773C10.0376 1.51807 9.84254 1.43726 9.63846 1.38827C9.40829 1.33301 9.1637 1.33301 8.67452 1.33301H5.66667C5.35705 1.33301 5.20225 1.33301 5.07228 1.35012C4.17481 1.46827 3.4686 2.17449 3.35044 3.07196M5.33333 5.99967L7.33333 7.99967M7.33333 7.99967L5.33333 9.99967M7.33333 7.99967H2"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              ></path>
-            </g>
-          </svg>
-          {{ 'XP.Xpert.ImportDSL' | translate: { Default: 'Import DSL file' } }}
-        </div>
-      </div>
-    </a>
-  }
-
+<div class="resource-grid assistant-grid">
   @for (xpert of xperts(); track xpert.id) {
     @if (showArchived()) {
       <div
@@ -101,7 +54,7 @@
               zType="outline"
               zSize="sm"
               type="button"
-              [disabled]="!!restoringId()"
+              [zDisabled]="!!restoringId()"
               (click)="restoreXpert(xpert)"
               [attr.aria-label]="('XP.Xpert.ArchiveManagement.Restore' | translate) + ' ' + (xpert.title || xpert.name)"
             >
@@ -117,7 +70,10 @@
       </div>
     } @else {
       <xpert-card
-        class="xp-card-shadow group relative col-span-1 border-2 border-solid border-transparent rounded-xl min-h-[160px] flex flex-col cursor-pointer bg-[var(--sys-surface-subtle)]"
+        class="resource-card group flex min-h-36 flex-col border! border-border! bg-card text-card-foreground shadow-none! hover:bg-muted/50 focus-visible:outline-ring"
+        role="link"
+        (keydown.enter)="openWithKeyboard($event)"
+        [attr.aria-label]="xpert.title || xpert.name"
         [highlight]="searchText()"
         [xpert]="xpert"
         (delete)="deleteXpert(xpert)"
@@ -129,22 +85,20 @@
       />
     }
   }
-  @if (showArchived() && !loading() && !loadError() && !xperts()?.length) {
-    <p role="status" class="col-span-full py-10 text-center text-sm text-muted-foreground">
-      {{ 'XP.Xpert.ArchiveManagement.Empty' | translate }}
-    </p>
+
+  @if (!loading() && !loadError() && !xperts()?.length) {
+    <z-empty
+      class="col-span-full min-h-72"
+      role="status"
+      [zIcon]="searchText() ? 'huge-search' : 'huge-bot'"
+      [zTitle]="
+        showArchived()
+          ? ('XP.Xpert.ArchiveManagement.Empty' | translate)
+          : ((searchText() || tags()?.length ? copy.noResults : copy.noAssistants) | i18n)
+      "
+    />
   }
 </div>
-
 @if (loading()) {
-  <xp-spin class="absolute top-0 left-0 w-full h-full" />
+  <xp-spin class="absolute inset-0" />
 }
-
-<ng-template #cardMenu let-xpert="xpert">
-  <div class="xp-cdk-menu p-2" cdkMenu>
-    <button class="xp-cdk-menu-item danger px-2 py-1.5" cdkMenuItem (click)="deleteXpert(xpert)">
-      <i class="ri-delete-bin-line mr-1"></i>
-      {{ 'XP.KEY_WORDS.Delete' | translate: { Default: 'Delete' } }}
-    </button>
-  </div>
-</ng-template>

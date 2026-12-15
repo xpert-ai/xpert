@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CircleCheck, X } from 'lucide-react'
+import { CircleCheck, X } from '@/icons/hugeicons'
 import {
   parseAnnouncement,
   parseNotificationSnapshot,

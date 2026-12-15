@@ -18,7 +18,9 @@ export class XpertPublishCommand implements ICommand {
         public readonly resumePublished = false,
         public readonly expectedPublishedVersion?: string,
         /** Internal app repair: bind a speech model to the published graph only when no draft exists. */
-        public readonly speechToTextModel?: TCopilotModel
+        public readonly speechToTextModel?: TCopilotModel,
+        /** Restrict an author-confirmed publication to the exact saved revision. */
+        public readonly expectedRevision?: string
     ) {}
 
     static repairSpeechModel(id: string, model: TCopilotModel): XpertPublishCommand {

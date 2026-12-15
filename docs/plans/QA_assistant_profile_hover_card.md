@@ -1,6 +1,6 @@
 # Assistant Profile implementation and acceptance
 
-Date: 2026-09-03. Scope: the approved [implementation plan](/plans/PLAN_assistant_profile_hover_card).
+This record covers the [Assistant profile](../en/guides/assistant-profile.mdx) on 2026-09-03.
 
 ## Installed environment
 

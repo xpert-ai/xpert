@@ -1,7 +1,7 @@
 import { TranslateService } from '@ngx-translate/core'
-import { buildHeatmapStyles } from '../../../features/chat/clawxpert/clawxpert-heatmap.utils'
+import { buildHeatmapStyles } from '../../../features/chat/bosi/bosi-heatmap.utils'
 
-type ClawXpertHeatmapCell = {
+type BosiHeatmapCell = {
   key: string
   count: number
   title: string
@@ -11,14 +11,14 @@ type ClawXpertHeatmapCell = {
   opacity: number
 }
 
-type ClawXpertHeatmapWeek = {
+type BosiHeatmapWeek = {
   key: string
   monthLabel: string
-  cells: ClawXpertHeatmapCell[]
+  cells: BosiHeatmapCell[]
 }
 
-export type ClawXpertHeatmapModel = {
-  weeks: ClawXpertHeatmapWeek[]
+export type BosiHeatmapModel = {
+  weeks: BosiHeatmapWeek[]
   dayLabels: string[]
   totalMessages: number
   activeDays: number
@@ -32,7 +32,7 @@ export function buildHeatmapModel(
   series: Array<{ date: string; count: number }>,
   locale: string,
   translate: TranslateService
-): ClawXpertHeatmapModel {
+): BosiHeatmapModel {
   const today = startOfDay(new Date())
   const currentWeekStart = startOfWeek(today)
   const firstWeekStart = addDays(currentWeekStart, -((HEATMAP_WEEK_COUNT - 1) * HEATMAP_DAYS_PER_WEEK))
@@ -107,21 +107,21 @@ function buildHeatmapCellTitle(
   const formattedDate = formatter.format(date)
 
   if (isFuture) {
-    return translate.instant('XP.Chat.ClawXpert.HeatmapCellFuture', {
+    return translate.instant('XP.Chat.Bosi.HeatmapCellFuture', {
       date: formattedDate,
       Default: `${formattedDate}: upcoming`
     })
   }
 
   if (count > 0) {
-    return translate.instant('XP.Chat.ClawXpert.HeatmapCellTitle', {
+    return translate.instant('XP.Chat.Bosi.HeatmapCellTitle', {
       date: formattedDate,
       count,
       Default: `${formattedDate}: ${count} messages`
     })
   }
 
-  return translate.instant('XP.Chat.ClawXpert.HeatmapCellEmpty', {
+  return translate.instant('XP.Chat.Bosi.HeatmapCellEmpty', {
     date: formattedDate,
     Default: `${formattedDate}: 0 messages`
   })

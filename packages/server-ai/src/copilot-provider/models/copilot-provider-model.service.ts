@@ -1,10 +1,11 @@
+import { scopedProviderWhere } from '../access/connection-query-scope'
 import { configuredModelSource, ICopilotProviderModel, modelConfigurationSchema } from '@xpert-ai/contracts'
-import { TenantOrganizationAwareCrudService } from '@xpert-ai/server-core'
+import { TenantOrganizationAwareCrudService, User } from '@xpert-ai/server-core'
 import { IAIModelProviderStrategy } from '@xpert-ai/plugin-sdk'
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
-import { IsNull, Not, Repository } from 'typeorm'
+import { FindManyOptions, FindOptionsWhere, IsNull, Not, Repository } from 'typeorm'
 import { t } from 'i18next'
 import { AIModelGetProviderQuery } from '../../ai-model'
 import { CopilotProviderModel } from './copilot-provider-model.entity'
@@ -13,6 +14,30 @@ import { ModelAccessService } from '../../model-access'
 
 @Injectable()
 export class CopilotProviderModelService extends TenantOrganizationAwareCrudService<CopilotProviderModel> {
+    override paginate(filter?: FindManyOptions<CopilotProviderModel>) {
+        return this.findAll(filter)
+    }
+
+    override countBy(where?: FindOptionsWhere<CopilotProviderModel>) {
+        return this.count({ where })
+    }
+
+    protected override findConditionsWithTenantByUser(user: User) {
+        return {
+            ...super.findConditionsWithTenantByUser(user),
+            provider: scopedProviderWhere()
+        }
+    }
+    protected override findConditionsWithTenant(
+        user: User,
+        where?: FindOptionsWhere<CopilotProviderModel> | FindOptionsWhere<CopilotProviderModel>[]
+    ) {
+        const scoped = super.findConditionsWithTenant(user, where)
+        return (Array.isArray(scoped) ? scoped : [scoped]).map((condition) => ({
+            ...condition,
+            provider: scopedProviderWhere(condition.provider)
+        }))
+    }
     constructor(
         @InjectRepository(CopilotProviderModel)
         repository: Repository<CopilotProviderModel>,
@@ -36,6 +61,8 @@ export class CopilotProviderModelService extends TenantOrganizationAwareCrudServ
      */
     async upsertModel(entity: Partial<ICopilotProviderModel>) {
         let previous = entity.id ? await this.findOne(entity.id) : null
+        if (previous && previous.providerId !== entity.providerId)
+            throw new HttpException(t('server-ai:Error.ProviderAccessDenied'), HttpStatus.FORBIDDEN)
         const modelProperties = entity.modelProperties
         const providerId = entity.providerId
         // Must provide model credentials when create custom model
@@ -127,10 +154,18 @@ export class CopilotProviderModelService extends TenantOrganizationAwareCrudServ
         return await this.create(entity)
     }
 
-    async deleteModel(id: string) {
+    async deleteModel(id: string, providerId: string) {
         const model = await this.findOne(id)
-        const provider = await this.providerService.findOne(model.providerId)
-        const result = await this.delete(id)
+        if (model.providerId !== providerId)
+            throw new HttpException(t('server-ai:Error.ProviderAccessDenied'), HttpStatus.FORBIDDEN)
+        const provider = await this.providerService.findOne(providerId)
+        // DELETE cannot join the provider and Copilot. Pin the scoped row returned by the ownership check.
+        const result = await this.repository.delete({
+            id,
+            tenantId: model.tenantId,
+            organizationId: model.organizationId ?? IsNull(),
+            providerId
+        })
         await this.closePreviousModelAccess(model, provider.copilotId)
         return result
     }

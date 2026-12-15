@@ -75,7 +75,7 @@
           zPosition="top"
           [cdkMenuTriggerFor]="qrcode"
         >
-          <i class="ri-qr-code-line text-lg"></i>
+          <z-icon zType="huge-qr-code" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
         </div>
         <div
           class="w-8 h-8 cursor-pointer rounded-lg flex justify-center items-center text-text-secondary hover:bg-hover-bg hover:text-text-primary"
@@ -83,7 +83,7 @@
           zPosition="top"
           (click)="copy(appUrl())"
         >
-          <i class="ri-clipboard-line text-lg"></i>
+          <z-icon zType="huge-clipboard" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
         </div>
       </div>
     </div>
@@ -107,7 +107,7 @@
             zPosition="top"
             (click)="copy(link.url)"
           >
-            <i class="ri-clipboard-line text-lg"></i>
+            <z-icon zType="huge-clipboard" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
           </div>
         </div>
       </div>
@@ -121,7 +121,7 @@
       (click)="preview()"
     >
       <div class="flex flex-row items-center">
-        <i class="ri-slideshow-3-line text-lg mr-1.5"></i>
+        <z-icon zType="huge-presentation" class="inline-flex size-[1em] text-lg mr-1.5" aria-hidden="true" />
         <span class="text-[13px]">{{ 'XP.KEY_WORDS.Preview' | translate: { Default: 'Preview' } }}</span>
       </div>
     </button>
@@ -138,7 +138,7 @@
       (click)="openEmbedded()"
     >
       <div class="flex flex-row items-center">
-        <i class="ri-terminal-window-line text-lg mr-1.5"></i>
+        <z-icon zType="huge-terminal" class="inline-flex size-[1em] text-lg mr-1.5" aria-hidden="true" />
         <span class="text-[13px]">{{ 'XP.KEY_WORDS.Embedded' | translate: { Default: 'Embedded' } }}</span>
       </div>
     </button>
@@ -149,7 +149,7 @@
       (click)="openChatApp()"
     >
       <div class="flex flex-row items-center">
-        <i class="ri-settings-4-line text-lg mr-1.5"></i>
+        <z-icon zType="huge-settings" class="inline-flex size-[1em] text-lg mr-1.5" aria-hidden="true" />
         <span class="text-[13px]">{{ 'XP.KEY_WORDS.Settings' | translate: { Default: 'Settings' } }}</span>
       </div>
     </button>

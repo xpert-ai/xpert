@@ -60,7 +60,7 @@
           [selectOptions]="keywordsOptions()"
           [placeholder]="'XP.Plugin.AllKeywords' | translate: { Default: 'All Keywords' }"
           [(ngModel)]="keywords"
-          icon="ri-filter-3-line"
+          icon="huge-filter"
         />
       </div>
       <div class="w-[1px] bg-divider-regular mx-1 h-3.5"></div>
@@ -217,7 +217,7 @@
     <div
       class="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-2xl border border-divider-regular bg-components-card-bg px-6 py-10 text-center"
     >
-      <i class="ri-error-warning-line text-2xl text-text-destructive"></i>
+      <z-icon zType="huge-alert" class="inline-flex size-[1em] text-2xl text-text-destructive" aria-hidden="true" />
       <div class="system-md-semibold text-text-primary">
         {{ 'XP.Plugin.LoadPluginsFailed' | translate: { Default: 'Failed to load plugins' } }}
       </div>
@@ -229,7 +229,7 @@
     <div
       class="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-2xl border border-divider-regular bg-components-card-bg px-6 py-10 text-center"
     >
-      <i class="ri-inbox-line text-2xl text-text-tertiary"></i>
+      <z-icon zType="huge-inbox" class="inline-flex size-[1em] text-2xl text-text-tertiary" aria-hidden="true" />
       <div class="system-md-semibold text-text-primary">
         {{ 'XP.Plugin.NoPluginsFound' | translate: { Default: 'No plugins found' } }}
       </div>
@@ -319,7 +319,7 @@
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
         (click)="dialogRef.close()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody class="relative">
@@ -408,7 +408,7 @@
         [zDisabled]="sourceAdding() || !sourceUrl()?.trim()"
         (click)="confirmAddSource(dialogRef)"
       >
-        <i class="ri-add-line"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <span>{{ 'XP.Plugin.AddMarketplace' | translate: { Default: 'Add marketplace' } }}</span>
       </button>
     </footer>
@@ -440,7 +440,7 @@
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
         (click)="dialogRef.close()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
 
@@ -453,7 +453,7 @@
             {{ 'XP.Plugin.RegisteredPlugins' | translate: { Default: 'Registered plugins' } }}
           </div>
           <button type="button" z-button zType="outline" (click)="resetRegistryForm()">
-            <z-icon zType="plus" />
+            <z-icon zType="huge-add" />
             <span>{{ 'XP.ACTIONS.New' | translate: { Default: 'New' } }}</span>
           </button>
         </div>
@@ -466,7 +466,7 @@
           } @else if (!registryItems().length) {
             <z-empty
               class="h-40 border-0 p-0 md:p-0"
-              zIcon="inbox"
+              zIcon="huge-inbox"
               [zTitle]="'XP.Plugin.NoRegisteredPlugins' | translate: { Default: 'No registered plugins' }"
             />
           } @else {
@@ -481,7 +481,7 @@
                   [class.bg-hover-bg]="registryEditingId() === item.id"
                   (click)="editRegistryItem(item)"
                 >
-                  <z-icon zType="puzzle" class="mt-0.5 shrink-0 text-text-tertiary" />
+                  <z-icon zType="huge-puzzle" class="mt-0.5 shrink-0 text-text-tertiary" />
                   <span class="min-w-0 grow">
                     <span class="block truncate text-sm font-medium text-text-primary">{{
                       item.displayName | i18n
@@ -733,7 +733,7 @@
               [zDisabled]="registryDeleting() === registryEditingId() || !selectedRegistryItem()"
               (click)="selectedRegistryItem() && deleteRegistryItem(selectedRegistryItem()!)"
             >
-              <z-icon zType="trash" />
+              <z-icon zType="huge-trash" />
               <span>{{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}</span>
             </button>
           }
@@ -748,7 +748,7 @@
             [zDisabled]="registrySaveDisabled()"
             (click)="saveRegistryItem()"
           >
-            <z-icon zType="save" />
+            <z-icon zType="huge-save" />
             <span>{{ 'XP.ACTIONS.Save' | translate: { Default: 'Save' } }}</span>
           </button>
         </footer>

@@ -1,4 +1,4 @@
-# Disposable acceptance environment: no host ports, existing volumes or .env.
+# Disposable acceptance environment: no host ports, existing data volumes or .env.
 services:
   db:
     image: pgvector/pgvector:pg15
@@ -56,6 +56,13 @@ services:
       DEPLOYMENT_TARGET: local
       VECTOR_STORE: pgvector
       FILE_PROVIDER: LOCAL
+    volumes:
+      - type: bind
+        source: ../../config/applications.json
+        target: /srv/xpert/config/applications.json
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       db:
         condition: service_healthy

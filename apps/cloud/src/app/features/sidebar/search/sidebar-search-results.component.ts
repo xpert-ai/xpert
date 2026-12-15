@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
@@ -10,26 +11,26 @@ import { SidebarSearchContext, SidebarSearchPage, SidebarSearchSource } from './
 @Component({
   standalone: true,
   selector: 'xp-sidebar-search-results',
-  imports: [RouterLink, TranslateModule],
+  imports: [ZardIconComponent, RouterLink, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section
-      class="mt-3 min-w-0"
+      class="min-w-0"
       [attr.aria-label]="'XP.Sidebar.Search.' + source() | translate"
       [attr.aria-busy]="loading()"
       [attr.data-search-source]="source()"
     >
-      <h3 class="px-[12px] py-2 text-sm font-medium text-muted-foreground">
+      <h3 class="sidebar-panel-heading text-muted-foreground">
         {{ 'XP.Sidebar.Search.' + source() | translate }}
       </h3>
       @for (item of page().items; track item.id) {
         <a
-          class="flex sidebar-panel-row min-w-0 items-center gap-2.5 rounded-lg text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary focus-visible:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="sidebar-panel-row min-w-0 rounded-lg text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary focus-visible:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           [routerLink]="item.route"
           [queryParams]="item.queryParams"
           [title]="item.title"
         >
-          <i class="sidebar-panel-icon" [class]="item.icon" aria-hidden="true"></i>
+          <span class="sidebar-panel-icon"><z-icon [zType]="item.icon" aria-hidden="true" /></span>
           <span class="min-w-0 flex-1">
             <span class="block truncate">{{ item.title }}</span>
             @if (item.description) {

@@ -24,7 +24,7 @@ function start() {
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
         'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': `default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data:; connect-src 'none'; frame-src ${entry.filePreviews ? 'blob: about:' : "'none'"}; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-forms allow-downloads`
+        'Content-Security-Policy': `default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data:; connect-src ${entry.socket}; frame-src ${entry.filePreviews ? 'blob: about:' : "'none'"}; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-forms allow-downloads`
       })
       res.end(entry.html)
     })
@@ -39,12 +39,15 @@ function start() {
   })
   return starting
 }
-async function createEntry(html, valid, { filePreviews = false } = {}) {
+async function createEntry(html, valid, { filePreviews = false, collaborationApi } = {}) {
   const server = await start()
   for (const [key, entry] of entries) if (entry.expires < Date.now() || !entry.valid()) entries.delete(key)
   if (entries.size >= 64) throw new Error('Too many open profile views')
   const key = `/${randomBytes(32).toString('hex')}`
-  entries.set(key, { html, valid, filePreviews, expires: Date.now() + 10 * 60 * 1000 })
+  // A collaborative document connects only to Socket.IO on the configured API host.
+  const api = collaborationApi && new URL(collaborationApi)
+  const socket = api ? `${api.protocol === 'https:' ? 'wss' : 'ws'}://${api.host}/socket.io/` : "'none'"
+  entries.set(key, { html, valid, filePreviews, socket, expires: Date.now() + 10 * 60 * 1000 })
   return { url: `http://127.0.0.1:${server.address().port}${key}`, revoke: () => entries.delete(key) }
 }
 module.exports = { createEntry }

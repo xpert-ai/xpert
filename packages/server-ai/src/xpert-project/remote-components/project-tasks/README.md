@@ -32,7 +32,9 @@ authority for membership, tenant/organization scope, revision conflicts and DAG
 validation. Provider-owned hierarchy and dependencies cannot be changed in this
 generic view. Editing a schedule does not start an Agent or retry a task.
 
-All tasks, Task tree, Gantt and Status board share search and filters. The UI reads
+Tasks, Gantt and Status board share search and filters. Tasks defaults to hierarchy.
+Use the grouping selector to switch to a flat list, pipeline stages, status, Assistant
+or task kind. Legacy `initialTab: 'all'` links open Tasks without grouping. The UI reads
 explicit task kinds and ownership fields; it never derives business stages from
 titles or source keys. Missing dates are shown as unscheduled. Separate attempts
 retain separate runtime intervals and business outcomes. The Outputs tab lists
@@ -163,9 +165,9 @@ The Outputs tab reads committed `result.artifacts` and `result.export` from the 
 ### Navigation and timeline controls
 
 The host entry is named **Project tasks**. View tabs stay within one fixed-height
-row; narrow panels show labelled icons. The toolbar keeps search and filters
-visible and moves grouping, sorting, fields and secondary timeline actions into
-**More actions** as the available panel width decreases. It does not scroll horizontally.
+row. Narrow panels show labelled icons. Search and filters stay visible, along
+with grouping in Tasks. On narrow panels, sorting, fields, Gantt grouping and
+secondary timeline actions move into **More actions**.
 
 Drag list, tree or Gantt content with the primary mouse button to pan both axes.
 A short click still opens the task or execution; column resize handles retain their

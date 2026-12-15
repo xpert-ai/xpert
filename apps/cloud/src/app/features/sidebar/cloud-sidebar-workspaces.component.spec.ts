@@ -107,8 +107,40 @@ describe('CloudSidebarWorkspacesComponent', () => {
     await fixture.componentInstance.openEnvironments()
     expect(dialog).toHaveBeenCalledWith(
       expect.any(Function),
-      expect.objectContaining({ data: { workspaceId: writable.id } })
+      expect.objectContaining({
+        data: { workspaceId: writable.id, emptyTitle: expect.objectContaining({ zh_Hans: '还没有环境' }) }
+      })
     )
+  })
+
+  it('omits the standalone library from the workspace panel and only offers settings to managers', async () => {
+    const readOnly = {
+      ...workspaces[0],
+      capabilities: { canRead: true, canRun: true, canWrite: false, canManage: false }
+    }
+    flushWorkspaces([readOnly])
+    selectedWorkspace.next(readOnly)
+    fixture.detectChanges()
+    const paths = [
+      '',
+      'xperts',
+      'knowledges',
+      'skills',
+      'prompt-workflows',
+      'builtin',
+      'mcp',
+      'custom',
+      'connectors',
+      'database'
+    ]
+    const hrefs = Array.from(overlay.querySelectorAll('xp-sidebar-panel-links a'), (a) => a.getAttribute('href'))
+    expect(hrefs).toEqual(paths.map((path) => '/xpert/w/workspace-1' + (path && '/' + path)))
+    expect(overlay.querySelectorAll('[data-sidebar-panel-action]')).toHaveLength(1)
+    await fixture.componentInstance.openSettings()
+    expect(overlay.querySelector('xpert-workspace-settings')).toBeNull()
+    TestBed.inject(XpertWorkspaceService).refresh()
+    flushWorkspaces([{ ...readOnly, capabilities: { ...readOnly.capabilities, canManage: true } }])
+    expect(overlay.querySelectorAll('[data-sidebar-panel-action]')).toHaveLength(2)
   })
 
   it('opens the selected authorized workspace on primary click and falls back after scope changes', async () => {

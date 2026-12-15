@@ -1,7 +1,9 @@
+import { pipelinePermissions } from '../permissions'
+import { texts } from '../i18n'
 import { avatarEmoji } from '../assignee'
 import { useId, useRef, useState } from 'react'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
-import { Bot, Server, UserRound, Terminal, CircleAlert, CheckCircle2, Settings2 } from 'lucide-react'
+import { Bot, Server, UserRound, Terminal, CircleAlert, CheckCircle2, Settings2 } from '@/icons/hugeicons'
 import {
     Button,
     Label,
@@ -220,18 +222,19 @@ export function ParticipantConfiguration({
         [busy, setBusy] = useState(false)
     const inFlight = useRef(false)
     const retry = useRef<{ body: string; id: string } | null>(null)
+    const canManage = pipelinePermissions(graph).can('pipeline.participants')
     const form = editing?.configuration
     const currentForm = items.find((item) => item.key === editing?.key)?.configuration
     const stale =
         !!editing &&
         (graph.historical ||
-            !graph.permissions.canManage ||
+            !canManage ||
             !currentForm?.canEdit ||
             currentForm.revision !== form?.revision ||
             scope?.instanceId !== graph.instance.id ||
             scope?.roundId !== graph.roundId)
     const edit = (item: ProjectPipelineParticipant) => {
-        if (!item.configuration?.canEdit || !graph.permissions.canManage || graph.historical || inFlight.current) return
+        if (!item.configuration?.canEdit || !canManage || graph.historical || inFlight.current) return
         setEditing(item)
         setScope({ instanceId: graph.instance.id, roundId: graph.roundId })
         setMode(item.configuration.mode)
@@ -304,14 +307,20 @@ export function ParticipantConfiguration({
                                 {item.configuration.description ??
                                     (item.configuration.scope === 'domain' ? t.domainScope : t.current_round)}
                             </p>
-                            {item.configuration.canEdit && graph.permissions.canManage && !graph.historical ? (
-                                <Button variant="outline" size="sm" onClick={() => edit(item)} disabled={busy}>
-                                    <Settings2 className="size-4" aria-hidden />
-                                    {item.configuration.multiple ? t.management : t.configure}
-                                </Button>
-                            ) : (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => edit(item)}
+                                title={!canManage ? texts(locale).readOnlyHint : undefined}
+                                className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+                                disabled={busy || !item.configuration.canEdit || !canManage || graph.historical}
+                            >
+                                <Settings2 className="size-4" aria-hidden />
+                                {item.configuration.multiple ? t.management : t.configure}
+                            </Button>
+                            {(!item.configuration.canEdit || !canManage || graph.historical) && (
                                 <p className="text-xs text-muted-foreground">
-                                    {graph.permissions.canManage ? t.completed : t.noPermission}
+                                    {canManage ? t.completed : t.noPermission}
                                 </p>
                             )}
                         </>

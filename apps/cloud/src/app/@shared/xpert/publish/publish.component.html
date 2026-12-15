@@ -13,7 +13,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -42,7 +42,7 @@
         </ul>
         <div xpDialogActionGroup="inline">
           <button z-button zType="outline" type="button" [cdkMenuTriggerFor]="addMenu" [zDisabled]="loading()">
-            <z-icon zType="plus" aria-hidden="true" />{{ 'XP.ACTIONS.Add' | translate: { Default: 'Add' } }}
+            <z-icon zType="huge-add" aria-hidden="true" />{{ 'XP.ACTIONS.Add' | translate: { Default: 'Add' } }}
           </button>
         </div>
       </aside>
@@ -113,7 +113,7 @@
         [zLoading]="loading()"
         (click)="saveSelectedIntegration()"
       >
-        <z-icon zType="save" aria-hidden="true" />{{ 'XP.ACTIONS.Save' | translate: { Default: 'Save' } }}
+        <z-icon zType="huge-save" aria-hidden="true" />{{ 'XP.ACTIONS.Save' | translate: { Default: 'Save' } }}
       </button>
     } @else {
       <button z-button zType="outline" type="button" (click)="close()">

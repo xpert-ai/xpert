@@ -11,7 +11,7 @@
         }
       </div>
       <button z-button type="button" (click)="newEmailTemplate()">
-        <z-icon zType="add" />{{ 'EMAIL_TEMPLATES_PAGE.AddTemplate' | translate }}
+        <z-icon zType="huge-add" />{{ 'EMAIL_TEMPLATES_PAGE.AddTemplate' | translate }}
       </button>
     </header>
     @if (languageOptions().length) {
@@ -90,7 +90,7 @@
         (click)="closeNewTemplate()"
         [attr.aria-label]="'XP.ACTIONS.Close' | translate"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody class="space-y-4">

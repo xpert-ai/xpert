@@ -7,7 +7,7 @@ import {
   XpertWorkflowErrorHandlingComponent,
   XpertWorkflowRetryComponent
 } from '@cloud/app/@shared/workflow'
-import { linkedModel, XpRadioSelectComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, linkedModel, XpRadioSelectComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 import { TranslateModule } from '@ngx-translate/core'
 import {
@@ -34,6 +34,7 @@ import { CopilotPromptEditorComponent } from '@cloud/app/@shared/copilot'
   selector: 'xpert-workflow-http',
   templateUrl: './http.component.html',
   imports: [
+    ZardIconComponent,
     FormsModule,
     ...ZardTooltipImports,
     TranslateModule,

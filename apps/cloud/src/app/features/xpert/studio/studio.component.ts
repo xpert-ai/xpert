@@ -37,7 +37,7 @@ import {
   FSelectionChangeEvent,
   FZoomDirective
 } from '@foblex/flow'
-import { DisplayBehaviour, XpCommonModule } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, DisplayBehaviour, XpCommonModule } from '@xpert-ai/headless-ui'
 import { effectAction } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { NgxFloatUiModule, NgxFloatUiPlacements, NgxFloatUiTriggers } from 'ngx-float-ui'
@@ -88,15 +88,14 @@ import { XpertStudioToolbarComponent } from './toolbar/toolbar.component'
 import { EmojiAvatarComponent } from '../../../@shared/avatar'
 import { XpertService } from '../xpert/xpert.service'
 import { XpertStudioStateInspectorComponent } from './components/state-inspector/state-inspector.component'
-import { XpertAssistantFacade } from '../assistant-shell/assistant.facade'
 import { GROUP_NODE_TYPES, provideJsonSchemaWidgets, readClipboardNode } from './types'
 import { ZardTooltipImports } from '@xpert-ai/headless-ui'
-import { calculateHash } from '../../../@shared/utils'
 import { XpertStudioCopilotServerService } from './xpert-studio-copilot-server.service'
 
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -168,7 +167,6 @@ export class XpertStudioComponent {
   readonly #cdr = inject(ChangeDetectorRef)
   readonly #clipboard = inject(Clipboard)
   readonly #destroyRef = inject(DestroyRef)
-  readonly #assistantFacade = inject(XpertAssistantFacade, { optional: true })
   readonly paramId = injectParams('id')
   readonly xpertService = inject(XpertService)
 
@@ -306,49 +304,12 @@ export class XpertStudioComponent {
   constructor() {
     this.#destroyRef.onDestroy(() => {
       this.subscriptions$.unsubscribe()
-      this.#assistantFacade?.clearStudioContext()
     })
 
     effect(() => {
       if (this.paramId()) {
         this.xpertService.paramId.set(this.paramId())
       }
-    })
-
-    effect(() => {
-      if (!this.#assistantFacade) {
-        return
-      }
-
-      const assistantRouteXpertId = this.#assistantFacade.xpertId()
-      const currentXpertId = this.id()
-      if (!currentXpertId || assistantRouteXpertId !== currentXpertId) {
-        this.#assistantFacade.clearStudioContext()
-        return
-      }
-
-      const pristineDraft = this.apiService.pristineDraft()
-      this.#assistantFacade.setStudioContext({
-        targetXpertId: currentXpertId,
-        baseDraftHash: pristineDraft ? calculateHash(JSON.stringify(pristineDraft)) : null,
-        unsaved: this.apiService.unsaved()
-      })
-    })
-
-    effect(() => {
-      const assistantRouteXpertId = this.#assistantFacade?.xpertId()
-      const refreshEvent = this.#assistantFacade?.studioRefresh()
-      const currentXpertId = this.id()
-
-      if (!refreshEvent || !currentXpertId || assistantRouteXpertId !== currentXpertId) {
-        return
-      }
-
-      if (refreshEvent.xpertId && refreshEvent.xpertId !== currentXpertId) {
-        return
-      }
-
-      this.apiService.refresh()
     })
 
     afterNextRender(() => {

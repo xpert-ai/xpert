@@ -3,8 +3,10 @@ import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { ChatKit } from '@xpert-ai/chatkit-angular'
-import type { IChatConversation, IXpertProject } from '@xpert-ai/contracts'
-import { ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { SharedTranscriptFrameComponent } from '../../shared-conversation/shared-transcript-frame.component'
+import { catchError, exhaustMap, of, timer, type Observable } from 'rxjs'
+import type { ConversationShareSnapshot, IChatConversation, IXpertProject } from '@xpert-ai/contracts'
+import { ZardIconComponent, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 import { environment } from '@cloud/environments/environment'
 import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '../assistant/assistant-chatkit.runtime'
 
@@ -13,12 +15,21 @@ export type XpertProjectConversationDialogData = {
   project?: IXpertProject | null
   conversation: IChatConversation
   executionId?: string | null
+  transcript?: () => Observable<ConversationShareSnapshot>
 }
 
 @Component({
   standalone: true,
   selector: 'xp-project-conversation-dialog',
-  imports: [...XpDialogFrameImports, CommonModule, TranslateModule, ChatKit, ZardButtonComponent],
+  imports: [
+    SharedTranscriptFrameComponent,
+    ZardIconComponent,
+    ...XpDialogFrameImports,
+    CommonModule,
+    TranslateModule,
+    ChatKit,
+    ZardButtonComponent
+  ],
   template: `
     <section xpDialogLayout="wide" class="h-[min(82vh,760px)] max-h-[calc(100vh-32px)]">
       <header xpDialogHeader>
@@ -28,19 +39,23 @@ export type XpertProjectConversationDialogData = {
         <p xpDialogDescription>
           {{ 'XP.XProject.ConversationDetail' | translate }}
         </p>
-        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-tertiary">
-          <span class="max-w-[18rem] truncate font-mono" [title]="conversation.id"
-            >{{ 'XP.XProject.ConversationId' | translate }}: {{ shortId(conversation.id) }}</span
-          >
-          <span class="max-w-[18rem] truncate font-mono" [title]="conversation.threadId || ''"
-            >{{ 'XP.XProject.Thread' | translate }}: {{ shortId(conversation.threadId) }}</span
-          >
-          @if (executionId()) {
-            <span class="max-w-[18rem] truncate font-mono" [title]="executionId() || ''"
-              >{{ 'XP.XProject.ExecutionId' | translate }}: {{ shortId(executionId()) }}</span
+        @if (transcript) {
+          <span class="text-xs text-text-tertiary">{{ 'ProjectShare.ReadOnly' | translate }}</span>
+        } @else {
+          <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-tertiary">
+            <span class="max-w-[18rem] truncate font-mono" [title]="conversation.id"
+              >{{ 'XP.XProject.ConversationId' | translate }}: {{ shortId(conversation.id) }}</span
             >
-          }
-        </div>
+            <span class="max-w-[18rem] truncate font-mono" [title]="conversation.threadId || ''"
+              >{{ 'XP.XProject.Thread' | translate }}: {{ shortId(conversation.threadId) }}</span
+            >
+            @if (executionId()) {
+              <span class="max-w-[18rem] truncate font-mono" [title]="executionId() || ''"
+                >{{ 'XP.XProject.ExecutionId' | translate }}: {{ shortId(executionId()) }}</span
+              >
+            }
+          </div>
+        }
         <button
           z-button
           zType="ghost"
@@ -51,14 +66,32 @@ export type XpertProjectConversationDialogData = {
           [title]="'XP.XProject.Close' | translate"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
 
       <div xpDialogBody>
-        @if (!assistantId()) {
+        @if (transcript) {
+          <div class="h-full min-h-0 overflow-y-auto px-4 py-3">
+            @if (transcript | async; as history) {
+              @if (history === 'unavailable') {
+                <p role="alert">{{ 'ProjectShare.HistoryUnavailable' | translate }}</p>
+              } @else if (history.messages.length) {
+                <xp-shared-transcript-frame [snapshot]="history" />
+              } @else {
+                <p class="text-center text-sm text-text-tertiary">{{ 'ProjectShare.EmptyHistory' | translate }}</p>
+              }
+            } @else {
+              <p role="status">{{ 'XP.XProject.LoadingConversations' | translate }}</p>
+            }
+          </div>
+        } @else if (!assistantId()) {
           <div class="flex h-full min-h-0 flex-col items-center justify-center px-6 text-center">
-            <i class="ri-chat-off-line text-3xl text-text-tertiary"></i>
+            <z-icon
+              zType="huge-chat-off"
+              class="inline-flex size-[1em] text-3xl text-text-tertiary"
+              aria-hidden="true"
+            />
             <p class="mt-3 text-sm font-medium text-text-primary">
               {{ 'XP.XProject.ProjectConversationExpertUnavailable' | translate }}
             </p>
@@ -106,25 +139,34 @@ export class XpertProjectConversationDialogComponent {
     }
   }))
   readonly chatkitFrameUrl = computed(() => sanitizeAssistantFrameUrl(environment.CHATKIT_FRAME_URL))
-  readonly control = injectHostedAssistantChatkitControl({
-    identity: this.identity,
-    assistantId: this.assistantId,
-    projectId: computed(() => this.projectId || null),
-    frameUrl: this.chatkitFrameUrl,
-    requestContext: this.requestContext,
-    composer: computed(() => ({
-      projects: {
-        enabled: true,
-        locked: true,
-        label: this.data.project?.name || this.projectId
-      },
-      connectors: { enabled: true }
-    })),
-    initialThread: this.initialThread,
-    layout: { maxWidth: '100%' },
-    titleKey: 'XP.XProject.ConversationDetail',
-    titleDefault: 'Conversation detail'
-  })
+  // Reauthorize the visible history before the shared renderer's 70-second lease expires.
+  readonly transcript = this.data.transcript
+    ? timer(0, 60000).pipe(
+        exhaustMap(this.data.transcript),
+        catchError(() => of('unavailable' as const))
+      )
+    : null
+  readonly control = this.transcript
+    ? () => null
+    : injectHostedAssistantChatkitControl({
+        identity: this.identity,
+        assistantId: this.assistantId,
+        projectId: computed(() => this.projectId || null),
+        frameUrl: this.chatkitFrameUrl,
+        requestContext: this.requestContext,
+        composer: computed(() => ({
+          projects: {
+            enabled: true,
+            locked: true,
+            label: this.data.project?.name || this.projectId
+          },
+          connectors: { enabled: true }
+        })),
+        initialThread: this.initialThread,
+        layout: { maxWidth: '100%' },
+        titleKey: 'XP.XProject.ConversationDetail',
+        titleDefault: 'Conversation detail'
+      })
 
   close() {
     this.#dialogRef.close()

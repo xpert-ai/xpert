@@ -1,140 +1,15 @@
 import { ChatOpenAI, ChatOpenAICompletions } from '@langchain/openai'
 import { AIMessage } from '@langchain/core/messages'
-import { AiModelTypeEnum } from '@xpert-ai/contracts'
 import { Logger } from '@nestjs/common'
 import i18next from 'i18next'
-import { DataSource, EntityManager } from 'typeorm'
-import { KnowledgeWikiJob, KnowledgeWikiModelInvocation } from './entities'
-import { KnowledgeWikiInvocationBudgetService } from './knowledge-wiki-invocation-budget.service'
+import { KnowledgeWikiModelInvocation } from './entities'
+import { createHarness, job, knowledgebase } from './knowledge-wiki-billing.test-fixture'
 import { CopilotTokenRecordCommand } from '../../copilot-user'
-import { KnowledgeWikiModelInvocationService } from './knowledge-wiki-model-invocation.service'
 
 describe('KnowledgeWikiModelInvocationService', () => {
     beforeAll(async () => {
         await i18next.init({ lng: 'en', resources: {} })
     })
-    function createHarness(spendEnvelope?: KnowledgeWikiJob['spendEnvelope']) {
-        const invocations: KnowledgeWikiModelInvocation[] = []
-        const invocationRepository = {
-            findOne: jest.fn(({ where }) =>
-                Promise.resolve(invocations.find((item) => item['requestId'] === where.requestId) ?? null)
-            ),
-            find: jest.fn(async () => invocations),
-            create: jest.fn((input: Partial<KnowledgeWikiModelInvocation>) =>
-                Object.assign(new KnowledgeWikiModelInvocation(), input)
-            ),
-            save: jest.fn(async (invocation: KnowledgeWikiModelInvocation) => {
-                invocation.id ??= `invocation-${invocations.length + 1}`
-                const index = invocations.findIndex((item) => item.id === invocation.id)
-                if (index < 0) invocations.push(invocation)
-                else invocations[index] = invocation
-                return invocation
-            }),
-            update: jest.fn(
-                async (where: { id: string; status: string }, patch: Partial<KnowledgeWikiModelInvocation>) => {
-                    const item = invocations.find((item) => item.id === where.id && item.status === where.status)
-                    if (!item) return { affected: 0 }
-                    Object.assign(item, patch)
-                    return { affected: 1 }
-                }
-            )
-        }
-        const root = Object.assign(new KnowledgeWikiJob(), job, { spendEnvelope })
-        const jobs = { findOne: jest.fn(async () => root) }
-        const manager = {
-            getRepository: (entity: object) => (entity === KnowledgeWikiJob ? jobs : invocationRepository)
-        }
-        let transactionTail = Promise.resolve()
-        const dataSource = {
-            transaction: (work: (manager: EntityManager) => Promise<KnowledgeWikiModelInvocation>) => {
-                const result = transactionTail.then(() => work(manager as unknown as EntityManager))
-                transactionTail = result.then(
-                    () => undefined,
-                    () => undefined
-                )
-                return result
-            }
-        }
-        const budget = new KnowledgeWikiInvocationBudgetService(dataSource as unknown as DataSource)
-        const invoke = jest.fn().mockImplementation(async () => ({
-            pages: [
-                {
-                    schemaVersion: 1,
-                    pageType: 'entity',
-                    identity: {
-                        kind: 'entity',
-                        entityType: 'product',
-                        description: 'An AI platform.',
-                        scope: null,
-                        identifiers: []
-                    },
-                    canonicalName: 'Xpert',
-                    aliases: [],
-                    summary: 'An AI platform.',
-                    facts: [{ text: 'Xpert is an AI platform.', sourceChunkIds: ['chunk-1'] }],
-                    suggestedLinks: []
-                }
-            ]
-        }))
-        const withStructuredOutput = jest.fn(() => ({ invoke }))
-        const textInvoke = jest.fn().mockResolvedValue(new AIMessage('SUMMARY: Summary\n\n# Page\n\nBody.'))
-        const modelRuntime = {
-            createModelClient: jest.fn().mockImplementation(async (_model, options) => {
-                options.usageCallback({
-                    type: 'actual',
-                    promptTokens: 10,
-                    completionTokens: 5,
-                    totalTokens: 15
-                })
-                return {
-                    withStructuredOutput,
-                    invoke: textInvoke
-                }
-            })
-        }
-        const commandBus = { execute: jest.fn().mockResolvedValue(undefined) }
-        const service = new KnowledgeWikiModelInvocationService(
-            invocationRepository as never,
-            modelRuntime as never,
-            commandBus as never,
-            budget
-        )
-        return {
-            service,
-            invocations,
-            invocationRepository,
-            modelRuntime,
-            commandBus,
-            invoke,
-            textInvoke,
-            jobs,
-            withStructuredOutput
-        }
-    }
-
-    const job = {
-        id: 'job-1',
-        generationAttempt: 0,
-        billingPrincipalId: 'billing-user'
-    }
-    const knowledgebase = {
-        id: 'kb-1',
-        tenantId: 'tenant-1',
-        organizationId: 'org-1',
-        wikiConfig: {
-            enabled: true,
-            extractionGranularity: 'standard',
-            contentGenerationRequirements: '',
-            extractionFocus: ''
-        },
-        wikiModel: {
-            id: 'model-1',
-            copilotId: 'copilot-1',
-            model: 'qwen',
-            modelType: AiModelTypeEnum.LLM
-        }
-    }
-
     it('classifies every supplied page and replays grouped placements without another model call', async () => {
         const { service, invoke, withStructuredOutput, invocations, commandBus } = createHarness()
         const a = '00000000-0000-4000-8000-000000000001'
@@ -542,7 +417,7 @@ describe('KnowledgeWikiModelInvocationService', () => {
         expect(first).toEqual(replay)
         expect(modelRuntime.createModelClient).toHaveBeenCalledWith(
             knowledgebase.wikiModel,
-            expect.objectContaining({ skipTokenRecord: true, usageCallback: expect.any(Function) }),
+            expect.objectContaining({ skipTokenRecord: true, captureTokenRecord: expect.any(Function) }),
             expect.objectContaining({ userId: 'billing-user' })
         )
         expect(invoke).toHaveBeenCalledTimes(1)
@@ -553,7 +428,7 @@ describe('KnowledgeWikiModelInvocationService', () => {
 
     it('retries only billing delivery after the model output was persisted', async () => {
         const { service, invocations, modelRuntime, commandBus } = createHarness()
-        commandBus.execute.mockRejectedValueOnce(new Error('billing unavailable')).mockResolvedValueOnce(undefined)
+        commandBus.execute.mockRejectedValueOnce(new Error('billing unavailable')).mockResolvedValueOnce('completed')
 
         await expect(
             service.invokeMapModel(

@@ -29,6 +29,29 @@ export const routes: Routes = [
     canActivateChild: [appPlatformGuard],
     children: [
       {
+        path: 'organization/setup',
+        canActivate: [authGuard],
+        loadComponent: () =>
+          import('./organization-entry/organization-entry.component').then((m) => m.OrganizationEntryComponent),
+        data: { title: 'Organization setup', scopeContext: 'organization-only' },
+        children: [
+          {
+            path: 'applications',
+            loadComponent: () =>
+              import('./organization-entry/organization-applications-page.component').then(
+                (m) => m.OrganizationApplicationsPageComponent
+              ),
+            data: { title: 'Organization applications', scopeContext: 'organization-only' }
+          },
+          {
+            path: 'bosi',
+            loadComponent: () =>
+              import('./organization-entry/personal-bosi-page.component').then((m) => m.PersonalBosiPageComponent),
+            data: { title: 'My Bosi', scopeContext: 'organization-only' }
+          }
+        ]
+      },
+      {
         path: 'apps/account',
         redirectTo: 'settings/account/profile',
         pathMatch: 'full'

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { z } from 'zod'
-import { Table2, GitBranch, ChartNoAxesGantt, Columns3, RefreshCw, LoaderCircle, Workflow } from 'lucide-react'
+import { GitBranch, ChartNoAxesGantt, Columns3, RefreshCw, LoaderCircle, Workflow } from '@/icons/hugeicons'
 import {
     Button,
     Tabs,
@@ -68,12 +68,11 @@ function App() {
     const [detailGraph, setDetailGraph] = useState<Graph | null>(null)
     const [refreshing, setRefreshing] = useState(false),
         [updatedAt, setUpdatedAt] = useState<string | null>(null)
-    const [view, setView] = useState<View>('gantt'),
+    const [view, setView] = useState<View>('tree'),
         [timelineGrouping, setTimelineGrouping] = useState<Grouping>('hierarchy'),
-        [tableGrouping, setTableGrouping] = useState<Grouping>('none'),
-        [treeGrouping, setTreeGrouping] = useState<Grouping>('hierarchy')
-    const grouping = view === 'all' ? tableGrouping : view === 'tree' ? treeGrouping : timelineGrouping
-    const setGrouping = view === 'all' ? setTableGrouping : view === 'tree' ? setTreeGrouping : setTimelineGrouping
+        [taskGrouping, setTaskGrouping] = useState<Grouping>('hierarchy')
+    const grouping = view === 'tree' ? taskGrouping : timelineGrouping
+    const setGrouping = view === 'tree' ? setTaskGrouping : setTimelineGrouping
     const [filters, setFilters] = useState(initialFilters),
         [sort, setSort] = useState<Sort>('source')
     const [fields, setFields] = useState<Fields>({ status: true, assignee: true, attempts: true, dates: true })
@@ -97,7 +96,11 @@ function App() {
             connect((locale, entry) => {
                 setLocale(locale)
                 setPipelineSelected(entry.pipeline)
-                if (entry.tab && entry.tab !== 'pipeline') setView(entry.tab)
+                // Legacy bookmarks and saved views opened the flat task list.
+                if (entry.tab === 'all') {
+                    setView('tree')
+                    setTaskGrouping('none')
+                } else if (entry.tab && entry.tab !== 'pipeline') setView(entry.tab)
                 if (entry.focus.taskId) setSelected(entry.focus.taskId)
                 setConfigurePipeline(entry.configure)
                 setPipelineFocus(entry.focus)
@@ -189,8 +192,8 @@ function App() {
         setUpdatedAt(new Date().toISOString())
     }
     const rows = useMemo(
-        () => buildRows(graph?.tasks ?? [], filters, grouping, collapsed, sort),
-        [graph, filters, grouping, collapsed, sort]
+        () => buildRows(graph?.tasks ?? [], filters, grouping, collapsed, sort, locale),
+        [graph, filters, grouping, collapsed, sort, locale]
     )
     const matches = useMemo(() => filteredTasks(graph?.tasks ?? [], filters, sort), [graph, filters, sort])
     const forecast = useMemo(() => {
@@ -235,7 +238,7 @@ function App() {
             draftRef={detailDraft}
         />
     )
-    const icons = { all: Table2, tree: GitBranch, gantt: ChartNoAxesGantt, board: Columns3 }
+    const icons = { tree: GitBranch, gantt: ChartNoAxesGantt, board: Columns3 }
     const toolbar = (timeline?: TimelineControlsProps) => (
         <Toolbar
             locale={locale}
@@ -258,7 +261,7 @@ function App() {
                     setCollapsed(new Set(graph?.tasks.map((task) => task.id)))
                     return
                 }
-                const expanded = buildRows(graph?.tasks ?? [], filters, grouping, new Set(), sort)
+                const expanded = buildRows(graph?.tasks ?? [], filters, grouping, new Set(), sort, locale)
                 setCollapsed(new Set(expanded.map((row) => (row.type === 'group' ? row.id : row.task.id))))
             }}
             expandAll={() => setCollapsed(new Set())}
@@ -274,24 +277,17 @@ function App() {
                 <Tabs
                     value={pipelineSelected ? 'pipeline' : view}
                     onValueChange={(value) => {
+                        if (value !== 'tree' && value !== 'gantt' && value !== 'board' && value !== 'pipeline') return
                         setPipelineSelected(value === 'pipeline')
                         if (value === 'pipeline') setPipelineFocus(getTaskViewState())
-                        if (
-                            value === 'pipeline' ||
-                            value === 'all' ||
-                            value === 'tree' ||
-                            value === 'gantt' ||
-                            value === 'board'
-                        )
-                            saveTaskViewState({ initialTab: value })
-                        if (value === 'all' || value === 'tree' || value === 'gantt' || value === 'board')
-                            setView(value)
+                        else setView(value)
+                        saveTaskViewState({ initialTab: value })
                     }}
                     className="min-h-0 min-w-0 flex-1 gap-0"
                 >
                     <TabsHeader className="@container px-3">
-                        <TabsList variant="line" aria-label={t.viewLabel} className="grid min-w-0 flex-1 grid-cols-5">
-                            {(['all', 'tree', 'gantt', 'board'] as const).map((value) => {
+                        <TabsList variant="line" aria-label={t.viewLabel} className="grid min-w-0 flex-1 grid-cols-4">
+                            {(['tree', 'gantt', 'board'] as const).map((value) => {
                                 const Icon = icons[value]
                                 return (
                                     <TabsTrigger

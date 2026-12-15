@@ -1,4 +1,10 @@
-import { ZardButtonComponent, XpDialogFrameImports, XpSpinComponent, myRxResource } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  ZardButtonComponent,
+  XpDialogFrameImports,
+  XpSpinComponent,
+  myRxResource
+} from '@xpert-ai/headless-ui'
 
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 
@@ -10,7 +16,7 @@ import { PluginComponent, TPlugin } from '@cloud/app/@shared/plugins'
 import { injectActiveScope, injectPluginAPI, injectScopeLevel, Store } from '@cloud/app/@core/state'
 import { IPluginInstallResult, PLUGIN_LEVEL, RequestScopeLevel } from '@xpert-ai/contracts'
 import { TranslateModule } from '@ngx-translate/core'
-import { PluginRuntimeRestartService } from '../plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 
 export type PluginInstallResult = {
   action: 'installed'
@@ -23,11 +29,13 @@ type PluginInstallDialogData = {
   plugin: TPlugin
   reload: () => void
   refreshStrategies?: () => void
+  tenantScope?: boolean
 }
 
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     TranslateModule,
     FormsModule,
     XpSpinComponent,
@@ -49,6 +57,7 @@ export class PluginInstallComponent {
   readonly #activeScope = injectActiveScope()
   readonly scopeLevel = injectScopeLevel()
 
+  readonly tenantScope = this.#data.tenantScope === true
   readonly plugin = signal(this.#data.plugin)
   readonly pluginName = computed(() => this.plugin()?.name)
   readonly #installedPlugin = myRxResource({
@@ -60,7 +69,7 @@ export class PluginInstallComponent {
       }
     },
     loader: ({ request }) => {
-      return request.authenticated && request.name ? this.pluginAPI.getByNames([request.name]) : null
+      return request.authenticated && request.name ? this.pluginAPI.getByNames([request.name], this.tenantScope) : null
     }
   })
   readonly installed = computed(() => this.#installedPlugin.value()?.[0])
@@ -71,7 +80,8 @@ export class PluginInstallComponent {
     () =>
       !!this.#store.token &&
       (this.plugin()?.level === PLUGIN_LEVEL.SYSTEM || this.plugin()?.level === PLUGIN_LEVEL.TENANT) &&
-      this.scopeLevel() !== RequestScopeLevel.TENANT
+      this.scopeLevel() !== RequestScopeLevel.TENANT &&
+      !this.tenantScope
   )
 
   readonly status = signal<'idle' | 'installing' | 'installed' | 'error'>('idle')
@@ -128,10 +138,13 @@ export class PluginInstallComponent {
     this.status.set('installing')
     this.error.set(null)
     this.pluginAPI
-      .install({
-        pluginName: this.pluginName(),
-        version: this.pluginVersion()
-      })
+      .install(
+        {
+          pluginName: this.pluginName(),
+          version: this.pluginVersion()
+        },
+        this.tenantScope
+      )
       .subscribe({
         next: (result) => void this.handleInstallSuccess(result),
         error: (err) => {

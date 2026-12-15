@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { FFlowModule } from '@foblex/flow'
 import { XpSpinComponent } from '@xpert-ai/headless-ui'
@@ -25,6 +25,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FFlowModule,
     ...ZardTooltipImports,
     TranslateModule,
@@ -66,7 +67,7 @@ export class XpertWorkflowNodeMiddlewareComponent extends WorkflowBaseNodeCompon
       .map((_) => _.key)
   )
 
-  readonly agentMiddlewares = toSignal(this.agentAPI.agentMiddlewares$)
+  readonly agentMiddlewares = toSignal(this.agentAPI.agentMiddlewareCatalog$)
 
   readonly providerMeta = computed(() => this.agentMiddlewares()?.find((m) => m.meta?.name === this.provider())?.meta)
   readonly #providerName = computed(() => this.providerMeta()?.name)

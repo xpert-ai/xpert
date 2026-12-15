@@ -1,3 +1,4 @@
+import { effect, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { NgxPermissionsService, NgxRolesService } from 'ngx-permissions'
 import { AiFeatureEnum, FeatureEnum, IFeatureOrganization, RequestScopeLevel } from '@xpert-ai/contracts'
@@ -185,6 +186,34 @@ describe('Store', () => {
     store.featureOrganizations = [createFeatureOrganization(FeatureEnum.FEATURE_SMTP, true, 'org-1')]
 
     expect(store.hasFeatureEnabled(FeatureEnum.FEATURE_SMTP)).toBe(false)
+  })
+
+  it('keeps synchronous menu feature reads out of the two scope selectors that supply them', () => {
+    const organization = signal<IFeatureOrganization[] | null>(null)
+    const refreshMenu = jest.fn(() => store.hasFeatureEnabled(FeatureEnum.FEATURE_SMTP))
+    const subscription = store.featureOrganizations$.subscribe(refreshMenu)
+    const sync = jest.fn(() => {
+      const features = organization()
+      if (sync.mock.calls.length > 5) throw new Error('Scope selectors are refreshing each other')
+      store.featureOrganizations = features ?? []
+    })
+    // The sidebar and the Bosi prompt mount a selector at the same time.
+    TestBed.runInInjectionContext(() => {
+      effect(sync)
+      effect(sync)
+    })
+    try {
+      TestBed.tick()
+      expect(sync).toHaveBeenCalledTimes(2)
+
+      store.organizationId = 'org-1'
+      organization.set([createFeatureOrganization(FeatureEnum.FEATURE_SMTP, true, 'org-1')])
+      TestBed.tick()
+      expect(sync).toHaveBeenCalledTimes(4)
+      expect(refreshMenu).toHaveLastReturnedWith(true)
+    } finally {
+      subscription.unsubscribe()
+    }
   })
 
   it('uses organization features before tenant fallback in organization scope', () => {

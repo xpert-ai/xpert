@@ -1,5 +1,6 @@
+import { viewPermissions, pipelinePermissions } from '../permissions'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
-import { ClipboardCheck } from 'lucide-react'
+import { ClipboardCheck } from '@/icons/hugeicons'
 import { useId, useRef, useState } from 'react'
 import {
     Button,
@@ -30,6 +31,8 @@ export function PipelineAttention({
     reload: () => Promise<void>
 }) {
     const titleId = useId()
+    const canDecide = pipelinePermissions(graph).can('pipeline.decide')
+    const canReadEvidence = viewPermissions.can('pipeline.evidence')
     const outcomeLabelId = useId()
     const definition =
         graph.definition.executionAuthority === 'platform'
@@ -43,7 +46,7 @@ export function PipelineAttention({
     const outcomeLabel = (value: string) =>
         definition?.kind === 'human_gate' ? (definition.outcomeLabels?.[value] ?? value) : value
     const submit = async () => {
-        if (!graph.permissions.canEdit || !attention.outcomes.includes(outcome) || busy) return
+        if (!canDecide || !attention.outcomes.includes(outcome) || busy) return
         const key = `${attention.id}:${attention.revision}:${outcome}`
         if (request.current?.key !== key) request.current = { key, id: createSecureUuid() }
         setBusy(true)
@@ -79,7 +82,7 @@ export function PipelineAttention({
                     <p className="mt-1 text-sm text-muted-foreground">
                         {attention.reasonCode === 'NO_ELIGIBLE_APPROVERS'
                             ? t.noEligibleApprovers
-                            : !graph.permissions.canEdit
+                            : !pipelinePermissions(graph).can('pipeline.execute')
                               ? t.projectReadOnly
                               : attention.outcomes.length
                                 ? t.decisionHint
@@ -93,7 +96,9 @@ export function PipelineAttention({
                         key={`${ref.objectKey}:${ref.version}`}
                         variant="outline"
                         size="sm"
-                        disabled={busy}
+                        disabled={busy || !canReadEvidence}
+                        title={!canReadEvidence ? t.readOnlyHint : undefined}
+                        className="disabled:pointer-events-auto disabled:cursor-not-allowed"
                         onClick={() => {
                             setBusy(true)
                             setEvidence(undefined)
@@ -109,8 +114,8 @@ export function PipelineAttention({
                 ))}
             </div>
             {evidence !== undefined && <EvidenceContent value={evidence} t={t} />}
-            {graph.permissions.canEdit && attention.outcomes.length > 0 && (
-                <div className="space-y-2">
+            {attention.outcomes.length > 0 && (
+                <div className="space-y-2" title={canDecide ? undefined : t.readOnlyHint}>
                     <p id={outcomeLabelId} className="text-sm font-medium">
                         {t.chooseOutcome}
                     </p>
@@ -119,7 +124,7 @@ export function PipelineAttention({
                             aria-labelledby={outcomeLabelId}
                             value={outcome}
                             onValueChange={setOutcome}
-                            disabled={busy}
+                            disabled={!canDecide || busy}
                             className="gap-2 sm:grid-cols-2"
                         >
                             {attention.outcomes.map((value) => (
@@ -133,7 +138,7 @@ export function PipelineAttention({
                             ))}
                         </RadioGroup>
                     ) : (
-                        <Select value={outcome} onValueChange={setOutcome} disabled={busy}>
+                        <Select value={outcome} onValueChange={setOutcome} disabled={!canDecide || busy}>
                             <SelectTrigger aria-labelledby={outcomeLabelId}>
                                 <SelectValue placeholder={t.chooseOutcome} />
                             </SelectTrigger>
@@ -153,8 +158,13 @@ export function PipelineAttention({
                     {error}
                 </p>
             )}
-            {graph.permissions.canEdit && attention.outcomes.length > 0 && (
-                <Button disabled={busy || !outcome} onClick={() => void submit()}>
+            {attention.outcomes.length > 0 && (
+                <Button
+                    disabled={!canDecide || busy || !outcome}
+                    title={canDecide ? undefined : t.readOnlyHint}
+                    className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+                    onClick={() => void submit()}
+                >
                     {t.confirm}
                 </Button>
             )}

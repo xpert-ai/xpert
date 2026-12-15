@@ -1,0 +1,18 @@
+---
+title: 'Follow-up messages during a run'
+---
+
+In ChatKit, sending another message while an Assistant is busy leaves the current run active. The message first appears in the pending list. Choose how it should enter the conversation.
+
+| Mode    | When the Assistant receives it                     | What to expect                                                               |
+| ------- | -------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `queue` | After the current run finishes                     | A new turn with its own user message.                                        |
+| `steer` | At an eligible consumption boundary during the run | The pending entry moves into the conversation once consumption is confirmed. |
+
+Use queue for an independent request. Use steer for a correction that should influence remaining work. It cannot undo completed actions. A pending message is not evidence that an in-flight tool has seen it.
+
+## Persistence and delivery
+
+ChatKit stores the mode preference. The host bridges conversation events and the `follow_up` action. Persisted pending messages let the client restore the list after a refresh. The graph stages input before consuming it. The `follow_up_consumed` event identifies the message and the turn that consumed it.
+
+If a run ends before steering input is consumed, the message can continue through the queue. Check the pending list and transcript before sending the same request again. A compact composer may offer only queue behavior. This does not imply that the Assistant rejected the input.

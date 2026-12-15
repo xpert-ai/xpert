@@ -108,8 +108,9 @@
           routerLink="/agent-evolution/evaluation"
           [queryParams]="{ changeId: c.changeId, target: c.targetId, runId: run.runId }"
           (click)="ref.close()"
-          >{{ p + 'ReplayReport' | translate }} <i class="ri-arrow-right-line"></i
-        ></a>
+          >{{ p + 'ReplayReport' | translate }}
+          <z-icon zType="huge-arrow-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+        /></a>
         <table class="w-full text-left text-sm [&_td]:border-t [&_td]:border-border [&_td]:py-1.5 [&_th]:font-medium">
           <thead>
             <tr>

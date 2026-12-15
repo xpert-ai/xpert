@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { ChangeDetectionStrategy, Component, ElementRef, effect, input, output, signal, viewChild } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
@@ -6,7 +7,7 @@ import { loadPdfPreviewRuntime } from './pdf-preview-runtime'
 @Component({
   standalone: true,
   selector: 'xp-file-pdf-preview',
-  imports: [TranslateModule],
+  imports: [ZardIconComponent, TranslateModule],
   templateUrl: './file-pdf-preview.component.html',
   host: { class: 'flex h-full min-h-0 flex-col' },
   changeDetection: ChangeDetectionStrategy.OnPush

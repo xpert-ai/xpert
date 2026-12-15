@@ -1,6 +1,7 @@
 import { ActivatedRoute } from '@angular/router'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   XpDialogActionGroupDirective,
@@ -67,6 +68,7 @@ export type TasksPageView = 'tasks' | 'history' | 'archived'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     A11yModule,
     CommonModule,
     FormsModule,
@@ -284,7 +286,7 @@ export class ChatTasksComponent {
 
     const route = buildTaskHistoryConversationRoute(conversation, task ?? this.taskHistory() ?? this.openedTask())
     if (!route) {
-      this.#toastr.error('XP.Chat.ClawXpert.TaskHistoryThreadMissing', 'XP.TOASTR.TITLE.ERROR', {
+      this.#toastr.error('XP.Chat.Bosi.TaskHistoryThreadMissing', 'XP.TOASTR.TITLE.ERROR', {
         Default: 'This task history record has no conversation thread.'
       })
       return

@@ -255,7 +255,7 @@ describe('UserOrganizationService', () => {
 			preferences: {
 				defaultWorkspaceId: 'workspace-1',
 				entryGuides: {
-					clawxpert: {
+					bosi: {
 						autoShownAt: '2026-07-02T00:00:00.000Z'
 					}
 				}
@@ -266,10 +266,7 @@ describe('UserOrganizationService', () => {
 			.mockResolvedValueOnce(membership)
 			.mockResolvedValueOnce(updatedMembership)
 
-		const result = await service.markCurrentUserEntryGuideAutoShown(
-			'clawxpert',
-			new Date('2026-07-02T00:00:00.000Z')
-		)
+		const result = await service.markCurrentUserEntryGuideAutoShown('bosi', new Date('2026-07-02T00:00:00.000Z'))
 
 		expect(userOrganizationRepository.findOne).toHaveBeenCalledWith({
 			where: {
@@ -284,6 +281,9 @@ describe('UserOrganizationService', () => {
 				preferences: {
 					defaultWorkspaceId: 'workspace-1',
 					entryGuides: {
+						bosi: {
+							autoShownAt: '2026-07-02T00:00:00.000Z'
+						},
 						clawxpert: {
 							autoShownAt: '2026-07-02T00:00:00.000Z'
 						}
@@ -291,7 +291,24 @@ describe('UserOrganizationService', () => {
 				}
 			})
 		)
-		expect(result.preferences?.entryGuides?.clawxpert?.autoShownAt).toBe('2026-07-02T00:00:00.000Z')
+		expect(result.preferences?.entryGuides?.bosi?.autoShownAt).toBe('2026-07-02T00:00:00.000Z')
+	})
+
+	it('reuses the historical guide timestamp for either client without rewriting membership data', async () => {
+		const membership = {
+			id: 'membership-1',
+			tenantId: 'tenant-1',
+			organizationId: 'org-1',
+			userId: 'actor-1',
+			preferences: {
+				defaultWorkspaceId: 'workspace-1',
+				entryGuides: { clawxpert: { autoShownAt: '2026-07-01T00:00:00.000Z' } }
+			}
+		}
+		userOrganizationRepository.findOne.mockResolvedValue(membership)
+		await expect(service.markCurrentUserEntryGuideAutoShown('bosi')).resolves.toBe(membership)
+		await expect(service.markCurrentUserEntryGuideAutoShown('clawxpert')).resolves.toBe(membership)
+		expect(userOrganizationRepository.update).not.toHaveBeenCalled()
 	})
 
 	it('does not rewrite an entry guide preference that has already been auto shown', async () => {
@@ -304,7 +321,7 @@ describe('UserOrganizationService', () => {
 			isActive: true,
 			preferences: {
 				entryGuides: {
-					clawxpert: {
+					bosi: {
 						autoShownAt: '2026-07-01T00:00:00.000Z'
 					}
 				}
@@ -312,7 +329,7 @@ describe('UserOrganizationService', () => {
 		}
 		userOrganizationRepository.findOne.mockResolvedValue(membership)
 
-		const result = await service.markCurrentUserEntryGuideAutoShown('clawxpert')
+		const result = await service.markCurrentUserEntryGuideAutoShown('bosi')
 
 		expect(result).toBe(membership)
 		expect(userOrganizationRepository.update).not.toHaveBeenCalled()

@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import { createHash } from 'node:crypto'
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
@@ -23,7 +24,7 @@ export const setDeadline = z
     .object({ dueAt: z.string().datetime({ offset: true }), purpose: z.string().trim().min(1).max(2000) })
     .strict()
 const type = 'agent.follow_up.due'
-const icon = { type: 'font', value: 'clock' } as const
+const icon = { type: 'svg', value: builtinIcon('schedule') } as const
 
 @Injectable()
 export class FollowUpTimerSource implements PluginAgentEventSource {

@@ -47,7 +47,7 @@ import { XpertWorkflowNodeSkillComponent } from './skill/skill.component'
 import { XpertWorkflowNodeMiddlewareComponent } from './middleware/middleware.component'
 import { XpertWorkflowNodeStartComponent } from './start/start.component'
 import { XpertStudioContextMenuComponent } from '../context-menu/context-menu.component'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   selector: 'xpert-studio-node-workflow',
@@ -56,6 +56,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FFlowModule,
     CdkMenuModule,
     ...ZardTooltipImports,

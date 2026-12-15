@@ -15,7 +15,7 @@
 
       <div class="flex shrink-0 items-center gap-2">
         <button z-button type="button" (click)="create()">
-          <z-icon zType="add" />{{ 'XP.DataSources.CreateDataSource' | translate }}
+          <z-icon zType="huge-add" />{{ 'XP.DataSources.CreateDataSource' | translate }}
         </button>
         <a
           z-button
@@ -24,7 +24,7 @@
           target="_blank"
           rel="noopener noreferrer"
         >
-          <z-icon zType="help_outline"></z-icon>
+          <z-icon zType="huge-help"></z-icon>
           {{ 'XP.KEY_WORDS.Docs' | translate: { Default: 'Docs' } }}
         </a>
       </div>
@@ -98,7 +98,7 @@
                 class="mt-5 flex items-center justify-between border-t border-border pt-3 text-xs font-normal text-muted-foreground"
               >
                 <span class="inline-flex min-w-0 items-center gap-1.5">
-                  <z-icon zType="database" class="shrink-0"></z-icon>
+                  <z-icon zType="huge-database" class="shrink-0"></z-icon>
                   <span class="truncate">
                     {{ 'XP.KEY_WORDS.DataSource' | translate: { Default: 'Data Source' } }}
                   </span>
@@ -106,7 +106,7 @@
 
                 <span class="inline-flex items-center gap-1 text-text-secondary">
                   {{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
-                  <z-icon zType="chevron_right"></z-icon>
+                  <z-icon zType="huge-chevron-right"></z-icon>
                 </span>
               </span>
             </button>
@@ -125,7 +125,7 @@
               [attr.aria-label]="'XP.Chat.MoreActions' | translate: { Default: 'More actions' }"
               (click)="$event.stopPropagation()"
             >
-              <z-icon zType="more_vert"></z-icon>
+              <z-icon zType="huge-more-vertical"></z-icon>
             </button>
           </z-card>
         }
@@ -135,7 +135,7 @@
         class="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-components-panel-bg px-6 py-10 text-center"
       >
         <z-empty
-          zIcon="database"
+          zIcon="huge-database"
           [zTitle]="
             searchText()
               ? ('XP.DataSources.NoMatchingDataSources' | translate: { Default: 'No matching data sources' })
@@ -150,7 +150,7 @@
         >
           @if (!searchText()) {
             <button type="button" z-button zType="default" class="mt-4" (click)="create()">
-              <z-icon zType="add"></z-icon>
+              <z-icon zType="huge-add"></z-icon>
               {{ 'XP.DataSources.CreateDataSource' | translate: { Default: 'Create data source' } }}
             </button>
           }
@@ -162,21 +162,21 @@
   <ng-template #menu let-item="item">
     <div z-menu-content class="p-1">
       <button type="button" z-menu-item (click)="edit(item)">
-        <z-icon zType="edit" class="mr-2"></z-icon>
+        <z-icon zType="huge-edit" class="mr-2"></z-icon>
         <span>
           {{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
         </span>
       </button>
 
       <button type="button" z-menu-item (click)="copy(item)">
-        <z-icon zType="copy" class="mr-2"></z-icon>
+        <z-icon zType="huge-copy" class="mr-2"></z-icon>
         <span>
           {{ 'XP.ACTIONS.Copy' | translate: { Default: 'Copy' } }}
         </span>
       </button>
 
       <button type="button" z-menu-item zType="destructive" (click)="remove(item)">
-        <z-icon zType="trash" class="mr-2"></z-icon>
+        <z-icon zType="huge-trash" class="mr-2"></z-icon>
         <span>{{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}</span>
       </button>
     </div>

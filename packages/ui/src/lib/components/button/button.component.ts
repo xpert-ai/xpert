@@ -12,10 +12,9 @@ import {
   booleanAttribute
 } from '@angular/core'
 
-import { NgIcon, provideIcons } from '@ng-icons/core'
 import { NgTemplateOutlet } from '@angular/common'
-import { lucideLoaderCircle } from '@ng-icons/lucide'
 import type { ClassValue } from 'clsx'
+import { ZardIconComponent } from '../icon'
 
 import { mergeClasses } from '../../utils/merge-classes'
 import { compactDialogTextButtonClasses, dialogActionVariants } from './dialog-action.variants'
@@ -30,7 +29,7 @@ import {
 
 @Component({
   selector: 'z-button, button[z-button], a[z-button]',
-  imports: [NgIcon, NgTemplateOutlet],
+  imports: [ZardIconComponent, NgTemplateOutlet],
   template: `
     <ng-template #content><ng-content /></ng-template>
     @if (dialogActionRole()) {
@@ -38,18 +37,17 @@ import {
         <ng-container [ngTemplateOutlet]="content" />
       </span>
       @if (zLoading()) {
-        <ng-icon name="lucideLoaderCircle" class="absolute animate-spin duration-2000" aria-hidden="true" />
+        <z-icon zType="huge-loader" class="size-4 absolute animate-spin duration-2000" aria-hidden="true" />
       }
     } @else {
       @if (zLoading()) {
-        <ng-icon name="lucideLoaderCircle" class="animate-spin duration-2000" />
+        <z-icon zType="huge-loader" class="size-4 animate-spin duration-2000" aria-hidden="true" />
       }
       <ng-container [ngTemplateOutlet]="content" />
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  viewProviders: [provideIcons({ lucideLoaderCircle })],
   host: {
     'data-slot': 'button',
     '[attr.data-size]': 'zSize()',
@@ -93,7 +91,7 @@ export class ZardButtonComponent implements OnDestroy {
 
       const check = () => {
         const el = this.elementRef.nativeElement
-        const hasIcon = el.querySelector('ng-icon') !== null
+        const hasIcon = el.querySelector('z-icon, [z-icon], ng-icon') !== null
         const children = Array.from<Node>(el.childNodes)
         const hasText = children.some((node) => {
           if (node.nodeType === 3) {
@@ -101,7 +99,7 @@ export class ZardButtonComponent implements OnDestroy {
           }
           if (node.nodeType === 1) {
             const element = node as HTMLElement
-            if (element.matches('ng-icon')) {
+            if (element.matches('z-icon, [z-icon], ng-icon')) {
               return false
             }
             return element.textContent?.trim() !== ''

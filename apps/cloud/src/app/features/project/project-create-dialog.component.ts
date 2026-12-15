@@ -6,6 +6,7 @@ import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angu
 import { TranslateModule } from '@ngx-translate/core'
 import type { IUser, IXpertProject, IXpertProjectCreateInput } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   ZardFormImports,
   ZardInputDirective,
@@ -21,6 +22,7 @@ import { Store } from '../../@core'
   standalone: true,
   selector: 'xp-project-create-dialog',
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     CommonModule,
     FormsModule,
@@ -53,7 +55,7 @@ import { Store } from '../../@core'
           [attr.aria-label]="'XP.XProject.Close' | translate"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
 

@@ -2,7 +2,11 @@ import { applyDecorators, Injectable, SetMetadata } from '@nestjs/common'
 import { DiscoveryService, Reflector } from '@nestjs/core'
 import type {
   AssistantCapabilityToolsetRequirement,
+  AssistantCapabilityClient,
+  AssistantCapabilityClientRequirement,
+  AssistantCapabilityGuide,
   I18nObject,
+  IconDefinition,
   LanguagesEnum,
   ModelFeature,
   TXpertTeamDraft,
@@ -29,6 +33,10 @@ export interface IAssistantCapabilityProvider {
   readonly key: string
   readonly label: string | I18nObject
   readonly description: string | I18nObject
+  /** Public visual identity of this capability, independent of availability and authorization. */
+  readonly icon?: IconDefinition
+  /** Localizable, public capability guidance, independent of runtime policy and draft state. */
+  readonly guide?: AssistantCapabilityGuide<string | I18nObject>
   readonly requiredModelFeatures?: ModelFeature[]
   /** Existing workspace connections resolved by the host, outside the pure apply hook. */
   readonly toolsets?: readonly AssistantCapabilityToolsetRequirement[]
@@ -36,6 +44,9 @@ export interface IAssistantCapabilityProvider {
   readonly availableForBlankAssistant?: boolean
   /** Opt into a simple creation switch; no additional capability-specific configuration is needed. */
   readonly supportsQuickCreation?: boolean
+  /** Omitted means both clients are supported; native authorization remains a runtime concern. */
+  readonly supportedClients?: readonly AssistantCapabilityClient[]
+  readonly clientRequirements?: readonly AssistantCapabilityClientRequirement[]
   /** Distribution extensions to specific templates, without changing their portable source. */
   readonly templates?: { templateId: string; required: boolean }[]
   /** Detect a capability already owned by the base workflow; it cannot be removed by a new overlay. */

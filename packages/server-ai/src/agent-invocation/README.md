@@ -64,8 +64,7 @@ migrated. Stored records are not deleted. Update old middleware options to `{}` 
 deploy matching SDK, host and plugin artifacts. All execution backends remain in the
 package; removing the old configuration format does not remove their protocols.
 
-The functional design and rollout sequence are in
-[Unified Agent Invocation](../../../../docs/plans/2026-09-22-unified-agent-invocation.md).
+See [Agent invocation and execution views](../../../../docs/en/guides/agent-invocation.mdx) for delegation, status checks and delivery recovery.
 
 - `AgentInvocationRuntime`: authorization, idempotency, pinned strategies and compare-and-swap state transitions.
 - `TypeOrmAgentInvocationStore`: state and append-only observation history in one transaction.
@@ -140,6 +139,14 @@ Tasks tool `project_recover_task_delivery`. The API reauthorizes access, perform
 scoped I/O and commits a new result revision with delivery history using CAS.
 It never launches the executor. A fixed dispatch selection cannot be broadened;
 when paths were unknown at dispatch the caller must select exact paths explicitly.
+
+A Provider without a Runner receipt may implement the optional
+`IAgentRuntimeStrategy.recoverDelivery` and declare `capabilities.delivery` with
+`recovery: true`. It only reports what it found; the host re-derives report and export
+statuses from the pinned delivery. A report is accepted only when its SHA-256 matches the
+returned text, artifacts must stay within the pinned selection and report path, and
+Provider-supplied status text is discarded. Original text changes only when a missing
+report is recovered.
 
 Task acceptance remains an explicit coordinator decision after reading the
 independent review. The decision pins report revision and digest; content changes

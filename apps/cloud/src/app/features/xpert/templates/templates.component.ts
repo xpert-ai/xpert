@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 
 import { ChangeDetectionStrategy, Component } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
@@ -6,11 +7,11 @@ import { TranslateModule } from '@ngx-translate/core'
 
 @Component({
   standalone: true,
-  imports: [FormsModule, ReactiveFormsModule, TranslateModule, RouterModule],
+  imports: [ZardIconComponent, FormsModule, ReactiveFormsModule, TranslateModule, RouterModule],
   selector: 'xpert-templates',
   templateUrl: './templates.component.html',
   styleUrl: 'templates.component.scss',
   animations: [],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertTemplatesComponent {}

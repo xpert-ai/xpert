@@ -1,7 +1,9 @@
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
-import { RequestContext } from '@xpert-ai/server-core'
+import { getEndpointAuthorization } from '@xpert-ai/server-core'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { projectOverviewAction } from '../services/project-action.policy'
 import { XPERT_PROJECT_PERMISSION } from './project-permission.decorator'
 import { XpertProjectAccessService } from '../services/project-access.service'
 import { t } from 'i18next'
@@ -18,6 +20,20 @@ export class XpertProjectPermissionGuard implements CanActivate {
             context.getHandler(),
             context.getClass()
         ])
+        const decision = getEndpointAuthorization(context)
+        if (decision) {
+            const { query, params } = context
+                .switchToHttp()
+                .getRequest<{ query?: { projectId?: unknown }; params?: { id?: string } }>()
+            const target = decision.action === projectOverviewAction ? query?.projectId : params?.id
+            return (
+                !!target &&
+                decision.resource?.kind === 'project' &&
+                permission === AIPermissionsEnum.XPERT_PROJECT_VIEW &&
+                decision.grant.resourceId === target &&
+                decision.resource.projectId === target
+            )
+        }
         if (!permission) {
             return true
         }

@@ -1,3 +1,4 @@
+import { builtinIcon } from '../../shared/icons/builtin-icons'
 import { ToolMessage } from '@langchain/core/messages'
 import { JSONValue, PLUGIN_COMPONENT_TYPE, TAgentMiddlewareMeta, TSandboxConfigurable } from '@xpert-ai/contracts'
 import {
@@ -65,7 +66,7 @@ export class PluginHooksMiddleware implements IAgentMiddlewareStrategy<PluginHoo
         },
         icon: {
             type: 'svg',
-            value: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M7 2h2v4H7V2Zm8 0h2v4h-2V2ZM6 8h12v2h2v4h-2v2a6 6 0 0 1-12 0v-2H4v-4h2V8Zm2 2v6a4 4 0 0 0 8 0v-6H8Zm3 10h2v2h-2v-2Z"/></svg>'
+            value: builtinIcon('hook')
         },
         description: {
             en_US: 'Runs plugin-provided lifecycle and tool-use hooks for this agent.',

@@ -9,6 +9,7 @@ import { PluginApplicationSuiteService } from '../application-suite/plugin-appli
 import {
     AiModelTypeEnum,
     DefaultModelRole,
+    LanguagesEnum,
     ModelFeature,
     TXpertTemplate,
     XpertTypeEnum,
@@ -130,29 +131,33 @@ describe('application primary model selection', () => {
             new RealtimeModelCatalog(queryBus as never)
         )
         const templates = {
-            getTemplateDetail: jest.fn(
-                async (id: string): Promise<TXpertTemplate> => ({
-                    id,
-                    name: id,
-                    title: id,
-                    type: XpertTypeEnum.Agent,
-                    description: '',
-                    category: '',
-                    copyright: '',
-                    avatar: {},
-                    manifest: {
-                        schemaVersion: 2,
-                        version: '1',
-                        execution: {
-                            modelFeatures: configuration.templateFeatures?.[id] ?? configuration.requiredFeatures ?? []
-                        }
-                    },
-                    export_data: JSON.stringify({
-                        team: { agent: { key: 'Main' } },
-                        nodes: [{ type: 'agent', key: 'Main', entity: { key: 'Main' } }],
-                        connections: []
-                    })
-                })
+            getTemplateModelSetup: jest.fn(async (id: string, language: LanguagesEnum) =>
+                capabilities.modelSetup(
+                    {
+                        id,
+                        name: id,
+                        title: id,
+                        type: XpertTypeEnum.Agent,
+                        description: '',
+                        category: '',
+                        copyright: '',
+                        avatar: {},
+                        manifest: {
+                            schemaVersion: 2,
+                            version: '1',
+                            execution: {
+                                modelFeatures:
+                                    configuration.templateFeatures?.[id] ?? configuration.requiredFeatures ?? []
+                            }
+                        },
+                        export_data: JSON.stringify({
+                            team: { agent: { key: 'Main' } },
+                            nodes: [{ type: 'agent', key: 'Main', entity: { key: 'Main' } }],
+                            connections: []
+                        })
+                    } satisfies TXpertTemplate,
+                    language
+                )
             )
         }
         const workspaceRepo = {
@@ -163,7 +168,6 @@ describe('application primary model selection', () => {
             xpertRepo as never,
             workspaceRepo as never,
             templates as never,
-            capabilities,
             suite as never,
             queryBus as never
         )
@@ -276,7 +280,9 @@ describe('application primary model selection', () => {
             pluginName: 'agent-plugin/example',
             templateId: 'agent-plugin/example/coordinator'
         })
-        expect(f.templates.getTemplateDetail.mock.calls.map(([id]) => id)).toEqual(['agent-plugin/example/coordinator'])
+        expect(f.templates.getTemplateModelSetup.mock.calls.map(([id]) => id)).toEqual([
+            'agent-plugin/example/coordinator'
+        ])
     })
 
     it('resolves the model planner through its explicit Nest dependencies', async () => {
@@ -287,7 +293,6 @@ describe('application primary model selection', () => {
                 { provide: getRepositoryToken(Xpert), useValue: f.xpertRepo },
                 { provide: getRepositoryToken(XpertWorkspace), useValue: f.workspaceRepo },
                 { provide: XpertTemplateService, useValue: f.templates },
-                { provide: AssistantCapabilityService, useValue: f.capabilities },
                 { provide: PluginApplicationSuiteService, useValue: f.suite },
                 { provide: QueryBus, useValue: f.queryBus }
             ]

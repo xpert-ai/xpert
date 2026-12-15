@@ -57,8 +57,8 @@ it('initializes the actual bundled catalog and assets and leaves a second startu
     const result = await sync()
     expect(result.conflicted).toEqual([])
     expect(JSON.parse(await read('templates.json'))).toEqual(await readBuiltinTemplateCatalog(builtin))
-    expect(await read('templates/xpert-my-claw-xpert.yaml')).toBe(
-        await fs.readFile(join(builtin, 'templates/xpert-my-claw-xpert.yaml'), 'utf8')
+    expect(await read('templates/xpert-bosi-base.yaml')).toBe(
+        await fs.readFile(join(builtin, 'templates/xpert-bosi-base.yaml'), 'utf8')
     )
     const again = await sync()
     expect(again.added).toEqual([])
@@ -109,7 +109,7 @@ it.each([false, true])('applies retirement once with an existing synchronization
     expect(await read('templates.json')).toBe(restored)
 })
 
-it.each(['xpert-my-claw-xpert', 'xpert-authoring-assistant', 'xpert--client-browser-automation-tools'])(
+it.each(['xpert-bosi-base', 'xpert-authoring-assistant', 'xpert--client-browser-automation-tools'])(
     'upgrades %s to built-in file memory while preserving its graph',
     async (templateId) => {
         const file = `templates/${templateId}.yaml`

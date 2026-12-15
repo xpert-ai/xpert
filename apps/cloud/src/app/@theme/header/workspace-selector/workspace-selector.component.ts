@@ -5,7 +5,7 @@ import { toSignal } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
 import { Router } from '@angular/router'
 import { injectWorkspace } from '@cloud/app/@core/state'
-import { OverlayAnimation1 } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, OverlayAnimation1 } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { map, tap } from 'rxjs/operators'
 import { injectUser, IXpertWorkspace, OrderTypeEnum, Store, XpertWorkspaceService } from '../../../@core'
@@ -18,7 +18,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   host: {
     class: 'xp-workspace-selector'
   },
-  imports: [FormsModule, CdkMenuModule, TranslateModule, ...ZardTooltipImports],
+  imports: [ZardIconComponent, FormsModule, CdkMenuModule, TranslateModule, ...ZardTooltipImports],
   animations: [OverlayAnimation1]
 })
 export class WorkspaceSelectorComponent {

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Maximize, Minus, Plus, RotateCcw, RotateCw, ZoomIn, ZoomOut } from 'lucide-react'
+import { Maximize, Minus, Plus, RotateCcw, RotateCw, ZoomIn, ZoomOut } from '@/icons/hugeicons'
 import { useFilesTranslation } from './i18n'
 import { useImagePreviewGestures } from './useImagePreviewGestures'
 

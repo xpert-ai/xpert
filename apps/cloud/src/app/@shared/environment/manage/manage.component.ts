@@ -1,4 +1,6 @@
 import {
+  ZardEmptyComponent,
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   ZardInputDirective,
@@ -35,6 +37,8 @@ const AutoSaveDebounceTime = 1000
   selector: 'xpert-environment-manage',
   standalone: true,
   imports: [
+    ZardEmptyComponent,
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     ZardInputDirective,
@@ -48,13 +52,14 @@ const AutoSaveDebounceTime = 1000
 })
 export class XpertEnvironmentManageComponent {
   readonly #dialogRef = inject(DialogRef)
-  readonly #data = inject<{ workspaceId: string }>(DIALOG_DATA)
+  readonly #data = inject<{ workspaceId: string; emptyTitle?: Record<string, string> }>(DIALOG_DATA)
   readonly environmentService = inject(EnvironmentService)
   readonly #translate = inject(TranslateService)
   readonly #toastr = injectToastr()
   readonly confirmName = injectConfirmUnique()
   readonly confirmDelete = injectConfirmDelete()
 
+  readonly emptyTitle = this.#data.emptyTitle
   readonly workspaceId = signal(this.#data.workspaceId)
   readonly loading = signal(false)
   readonly #refresh$ = new BehaviorSubject<void>(null)

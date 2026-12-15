@@ -77,11 +77,11 @@ function localTime(date: Date) {
       aria-haspopup="dialog"
       [attr.aria-label]="label() ? label() + ': ' + displayText() : displayText()"
     >
-      <z-icon zType="calendar" />
+      <z-icon zType="huge-calendar" />
       <span [class]="value() ? 'min-w-0 flex-1 truncate' : 'min-w-0 flex-1 truncate text-muted-foreground'">
         {{ displayText() }}
       </span>
-      <z-icon zType="chevron-down" class="shrink-0 text-muted-foreground" />
+      <z-icon zType="huge-chevron-down" class="shrink-0 text-muted-foreground" />
     </button>
     <ng-template #picker>
       <z-popover

@@ -10,6 +10,7 @@ import { hasImmutableArtifact } from './immutable-artifact'
 import { getCodePackageDir, getCodeWorkspacePath, getCodeRuntimeName } from '../source-config'
 
 export type PluginInstallOptions = {
+	reuseVisibleInstallation?: boolean
 	allowPackageDir?: boolean
 	deferActivation?: boolean
 	requiredLevel?: PluginLevel

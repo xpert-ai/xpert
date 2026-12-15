@@ -3,7 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { ICopilotModel, ParameterRule, transitionModelParameters } from '@xpert-ai/contracts'
-import { XpDialogFrameImports, XpI18nPipe, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, XpI18nPipe, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { CopilotServerService, getErrorMessage } from '../../../@core'
 import { ModelParameterInputComponent } from '../model-parameter-input/input.component'
@@ -12,6 +12,7 @@ import { ModelParameterInputComponent } from '../model-parameter-input/input.com
   standalone: true,
   selector: 'xp-model-parameters-dialog',
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     XpI18nPipe,
@@ -31,7 +32,7 @@ import { ModelParameterInputComponent } from '../model-parameter-input/input.com
         (click)="dialog.close()"
         [attr.aria-label]="'XP.ACTIONS.Close' | translate"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody>

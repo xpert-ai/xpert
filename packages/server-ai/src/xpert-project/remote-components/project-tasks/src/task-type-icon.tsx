@@ -14,12 +14,12 @@ import {
     FileOutput,
     Folder,
     Flag,
-    type LucideIcon
-} from 'lucide-react'
+    type RoundedIcon
+} from '@/icons/hugeicons'
 import type { ProjectTaskNode } from '@xpert-ai/contracts'
 import { taskIconName, taskTypeLabel, type TaskIconName } from './task-type-presentation'
 
-const icons: Record<TaskIconName, LucideIcon> = {
+const icons: Record<TaskIconName, RoundedIcon> = {
     FileText,
     FileScan,
     FileSearch,
@@ -33,6 +33,10 @@ const icons: Record<TaskIconName, LucideIcon> = {
     FileOutput,
     Folder,
     Flag
+}
+
+export function taskKindIcon(kind: ProjectTaskNode['kind']) {
+    return icons[taskIconName({ kind })]
 }
 
 /** Every task view uses this icon; tree controls, status and assignee remain separate. */

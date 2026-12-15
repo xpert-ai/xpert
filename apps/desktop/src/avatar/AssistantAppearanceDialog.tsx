@@ -10,7 +10,7 @@ import {
   Input,
   Label
 } from '@xpert-ai/shadcn-ui'
-import { ArrowLeft, LoaderCircle, Palette, Upload } from 'lucide-react'
+import { ArrowLeft, LoaderCircle, Palette, Upload } from '@/icons/hugeicons'
 import { invoke } from '../host'
 import { t } from '../i18n'
 import { AppearancePreview } from './AppearancePreview'

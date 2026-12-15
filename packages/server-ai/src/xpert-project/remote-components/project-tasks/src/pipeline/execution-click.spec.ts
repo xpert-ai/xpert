@@ -6,7 +6,7 @@ import { pipelineExecutions } from './executions'
 import { texts } from '../i18n'
 import { request } from '../bridge'
 import type { Attempt } from '../model'
-jest.mock('../bridge', () => ({ request: jest.fn() }))
+jest.mock('../bridge', () => ({ canOpenExecution: () => true, request: jest.fn() }))
 beforeEach(() => {
     jest.mocked(request).mockReset()
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

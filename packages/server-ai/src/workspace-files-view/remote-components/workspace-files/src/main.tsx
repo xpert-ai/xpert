@@ -10,7 +10,7 @@ import {
     AlertDialogFooter,
     AlertDialogCancel
 } from '@xpert-ai/shadcn-ui'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft } from '@/icons/hugeicons'
 import { z } from 'zod'
 import { connect, request } from '@xpert-ai/plugin-sdk/remote-component'
 import { filesDescriptorSchema, type FilesDescriptor, type WorkspaceFile } from '../../../model'
@@ -58,7 +58,7 @@ function FilesSession({ descriptor }: { descriptor: FilesDescriptor }) {
                     {openError}
                 </p>
             )}
-            {!descriptor.capabilities.canWrite && (
+            {!client.permissions.can('file.update') && (
                 <p role="status" className="border-b px-4 py-2 text-xs text-muted-foreground">
                     {t('workbench.files.readOnly')}
                 </p>

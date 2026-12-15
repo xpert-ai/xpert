@@ -2,7 +2,7 @@ import {
   AvailableModelDetailsDialogComponent,
   ModelDetailsData
 } from '../model-presentation/available-model-details-dialog.component'
-import { ModelAccessOwnershipScopeEnum } from '@xpert-ai/contracts'
+import { IAiProviderEntity, ICopilot, ICopilotProvider, ModelAccessOwnershipScopeEnum } from '@xpert-ai/contracts'
 import { ModelTypeIconComponent } from '../model-presentation/model-type-icon.component'
 import { ModelCapabilityTagComponent } from '../model-presentation/model-capability-tag.component'
 import { ZardTableImports, ZardBadgeComponent, ZardIconComponent } from '@xpert-ai/headless-ui'
@@ -26,7 +26,7 @@ import { CdkConfirmDeleteComponent, XpSpinComponent } from '@xpert-ai/headless-u
 import { XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { derivedAsync } from 'ngxtension/derived-async'
-import { firstValueFrom, BehaviorSubject, EMPTY, switchMap } from 'rxjs'
+import { firstValueFrom, BehaviorSubject, EMPTY, of, switchMap } from 'rxjs'
 import {
   getErrorMessage,
   ICopilotProviderModel,
@@ -77,6 +77,8 @@ export class CopilotProviderComponent {
   // Inputs
   readonly providerId = input<string>()
   readonly modelSearch = input('')
+  readonly connection = input<ICopilot>()
+  readonly schema = input<IAiProviderEntity>()
   readonly managedConnections = input(false)
   readonly readonly = input<boolean, boolean | string>(false, {
     transform: booleanAttribute
@@ -91,6 +93,11 @@ export class CopilotProviderComponent {
 
   readonly refresh$ = new BehaviorSubject<void>(null)
   readonly copilotProvider = derivedAsync(() => {
+    const connection = this.connection()
+    if (connection?.modelProvider && connection.modelProvider.id === this.providerId()) {
+      const { modelProvider, ...copilot } = connection
+      return of<ICopilotProvider>({ ...modelProvider, copilot, provider: this.schema() ?? modelProvider.provider })
+    }
     return this.providerId()
       ? this.refresh$.pipe(
           switchMap(() => this.#copilotProviderService.getOneById(this.providerId(), { relations: ['copilot'] }))

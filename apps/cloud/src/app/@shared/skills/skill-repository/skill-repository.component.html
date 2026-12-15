@@ -13,7 +13,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -34,7 +34,9 @@
             [zDisabled]="loading() || loadingIndexes()"
             (click)="openUploadDialog()"
           >
-            <z-icon zType="upload" aria-hidden="true" />{{ 'XP.ACTIONS.Upload' | translate: { Default: 'Upload' } }}
+            <z-icon zType="huge-upload" aria-hidden="true" />{{
+              'XP.ACTIONS.Upload' | translate: { Default: 'Upload' }
+            }}
           </button>
         }
         <button
@@ -45,7 +47,7 @@
           [zLoading]="loading()"
           (click)="reloadIndexes()"
         >
-          <z-icon zType="refresh" aria-hidden="true" />{{
+          <z-icon zType="huge-refresh" aria-hidden="true" />{{
             'Pro.RefreshIndex' | translate: { Default: 'Refresh index' }
           }}
         </button>
@@ -53,7 +55,7 @@
     </div>
     @if (loadingIndexes()) {
       <p role="status" class="flex items-center gap-2 text-muted-foreground">
-        <z-icon zType="loader-circle" class="animate-spin" aria-hidden="true" />{{
+        <z-icon zType="huge-loader" class="animate-spin" aria-hidden="true" />{{
           'XP.KEY_WORDS.Loading' | translate: { Default: 'Loading' }
         }}
       </p>

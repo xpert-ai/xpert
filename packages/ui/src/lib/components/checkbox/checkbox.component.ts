@@ -56,7 +56,7 @@ type OnChangeType = (value: boolean) => void
         @if (resolvedIndeterminate()) {
           <span class="block h-0.5 w-2 rounded-full bg-current"></span>
         } @else {
-          <z-icon zType="check" class="size-3" />
+          <z-icon zType="huge-check" class="size-3" />
         }
       </span>
     </main>

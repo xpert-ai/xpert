@@ -3,7 +3,7 @@ import { DatePipe, JsonPipe } from '@angular/common'
 import { Component, computed, inject, signal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import type { DatasetSnapshot, EvaluationRun, GoldenCaseRevision } from '@xpert-ai/contracts'
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 
 import { compactId } from './replay-presentation'
 
@@ -11,7 +11,7 @@ export type ReplayEvidence = { kind: 'raw' | 'snapshot'; run: EvaluationRun; sna
 export type ReplaySelection = { id: string; index: number | null }
 
 @Component({
-  imports: [DatePipe, JsonPipe, TranslateModule, ZardButtonComponent, ...XpDialogFrameImports],
+  imports: [ZardIconComponent, DatePipe, JsonPipe, TranslateModule, ZardButtonComponent, ...XpDialogFrameImports],
   templateUrl: './replay-evidence-dialog.component.html'
 })
 export class ReplayEvidenceDialog {

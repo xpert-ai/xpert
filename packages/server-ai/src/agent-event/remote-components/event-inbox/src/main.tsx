@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { z } from 'zod'
-import { ChevronDown, Inbox, RefreshCw, Search } from 'lucide-react'
+import { ChevronDown, Inbox, RefreshCw, Search } from '@/icons/hugeicons'
 import {
     applyRemoteComponentTheme,
     AlertDialog,

@@ -5,7 +5,7 @@ import { toSignal } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop'
 import { getAgentMiddlewareNodes, injectXpertAgentAPI, IWFNMiddleware } from '@cloud/app/@core'
-import { attrModel, XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { IconComponent } from '@cloud/app/@shared/avatar'
 import { XpertStudioApiService } from '../../../domain'
@@ -18,6 +18,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     CdkMenuModule,

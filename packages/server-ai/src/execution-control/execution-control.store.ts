@@ -8,7 +8,7 @@ import { TExecutionControlIntent, TExecutionOwnership, TExecutionWorkReceipt } f
 import { DataSource, EntityManager, In, IsNull } from 'typeorm'
 import { ExecutionCancelledError } from './execution-cancelled.error'
 import { ExecutionControl } from './execution-control.entity'
-import { ExecutionTaskControl, TaskControlStore, currentTaskControl } from '@xpert-ai/server-core'
+import { ExecutionTaskControl, TaskControlStore, currentTaskControl, withTaskControl } from '@xpert-ai/server-core'
 
 export type ExecutionControlScope = { tenantId?: string; organizationId?: string | null; threadId: string }
 
@@ -117,7 +117,8 @@ export class ExecutionControlStore {
         if (!executionId || !parentExecutionId || executionId === parentExecutionId) this.reject(executionId)
         const taskId = await this.registerChild(executionId, parentExecutionId, 'attached', true)
         try {
-            return await run()
+            // An invocation may have its own control reference but no execution ID.
+            return await withTaskControl({ version: 2, targetId: taskId }, run, () => executionId)
         } finally {
             await this.database.transaction(async (manager) => {
                 await this.end(manager, executionId)

@@ -8,7 +8,11 @@
     <div class="relative flex h-5 items-center justify-between">
       <div class="flex items-center gap-x-2">
         <div class="flex items-center">
-          <i class="ri-text-block mr-1 text-text-tertiary"></i>
+          <z-icon
+            zType="huge-text"
+            class="inline-flex size-[1em] text-[length:inherit] mr-1 text-text-tertiary"
+            aria-hidden="true"
+          />
           <div class="system-xs-medium">
             {{ 'XP.Knowledgebase.Chunk' | translate: { Default: 'Chunk' } }}-{{ displayIndex() }}
           </div>
@@ -25,11 +29,13 @@
         }
         <div class="system-xs-medium text-text-quaternary">·</div>
         <!-- <div class="system-xs-medium text-text-tertiary">0 召回次数</div> -->
-        <i
-          class="ri-eye-fill cursor-pointer text-text-tertiary hover:text-text-primary"
+        <z-icon
+          zType="huge-eye"
+          class="inline-flex size-[1em] text-[length:inherit] cursor-pointer text-text-tertiary hover:text-text-primary"
           [class.!text-primary-500]="_preview()"
           (click)="togglePreview()"
-        ></i>
+          aria-hidden="true"
+        />
       </div>
       <div class="flex items-center gap-1">
         @if (chunk().metadata.relevanceScore; as relevanceScore) {
@@ -97,7 +103,12 @@
         <div class="flex flex-col pb-2 pt-1">
           <div class="flex items-center justify-between">
             <div class="flex h-7 items-center rounded-lg pl-1 pr-3 cursor-pointer" (click)="expanded.set(!expanded())">
-              <i class="ri-arrow-right-s-line mr-0.5 text-text-secondary" [class.rotate-90]="expanded()"></i>
+              <z-icon
+                zType="huge-chevron-right"
+                class="inline-flex size-[1em] text-[length:inherit] mr-0.5 text-text-secondary"
+                [class.rotate-90]="expanded()"
+                aria-hidden="true"
+              />
               <span class="system-sm-semibold-uppercase text-text-secondary"
                 >{{ children.length }} {{ 'XP.Knowledgebase.ChildChunks' | translate: { Default: 'Children' } }}</span
               >
@@ -157,7 +168,11 @@
                           type="button"
                           class="w-6 h-6 flex justify-center items-center rounded-lg hover:bg-red-50 hover:text-text-destructive"
                         >
-                          <i class="ri-delete-bin-4-line"></i>
+                          <z-icon
+                            zType="huge-trash"
+                            class="inline-flex size-[1em] text-[length:inherit]"
+                            aria-hidden="true"
+                          />
                         </button>
                       </div>
                     }

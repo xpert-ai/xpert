@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common'
 import { Component, computed, effect, inject, output, signal } from '@angular/core'
 import { toObservable, toSignal } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
-import { IfAnimations } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, IfAnimations } from '@xpert-ai/headless-ui'
 import { attrModel, XpDensityDirective } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { of, switchMap } from 'rxjs'
@@ -30,6 +30,7 @@ type ViewType = 'summarize' | 'attachment' | 'title' | 'opener' | 'suggestion' |
   selector: 'xpert-studio-features',
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     CdkMenuModule,

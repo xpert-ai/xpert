@@ -24,7 +24,7 @@
           aria-controls="follow-ups-settings-panel"
           (click)="toggleSettings()"
         >
-          <i class="ri-equalizer-line text-sm"></i>
+          <z-icon zType="huge-sliders" class="inline-flex size-[1em] text-sm" aria-hidden="true" />
         </button>
       </div>
 
@@ -71,7 +71,11 @@
       @for (item of items(); track item.id ?? $index) {
         <div class="rounded-lg border border-divider-regular/70 bg-components-input-bg-normal/50 px-2 py-1">
           <div class="flex items-start gap-2.5">
-            <i class="ri-corner-down-left-line mt-0.5 shrink-0 text-sm leading-5 text-text-tertiary"></i>
+            <z-icon
+              zType="huge-return"
+              class="inline-flex size-[1em] mt-0.5 shrink-0 text-sm leading-5 text-text-tertiary"
+              aria-hidden="true"
+            />
 
             <div class="min-w-0 flex-1">
               <div class="flex items-start gap-2">
@@ -128,7 +132,7 @@
                       [title]="'XP.Chat.RemovePendingFollowUp' | translate: { Default: 'Remove pending follow-up' }"
                       (click)="onRemove(item)"
                     >
-                      <i class="ri-delete-bin-line text-[13px]"></i>
+                      <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[13px]" aria-hidden="true" />
                     </button>
 
                     <button
@@ -144,14 +148,18 @@
                       [attr.aria-label]="'XP.Chat.MoreActions' | translate: { Default: 'More actions' }"
                       [title]="'XP.Chat.MoreActions' | translate: { Default: 'More actions' }"
                     >
-                      <i class="ri-more-2-fill text-[13px]"></i>
+                      <z-icon
+                        zType="huge-more-vertical"
+                        class="inline-flex size-[1em] text-[13px]"
+                        aria-hidden="true"
+                      />
                     </button>
                   </div>
                 }
               </div>
 
               <div class="flex min-w-0 items-center gap-1.5 text-[10px] leading-4 text-text-tertiary">
-                <i class="ri-information-line shrink-0 text-xs"></i>
+                <z-icon zType="huge-info" class="inline-flex size-[1em] shrink-0 text-xs" aria-hidden="true" />
                 <span class="truncate">
                   @if (item.mode === 'queue') {
                     @if (loading()) {
@@ -190,11 +198,11 @@
 <ng-template #followUpItemMenu let-item="item">
   <div z-menu-content class="chat-follow-ups-menu">
     <button type="button" z-menu-item (click)="onEdit(item)">
-      <i class="ri-edit-line mr-2"></i>
+      <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />
       <span>{{ 'XP.Chat.EditMessage' | translate: { Default: 'Edit message' } }}</span>
     </button>
     <button type="button" z-menu-item (click)="onTurnOffQueueing()">
-      <i class="ri-corner-down-left-line mr-2"></i>
+      <z-icon zType="huge-return" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />
       <span>{{ 'XP.Chat.FollowUpTurnOffQueueing' | translate: { Default: 'Turn off queueing' } }}</span>
     </button>
   </div>

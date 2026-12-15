@@ -18,7 +18,7 @@ import { injectWorkspaceConnectorConnect } from './workspace-connector-connect.r
     >
       <div class="w-full max-w-[480px]">
         <div class="mb-6 flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground">
-          <z-icon zType="monitor" zSize="sm" aria-hidden="true" />
+          <z-icon zType="huge-monitor" zSize="sm" aria-hidden="true" />
           <span>Xpert Bosi</span>
         </div>
         <section
@@ -28,16 +28,16 @@ import { injectWorkspaceConnectorConnect } from './workspace-connector-connect.r
           <div class="px-6 pb-8 pt-10 text-center sm:px-10">
             <div class="mb-7 flex items-center justify-center gap-4" aria-hidden="true">
               <span class="flex size-14 items-center justify-center rounded-2xl border border-border bg-muted/50">
-                <z-icon zType="monitor" zSize="xl" />
+                <z-icon zType="huge-monitor" zSize="xl" />
               </span>
               <span class="h-px w-8 bg-border"></span>
               <span class="flex size-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                 @if (connected()) {
-                  <z-icon zType="check" zSize="xl" />
+                  <z-icon zType="huge-check" zSize="xl" />
                 } @else if (busy()) {
-                  <z-icon zType="loader-circle" zSize="xl" class="motion-safe:animate-spin" />
+                  <z-icon zType="huge-loader" zSize="xl" class="motion-safe:animate-spin" />
                 } @else {
-                  <z-icon zType="link" zSize="xl" />
+                  <z-icon zType="huge-link" zSize="xl" />
                 }
               </span>
             </div>
@@ -90,7 +90,7 @@ import { injectWorkspaceConnectorConnect } from './workspace-connector-connect.r
               } @else if (scopeId() && validRequest()) {
                 <button z-button zSize="lg" class="w-full" (click)="connect()">
                   {{ 'XP.Desktop.ConnectionContinue' | translate: { Default: 'Continue connecting' } }}
-                  <z-icon zType="arrow-right" zSize="sm" aria-hidden="true" />
+                  <z-icon zType="huge-arrow-right" zSize="sm" aria-hidden="true" />
                 </button>
               }
             </div>
@@ -98,7 +98,7 @@ import { injectWorkspaceConnectorConnect } from './workspace-connector-connect.r
           <div
             class="flex items-start gap-3 border-t border-border px-6 py-5 text-xs leading-5 text-muted-foreground sm:px-10"
           >
-            <z-icon zType="shield" zSize="sm" class="mt-0.5 shrink-0" aria-hidden="true" />
+            <z-icon zType="huge-shield" zSize="sm" class="mt-0.5 shrink-0" aria-hidden="true" />
             <p>
               {{
                 'XP.Desktop.ConnectionDraftSafe'
@@ -113,7 +113,7 @@ import { injectWorkspaceConnectorConnect } from './workspace-connector-connect.r
         </section>
         <div class="mt-6 flex items-center justify-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
           <span>{{ 'XP.Desktop.ConnectionAuthorizeStep' | translate: { Default: 'Authorize service' } }}</span>
-          <z-icon zType="arrow-right" zSize="sm" />
+          <z-icon zType="huge-arrow-right" zSize="sm" />
           <span>{{ 'XP.Desktop.ConnectionReturnStep' | translate: { Default: 'Return to Bosi' } }}</span>
         </div>
       </div>

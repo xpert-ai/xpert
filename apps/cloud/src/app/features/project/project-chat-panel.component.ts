@@ -16,7 +16,7 @@ import { RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { ChatKit } from '@xpert-ai/chatkit-angular'
 import type { IXpert, IXpertProject } from '@xpert-ai/contracts'
-import { ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { environment } from '@cloud/environments/environment'
 import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
 import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '../assistant/assistant-chatkit.runtime'
@@ -25,6 +25,7 @@ import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '
   standalone: true,
   selector: 'xp-project-chat-panel',
   imports: [
+    ZardIconComponent,
     CommonModule,
     DragDropModule,
     RouterLink,
@@ -62,7 +63,7 @@ import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '
       <header class="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-divider-subtle px-4">
         <div cdkDragHandle class="flex min-w-0 cursor-grab items-center gap-2 active:cursor-grabbing">
           <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-            <i class="ri-chat-3-line"></i>
+            <z-icon zType="huge-message" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </span>
           <div class="min-w-0">
             <h2 class="truncate text-sm font-semibold text-text-primary">
@@ -101,7 +102,11 @@ import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '
             [title]="'XP.XProject.ViewProjectConfiguration' | translate"
           >
             <span class="hidden sm:inline">{{ 'XP.XProject.ViewProjectConfiguration' | translate }}</span>
-            <i class="ri-arrow-right-up-line sm:ml-1"></i>
+            <z-icon
+              zType="huge-arrow-up-right"
+              class="inline-flex size-[1em] text-[length:inherit] sm:ml-1"
+              aria-hidden="true"
+            />
           </a>
           <button
             #closeButton
@@ -114,7 +119,7 @@ import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '
             [title]="'XP.XProject.CloseProjectChat' | translate"
             (click)="closed.emit()"
           >
-            <i class="ri-close-line"></i>
+            <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </div>
       </header>
@@ -122,7 +127,7 @@ import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '
       <div class="min-h-0 flex-1">
         @if (!assistantId()) {
           <div class="flex h-full min-h-0 flex-col items-center justify-center px-6 text-center">
-            <i class="ri-team-line text-3xl text-text-tertiary"></i>
+            <z-icon zType="huge-users" class="inline-flex size-[1em] text-3xl text-text-tertiary" aria-hidden="true" />
             <p class="mt-3 text-sm font-medium text-text-primary">
               {{ 'XP.XProject.SelectProjectExpertToChat' | translate }}
             </p>

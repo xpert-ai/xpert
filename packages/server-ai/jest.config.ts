@@ -82,6 +82,7 @@ export default {
     moduleFileExtensions: ['ts', 'cts', 'js', 'html'],
     coverageDirectory: '../../coverage/packages/server-ai',
     moduleNameMapper: {
+        '^@/icons/(.*)$': '<rootDir>/../shadcn-ui/src/icons/$1',
         '^@xpert-ai/shadcn-ui/brand-icons$': '<rootDir>/../shadcn-ui/src/brand-icons/index.cts',
         '^@xpert-ai/server-core$': '<rootDir>/../server/src/index.ts',
         '^@xpert-ai/cli-model-profiles$': '<rootDir>/../plugins/cli-model-profiles/src/index.ts',

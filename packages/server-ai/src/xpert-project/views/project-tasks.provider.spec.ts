@@ -1,4 +1,9 @@
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { ForbiddenException } from '@nestjs/common'
+import { withProjectViewRead } from '../services/project-view-read-access'
+import { timeline } from './project-views'
 import { CommandBus } from '@nestjs/cqrs'
+import { randomUUID } from 'node:crypto'
 import { ConfigureProjectPipelineParticipantCommand, ResolveProjectTaskExecutionCommand } from '../commands/index'
 import { ProjectPipelineOperationActionsService } from '../pipeline/operation-actions/operation-actions.service'
 import { ProjectPipelineWorkspaceService } from '../pipeline/queries/pipeline-workspace.service'
@@ -35,6 +40,7 @@ const agent: XpertResolvedViewHostContext = {
 }
 async function fixture() {
     const tasks = {
+        viewIndex: jest.fn().mockResolvedValue({ tasks: [], executions: [] }),
         graph: jest.fn().mockResolvedValue({ tasks: [] })
     }
     const commands = {
@@ -57,6 +63,10 @@ async function fixture() {
     }
     const pipelines = { list: jest.fn(), graph: jest.fn(), rounds: jest.fn() }
     const analytics = { read: jest.fn() }
+    const catalog = {
+        list: jest.fn().mockResolvedValue({ canManage: false, items: [], assistants: [] }),
+        configure: jest.fn().mockResolvedValue({ id: 'configured' })
+    }
     const module = await Test.createTestingModule({
         providers: [
             ProjectTasksViewProvider,
@@ -71,15 +81,123 @@ async function fixture() {
             { provide: ProjectPipelineEvidenceAccessService, useValue: {} },
             {
                 provide: ProjectPipelineCatalogService,
-                useValue: { list: async () => ({ canManage: false, items: [], assistants: [] }) }
+                useValue: catalog
             },
             { provide: ProjectPipelineProviderActionsService, useValue: { list: jest.fn(), submit: jest.fn() } },
             { provide: ProjectPipelineAnalyticsService, useValue: analytics }
         ]
     }).compile()
-    return { provider: module.get(ProjectTasksViewProvider), tasks, commands, pipelines, analytics, projectTypes }
+    return {
+        provider: module.get(ProjectTasksViewProvider),
+        tasks,
+        commands,
+        pipelines,
+        analytics,
+        projectTypes,
+        catalog
+    }
 }
 describe('shared project task View', () => {
+    afterEach(() => jest.restoreAllMocks())
+    it('runs scoped reads through the same provider without legacy graphs or execution results', async () => {
+        const { provider, tasks, pipelines } = await fixture()
+        const { hostId: projectId, tenantId, userId, organizationId } = project
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
+            principalType: 'client_secret' as const,
+            id: userId,
+            tenantId,
+            requestedOrganizationId: organizationId,
+            resourceScope: { kind: 'project', projectId }
+        })
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(userId)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(tenantId)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(organizationId)
+        const id = '00000000-0000-4000-8000-000000000001'
+        await withProjectViewRead(
+            {
+                projectId,
+                tenantId,
+                userId,
+                organizationId,
+                ownerId: 'owner',
+                viewKey: timeline.viewKey,
+                readActions: []
+            },
+            async () => {
+                await expect(provider.getViewData(project, 'timeline')).resolves.toMatchObject({ item: { tasks: [] } })
+                for (const parameters of [
+                    { readAction: 'pipeline-list' },
+                    { compactAvatars: true },
+                    {
+                        contractVersion: 2,
+                        resource: 'execution-result',
+                        taskId: id,
+                        executionId: id,
+                        expectedRevision: 1
+                    }
+                ]) {
+                    await expect(provider.getViewData(project, 'timeline', { parameters })).rejects.toThrow(
+                        ForbiddenException
+                    )
+                }
+                pipelines.graph.mockResolvedValue({ tasks: { tasks: [], executions: [] } })
+                await provider.executeViewAction(project, 'timeline', 'pipeline-graph', { input: { instanceId: id } })
+                expect(pipelines.graph).toHaveBeenCalledWith(
+                    expect.anything(),
+                    id,
+                    expect.objectContaining({ compact: true })
+                )
+            }
+        )
+        expect(tasks.viewIndex).toHaveBeenCalledTimes(1)
+        expect(tasks.graph).not.toHaveBeenCalled()
+        await expect(provider.getViewData(project)).rejects.toThrow(ForbiddenException)
+    })
+    it('loads historical templates on demand within the current Project and negotiated protocol', async () => {
+        const { provider, catalog } = await fixture()
+        const context = { projectId: 'p', actor: { tenantId: 't', organizationId: 'o', userId: 'u' } }
+        await provider.executeViewAction(agent, 'timeline', 'pipeline-catalog', { input: { protocol: 3 } })
+        expect(catalog.list).toHaveBeenLastCalledWith(context, { protocol: 3 }, false)
+        await provider.executeViewAction(agent, 'timeline', 'pipeline-template-versions', { input: { protocol: 3 } })
+        expect(catalog.list).toHaveBeenLastCalledWith(context, { protocol: 3 }, true)
+        await expect(
+            provider.executeViewAction(agent, 'timeline', 'pipeline-template-versions', {
+                input: { protocol: 3, projectId: 'foreign' }
+            })
+        ).rejects.toThrow()
+        expect(catalog.list).toHaveBeenCalledTimes(2)
+    })
+    it('passes an exact file reference separately from configuration and keeps native configuration supported', async () => {
+        const { provider, catalog } = await fixture()
+        const context = { projectId: 'p', actor: { tenantId: 't', organizationId: 'o', userId: 'u' } }
+        const configuration = {
+            requestId: randomUUID(),
+            contributionKey: 'coding',
+            templateRef: 'coding@1',
+            assistants: {},
+            parameters: {}
+        }
+        const reference = {
+            kind: 'pipeline_template',
+            bindingId: randomUUID(),
+            version: '1',
+            digest: 'a'.repeat(64),
+            contentDigest: 'b'.repeat(64),
+            key: 'coding'
+        }
+        await provider.executeViewAction(agent, 'timeline', 'pipeline-configure', {
+            input: { ...configuration, reference }
+        })
+        expect(catalog.configure).toHaveBeenLastCalledWith(context, configuration, false, reference)
+        await provider.executeViewAction(agent, 'timeline', 'pipeline-configure', { input: configuration })
+        expect(catalog.configure).toHaveBeenLastCalledWith(context, configuration, false, undefined)
+        await expect(
+            provider.executeViewAction(agent, 'timeline', 'pipeline-configure', {
+                input: { ...configuration, reference: { ...reference, contentDigest: 'bad' } }
+            })
+        ).rejects.toThrow()
+        expect(catalog.configure).toHaveBeenCalledTimes(2)
+    })
     it('resolves the business Workbench view from the current Project and retains exact node focus', async () => {
         const { provider, projectTypes } = await fixture()
         const pipelineNodeId = '99999999-9999-4999-8999-999999999999'
@@ -123,6 +241,18 @@ describe('shared project task View', () => {
         })
         expect(provider.getViewManifests({ ...agent, runtimeScope: undefined }, 'agent.workbench')).toEqual([])
         expect(provider.getViewManifests(project, 'task.management')[0].workbench).toBeUndefined()
+    })
+    it('declares the same read, edit and management requirements for both project hosts', async () => {
+        const { provider } = await fixture()
+        for (const context of [agent, project]) {
+            const slot = context.hostType === 'agent' ? 'agent.workbench' : 'task.management'
+            const [manifest] = provider.getViewManifests(context, slot)
+            const required = new Map(manifest.actions.map((action) => [action.key, action.requiredHostAccess]))
+            expect(required.get('pipeline-graph')).toBe('read')
+            expect(required.get('change')).toBe('edit')
+            expect(required.get('pipeline-next-round')).toBe('edit')
+            expect(required.get('pipeline-operation-action')).toBe('manage')
+        }
     })
     it('uses the runtime project rather than the Assistant id or UI-supplied identifiers', async () => {
         const { provider, tasks, commands } = await fixture()

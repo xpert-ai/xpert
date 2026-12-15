@@ -27,7 +27,7 @@ import { createPromptScenarioForm, PromptScenarioEditorComponent } from './scena
           <span class="ml-2 text-text-tertiary">{{ scenarios().length }} / 20</span>
         </h2>
         <button z-button zType="outline" type="button" [disabled]="disabled()" (click)="open()">
-          {{ 'XP.PromptWorkflow.Scenarios.Configure' | translate }}<z-icon zType="chevron-right" />
+          {{ 'XP.PromptWorkflow.Scenarios.Configure' | translate }}<z-icon zType="huge-chevron-right" />
         </button>
       </div>
       <p class="truncate text-sm text-text-tertiary" [title]="summary()">

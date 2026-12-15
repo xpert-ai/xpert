@@ -33,7 +33,7 @@ import { NotificationTextComponent } from './notification-text.component'
         (click)="close()"
         [attr.aria-label]="'XP.ACTIONS.Close' | translate"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody><xp-notification-text [text]="item.body" /></div>

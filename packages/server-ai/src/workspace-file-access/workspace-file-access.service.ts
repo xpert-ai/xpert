@@ -27,9 +27,9 @@ import type {
     XpertViewFileAccessSessionResult,
     XpertViewRuntimeScopeInput
 } from '@xpert-ai/contracts'
-import { RequestContext, runWithRequestContext, type WorkspacePortableFileReference } from '@xpert-ai/plugin-sdk'
+import { RequestContext, type WorkspacePortableFileReference } from '@xpert-ai/plugin-sdk'
 import { environment } from '@xpert-ai/server-config'
-import { User, ViewExtensionService, runWithRequestContext as runWithLegacyRequestContext } from '@xpert-ai/server-core'
+import { User, ViewExtensionService, runWithPlatformRequestTask } from '@xpert-ai/server-core'
 import { resolveWorkspaceVolumeScope } from '../file-understanding'
 import { VOLUME_CLIENT, VolumeClient, VolumeHandle } from '../shared'
 import { ResolveAssistantFileAccessCommand } from '../xpert/assistant-files/commands/index'
@@ -348,15 +348,9 @@ export class WorkspaceFileAccessService {
                 ...(session.organizationId ? { 'organization-id': session.organizationId } : {})
             }
         }
-        return new Promise<WorkspaceFileAccessAuthorization>((resolve, reject) => {
-            runWithRequestContext(request, {}, () => {
-                // ViewExtensionService still uses the legacy CLS context. Bind both during
-                // its migration to the SDK so all providers see the same verified identity.
-                runWithLegacyRequestContext(request, () => {
-                    void this.authorizeAuthenticatedContent(sessionId, grantId, publicFileName).then(resolve, reject)
-                })
-            })
-        })
+        return runWithPlatformRequestTask(request, () =>
+            this.authorizeAuthenticatedContent(sessionId, grantId, publicFileName)
+        )
     }
 
     resolveAuthorizedFile(authorization: WorkspaceFileAccessAuthorization): WorkspaceFileAccessResolvedFile {

@@ -2,7 +2,7 @@ import { HttpEventType } from '@angular/common/http'
 import { booleanAttribute, Component, effect, inject, input, output, signal } from '@angular/core'
 import { StorageFileService } from '@cloud/app/@core'
 import { getErrorMessage, IStorageFile } from '@cloud/app/@core/types'
-import { FileTypePipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, FileTypePipe } from '@xpert-ai/headless-ui'
 import { effectAction, XpDensityDirective } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { ZardProgressBarComponent } from '@xpert-ai/headless-ui'
@@ -11,7 +11,7 @@ import { FileIconComponent } from '../icon/icon.component'
 
 @Component({
   standalone: true,
-  imports: [TranslateModule, ZardProgressBarComponent, FileTypePipe, FileIconComponent],
+  imports: [ZardIconComponent, TranslateModule, ZardProgressBarComponent, FileTypePipe, FileIconComponent],
   selector: 'storage-file',
   templateUrl: './storage-file.component.html',
   styleUrls: ['./storage-file.component.scss'],

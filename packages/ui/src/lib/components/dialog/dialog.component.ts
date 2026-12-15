@@ -114,7 +114,7 @@ let nextDialogId = 0
                   [attr.aria-label]="config.zCancelText ?? 'Close'"
                   (click)="onCloseClick()"
                 >
-                  <z-icon zType="x" />
+                  <z-icon zType="huge-close" />
                 </button>
               }
             </header>

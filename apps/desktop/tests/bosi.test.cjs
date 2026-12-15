@@ -25,10 +25,10 @@ test('initialization is organization scoped, explicit and non-retrying', async (
   await host.bosiSetup({ capabilities: ['cloud-computer'] })
   await host.createBosi({ modelId: 'model', capabilities: ['desktop-shell', 'desktop-shell'] })
   await host.bosiWelcome()
-  assert.equal(calls[0][0], '/api/assistant-binding/bosi/setup?capabilities=cloud-computer')
+  assert.equal(calls[0][0], '/api/assistant-binding/bosi/setup?capabilities=cloud-computer&client=desktop')
   for (const [, options] of calls) assert.equal(options.scope, 'organization')
   assert.equal(calls[1][1].retry, false)
-  assert.deepEqual(calls[1][1].body, { modelId: 'model', capabilities: ['desktop-shell'] })
+  assert.deepEqual(calls[1][1].body, { modelId: 'model', capabilities: ['desktop-shell'], client: 'desktop' })
   assert.equal(calls[2][1].retry, false)
 })
 test('unavailable server and denied binding cannot look like uninitialized Bosi', async () => {
@@ -47,6 +47,29 @@ test('unavailable server and denied binding cannot look like uninitialized Bosi'
     throw new ClientError('Cannot GET /api/assistant-binding/bosi/setup', 404)
   }
   await assert.rejects(host.bosiSetup({}), /Update the Xpert server/)
+})
+test('accepts registered capability keys without a fixed catalog and rejects malformed selections before requesting', async () => {
+  const calls = []
+  const host = fixture(async (...args) => {
+    calls.push(args)
+    return {}
+  })
+  await host.bosiSetup({ capabilities: ['plugin.custom', 'plugin.custom'] })
+  await host.createBosi({ modelId: 'model', capabilities: ['plugin.custom'] })
+  assert.equal(calls[0][0], '/api/assistant-binding/bosi/setup?capabilities=plugin.custom&client=desktop')
+  assert.deepEqual(calls[1][1].body.capabilities, ['plugin.custom'])
+  for (const capabilities of [
+    'plugin.custom',
+    [null],
+    ['bad&client=web'],
+    ['../other'],
+    ['x'.repeat(97)],
+    Array(33).fill('valid')
+  ]) {
+    assert.throws(() => host.bosiSetup({ capabilities }), /Invalid assistant settings/)
+    await assert.rejects(host.createBosi({ modelId: 'model', capabilities }), /Invalid assistant settings/)
+  }
+  assert.equal(calls.length, 2)
 })
 test('onboarding choices go to the server with a revision and no implicit retries', async () => {
   const calls = []

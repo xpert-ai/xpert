@@ -21,7 +21,7 @@
           zPosition="top"
           (click)="pause(task)"
         >
-          <i class="ri-pause-circle-line text-xl"></i>
+          <z-icon zType="huge-pause-circle" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
         </button>
       } @else if (task.status === eXpertTaskStatus.PAUSED) {
         <button
@@ -31,7 +31,7 @@
           zPosition="top"
           (click)="schedule(task)"
         >
-          <i class="ri-play-circle-line text-xl"></i>
+          <z-icon zType="huge-play-circle" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
         </button>
       }
     }
@@ -42,7 +42,7 @@
       [cdkMenuTriggerFor]="menu"
       [cdkMenuTriggerData]="{ task: task }"
     >
-      <i class="ri-more-2-fill"></i>
+      <z-icon zType="huge-more-vertical" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </div>
 } @empty {
@@ -59,12 +59,16 @@
   <div cdkMenu class="cdk-menu__large">
     @if (!task.deletedAt) {
       <div cdkMenuItem (click)="editTask(task)">
-        <i class="ri-edit-line mr-1"></i>
+        <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
         {{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
       </div>
       @if (task.status === eXpertTaskStatus.SCHEDULED) {
         <div cdkMenuItem (click)="pause(task)">
-          <i class="ri-pause-circle-line mr-1"></i>
+          <z-icon
+            zType="huge-pause-circle"
+            class="inline-flex size-[1em] text-[length:inherit] mr-1"
+            aria-hidden="true"
+          />
           {{ 'XP.Chat.Pause' | translate: { Default: 'Pause' } }}
         </div>
       }
@@ -72,7 +76,7 @@
 
     <div class="border-b border-solid border-divider-regular my-1"></div>
     <div cdkMenuItem routerLink="/chat/tasks">
-      <i class="ri-list-check-3 mr-1"></i>
+      <z-icon zType="huge-checklist" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       {{ 'XP.Xpert.ViewAllTasks' | translate: { Default: 'View all tasks' } }}
     </div>
   </div>

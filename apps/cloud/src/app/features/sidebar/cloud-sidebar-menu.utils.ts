@@ -12,6 +12,7 @@ export interface CloudSidebarMenuGroup {
   titleKey: string
   titleDefault: string
   items: CloudMenuItem[]
+  primaryItems?: CloudMenuItem[]
   entries: CloudSidebarMenuEntry[]
 }
 
@@ -33,7 +34,10 @@ export function buildCloudSidebarMenuGroups(menus: CloudMenuItem[], showAssistan
     .sort((a, b) => managementMenuRank(a) - managementMenuRank(b))
   const assistantTrailingWorkMenus = visibleMenus.filter(isAssistantTrailingWorkMenuItem)
   const workMenus = visibleMenus.filter((item) => isWorkCloudMenuItem(item) && !isAssistantTrailingWorkMenuItem(item))
-  const moduleMenus = visibleMenus.filter((item) => !isWorkCloudMenuItem(item) && !isManagementCloudMenuItem(item))
+  const primaryItems = visibleMenus.filter(isPrimaryWorkItem)
+  const moduleMenus = visibleMenus.filter(
+    (item) => !isWorkCloudMenuItem(item) && !isManagementCloudMenuItem(item) && !isPrimaryWorkItem(item)
+  )
 
   const groups: CloudSidebarMenuGroup[] = [
     {
@@ -41,6 +45,7 @@ export function buildCloudSidebarMenuGroups(menus: CloudMenuItem[], showAssistan
       titleKey: 'XP.MenuGroup.WorkEntries',
       titleDefault: 'Work',
       items: [...workMenus, ...assistantTrailingWorkMenus],
+      primaryItems,
       entries: [
         ...workMenus.map(createMenuEntry),
         ...assistantTrailingWorkMenus.map(createMenuEntry),
@@ -63,7 +68,9 @@ export function buildCloudSidebarMenuGroups(menus: CloudMenuItem[], showAssistan
     }
   ]
 
-  return groups.filter((group) => group.items.length || (showAssistants && group.key === 'work'))
+  return groups.filter(
+    (group) => group.items.length || group.primaryItems?.length || (showAssistants && group.key === 'work')
+  )
 }
 
 export function addWorkspaceConnectorMenuItem(groups: CloudSidebarMenuGroup[], workspaceId?: string | null) {
@@ -71,7 +78,7 @@ export function addWorkspaceConnectorMenuItem(groups: CloudSidebarMenuGroup[], w
 
   const connector: CloudMenuItem = {
     title: 'Connectors',
-    icon: 'ri-share-line',
+    icon: 'huge-share',
     link: buildWorkspaceModuleMenuLink('connectors', normalizedWorkspaceId),
     pathMatch: 'prefix',
     data: {
@@ -99,7 +106,7 @@ export function addWorkspaceSkillMenuItem(groups: CloudSidebarMenuGroup[], works
 
   const skill: CloudMenuItem = {
     title: 'Skills',
-    icon: 'ri-pencil-ruler-line',
+    icon: 'huge-pencil-ruler',
     link: buildWorkspaceModuleMenuLink('skills', normalizedWorkspaceId),
     pathMatch: 'prefix',
     data: {
@@ -119,56 +126,26 @@ export function addWorkspaceSkillMenuItem(groups: CloudSidebarMenuGroup[], works
   })
 }
 
-/**
- * Adds the single marketplace entry used by the cloud sidebar. The old
- * skill/connector entries remain available to callers that still need the
- * workspace modules, but the primary navigation now opens the shared plaza.
- */
-export function addWorkspaceExpertSkillsConnectorsMenuItem(groups: CloudSidebarMenuGroup[]) {
-  const expertTools: CloudMenuItem = {
-    title: 'Experts, Skills and Connectors',
-    icon: 'ri-team-line',
-    link: '/explore',
-    pathMatch: 'prefix',
-    data: {
-      translationKey: 'ExpertSkillsConnectors'
-    }
-  }
-
-  const withoutStandaloneExplore = groups
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => item.link !== '/explore'),
-      entries: group.entries.filter((entry) => entry.item?.link !== '/explore')
-    }))
-    .filter((group) => group.key === 'work' || group.items.length > 0)
-  const workGroups = ensureWorkMenuGroup(withoutStandaloneExplore)
-
-  return workGroups.map((group) => {
-    if (
-      group.key !== 'work' ||
-      group.items.some((item) => item.data?.translationKey === expertTools.data?.translationKey)
-    ) {
-      return group
-    }
-
-    return sortWorkMenuGroup(group, expertTools)
-  })
-}
-
-export function addWorkspaceMoreMenuItem(groups: CloudSidebarMenuGroup[], workspaceId?: string | null) {
-  const normalizedWorkspaceId = workspaceId?.trim()
+export function addWorkspaceMoreMenuItem(groups: CloudSidebarMenuGroup[], showLibrary = false) {
   const more: CloudMenuItem = {
     title: 'More',
-    icon: 'ri-apps-2-line',
+    icon: 'huge-apps',
     data: {
       translationKey: 'More'
     },
     children: [
-      createWorkspaceChild('Resource library', 'Library', 'ri-book-open-line', 'files', normalizedWorkspaceId),
+      ...(showLibrary
+        ? [
+            {
+              title: 'Resource library',
+              icon: 'huge-folder',
+              data: { action: 'openBosiLibrary' as const }
+            }
+          ]
+        : []),
       {
         title: 'My knowledgebases',
-        icon: 'ri-book-2-line',
+        icon: 'huge-book',
         link: '/xpert/knowledges',
         pathMatch: 'prefix',
         data: {
@@ -177,7 +154,7 @@ export function addWorkspaceMoreMenuItem(groups: CloudSidebarMenuGroup[], worksp
       },
       {
         title: 'Assistant settings',
-        icon: 'ri-equalizer-line',
+        icon: 'huge-sliders',
         data: { translationKey: 'Assistant settings', action: 'openAssistantSettings' }
       }
     ]
@@ -203,16 +180,21 @@ export function getWorkspaceModuleSection(item: CloudMenuItem): CloudWorkspaceMo
     : null
 }
 
-export function isNewClawXpertTaskMenuItem(item: CloudMenuItem) {
-  return item.data?.action === 'newClawXpertConversation'
+export function isNewBosiTaskMenuItem(item: CloudMenuItem) {
+  return item.data?.action === 'newBosiConversation'
 }
 
 export function buildWorkspaceModuleMenuLink(section: CloudWorkspaceModuleSection, workspaceId?: string | null) {
   if (section === 'settings') {
-    return '/chat/clawxpert'
+    return '/chat/bosi'
   }
 
   const normalizedWorkspaceId = workspaceId?.trim()
+  if (section === 'connectors') {
+    return normalizedWorkspaceId
+      ? `/explore?tab=connectors&workspaceId=${encodeURIComponent(normalizedWorkspaceId)}`
+      : '/explore?tab=connectors'
+  }
   return normalizedWorkspaceId
     ? `/xpert/w/${encodeURIComponent(normalizedWorkspaceId)}/${workspaceModuleRouteSegment(section)}`
     : `/xpert/w?section=${section}`
@@ -220,13 +202,10 @@ export function buildWorkspaceModuleMenuLink(section: CloudWorkspaceModuleSectio
 
 function workspaceModuleRouteSegment(section: CloudWorkspaceModuleSection) {
   if (section === 'skills') {
-    return 'clawxpert-skills'
+    return 'bosi-skills'
   }
   if (section === 'knowledges') {
-    return 'clawxpert-knowledges'
-  }
-  if (section === 'connectors') {
-    return 'clawxpert-connectors'
+    return 'bosi-knowledges'
   }
   return section
 }
@@ -248,25 +227,6 @@ function ensureWorkMenuGroup(groups: CloudSidebarMenuGroup[]) {
   ]
 }
 
-function createWorkspaceChild(
-  title: string,
-  translationKey: string,
-  icon: string,
-  section: CloudWorkspaceModuleSection,
-  workspaceId?: string | null
-): CloudMenuItem {
-  return {
-    title,
-    icon,
-    link: buildWorkspaceModuleMenuLink(section, workspaceId),
-    pathMatch: section === 'settings' ? 'full' : 'prefix',
-    data: {
-      translationKey,
-      workspaceSection: section
-    }
-  }
-}
-
 function sortWorkMenuGroup(group: CloudSidebarMenuGroup, item: CloudMenuItem): CloudSidebarMenuGroup {
   const items = [...group.items, item].sort((a, b) => workMenuRank(a) - workMenuRank(b))
   const menuEntries = group.entries.filter((entry) => entry.item)
@@ -283,7 +243,7 @@ function workMenuRank(item: CloudMenuItem | null) {
   if (item?.data?.translationKey === 'Assistant') {
     return 1
   }
-  if (item?.data?.action === 'newClawXpertConversation' || path === '/chat/clawxpert/c') {
+  if (item?.data?.action === 'newBosiConversation' || path === '/chat/bosi/c') {
     return 0
   }
   if (item?.data?.workspaceSection === 'skills') {
@@ -291,9 +251,6 @@ function workMenuRank(item: CloudMenuItem | null) {
   }
   if (item?.data?.workspaceSection === 'connectors') {
     return 3
-  }
-  if (item?.data?.translationKey === 'ExpertSkillsConnectors') {
-    return 2
   }
   if (path === '/chat/tasks') {
     return 4
@@ -335,16 +292,37 @@ export function isCloudMenuRouteForcedActive(currentUrl: string, item: CloudMenu
  * activate the parent workspace entry.
  */
 export function isCloudWorkspaceStandaloneRoute(currentUrl: string) {
-  return /^\/xpert\/w\/[^/]+\/(?:clawxpert-connectors|clawxpert-skills|files|clawxpert-knowledges|settings)(?:\/|$)/.test(
-    currentUrl
+  return (
+    isCloudMarketplaceWorkspaceRoute(currentUrl) ||
+    isCloudResourceLibraryRoute(currentUrl) ||
+    /^\/xpert\/w\/[^/]+\/(?:bosi-knowledges|settings)(?:\/|$)/.test(normalizeMenuPath(currentUrl))
   )
 }
 
-export function isCloudMarketplaceHubRoute(currentUrl: string) {
+function requestedWorkspaceSection(url: string) {
+  if (normalizeMenuPath(url) !== '/xpert/w') return null
+  return new URLSearchParams(url.split('#')[0].split('?')[1]).get('section')
+}
+
+function isCloudMarketplaceWorkspaceRoute(url: string) {
+  const section = requestedWorkspaceSection(url)
   return (
-    normalizeMenuPath(currentUrl) === '/explore' ||
-    /^\/xpert\/w\/[^/]+\/clawxpert-(?:connectors|skills)(?:\/|$)/.test(normalizeMenuPath(currentUrl))
+    section === 'skills' ||
+    section === 'connectors' ||
+    /^\/xpert\/w\/[^/]+\/bosi-(?:connectors|skills)(?:\/|$)/.test(normalizeMenuPath(url))
   )
+}
+
+export function isCloudResourceLibraryRoute(url: string) {
+  return requestedWorkspaceSection(url) === 'files' || /^\/xpert\/w\/[^/]+\/files(?:\/|$)/.test(normalizeMenuPath(url))
+}
+
+export function isCloudMarketplaceHubRoute(url: string) {
+  return /^\/explore(?:\/|$)/.test(normalizeMenuPath(url)) || isCloudMarketplaceWorkspaceRoute(url)
+}
+
+function isPrimaryWorkItem(item: CloudMenuItem) {
+  return item.data?.sidebarSection === 'explore'
 }
 
 export function isCloudWorkspaceShellMenuItem(item: CloudMenuItem) {
@@ -356,8 +334,8 @@ function isWorkCloudMenuItem(item: CloudMenuItem) {
   return (
     path === '/chat/event-inbox' ||
     path === '/chat' ||
-    path === '/chat/clawxpert' ||
-    path.startsWith('/chat/clawxpert/c') ||
+    path === '/chat/bosi' ||
+    path.startsWith('/chat/bosi/c') ||
     isAssistantTrailingWorkMenuItem(item)
   )
 }
@@ -385,7 +363,7 @@ function readMenuPath(item: CloudMenuItem) {
 }
 
 export function normalizeMenuPath(path: string) {
-  const [pathname] = path.split('?')
+  const [pathname] = path.split(/[?#]/)
   const normalized = (pathname || '').replace(/\/+$/, '')
 
   return normalized || pathname || ''

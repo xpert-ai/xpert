@@ -35,7 +35,7 @@ import { WorkbenchFilesController } from './workbench-files.controller'
 import { WorkbenchFilesAuthGuard } from './workbench-files-auth.guard'
 import { McpAppsRuntimeController } from './mcp-apps-runtime.controller'
 import { XpertToolsetModule } from '../xpert-toolset/xpert-toolset.module'
-import { RedisModule, SecretTokenModule, StorageFileModule, TenantModule } from '@xpert-ai/server-core'
+import { RedisModule, SecretTokenModule, StorageFileModule, TenantModule, UserModule } from '@xpert-ai/server-core'
 import { forwardRef, Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
 import { DiscoveryModule, RouterModule } from '@nestjs/core'
@@ -112,6 +112,7 @@ import { AI_ROUTE_PATH } from './ai-route'
         SuperAdminOrganizationScopeModule,
         CopilotCheckpointModule,
         SecretTokenModule,
+        UserModule,
         RedisModule,
         CqrsModule,
         ConnectorModule,

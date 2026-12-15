@@ -3,7 +3,7 @@ import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { XpI18nPipe, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpI18nPipe, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 import { isEqual } from 'lodash-es'
 import { genXpertTriggerKey, getErrorMessage, ToastrService } from '../../../@core'
 import { JSONSchemaFormComponent } from '../../../@shared/forms'
@@ -12,7 +12,7 @@ import {
   hasJsonSchemaRequiredErrors,
   jsonSchemaHasConfigFields
 } from '../../../@shared/workflow'
-import { ClawXpertFacade } from '../../chat/clawxpert/clawxpert.facade'
+import { BosiFacade } from '../../chat/bosi/bosi.facade'
 import { AssistantTriggerCard, mergeAssistantTrigger } from './assistant-trigger.utils'
 
 export interface AssistantTriggerDialogData {
@@ -25,6 +25,7 @@ export interface AssistantTriggerDialogData {
   standalone: true,
   selector: 'xp-assistant-trigger-dialog',
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     XpI18nPipe,
@@ -48,7 +49,7 @@ export interface AssistantTriggerDialogData {
           (click)="dialogRef.close()"
           [attr.aria-label]="'XP.AssistantSettings.Close' | translate"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>
@@ -98,7 +99,7 @@ export interface AssistantTriggerDialogData {
             [zDisabled]="saving() || facade.savingTriggerDraft() || invalid() || bindingChanged() || !dirty()"
             (click)="save()"
           >
-            {{ 'XP.Chat.ClawXpert.SaveTriggerDraft' | translate }}
+            {{ 'XP.Chat.Bosi.SaveTriggerDraft' | translate }}
           </button>
         </div>
       </footer>
@@ -108,7 +109,7 @@ export interface AssistantTriggerDialogData {
 export class AssistantTriggerDialogComponent {
   readonly data = inject<AssistantTriggerDialogData>(DIALOG_DATA)
   readonly dialogRef = inject<DialogRef<boolean>>(DialogRef)
-  readonly facade = inject(ASSISTANT_SETTINGS_CONTEXT, { optional: true }) ?? inject(ClawXpertFacade)
+  readonly facade = inject(ASSISTANT_SETTINGS_CONTEXT, { optional: true }) ?? inject(BosiFacade)
   private readonly toastr = inject(ToastrService)
   private readonly translate = inject(TranslateService)
   readonly initialConfig = structuredClone(

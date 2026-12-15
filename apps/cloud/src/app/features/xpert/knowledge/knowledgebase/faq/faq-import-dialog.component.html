@@ -13,7 +13,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
 
@@ -55,7 +55,7 @@
           [zDisabled]="downloadingTemplate()"
           (click)="downloadTemplate()"
         >
-          <z-icon zType="file_download" aria-hidden="true" />
+          <z-icon zType="huge-download" aria-hidden="true" />
           {{
             'XP.Knowledgebase.FAQManagement.ImportDialog.DownloadTemplate' | translate: { Default: 'Download sample' }
           }}
@@ -79,7 +79,7 @@
         (drop)="onDrop($event)"
       >
         <span class="flex min-w-0 max-w-full flex-col items-center gap-2">
-          <z-icon [zType]="parsing() ? 'loader-circle' : 'upload'" class="size-7" [class.animate-spin]="parsing()" />
+          <z-icon [zType]="parsing() ? 'huge-loader' : 'huge-upload'" class="size-7" [class.animate-spin]="parsing()" />
           @if (file(); as selectedFile) {
             <span class="max-w-full truncate text-sm font-medium">{{ selectedFile.name }}</span>
           } @else {
@@ -112,7 +112,7 @@
       <div
         class="flex items-start gap-2 rounded-lg border border-text-destructive/30 bg-text-destructive/5 p-3 text-sm text-text-destructive"
       >
-        <z-icon zType="triangle-alert" class="mt-0.5 shrink-0" />
+        <z-icon zType="huge-alert" class="mt-0.5 shrink-0" />
         <span class="min-w-0 break-words">{{ error() }}</span>
       </div>
     }
@@ -193,7 +193,7 @@
       [zDisabled]="!file() || !preview() || parsing() || importing()"
       (click)="importFAQs()"
     >
-      <z-icon zType="upload" aria-hidden="true" />
+      <z-icon zType="huge-upload" aria-hidden="true" />
       {{ 'XP.Knowledgebase.FAQManagement.ImportDialog.Submit' | translate: { Default: 'Import FAQs' } }}
     </button>
   </footer>

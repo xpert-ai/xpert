@@ -10,9 +10,9 @@ export interface SettingsBlock {
 }
 
 export const SETTINGS_SECTIONS: { key: AssistantSettingsSection; title: string; icon: string }[] = [
-  { key: 'personalization', title: 'Personalization', icon: 'sparkles' },
-  { key: 'memory', title: 'Memory', icon: 'lightbulb' },
-  { key: 'assistant', title: 'Assistant', icon: 'robot_2' }
+  { key: 'personalization', title: 'Personalization', icon: 'huge-sparkles' },
+  { key: 'memory', title: 'Memory', icon: 'huge-idea' },
+  { key: 'assistant', title: 'Assistant', icon: 'huge-bot' }
 ]
 
 export const SETTINGS_BLOCKS: Partial<Record<AssistantSettingsSection, SettingsBlock[]>> = {

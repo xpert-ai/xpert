@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core'
 import { ActivatedRoute, Router } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { IXpertProjectMembership } from '@xpert-ai/contracts'
-import { ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { getErrorMessage, ScopeService } from '../../@core'
 import { CurrentUserHydrationService } from '../../@core/state'
@@ -11,12 +11,12 @@ import { XpertProjectApiService } from './project-api.service'
 @Component({
   standalone: true,
   selector: 'xp-project-invitation-accept',
-  imports: [TranslateModule, ZardButtonComponent],
+  imports: [ZardIconComponent, TranslateModule, ZardButtonComponent],
   template: `
     <main class="flex min-h-[60vh] items-center justify-center p-6">
       <section class="w-full max-w-lg rounded-2xl border border-divider-subtle bg-components-card-bg p-6 shadow-sm">
         <div class="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <i class="ri-team-line text-xl"></i>
+          <z-icon zType="huge-users" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
         </div>
         <h1 class="mt-4 text-xl font-semibold text-text-primary">
           {{ 'XP.XProject.ProjectInvitationTitle' | translate }}

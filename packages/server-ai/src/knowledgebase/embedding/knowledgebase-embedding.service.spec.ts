@@ -1,6 +1,7 @@
+import { KnowledgebaseEmbeddingOperations } from './knowledgebase-embedding.operations'
 import { RagCreateVStoreCommand } from '../../rag-vstore/commands/create.command'
 
-import { VectorTypeEnum } from '@xpert-ai/contracts'
+import { VectorTypeEnum, KnowledgebaseTypeEnum } from '@xpert-ai/contracts'
 
 import { AiModelTypeEnum } from '@xpert-ai/contracts'
 
@@ -19,6 +20,73 @@ import {
 describe('Knowledgebase embedding', () => {
     beforeEach(() => jest.clearAllMocks())
     afterEach(() => jest.restoreAllMocks())
+    it('skips only an authorized, confirmed empty search and propagates denied reads', async () => {
+        const findOne = jest
+            .fn()
+            .mockRejectedValueOnce(new Error('denied'))
+            .mockResolvedValue({ id: 'kb', documents: [] })
+        const execute = jest.fn()
+        const operations = new KnowledgebaseEmbeddingOperations({
+            findOne: jest.fn(),
+            findOneForSearch: findOne,
+            queryBus: { execute } as never,
+            commandBus: { execute } as never,
+            i18nService: {} as never
+        })
+        const search = () => operations.getSearchVectorStore('kb')
+        await expect(search()).rejects.toThrow('denied')
+        await expect(search()).resolves.toBeNull()
+        expect(execute).not.toHaveBeenCalled()
+    })
+
+    it('never mints managed access from a supplied object or the generic store options', async () => {
+        const findOneForSearch = jest.fn().mockResolvedValue({ id: 'different' })
+        const execute = jest.fn()
+        const operations = new KnowledgebaseEmbeddingOperations({
+            findOne: jest.fn(),
+            findOneForSearch,
+            queryBus: { execute } as never,
+            commandBus: { execute } as never,
+            i18nService: {} as never
+        })
+        const supplied = { id: 'kb', name: 'example', type: KnowledgebaseTypeEnum.Standard }
+        await expect(operations.getSearchVectorStore(supplied as never)).rejects.toThrow()
+        expect(findOneForSearch).not.toHaveBeenCalled()
+        await expect(operations.getSearchVectorStore('kb')).rejects.toThrow()
+        jest.spyOn(operations, 'ensureLegacyActiveEmbeddingState').mockResolvedValue(undefined)
+        const create = jest.spyOn(operations, 'createVectorStoreForModel').mockResolvedValue(null)
+        await operations.getActiveVectorStore(supplied, true, {}, { queryOnly: true } as never)
+        expect(create.mock.calls[0][0].invocation).toBeUndefined()
+        expect(execute).not.toHaveBeenCalled()
+    })
+
+    it('skips embedding only when mandatory document exclusions cover the authorized library', async () => {
+        const findOne = jest.fn().mockResolvedValue({ id: 'kb', documents: [{ id: 'a' }, { id: 'b' }] })
+        const operations = new KnowledgebaseEmbeddingOperations({
+            findOne: jest.fn(),
+            findOneForSearch: findOne,
+            queryBus: { execute: jest.fn() } as never,
+            commandBus: { execute: jest.fn() } as never,
+            i18nService: {} as never
+        })
+        const prepare = jest.spyOn(operations, 'createVectorStoreForModel').mockRejectedValue(new Error('prepare'))
+        const children = ['a', 'b'].map((id) => ({
+            kind: 'condition' as const,
+            field: 'document.id',
+            operator: 'notIn' as const,
+            value: { kind: 'literal' as const, value: [id] }
+        }))
+        const search = (operator: 'and' | 'or') =>
+            operations.getSearchVectorStore('kb', {}, { kind: 'group', operator, children })
+        await expect(search('and')).resolves.toBeNull()
+        expect(prepare).not.toHaveBeenCalled()
+        await expect(search('or')).rejects.toThrow('prepare')
+        findOne.mockResolvedValue({ id: 'kb', documents: [{ id: 'a' }, { id: 'c' }] })
+        await expect(search('and')).rejects.toThrow('prepare')
+        findOne.mockResolvedValue({ id: 'kb', documents: [{ id: 'a' }], wikiConfig: { enabled: true } })
+        await expect(search('and')).rejects.toThrow('prepare')
+    })
+
     it('passes Xpert billing context to embedding and rerank models', async () => {
         const modelProvider = {
             id: 'provider-1',

@@ -8,6 +8,7 @@ import type {
 import { HttpClient, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import type {
+  ConversationShareSnapshot,
   IChatConversation,
   IXpertProject,
   IXpertProjectCreateInput,
@@ -148,6 +149,24 @@ export class XpertProjectApiService {
 
   access(id: string) {
     return this.#http.get<TXpertProjectAccessSummary>(`${API_XPERT_PROJECT}/${id}/access`)
+  }
+
+  defaultAssistant(id: string) {
+    return this.#http.get<{ assistantId: string | null }>(`${API_XPERT_PROJECT}/${id}/default-assistant`)
+  }
+
+  setDefaultAssistant(id: string, assistantId: string) {
+    return this.#http.put<{ assistantId: string }>(`${API_XPERT_PROJECT}/${id}/default-assistant`, { assistantId })
+  }
+
+  boundExperts(id: string) {
+    return this.#http.get<IPagination<IXpert>>(`${API_XPERT_PROJECT}/${id}/xperts`)
+  }
+
+  projectExpert(id: string, assistantId: string) {
+    return this.#http.get<{ id: string; assistantId: string; name: string }>(
+      `${API_XPERT_PROJECT}/desktop/${id}/experts/${assistantId}`
+    )
   }
 
   availableXperts(id: string, options: { skip?: number; take?: number } = {}) {
@@ -355,6 +374,12 @@ export class XpertProjectApiService {
 
   conversations(id: string) {
     return this.#http.get<{ items: IChatConversation[]; total: number }>(`${API_XPERT_PROJECT}/${id}/conversations`)
+  }
+
+  transcript(id: string, conversationId: string) {
+    return this.#http.get<ConversationShareSnapshot>(
+      `${API_XPERT_PROJECT}/${id}/conversations/${conversationId}/messages`
+    )
   }
 
   createPlan(id: string, input: Partial<IXpertProjectPlan>) {

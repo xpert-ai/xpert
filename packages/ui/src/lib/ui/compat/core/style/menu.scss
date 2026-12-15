@@ -7,10 +7,13 @@
 
 .cdk-menu,
 [z-menu-content] {
-  .cdk-menu-item.active,
-  [z-menu-item].active {
-    color: var(--sys-text-primary);
-    @apply font-medium bg-components-list-option-active-bg;
+  @apply mt-1 inline-flex flex-col overflow-auto rounded-[16px] border border-solid border-border/80 bg-popover text-popover-foreground shadow-lg;
+
+  // Keep form and picker layouts free to supply their own padding.
+  &:has(> :is(.cdk-menu-item, [z-menu-item], .xp-cdk-menu-item)),
+  &.cdk-menu__medium,
+  &.cdk-menu__large {
+    @apply p-[5px];
   }
 
   z-radio {
@@ -22,12 +25,16 @@
   }
 }
 
-/** active status color for menu trigger icon button */
+.cdk-menu-trigger[aria-expanded='true'],
+[z-menu][data-state='open'] {
+  @apply bg-accent text-accent-foreground;
+}
+
 [z-menu][z-button][data-icon-only].active,
 [z-menu].active[data-icon-only],
 button[z-menu].active,
 [z-menu][data-state='open'][data-icon-only] {
-  @apply bg-black/5 dark:bg-white/10;
+  @apply bg-accent text-accent-foreground;
   opacity: 1;
 }
 
@@ -69,93 +76,80 @@ button[z-menu].active,
   }
 }
 
-.cdk-menu {
-  @apply mt-1 inline-flex flex-col overflow-auto rounded-xl border border-solid shadow-xl;
-  border-color: var(--sys-outline-variant, var(--border));
-  background-color: var(--sys-surface);
-
-  .cdk-menu-item[role='menuitemradio'][aria-checked='true'] {
-    @apply bg-slate-100 font-semibold;
-  }
-
-  // .cdk-menu-item.cdk-menu-trigger {
-  //   justify-content: space-between;
-  // }
-
-  .cdk-menu-item {
-    @apply flex min-h-9 items-center rounded-lg bg-transparent px-3 py-2 whitespace-nowrap cursor-pointer border-none select-none;
+// CDK and Zard share one surface. The 1px border and 5px inset keep both corners concentric.
+:is(.cdk-menu, [z-menu-content]) {
+  :is(.cdk-menu-item, [z-menu-item], .xp-cdk-menu-item) {
+    @apply relative flex min-h-9 w-full cursor-default select-none items-center rounded-[10px] border-none
+      px-3 py-2 text-left text-sm whitespace-nowrap outline-none transition-colors duration-150
+      motion-reduce:transition-none;
     min-width: 64px;
 
-    &:hover {
-      @apply bg-hover-bg text-text-primary;
-    }
-
-    &.xp-cdk-menu-item__disabled {
-      cursor: default;
-      opacity: 0.5;
-      &:hover {
-        background-color: unset;
-      }
-    }
-
-    &.xp-cdk-menu__danger:hover {
-      @apply bg-destructive/10 text-destructive;
+    .z-icon {
+      @apply shrink-0;
     }
 
     & + .z-icon {
       margin-right: 10px;
     }
 
-    &.disabled,
-    &:disabled,
-    &[disabled],
-    &[data-disabled='true'] {
-      @apply opacity-50 cursor-default;
-    }
-
     &[z-button],
     z-button {
       @apply w-full justify-start;
 
-      > .z-icon:is(:first-child) {
+      > .z-icon:first-child {
         margin-right: 10px;
       }
     }
 
-    .z-icon {
-      @apply text-text-secondary;
+    // Nested icon tiles keep their own contrasting foreground.
+    > .z-icon {
+      color: var(--menu-icon-color, var(--muted-foreground));
+    }
+
+    &:is(.active, [aria-checked='true']) {
+      @apply font-medium text-accent-foreground;
+      --menu-icon-color: currentColor;
+    }
+
+    &:is(:hover, :focus, [data-highlighted], [aria-expanded='true']) {
+      @apply bg-accent text-accent-foreground;
+      --menu-icon-color: currentColor;
+    }
+
+    &:focus-visible {
+      @apply inset-ring-1 inset-ring-current/25;
+    }
+
+    &:is(.danger, .xp-cdk-menu__danger, [data-variant='destructive'], .text-destructive, .text-text-destructive) {
+      @apply text-destructive;
+      --menu-icon-color: currentColor;
+
+      &:is(:hover, :focus, [data-highlighted]) {
+        @apply bg-destructive/10;
+      }
+    }
+
+    &:is(
+      .disabled,
+      :disabled,
+      [disabled],
+      [aria-disabled='true'],
+      [data-disabled]:not([data-disabled='false']),
+      .xp-cdk-menu-item__disabled
+    ) {
+      @apply pointer-events-none bg-transparent opacity-50;
     }
   }
 
-  &.cdk-menu__medium {
-    @apply p-1.5 rounded-xl;
-    .cdk-menu-item {
-      @apply px-2 py-1 rounded-lg;
-    }
+  &.cdk-menu__medium .cdk-menu-item {
+    @apply px-2 py-1;
   }
 
-  &.cdk-menu__large {
-    @apply p-1.5 rounded-xl;
-    .cdk-menu-item {
-      @apply px-3 py-2 rounded-lg;
-    }
-  }
-
-  .cdk-menu-item.danger:hover {
-    @apply bg-destructive/10 text-destructive disabled:text-text-secondary;
-  }
-
-  .cdk-menu-item:disabled {
-    @apply cursor-not-allowed;
-  }
-
-  .cdk-menu-item.active {
-    @apply bg-components-list-option-active-bg text-text-primary font-medium;
+  .xp-cdk-menu-item {
+    @apply overflow-hidden;
   }
 }
 
-.cdk-menu-bar.cdk-menu-group {
-  .cdk-menu-item {
-    @apply px-2 py-1 hover:bg-hover-bg;
-  }
+.cdk-menu-bar.cdk-menu-group .cdk-menu-item {
+  @apply rounded-[10px] px-2 py-1 hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground;
 }

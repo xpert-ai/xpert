@@ -20,8 +20,8 @@
     .step-num {
       @apply bg-primary text-primary-foreground;
     }
-    .ri-arrow-right-double-line {
-      @apply stroke-primary-600;
+    z-icon[zType='huge-chevrons-right'] {
+      @apply text-primary-600;
     }
   }
 }

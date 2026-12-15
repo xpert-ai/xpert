@@ -1,3 +1,4 @@
+import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout'
 import { Overlay, OverlayRef } from '@angular/cdk/overlay'
 import { ComponentPortal } from '@angular/cdk/portal'
 import { DOCUMENT } from '@angular/common'
@@ -31,7 +32,6 @@ const MAX_WIDTH = 480
 @Directive({ standalone: true, selector: '[xpSidebarHoverPanel]' })
 export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
   readonly xpSidebarHoverPanel = input(false)
-  readonly xpSidebarPanelMobile = input(false)
   readonly xpSidebarPanelScope = input('')
   readonly pinnedPanelWidthChange = output<number>()
   readonly panelResizingChange = output<boolean>()
@@ -50,6 +50,8 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
   private closeTimer?: ReturnType<typeof setTimeout>
   private panelHovered = false
   private pinnedWidth = 0
+  private resumePin = false
+  private phoneLayout = false
   private readonly sidebarResizeObserver =
     typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => this.onResize())
   private readonly entries = new Map<
@@ -86,6 +88,10 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
 
   openRegistered(element: HTMLElement) {
     if (!this.xpSidebarHoverPanel() || !this.entries.get(element)?.().template) return false
+    if (this.resumePin) {
+      this.panel?.instance.pinned.set(true)
+      this.resumePin = false
+    }
     this.show(element)
     this.panel?.location.nativeElement.querySelector('[data-sidebar-panel-search]')?.focus()
     return true
@@ -100,6 +106,15 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
   }
 
   constructor() {
+    // The app's mobile layout also includes tablets, which still use the side panel.
+    inject(BreakpointObserver)
+      .observe(Breakpoints.XSmall)
+      .pipe(takeUntilDestroyed())
+      .subscribe(({ matches }) => {
+        if (this.phoneLayout === matches) return
+        this.phoneLayout = matches
+        this.resetPanel()
+      })
     // Sidebar expansion and dragging change the anchor without resizing the window.
     this.sidebarResizeObserver?.observe(this.host)
     inject(Router)
@@ -110,17 +125,20 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
   }
 
   ngOnChanges(changes: SimpleChanges) {
-    if (!this.xpSidebarHoverPanel() || changes['xpSidebarPanelScope'] || changes['xpSidebarPanelMobile']) {
-      this.close(false, true)
-      this.panel?.instance.clearContent()
-    }
+    if (!this.xpSidebarHoverPanel() || changes['xpSidebarPanelScope']) this.resetPanel()
+  }
+
+  private resetPanel() {
+    this.resumePin = false
+    this.close(false, true)
+    this.panel?.instance.clearContent()
   }
 
   @HostListener('pointerover', ['$event'])
   onPointerOver(event: PointerEvent) {
     if (
       !this.xpSidebarHoverPanel() ||
-      this.xpSidebarPanelMobile() ||
+      this.phoneLayout ||
       event.pointerType !== 'mouse' ||
       this.panel?.instance.pinned()
     )
@@ -166,6 +184,13 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
 
   @HostListener('click', ['$event'])
   onClick(event: MouseEvent) {
+    // Direct destinations have no panel. Restore pinning only on explicit panel selection, never on hover.
+    if (event.target instanceof Element && event.target.closest('[data-sidebar-direct]')) {
+      if (this.panel?.instance.pinned()) this.resumePin = true
+      this.close(false, true)
+      return
+    }
+
     const trigger = this.findTrigger(event.target)
     if (trigger && this.entries.get(trigger)?.().template && this.xpSidebarHoverPanel()) {
       event.preventDefault()
@@ -269,7 +294,7 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
   private positionPanel() {
     const viewport = this.document.documentElement
     const bounds = this.host.getBoundingClientRect()
-    if (this.xpSidebarPanelMobile()) {
+    if (this.phoneLayout) {
       this.panel?.instance.canPin.set(false)
       this.overlayRef?.updatePositionStrategy(this.overlay.position().global().left('8px').top('8px'))
       this.overlayRef?.updateSize({
@@ -285,8 +310,9 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
     const left = Math.min(bounds.right + inset, viewport.clientWidth - inset)
     const top = Math.max(inset, bounds.top + inset)
     this.overlayRef?.updatePositionStrategy(this.overlay.position().global().left(`${left}px`).top(`${top}px`))
-    // Preserve the preference when the viewport shrinks; leave usable space for the page.
-    const maxWidth = Math.max(0, Math.min(MAX_WIDTH, viewport.clientWidth - bounds.right - 320))
+    // Leave 320px for the page when possible, without squeezing the menu behind an expanded sidebar.
+    const available = Math.max(0, viewport.clientWidth - bounds.right)
+    const maxWidth = Math.min(MAX_WIDTH, available, Math.max(MIN_WIDTH, available - 320))
     const minWidth = Math.min(MIN_WIDTH, maxWidth)
     const fullWidth = Math.max(minWidth, Math.min(this.preferredWidth, maxWidth))
     // Pinning fills the floating inset while keeping the panel's right edge in place.
@@ -321,6 +347,7 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
   }
 
   private togglePinned() {
+    this.resumePin = false
     this.cancelTimers()
     this.panel?.instance.pinned.update((pinned) => !pinned)
     this.positionPanel()

@@ -12,6 +12,7 @@ import {
 } from '@xpert-ai/contracts'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   ZardComboboxComponent,
   ZardDialogRef,
@@ -54,6 +55,7 @@ function destination(params: ParamMap) {
   selector: 'xp-agent-evolution-learning',
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     RouterLink,

@@ -1,15 +1,22 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { IAiProviderEntity } from '@xpert-ai/contracts'
-import { XpI18nPipe, ZardBadgeComponent, ZardButtonComponent, ZardTableImports } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpI18nPipe,
+  ZardBadgeComponent,
+  ZardButtonComponent,
+  ZardTableImports
+} from '@xpert-ai/headless-ui'
 import { AvailableModelRowComponent } from '../../account/available-model-row.component'
-import { PlanProviderConnection } from './plan-connections'
+import { ReadOnlyProviderConnection } from './plan-connections'
 
 @Component({
   standalone: true,
-  selector: 'xp-plan-provider',
+  selector: 'xp-read-only-provider',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     TranslateModule,
     XpI18nPipe,
     ZardBadgeComponent,
@@ -39,14 +46,20 @@ import { PlanProviderConnection } from './plan-connections'
     </header>
     <div class="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2">
       <button z-button zType="ghost" (click)="expanded.set(!expanded())" [attr.aria-expanded]="expanded()">
-        <i [class]="expanded() ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'" aria-hidden="true"></i>
+        <z-icon
+          [zType]="expanded() ? 'huge-chevron-up' : 'huge-chevron-down'"
+          class="inline-flex size-[1em] text-[length:inherit]"
+          aria-hidden="true"
+        />
         {{ 'XP.Copilot.Management.ShowModels' | translate }}
         <span class="text-muted-foreground">{{
           'XP.Copilot.PlanConnections.ModelCount'
             | translate: { total: connection().models.length, available: connection().availableCount }
         }}</span>
       </button>
-      <span class="text-xs text-muted-foreground">{{ 'XP.Copilot.PlanConnections.ReadOnlyHint' | translate }}</span>
+      @if (hasPlanModels()) {
+        <span class="text-xs text-muted-foreground">{{ 'XP.Copilot.PlanConnections.ReadOnlyHint' | translate }}</span>
+      }
     </div>
     @if (expanded()) {
       <div class="overflow-x-auto border-t border-border">
@@ -74,14 +87,15 @@ import { PlanProviderConnection } from './plan-connections'
     }
   `
 })
-export class PlanProviderComponent {
-  readonly connection = input.required<PlanProviderConnection>()
+export class ReadOnlyProviderComponent {
+  readonly connection = input.required<ReadOnlyProviderConnection>()
   readonly schema = input<IAiProviderEntity>()
   readonly search = input('')
   readonly expanded = linkedSignal({
     source: () => ({ id: this.connection().id, search: this.search() }),
     computation: ({ search }) => Boolean(search.trim())
   })
+  readonly hasPlanModels = computed(() => this.connection().models.some((model) => model.planIncluded))
   readonly modelTypes = computed(() => [...new Set(this.connection().models.map((model) => model.modelType))])
   readonly models = computed(() => {
     const query = this.search().trim().toLowerCase()

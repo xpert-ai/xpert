@@ -1,5 +1,5 @@
 <ng-template #searchIcon>
-  <z-icon zType="search" class="size-4 text-text-tertiary" />
+  <z-icon zType="huge-search" class="size-4 text-text-tertiary" />
 </ng-template>
 
 <ng-template #featureRow let-feature>
@@ -125,7 +125,7 @@
         type="button"
         (click)="searchText.set(''); statusFilter.set('all'); groupFilter.set('all')"
       >
-        <z-icon zType="restart_alt" />
+        <z-icon zType="huge-refresh" />
         {{ 'XP.KEY_WORDS.Reset' | translate: { Default: 'Reset' } }}
       </button>
     </div>
@@ -181,7 +181,7 @@
                   @if (group.deprecated) {
                     <z-icon
                       data-feature-deprecated-icon
-                      zType="triangle-alert"
+                      zType="huge-alert"
                       class="ml-1 size-4 shrink-0 text-text-warning"
                       [zTooltip]="'XP.KEY_WORDS.Deprecated' | translate: { Default: 'Deprecated' }"
                       zPosition="top"
@@ -251,7 +251,7 @@
     @if (filteredFeatureCount(features) === 0) {
       <z-card class="border-0 bg-transparent shadow-none">
         <z-card-content class="flex min-h-[180px] flex-col items-center justify-center gap-2 p-8 text-center">
-          <z-icon zType="search_off" class="text-3xl text-text-tertiary" />
+          <z-icon zType="huge-search-off" class="text-3xl text-text-tertiary" />
           <div class="text-sm font-medium text-text-primary">
             {{ 'XP.Feature.EmptyTitle' | translate: { Default: 'No matching modules' } }}
           </div>

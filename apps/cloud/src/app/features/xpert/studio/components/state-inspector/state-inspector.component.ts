@@ -26,7 +26,7 @@ import {
   XpertParameterTypeEnum
 } from 'apps/cloud/src/app/@core'
 import { expandVariablesWithItems, TStateVariableType } from 'apps/cloud/src/app/@shared/agent/types'
-import { XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { MarkdownModule } from 'ngx-markdown'
 import { NgxJsonViewerModule } from 'ngx-json-viewer'
@@ -86,6 +86,7 @@ const CATEGORY_LABELS: Record<TInspectorCategoryId, string> = {
   templateUrl: './state-inspector.component.html',
   styleUrl: './state-inspector.component.css',
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     MarkdownModule,

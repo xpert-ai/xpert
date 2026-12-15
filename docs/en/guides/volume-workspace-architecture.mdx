@@ -1,4 +1,6 @@
-# Volume / Workspace Architecture
+---
+title: 'Volume / Workspace Architecture'
+---
 
 This guide documents the current Volume / Workspace split in `xpert`.
 
@@ -14,6 +16,8 @@ They are related, but they are not the same thing.
 `XpertWorkspace` (`xpert_workspace`, `xpert.workspaceId`) contains authoring resources such as Assistants, skills and connectors. Its owner/member relationship and `canRead/canRun/canWrite/canManage` capabilities are separate from Assistant file authority.
 
 A non-Project Assistant file workspace is selected by `resolveXpertDataVolumeScope()`: tenant + Assistant for `workspaceDataScope=shared`, or tenant + current user + Assistant for `user`. This identity does not use `xpert.workspaceId`. The `workspaceId` field of other Volume catalogs must not be substituted for an Assistant file scope.
+
+Creation, import, template installation and copy APIs that accept `workspaceDataScope` can set it before creating the Assistant. The simplified Web Assistant creation and Bosi onboarding wizards do not expose this field; omitting it uses the default `shared` policy.
 
 Runtime file routes use `AssistantFilesService.forRuntime()` and the exact published Assistant's current user ACL. Studio uses `forAuthoring()` and explicit authoring authorization, including drafts. Both use `ResolveAssistantFileAccessCommand` before Volume IO. A UserGroup grant therefore permits runtime files without authoring workspace membership. Neither generic `XpertService.findOne()` nor workspace-level `canRun` is the file ACL.
 
@@ -607,13 +611,13 @@ Use `GET/PUT /api/xpert-project/:id/default-assistant`, with `{ assistantId }` f
 
 ### Shared Files Workbench View
 
-The project Files tab and the platform-provided Agent Workbench Files entry share `platform.workspace-files__files`. Project hosts use the authorized Project volume; Agent hosts use the project context when present, otherwise the published Assistant runtime binding. A `user` / `user.files` host registration supports the current actor's personal volume.
+Web project file links and the Agent Workbench Files entry share `platform.workspace-files__files`. Project hosts use the authorized Project volume. Agent hosts use the project context when present, otherwise the published Assistant runtime binding. A `user` / `user.files` host registration supports the current actor's personal volume.
 
 Usage, supported formats, transfer limits, and additional volume adapters are documented in [Shared Files Workbench View](/en/guides/shared-files-workbench). The shared View preserves domain authorization and managed-path rules; it does not replace ChatKit's existing native Files/Folders entry.
 
 ### Conversation workspace file APIs
 
-The ClawXpert file panel and related preview/edit flows use the conversation file endpoints:
+The Bosi file panel and related preview/edit flows use the conversation file endpoints:
 
 ```text
 GET    /api/chat-conversation/:conversationId/files
@@ -978,3 +982,9 @@ Do this instead of manually joining `project/users/agents/sessions/.xpert/memory
 - Use `KnowledgeWorkAreaResolver` when resolving knowledgebase uploads, knowledge pipelines, or document-derived assets.
 - Use `VolumeSubtreeClient` when you need a controlled subtree browser.
 - Keep the old static helpers only for compatibility, not as the main entry point for new code.
+
+## Files differ across conversations
+
+1. Check whether each conversation belongs to a project. For project conversations verify the project ID, membership and project file workspace.
+2. Outside a project compare the actual Assistant IDs and `workspaceDataScope` selected at creation. Authorized users of a `shared` volume see the same root. A `user` volume isolates each user. Neither a matching display name nor the same authoring workspace proves that two runs share a volume.
+3. Compare relative paths from the conversation's `/workspace` route with the runtime mapping. The file panel lists workspace contents. The `/files` route lists conversation attachments. Avoid constructing server paths or changing user IDs to resolve differences.

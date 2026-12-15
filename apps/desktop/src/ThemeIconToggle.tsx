@@ -1,7 +1,7 @@
 import { t } from './i18n'
 import { useId } from 'react'
 import { ToggleGroup, ToggleGroupItem } from '@xpert-ai/shadcn-ui'
-import { Monitor, Moon, Rows2, Rows3, Rows4, Sun, type LucideIcon } from 'lucide-react'
+import { Monitor, Moon, Rows2, Rows3, Rows4, Sun, type RoundedIcon } from '@/icons/hugeicons'
 
 export const appearanceModes = [
   { value: 'system', label: 'System', icon: Monitor },
@@ -28,7 +28,7 @@ export function ThemeIconToggle<T extends string>({
 }: {
   label: string
   value: T
-  options: readonly { value: T; label: string; icon: LucideIcon }[]
+  options: readonly { value: T; label: string; icon: RoundedIcon }[]
   onChange: (value: T) => void
 }) {
   const labelId = useId()

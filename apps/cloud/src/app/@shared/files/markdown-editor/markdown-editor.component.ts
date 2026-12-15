@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import {
   ChangeDetectionStrategy,
   Component,
@@ -19,7 +20,7 @@ import { TranslateModule } from '@ngx-translate/core'
   selector: 'xp-markdown-editor',
   templateUrl: './markdown-editor.component.html',
   styleUrls: ['./markdown-editor.component.css'],
-  imports: [TranslateModule],
+  imports: [ZardIconComponent, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MarkdownEditorComponent implements OnDestroy {
@@ -49,6 +50,19 @@ export class MarkdownEditorComponent implements OnDestroy {
     }
   }
 
+  // Milkdown debounces markdownUpdated and cancels it when the editor is destroyed.
+  flushChanges() {
+    if (this.#created && !this.#destroyed && this.#crepe) {
+      this.publishMarkdown(this.#crepe.getMarkdown())
+    }
+  }
+
+  private publishMarkdown(markdown: string) {
+    if (!this.#created || this.#destroyed || markdown === this.#lastMarkdown) return
+    this.#lastMarkdown = markdown
+    this.#zone.run(() => this.contentChange.emit(markdown))
+  }
+
   private async createEditor() {
     const crepe = new Crepe({
       root: this.editorHost().nativeElement,
@@ -67,14 +81,7 @@ export class MarkdownEditorComponent implements OnDestroy {
 
     this.#crepe = crepe
     crepe.on((listener) => {
-      listener.markdownUpdated((_context, markdown, previousMarkdown) => {
-        if (!this.#created || markdown === previousMarkdown || markdown === this.#lastMarkdown) {
-          return
-        }
-
-        this.#lastMarkdown = markdown
-        this.#zone.run(() => this.contentChange.emit(markdown))
-      })
+      listener.markdownUpdated((_context, markdown) => this.publishMarkdown(markdown))
     })
 
     try {

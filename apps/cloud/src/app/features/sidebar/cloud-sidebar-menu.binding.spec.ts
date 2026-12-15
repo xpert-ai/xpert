@@ -3,7 +3,7 @@ import { TranslateModule } from '@ngx-translate/core'
 import { type WritableSignal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
-import { provideRouter } from '@angular/router'
+import { Router, provideRouter } from '@angular/router'
 import { BehaviorSubject } from 'rxjs'
 import { Store } from '../../@core/state'
 import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
@@ -12,11 +12,16 @@ import { CloudSidebarMenuComponent } from './cloud-sidebar-menu.component'
 import { SettingsNavigationService } from '../setting/settings-navigation.service'
 
 jest.mock('./cloud-sidebar-assistants.component', () => {
-  const { Component, signal } = jest.requireActual('@angular/core')
+  const { Component, signal, input } = jest.requireActual('@angular/core')
 
   @Component({ standalone: true, selector: 'xp-cloud-sidebar-assistants', template: '' })
   class CloudSidebarAssistantsComponent {
-    readonly isClawXpertConfigured = signal(false)
+    readonly isBosiConfigured = signal(false)
+    readonly bosiLibrary = signal(null)
+    readonly activateBosiPanel = jest.fn()
+    readonly collapsed = input(false)
+    readonly enabled = input(true)
+    readonly embedded = input(false)
   }
 
   return { CloudSidebarAssistantsComponent }
@@ -42,21 +47,6 @@ describe('CloudSidebarMenuComponent binding visibility', () => {
           }
         }
       ]
-    }).overrideComponent(CloudSidebarMenuComponent, {
-      set: {
-        imports: [CloudSidebarAssistantsComponent],
-        template: `
-          @for (group of groups(); track group.key) {
-            @for (entry of group.entries; track trackMenuEntry($index, entry)) {
-              @if (entry.item; as item) {
-                <button>{{ item.title }}</button>
-              } @else {
-                <xp-cloud-sidebar-assistants />
-              }
-            }
-          }
-        `
-      }
     })
   })
 
@@ -68,25 +58,31 @@ describe('CloudSidebarMenuComponent binding visibility', () => {
     fixture.componentRef.setInput('menus', [])
     fixture.detectChanges()
     expect(fixture.debugElement.query(By.directive(CloudSidebarAssistantsComponent))).toBeTruthy()
-    expect(fixture.nativeElement.textContent).not.toContain('Experts, Skills and Connectors')
-    const assistants: { isClawXpertConfigured: WritableSignal<boolean> } = fixture.debugElement.query(
-      By.directive(CloudSidebarAssistantsComponent)
-    ).componentInstance
-    assistants.isClawXpertConfigured.set(true)
+    expect(fixture.nativeElement.textContent).not.toContain('Explore')
+    const assistants: { isBosiConfigured: WritableSignal<boolean>; bosiLibrary: WritableSignal<object | null> } =
+      fixture.debugElement.query(By.directive(CloudSidebarAssistantsComponent)).componentInstance
+    assistants.isBosiConfigured.set(true)
     fixture.detectChanges()
-    expect(fixture.nativeElement.textContent).not.toContain('More')
+    expect(fixture.componentInstance.groups().flatMap((group) => group.items)).toEqual([])
     permissions.next([])
     fixture.detectChanges()
     expect(fixture.debugElement.query(By.directive(CloudSidebarAssistantsComponent))).toBeNull()
   })
 
-  it('hides the entire More group until a valid binding is available and preserves the assistant state', () => {
+  it('places the authorized library in the Bosi panel only and preserves the assistant state', async () => {
     const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
-    fixture.componentRef.setInput('menus', [{ title: 'New task', link: '/chat/clawxpert/c' }])
+    fixture.componentRef.setInput('menus', [
+      { title: 'New task', link: '/chat/bosi/c', data: { action: 'newBosiConversation' } },
+      {
+        title: 'Explore',
+        link: '/explore',
+        icon: 'huge-discover-circle',
+        data: { sidebarSection: 'explore', translationKey: 'Explore' }
+      }
+    ])
     fixture.detectChanges()
-    const assistants: { isClawXpertConfigured: WritableSignal<boolean> } = fixture.debugElement.query(
-      By.directive(CloudSidebarAssistantsComponent)
-    ).componentInstance
+    const assistants: { isBosiConfigured: WritableSignal<boolean>; bosiLibrary: WritableSignal<object | null> } =
+      fixture.debugElement.query(By.directive(CloudSidebarAssistantsComponent)).componentInstance
     const more = () =>
       fixture.componentInstance
         .groups()
@@ -94,25 +90,42 @@ describe('CloudSidebarMenuComponent binding visibility', () => {
         .find((item) => item.data?.translationKey === 'More')
 
     expect(more()).toBeUndefined()
-    expect(fixture.nativeElement.textContent).toContain('New task')
-    expect(fixture.nativeElement.textContent).toContain('Experts, Skills and Connectors')
+    const direct = () => fixture.debugElement.queryAll(By.css('[data-sidebar-direct]'))
+    expect(direct().map((el) => el.attributes['aria-label'])).toEqual(['XP.MENU.Explore'])
+    expect(direct().some((el) => el.attributes['data-sidebar-panel-title'])).toBe(false)
 
-    assistants.isClawXpertConfigured.set(true)
+    assistants.isBosiConfigured.set(true)
     fixture.detectChanges()
-    expect(more()?.children?.map((item) => item.title)).toEqual([
-      'Resource library',
-      'My knowledgebases',
-      'Assistant settings'
-    ])
+    expect(more()?.children?.map((item) => item.title)).toEqual(['My knowledgebases', 'Assistant settings'])
     expect(fixture.debugElement.query(By.directive(CloudSidebarAssistantsComponent)).componentInstance).toBe(assistants)
 
-    assistants.isClawXpertConfigured.set(false)
+    assistants.bosiLibrary.set({ viewKey: 'platform.workspace-files__files' })
+    fixture.detectChanges()
+    const item = more()!.children![0]
+    expect(item.data.action).toBe('openBosiLibrary')
+    expect(direct()).toHaveLength(1)
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
+    fixture.componentInstance.onMenuClick(new Event('click'), item)
+    await fixture.whenStable()
+    expect(navigate).toHaveBeenCalledWith(
+      ['/chat/bosi/c'],
+      expect.objectContaining({
+        queryParams: { view: 'platform.workspace-files__files', viewLayout: 'maximized' }
+      })
+    )
+    assistants.bosiLibrary.set(null)
+    fixture.detectChanges()
+    fixture.componentInstance.onMenuClick(new Event('click'), item)
+    expect(navigate).toHaveBeenCalledTimes(1)
+    expect(more()?.children?.map((item) => item.title)).toEqual(['My knowledgebases', 'Assistant settings'])
+
+    assistants.isBosiConfigured.set(false)
     fixture.detectChanges()
     expect(more()).toBeUndefined()
-    expect(fixture.nativeElement.textContent).not.toContain('More')
+    expect(direct()).toHaveLength(1)
     expect(fixture.debugElement.query(By.directive(CloudSidebarAssistantsComponent)).componentInstance).toBe(assistants)
 
-    assistants.isClawXpertConfigured.set(true)
+    assistants.isBosiConfigured.set(true)
     fixture.detectChanges()
     expect(more()).toBeDefined()
   })

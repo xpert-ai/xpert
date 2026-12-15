@@ -5,6 +5,9 @@ import type { BosiOnboardingPreferences } from './bosi.model'
 export enum AssistantCode {
   CHAT_COMMON = 'chat_common',
   XPERT_SHARED = 'xpert_shared',
+  /** The user's personal assistant within an organization. */
+  BOSI = 'bosi',
+  /** @deprecated Historical identity accepted for existing clients and persisted bindings. */
   CLAWXPERT = 'clawxpert'
 }
 
@@ -414,7 +417,7 @@ export interface IAssistantBindingUserPreferenceUpsertInput {
   conversationPreferences?: IAssistantBindingConversationPreferences | null
 }
 
-const USER_MANAGED_ASSISTANTS = new Set<AssistantCode>([AssistantCode.CLAWXPERT])
+const USER_MANAGED_ASSISTANTS = new Set<AssistantCode>([AssistantCode.BOSI, AssistantCode.CLAWXPERT])
 
 export function getAssistantManagement(code: AssistantCode): AssistantManagement {
   return USER_MANAGED_ASSISTANTS.has(code) ? 'user' : 'system'

@@ -103,6 +103,28 @@ describe('createToolsetRuntimeCleanup', () => {
         expect(toolsetClose).toHaveBeenCalledTimes(1)
     })
 
+    it('keeps graph completion pending until cleanup started by abort has drained', async () => {
+        const rootController = new AbortController()
+        let finish!: () => void
+        const close = jest.fn(() => new Promise<void>((resolve) => (finish = resolve)))
+        const cleanup = createToolsetRuntimeCleanup({
+            toolsets: [createToolset(close)],
+            abortSignal: rootController.signal,
+            rootController,
+            logger
+        })
+        const graph = { invoke: async () => rootController.abort() }
+        cleanup.installGraphCloseHook(graph)
+        const ended = jest.fn()
+        const pending = graph.invoke().then(ended)
+        await new Promise((resolve) => setImmediate(resolve))
+        expect(ended).not.toHaveBeenCalled()
+        finish()
+        await pending
+        expect(close).toHaveBeenCalledTimes(1)
+        expect(ended).toHaveBeenCalledTimes(1)
+    })
+
     it('keeps graph compilation inside the toolset cleanup boundary', () => {
         const source = readFileSync(join(__dirname, 'subgraph.handler.ts'), 'utf8')
         const compileBoundary = source.indexOf('let compiledGraph: ReturnType<typeof subgraphBuilder.compile>')

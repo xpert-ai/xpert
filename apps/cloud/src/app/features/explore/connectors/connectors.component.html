@@ -1,0 +1,42 @@
+<xp-connector-catalog #catalog [workspace]="workspace()" [searchQuery]="search()">
+  <header class="mb-2 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex min-w-0 max-w-full items-center gap-3 text-sm text-muted-foreground">
+      <span class="shrink-0" role="status">
+        {{ 'XP.Explore.Directory.Count' | translate: { count: rows().length } }}
+      </span>
+      <span class="h-3.5 w-px shrink-0 bg-border" aria-hidden="true"></span>
+      <span class="flex min-w-0 items-center gap-1.5" [title]="workspace().name">
+        <z-icon zType="huge-layers" zSize="sm" />
+        <span class="sr-only">{{ 'XP.KEY_WORDS.Workspace' | translate }}</span>
+        <span class="max-w-52 truncate">{{ workspace().name }}</span>
+      </span>
+    </div>
+    <xp-connector-tools [catalog]="catalog" />
+  </header>
+  @if (catalog.errorMessage(); as error) {
+    <div
+      role="alert"
+      class="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-2 text-sm text-muted-foreground"
+    >
+      <span class="min-w-0 break-words">{{ error }}</span>
+      <button z-button zType="outline" type="button" (click)="catalog.refresh()">
+        {{ 'XP.Explore.AgentSquare.TryAgain' | translate }}
+      </button>
+    </div>
+  } @else if (rows().length) {
+    <xp-explore-resource-list [rows]="rows()" [attr.aria-busy]="catalog.loading()" />
+  } @else {
+    <div class="flex min-h-56 flex-col items-center justify-center gap-3 text-sm text-muted-foreground" role="status">
+      @if (catalog.loading()) {
+        <z-icon zType="huge-loader" class="animate-spin" />
+      } @else if (search().trim()) {
+        {{ 'XP.Xpert.NoMatchingConnectors' | translate }}
+        <button z-button zType="outline" type="button" (click)="clearSearch.emit()">
+          {{ 'XP.ACTIONS.Clear' | translate }}
+        </button>
+      } @else {
+        {{ 'XP.Xpert.NoConnectorsAvailable' | translate }}
+      }
+    </div>
+  }
+</xp-connector-catalog>

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import { builtinIconDefinition } from '../../../shared/icons/builtin-icons'
 import { ModelFeature, TXpertTeamDraft } from '@xpert-ai/contracts'
 import {
     AssistantCapabilityApplyContext,
@@ -16,14 +17,41 @@ const instructions = `Use Project Tasks to organize work in the current project:
 @AssistantCapabilityProvider(PROJECT_TASKS_MIDDLEWARE)
 export class ProjectTasksCapabilityProvider implements IAssistantCapabilityProvider {
     readonly key = PROJECT_TASKS_MIDDLEWARE
+    readonly icon = builtinIconDefinition('todo')
     readonly availableForBlankAssistant = true
     readonly supportsQuickCreation = true
     readonly templates = [{ templateId: 'xpert-bosi-desktop', required: false }]
     readonly requiredModelFeatures = [ModelFeature.TOOL_CALL]
     readonly label = { en_US: 'Project tasks', zh_Hans: '项目任务' }
     readonly description = {
-        en_US: 'Plan project tasks, track progress, delegate to authorized executors and review results. Choose or create a project in the conversation when needed.',
-        zh_Hans: '拆解项目任务、跟踪进度、委托已授权的执行器并验收结果。需要时可在当前对话中选择或创建项目。'
+        en_US: 'Turn a discussion into tasks, delegate work and track progress.',
+        zh_Hans: '把讨论拆成可分配的任务，跟踪每一项的进度。'
+    }
+    readonly guide = {
+        category: 'project' as const,
+        examples: [
+            {
+                prompt: {
+                    en_US: 'Split the release plan we discussed into three tasks due before Friday.',
+                    zh_Hans: '把刚才讨论的发布计划拆成三项任务，排到周五前完成。'
+                },
+                result: {
+                    en_US: 'Tuesday · Confirm scope\nWednesday · Run regression tests\nThursday · Prepare release notes',
+                    zh_Hans: '周二 · 确认发布范围\n周三 · 完成回归测试\n周四 · 准备发布说明'
+                }
+            }
+        ],
+        usageNotes: {
+            en_US: 'Tasks appear in the project’s Tasks tab. Choose or create a project in chat if needed. Delegation requires an authorized executor.',
+            zh_Hans:
+                '任务会出现在项目的「任务」页。需要时可在对话里选择或创建项目，委派任务需要有权使用对应的执行助手。'
+        },
+        relatedCapabilities: [
+            {
+                key: 'scheduler',
+                hint: { en_US: 'Want an automatic progress check every week?', zh_Hans: '想每周自动检查进度？' }
+            }
+        ]
     }
 
     isEnabled(draft: TXpertTeamDraft) {

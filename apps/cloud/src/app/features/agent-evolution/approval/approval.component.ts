@@ -17,7 +17,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { AIPermissionsEnum, Store } from '@cloud/app/@core'
 import { injectActiveScope } from '@cloud/app/@core/state'
 import { resolveI18nText, type I18nText, type EvolutionChange } from '@xpert-ai/contracts'
-import { ZardButtonComponent, ZardDialogService, ZardDialogRef } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, ZardDialogService, ZardDialogRef } from '@xpert-ai/headless-ui'
 import { AgentEvolutionFacade } from '../agent-evolution.facade'
 import { sameEvolutionScope } from '../agent-evolution.types'
 import { compactId } from '../evaluation/replay-presentation'
@@ -32,7 +32,7 @@ import { ApprovalEvidenceDialog, type ApprovalEvidenceData, type EvidenceView } 
 @Component({
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, RouterLink, TranslateModule, ZardButtonComponent],
+  imports: [ZardIconComponent, CommonModule, RouterLink, TranslateModule, ZardButtonComponent],
   templateUrl: './approval.component.html',
   host: { class: '@container/review flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground' }
 })

@@ -2,7 +2,13 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { FormsModule } from '@angular/forms'
 import { RouterLink } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { ZardButtonComponent, ZardInputDirective, ZardSelectImports, ZardSelectValue } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  ZardButtonComponent,
+  ZardInputDirective,
+  ZardSelectImports,
+  ZardSelectValue
+} from '@xpert-ai/headless-ui'
 import type { IXpert, NodeOf } from '@xpert-ai/contracts'
 import { firstValueFrom } from 'rxjs'
 import { getErrorMessage, XpertAPIService } from '@cloud/app/@core'
@@ -14,6 +20,7 @@ import { attachExternalExpert, delegationAgents, detachExternalExpert } from './
   selector: 'xp-settings-external-experts',
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     RouterLink,
     TranslateModule,

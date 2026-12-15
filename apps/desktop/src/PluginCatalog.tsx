@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, HoverCard, HoverCardContent, HoverCardTrigger } from '@xpert-ai/shadcn-ui'
-import { ArrowLeft, Check, Info, LoaderCircle } from 'lucide-react'
+import { ArrowLeft, Check, Info, LoaderCircle } from '@/icons/hugeicons'
 import { OrganizationPluginInstall } from './OrganizationPluginInstall'
 import { PluginAvatar } from './avatar'
 import { invoke } from './host'
@@ -15,6 +15,7 @@ const statuses = {
 const components: Record<PluginLibraryItem['components'][number]['kind'], string> = {
   application: 'Application',
   project_app: 'Project application',
+  pipeline_template: 'Pipeline template',
   project_type: 'Project type',
   skill: 'Skill',
   mcp: 'Tools',

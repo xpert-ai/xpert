@@ -14,7 +14,7 @@ import {
     participantBlocked
 } from './participants'
 import { participantTexts } from './participant-i18n'
-import { GitBranch, Layers, UserCheck, ExternalLink, Flag, Split, Merge, Info } from 'lucide-react'
+import { GitBranch, Layers, UserCheck, ExternalLink, Flag, Split, Merge, Info } from '@/icons/hugeicons'
 import { cn } from '@xpert-ai/shadcn-ui'
 import { Assignee } from '../assignee'
 import { pipelineReturnPosition } from '../execution-navigation'

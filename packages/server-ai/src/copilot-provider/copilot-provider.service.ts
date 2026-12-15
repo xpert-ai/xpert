@@ -1,21 +1,49 @@
 import { CopilotRoleDefault } from '../copilot/role-defaults/role-default.entity'
-import { EnabledModelSelection, modelIdentityKey, ProviderModel } from '@xpert-ai/contracts'
+import { EnabledModelSelection, ICopilot, ICopilotProvider, modelIdentityKey, ProviderModel } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { ICopilotProvider } from '@xpert-ai/contracts'
 import { Copilot } from '../copilot/copilot.entity'
 import { t } from 'i18next'
-import { TenantOrganizationAwareCrudService } from '@xpert-ai/server-core'
+import { TenantOrganizationAwareCrudService, User } from '@xpert-ai/server-core'
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common'
 import { ConnectionDeletionService } from '../copilot/connection-deletion/connection-deletion.service'
 import { InjectRepository } from '@nestjs/typeorm'
-import { DeepPartial, FindManyOptions, In, IsNull, Repository } from 'typeorm'
+import { DeepPartial, FindManyOptions, FindOptionsWhere, In, IsNull, Repository } from 'typeorm'
 import { pick } from 'lodash'
 import { CopilotProvider } from './copilot-provider.entity'
 import { CopilotProviderModel } from './models/copilot-provider-model.entity'
 import { snapshotEnabledModels } from './models/enabled-models'
+import {
+    assertProviderEdit,
+    providerVisibilityOnCreate,
+    visibleProviderScope,
+    sharedProviderVisibility
+} from '../copilot/provider-access'
+import { liveConnectionWhere, scopedConnectionWhere } from './access/connection-query-scope'
 
 @Injectable()
 export class CopilotProviderService extends TenantOrganizationAwareCrudService<CopilotProvider> {
+    override paginate(filter?: FindManyOptions<CopilotProvider>) {
+        return this.findAll(filter)
+    }
+
+    override countBy(where?: FindOptionsWhere<CopilotProvider>) {
+        return this.count({ where })
+    }
+
+    protected override findConditionsWithTenantByUser(user: User) {
+        return { ...super.findConditionsWithTenantByUser(user), copilot: scopedConnectionWhere() }
+    }
+
+    protected override findConditionsWithTenant(
+        user: User,
+        where?: FindOptionsWhere<CopilotProvider> | FindOptionsWhere<CopilotProvider>[]
+    ) {
+        const scoped = super.findConditionsWithTenant(user, where)
+        return (Array.isArray(scoped) ? scoped : [scoped]).map((condition) => ({
+            ...condition,
+            copilot: scopedConnectionWhere(condition.copilot)
+        }))
+    }
     @Inject(ConnectionDeletionService)
     private readonly deletion: ConnectionDeletionService
 
@@ -55,6 +83,7 @@ export class CopilotProviderService extends TenantOrganizationAwareCrudService<C
                     lock: { mode: 'pessimistic_write' }
                 }))
             if (!connection) throw new BadRequestException(t('server-ai:Error.ConnectionNotFound'))
+            assertProviderEdit(connection)
             return manager.save(CopilotProvider, {
                 ...pick(input, 'providerName', 'providerType', 'credentials', 'isValid', 'options'),
                 tenantId,
@@ -81,6 +110,7 @@ export class CopilotProviderService extends TenantOrganizationAwareCrudService<C
                 lock: { mode: 'pessimistic_write' }
             })
             if (!connection) throw new NotFoundException(t('server-ai:Error.ConnectionNotFound'))
+            assertProviderEdit(connection)
             const result = await manager.update(
                 CopilotProvider,
                 { id, tenantId: existing.tenantId, organizationId: existing.organizationId ?? IsNull() },
@@ -136,7 +166,7 @@ export class CopilotProviderService extends TenantOrganizationAwareCrudService<C
         })
     }
 
-    async saveNamedConnection(input: Partial<ICopilotProvider>, name: string) {
+    async saveNamedConnection(input: Partial<ICopilotProvider>, name: string, visibility?: ICopilot['visibility']) {
         if (typeof name !== 'string' || !name.trim() || name.trim().length > 100)
             throw new BadRequestException(t('server-ai:Error.ModelDefaultInvalid'))
         const tenantId = RequestContext.currentTenantId()
@@ -155,12 +185,17 @@ export class CopilotProviderService extends TenantOrganizationAwareCrudService<C
                   })
                 : null
             if (id && !connection) throw new BadRequestException(t('server-ai:Error.ModelDefaultInvalid'))
-            const saved = await connections.save({
-                ...connection,
+            const scope = connection ?? {
                 tenantId,
                 organizationId,
-                name: name.trim(),
-                ...(connection ? {} : { enabled: true })
+                enabled: true,
+                visibility: providerVisibilityOnCreate(visibility),
+                createdById: RequestContext.currentUserId()
+            }
+            assertProviderEdit(scope)
+            const saved = await connections.save({
+                ...scope,
+                name: name.trim()
             })
             return manager.getRepository(CopilotProvider).save({
                 ...existing,
@@ -198,19 +233,22 @@ export class CopilotProviderService extends TenantOrganizationAwareCrudService<C
                       {
                           tenantId,
                           organizationId,
-                          copilotId: In(copilotIds)
+                          copilotId: In(copilotIds),
+                          copilot: liveConnectionWhere({ visibility: visibleProviderScope(organizationId) })
                       },
                       {
                           tenantId,
                           organizationId: IsNull(),
-                          copilotId: In(copilotIds)
+                          copilotId: In(copilotIds),
+                          copilot: liveConnectionWhere({ visibility: sharedProviderVisibility() })
                       }
                   ]
                 : [
                       {
                           tenantId,
                           organizationId: IsNull(),
-                          copilotId: In(copilotIds)
+                          copilotId: In(copilotIds),
+                          copilot: liveConnectionWhere({ visibility: sharedProviderVisibility() })
                       }
                   ]
         })

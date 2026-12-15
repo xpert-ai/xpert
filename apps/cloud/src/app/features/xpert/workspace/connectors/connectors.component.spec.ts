@@ -1,6 +1,6 @@
 import { Clipboard } from '@angular/cdk/clipboard'
 import { DialogRef } from '@angular/cdk/dialog'
-import { Component, signal } from '@angular/core'
+import { signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import type {
   ConnectorBinding,
@@ -12,9 +12,9 @@ import { TranslateModule } from '@ngx-translate/core'
 import { of, throwError } from 'rxjs'
 import { ToastrService, XpertConnectorService, XpertWorkspaceService } from 'apps/cloud/src/app/@core'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
-import { ClawXpertConnectorsComponent, XpertConnectorsComponent } from './connectors.component'
-import { WORKSPACE_CONNECTOR_DIALOG } from './workspace-connector-dialog'
-import { navigateConnectorAuthorization } from './connector-authorization-navigation'
+import { XpertConnectorsComponent } from './connectors.component'
+import { WORKSPACE_CONNECTOR_DIALOG } from '@cloud/app/@shared/connectors/workspace-connector-dialog'
+import { navigateConnectorAuthorization } from '@cloud/app/@shared/connectors/connector-authorization-navigation'
 import {
   connectorDefinition,
   legacyDefinition,
@@ -28,7 +28,9 @@ import {
   integrationDefinition
 } from './connectors.component.test-fixture'
 
-jest.mock('./connector-authorization-navigation', () => ({ navigateConnectorAuthorization: jest.fn() }))
+jest.mock('@cloud/app/@shared/connectors/connector-authorization-navigation', () => ({
+  navigateConnectorAuthorization: jest.fn()
+}))
 
 jest.mock('apps/cloud/src/app/@core', () => {
   const { inject } = require('@angular/core')
@@ -49,13 +51,6 @@ jest.mock('apps/cloud/src/app/@core', () => {
 jest.mock('../home/home.component', () => ({
   XpertWorkspaceHomeComponent: class XpertWorkspaceHomeComponent {}
 }))
-
-@Component({
-  selector: 'xpert-connectors',
-  standalone: true,
-  template: ''
-})
-class StubXpertConnectorsComponent {}
 
 async function setup(options?: {
   desktopLink?: Record<string, string>
@@ -145,7 +140,7 @@ async function setup(options?: {
         provide: XpertWorkspaceHomeComponent,
         useValue: {
           workspace,
-          connectorSearchQuery,
+          searchText: connectorSearchQuery,
           route: { snapshot: { queryParamMap: new Map(Object.entries(options?.desktopLink ?? {})) } }
         }
       },
@@ -174,7 +169,7 @@ async function setup(options?: {
 
   return {
     fixture,
-    component: fixture.componentInstance,
+    component: fixture.componentInstance.catalog(),
     connectorService,
     toastr,
     clipboard,
@@ -478,6 +473,8 @@ describe('XpertConnectorsComponent', () => {
       definitions: [connectorDefinition, githubDefinition]
     })
     await fixture.whenStable()
+    // The host connection also refreshes bindings before closing its dialog.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
     expect(connectorService.connectBinding).toHaveBeenCalledWith('workspace-binding', { authMethodId: 'oauth2' })
     expect(connectorService.connectBinding).toHaveBeenCalledTimes(1)
     expect(closeDialog).toHaveBeenCalledWith({ status: 'connected' })
@@ -969,27 +966,6 @@ describe('XpertConnectorsComponent', () => {
       values: { token: 'github_pat_test' }
     })
     expect(openSpy).not.toHaveBeenCalled()
-    fixture.destroy()
-  })
-})
-
-describe('ClawXpertConnectorsComponent', () => {
-  afterEach(() => TestBed.resetTestingModule())
-
-  it('renders the workspace connector component without binding child state on the wrapper', async () => {
-    TestBed.resetTestingModule()
-    await TestBed.configureTestingModule({
-      imports: [ClawXpertConnectorsComponent]
-    })
-      .overrideComponent(ClawXpertConnectorsComponent, {
-        set: { imports: [StubXpertConnectorsComponent] }
-      })
-      .compileComponents()
-
-    const fixture = TestBed.createComponent(ClawXpertConnectorsComponent)
-    fixture.detectChanges()
-
-    expect(document.body.querySelector('xpert-connectors')).not.toBeNull()
     fixture.destroy()
   })
 })

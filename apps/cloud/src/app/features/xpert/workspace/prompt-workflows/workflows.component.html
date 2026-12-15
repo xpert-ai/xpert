@@ -1,49 +1,59 @@
 @if (!editing()) {
-  <header class="flex flex-wrap items-start justify-between gap-4 py-6">
-    <div>
-      <h1 class="text-2xl font-semibold text-text-primary">{{ 'XP.PromptWorkflow.LibraryTitle' | translate }}</h1>
-      <p class="mt-2 text-sm text-text-tertiary">{{ 'XP.PromptWorkflow.LibraryDescription' | translate }}</p>
-    </div>
-    <div class="flex flex-wrap gap-2">
-      <button z-button zType="outline" [disabled]="loading()" (click)="refresh()">
-        <z-icon zType="refresh" />{{ 'XP.PromptWorkflow.Refresh' | translate }}
-      </button>
-      @if (canWriteWorkspace()) {
-        <button z-button zType="outline" (click)="openPanel('templates')">
-          {{ 'XP.PromptWorkflow.FromTemplate' | translate }}
-        </button>
-        <button z-button (click)="edit()">
-          <z-icon zType="plus" />{{ 'XP.PromptWorkflow.NewPrompt' | translate }}
-        </button>
-      }
-    </div>
-  </header>
-  <div class="mb-4 flex flex-wrap items-center gap-3">
-    <z-select
-      class="w-52"
-      [ngModel]="expertFilter()"
-      (ngModelChange)="expertFilter.set($event)"
-      [attr.aria-label]="'XP.PromptWorkflow.Scope' | translate"
+  <xp-workspace-heading
+    [title]="'XP.PromptWorkflow.LibraryTitle' | translate"
+    [description]="'XP.PromptWorkflow.LibraryDescription' | translate"
+  >
+    <button
+      z-button
+      zType="ghost"
+      zSize="icon"
+      [zDisabled]="loading()"
+      (click)="refresh()"
+      [title]="'XP.PromptWorkflow.Refresh' | translate"
+      [attr.aria-label]="'XP.PromptWorkflow.Refresh' | translate"
     >
-      <z-select-item zValue="all">{{ 'XP.PromptWorkflow.AllScopes' | translate }}</z-select-item>
-      <z-select-item zValue="shared">{{ 'XP.PromptWorkflow.WorkspaceShared' | translate }}</z-select-item>
-      @for (expert of experts(); track expert.id) {
-        <z-select-item [zValue]="expert.id">{{ expert.title || expert.name }}</z-select-item>
-      }
-    </z-select>
-    <z-select
-      class="w-44"
-      [ngModel]="sort()"
-      (ngModelChange)="sort.set($event)"
-      [attr.aria-label]="'XP.PromptWorkflow.Sort' | translate"
-    >
-      <z-select-item zValue="updated">{{ 'XP.PromptWorkflow.SortUpdated' | translate }}</z-select-item>
-      <z-select-item zValue="name">{{ 'XP.PromptWorkflow.SortName' | translate }}</z-select-item>
-    </z-select>
-    <span class="ml-auto text-sm text-text-tertiary">{{
-      'XP.PromptWorkflow.ResultCount' | translate: { count: filteredWorkflows().length }
-    }}</span>
-  </div>
+      <z-icon zType="huge-refresh" />
+    </button>
+    @if (canWriteWorkspace() && activeWorkflows().length) {
+      <ng-container *ngTemplateOutlet="createActions" />
+    }
+  </xp-workspace-heading>
+  <ng-template #createActions>
+    <button z-button zType="outline" (click)="openPanel('templates')">
+      {{ 'XP.PromptWorkflow.FromTemplate' | translate }}
+    </button>
+    <button z-button (click)="edit()">
+      <z-icon zType="huge-add" />{{ 'XP.PromptWorkflow.NewPrompt' | translate }}
+    </button>
+  </ng-template>
+  @if (activeWorkflows().length) {
+    <div class="mb-4 flex flex-wrap items-center gap-3">
+      <z-select
+        class="w-52"
+        [ngModel]="expertFilter()"
+        (ngModelChange)="expertFilter.set($event)"
+        [attr.aria-label]="'XP.PromptWorkflow.Scope' | translate"
+      >
+        <z-select-item zValue="all">{{ 'XP.PromptWorkflow.AllScopes' | translate }}</z-select-item>
+        <z-select-item zValue="shared">{{ 'XP.PromptWorkflow.WorkspaceShared' | translate }}</z-select-item>
+        @for (expert of experts(); track expert.id) {
+          <z-select-item [zValue]="expert.id">{{ expert.title || expert.name }}</z-select-item>
+        }
+      </z-select>
+      <z-select
+        class="w-44"
+        [ngModel]="sort()"
+        (ngModelChange)="sort.set($event)"
+        [attr.aria-label]="'XP.PromptWorkflow.Sort' | translate"
+      >
+        <z-select-item zValue="updated">{{ 'XP.PromptWorkflow.SortUpdated' | translate }}</z-select-item>
+        <z-select-item zValue="name">{{ 'XP.PromptWorkflow.SortName' | translate }}</z-select-item>
+      </z-select>
+      <span class="ml-auto text-sm text-text-tertiary">{{
+        'XP.PromptWorkflow.ResultCount' | translate: { count: filteredWorkflows().length }
+      }}</span>
+    </div>
+  }
   @if (loadError()) {
     <div role="alert" class="rounded-lg border border-divider-regular p-6">
       <p class="text-text-destructive">{{ loadError() }}</p>
@@ -62,26 +72,25 @@
       }
     </div>
   } @else if (!filteredWorkflows().length) {
-    <div
-      class="flex flex-col items-center gap-3 rounded-lg border border-dashed border-divider-regular px-6 py-16 text-center"
+    <z-empty
+      role="status"
+      class="min-h-80"
+      [zIcon]="activeWorkflows().length ? 'huge-search' : 'huge-message'"
+      [zTitle]="
+        (activeWorkflows().length ? 'XP.PromptWorkflow.NoMatches' : 'XP.PromptWorkflow.LibraryEmptyTitle') | translate
+      "
+      [zDescription]="
+        (activeWorkflows().length ? 'XP.PromptWorkflow.NoMatchesHelp' : 'XP.PromptWorkflow.EmptyHelp') | translate
+      "
     >
-      <z-icon zType="message-square" class="size-8 text-text-tertiary" />
-      <h2 class="text-lg font-medium">
-        {{
-          (activeWorkflows().length ? 'XP.PromptWorkflow.NoMatches' : 'XP.PromptWorkflow.LibraryEmptyTitle') | translate
-        }}
-      </h2>
-      <p class="text-sm text-text-tertiary">
-        {{ (activeWorkflows().length ? 'XP.PromptWorkflow.NoMatchesHelp' : 'XP.PromptWorkflow.EmptyHelp') | translate }}
-      </p>
       @if (activeWorkflows().length) {
         <button z-button zType="outline" (click)="clearFilters()">
           {{ 'XP.PromptWorkflow.ClearFilters' | translate }}
         </button>
       } @else if (canWriteWorkspace()) {
-        <button z-button (click)="edit()">{{ 'XP.PromptWorkflow.NewPrompt' | translate }}</button>
+        <div class="flex flex-wrap justify-center gap-2"><ng-container *ngTemplateOutlet="createActions" /></div>
       }
-    </div>
+    </z-empty>
   } @else {
     <div class="overflow-x-auto rounded-lg border border-divider-regular">
       <table z-table>
@@ -147,7 +156,7 @@
                   [zMenuTriggerData]="{ workflow: workflow }"
                   [attr.aria-label]="'XP.PromptWorkflow.Actions' | translate"
                 >
-                  <z-icon zType="more_vert" />
+                  <z-icon zType="huge-more-vertical" />
                 </button>
               </td>
             </tr>
@@ -167,7 +176,7 @@
         [disabled]="saving()"
         [attr.aria-label]="'XP.PromptWorkflow.Back' | translate"
       >
-        <z-icon zType="arrow-left" />
+        <z-icon zType="huge-arrow-left" />
       </button>
       <div>
         <p class="text-sm text-text-tertiary">
@@ -327,7 +336,7 @@
           aria-controls="prompt-advanced"
           (click)="showAdvanced.set(!showAdvanced())"
         >
-          <z-icon [zType]="showAdvanced() ? 'chevron-down' : 'chevron-right'" />{{
+          <z-icon [zType]="showAdvanced() ? 'huge-chevron-down' : 'huge-chevron-right'" />{{
             'XP.PromptWorkflow.Advanced' | translate
           }}
         </button>
@@ -388,7 +397,7 @@
           [zDisabled]="saving()"
           [attr.aria-label]="'XP.PromptWorkflow.Close' | translate"
         >
-          <z-icon zType="close" />
+          <z-icon zType="huge-close" />
         </button>
       }
     </header>

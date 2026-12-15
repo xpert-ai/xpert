@@ -1,3 +1,5 @@
+import { AuthorizationModule } from '@xpert-ai/server-core'
+import { ProjectPolicy } from '../../../authorization/project.policy'
 import { CommandBus, CqrsModule } from '@nestjs/cqrs'
 import { ResolveProjectTaskExecutionHandler } from './resolve-project-task-execution.handler'
 import { ResolveProjectTaskExecutionCommand } from '../index'
@@ -35,7 +37,7 @@ async function fixture() {
     const access = { listReadable: jest.fn().mockResolvedValue([{ id: 'project' }]), assertEdit: jest.fn() }
     const providers = { list: jest.fn().mockReturnValue([]) }
     const module = await Test.createTestingModule({
-        imports: [CqrsModule],
+        imports: [CqrsModule, AuthorizationModule.forRoot([ProjectPolicy])],
         providers: [
             ResolveProjectTaskExecutionHandler,
             ProjectTasksRuntimeService,

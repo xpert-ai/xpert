@@ -43,7 +43,7 @@ import {
           [attr.tabindex]="-1"
           (click)="onToggle($event)"
         >
-          <z-icon zType="chevron-right" class="size-4" />
+          <z-icon zType="huge-chevron-right" class="size-4" />
         </button>
       } @else {
         <span class="inline-flex size-4 shrink-0"></span>

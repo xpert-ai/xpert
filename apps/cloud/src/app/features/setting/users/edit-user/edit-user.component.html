@@ -6,7 +6,7 @@
     class="h-auto w-fit justify-start p-0 text-muted-foreground pointer-coarse:min-h-[44px]"
     (click)="backToList()"
   >
-    <z-icon zType="arrow-left" />{{ 'XP.Users.BackToList' | translate }}
+    <z-icon zType="huge-arrow-left" />{{ 'XP.Users.BackToList' | translate }}
   </button>
   @if (user(); as currentUser) {
     <header class="flex min-w-0 items-start gap-3 sm:gap-4">
@@ -105,13 +105,13 @@
     </z-tab-group>
   } @else if (userState().error) {
     <div class="flex flex-col items-center gap-3 py-16 text-muted-foreground" role="alert">
-      <z-icon zType="circle-alert" />
+      <z-icon zType="huge-alert" />
       <p>{{ 'XP.UserDetail.LoadFailed' | translate }}</p>
       <button z-button zType="outline" (click)="reloadUser()">{{ 'XP.UserSettings.Retry' | translate }}</button>
     </div>
   } @else {
     <div class="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground" role="status">
-      <z-icon zType="loader-circle" class="animate-spin" />{{ 'XP.UserSettings.Loading' | translate }}
+      <z-icon zType="huge-loader" class="animate-spin" />{{ 'XP.UserSettings.Loading' | translate }}
     </div>
   }
 </div>

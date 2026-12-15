@@ -37,7 +37,7 @@
       role="status"
       class="mx-4 mb-3 flex items-start gap-2 rounded-md bg-muted/50 px-3 py-2 text-base text-text-secondary"
     >
-      <i class="ri-information-line shrink-0" aria-hidden="true"></i>
+      <z-icon zType="huge-info" class="inline-flex size-[1em] text-[length:inherit] shrink-0" aria-hidden="true" />
       <div class="min-w-0 break-words">
         {{ p + 'Hint.' + s | translate }}
         @for (issue of issues(); track $index) {
@@ -56,8 +56,9 @@
             class="mt-2"
             routerLink="/agent-evolution/release"
             [queryParams]="{ target: targetId(), changeId: id }"
-            >{{ p + 'OpenRelease' | translate }} <i class="ri-arrow-right-up-line" aria-hidden="true"></i
-          ></a>
+            >{{ p + 'OpenRelease' | translate }}
+            <z-icon zType="huge-arrow-up-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+          /></a>
         }
       </div>
     } @else if (failure()) {

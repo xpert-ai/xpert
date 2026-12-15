@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { CdkMenuModule } from '@angular/cdk/menu'
 
 import { ChangeDetectionStrategy, Component, effect, forwardRef, inject, input, output, signal } from '@angular/core'
@@ -14,7 +15,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms'
   selector: 'xp-avatar-editor',
   templateUrl: './avatar-editor.component.html',
   styles: [``],
-  imports: [CdkMenuModule, TranslateModule],
+  imports: [ZardIconComponent, CdkMenuModule, TranslateModule],
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,

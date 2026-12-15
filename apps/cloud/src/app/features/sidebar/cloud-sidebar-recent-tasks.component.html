@@ -5,15 +5,15 @@
   <xp-sidebar-search-results
     source="conversations"
     [query]="query()"
-    [context]="{ assistantId: xpertId(), conversationRoute: ['/chat/clawxpert/c'] }"
+    [context]="{ assistantId: xpertId(), conversationRoute: ['/chat/bosi/c'] }"
   />
   <xp-sidebar-search-results
     source="archivedConversations"
     [query]="query()"
-    [context]="{ assistantId: xpertId(), conversationRoute: ['/chat/clawxpert/c'] }"
+    [context]="{ assistantId: xpertId(), conversationRoute: ['/chat/bosi/c'] }"
   />
 } @else if (panelMode()) {
-  <h3 class="mb-1 mt-5 px-[12px] text-sm font-medium text-muted-foreground">
+  <h3 class="sidebar-panel-heading text-muted-foreground">
     {{ 'XP.Sidebar.RecentTasks' | translate }}
   </h3>
   <ng-container [ngTemplateOutlet]="taskList" />
@@ -31,10 +31,11 @@
     aria-controls="cloud-sidebar-recent-tasks-popup"
     (click)="menuOpen.set(!menuOpen())"
   >
-    <i
-      class="ri-history-line inline-flex size-5 items-center justify-center text-xl leading-none"
+    <z-icon
+      class="inline-flex size-5 items-center justify-center text-xl leading-none"
       aria-hidden="true"
-    ></i>
+      zType="huge-history"
+    />
   </button>
   <ng-template
     cdkConnectedOverlay
@@ -75,18 +76,20 @@
         aria-controls="cloud-sidebar-recent-tasks-list"
         (click)="toggleExpanded()"
       >
-        <i
-          class="ri-history-line inline-flex size-5 shrink-0 items-center justify-center text-xl leading-none"
+        <z-icon
+          class="inline-flex size-5 shrink-0 items-center justify-center text-xl leading-none"
           aria-hidden="true"
-        ></i>
+          zType="huge-history"
+        />
         <span class="min-w-0 flex-1 truncate">{{
           'XP.Sidebar.RecentTasks' | translate: { Default: 'Recent tasks' }
         }}</span>
-        <i
-          class="ri-arrow-right-s-line cloud-sidebar-recent-tasks__chevron"
+        <z-icon
+          class="cloud-sidebar-recent-tasks__chevron size-4"
           [class.is-open]="expanded()"
           aria-hidden="true"
-        ></i>
+          zType="huge-chevron-right"
+        />
       </button>
     </h2>
 
@@ -120,6 +123,6 @@
     </p>
   }
   @if (xpertId(); as assistantId) {
-    <xp-sidebar-conversation-archive [xpertId]="assistantId" [routeBase]="['/chat/clawxpert', 'c']" />
+    <xp-sidebar-conversation-archive [xpertId]="assistantId" [routeBase]="['/chat/bosi', 'c']" />
   }
 </ng-template>

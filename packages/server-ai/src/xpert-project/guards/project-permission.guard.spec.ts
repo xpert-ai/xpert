@@ -1,5 +1,5 @@
 import { AIPermissionsEnum, IUser } from '@xpert-ai/contracts'
-import { RequestContext } from '@xpert-ai/server-core'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ExecutionContext, ForbiddenException } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { XpertProjectAccessService } from '../services/project-access.service'

@@ -103,6 +103,48 @@ describe('ViewRendererComponent', () => {
     jest.clearAllMocks()
   })
 
+  it('renders provided toolbar icons and keeps refresh actions working', async () => {
+    api.getViewData.mockReset().mockReturnValue(of({ item: { state: 'ready' } }))
+    api.executeAction.mockReturnValue(of({ success: true, refresh: true }))
+    const fixture = TestBed.createComponent(ViewRendererComponent)
+    const manifest: XpertExtensionViewManifest = {
+      key: 'provider__knowledge',
+      title: text('Knowledge'),
+      hostType: 'project',
+      slot: 'detail.sections',
+      source: { provider: 'provider' },
+      view: { type: 'detail', fields: [{ key: 'state', label: text('State') }] },
+      dataSource: { mode: 'platform' },
+      actions: [
+        { key: 'refresh', label: text('Refresh'), placement: 'toolbar', actionType: 'refresh', icon: 'huge-refresh' },
+        { key: 'plain', label: text('Plain'), placement: 'toolbar', actionType: 'refresh' }
+      ]
+    }
+    fixture.componentRef.setInput('hostType', 'project')
+    fixture.componentRef.setInput('hostId', 'project-1')
+    fixture.componentRef.setInput('manifest', manifest)
+    fixture.componentRef.setInput('active', true)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const root: HTMLElement = fixture.nativeElement
+    const button = Array.from(root.querySelectorAll('button')).find((item) => item.textContent.includes('Refresh'))
+    expect(button.querySelector('hugeicons-icon svg')?.getAttribute('stroke-width')).toBe('1.5')
+    expect(button.querySelector('z-icon')?.getAttribute('aria-hidden')).toBe('true')
+    expect(root.querySelectorAll('z-icon')).toHaveLength(1)
+    api.getViewData.mockClear()
+    button.click()
+    await fixture.whenStable()
+    expect(api.executeAction).toHaveBeenCalledWith(
+      'project',
+      'project-1',
+      'provider__knowledge',
+      'refresh',
+      { targetId: undefined },
+      undefined
+    )
+    expect(api.getViewData).toHaveBeenCalledTimes(1)
+  })
+
   it('appends list pages when loading more', async () => {
     const fixture = TestBed.createComponent(ViewRendererComponent)
     const manifest: XpertExtensionViewManifest = {

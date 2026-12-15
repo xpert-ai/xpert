@@ -23,11 +23,11 @@
           <div class="flex items-start text-sm leading-[18px] text-text-tertiary">
             <div class="w-5 h-5 flex justify-center items-center mr-2">
               @if (item.level === 'error') {
-                <i class="ri-error-warning-fill text-lg text-text-destructive"></i>
+                <z-icon zType="huge-alert" class="size-[18px] text-text-destructive" />
               } @else if (item.level === 'warning') {
-                <i class="ri-alert-line text-lg text-text-warning"></i>
+                <z-icon zType="huge-alert" class="size-[18px] text-text-warning" />
               } @else {
-                <i class="ri-information-line text-lg"></i>
+                <z-icon zType="huge-info" class="size-[18px]" />
               }
             </div>
             <div>

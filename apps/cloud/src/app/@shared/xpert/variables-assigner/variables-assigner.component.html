@@ -4,16 +4,18 @@
       {{ title() }}
     </span>
 
-    <i
-      class="ri-question-line text-text-quaternary hover:text-text-tertiary"
+    <z-icon
+      zType="huge-help"
+      class="inline-flex size-[1em] text-[length:inherit] text-text-quaternary hover:text-text-tertiary"
       [zTooltip]="tooltip()"
       zPosition="top"
-    ></i>
+      aria-hidden="true"
+    />
   </div>
 
   <div class="flex gap-2 items-center">
     <button type="button" class="action-btn action-btn-m" (click)="add()">
-      <i class="ri-add-line"></i>
+      <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </div>
 </div>
@@ -38,7 +40,7 @@
           (mouseleave)="hoveredDelIndex.set(null)"
           (click)="deleteMemory(i)"
         >
-          <i class="ri-delete-bin-line"></i>
+          <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       </div>
     </div>

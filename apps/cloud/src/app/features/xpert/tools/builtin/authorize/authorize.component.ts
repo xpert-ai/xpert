@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogActionGroupDirective,
   ZardInputDirective,
@@ -44,6 +45,7 @@ import { TextFieldModule } from '@angular/cdk/text-field'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     TranslateModule,

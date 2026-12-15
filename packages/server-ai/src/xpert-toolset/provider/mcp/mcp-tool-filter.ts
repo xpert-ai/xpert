@@ -28,6 +28,8 @@ export function filterMcpTools(
         if (config) {
             return isToolEnabled(config, disableToolDefault)
         }
+        // A saved catalog is an allowlist. Discovery must not opt old assistants into new tools.
+        if (!pluginOptions && toolset.id && toolset.workspaceId && toolset.tools?.length) return false
         return !disableToolDefault
     })
 }

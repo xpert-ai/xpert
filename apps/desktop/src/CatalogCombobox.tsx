@@ -11,7 +11,7 @@ import {
   PopoverContent,
   PopoverTrigger
 } from '@xpert-ai/shadcn-ui'
-import { Check, ChevronsUpDown } from 'lucide-react'
+import { Check, ChevronsUpDown } from '@/icons/hugeicons'
 import { t } from './i18n'
 
 export function CatalogCombobox({

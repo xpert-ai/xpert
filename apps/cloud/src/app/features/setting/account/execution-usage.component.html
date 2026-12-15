@@ -150,11 +150,11 @@
       <p role="alert" class="text-sm text-muted-foreground">{{ 'XP.Copilot.ExecutionInvalidFilters' | translate }}</p>
     }
     @if (!organizationId()) {
-      <z-empty zIcon="building-2" [zTitle]="'XP.Copilot.ExecutionSelectOrganization' | translate" />
+      <z-empty zIcon="huge-building" [zTitle]="'XP.Copilot.ExecutionSelectOrganization' | translate" />
     } @else if (loading()) {
       <p role="status" class="py-4 text-sm text-muted-foreground">{{ 'XP.KEY_WORDS.Loading' | translate }}</p>
     } @else if (failed()) {
-      <z-empty zIcon="activity" [zTitle]="'XP.Copilot.ExecutionLoadFailed' | translate">
+      <z-empty zIcon="huge-activity" [zTitle]="'XP.Copilot.ExecutionLoadFailed' | translate">
         <button z-button zType="outline" type="button" (click)="load()">{{ 'XP.ACTIONS.Retry' | translate }}</button>
       </z-empty>
     } @else {

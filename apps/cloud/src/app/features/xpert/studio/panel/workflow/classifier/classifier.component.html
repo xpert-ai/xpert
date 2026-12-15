@@ -35,7 +35,7 @@
   }
 
   <button type="button" class="btn disabled:btn-disabled btn-tertiary btn-medium w-full" (click)="addClass()">
-    <i class="ri-menu-add-line mr-1"></i>
+    <z-icon zType="huge-list-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
     <div>{{ 'XP.Xpert.AddCategory' | translate: { Default: 'Add Category' } }}</div>
   </button>
 </div>
@@ -44,7 +44,12 @@
 
 <div class="flex flex-col justify-start items-start gap-2">
   <div class="flex items-center cursor-pointer text-text-secondary" (click)="toggleAdvanced()">
-    <i class="ri-arrow-right-s-line" [class.rotate-90]="expandAdvanced()"></i>
+    <z-icon
+      zType="huge-chevron-right"
+      class="inline-flex size-[1em] text-[length:inherit]"
+      [class.rotate-90]="expandAdvanced()"
+      aria-hidden="true"
+    />
     <div class="uppercase font-semibold text-sm">
       {{ 'XP.Xpert.AdvancedSettings' | translate: { Default: 'Advanced Settings' } }}
     </div>
@@ -66,7 +71,12 @@
 <div class="">
   <div class="flex items-center">
     <div class="h-4 w-4 shrink-0 flex justify-center items-center text-text-secondary">
-      <i class="ri-arrow-right-s-line" [class.rotate-90]="expandOutputVariables()"></i>
+      <z-icon
+        zType="huge-chevron-right"
+        class="inline-flex size-[1em] text-[length:inherit]"
+        [class.rotate-90]="expandOutputVariables()"
+        aria-hidden="true"
+      />
     </div>
     <div
       class="system-sm-semibold-uppercase flex h-6 cursor-pointer items-center text-text-secondary"

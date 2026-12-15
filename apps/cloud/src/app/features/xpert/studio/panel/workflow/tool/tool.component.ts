@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, injec
 import { FormsModule } from '@angular/forms'
 import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
 import { injectConfigureBuiltin } from '@cloud/app/features/xpert/tools'
-import { attrModel, linkedModel, XpDensityDirective, XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, linkedModel, XpDensityDirective, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
   AiModelTypeEnum,
@@ -23,7 +23,7 @@ import {
 } from 'apps/cloud/src/app/@core'
 import { derivedAsync } from 'ngxtension/derived-async'
 import { catchError, of } from 'rxjs'
-import { XpertMCPManageComponent } from '@cloud/app/@shared/mcp'
+import { TXpertMCPManageComponentRet, XpertMCPManageComponent } from '@cloud/app/@shared/mcp'
 import { Dialog } from '@angular/cdk/dialog'
 import { XpertWorkflowErrorHandlingComponent } from '@cloud/app/@shared/workflow'
 import { ClipboardModule, Clipboard } from '@angular/cdk/clipboard'
@@ -41,6 +41,7 @@ import { ZardSwitchComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ClipboardModule,
     CdkMenuModule,
@@ -162,25 +163,18 @@ export class XpertWorkflowToolComponent extends XpertWorkflowBaseComponent {
   }
 
   createMCPTool() {
-    let toolset: Partial<IXpertToolset> = null
     this.#dialog
-      .open<{ toolset: IXpertToolset }>(XpertMCPManageComponent, {
+      .open<TXpertMCPManageComponentRet>(XpertMCPManageComponent, {
         backdropClass: 'backdrop-blur-xs-black',
         panelClass: 'xp-overlay-pane-dialog',
         maxWidth: 'calc(100vw - 32px)',
         disableClose: true,
-        data: {
-          workspaceId: this.workspaceId(),
-          toolset
-        }
+        data: { workspaceId: this.workspaceId() }
       })
-      .closed.subscribe({
-        next: ({ toolset }) => {
-          if (toolset) {
-            this.toolsetId.set(toolset.id)
-            this.studioService.refreshToolsets$.next()
-          }
-        }
+      .closed.subscribe((result) => {
+        if (!result?.saved || !result.toolset?.id) return
+        this.toolsetId.set(result.toolset.id)
+        this.studioService.refreshToolsets$.next()
       })
   }
 

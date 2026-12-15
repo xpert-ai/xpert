@@ -1,13 +1,13 @@
 import { Clipboard } from '@angular/cdk/clipboard'
 
 import { Component, HostListener, inject, input, numberAttribute, signal } from '@angular/core'
-import { effectAction } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, effectAction } from '@xpert-ai/headless-ui'
 import { timer } from 'rxjs'
 import { switchMap, tap } from 'rxjs/operators'
 
 @Component({
   standalone: true,
-  imports: [],
+  imports: [ZardIconComponent],
   selector: 'copy2',
   templateUrl: 'copy.component.html',
   styleUrls: ['copy.component.scss']

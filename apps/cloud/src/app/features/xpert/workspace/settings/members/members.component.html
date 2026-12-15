@@ -5,7 +5,9 @@
   </p>
   <div xpDialogActionGroup="inline">
     <button z-button zType="outline" type="button" (click)="openAddUser()">
-      <i class="ri-user-add-line" aria-hidden="true"></i>{{ 'XP.ACTIONS.Add' | translate: { Default: 'Add' } }}
+      <z-icon zType="huge-user-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+        'XP.ACTIONS.Add' | translate: { Default: 'Add' }
+      }}
     </button>
   </div>
 </div>

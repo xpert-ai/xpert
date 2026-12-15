@@ -4,7 +4,7 @@ title: 'Bosi Desktop onboarding and public appearance'
 
 [简体中文](/zh-Hans/guides/bosi-desktop-onboarding)
 
-Bosi is the Desktop entry point for a user's personal assistant in an organization. It reuses the existing `AssistantCode.CLAWXPERT` binding with `AssistantBindingScope.USER`, scoped by tenant, organization and user. The Desktop name does not rename the platform's ClawXpert template or invalidate existing bindings.
+Bosi is the same personal assistant in Web and Desktop, scoped by tenant, organization and user through `AssistantCode.BOSI` and `AssistantBindingScope.USER`. The database continues to store the legacy `clawxpert` binding code; the server maps it to `bosi` and accepts the old API code. Existing bindings, preferences and initialization checkpoints are reused, without creating a second assistant or rewriting existing configuration. The `FEATURE_XPERT_BOSI` enum retains the persisted `FEATURE_XPERT_CLAWXPERT` feature value.
 
 ## First-run experience
 
@@ -22,12 +22,16 @@ Users without a binding proceed through:
 
 1. **Introduction**: what Bosi can help with.
 2. **Capabilities & services**: optional plugins and connections available in the organization. An empty, non-actionable catalog skips this step; a failed request retains retry and skip options.
-3. **Computer, local Shell and model selection**: cloud computer is selected by default when available; local Shell and local window control start off. Shell retains the existing command approval flow. Local window control uses a per-task native window chooser and requires a vision- and tool-capable model. The server supplies capability availability and compatible models, and Desktop additionally checks native Shell support. The searchable model picker groups models by provider and displays feature badges, including vision recommendations for computer use. A compatible organization default model is preferred.
+3. **Choose capabilities and a model.** Web and Desktop use the shared capability catalog, including quick-creation choices and capabilities already built into the template. Built-ins are marked **Already enabled** and cannot be added twice; new optional choices start disabled. Availability checks cover dependencies and compatible models. Web disables Desktop-only choices; Desktop also checks native Shell and window-control support. Runtime approval policies remain in force. A compatible organization default model is preferred.
 4. **Creation and welcome**: install and publish the assistant, open its initial conversation and explicitly start the welcome run. The welcome prompt requests a brief introduction of enabled capabilities and an invitation to customize the name and avatar.
 
-The `xpert-bosi-assistant` template derives from `xpert-my-claw-xpert`, preserving its skills, memory, planning and workflow. Selected capabilities and Desktop welcome instructions are composed through the shared [assistant capability mechanism](/en/guides/assistant-capabilities).
+The `xpert-bosi-assistant` template derives from `xpert-bosi-base`, preserving its skills, memory, planning and workflow. Selected capabilities and Desktop welcome instructions are composed through the shared [assistant capability mechanism](/en/guides/assistant-capabilities).
 
-The computer illustration is a bundled preview, not a live desktop. Application hotspots change the preview caption; they do not launch applications, install software or provision a computer. The live computer view is available through the conversation's assistant dialog when the capability is available.
+## Web onboarding
+
+The Web `/chat/bosi` entry uses the same server-side setup, bootstrap and welcome flow. It shows an introduction, optional services, then capabilities and the default model using the shared model picker. New Web setup creates Bosi through this flow; it no longer offers binding an existing Assistant. Existing bindings still open normally.
+
+The old `/chat/clawxpert` routes redirect to `/chat/bosi`, retaining the remainder of the URL. The old `xpert-my-claw-xpert` template ID resolves to `xpert-bosi-base`. Skills, middleware and triggers are configured in Assistant settings after creation.
 
 ## Personal workspace and optional services
 
@@ -60,7 +64,7 @@ Host requests use authenticated tenant, organization and user context. Body or q
 | `GET /api/xpert/:id/appearance`                                  | Read public name, avatar, edit permission and appearance revision.                     |
 | `POST /api/xpert/:id/appearance`                                 | Save public name and avatar using that revision.                                       |
 
-`capabilities` contains the supported `cloud-computer`, `desktop-shell` and `desktop-computer-use` keys; the setup query uses a comma-separated list. Bootstrap rechecks capability and model availability rather than relying on an earlier setup response.
+`capabilities` contains registered keys from the returned capability catalog, rather than a fixed list. The setup query uses a comma-separated list; bootstrap uses an array. Requests accept at most 32 keys, each 1–96 characters matching `^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$`, and deduplicate them. Web sends `client=web`; Desktop sends `client=desktop`. Omitting it retains the legacy Desktop behavior. Bootstrap rechecks client support for new selections, provider availability, dependencies and model authorization rather than relying on an earlier setup response.
 
 The nullable `desktopBootstrap` JSON checkpoint records the chosen model and capabilities, imported assistant, initial thread and stable welcome message identity. Its phases are `installing`, `welcome_pending`, `welcome_running`, `ready` and `welcome_failed`. A database session lock serializes initialization for the same tenant, organization and user. A competing request receives HTTP 409 and can refresh state to recover the existing operation.
 
@@ -111,7 +115,7 @@ Deploy the server and contracts, Cloud authorization page, ChatKit frame, then D
 
 Existing bindings require no backfill. Keeping internal checkpoint types server-only changes no JSON storage keys and needs no additional migration. Desktop reports an upgrade requirement when an old server lacks the initialization APIs.
 
-Generic onboarding, template composition, appearance APIs and Desktop UI remain available in OSS. The cloud computer implementation is provided by Pro's capability registration; a deployment without that provider shows its actual unavailable state.
+Generic onboarding, template composition, appearance APIs and Desktop UI remain available in OSS. The cloud computer implementation is provided by Pro's capability registration; deployments without that registered provider do not offer it as an optional capability.
 
 For changes to this flow, validate:
 
@@ -122,3 +126,9 @@ For changes to this flow, validate:
 - Real activity transitions, artifact and computer view opening, dialog dismissal and focus restoration, themes, narrow windows, keyboard operation and reduced motion in Electron.
 
 Relevant regression suites live alongside [bootstrap and onboarding](https://github.com/xpert-ai/xpert/tree/main/packages/server-ai/src/assistant-binding/bosi), [public appearance](https://github.com/xpert-ai/xpert/tree/main/packages/server-ai/src/xpert/assistant-appearance) and [Desktop Host tests](https://github.com/xpert-ai/xpert/tree/main/apps/desktop/tests). Run the related backend and Desktop tests/build, plus ChatKit types and component checks when changing the shared frame contract. Runtime computer and third-party authorization checks need an environment with the corresponding services.
+
+## Shared capability catalog
+
+The list is ordered as **Already enabled**, **Optional capabilities**, then **Unavailable on this client**. The last group is collapsed by default and explains each unavailable choice. Built-ins stay enabled and are not submitted as duplicate additions. Desktop uses declared native requirements, with a fallback for older servers that only expose the stable Shell and window-control keys.
+
+Providers declare client support through `supportedClients` and native prerequisites through `clientRequirements`. Omitting client restrictions allows both Web and Desktop. The creation catalog reuses `availableForBlankAssistant`, `supportsQuickCreation` and `isEnabled`; the server rechecks registration, dependencies and models before installation. Client availability never replaces runtime authorization. Saved checkpoints take precedence over new input, retaining capability, model and connection choices when resuming from another client. Existing Assistants are not automatically recomposed or upgraded.

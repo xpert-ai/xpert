@@ -34,27 +34,27 @@ export class ChatSlashPaletteComponent {
   iconFor(option: ChatComposerSlashOption) {
     if (option.type === 'capability') {
       if (option.capability?.type === 'skill') {
-        return 'hammer'
+        return 'huge-tools'
       }
       if (option.capability?.type === 'plugin') {
-        return 'puzzle'
+        return 'huge-puzzle'
       }
-      return 'users'
+      return 'huge-users'
     }
 
     if (option.builtin?.command === 'plan') {
-      return 'list-filter-plus'
+      return 'huge-checklist'
     }
     if (option.builtin?.group === 'skill') {
-      return 'hammer'
+      return 'huge-tools'
     }
     if (option.builtin?.group === 'plugin') {
-      return 'puzzle'
+      return 'huge-puzzle'
     }
     if (option.builtin?.group === 'subAgent') {
-      return 'users'
+      return 'huge-users'
     }
-    return 'message-circle-more'
+    return 'huge-message'
   }
 
   choose(option: ChatComposerSlashOption) {

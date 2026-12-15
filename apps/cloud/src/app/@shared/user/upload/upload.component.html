@@ -12,7 +12,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody class="relative">
@@ -74,13 +74,13 @@
     </button>
     @if (step() === 1) {
       <button z-button zType="outline" type="button" (click)="downloadTempl()">
-        <z-icon zType="file_download" aria-hidden="true" />{{
+        <z-icon zType="huge-download" aria-hidden="true" />{{
           'XP.SHARED.User.DownloadTemplate' | translate: { Default: 'Download Template' }
         }}
       </button>
     } @else {
       <button z-button type="button" [zLoading]="loading()" [zDisabled]="loading() || !users().length" (click)="save()">
-        <z-icon zType="save" aria-hidden="true" />{{ 'XP.ACTIONS.Save' | translate: { Default: 'Save' } }}
+        <z-icon zType="huge-save" aria-hidden="true" />{{ 'XP.ACTIONS.Save' | translate: { Default: 'Save' } }}
       </button>
     }
   </footer>

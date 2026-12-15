@@ -79,7 +79,12 @@
                           {{ prefix + 'Citations' | translate: { n: p.evidenceEventIds.length } }}
                         </p>
                         <button z-button (click)="showProposal(p)">
-                          {{ prefix + 'GoBuild' | translate }}<i class="ri-arrow-right-line"></i>
+                          {{ prefix + 'GoBuild' | translate
+                          }}<z-icon
+                            zType="huge-arrow-right"
+                            class="inline-flex size-[1em] text-[length:inherit]"
+                            aria-hidden="true"
+                          />
                         </button>
                       </div>
                     }
@@ -162,7 +167,11 @@
                                         ? 'ViewChecks'
                                         : 'Prepare') | translate
                               }}
-                              <i class="ri-arrow-right-line" aria-hidden="true"></i>
+                              <z-icon
+                                zType="huge-arrow-right"
+                                class="inline-flex size-[1em] text-[length:inherit]"
+                                aria-hidden="true"
+                              />
                             </button>
                           </td>
                         </tr>
@@ -293,8 +302,12 @@
                     zType="outline"
                     routerLink="/agent-evolution/learning"
                     [queryParams]="{ target: p.targetId, proposalId: p.proposalId, revision: p.revision }"
-                    >{{ prefix + 'ViewSource' | translate }}<i class="ri-arrow-right-up-line"></i
-                  ></a>
+                    >{{ prefix + 'ViewSource' | translate
+                    }}<z-icon
+                      zType="huge-arrow-up-right"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                  /></a>
                 </div>
                 <div class="p-5">
                   <h3 class="font-semibold">{{ prefix + 'BuildBasis' | translate }}</h3>
@@ -351,7 +364,11 @@
                     </div>
                     @if (canManage()) {
                       <button z-button zType="outline" (click)="editDataset()">
-                        <i class="ri-database-2-line"></i>{{ 'XP.AgentEvolution.CreateDataset' | translate }}
+                        <z-icon
+                          zType="huge-database"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />{{ 'XP.AgentEvolution.CreateDataset' | translate }}
                       </button>
                     }
                   </div>
@@ -409,7 +426,11 @@
                       {{ prefix + 'ExplicitChoice' | translate }}
                     }</span
                   ><button z-button [zDisabled]="!canRun()" (click)="confirm()">
-                    <i class="ri-play-circle-line"></i>{{ prefix + 'RunReplay' | translate }}
+                    <z-icon
+                      zType="huge-play-circle"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />{{ prefix + 'RunReplay' | translate }}
                   </button>
                 </div>
               }
@@ -420,7 +441,11 @@
                   <h2 class="flex items-center gap-2 text-lg font-semibold">
                     {{ title(id()!) }}
                     <span class="rounded bg-state-warning-hover/20 px-2 text-sm text-text-warning"
-                      ><i class="ri-loader-4-line inline-block animate-spin"></i>
+                      ><z-icon
+                        zType="huge-loader"
+                        class="inline-flex size-[1em] text-[length:inherit] inline-block animate-spin"
+                        aria-hidden="true"
+                      />
                       {{ prefix + 'status_running' | translate }}</span
                     >
                   </h2>
@@ -496,8 +521,9 @@
       </section>
       <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-text-secondary">
         <p>
-          <i class="ri-information-line mr-1"></i
-          >{{ prefix + (stage() === 'result' ? 'HistoryNote' : 'DirectoryNote') | translate }}
+          <z-icon zType="huge-info" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />{{
+            prefix + (stage() === 'result' ? 'HistoryNote' : 'DirectoryNote') | translate
+          }}
         </p>
         <div class="flex flex-wrap items-center gap-3">
           @if (stage() === 'result' && run()?.status !== 'running') {
@@ -506,7 +532,7 @@
               class="text-sm font-medium text-text-accent hover:underline focus-visible:underline"
               (click)="inspectEvidence('raw')"
             >
-              <i class="ri-code-s-slash-line" aria-hidden="true"></i>
+              <z-icon zType="huge-code" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               {{ 'XP.AgentEvolution.ReplayHistory.Raw' | translate }}
             </button>
           }
@@ -515,7 +541,12 @@
               class="text-sm font-medium text-text-accent hover:underline focus-visible:underline"
               (click)="go({ changeId: id()!, view: 'checks' })"
             >
-              {{ prefix + 'Governance' | translate }}<i class="ri-arrow-right-s-line"></i>
+              {{ prefix + 'Governance' | translate
+              }}<z-icon
+                zType="huge-chevron-right"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
             </button>
           }
           @if (record(); as rec) {
@@ -525,7 +556,12 @@
                 routerLink="/agent-evolution/release"
                 [queryParams]="{ target: rec.targetId, changeId: rec.id }"
               >
-                {{ 'XP.AgentEvolution.TabRelease' | translate }}<i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+                {{ 'XP.AgentEvolution.TabRelease' | translate
+                }}<z-icon
+                  zType="huge-chevron-right"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />
               </a>
             }
           }

@@ -31,6 +31,7 @@ import { TenantService } from './tenant.service'
 import { UserCreateCommand } from '../user/commands'
 import { FeatureBulkCreateCommand } from '../feature/commands'
 import { LanguageInitCommand } from '../language/commands'
+import { TenantSettingSaveCommand } from './tenant-setting/commands'
 import {
 	ANONYMOUS_TENANT_RESOLUTION_REQUEST_KEY,
 	AnonymousTenantResolution,
@@ -177,7 +178,9 @@ export class TenantController extends CrudController<Tenant> {
 		await this.commandBus.execute(new LanguageInitCommand())
 		await this.commandBus.execute(new FeatureBulkCreateCommand())
 		const user = await this.commandBus.execute(new UserCreateCommand(entity.superAdmin))
-		return await this.tenantService.onboardTenant(preparedEntity, user, { skipSubdomainPreparation: true })
+		const tenant = await this.tenantService.onboardTenant(preparedEntity, user, { skipSubdomainPreparation: true })
+		await this.commandBus.execute(new TenantSettingSaveCommand({ onboardingStep: 'model' }, tenant.id))
+		return tenant
 	}
 
 	@ApiOperation({

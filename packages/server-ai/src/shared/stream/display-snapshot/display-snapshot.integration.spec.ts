@@ -116,12 +116,34 @@ integration('display recovery / real PostgreSQL and Redis', () => {
         const emit = (data: unknown) => source.next({ data } as MessageEvent)
         emit({ type: 'event', event: 'on_message_start', data: message })
         const cursor = await waitFor(async () => (await store.read(scope, threadId, runId))?.cursor)
+        emit({
+            type: 'message',
+            data: {
+                type: 'component',
+                id: 'dispatch',
+                executionId: runId,
+                data: { category: 'Tool', tool: 'delegate', title: 'Delegate review', status: 'running' }
+            }
+        })
+        emit({
+            type: 'event',
+            event: 'on_agent_start',
+            data: {
+                id: 'agent',
+                parentId: runId,
+                title: 'Reviewer',
+                status: 'running',
+                metadata: { invocationKind: 'sub_agent', sourceToolCallId: 'dispatch', model: 'private-model' }
+            }
+        })
         let calls = 0
         const runTool = () => {
             calls++
             const component = {
                 type: 'component' as const,
                 id: 'tool-1',
+                executionId: 'agent',
+                parentExecutionId: runId,
                 data: {
                     category: 'Tool',
                     tool: 'sandbox_shell',
@@ -134,7 +156,7 @@ integration('display recovery / real PostgreSQL and Redis', () => {
             emit({ type: 'message', data: component })
         }
         runTool()
-        for (let n = 0; n < 220; n++)
+        for (let n = 2; n < 220; n++)
             emit({ type: 'event', event: 'on_agent_start', data: { id: 'agent', status: 'running' } })
         await waitFor(async () => (await store.read(scope, threadId, runId))?.revision === 222)
         const first = await redis.xRange(service.getStreamKey(threadId, runId), '-', '+', { COUNT: 1 })
@@ -159,6 +181,8 @@ integration('display recovery / real PostgreSQL and Redis', () => {
         const completed = {
             type: 'component' as const,
             id: 'tool-1',
+            executionId: 'agent',
+            parentExecutionId: runId,
             data: { category: 'Tool', tool: 'sandbox_shell', status: 'success' }
         }
         appendMessageContent(message, completed)
@@ -176,9 +200,28 @@ integration('display recovery / real PostgreSQL and Redis', () => {
         received.push(...(await done))
         expect(received[0].data).toMatchObject({
             type: 'stream_snapshot',
-            snapshot: { cursor: snapshot.cursor },
+            snapshot: {
+                cursor: snapshot.cursor,
+                messages: [
+                    {
+                        content: [
+                            { id: 'dispatch', executionId: runId },
+                            { id: 'tool-1', executionId: 'agent', parentExecutionId: runId }
+                        ],
+                        agentRuns: [
+                            {
+                                id: 'agent',
+                                parentId: runId,
+                                invocationKind: 'sub_agent',
+                                sourceToolCallId: 'dispatch'
+                            }
+                        ]
+                    }
+                ]
+            },
             continuous: true
         })
+        expect(JSON.stringify(received[0].data)).not.toContain('private-model')
         expect(JSON.stringify(received[0].data)).toContain('sandbox_shell')
         expect(JSON.stringify(received[0].data)).toContain('running')
         expect(JSON.stringify(received.slice(1))).toContain('success')

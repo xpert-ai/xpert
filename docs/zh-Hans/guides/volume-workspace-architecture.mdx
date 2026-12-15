@@ -462,7 +462,7 @@ Xpert 运行时工作目录由 `XpertWorkAreaResolver` 统一解析，入口在 
 ### 创建与兼容规则
 
 - Xpert 表新增非空 `workspaceDataScope` 字段，数据库默认值为 `shared`；旧记录和旧客户端保持共享模式。
-- 空白创建、模板创建、DSL 导入、模板安装、ClawXpert 创建和复制在创建前都可以选择策略。
+- 支持 `workspaceDataScope` 的创建、导入、模板安装和复制接口可在创建前指定策略。简化后的 Assistant 新建和 Bosi 初始化向导不展示该字段，省略时使用默认的 `shared` 策略。
 - Project 创建不再自动安装“项目助手”；加入 Project 的 Xpert 运行时始终使用 Project Volume，因此其非 Project 数据策略在该场景下被忽略。
 - 策略不写入 DSL。导入或同步模板时，portable 内容不能覆盖本地 Xpert 的数据归属。
 - 本次不移动、复制或删除任何 `/xpert/<xpertId>` 文件。已有 Xpert 如需改策略，应复制为新 Xpert，再按需人工迁移文件。
@@ -655,13 +655,13 @@ Connector 不写入 Project Volume。它是独立的作用域绑定：
 
 ### 共享文件 Workbench View
 
-项目文件标签与平台提供的 Agent Workbench 文件入口共用 `platform.workspace-files__files`。Project 宿主使用已授权的项目 volume；Agent 宿主优先使用当前项目，否则采用已发布 Assistant 的运行时绑定。`user` / `user.files` 宿主注册支持当前操作者的个人 volume。
+Web 项目文件直链与 Agent Workbench 文件入口共用 `platform.workspace-files__files`。Project 宿主使用已授权的项目 volume。Agent 宿主优先使用当前项目，否则采用已发布 Assistant 的运行时绑定。`user` / `user.files` 宿主注册支持当前操作者的个人 volume。
 
 使用方法、格式支持、传输限制及其他 volume 适配见[共享文件 Workbench View](/zh-Hans/guides/shared-files-workbench)。共享 View 保留领域授权和受管路径规则；ChatKit 现有原生“文件/文件夹”入口仍独立保留。
 
 ### Conversation workspace 文件接口
 
-ClawXpert 文件面板以及相关预览 / 编辑流程使用 conversation 文件接口：
+Bosi 文件面板以及相关预览 / 编辑流程使用 conversation 文件接口：
 
 ```text
 GET    /api/chat-conversation/:conversationId/files
@@ -1029,3 +1029,9 @@ constructor(
 - 需要知识库上传、知识流水线或文档派生资产目录时用 `KnowledgeWorkAreaResolver`。
 - 需要浏览受控子目录时用 `VolumeSubtreeClient`。
 - 保留旧 static helper 只做兼容，不要把它们当作新的主入口。
+
+## 同一助手在不同会话里看到的文件不同
+
+1. 确认会话是否绑定项目。有项目时先核对项目 ID、成员权限和项目文件工作区。
+2. 对非项目会话，比较实际 Assistant ID 及创建时的 `workspaceDataScope`。`shared` 的授权用户看到同一根目录，`user` 按用户隔离。相同助手名称或相同创作工作区都不能证明使用了同一卷。
+3. 比较会话 `/workspace` 返回的相对路径与运行时路径映射。文件面板列出工作区内容，`/files` 只列出会话附件。不要通过拼接服务器绝对路径或更换用户 ID 修复差异。

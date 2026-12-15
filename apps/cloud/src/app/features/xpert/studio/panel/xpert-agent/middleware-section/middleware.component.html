@@ -1,10 +1,11 @@
 <div class="flex items-center gap-1 px-2 py-1">
-  <i class="ri-stack-fill text-indigo-500"></i>
+  <z-icon zType="huge-layers" class="inline-flex size-[1em] text-[length:inherit] text-indigo-500" aria-hidden="true" />
   <div class="text-sm font-semibold text-text-secondary">
     {{ 'XP.KEY_WORDS.Middleware' | translate: { Default: 'Middleware' } }}
   </div>
-  <i
-    class="ri-information-2-line text-text-tertiary opacity-50 hover:opacity-100"
+  <z-icon
+    zType="huge-info"
+    class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary opacity-50 hover:opacity-100"
     [zTooltip]="
       'XP.Xpert.AgentMiddlewaresTooltip'
         | translate
@@ -14,7 +15,8 @@
             }
     "
     zPosition="top"
-  ></i>
+    aria-hidden="true"
+  />
 </div>
 <div class="flex flex-col gap-1" cdkDropList (cdkDropListDropped)="drop($event)">
   @for (middleware of middlewares(); track middleware.node.key; let index = $index) {
@@ -23,10 +25,12 @@
       cdkDrag
       cdkDragLockAxis="y"
     >
-      <i
-        class="ri-draggable mt-0.5 cursor-grab text-text-tertiary opacity-50 group-hover:opacity-100"
+      <z-icon
+        zType="huge-grip"
+        class="inline-flex size-[1em] text-[length:inherit] mt-0.5 cursor-grab text-text-tertiary opacity-50 group-hover:opacity-100"
         cdkDragHandle
-      ></i>
+        aria-hidden="true"
+      />
 
       @if (middleware.strategy?.meta.icon; as icon) {
         <xp-icon
@@ -54,8 +58,9 @@
             }}
           </div>
           @if (middleware.strategy?.meta?.deprecated) {
-            <i
-              class="ri-alert-line shrink-0 text-text-warning"
+            <z-icon
+              zType="huge-alert"
+              class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-warning"
               [zTooltip]="
                 middleware.strategy?.meta?.deprecationMessage
                   ? (middleware.strategy?.meta?.deprecationMessage | i18n)
@@ -67,7 +72,8 @@
                         })
               "
               zPosition="top"
-            ></i>
+              aria-hidden="true"
+            />
           }
           <div class="text-text-tertiary text-xs font-mono truncate">
             {{ middleware.strategy?.meta.name || middleware.node.key }}

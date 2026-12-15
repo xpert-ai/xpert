@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, input, model } from '@angular/core
 import { toSignal } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
 import { injectIntegrationAPI } from '@cloud/app/@core'
-import { XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { NgxControlValueAccessor } from 'ngxtension/control-value-accessor'
 import { derivedAsync } from 'ngxtension/derived-async'
@@ -14,7 +14,7 @@ import { XpSelectComponent } from '../../common'
 
 @Component({
   standalone: true,
-  imports: [FormsModule, TranslateModule, XpSelectComponent, IconComponent, XpI18nPipe],
+  imports: [ZardIconComponent, FormsModule, TranslateModule, XpSelectComponent, IconComponent, XpI18nPipe],
   selector: 'xp-integration-select',
   templateUrl: 'select.component.html',
   styleUrls: ['select.component.scss'],

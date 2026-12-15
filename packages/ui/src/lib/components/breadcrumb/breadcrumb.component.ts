@@ -30,7 +30,7 @@ import { mergeClasses } from '../../utils/merge-classes'
 @Component({
   selector: 'z-breadcrumb-ellipsis, [z-breadcrumb-ellipsis]',
   imports: [ZardIconComponent],
-  template: ` <z-icon zType="ellipsis" /> `,
+  template: ` <z-icon zType="huge-more" /> `,
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: {
@@ -77,7 +77,7 @@ export class ZardBreadcrumbEllipsisComponent {
         } @else if (separator()) {
           {{ separator() }}
         } @else {
-          <z-icon zType="chevron-right" />
+          <z-icon zType="huge-chevron-right" />
         }
       </li>
     }

@@ -1,131 +1,129 @@
 <div class="flex min-w-0 flex-col gap-4">
-  <div class="flex justify-center pb-2">
-    <ul
-      class="w-full p-1 flex flex-wrap items-center justify-center gap-2 bg-hover-bg rounded-xl"
-      cdkListbox
-      [(ngModel)]="types"
-      (ngModelChange)="updateType($event)"
-    >
-      <li
-        xpDialogControl="single"
-        #option1="cdkOption"
-        class="flex flex-1 items-center justify-center rounded-md font-medium"
-        [class.selected]="option1.isSelected()"
-        [cdkOption]="eMCPServerType.SSE"
-        [cdkOptionDisabled]="!!toolsetId()"
-        [attr.disabled]="!!toolsetId()"
+  @if (!identityOnly()) {
+    <div class="flex justify-center pb-2">
+      <ul
+        class="w-full p-1 flex flex-wrap items-center justify-center gap-2 bg-hover-bg rounded-xl"
+        cdkListbox
+        [(ngModel)]="types"
+        (ngModelChange)="updateType($event)"
       >
-        <i class="ri-route-line mr-1"></i>SSE
-      </li>
-      <li
-        xpDialogControl="single"
-        #option4="cdkOption"
-        class="flex flex-1 items-center justify-center rounded-md font-medium"
-        [class.selected]="option4.isSelected()"
-        [cdkOption]="eMCPServerType.HTTP"
-        [cdkOptionDisabled]="!!toolsetId()"
-        [attr.disabled]="!!toolsetId()"
-      >
-        <i class="ri-global-line mr-1"></i>HTTP
-      </li>
-      <li
-        xpDialogControl="single"
-        #option2="cdkOption"
-        class="flex flex-1 items-center justify-center rounded-md font-medium"
-        [class.selected]="option2.isSelected()"
-        [cdkOption]="eMCPServerType.STDIO"
-        [cdkOptionDisabled]="!!toolsetId()"
-        [attr.disabled]="!!toolsetId()"
-      >
-        <i class="ri-terminal-line mr-1"></i>StandIO
-      </li>
-
-      <li
-        xpDialogControl="single"
-        #option3="cdkOption"
-        class="relative flex flex-1 items-center justify-center rounded-md font-medium"
-        [class.selected]="option3.isSelected()"
-        [cdkOption]="eMCPServerType.CODE"
-        [cdkOptionDisabled]="!pro || !!toolsetId()"
-        [attr.disabled]="!pro || !!toolsetId()"
-      >
-        <i class="ri-code-s-slash-line mr-1"></i>Code
-        @if (!pro) {
-          <div
-            class="absolute -right-1 -top-1 w-5 h-5 flex justify-center items-center shadow-sm rounded-md bg-components-card-bg text-text-warning"
-            [zTooltip]="'PRO'"
-            zPosition="top"
-          >
-            <i class="ri-shining-2-fill"></i>
-          </div>
-        }
-      </li>
-    </ul>
-  </div>
-
-  <div class="select-none relative">
-    <div class="flex justify-between items-center">
-      <div class="py-2 leading-5 font-medium">
-        {{ 'XP.Xpert.Schema' | translate: { Default: 'Schema' } }}
-        <span class="ml-1 text-destructive">*</span>
-      </div>
-      <div class="mx-2 w-px h-3 bg-border"></div>
-      <a
-        href="https://modelcontextprotocol.io/introduction"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="group flex items-center h-[18px] space-x-1 text-primary hover:text-primary/80"
-      >
-        <div class="text-xs font-normal">
-          {{ 'XP.Xpert.ViewMCPSpec' | translate: { Default: 'View the MCP Specification' } }}
-        </div>
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          class="w-3.5 h-3.5 transition-transform group-hover:translate-x-2"
+        <li
+          xpDialogControl="single"
+          #option1="cdkOption"
+          class="flex flex-1 items-center justify-center rounded-md font-medium"
+          [class.selected]="option1.isSelected()"
+          [cdkOption]="eMCPServerType.SSE"
+          [cdkOptionDisabled]="!!toolsetId()"
+          [attr.disabled]="!!toolsetId()"
         >
-          <g id="link-external-02">
-            <path
-              id="Icon"
-              d="M10.5 4.5L10.5 1.5M10.5 1.5H7.49999M10.5 1.5L6 6M5 1.5H3.9C3.05992 1.5 2.63988 1.5 2.31901 1.66349C2.03677 1.8073 1.8073 2.03677 1.66349 2.31901C1.5 2.63988 1.5 3.05992 1.5 3.9V8.1C1.5 8.94008 1.5 9.36012 1.66349 9.68099C1.8073 9.96323 2.03677 10.1927 2.31901 10.3365C2.63988 10.5 3.05992 10.5 3.9 10.5H8.1C8.94008 10.5 9.36012 10.5 9.68099 10.3365C9.96323 10.1927 10.1927 9.96323 10.3365 9.68099C10.5 9.36012 10.5 8.94008 10.5 8.1V7"
-              stroke="currentColor"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            ></path>
-          </g>
-        </svg>
-      </a>
+          <z-icon zType="huge-route" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />SSE
+        </li>
+        <li
+          xpDialogControl="single"
+          #option4="cdkOption"
+          class="flex flex-1 items-center justify-center rounded-md font-medium"
+          [class.selected]="option4.isSelected()"
+          [cdkOption]="eMCPServerType.HTTP"
+          [cdkOptionDisabled]="!!toolsetId()"
+          [attr.disabled]="!!toolsetId()"
+        >
+          <z-icon zType="huge-globe" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />HTTP
+        </li>
+        <li
+          xpDialogControl="single"
+          #option2="cdkOption"
+          class="flex flex-1 items-center justify-center rounded-md font-medium"
+          [class.selected]="option2.isSelected()"
+          [cdkOption]="eMCPServerType.STDIO"
+          [cdkOptionDisabled]="!!toolsetId()"
+          [attr.disabled]="!!toolsetId()"
+        >
+          <z-icon
+            zType="huge-terminal"
+            class="inline-flex size-[1em] text-[length:inherit] mr-1"
+            aria-hidden="true"
+          />StandIO
+        </li>
 
-      <div class="flex-1"></div>
+        <li
+          xpDialogControl="single"
+          #option3="cdkOption"
+          class="relative flex flex-1 items-center justify-center rounded-md font-medium"
+          [class.selected]="option3.isSelected()"
+          [cdkOption]="eMCPServerType.CODE"
+          [cdkOptionDisabled]="!pro || !!toolsetId()"
+          [attr.disabled]="!pro || !!toolsetId()"
+        >
+          <z-icon zType="huge-code" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />Code
+          @if (!pro) {
+            <div
+              class="absolute -right-1 -top-1 w-5 h-5 flex justify-center items-center shadow-sm rounded-md bg-components-card-bg text-text-warning"
+              [zTooltip]="'PRO'"
+              zPosition="top"
+            >
+              <z-icon zType="huge-sparkles" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+            </div>
+          }
+        </li>
+      </ul>
     </div>
-  </div>
 
-  @if (types()[0] === eMCPServerType.SSE || types()[0] === eMCPServerType.HTTP) {
-    <div class="">
-      <div class="text-semibold mb-1 flex h-6 items-center gap-1 text-text-secondary">
-        <div class="truncate">{{ 'XP.MCP.Url' | translate: { Default: 'Url' } }}</div>
+    <div class="select-none relative">
+      <div class="flex justify-between items-center">
+        <div class="py-2 leading-5 font-medium">
+          {{ 'XP.Xpert.Schema' | translate: { Default: 'Schema' } }}
+          <span class="ml-1 text-destructive">*</span>
+        </div>
+        <div class="mx-2 w-px h-3 bg-border"></div>
+        <a
+          href="https://modelcontextprotocol.io/introduction"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="group flex items-center h-[18px] space-x-1 text-primary hover:text-primary/80"
+        >
+          <div class="text-xs font-normal">
+            {{ 'XP.Xpert.ViewMCPSpec' | translate: { Default: 'View the MCP Specification' } }}
+          </div>
+          <z-icon
+            zType="huge-external-link"
+            class="w-3.5 h-3.5 transition-transform group-hover:translate-x-2"
+            aria-hidden="true"
+          />
+        </a>
+
+        <div class="flex-1"></div>
       </div>
-      <div class="grow">
-        <div class="relative w-full">
-          <input z-input class="w-full" [(ngModel)]="url" />
+    </div>
+  }
+  @if (types()[0] === eMCPServerType.SSE || types()[0] === eMCPServerType.HTTP) {
+    @if (!identityOnly()) {
+      <div class="">
+        <div class="text-semibold mb-1 flex h-6 items-center gap-1 text-text-secondary">
+          <div class="truncate">{{ 'XP.MCP.Url' | translate: { Default: 'Url' } }}</div>
+        </div>
+        <div class="grow">
+          <div class="relative w-full">
+            <input z-input class="w-full" [attr.aria-invalid]="urlHasCredentials()" [(ngModel)]="url" />
+            @if (urlHasCredentials()) {
+              <p role="alert" class="mt-1 text-sm text-destructive">{{ 'XP.MCP.UrlCredentials' | translate }}</p>
+            }
+          </div>
         </div>
       </div>
-    </div>
 
-    @if (types()[0] === eMCPServerType.SSE) {
-      <div class="rounded-lg bg-background-default-subtle p-3 text-sm text-text-secondary">
-        {{
-          'XP.MCP.LegacySseNotice'
-            | translate
-              : { Default: 'SSE is supported for existing servers only. Use Streamable HTTP for new MCP capabilities.' }
-        }}
-      </div>
+      @if (types()[0] === eMCPServerType.SSE) {
+        <div class="rounded-lg bg-background-default-subtle p-3 text-sm text-text-secondary">
+          {{
+            'XP.MCP.LegacySseNotice'
+              | translate
+                : {
+                    Default: 'SSE is supported for existing servers only. Use Streamable HTTP for new MCP capabilities.'
+                  }
+          }}
+        </div>
+      }
     }
-
-    <div class="my-4 space-y-3 border-t border-border pt-4">
+    <div class="space-y-3" [class]="identityOnly() ? '' : 'my-4 border-t border-border pt-4'">
       <div class="text-semibold flex h-6 items-center text-text-secondary">
         {{ 'XP.MCP.Authentication' | translate: { Default: 'Authentication' } }}
       </div>
@@ -181,9 +179,11 @@
             <z-select-item zValue="user">
               {{ 'XP.MCP.OAuthUserBinding' | translate: { Default: 'Current user' } }}
             </z-select-item>
-            <z-select-item zValue="organization">
-              {{ 'XP.MCP.OAuthOrganizationBinding' | translate: { Default: 'Organization' } }}
-            </z-select-item>
+            @if (canManage() || oauthBinding === 'organization') {
+              <z-select-item zValue="organization">
+                {{ 'XP.MCP.OAuthOrganizationBinding' | translate: { Default: 'Organization' } }}
+              </z-select-item>
+            }
           </z-select>
           <input
             z-input
@@ -194,13 +194,17 @@
         </div>
         @if (toolsetId()) {
           <div xpDialogActionGroup="inline" class="flex flex-wrap items-center gap-2">
-            <button type="button" z-button (click)="authorizeOAuth()">
-              {{ 'XP.MCP.AuthorizeOAuth' | translate: { Default: 'Authorize' } }}
-            </button>
+            @if (oauthBinding === 'user' || canManage()) {
+              <button type="button" z-button (click)="authorizeOAuth()">
+                {{ 'XP.MCP.AuthorizeOAuth' | translate: { Default: 'Authorize' } }}
+              </button>
+            }
             <button type="button" z-button zType="outline" (click)="refreshOAuthStatus()">
               {{ 'XP.MCP.RefreshOAuthStatus' | translate: { Default: 'Refresh status' } }}
             </button>
-            @if (oauthStatus() === 'connected' || oauthStatus() === 'expired') {
+            @if (
+              (oauthBinding === 'user' || canManage()) && (oauthStatus() === 'connected' || oauthStatus() === 'expired')
+            ) {
               <button type="button" z-button zType="destructive" (click)="disconnectOAuth()">
                 {{ 'XP.MCP.DisconnectOAuth' | translate: { Default: 'Disconnect' } }}
               </button>
@@ -209,12 +213,9 @@
               {{ 'XP.MCP.OAuthStatus' | translate: { Default: 'OAuth status' } }}: {{ oauthStatus() }}
             </span>
           </div>
-        } @else {
+        } @else if (!identityOnly()) {
           <div class="text-xs text-text-secondary">
-            {{
-              'XP.MCP.SaveBeforeOAuth'
-                | translate: { Default: 'Save this MCP toolset before starting OAuth authorization.' }
-            }}
+            {{ 'XP.MCP.UseWizard' | translate }}
           </div>
         }
         @if (oauthMessage()) {
@@ -237,7 +238,7 @@
               [attr.aria-label]="'XP.KEY_WORDS.AddItem' | translate"
               (click)="addHeader()"
             >
-              <z-icon zType="plus" /></button
+              <z-icon zType="huge-add" /></button
           ></span>
         </div>
 
@@ -271,7 +272,7 @@
                   [attr.aria-label]="'XP.ACTIONS.Remove' | translate"
                   (click)="removeHeader(row[0])"
                 >
-                  <z-icon zType="x" /></button
+                  <z-icon zType="huge-close" /></button
               ></span>
             </div>
           } @empty {
@@ -285,7 +286,8 @@
       </div>
     }
   } @else {
-    <div class="">
+    <p class="mb-3 text-sm text-muted-foreground">{{ 'XP.MCP.RunHost' | translate }}</p>
+    <div>
       <div class="mb-1 flex justify-between items-center gap-1 text-text-secondary">
         <div class="truncate">{{ 'XP.MCP.Command' | translate: { Default: 'Command' } }}</div>
       </div>
@@ -309,7 +311,7 @@
             [attr.aria-label]="'XP.KEY_WORDS.AddItem' | translate"
             (click)="addArg()"
           >
-            <z-icon zType="plus" /></button
+            <z-icon zType="huge-add" /></button
         ></span>
       </div>
       <div class="grow space-y-2">
@@ -332,7 +334,7 @@
                 [attr.aria-label]="'XP.ACTIONS.Remove' | translate"
                 (click)="removeArg(i)"
               >
-                <z-icon zType="x" /></button
+                <z-icon zType="huge-close" /></button
             ></span>
           </div>
         } @empty {
@@ -359,7 +361,7 @@
               [attr.aria-label]="'XP.KEY_WORDS.AddItem' | translate"
               (click)="addEnv()"
             >
-              <z-icon zType="plus" /></button
+              <z-icon zType="huge-add" /></button
           ></span>
         </div>
 
@@ -387,7 +389,7 @@
                   [attr.aria-label]="'XP.ACTIONS.Remove' | translate"
                   (click)="removeEnv(row[0])"
                 >
-                  <z-icon zType="x" /></button
+                  <z-icon zType="huge-close" /></button
               ></span>
             </div>
           } @empty {
@@ -402,219 +404,240 @@
     }
   }
 
-  <!-- @if (types()[0] !== eMCPServerType.STDIO) { -->
-  <div class="my-4">
-    <div class="mb-1 flex justify-between items-center gap-1 text-text-secondary">
-      <div class="truncate">{{ 'XP.MCP.Reconnect' | translate: { Default: 'Reconnect' } }}</div>
+  @if (!identityOnly()) {
+    <!-- @if (types()[0] !== eMCPServerType.STDIO) { -->
+    <div class="my-4">
+      <div class="mb-1 flex justify-between items-center gap-1 text-text-secondary">
+        <div class="truncate">{{ 'XP.MCP.Reconnect' | translate: { Default: 'Reconnect' } }}</div>
 
-      <z-switch [(ngModel)]="reconnectEnabled" />
-    </div>
-
-    @if (reconnectEnabled()) {
-      <div class="flex items-center gap-2">
-        <input
-          class="xp-input grow"
-          type="number"
-          [placeholder]="
-            'XP.MCP.ReconnectMaxAttempts' | translate: { Default: 'Maximum number of connection attempts' }
-          "
-          [(ngModel)]="maxAttempts"
-        />
-
-        <input
-          class="xp-input grow"
-          type="number"
-          [placeholder]="
-            'XP.MCP.ReconnectDelayMs' | translate: { Default: 'Delay in milliseconds between restart attempts' }
-          "
-          [(ngModel)]="delayMs"
-        />
+        <z-switch [(ngModel)]="reconnectEnabled" />
       </div>
-    }
-  </div>
-  <!-- } -->
 
-  <div class="my-2">
-    <div class="mb-1 flex justify-between items-center gap-1 text-text-secondary">
-      <div class="truncate">{{ 'XP.MCP.ToolNamePrefix' | translate: { Default: 'Tool Name Prefix' } }}</div>
-    </div>
-    <div class="grow">
-      <div class="relative w-full">
-        <input z-input class="w-full" [(ngModel)]="toolNamePrefix" />
-      </div>
-    </div>
-  </div>
+      @if (reconnectEnabled()) {
+        <div class="flex items-center gap-2">
+          <input
+            class="xp-input grow"
+            type="number"
+            [placeholder]="
+              'XP.MCP.ReconnectMaxAttempts' | translate: { Default: 'Maximum number of connection attempts' }
+            "
+            [(ngModel)]="maxAttempts"
+          />
 
-  <div xpDialogActionGroup="inline" class="mt-4 flex flex-wrap gap-2">
-    <button type="button" z-button class="flex-1" [zLoading]="loading()" [zDisabled]="loading()" (click)="connect()">
-      <i class="ri-play-large-line mr-1"></i>
-      {{ 'XP.MCP.Connect' | translate: { Default: 'Connect' } }}
-    </button>
-
-    @if (loading()) {
-      <button type="button" z-button zType="destructive" (click)="stopConnect()">
-        <div class="w-full text-center">
-          <i class="ri-stop-line"></i>
-          {{ 'XP.Xpert.Stop' | translate: { Default: 'Stop' } }}
+          <input
+            class="xp-input grow"
+            type="number"
+            [placeholder]="
+              'XP.MCP.ReconnectDelayMs' | translate: { Default: 'Delay in milliseconds between restart attempts' }
+            "
+            [(ngModel)]="delayMs"
+          />
         </div>
-      </button>
-    }
-  </div>
-  <div class="flex justify-center items-center gap-2 p-2">
-    @if (timer()) {
-      <div class="font-mono text-sm text-text-secondary mr-2 -ml-8" [xpTimer]="timer()" [stopTime]="stopTime()"></div>
-    }
-    @if (loading()) {
-      <span class="mr-1 xpert-status-indicator xpert-status-indicator--running"></span>
-      {{ 'XP.MCP.Connecting' | translate: { Default: 'Connecting' } }}
-    } @else if (tools()?.length) {
-      <span class="mr-1 xpert-status-indicator xpert-status-indicator--success"></span>
-      {{ 'XP.MCP.Connected' | translate: { Default: 'Connected' } }}
-    } @else if (error()) {
-      <span class="mr-1 xpert-status-indicator xpert-status-indicator--error"></span>
-      {{ 'XP.MCP.Error' | translate: { Default: 'Error' } }}
-    }
-  </div>
-
-  @if (error()) {
-    <div
-      class="p-4 text-sm text-text-destructive whitespace-pre-line break-all rounded-xl bg-background-default-subtle"
-    >
-      {{ error() }}
-    </div>
-  }
-  @if (logs()?.length) {
-    <div class="text-semibold px-2 flex h-6 justify-between items-center gap-1 text-text-secondary">
-      <div class="truncate">{{ 'XP.MCP.Logs' | translate: { Default: 'Logs' } }}</div>
-    </div>
-    <div
-      class="p-4 text-sm text-text-secondary whitespace-pre-line break-all rounded-xl space-y-1 max-h-80 overflow-y-auto bg-background-default-subtle"
-      xpAutoScrollBottom
-      [dataSource]="logs()"
-    >
-      @for (log of logs(); track log) {
-        <div>{{ log }}</div>
       }
     </div>
-  }
-</div>
+    <!-- } -->
 
-<div class="border-l border-solid border-divider-regular my-2"></div>
+    <div class="my-2">
+      <div class="mb-1 flex justify-between items-center gap-1 text-text-secondary">
+        <div class="truncate">{{ 'XP.MCP.ToolNamePrefix' | translate: { Default: 'Tool Name Prefix' } }}</div>
+      </div>
+      <div class="grow">
+        <div class="relative w-full">
+          <input z-input class="w-full" [(ngModel)]="toolNamePrefix" />
+        </div>
+      </div>
+    </div>
 
-<div class="flex-1">
-  <div class="border-b border-divider-deep">
-    <nav
-      class="flex gap-x-1"
-      aria-label="Tabs"
-      role="tablist"
-      aria-orientation="horizontal"
-      cdkListbox
-      [(ngModel)]="views"
-    >
-      @if (types()[0] !== eMCPServerType.SSE && types()[0] !== eMCPServerType.HTTP) {
-        <button
-          #view1="cdkOption"
-          type="button"
-          class="view-option p-2 inline-flex items-center gap-x-2 border-b-2 border-transparent text-sm whitespace-nowrap text-text-tertiary hover:text-primary focus:outline-hidden focus:text-primary disabled:opacity-50 disabled:pointer-events-none active"
-          id="tabs-with-icons-item-1"
-          aria-selected="true"
-          data-hs-tab="#tabs-with-icons-1"
-          aria-controls="tabs-with-icons-1"
-          role="tab"
-          [cdkOption]="'script'"
-          [class.active]="view1.isSelected()"
-        >
-          <i class="ri-terminal-box-line text-lg"></i>
-          {{ 'XP.MCP.InitScript' | translate: { Default: 'Init Script' } }}
-        </button>
-      }
-      @if (types()[0] === eMCPServerType.CODE) {
-        <button
-          #view2="cdkOption"
-          type="button"
-          class="view-option p-2 inline-flex items-center gap-x-2 border-b-2 border-transparent text-sm whitespace-nowrap text-text-tertiary hover:text-primary focus:outline-hidden focus:text-primary disabled:opacity-50 disabled:pointer-events-none active"
-          id="tabs-with-icons-item-1"
-          aria-selected="true"
-          data-hs-tab="#tabs-with-icons-1"
-          aria-controls="tabs-with-icons-1"
-          role="tab"
-          [cdkOption]="'code'"
-          [class.active]="view2.isSelected()"
-        >
-          <i class="ri-code-s-slash-line text-lg"></i>
-          {{ 'XP.MCP.Code' | translate: { Default: 'Code' } }}
-        </button>
-      }
+    <div xpDialogActionGroup="inline" class="mt-4 flex flex-wrap gap-2">
       <button
-        #view3="cdkOption"
         type="button"
-        class="view-option p-2 pr-4 inline-flex items-center gap-x-2 border-b-2 border-transparent text-sm whitespace-nowrap text-text-tertiary hover:text-primary focus:outline-hidden focus:text-primary disabled:opacity-50 disabled:pointer-events-none"
-        id="tabs-with-icons-item-2"
-        aria-selected="false"
-        data-hs-tab="#tabs-with-icons-2"
-        aria-controls="tabs-with-icons-2"
-        role="tab"
-        [cdkOption]="'tools'"
-        [class.active]="view3.isSelected()"
+        z-button
+        class="flex-1"
+        [zLoading]="loading()"
+        [zDisabled]="loading() || urlHasCredentials()"
+        (click)="connect()"
       >
-        <i class="ri-hammer-line text-lg"></i>
-        {{ 'XP.MCP.Tools' | translate: { Default: 'Tools' } }}
+        <z-icon zType="huge-play" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
+        {{ 'XP.MCP.Connect' | translate: { Default: 'Connect' } }}
       </button>
-    </nav>
-  </div>
 
-  <div class="mt-3">
-    @if (!pro && (types()[0] === 'stdio' || types()[0] === 'code')) {
-      <div class="flex items-center px-4 mb-2">
-        <i class="ri-alarm-warning-fill mb-0.5 mr-1 text-text-warning"></i>
-        <span class="text-sm text-text-secondary truncate">{{
-          'XP.Xpert.NeedSandboxToolsetTip'
-            | translate
-              : {
-                  Default:
-                    'For security reasons, please upgrade to the pro version to run this toolset safely in a sandbox'
-                }
-        }}</span>
-      </div>
-    }
-    @if (types()[0] === 'code') {
-      <div role="tabpanel" class="view-tab hidden" [class.active]="views()[0] === 'code'">
-        <div>
-          <ul cdkListbox [(ngModel)]="fileIndex" class="shrink-0 flex justify-start items-center gap-2 mb-2">
-            @for (file of files(); track file; let i = $index) {
-              <li
-                xpDialogControl="single"
-                class="file-option px-2 py-0.5 rounded-lg cursor-pointer border border-solid border-transparent hover:bg-hover-bg"
-                [cdkOption]="i"
-                [class.active]="i === fileIndex()[0]"
-              >
-                {{ file.name }}
-              </li>
-            }
-          </ul>
-          @for (index of fileIndex(); track index) {
-            <xp-code-editor
-              class="h-[400px]"
-              [fileName]="files()[index].name"
-              lineNumbers
-              [editable]="!loading()"
-              [ngModel]="files()[index].content"
-              (ngModelChange)="updateFile(index, { content: $event })"
-            />
-          }
-        </div>
-      </div>
-    }
-    <div role="tabpanel" class="view-tab hidden" [class.active]="views()[0] === 'script'">
-      <xp-code-editor class="h-[400px]" fileName=".sh" lineNumbers [editable]="!loading()" [(ngModel)]="initScripts" />
+      @if (loading()) {
+        <button type="button" z-button zType="destructive" (click)="stopConnect()">
+          <div class="w-full text-center">
+            <z-icon zType="huge-stop" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+            {{ 'XP.Xpert.Stop' | translate: { Default: 'Stop' } }}
+          </div>
+        </button>
+      }
     </div>
-    <div role="tabpanel" class="view-tab hidden" [class.active]="view3.isSelected()">
-      <mcp-config-tools
-        class="overflow-auto"
-        [(ngModel)]="tools"
-        [toolset]="_toolset()"
-        [disableToolDefault]="toolset()?.options?.disableToolDefault"
-      />
+    <div class="flex justify-center items-center gap-2 p-2">
+      @if (timer()) {
+        <div class="font-mono text-sm text-text-secondary mr-2 -ml-8" [xpTimer]="timer()" [stopTime]="stopTime()"></div>
+      }
+      @if (loading()) {
+        <span class="mr-1 xpert-status-indicator xpert-status-indicator--running"></span>
+        {{ 'XP.MCP.Connecting' | translate: { Default: 'Connecting' } }}
+      } @else if (tools()?.length) {
+        <span class="mr-1 xpert-status-indicator xpert-status-indicator--success"></span>
+        {{ 'XP.MCP.Connected' | translate: { Default: 'Connected' } }}
+      } @else if (error()) {
+        <span class="mr-1 xpert-status-indicator xpert-status-indicator--error"></span>
+        {{ 'XP.MCP.Error' | translate: { Default: 'Error' } }}
+      }
+    </div>
+
+    @if (error()) {
+      <div
+        class="p-4 text-sm text-text-destructive whitespace-pre-line break-all rounded-xl bg-background-default-subtle"
+      >
+        {{ error() }}
+      </div>
+    }
+    @if (logs()?.length) {
+      <div class="text-semibold px-2 flex h-6 justify-between items-center gap-1 text-text-secondary">
+        <div class="truncate">{{ 'XP.MCP.Logs' | translate: { Default: 'Logs' } }}</div>
+      </div>
+      <div
+        class="p-4 text-sm text-text-secondary whitespace-pre-line break-all rounded-xl space-y-1 max-h-80 overflow-y-auto bg-background-default-subtle"
+        xpAutoScrollBottom
+        [dataSource]="logs()"
+      >
+        @for (log of logs(); track log) {
+          <div>{{ log }}</div>
+        }
+      </div>
+    }
+  }
+</div>
+
+@if (!identityOnly()) {
+  <div class="border-l border-solid border-divider-regular my-2"></div>
+
+  <div class="flex-1">
+    <div class="border-b border-divider-deep">
+      <nav
+        class="flex gap-x-1"
+        aria-label="Tabs"
+        role="tablist"
+        aria-orientation="horizontal"
+        cdkListbox
+        [(ngModel)]="views"
+      >
+        @if (types()[0] !== eMCPServerType.SSE && types()[0] !== eMCPServerType.HTTP) {
+          <button
+            #view1="cdkOption"
+            type="button"
+            class="view-option p-2 inline-flex items-center gap-x-2 border-b-2 border-transparent text-sm whitespace-nowrap text-text-tertiary hover:text-primary focus:outline-hidden focus:text-primary disabled:opacity-50 disabled:pointer-events-none active"
+            id="tabs-with-icons-item-1"
+            aria-selected="true"
+            data-hs-tab="#tabs-with-icons-1"
+            aria-controls="tabs-with-icons-1"
+            role="tab"
+            [cdkOption]="'script'"
+            [class.active]="view1.isSelected()"
+          >
+            <z-icon zType="huge-terminal" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+            {{ 'XP.MCP.InitScript' | translate: { Default: 'Init Script' } }}
+          </button>
+        }
+        @if (types()[0] === eMCPServerType.CODE) {
+          <button
+            #view2="cdkOption"
+            type="button"
+            class="view-option p-2 inline-flex items-center gap-x-2 border-b-2 border-transparent text-sm whitespace-nowrap text-text-tertiary hover:text-primary focus:outline-hidden focus:text-primary disabled:opacity-50 disabled:pointer-events-none active"
+            id="tabs-with-icons-item-1"
+            aria-selected="true"
+            data-hs-tab="#tabs-with-icons-1"
+            aria-controls="tabs-with-icons-1"
+            role="tab"
+            [cdkOption]="'code'"
+            [class.active]="view2.isSelected()"
+          >
+            <z-icon zType="huge-code" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+            {{ 'XP.MCP.Code' | translate: { Default: 'Code' } }}
+          </button>
+        }
+        <button
+          #view3="cdkOption"
+          type="button"
+          class="view-option p-2 pr-4 inline-flex items-center gap-x-2 border-b-2 border-transparent text-sm whitespace-nowrap text-text-tertiary hover:text-primary focus:outline-hidden focus:text-primary disabled:opacity-50 disabled:pointer-events-none"
+          id="tabs-with-icons-item-2"
+          aria-selected="false"
+          data-hs-tab="#tabs-with-icons-2"
+          aria-controls="tabs-with-icons-2"
+          role="tab"
+          [cdkOption]="'tools'"
+          [class.active]="view3.isSelected()"
+        >
+          <z-icon zType="huge-tools" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+          {{ 'XP.MCP.Tools' | translate: { Default: 'Tools' } }}
+        </button>
+      </nav>
+    </div>
+
+    <div class="mt-3">
+      @if (!pro && (types()[0] === 'stdio' || types()[0] === 'code')) {
+        <div class="flex items-center px-4 mb-2">
+          <z-icon
+            zType="huge-alert"
+            class="inline-flex size-[1em] text-[length:inherit] mb-0.5 mr-1 text-text-warning"
+            aria-hidden="true"
+          />
+          <span class="text-sm text-text-secondary truncate">{{
+            'XP.Xpert.NeedSandboxToolsetTip'
+              | translate
+                : {
+                    Default:
+                      'For security reasons, please upgrade to the pro version to run this toolset safely in a sandbox'
+                  }
+          }}</span>
+        </div>
+      }
+      @if (types()[0] === 'code') {
+        <div role="tabpanel" class="view-tab hidden" [class.active]="views()[0] === 'code'">
+          <div>
+            <ul cdkListbox [(ngModel)]="fileIndex" class="shrink-0 flex justify-start items-center gap-2 mb-2">
+              @for (file of files(); track file; let i = $index) {
+                <li
+                  xpDialogControl="single"
+                  class="file-option px-2 py-0.5 rounded-lg cursor-pointer border border-solid border-transparent hover:bg-hover-bg"
+                  [cdkOption]="i"
+                  [class.active]="i === fileIndex()[0]"
+                >
+                  {{ file.name }}
+                </li>
+              }
+            </ul>
+            @for (index of fileIndex(); track index) {
+              <xp-code-editor
+                class="h-[400px]"
+                [fileName]="files()[index].name"
+                lineNumbers
+                [editable]="!loading()"
+                [ngModel]="files()[index].content"
+                (ngModelChange)="updateFile(index, { content: $event })"
+              />
+            }
+          </div>
+        </div>
+      }
+      <div role="tabpanel" class="view-tab hidden" [class.active]="views()[0] === 'script'">
+        <xp-code-editor
+          class="h-[400px]"
+          fileName=".sh"
+          lineNumbers
+          [editable]="!loading()"
+          [(ngModel)]="initScripts"
+        />
+      </div>
+      <div role="tabpanel" class="view-tab hidden" [class.active]="view3.isSelected()">
+        <mcp-config-tools
+          class="overflow-auto"
+          [(ngModel)]="tools"
+          [toolset]="_toolset()"
+          [disableToolDefault]="toolset()?.options?.disableToolDefault"
+        />
+      </div>
     </div>
   </div>
-</div>
+}

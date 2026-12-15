@@ -1,3 +1,4 @@
+import { viewPermissions } from './permissions'
 import { executionSummary } from './execution-summary'
 import { useState } from 'react'
 import { Tooltip, TooltipTrigger, TooltipContent, cn } from '@xpert-ai/shadcn-ui'
@@ -56,7 +57,9 @@ export function ExecutionIndicators({
                         .sort((a, b) => a.attempt - b.attempt)
                         .map((attempt) => {
                             const { state, color, businessResult, label: statusLabel } = executionSummary(attempt, t)
-                            const canOpen = !!(attempt.invocationId || attempt.agentExecutionId)
+                            const canOpen =
+                                viewPermissions.can('execution.open') &&
+                                !!(attempt.invocationId || attempt.agentExecutionId)
                             const { start, end } = attemptTimes(attempt)
                             const taskTitle = taskTitles?.get(attempt.taskId) ?? title
                             const executionLabel = `${t.attempt} ${attempt.attempt} ${t.execution} · ${statusLabel}${businessResult ? ` · ${t.outcome}: ${businessResult}` : ''}`
@@ -118,7 +121,11 @@ export function ExecutionIndicators({
                                                 <p className="line-clamp-3 whitespace-pre-line">{attempt.error}</p>
                                             )}
                                             <p className="border-t border-background/20 pt-1.5 opacity-80">
-                                                {canOpen ? t.open : t.unavailable}
+                                                {canOpen
+                                                    ? t.open
+                                                    : viewPermissions.can('execution.open')
+                                                      ? t.unavailable
+                                                      : t.readOnlyHint}
                                             </p>
                                         </div>
                                     </TooltipContent>

@@ -1,13 +1,15 @@
 // Runs after authentication, including route-local API-key and client-secret guards.
 // Endpoints without permission metadata retain the global authentication policy.
+import { bindAuthenticatedInitiator } from '../../core/context/request-initiator'
 import { CallHandler, ExecutionContext, ForbiddenException, Injectable, Logger, NestInterceptor } from '@nestjs/common'
+import type { Response } from 'express'
 import { Reflector } from '@nestjs/core'
 import { IUser } from '@xpert-ai/contracts'
-import { PERMISSIONS_METADATA } from '@xpert-ai/server-common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { evaluatePermissions } from './permission-policy'
-import { PublicVisitorChatGuard } from './public-visitor-chat.guard'
+import { getEndpointAuthorization } from './request-authorization.context'
+import { endpointPermissions } from './request-authorization.service'
 
 @Injectable()
 export class EndpointPermissionInterceptor implements NestInterceptor {
@@ -15,18 +17,17 @@ export class EndpointPermissionInterceptor implements NestInterceptor {
 	constructor(private readonly reflector: Reflector) {}
 
 	intercept(context: ExecutionContext, next: CallHandler) {
-		const permissions = this.reflector.getAllAndOverride<string[]>(PERMISSIONS_METADATA, [
-			context.getHandler(),
-			context.getClass()
-		])
-		if (permissions === undefined) return next.handle()
 		const request = context.switchToHttp().getRequest<{ user?: IUser }>()
+		// Route-local Passport guards have completed, including endpoints without permission metadata.
+		if (request.user && request === RequestContext.currentRequest()) bindAuthenticatedInitiator()
 		const user = request.user ?? RequestContext.currentUser()
+		const permissions = endpointPermissions(this.reflector, context, user)
+		if (permissions === undefined) return next.handle()
 		const handler = context.getHandler(),
 			controller = context.getClass()
 		const isPublic = this.reflector.getAllAndOverride<boolean>('isPublic', [handler, controller])
 		if (!user && isPublic) return next.handle()
-		const decision = evaluatePermissions(user, permissions, PublicVisitorChatGuard.verifiedVisitor(request))
+		const decision = evaluatePermissions(user, permissions, context)
 		if (decision.allowed === false) {
 			this.logger.debug({
 				event: 'authorization_denied',
@@ -35,6 +36,10 @@ export class EndpointPermissionInterceptor implements NestInterceptor {
 				handler: handler.name
 			})
 			this.denied()
+		}
+		const cacheControl = getEndpointAuthorization(context)?.grant.cacheControl
+		if (cacheControl) {
+			context.switchToHttp().getResponse<Response>().setHeader('Cache-Control', cacheControl)
 		}
 		return next.handle()
 	}

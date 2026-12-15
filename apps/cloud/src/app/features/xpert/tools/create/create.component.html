@@ -11,7 +11,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="cancel()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -60,7 +60,7 @@
       [zLoading]="loading()"
       (click)="createTool()"
     >
-      <z-icon zType="plus" aria-hidden="true" />{{ 'XP.ACTIONS.Create' | translate: { Default: 'Create' } }}
+      <z-icon zType="huge-add" aria-hidden="true" />{{ 'XP.ACTIONS.Create' | translate: { Default: 'Create' } }}
     </button>
   </footer>
 </section>

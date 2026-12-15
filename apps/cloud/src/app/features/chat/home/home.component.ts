@@ -5,7 +5,7 @@ import { routeAnimations } from '@xpert-ai/headless-ui'
 import { filter, map, startWith } from 'rxjs/operators'
 import { AiFeatureEnum, Store } from '../../../@core'
 import { XpertHomeService } from '../../../xpert'
-import { ClawXpertFacade } from '../clawxpert/clawxpert.facade'
+import { BosiFacade } from '../bosi/bosi.facade'
 import { ChatHomeService } from '../home.service'
 
 @Component({
@@ -17,7 +17,7 @@ import { ChatHomeService } from '../home.service'
   animations: [routeAnimations],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
-    ClawXpertFacade,
+    BosiFacade,
     ChatHomeService,
     {
       provide: XpertHomeService,
@@ -52,8 +52,8 @@ export class ChatHomeComponent {
       if (
         !this.featureContextHydrated() ||
         this.featureContextHydrationLoading() ||
-        !isClawXpertRoute(this.currentUrl()) ||
-        this.clawxpertEnabled()
+        !isBosiRoute(this.currentUrl()) ||
+        this.bosiEnabled()
       ) {
         return
       }
@@ -62,10 +62,10 @@ export class ChatHomeComponent {
     })
   }
 
-  private clawxpertEnabled() {
+  private bosiEnabled() {
     return (
       this.#store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT) &&
-      this.#store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_CLAWXPERT)
+      this.#store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_BOSI)
     )
   }
 }
@@ -79,6 +79,6 @@ function normalizeChatRoute(url: string) {
   return pathname.endsWith('/') && pathname.length > 1 ? pathname.slice(0, -1) : pathname
 }
 
-function isClawXpertRoute(url: string) {
-  return /^\/chat\/clawxpert(?:\/|$)/.test(normalizeChatRoute(url))
+function isBosiRoute(url: string) {
+  return /^\/chat\/bosi(?:\/|$)/.test(normalizeChatRoute(url))
 }

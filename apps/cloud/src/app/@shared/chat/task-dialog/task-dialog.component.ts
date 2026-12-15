@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   XpDialogActionGroupDirective,
@@ -52,6 +53,7 @@ import { readTaskConnectorBindingIds, withTaskConnectorBindingIds } from './task
   selector: 'xpert-task-new-blank',
   standalone: true,
   imports: [
+    ZardIconComponent,
     TranslateModule,
     DragDropModule,
     FormsModule,

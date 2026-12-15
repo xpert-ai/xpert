@@ -1,5 +1,5 @@
 <ng-template #searchIcon>
-  <z-icon zType="search" class="size-4 text-muted-foreground" />
+  <z-icon zType="huge-search" class="size-4 text-muted-foreground" />
 </ng-template>
 
 <div class="flex w-full shrink-0 flex-col gap-3">
@@ -70,12 +70,12 @@
 
     <div class="ml-auto flex flex-wrap items-center gap-2">
       <button z-button zType="ghost" zSize="sm" (click)="resetFilters()">
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
         {{ 'XP.KEY_WORDS.Reset' | translate: { Default: 'Reset' } }}
       </button>
 
       <button z-button zType="outline" zSize="sm" z-menu zPlacement="bottomRight" [zMenuTriggerFor]="columnsMenu">
-        <z-icon zType="settings" />
+        <z-icon zType="huge-settings" />
         {{ 'XP.Xpert.Columns' | translate: { Default: 'Columns' } }}
       </button>
     </div>
@@ -86,7 +86,7 @@
   <div
     class="mt-3 flex w-full items-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
   >
-    <z-icon zType="triangle-alert" class="size-4" />
+    <z-icon zType="huge-alert" class="size-4" />
     <span>{{ error() || ('XP.Xpert.LogsLoadFailed' | translate: { Default: 'Failed to load logs' }) }}</span>
   </div>
 }
@@ -204,13 +204,13 @@
                       @switch (conv.status) {
                         @case ('busy') {
                           <z-badge zType="default">
-                            <z-icon zType="loader-circle" class="size-3 animate-spin" />
+                            <z-icon zType="huge-loader" class="size-3 animate-spin" />
                             {{ statusLabelKey(conv.status) | translate: { Default: statusDefaultLabel(conv.status) } }}
                           </z-badge>
                         }
                         @case ('pausing') {
                           <z-badge zType="outline" class="border-text-warning/30 bg-text-warning/10 text-text-warning">
-                            <z-icon zType="loader-circle" class="size-3 animate-spin" />
+                            <z-icon zType="huge-loader" class="size-3 animate-spin" />
                             {{ statusLabelKey(conv.status) | translate: { Default: statusDefaultLabel(conv.status) } }}
                           </z-badge>
                         }
@@ -287,7 +287,7 @@
           <z-loader />
         } @else {
           <z-empty
-            zIcon="inbox"
+            zIcon="huge-inbox"
             [zTitle]="'XP.Xpert.NoLogs' | translate: { Default: 'No logs' }"
             [zDescription]="'XP.Xpert.NoLogsDescription' | translate: { Default: 'No matching log records.' }"
           />
@@ -304,7 +304,7 @@
         </div>
       } @else if (!done()) {
         <button z-button zType="ghost" zSize="sm" class="w-full rounded-none" (click)="loadMore()">
-          <z-icon zType="chevron-down" />
+          <z-icon zType="huge-chevron-down" />
           {{ 'XP.KEY_WORDS.LoadMore' | translate: { Default: 'Load more' } }}
         </button>
       }
@@ -330,7 +330,7 @@
           [attr.data-log-column-key]="column.key"
           (click)="$event.stopPropagation()"
         >
-          <z-icon zType="drag_indicator" class="log-column-drag-handle opacity-40" />
+          <z-icon zType="huge-grip" class="log-column-drag-handle opacity-40" />
           <z-checkbox
             class="min-w-0 flex-1"
             [zDisabled]="column.required"
@@ -360,7 +360,7 @@
             [cdkDragData]="column"
             (click)="$event.stopPropagation()"
           >
-            <z-icon cdkDragHandle zType="drag_indicator" class="log-column-drag-handle" />
+            <z-icon cdkDragHandle zType="huge-grip" class="log-column-drag-handle" />
             <z-checkbox
               class="min-w-0 flex-1"
               [ngModel]="isColumnVisible(column)"
@@ -374,7 +374,7 @@
 
             <ng-template cdkDragPlaceholder>
               <div class="log-column-item log-column-placeholder">
-                <z-icon zType="drag_indicator" class="log-column-drag-handle opacity-40" />
+                <z-icon zType="huge-grip" class="log-column-drag-handle opacity-40" />
                 <div class="h-4 flex-1 rounded bg-muted"></div>
                 <div class="h-3 w-10 rounded bg-muted"></div>
               </div>
@@ -389,7 +389,7 @@
           [attr.data-log-column-key]="column.key"
           (click)="$event.stopPropagation()"
         >
-          <z-icon zType="drag_indicator" class="log-column-drag-handle opacity-40" />
+          <z-icon zType="huge-grip" class="log-column-drag-handle opacity-40" />
           <z-checkbox
             class="min-w-0 flex-1"
             [zDisabled]="column.required"

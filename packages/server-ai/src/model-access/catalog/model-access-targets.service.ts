@@ -1,3 +1,4 @@
+import { visibleProviderScope, sharedProviderVisibility } from '../../copilot/provider-access'
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -95,7 +96,8 @@ export class ModelAccessTargetsService {
         const copilots = await this.copilotRepository.find({
             where: {
                 tenantId,
-                id: In(Array.from(new Set(inputs.map((input) => input.copilotId))))
+                id: In(Array.from(new Set(inputs.map((input) => input.copilotId)))),
+                visibility: visibleProviderScope()
             },
             relations: ['modelProvider']
         })
@@ -135,16 +137,21 @@ export class ModelAccessTargetsService {
 
     async loadTarget(
         input: Pick<ResolveModelInput, 'tenantId' | 'copilotId' | 'copilotModelId' | 'modelType'>,
-        visibleOrganizationId?: string | null
+        visibleOrganizationId?: string | null,
+        expectedProviderId?: string
     ): Promise<ModelTarget | null> {
         const copilot = await this.copilotRepository.findOne({
             where: {
                 tenantId: input.tenantId,
-                id: input.copilotId
+                id: input.copilotId,
+                visibility: visibleProviderScope()
             },
             relations: ['modelProvider']
         })
-        if (!copilot?.modelProvider?.providerName) {
+        if (
+            !copilot?.modelProvider?.providerName ||
+            (expectedProviderId && copilot.modelProvider.id !== expectedProviderId)
+        ) {
             return null
         }
         const organizationId = copilot.organizationId ?? null
@@ -168,6 +175,7 @@ export class ModelAccessTargetsService {
     }
 
     async ensureAutomaticPublications(targets: ModelTarget[], manager?: EntityManager, attempt = 0) {
+        targets = targets.filter((target) => target.visibility !== 'private')
         if (!targets.length) {
             return []
         }
@@ -232,7 +240,7 @@ export class ModelAccessTargetsService {
         input: Pick<ResolveModelInput, 'tenantId' | 'organizationId' | 'copilotId' | 'copilotModelId' | 'modelType'>
     ) {
         const target = await this.loadTarget(input, input.organizationId)
-        if (!target) {
+        if (!target || target.visibility === 'private') {
             throw new NotFoundException(
                 translate('server-ai:Error.ModelAccessModelNotFound', 'The requested model is not available.')
             )
@@ -269,6 +277,7 @@ export class ModelAccessTargetsService {
             where: {
                 tenantId,
                 organizationId,
+                visibility: sharedProviderVisibility(),
                 enabled: true
             },
             relations: ['modelProvider']

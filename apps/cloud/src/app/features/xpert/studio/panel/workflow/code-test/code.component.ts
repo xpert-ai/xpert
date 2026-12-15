@@ -16,14 +16,14 @@ import { Subscription } from 'rxjs'
 import { CopyComponent } from '@cloud/app/@shared/common'
 import { XpertStudioComponent } from '../../../studio.component'
 import { XpertStudioApiService } from '../../../domain'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   selector: 'xpert-workflow-code-test',
   templateUrl: './code.component.html',
   styleUrls: ['./code.component.scss'],
   standalone: true,
-  imports: [FormsModule, ...ZardTooltipImports, TranslateModule, NgxJsonViewerModule, CopyComponent]
+  imports: [ZardIconComponent, FormsModule, ...ZardTooltipImports, TranslateModule, NgxJsonViewerModule, CopyComponent]
 })
 export class XpertWorkflowCodeTestComponent {
   eXpertAgentExecutionEnum = XpertAgentExecutionStatusEnum

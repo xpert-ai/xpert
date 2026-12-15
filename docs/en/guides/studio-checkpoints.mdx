@@ -1,0 +1,17 @@
+---
+title: 'Inspect and rerun Studio checkpoints'
+---
+
+Select an execution in Studio preview to open the state inspector at the bottom. It selects the current checkpoint when available. Choosing an earlier checkpoint updates the variable tree and the selected value together. Inspection alone does not invoke models or tools.
+
+## Rerun from a checkpoint
+
+1. Select a root execution that has stopped running. Check that its source message still exists in the preview conversation.
+2. Select the checkpoint and inspect which tools may run next and what they can change.
+3. Choose rerun. Preview sends the source message ID and selected `checkpointId` through the retry flow. Check the new turn and the current checkpoint.
+
+Rerunning executes downstream logic again. It cannot recall messages or reverse external writes. Check prior outcomes and idempotency before repeating a step with side effects.
+
+## Why rerun is unavailable
+
+The control is disabled during execution, for a nonempty checkpoint namespace, without a selected checkpoint or when the source message cannot be found. Subgraph state can be inspected read-only. `GET /api/xpert-agent-execution/:id/checkpoints` lists checkpoints. `GET /api/xpert-agent-execution/:id/state?checkpointId=…` reads a selected snapshot. Omitting the parameter preserves the default state query.

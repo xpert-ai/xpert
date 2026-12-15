@@ -1,9 +1,12 @@
-import { createHash } from 'node:crypto'
+import { creationNode, configure, policy } from '../assistant-creation/policy'
+import { clearLegacyInheritedPrimaryAgentModel } from '../shared/primary-agent-model.util'
+import { draftRevision } from '../shared/draft-revision'
 import {
     AssistantConfiguration,
     AssistantConfigurationInput,
     AssistantCapabilityConfiguration,
     AssistantCapabilityDraftInput,
+    type TCopilotModel,
     LanguagesEnum,
     TXpertTeamDraft
 } from '@xpert-ai/contracts'
@@ -54,9 +57,7 @@ export class AssistantConfigurationService {
         const nodes = saved?.nodes ?? graph?.nodes
         const connections = saved?.connections ?? graph?.connections
         if (!nodes || !connections) throw new BadRequestException(t('server-ai:Error.TemplateCapabilityDraftInvalid'))
-        const revision = createHash('sha256')
-            .update(JSON.stringify([xpert.updatedAt, saved, graph]))
-            .digest('hex')
+        const revision = draftRevision(xpert)
         // Publishing clears the draft; the persisted graph is the editable baseline in that case.
         const draft: TXpertTeamDraft = structuredClone({
             team: { ...team, ...saved?.team, agent: saved?.team?.agent ?? xpert.agent },
@@ -76,7 +77,7 @@ export class AssistantConfigurationService {
         const selected = draft.team.options?.assistantCapabilities?.selected ?? []
         const realtimeVoice = draft.team.features?.realtimeVoice
         const base = removeCapabilityState(draft)
-        return { xpert, workspace, revision, base, selected, realtimeVoice }
+        return { xpert, workspace, revision, base, selected, realtimeVoice, creation: creationNode(draft)?.options }
     }
 
     async get(id: string, language: LanguagesEnum, selection?: string[]): Promise<AssistantConfiguration> {
@@ -112,7 +113,7 @@ export class AssistantConfigurationService {
     }
 
     async save(id: string, language: LanguagesEnum, input: AssistantConfigurationInput) {
-        const { xpert, revision, base } = await this.load(id, language)
+        const { xpert, revision, base, creation } = await this.load(id, language)
         if (input.revision !== revision) throw new ConflictException(t('server-ai:Error.AssistantConfigurationStale'))
         const template = this.capabilities.configurationTemplate(base)
         const composed = await this.capabilities.compose(template, language, input.capabilities, (key) =>
@@ -127,6 +128,7 @@ export class AssistantConfigurationService {
         if (previousModel?.copilotId === model?.copilotId && previousModel?.model === model?.model)
             draft.team.copilotModel.options = previousModel?.options
         await this.capabilities.configureRealtimeVoice(draft, input.realtimeVoice)
+        if (creation && creationNode(draft)) configure(draft, policy.parse(creation))
         updateAssistantPrompt(draft, input.prompt)
         // Model/runtime checks may await external providers; check for intervening edits before writing.
         const current = await this.load(id, language)
@@ -187,10 +189,19 @@ export class AssistantConfigurationService {
     async previewCapabilities(
         id: string,
         language: LanguagesEnum,
-        input: AssistantCapabilityDraftInput
+        input: AssistantCapabilityDraftInput,
+        selectedModel?: TCopilotModel
     ): Promise<TXpertTeamDraft> {
-        const { revision, base, xpert, realtimeVoice } = await this.load(id, language)
+        const { revision, base, xpert, realtimeVoice, creation } = await this.load(id, language)
         if (revision !== input.revision) throw new ConflictException(t('server-ai:Error.AssistantConfigurationStale'))
+        // Workbench can change the primary model and capabilities in the same revision.
+        if (selectedModel) {
+            base.nodes = clearLegacyInheritedPrimaryAgentModel(base) ?? base.nodes
+            base.team.copilotModel = selectedModel
+            base.team.copilotModelId = undefined
+            if (base.team.agent)
+                base.team.agent = { ...base.team.agent, copilotModel: selectedModel, copilotModelId: undefined }
+        }
         // Apply a user's provider choice only after removing capability-owned sandbox settings.
         // Mutating the recorded overlay first would make removeCapabilityState report a conflict.
         if (input.sandboxProvider !== undefined) {
@@ -219,6 +230,7 @@ export class AssistantConfigurationService {
         await this.capabilities.bindResources(composed, draft, input.capabilities)
         // Keep an explicit empty selection so old template variants cannot re-enable removed capabilities on reload.
         if (!draft.team.options?.assistantCapabilities) recordCapabilityState(base, draft, input.capabilities)
+        if (creation && creationNode(draft)) configure(draft, policy.parse(creation))
         const previousVoice =
             realtimeVoice?.copilotModel && realtimeVoice.voice
                 ? {

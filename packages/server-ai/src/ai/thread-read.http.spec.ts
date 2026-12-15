@@ -5,7 +5,8 @@ jest.mock('../chat-conversation/thread-run-control.service', () => ({ ThreadRunC
 jest.mock('@xpert-ai/server-core', () => ({
     Permissions: () => () => undefined,
     AllowClientSecretBindings: () => () => undefined,
-    ...jest.requireActual('../../../server/src/shared/guards/public-visitor-chat.guard'),
+    ...jest.requireActual('../../../server/src/authorization/model'),
+    ...jest.requireActual('../../../server/src/shared/guards/credential-access.policy'),
     ApiKeyOrClientSecretAuthGuard: class {},
     CurrentUser: () => () => undefined,
     Public: () => () => undefined,

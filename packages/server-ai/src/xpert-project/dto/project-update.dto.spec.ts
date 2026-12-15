@@ -8,6 +8,17 @@ import {
 describe('ProjectUpdateInputDTO', () => {
     const metadata: ArgumentMetadata = { type: 'body', metatype: ProjectUpdateInputDTO }
 
+    it.each([true, false])('accepts boolean isPublic %s', async (isPublic) => {
+        await expect(createProjectUpdateValidationPipe().transform({ isPublic }, metadata)).resolves.toMatchObject({
+            isPublic
+        })
+    })
+    it.each([null, 'true', 'false', 1, 0, {}])('rejects non-boolean visibility %#', async (isPublic) => {
+        await expect(createProjectUpdateValidationPipe().transform({ isPublic }, metadata)).rejects.toBeInstanceOf(
+            BadRequestException
+        )
+    })
+
     it('rejects execution-specific Coding defaults in Project settings', async () => {
         await expect(
             createProjectUpdateValidationPipe().transform(

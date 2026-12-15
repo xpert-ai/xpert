@@ -7,7 +7,7 @@ import {
   DropdownMenuTrigger,
   Input
 } from '@xpert-ai/shadcn-ui'
-import { ChevronDown, FileArchive, GitBranch } from 'lucide-react'
+import { ChevronDown, FileArchive, GitBranch } from '@/icons/hugeicons'
 import { pluginZipError } from '../electron/plugin-archive.mjs'
 import { HostError, invoke, uploadOrganizationPluginZip } from './host'
 import { t } from './i18n'

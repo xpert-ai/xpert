@@ -16,7 +16,7 @@
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
         (click)="close()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </div>
     <h2 class="mt-3 text-xl font-semibold tracking-tight text-text-primary">
@@ -91,7 +91,7 @@
           [disabled]="similarQuestions.length >= similarQuestionMaxCount"
           (click)="addSimilarQuestion()"
         >
-          <z-icon zType="plus" />
+          <z-icon zType="huge-add" />
           {{ 'XP.ACTIONS.Add' | translate: { Default: 'Add' } }}
         </button>
       </div>
@@ -121,7 +121,7 @@
               [attr.aria-label]="'XP.ACTIONS.Delete' | translate: { Default: 'Delete' }"
               (click)="removeSimilarQuestion(index)"
             >
-              <z-icon zType="x" />
+              <z-icon zType="huge-close" />
             </button>
           </div>
         } @empty {
@@ -132,7 +132,7 @@
             class="w-full justify-start border border-dashed border-border text-text-tertiary"
             (click)="addSimilarQuestion()"
           >
-            <z-icon zType="plus" />
+            <z-icon zType="huge-add" />
             {{ 'XP.Knowledgebase.FAQManagement.AddSimilarQuestion' | translate: { Default: 'Add a similar question' } }}
           </button>
         }
@@ -164,7 +164,7 @@
           [disabled]="negativeQuestions.length >= negativeQuestionMaxCount"
           (click)="addNegativeQuestion()"
         >
-          <z-icon zType="plus" />
+          <z-icon zType="huge-add" />
           {{ 'XP.ACTIONS.Add' | translate: { Default: 'Add' } }}
         </button>
       </div>
@@ -194,7 +194,7 @@
               [attr.aria-label]="'XP.ACTIONS.Delete' | translate: { Default: 'Delete' }"
               (click)="removeNegativeQuestion(index)"
             >
-              <z-icon zType="x" />
+              <z-icon zType="huge-close" />
             </button>
           </div>
         } @empty {
@@ -205,7 +205,7 @@
             class="w-full justify-start border border-dashed border-border text-text-tertiary"
             (click)="addNegativeQuestion()"
           >
-            <z-icon zType="plus" />
+            <z-icon zType="huge-add" />
             {{
               'XP.Knowledgebase.FAQManagement.AddNegativeQuestion' | translate: { Default: 'Add a negative question' }
             }}
@@ -236,7 +236,7 @@
           [disabled]="answerBlocks.length >= answerBlockMaxCount"
           (click)="addAnswerBlock()"
         >
-          <z-icon zType="plus" />
+          <z-icon zType="huge-add" />
           {{ 'XP.ACTIONS.Add' | translate: { Default: 'Add' } }}
         </button>
       </div>
@@ -261,7 +261,7 @@
                 [attr.aria-label]="'XP.ACTIONS.Delete' | translate: { Default: 'Delete' }"
                 (click)="removeAnswerBlock(index)"
               >
-                <z-icon zType="trash" />
+                <z-icon zType="huge-trash" />
               </button>
             </div>
             <textarea z-input class="min-h-32 resize-y" [formControl]="control"></textarea>
@@ -285,7 +285,7 @@
       @if (saving()) {
         <xp-spin small />
       } @else {
-        <z-icon zType="save" />
+        <z-icon zType="huge-save" />
       }
       {{ 'XP.ACTIONS.Save' | translate: { Default: 'Save FAQ' } }}
     </button>

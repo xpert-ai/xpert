@@ -2,6 +2,7 @@ import { NgModule } from '@angular/core'
 import { ExtraOptions, RouterModule, Routes } from '@angular/router'
 import { SelectivePreloadingStrategy } from './@core/routing/selective-preloading-strategy'
 import { SignInSuccessComponent } from './@core/auth/signin-success'
+import { matchProjectVisitor } from './features/project/project-access.guard'
 import { authGuard } from './@core/auth/auth.guard'
 
 const routes: Routes = [
@@ -55,6 +56,11 @@ const routes: Routes = [
       import('./artifacts/presentation/artifact-share-page.component').then((m) => m.ArtifactSharePageComponent)
   },
   { path: 'sign-in/success', component: SignInSuccessComponent },
+  {
+    path: 'project',
+    canMatch: [matchProjectVisitor],
+    loadChildren: () => import('./features/project/routes').then((m) => m.visitorLayout)
+  },
   {
     path: 'x-chatkit',
     loadChildren: () => import('./xpert/chatkit/routes').then((m) => m.routes)

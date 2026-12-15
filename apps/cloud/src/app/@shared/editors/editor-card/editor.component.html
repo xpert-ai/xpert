@@ -12,7 +12,7 @@
           [zTooltip]="tooltip()"
           zPosition="top"
         >
-          <i class="ri-question-line"></i>
+          <z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </div>
       }
     </div>
@@ -24,11 +24,11 @@
         [class.text-primary-500]="wordWrap()"
         (click)="toggleWrap()"
       >
-        <i class="ri-text-wrap"></i>
+        <z-icon zType="huge-text-wrap" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
 
       <button type="button" class="action-btn action-btn-m danger w-7 h-7" (click)="clear()">
-        <i class="ri-delete-bin-2-line"></i>
+        <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
 
       <button type="button" class="action-btn action-btn-m w-7 h-7">

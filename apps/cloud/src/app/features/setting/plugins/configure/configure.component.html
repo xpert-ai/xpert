@@ -12,7 +12,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -21,7 +21,7 @@
         class="rounded-xl border border-text-warning bg-background-default-subtle px-4 py-3 text-sm text-text-warning"
       >
         <div class="flex items-start gap-2">
-          <i class="ri-alert-line mt-0.5"></i>
+          <z-icon zType="huge-alert" class="inline-flex size-[1em] text-[length:inherit] mt-0.5" aria-hidden="true" />
           <div class="min-w-0">
             <div class="font-medium">
               {{

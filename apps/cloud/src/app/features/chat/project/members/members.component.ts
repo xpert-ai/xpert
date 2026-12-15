@@ -1,4 +1,9 @@
-import { XpDialogActionGroupDirective, ZardButtonComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpDialogActionGroupDirective,
+  ZardButtonComponent,
+  ZardTooltipImports
+} from '@xpert-ai/headless-ui'
 import { Dialog } from '@angular/cdk/dialog'
 
 import { Component, computed, effect, inject, input, signal } from '@angular/core'
@@ -15,6 +20,7 @@ import { EMPTY, filter, switchMap } from 'rxjs'
   selector: 'chat-project-members',
   standalone: true,
   imports: [
+    ZardIconComponent,
     XpDialogActionGroupDirective,
     ZardButtonComponent,
     UserPipe,

@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router'
 import { injectOrganization, injectOrganizationId } from '@cloud/app/@core/state'
 import { TranslateModule } from '@ngx-translate/core'
 import {
+  ZardIconComponent,
   injectConfirmDelete,
   XpSpinComponent,
   ZardButtonComponent,
@@ -36,6 +37,7 @@ type UserGroupWorkspacePanel = 'details' | 'members' | 'xperts'
   standalone: true,
   selector: 'xp-user-groups-settings',
   imports: [
+    ZardIconComponent,
     CommonModule,
     RouterModule,
     FormsModule,

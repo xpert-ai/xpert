@@ -22,7 +22,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     promptKey: 'XP.Chat.AutomationTemplates.DailyAiNews.Prompt',
     prompt:
       'Summarize the most important AI news from the last 24 hours. Explain why each item matters and include source links when available.',
-    icon: 'ri-news-line',
+    icon: 'huge-news',
     options: { frequency: TaskFrequency.Daily, time: '08:30' }
   },
   {
@@ -34,7 +34,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     promptKey: 'XP.Chat.AutomationTemplates.DailyEnglishWords.Prompt',
     prompt:
       'Teach me five practical English words. For each word include pronunciation, a concise definition, one example sentence, and a short memory tip.',
-    icon: 'ri-translate-2',
+    icon: 'huge-languages',
     options: { frequency: TaskFrequency.Daily, time: '07:30' }
   },
   {
@@ -46,7 +46,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     promptKey: 'XP.Chat.AutomationTemplates.BedtimeStory.Prompt',
     prompt:
       'Write a warm bedtime story for a child that takes three to five minutes to read. Keep it gentle, imaginative, and suitable for winding down.',
-    icon: 'ri-moon-clear-line',
+    icon: 'huge-moon',
     options: { frequency: TaskFrequency.Daily, time: '20:30' }
   },
   {
@@ -58,7 +58,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     promptKey: 'XP.Chat.AutomationTemplates.WeeklyWorkReport.Prompt',
     prompt:
       'Prepare my weekly work report. Organize it into completed work, measurable outcomes, open risks, decisions needed, and priorities for next week.',
-    icon: 'ri-clipboard-line',
+    icon: 'huge-clipboard',
     options: { frequency: TaskFrequency.Weekly, time: '17:30', dayOfWeek: 5 }
   },
   {
@@ -70,7 +70,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     promptKey: 'XP.Chat.AutomationTemplates.ClassicMovie.Prompt',
     prompt:
       'Recommend one acclaimed classic movie. Include a spoiler-free premise, why it is worth watching, its style, and who is most likely to enjoy it.',
-    icon: 'ri-movie-2-line',
+    icon: 'huge-film',
     options: { frequency: TaskFrequency.Weekly, time: '19:00', dayOfWeek: 6 }
   },
   {
@@ -82,7 +82,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     promptKey: 'XP.Chat.AutomationTemplates.TodayInHistory.Prompt',
     prompt:
       "Choose one meaningful event that happened on today's date. Explain the context, what happened, and its longer-term impact in a concise narrative.",
-    icon: 'ri-calendar-event-line',
+    icon: 'huge-calendar',
     options: { frequency: TaskFrequency.Daily, time: '08:00' }
   },
   {
@@ -94,7 +94,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     promptKey: 'XP.Chat.AutomationTemplates.DailyWhy.Prompt',
     prompt:
       'Ask one interesting why-question about science, technology, society, or everyday life, then answer it clearly with a concrete example.',
-    icon: 'ri-lightbulb-flash-line',
+    icon: 'huge-idea',
     options: { frequency: TaskFrequency.Daily, time: '18:30' }
   },
   {
@@ -106,7 +106,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     promptKey: 'XP.Chat.AutomationTemplates.MeetingPreparation.Prompt',
     prompt:
       'Prepare a concise meeting brief with the objective, context, agenda, key questions, decisions required, and a checklist of materials to bring.',
-    icon: 'ri-list-check-3',
+    icon: 'huge-checklist',
     options: { frequency: TaskFrequency.Daily, time: '08:45' }
   },
   {
@@ -118,7 +118,7 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     promptKey: 'XP.Chat.AutomationTemplates.InterviewPreparation.Prompt',
     prompt:
       'Create a focused interview preparation session with one common question, a strong answer structure, likely follow-ups, and a short practice exercise.',
-    icon: 'ri-chat-3-line',
+    icon: 'huge-message',
     options: { frequency: TaskFrequency.Daily, time: '09:00' }
   }
 ]

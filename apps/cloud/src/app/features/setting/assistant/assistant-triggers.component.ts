@@ -21,7 +21,7 @@ import { AssistantTriggerConnectionService } from './assistant-trigger-connectio
 import { AssistantTriggerQrComponent } from './assistant-trigger-qr.component'
 import { getErrorMessage, ToastrService, TWorkflowTriggerMeta, XpertAPIService } from '../../../@core'
 import { IconComponent } from '../../../@shared/avatar'
-import { ClawXpertFacade } from '../../chat/clawxpert/clawxpert.facade'
+import { BosiFacade } from '../../chat/bosi/bosi.facade'
 import { buildEditableXpertDraft } from '../../xpert/draft'
 import { AssistantTriggerDialogComponent } from './assistant-trigger-dialog.component'
 import {
@@ -61,7 +61,7 @@ import {
           target="_blank"
           rel="noopener noreferrer"
         >
-          <z-icon zType="plus" />{{ 'XP.AssistantSettings.CreateIntegration' | translate }}
+          <z-icon zType="huge-add" />{{ 'XP.AssistantSettings.CreateIntegration' | translate }}
         </a>
         <button
           z-button
@@ -70,7 +70,7 @@ import {
           [zDisabled]="loading() || !facade.organizationId()"
           (click)="refresh()"
         >
-          <z-icon zType="refresh" />{{ 'XP.AssistantSettings.Refresh' | translate }}
+          <z-icon zType="huge-refresh" />{{ 'XP.AssistantSettings.Refresh' | translate }}
         </button>
       </div>
     </div>
@@ -99,7 +99,7 @@ import {
                   @if (card.icon) {
                     <xp-icon [icon]="card.icon" [size]="24" class="shrink-0" />
                   } @else {
-                    <z-icon zType="zap" zSize="xl" />
+                    <z-icon zType="huge-energy" zSize="xl" />
                   }
                   <h3 class="text-base font-medium">{{ card.provider.label | i18n }}</h3>
                 </div>
@@ -151,7 +151,7 @@ import {
 })
 export class AssistantTriggersComponent implements OnDestroy {
   private readonly settingsContext = inject(ASSISTANT_SETTINGS_CONTEXT, { optional: true })
-  private readonly legacyFacade = this.settingsContext ? null : inject(ClawXpertFacade)
+  private readonly legacyFacade = this.settingsContext ? null : inject(BosiFacade)
   readonly facade = this.settingsContext ?? this.legacyFacade!
   private readonly toastr = inject(ToastrService)
   private readonly api = inject(XpertAPIService)

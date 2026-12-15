@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@xpert-ai/shadcn-ui'
-import { Download, LoaderCircle, RefreshCw, RotateCw } from 'lucide-react'
+import { Download, LoaderCircle, RefreshCw, RotateCw } from '@/icons/hugeicons'
 import { t } from './i18n'
 import type { UpdateState } from './update-types'
 

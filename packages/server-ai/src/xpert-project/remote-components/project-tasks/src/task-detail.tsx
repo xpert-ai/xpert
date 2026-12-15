@@ -1,6 +1,7 @@
+import { taskPermissions } from './permissions'
 import { useEffect, useState, type MutableRefObject } from 'react'
 import { z } from 'zod'
-import { Bot, GitBranch, ChevronRight } from 'lucide-react'
+import { Bot, GitBranch, ChevronRight } from '@/icons/hugeicons'
 import {
     Button,
     Badge,
@@ -77,7 +78,8 @@ export function TaskDetail({
     const [parent, setParent] = useState(cached?.parent ?? task.parentTaskId ?? 'none'),
         [dependencies, setDependencies] = useState(cached?.dependencies ?? task.predecessorIds)
     const [impact, setImpact] = useState<Array<{ id: string; end: string | null }> | null>(null)
-    const canEdit = graph.canEditPlan === true
+    const permissions = taskPermissions(graph)
+    const canEdit = permissions.can('task.update')
     useEffect(() => {
         onDirty(dirty)
     }, [dirty, onDirty])
@@ -204,11 +206,11 @@ export function TaskDetail({
                             executionVersion={task.executionVersion ?? graph.cursor}
                             locale={locale}
                             section={tab}
-                            canEdit={canEdit}
+                            permissions={permissions}
                         />
                     )}
                     {tab === 'overview' && (
-                        <div className="space-y-4 border-t pt-4">
+                        <div className="space-y-4 border-t pt-4" title={canEdit ? undefined : t.readOnlyHint}>
                             {revision !== task.revision && (
                                 <div role="status" className="space-y-2 rounded-md bg-muted p-3 text-sm">
                                     <p>{t.conflict}</p>
@@ -296,58 +298,60 @@ export function TaskDetail({
                                 </DropdownMenu>
                             </div>
                             {task.providerKey && <p className="text-xs leading-5 text-muted-foreground">{t.managed}</p>}
-                            {canEdit && (
-                                <>
-                                    <p className="text-xs leading-5 text-muted-foreground">{t.planNote}</p>
-                                    <div className="flex flex-wrap gap-2">
-                                        <Button
-                                            variant="outline"
-                                            disabled={!!busy}
-                                            onClick={() =>
-                                                void act('preview', () => {
-                                                    const draft = patch()
-                                                    setImpact(
-                                                        forecastProjectTasks(
-                                                            graph.tasks.map((item) =>
-                                                                item.id === task.id ? { ...item, ...draft } : item
-                                                            ),
-                                                            task.id
-                                                        )
-                                                            .filter((item) => item.affected && item.taskId !== task.id)
-                                                            .map((item) => ({ id: item.taskId, end: item.endAt }))
+                            <fieldset
+                                disabled={!canEdit}
+                                title={!canEdit ? t.readOnlyHint : undefined}
+                                className="space-y-2 disabled:cursor-not-allowed"
+                            >
+                                <p className="text-xs leading-5 text-muted-foreground">
+                                    {canEdit ? t.planNote : t.readOnlyHint}
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                    <Button
+                                        variant="outline"
+                                        disabled={!canEdit || !!busy}
+                                        onClick={() =>
+                                            void act('preview', () => {
+                                                const draft = patch()
+                                                setImpact(
+                                                    forecastProjectTasks(
+                                                        graph.tasks.map((item) =>
+                                                            item.id === task.id ? { ...item, ...draft } : item
+                                                        ),
+                                                        task.id
                                                     )
-                                                })
-                                            }
-                                        >
-                                            {t.preview}
-                                        </Button>
-                                        <Button
-                                            disabled={!!busy || !dirty}
-                                            onClick={() =>
-                                                void act('save', async () => {
-                                                    const result = z
-                                                        .object({ success: z.literal(true), data: graphSchema })
-                                                        .parse(
-                                                            await request('executeAction', {
-                                                                actionKey: 'change',
-                                                                input: patch()
-                                                            })
-                                                        )
-                                                    onGraph(result.data)
-                                                    const updated = result.data.tasks.find(
-                                                        (item) => item.id === task.id
+                                                        .filter((item) => item.affected && item.taskId !== task.id)
+                                                        .map((item) => ({ id: item.taskId, end: item.endAt }))
+                                                )
+                                            })
+                                        }
+                                    >
+                                        {t.preview}
+                                    </Button>
+                                    <Button
+                                        disabled={!canEdit || !!busy || !dirty}
+                                        onClick={() =>
+                                            void act('save', async () => {
+                                                const result = z
+                                                    .object({ success: z.literal(true), data: graphSchema })
+                                                    .parse(
+                                                        await request('executeAction', {
+                                                            actionKey: 'change',
+                                                            input: patch()
+                                                        })
                                                     )
-                                                    if (updated) setRevision(updated.revision)
-                                                    setDirty(false)
-                                                    setSaved(true)
-                                                })
-                                            }
-                                        >
-                                            {busy === 'save' ? t.saving : t.save}
-                                        </Button>
-                                    </div>
-                                </>
-                            )}
+                                                onGraph(result.data)
+                                                const updated = result.data.tasks.find((item) => item.id === task.id)
+                                                if (updated) setRevision(updated.revision)
+                                                setDirty(false)
+                                                setSaved(true)
+                                            })
+                                        }
+                                    >
+                                        {busy === 'save' ? t.saving : t.save}
+                                    </Button>
+                                </div>
+                            </fieldset>
                             {saved && (
                                 <p role="status" className="text-sm text-[var(--success)]">
                                     {t.saved}

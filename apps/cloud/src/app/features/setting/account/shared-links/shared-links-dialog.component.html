@@ -12,7 +12,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody class="min-w-0">
@@ -127,7 +127,7 @@
                         [title]="'ConversationShare.CopyLink' | translate"
                         (click)="copy(row)"
                       >
-                        <z-icon zType="copy" aria-hidden="true" />
+                        <z-icon zType="huge-copy" aria-hidden="true" />
                       </button>
                       <button
                         z-button
@@ -138,7 +138,7 @@
                         [attr.aria-label]="('ConversationShare.Revoke' | translate) + ': ' + row.title"
                         (click)="confirmRevoke(row)"
                       >
-                        <z-icon zType="trash" aria-hidden="true" />
+                        <z-icon zType="huge-trash" aria-hidden="true" />
                       </button>
                     </div>
                   </td>

@@ -10,6 +10,7 @@ import type {
   TXpertProjectMemberSummary
 } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   ZardBadgeComponent,
   XpDialogActionGroupDirective,
   XpDialogFrameImports,
@@ -33,6 +34,7 @@ type ProjectMembersDialogData = {
   standalone: true,
   selector: 'xp-project-members-dialog',
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     TranslateModule,
@@ -58,7 +60,7 @@ type ProjectMembersDialogData = {
           [attr.aria-label]="'XP.XProject.Close' | translate"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
 
@@ -113,7 +115,11 @@ type ProjectMembersDialogData = {
                       [attr.aria-label]="'XP.XProject.RemoveMember' | translate"
                       (click)="remove(member)"
                     >
-                      <i class="ri-delete-bin-line text-text-destructive"></i>
+                      <z-icon
+                        zType="huge-trash"
+                        class="inline-flex size-[1em] text-[length:inherit] text-text-destructive"
+                        aria-hidden="true"
+                      />
                     </button>
                   }
                 </div>

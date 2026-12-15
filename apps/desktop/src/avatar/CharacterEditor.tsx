@@ -1,4 +1,4 @@
-import { Shuffle, RotateCcw } from 'lucide-react'
+import { Shuffle, RotateCcw } from '@/icons/hugeicons'
 import { t } from '../i18n'
 import { customCharacterSvg, defaultCharacterConfig } from './custom-character'
 import { useReducedMotion } from './AppearancePreview'

@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core'
 import { FormControl, ReactiveFormsModule, ValidatorFn } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { MonacoEditorModule } from 'ngx-monaco-editor'
 import { injectEditorTheme } from '../../../../@core/theme/theme-signal'
 
@@ -17,7 +17,7 @@ export const jsonSyntaxValidator: ValidatorFn = (control) => {
 @Component({
   standalone: true,
   selector: 'xp-setting-json-editor',
-  imports: [ReactiveFormsModule, TranslateModule, ZardButtonComponent, MonacoEditorModule],
+  imports: [ZardIconComponent, ReactiveFormsModule, TranslateModule, ZardButtonComponent, MonacoEditorModule],
   host: { class: 'block min-w-0' },
   template: `
     <div class="overflow-hidden rounded-md border border-border">
@@ -31,7 +31,7 @@ export const jsonSyntaxValidator: ValidatorFn = (control) => {
           [zDisabled]="control().invalid || readonly()"
           (click)="format()"
         >
-          <i class="ri-code-s-slash-line" aria-hidden="true"></i>
+          <z-icon zType="huge-code" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ 'XP.SettingsValue.FormatJson' | translate }}
         </button>
       </div>

@@ -20,19 +20,19 @@
         [attr.aria-label]="'XP.UsageDashboard.Refresh' | translate"
         (click)="load()"
       >
-        <z-icon zType="refresh" [class]="loading() ? 'motion-safe:animate-spin' : ''" />
+        <z-icon zType="huge-refresh" [class]="loading() ? 'motion-safe:animate-spin' : ''" />
       </button>
     </div>
   </header>
 
   @if (loading() && !overview()) {
     <div role="status" class="flex min-h-72 items-center justify-center gap-3 text-sm text-muted-foreground">
-      <z-icon zType="loader-circle" class="motion-safe:animate-spin" />
+      <z-icon zType="huge-loader" class="motion-safe:animate-spin" />
       {{ 'XP.UsageDashboard.Loading' | translate }}
     </div>
   } @else if (loadFailed() && !overview()) {
     <z-empty
-      zIcon="activity"
+      zIcon="huge-activity"
       [zTitle]="'XP.UsageDashboard.LoadFailed' | translate"
       [zDescription]="'XP.UsageDashboard.RetryHint' | translate"
     >
@@ -47,7 +47,7 @@
         <z-card-content class="p-4 md:p-5">
           <div class="flex items-center justify-between gap-2 text-sm text-muted-foreground">
             <span>{{ 'XP.Membership.UsedPoints' | translate }}</span
-            ><z-icon zType="activity" />
+            ><z-icon zType="huge-activity" />
           </div>
           <div class="mt-3 break-words text-2xl font-semibold tracking-tight tabular-nums md:text-3xl">
             {{ totalPoints() | number: '1.0-2' }}
@@ -59,7 +59,7 @@
         <z-card-content class="p-4 md:p-5">
           <div class="flex items-center justify-between gap-2 text-sm text-muted-foreground">
             <span>{{ 'XP.Membership.ActiveDays' | translate }}</span
-            ><z-icon zType="calendar" />
+            ><z-icon zType="huge-calendar" />
           </div>
           <div class="mt-3 text-2xl font-semibold tracking-tight tabular-nums md:text-3xl">
             {{ overview()?.activeDays | number
@@ -72,7 +72,7 @@
         <z-card-content class="p-4 md:p-5">
           <div class="flex items-center justify-between gap-2 text-sm text-muted-foreground">
             <span>{{ 'XP.Membership.PeakDailyPoints' | translate }}</span
-            ><z-icon zType="zap" />
+            ><z-icon zType="huge-energy" />
           </div>
           <div class="mt-3 break-words text-2xl font-semibold tracking-tight tabular-nums md:text-3xl">
             {{ peakDailyPoints() | number: '1.0-2' }}
@@ -84,7 +84,7 @@
         <z-card-content class="p-4 md:p-5">
           <div class="flex items-center justify-between gap-2 text-sm text-muted-foreground">
             <span>{{ 'XP.Membership.PersonalPoints' | translate }}</span
-            ><z-icon zType="credit-card" />
+            ><z-icon zType="huge-credit-card" />
           </div>
           <div class="mt-3 break-words text-2xl font-semibold tracking-tight tabular-nums md:text-3xl">
             {{
@@ -151,7 +151,7 @@
           } @else {
             <z-empty
               class="min-h-52 p-4 sm:min-h-60"
-              zIcon="activity"
+              zIcon="huge-activity"
               [zTitle]="'XP.UsageDashboard.NoConsumption' | translate"
               [zDescription]="'XP.UsageDashboard.NoConsumptionHint' | translate"
             />
@@ -164,7 +164,7 @@
               routerLink="/settings/account/billing"
               class="inline-flex items-center gap-1 rounded-sm text-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {{ 'XP.UsageDashboard.ViewDetails' | translate }}<z-icon zType="arrow-up-right" />
+              {{ 'XP.UsageDashboard.ViewDetails' | translate }}<z-icon zType="huge-arrow-up-right" />
             </a>
           </div>
         </z-card-content>
@@ -278,7 +278,7 @@
         <a
           routerLink="/settings/account/billing"
           class="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >{{ 'XP.Membership.UsageBilling' | translate }}<z-icon zType="arrow-up-right"
+          >{{ 'XP.Membership.UsageBilling' | translate }}<z-icon zType="huge-arrow-up-right"
         /></a>
       </div>
       <div class="grid min-w-0 gap-4 xl:grid-cols-2">
@@ -402,7 +402,7 @@
               } @empty {
                 <z-empty
                   class="min-h-48 px-0 py-6"
-                  zIcon="calendar"
+                  zIcon="huge-calendar"
                   [zDescription]="'XP.Membership.NoUpcomingPeriods' | translate"
                 />
               }

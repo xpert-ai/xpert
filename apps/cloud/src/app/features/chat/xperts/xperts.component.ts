@@ -19,7 +19,7 @@ import { toSignal } from '@angular/core/rxjs-interop'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { Router, RouterModule } from '@angular/router'
 import { Store } from '@cloud/app/@core/state'
-import { OverlayAnimations } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, OverlayAnimations } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { NgxPermissionsService } from 'ngx-permissions'
 import { map } from 'rxjs'
@@ -32,6 +32,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     RouterModule,
     FormsModule,
     ReactiveFormsModule,
