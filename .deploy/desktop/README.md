@@ -37,8 +37,8 @@ Shared UI, contracts or protocol changes intended for a Bosi release must includ
 Desktop changeset too.
 
 Release tooling and workflow edits still run their existing tests. The standalone
-`Desktop validation` check retains all six native platforms on PRs targeting
-`develop` and `main`, independently of Changesets and installer decisions.
+`Desktop validation` check runs on every PR targeting `develop` or `main` and
+selects all six native platforms when Desktop inputs change.
 
 Validation and packaging share download caches for the pnpm store and Electron,
 keyed by OS, architecture, Node/pnpm version, isolated lockfile and patches. Packaging
@@ -169,16 +169,24 @@ Changesets versioning. CI does not rely on developer-built `dist` directories.
 
 `desktop-validation.yml` validates every PR targeting `develop` or `main`, and
 merge-queue groups. It checks the proposed merge commit and always reports the
-fixed `Desktop validation` check. The workflow has no path filter: a local Git
-diff selects the six-platform source-validation matrix when Desktop or its shared
-inputs change. Unrelated PRs pass the gate after workflow-contract tests, without
-waiting for a skipped workflow. Detection failures, failed/cancelled matrix jobs,
-and unexpectedly skipped validation fail the gate.
+fixed `Desktop validation` check. The workflow has no path filter. Every PR runs the
+workflow tests and compares the target commit with the proposed merge using a
+local Git diff. Unrelated changes and release metadata alone skip the six native
+jobs. Detection failures, failed or cancelled jobs and unexpected skips fail the gate.
 
-This workflow does not consult Changesets or release versions. Installer builds
-and publication remain controlled by `desktop-release.yml`; its release decision
-cannot suppress the standalone source check. Configure `Desktop validation`, from
-the GitHub Actions app, as a required status check on both target branches.
+- For Desktop and its isolated workspace packages, a valid version bump and
+  changelog updates alone skip the matrix. A change to dependencies, scripts,
+  exports or build settings in the same PR still runs it, as do source and test changes.
+- The isolated install uses `.deploy/desktop/package.json` and
+  `.deploy/desktop/pnpm-lock.yaml`. Repository scripts and dependencies do not
+  enter that install. Root toolchain settings still matter, and the root lockfile
+  is a fallback only when the isolated lockfile is absent.
+- README, AGENTS, changelog and Desktop documentation edits alone skip the matrix.
+
+Branch names, bot identity and Changeset notes do not exempt a PR from validation.
+Installer builds and publication remain controlled by `desktop-release.yml`.
+Configure `Desktop validation` from the GitHub Actions app as a required status
+check on both target branches.
 
 Use Node 24 and Corepack with the committed pnpm version. From the repository root,
 prepare a fresh workspace and run the same validation entry point as CI:
