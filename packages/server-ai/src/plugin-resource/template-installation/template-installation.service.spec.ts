@@ -146,6 +146,7 @@ function harness() {
         { databaseForExecution: async () => database } as TemplateInstallationLocks,
         {
             prepare: jest.fn(async () => ({
+                baseline: {},
                 manifest: undefined,
                 readiness: { legacy: true, canInstall: true, checks: [], dependencies: [] },
                 components: []

@@ -19,6 +19,8 @@ function provider(entity: object) {
 }
 export const WORKER_PROVIDER = 'DynamicSubagents'
 export const SPAWN = 'spawn_agent'
+
+/** Parent compilation state for spawning workers. The graph revision pins the definition used at dispatch. */
 export type WorkerHost = {
     agent: IXpertAgent
     options: XpertAgentSubgraphCommand['options']
@@ -31,7 +33,10 @@ const workers = new WeakMap<
     { revision: string; context: Task['context']; allowed?: ReadonlySet<string> }
 >()
 
-// The tools map is unique to a compilation. No credentials or graph references in the SDK context or tool schema.
+/**
+ * Call only after isPrimaryAgentRun succeeds. The compilation's tools map identifies the host
+ * without exposing its graph or execution options through the tool schema.
+ */
 export function bindWorkerHost(
     context: Pick<IAgentMiddlewareContext, 'tools'>,
     command: XpertAgentSubgraphCommand,
@@ -40,15 +45,6 @@ export function bindWorkerHost(
     locals: LocalDelegates
 ) {
     const options = command.options
-    if (
-        workers.has(command) ||
-        options.leaderKey ||
-        !options.isStart ||
-        options.executionDefinition ||
-        agent.options?.hidden ||
-        (agent.team.agent?.key && agent.team.agent.key !== agent.key)
-    )
-        return
     if (
         graph.nodes?.some(
             (n) =>
@@ -64,9 +60,16 @@ export function bindWorkerHost(
             revision: threadGraphRevision(graph, undefined, agent.team)
         })
 }
+
+/** Look up the parent registered for this exact tools map. A copied map has no host. */
 export function workerHost(ctx: Pick<IAgentMiddlewareContext, 'tools'>) {
     return hosts.get(ctx.tools)
 }
+
+/**
+ * Mark the command instance before compilation and snapshot its tool selection.
+ * An omitted list keeps the authored selection. An empty list disables all tools.
+ */
 export function markWorker(command: XpertAgentSubgraphCommand, revision: string, task: Task) {
     workers.set(command, {
         revision,
@@ -75,10 +78,14 @@ export function markWorker(command: XpertAgentSubgraphCommand, revision: string,
     })
     return command
 }
+
+/** Apply the explicit allowlist at compile time and exclude recursive spawning from that list. */
 export function workerToolFilter(command: XpertAgentSubgraphCommand) {
     const allowed = workers.get(command)?.allowed
     return (tool: { name: string }) => !allowed || (tool.name !== SPAWN && allowed.has(tool.name))
 }
+
+/** Worker identity follows the in-process command instance, even when a worker shares its parent's agent key. */
 export function isWorker(command: XpertAgentSubgraphCommand) {
     return workers.has(command)
 }
@@ -89,8 +96,10 @@ const forkRole =
     'Requests there to dispatch, wait for, or relay a sub-agent result are addressed to the parent. ' +
     'Perform your marked task and return its result directly to the parent.'
 
-// The parent's dispatch and the assignment can be adjacent human messages, even merged by an adapter.
-// Project the boundary for each model call without editing either checkpoint or the displayed task.
+/**
+ * Label the assignment on each forked model call so adjacent parent and child instructions stay distinct.
+ * Leave checkpoint messages and the task shown in Workbench untouched.
+ */
 export function workerModelInput(
     command: XpertAgentSubgraphCommand,
     systemMessage: SystemMessage,
@@ -117,7 +126,10 @@ export function workerModelInput(
     }
 }
 
-// Only an in-process command may enter this path. Preserve the authored tool/middleware bindings and filter them again at compile time.
+/**
+ * Check the pinned agent and revision before projecting a worker graph. Keep authored resources
+ * and remove delegation paths. The compiler applies the worker tool filter separately.
+ */
 export function workerWorkflow(
     command: XpertAgentSubgraphCommand,
     workflow: TXpertWorkflowQueryOutput
