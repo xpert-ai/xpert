@@ -78,6 +78,7 @@ export const snapshot = z.object({
 export type Snapshot = z.output<typeof snapshot>
 export type Values = Snapshot['values']
 export type Selection = {
+    creation?: { mode: 'simple' | 'advanced'; autonomous: boolean; personalPublish: boolean }
     capabilities: string[]
     sandboxProvider: string
     realtimeVoice?: { modelId: string; voice: string }

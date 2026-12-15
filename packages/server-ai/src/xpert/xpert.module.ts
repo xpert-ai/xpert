@@ -1,6 +1,9 @@
 import { PublicSessionModule } from '../authorization/public-session/public-session.module'
 import { ConnectorModule } from '../connector/connector.module'
 import { SkillRepositoryModule } from '../skill-repository/skill-repository.module'
+import { CreationCapability } from './assistant-creation/creation.capability'
+import { CreationService } from './assistant-creation/creation.service'
+import { CreationMiddleware } from './assistant-creation/creation.middleware'
 import { AssistantSettingsAccessPolicy } from './assistant-settings/settings-access.policy'
 import { AssistantSettingsViewProvider } from './assistant-settings/settings.provider'
 import { AssistantSettingsService } from './assistant-settings/settings.service'
@@ -186,6 +189,9 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         AssistantTemplateSetupService,
         AssistantAppearanceService,
         AssistantTriggerService,
+        CreationCapability,
+        CreationService,
+        CreationMiddleware,
         AssistantSettingsAccessPolicy,
         AssistantSettingsViewProvider,
         AssistantSettingsService,

@@ -169,6 +169,22 @@ describe('durable template installation orchestration', () => {
         jest.mocked(RequestContext.currentUserId).mockReturnValue('user')
         jest.mocked(RequestContext.currentApiPrincipal).mockReturnValue(null)
     })
+    it('requires both the live author and the originating key prefix for scoped reads', async () => {
+        const h = harness()
+        const { id } = await h.service.create(input)
+        await h.settle(id)
+        for (const prefix of ['', 'other-']) {
+            await expect(h.service.getForSource(id, prefix)).rejects.toThrow(
+                'server-ai:Error.TemplateInstallationNotFound'
+            )
+        }
+        await expect(h.service.getForSource(id, 'request-')).resolves.toMatchObject({ id })
+        h.workspaces.assertCanAuthor.mockRejectedValue(new Error('revoked'))
+        await expect(h.service.getForSource(id, 'request-')).rejects.toThrow('revoked')
+        jest.mocked(RequestContext.currentUserId).mockReturnValue('other')
+        await expect(h.service.getForSource(id, 'request-')).rejects.toThrow(ForbiddenException)
+        expect(h.install).toHaveBeenCalledTimes(1)
+    })
     it('concurrent duplicate requests share one operation and one installation', async () => {
         const h = harness()
         const requests = await Promise.all(Array.from({ length: 12 }, () => h.service.create(input)))

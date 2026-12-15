@@ -105,6 +105,12 @@ export class TemplateInstallationService {
         return this.receipt(row)
     }
 
+    /** Read a receipt only within the current author's trusted key namespace. */
+    async getForSource(id: string, keyPrefix: string) {
+        const { row } = await this.load(id, { keyPrefix })
+        return this.receipt(row)
+    }
+
     async list(query: InstallationList) {
         const { tenantId, organizationId, userId } = await this.scope()
         await this.workspaces.assertCanAuthor(query.workspaceId)
@@ -122,9 +128,11 @@ export class TemplateInstallationService {
         return this.start(row, user)
     }
 
-    private async load(id: string) {
+    private async load(id: string, source?: { keyPrefix: string }) {
         const { user, ...scope } = await this.scope()
         const row = await this.repository.findOneBy({ id, ...scope })
+        if (source && (!source.keyPrefix || !row?.idempotencyKey.startsWith(source.keyPrefix)))
+            throw new ForbiddenException(t('server-ai:Error.TemplateInstallationNotFound'))
         if (!row) throw new NotFoundException(t('server-ai:Error.TemplateInstallationNotFound'))
         await this.workspaces.assertCanAuthor(row.workspaceId)
         return { row, user }

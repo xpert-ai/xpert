@@ -1,3 +1,4 @@
+import { GetTemplateInstallationHandler } from './get-template-installation.handler'
 import { ListPluginResourceComponentStatesHandler } from './list-component-states.handler'
 
-export const QueryHandlers = [ListPluginResourceComponentStatesHandler]
+export const QueryHandlers = [ListPluginResourceComponentStatesHandler, GetTemplateInstallationHandler]

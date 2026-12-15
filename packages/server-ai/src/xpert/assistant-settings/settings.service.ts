@@ -1,3 +1,4 @@
+import { creationNode, configure, policy, CREATION } from '../assistant-creation/policy'
 // Only named projections leave the server. Every action resolves its host and actor again.
 // Personal binding changes and QR sessions are independent of the shared publication lifecycle.
 import { ConnectorService } from '../../connector/connector.service'
@@ -204,6 +205,7 @@ export class AssistantSettingsService {
                 return {
                     options,
                     selected: enabled,
+                    creation: policy.parse(creationNode(draft)?.options ?? {}),
                     realtimeVoice,
                     revision,
                     modelAvailable,
@@ -374,6 +376,7 @@ export class AssistantSettingsService {
                 },
                 changes.models?.primary
             )
+            if (enabled(CREATION) && capabilities.creation) configure(composition, capabilities.creation)
             draft = {
                 ...draft,
                 nodes: composition.nodes,

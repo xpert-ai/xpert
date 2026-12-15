@@ -1,4 +1,12 @@
 {
+    "creation": "Create assistants",
+    "creationMode": "Mode",
+    "creationSimple": "Simple",
+    "creationAdvanced": "Advanced · YAML DSL",
+    "creationAuto": "Decide when to create",
+    "creationAutoHint": "Allow creation for recurring work without a separate request.",
+    "creationPublish": "Publish personal assistants",
+    "creationPublishHint": "Only for reviewed configurations in your private workspace.",
     "section.general": "General",
     "section.models": "Models",
     "section.conversation": "Conversation",

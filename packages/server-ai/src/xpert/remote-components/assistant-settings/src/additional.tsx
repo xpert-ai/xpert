@@ -19,6 +19,9 @@ const capability = z.object({
 const voice = z.object({ id: z.string(), label: z.string() })
 const config = z.object({
     options: z.array(capability),
+    creation: z
+        .object({ mode: z.enum(['simple', 'advanced']), autonomous: z.boolean(), personalPublish: z.boolean() })
+        .optional(),
     selected: z.array(z.string()),
     revision: z.string(),
     canInstall: z.boolean(),
@@ -57,10 +60,12 @@ export function Capabilities({
     if (revision !== data.revision) return <p role="alert">{t('capabilitiesChanged')}</p>
     const value = selection ?? {
         capabilities: data.selected,
+        creation: data.creation,
         realtimeVoice: data.realtimeVoice ?? undefined,
         sandboxProvider: data.sandboxProvider ?? ''
     }
     const update = (patch: Partial<Selection>) => set({ ...value, ...patch })
+    const creation = value.creation ?? { mode: 'simple' as const, autonomous: false, personalPublish: false }
     const active = new Set(
         data.options.filter((o) => o.required || value.capabilities.includes(o.key)).map((o) => o.key)
     )
@@ -106,6 +111,35 @@ export function Capabilities({
                             ))}
                         </div>
                     </Group>
+                    {active.has('assistant-creation') && (
+                        <Group title={t('creation')} icon={Sparkles}>
+                            <Choice
+                                title={t('creationMode')}
+                                value={creation.mode}
+                                options={[
+                                    ['simple', t('creationSimple')],
+                                    ['advanced', t('creationAdvanced')]
+                                ]}
+                                set={(mode) =>
+                                    update({
+                                        creation: { ...creation, mode: mode === 'advanced' ? 'advanced' : 'simple' }
+                                    })
+                                }
+                            />
+                            <Toggle
+                                title={t('creationAuto')}
+                                hint={t('creationAutoHint')}
+                                value={creation.autonomous}
+                                set={(autonomous) => update({ creation: { ...creation, autonomous } })}
+                            />
+                            <Toggle
+                                title={t('creationPublish')}
+                                hint={t('creationPublishHint')}
+                                value={creation.personalPublish}
+                                set={(personalPublish) => update({ creation: { ...creation, personalPublish } })}
+                            />
+                        </Group>
+                    )}
                     <Group title={t('runtime')} icon={SlidersHorizontal}>
                         <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
                             {active.has('sandbox-tools') && (

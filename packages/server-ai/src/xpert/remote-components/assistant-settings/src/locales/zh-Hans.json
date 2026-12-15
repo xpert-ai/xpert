@@ -1,4 +1,12 @@
 {
+    "creation": "创建助手",
+    "creationMode": "模式",
+    "creationSimple": "简易",
+    "creationAdvanced": "高级 · YAML DSL",
+    "creationAuto": "自主决定创建",
+    "creationAutoHint": "允许助手根据反复出现的任务自主决定是否创建。",
+    "creationPublish": "自动发布个人助手",
+    "creationPublishHint": "仅限个人私有空间内通过检查的配置。",
     "section.general": "通用",
     "section.models": "模型",
     "section.conversation": "对话体验",
