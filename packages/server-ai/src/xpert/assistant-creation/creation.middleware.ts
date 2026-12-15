@@ -1,3 +1,4 @@
+import { AuthoringTools, advancedNames } from './authoring'
 import { present } from './result'
 import { tool } from '@langchain/core/tools'
 import type { RunnableConfig } from '@langchain/core/runnables'
@@ -52,11 +53,14 @@ export class CreationMiddleware implements IAgentMiddlewareStrategy {
             }
         }
     }
-    constructor(private readonly service: CreationService) {}
+    constructor(
+        private readonly service: CreationService,
+        private readonly advanced: AuthoringTools
+    ) {}
 
     /** Keep discovery and the tools installed by createMiddleware aligned for each mode. */
-    getToolNames() {
-        return names
+    getToolNames(options?: unknown) {
+        return policy.parse(options ?? {}).mode === 'advanced' ? [...names, ...advancedNames] : names
     }
 
     /** Capture the host scope here and take the live execution ID from each tool invocation. */
@@ -71,6 +75,7 @@ export class CreationMiddleware implements IAgentMiddlewareStrategy {
         return {
             name: CREATION,
             tools: [
+                ...(settings.mode === 'advanced' ? this.advanced.tools(scope) : []),
                 tool((input, config) => this.service.options(scope(config), input), {
                     name: names[0],
                     description:

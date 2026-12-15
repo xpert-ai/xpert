@@ -1,3 +1,4 @@
+import { stepOf } from '../assistant-settings/orchestration/workflow-projection'
 import { isSettingsMiddleware } from '../assistant-settings/settings-middleware.utils'
 import { BadRequestException } from '@nestjs/common'
 import { WorkflowNodeTypeEnum, type TXpertTeamDraft, type IXpertWorkspace } from '@xpert-ai/contracts'
@@ -147,11 +148,14 @@ export function safeGraph(draft: TXpertTeamDraft) {
                   !n.entity.knowledgebaseIds?.length &&
                   !n.entity.collaborators?.length &&
                   !n.entity.options?.hidden
-                : isSettingsMiddleware(n) &&
-                  n.entity.type === WorkflowNodeTypeEnum.MIDDLEWARE &&
-                  'provider' in n.entity &&
-                  n.entity.provider === REQUEST_USER_INPUT_MIDDLEWARE_NAME &&
-                  !Object.keys(n.entity.options ?? {}).length
+                : n.type === 'workflow' &&
+                    ['if-else', 'answer', 'end', 'template', 'assigner', 'agent-workflow'].includes(n.entity.type)
+                  ? !!stepOf(n)?.config
+                  : isSettingsMiddleware(n) &&
+                    n.entity.type === WorkflowNodeTypeEnum.MIDDLEWARE &&
+                    'provider' in n.entity &&
+                    n.entity.provider === REQUEST_USER_INPUT_MIDDLEWARE_NAME &&
+                    !Object.keys(n.entity.options ?? {}).length
         )
     )
 }

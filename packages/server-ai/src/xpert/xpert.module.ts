@@ -1,9 +1,11 @@
+import { AssistantDslService } from './assistant-creation/dsl.service'
 import { PublicSessionModule } from '../authorization/public-session/public-session.module'
 import { ConnectorModule } from '../connector/connector.module'
 import { SkillRepositoryModule } from '../skill-repository/skill-repository.module'
 import { CreationCapability } from './assistant-creation/creation.capability'
 import { CreationService } from './assistant-creation/creation.service'
 import { CreationMiddleware } from './assistant-creation/creation.middleware'
+import { AuthoringTools } from './assistant-creation/authoring'
 import { AssistantSettingsAccessPolicy } from './assistant-settings/settings-access.policy'
 import { AssistantSettingsViewProvider } from './assistant-settings/settings.provider'
 import { AssistantSettingsService } from './assistant-settings/settings.service'
@@ -192,10 +194,12 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         CreationCapability,
         CreationService,
         CreationMiddleware,
+        AuthoringTools,
         AssistantSettingsAccessPolicy,
         AssistantSettingsViewProvider,
         AssistantSettingsService,
         SettingsGraphService,
+        AssistantDslService,
         AssistantConfigurationService,
         XpertService,
         XpertTriggerConnectionService,

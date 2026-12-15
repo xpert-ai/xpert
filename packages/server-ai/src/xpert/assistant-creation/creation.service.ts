@@ -1,3 +1,5 @@
+import { targetRef } from './reference'
+import type { Xpert } from '../xpert.entity'
 import { review } from './approval'
 import { managedTemplates } from './policy'
 import { capabilityTemplateId } from '../../xpert-template/capabilities/template-capability-reference'
@@ -100,7 +102,15 @@ export class CreationService {
             reason: setup.reason,
             recommended: setup.defaultModelId,
             models: setup.models.slice(skip, skip + 12).map((m) => ({ id: m.id, model: m.copilotModel.model })),
-            existing: list.map(({ id, title }) => ({ id, title }))
+            existing: list.map(({ id, title, slug }) => ({
+                id,
+                title,
+                chat: '/chat/x/' + encodeURIComponent(slug || id) + '/c',
+                targetRef:
+                    ctx.settings.mode === 'advanced' && id !== ctx.origin.creator
+                        ? targetRef(ctx.origin, id)
+                        : undefined
+            }))
         }
     }
 
@@ -230,6 +240,14 @@ export class CreationService {
             !safeGraph(row.draft)
         )
             throw new ForbiddenException('Review publication in Assistant settings.')
+        const issues = await this.xperts.validate(row.draft, {
+            tenantId: row.tenantId,
+            organizationId: row.organizationId,
+            xpertId: row.id,
+            creatorId: row.createdById
+        })
+        if (issues.some((c) => c.level === 'error'))
+            throw new BadRequestException('Resolve graph validation errors before publication.')
         await this.commands.execute(
             new XpertPublishCommand(
                 id,
@@ -275,13 +293,19 @@ export class CreationService {
         if (status !== 'succeeded' || !assistantId || result.assistantAvailability !== 'available') return base
         const row = await this.target(ctx, assistantId)
         const pending = result.pendingAuthInstallationIds?.length ?? 0
+        return { ...base, ...(await this.summary(ctx, row, pending)) }
+    }
+
+    /** Offer a chat link only when publication, required connections and current access allow it. */
+    async summary(ctx: Context, row: Xpert, pending: number) {
+        const assistantId = row.id
         const ready =
             !pending &&
             !!row.publishAt &&
             !row.options?.pendingPublication &&
             (await this.published.accessiblePublishedIds([assistantId])).has(assistantId)
         return {
-            ...base,
+            targetRef: ctx.settings.mode === 'advanced' ? targetRef(ctx.origin, assistantId) : undefined,
             assistantId,
             title: row.title,
             revision: draftRevision(row),
