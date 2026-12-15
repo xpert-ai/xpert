@@ -29,10 +29,10 @@ type Props = {
     apply: (n: Workflow) => void
     remove: () => void
     close: () => void
-    openStudio: () => void
+    openDsl: () => void
     editing: () => void
 }
-export function StepPanel({ node, graph, fresh, apply, remove, close, openStudio, editing }: Props) {
+export function StepPanel({ node, graph, fresh, apply, remove, close, openDsl, editing }: Props) {
     const { t } = useText()
     const [confirm, ask] = useState(false)
     const [item, set] = useState(node)
@@ -54,7 +54,7 @@ export function StepPanel({ node, graph, fresh, apply, remove, close, openStudio
                 <span className="break-words">
                     {node.title} · {t('flow.readonly')}
                 </span>
-                <Button onClick={openStudio}>{t('studio')}</Button>
+                <Button onClick={openDsl}>{t('dsl')}</Button>
             </div>
         )
     const nodes = [...graph.nodes, ...graph.workflows]

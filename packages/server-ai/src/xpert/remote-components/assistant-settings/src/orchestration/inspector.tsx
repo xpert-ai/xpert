@@ -151,7 +151,7 @@ export function Inspector({
     duplicate: () => void
     remove: () => void
     close: () => void
-    open: (section: Resource | 'studio') => void
+    open: (section: Resource | 'dsl') => void
 }) {
     const { t } = useText()
     const protectedAgent = !canRemove(graph, a)
@@ -191,7 +191,7 @@ export function Inspector({
                 <span className="text-xs font-medium text-muted-foreground">{t('flow.refs')}</span>
                 {refs.keyof().options.map((k) => {
                     const target =
-                        k === 'middleware' || k === 'skills' ? k : k === 'experts' ? 'externalExperts' : 'studio'
+                        k === 'middleware' || k === 'skills' ? k : k === 'experts' ? 'externalExperts' : 'dsl'
                     return (
                         a.refs[k] > 0 && (
                             <Button variant="ghost" key={k} className="justify-start" onClick={() => open(target)}>

@@ -284,6 +284,7 @@ try {
             }
             if (m.type === 'requestData') {
                 const { resource, modelType } = m.query.parameters
+                if (resource === 'revision') return reply({ item: { revision: resources.settings.revision } })
                 if (resource === 'orchestration')
                     return window.readCanvas(resources.settings.revision).then((item) => reply({ item }))
                 if (resource === 'models' && modelType !== 'llm')

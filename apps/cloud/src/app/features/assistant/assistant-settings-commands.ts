@@ -1,3 +1,6 @@
+import { ViewExtensionApiService } from '../../@core/services/view-extension-api.service'
+import { firstValueFrom } from 'rxjs'
+import { z } from 'zod'
 import { DOCUMENT } from '@angular/common'
 import { inject } from '@angular/core'
 import { Router } from '@angular/router'
@@ -9,7 +12,19 @@ export function injectAssistantSettingsCommands() {
   const store = inject(Store)
   const router = inject(Router)
   const document = inject(DOCUMENT)
+  const views = inject(ViewExtensionApiService)
   return {
+    /** Handle a target selected in Workbench using the signed-in user's session. */
+    async target(payload: unknown) {
+      const parsed = targetRequest.safeParse(payload)
+      if (!parsed.success) return { success: false, code: 'invalid' }
+      const { id, resource, parameters, action, input } = parsed.data
+      // Use the signed-in browser session. Never forward an assistant client secret or a project scope.
+      if (resource)
+        return firstValueFrom(views.getViewData('agent', id, settingsKey, { parameters: { ...parameters, resource } }))
+      if (action && input) return firstValueFrom(views.executeAction('agent', id, settingsKey, action, { input }))
+      return { success: false, code: 'invalid' }
+    },
     published(assistantId: string) {
       publications.changes$.next({ assistantId, organizationId: store.organizationId ?? null })
     },
@@ -19,3 +34,16 @@ export function injectAssistantSettingsCommands() {
     }
   }
 }
+
+const settingsKey = 'platform.assistant-settings__settings'
+
+/** Allow only the Settings resources and actions exposed to cross-assistant navigation. */
+const targetRequest = z
+  .object({
+    id: z.string().uuid(),
+    resource: z.enum(['settings', 'orchestration', 'dsl', 'revision', 'models', 'rules']).optional(),
+    parameters: z.record(z.string(), z.unknown()).optional(),
+    action: z.enum(['save', 'editDsl', 'publish', 'resume']).optional(),
+    input: z.record(z.string(), z.unknown()).optional()
+  })
+  .strict()

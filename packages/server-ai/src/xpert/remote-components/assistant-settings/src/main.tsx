@@ -1,3 +1,4 @@
+import { YamlEditor } from './orchestration/yaml-editor'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { z } from 'zod'
@@ -52,6 +53,7 @@ import {
 } from '@/icons/hugeicons'
 import {
     action,
+    bindTarget,
     load,
     pages,
     navigation,
@@ -99,17 +101,20 @@ type Context = {
     rem: number
     viewport?: z.output<typeof viewportState>
     scope: number
+    target?: string
     initial?: Section
     resource?: string
     locale: string
 }
-function Settings({ initial, resource, viewport, rem }: Context) {
+function Settings({ target, initial, resource, viewport, rem }: Context) {
     const view = useRef(viewport)
     const [menuOpen, setMenuOpen] = useState(false)
     const menuToggle = useRef<HTMLButtonElement>(null)
     const { t } = useText()
     const [base, setBase] = useState<Snapshot>()
     const [section, select] = useState<Section>(initial ?? 'general')
+    const [yaml, showYaml] = useState(false)
+    const [stale, setStale] = useState(false)
     const isCanvas = section === 'orchestration'
     const [callingAgent, setCallingAgent] = useState('')
     const [query, search] = useState('')
@@ -149,6 +154,7 @@ function Settings({ initial, resource, viewport, rem }: Context) {
     }
     function discard() {
         setCanvas(undefined)
+        setStale(false)
         edit({})
         mark(undefined)
         reset((n) => n + 1)
@@ -160,6 +166,7 @@ function Settings({ initial, resource, viewport, rem }: Context) {
         if (!alive.current) return
         discard()
         setBase(next)
+        if (target && next.id !== target) throw Error('conflict')
         if (!next.bound) select((s) => (s === 'personalization' ? 'general' : s))
     }
     async function run(operation: () => Promise<void>) {
@@ -196,6 +203,25 @@ function Settings({ initial, resource, viewport, rem }: Context) {
     useEffect(() => {
         if (initial && base) navigate(initial)
     }, [initial])
+    // Refresh only the displayed target. Keep local editors and the canvas viewport intact.
+    useEffect(() => {
+        if (!base || busy || !isCanvas) return
+        let active = true
+        const check = async () => {
+            if (document.hidden || lock.current) return
+            const next = await load('revision', z.object({ revision: z.string() })).catch(() => null)
+            if (!active || !next || next.revision === base.revision) return
+            if (dirty) setStale(true)
+            else void run(refresh)
+        }
+        const timer = window.setInterval(check, 8000)
+        window.addEventListener('focus', check)
+        return () => {
+            active = false
+            window.clearInterval(timer)
+            window.removeEventListener('focus', check)
+        }
+    }, [base, dirty, busy, isCanvas])
     const patch: Patch = (key, value) => {
         edit((old) => {
             const next = { ...old }
@@ -258,6 +284,7 @@ function Settings({ initial, resource, viewport, rem }: Context) {
         await refresh()
         if (!alive.current) return
         announce(t('publishedReopen'))
+        if (target) return
         void request('invokeClientCommand', { commandKey: 'assistant_settings_published', payload: {} })
             .then((result) => {
                 if (notification.safeParse(result).success) announce(t('published'))
@@ -294,6 +321,7 @@ function Settings({ initial, resource, viewport, rem }: Context) {
                 {error ? (
                     <>
                         <p role="alert">{error}</p>
+                        {target && <Button onClick={() => open('orchestration', target)}>{t('targetSettings')}</Button>}
                         <Button onClick={() => run(refresh)}>{t('retry')}</Button>
                     </>
                 ) : (
@@ -305,7 +333,9 @@ function Settings({ initial, resource, viewport, rem }: Context) {
             </div>
         )
     const values = { ...base.values, ...changes }
-    const options = pages.filter((k) => k !== 'personalization' || base.bound)
+    const options = target
+        ? (['orchestration'] as Section[])
+        : pages.filter((k) => k !== 'personalization' || base.bound)
     const visible = options.filter((k) => matchesSection(k, query))
     const shared = {
         xpertId: base.id,
@@ -504,22 +534,30 @@ function Settings({ initial, resource, viewport, rem }: Context) {
                         if (element) element.inert = busy || base.pending
                     }}
                 >
-                    <Orchestration
-                        rem={rem}
-                        focusKey={callingAgent}
-                        revision={base.revision}
-                        onChange={setCanvas}
-                        viewport={view.current}
-                        remember={(v) => {
-                            view.current = v
-                            saveViewState({ section, ...v })
-                        }}
-                        onEditing={mark}
-                        primaryModel={values.models.primary}
-                        openResource={navigate}
-                        openStudio={() => open('studio')}
-                        refresh={() => (dirty ? confirm('reload') : run(refresh))}
-                    />
+                    {yaml ? (
+                        <YamlEditor
+                            revision={base.revision}
+                            onDirty={(dirty) => mark(dirty ? 'orchestration' : undefined)}
+                            saved={() => run(refresh)}
+                        />
+                    ) : (
+                        <Orchestration
+                            rem={rem}
+                            focusKey={callingAgent}
+                            revision={base.revision}
+                            onChange={setCanvas}
+                            viewport={view.current}
+                            remember={(v) => {
+                                view.current = v
+                                saveViewState({ section, ...v })
+                            }}
+                            onEditing={mark}
+                            primaryModel={values.models.primary}
+                            openResource={target ? () => open('orchestration', target) : navigate}
+                            openDsl={() => (dirty ? fail(t('flow.finish')) : showYaml(true))}
+                            refresh={() => (dirty ? confirm('reload') : run(refresh))}
+                        />
+                    )}
                 </div>
             ) : (
                 <div
@@ -594,6 +632,26 @@ function Settings({ initial, resource, viewport, rem }: Context) {
                     </div>
                 </div>
             )}
+            {isCanvas && !menuOpen && (
+                <div className="absolute left-3 top-[calc(1.6rem+var(--canvas-bar))] z-20 flex gap-1 rounded-xl bg-card p-1 shadow-sm sm:left-4">
+                    {' '}
+                    {isCanvas && (
+                        <Button variant="outline" disabled={busy || dirty} onClick={() => showYaml(!yaml)}>
+                            {yaml ? t('canvas') : 'YAML DSL'}
+                        </Button>
+                    )}
+                    {isCanvas && target && (
+                        <Button variant="ghost" onClick={() => open('orchestration', target)}>
+                            {t('targetSettings')}
+                        </Button>
+                    )}
+                    {stale && (
+                        <Button variant="outline" onClick={() => confirm('reload')}>
+                            {t('reloadDraft')}
+                        </Button>
+                    )}
+                </div>
+            )}
             <footer
                 className={
                     isCanvas
@@ -601,7 +659,7 @@ function Settings({ initial, resource, viewport, rem }: Context) {
                         : 'grid min-w-0 gap-2 border-t bg-background px-4 py-3 sm:px-7 md:col-start-2 md:row-start-3 lg:px-10'
                 }
             >
-                {error && !(editing && graphPages.includes(editing)) && (
+                {(error || stale) && !(editing && graphPages.includes(editing)) && (
                     <p
                         role="alert"
                         className={
@@ -610,7 +668,7 @@ function Settings({ initial, resource, viewport, rem }: Context) {
                                 : 'text-sm text-destructive'
                         }
                     >
-                        {error}
+                        {error || t('draftConflict')}
                     </p>
                 )}
                 <div
@@ -709,8 +767,11 @@ function App() {
             connect(
                 ({ locale, theme, initialQuery, viewState: state }, changed) => {
                     applyRemoteComponentTheme(locale, theme)
+                    const target = z.string().uuid().safeParse(initialQuery?.parameters?.targetAssistantId).data
+                    bindTarget(target)
                     if (changed) counter.current++
                     set((old) => ({
+                        target,
                         scope: counter.current,
                         // React Flow and Dagre take numeric pixels. Resolve the host's density after CSS units and calc().
                         rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
@@ -729,7 +790,7 @@ function App() {
     )
     return context ? (
         <Locale.Provider value={context.locale}>
-            <Settings key={context.scope} {...context} />
+            <Settings key={context.scope + '-' + (context.target ?? 'self')} {...context} />
         </Locale.Provider>
     ) : null
 }

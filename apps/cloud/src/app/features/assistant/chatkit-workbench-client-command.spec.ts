@@ -187,6 +187,6 @@ describe('built-in Assistant settings host commands', () => {
       commandKey: 'assistant_settings_open',
       payload: { target: 'studio', id: 'expert' }
     })
-    expect(settings.open).toHaveBeenCalledWith(['/xpert/x', 'expert', 'agents'])
+    expect(settings.open).toHaveBeenCalledWith(['/chat/assistant-settings', 'expert'])
   })
 })

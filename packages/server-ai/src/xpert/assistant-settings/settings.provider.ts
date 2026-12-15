@@ -22,7 +22,7 @@ import { SETTINGS_PROVIDER } from './settings.constants'
 
 const title = { en_US: 'Assistant settings', zh_Hans: '助理设置' }
 const icon = { type: 'svg' as const, value: builtinIcon('settings') }
-const actions = ['save', 'publish', 'resume', 'preferences', 'connection', 'tools']
+const actions = ['editDsl', 'save', 'publish', 'resume', 'preferences', 'connection', 'tools']
 
 @ViewExtensionProvider(SETTINGS_PROVIDER)
 export class AssistantSettingsViewProvider implements IXpertViewExtensionProvider {
@@ -66,7 +66,8 @@ export class AssistantSettingsViewProvider implements IXpertViewExtensionProvide
                 clientCommands: [
                     { key: 'workbench.content.status' },
                     { key: 'assistant_settings_published' },
-                    { key: 'assistant_settings_open' }
+                    { key: 'assistant_settings_open' },
+                    { key: 'assistant_settings_target' }
                 ]
             }
         ]

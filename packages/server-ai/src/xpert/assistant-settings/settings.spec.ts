@@ -1,3 +1,4 @@
+import { AssistantDslService } from '../assistant-creation/dsl.service'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { Xpert } from '../xpert.entity'
 import { Test } from '@nestjs/testing'
@@ -106,6 +107,7 @@ async function setup() {
             AssistantSettingsAccessPolicy,
             AssistantSettingsViewProvider,
             AssistantSettingsService,
+            AssistantDslService,
             SettingsGraphService,
             { provide: WorkflowTriggerRegistry, useValue: triggers },
             { provide: ConnectorService, useValue: connectors },
