@@ -1,5 +1,5 @@
 import { createRuntimeCapability } from '../core/runtime-capability'
-import type { ConnectorOperationDescriptor, ConnectorOperationEffect } from './operations'
+import type { ConnectorOperationDescriptor } from './operations'
 
 export interface ConnectorInvocationTarget {
   provider: string
@@ -10,14 +10,9 @@ export interface ConnectorInvocationTarget {
   expectedConnectorVersion?: string
 }
 
-export interface ConnectorInvocationListOptions {
-  allowedEffects?: readonly ConnectorOperationEffect[]
-}
-
 export interface ConnectorInvocationRequest extends ConnectorInvocationTarget {
   operation: string
   input?: Record<string, unknown>
-  allowedEffects?: readonly ConnectorOperationEffect[]
   signal?: AbortSignal
 }
 
@@ -32,7 +27,6 @@ interface ConnectorInvocationIdentity {
 
 export interface ConnectorInvocationResult<T = unknown> extends ConnectorInvocationIdentity {
   operation: string
-  effect: ConnectorOperationEffect
   output: T
 }
 
@@ -44,13 +38,11 @@ export interface ConnectorBackgroundAssistantContext {
   xpertId: string
   jobSource: string
   initiatedByUserId?: string | null
-  allowedEffects?: readonly ConnectorOperationEffect[]
 }
 
 export interface ConnectorInvocationScopedApi {
   listOperations(
-    target: ConnectorInvocationTarget,
-    options?: ConnectorInvocationListOptions
+    target: ConnectorInvocationTarget
   ): Promise<ConnectorInvocationIdentity & { operations: ConnectorOperationDescriptor[] }>
   invoke<T = unknown>(request: ConnectorInvocationRequest): Promise<ConnectorInvocationResult<T>>
 }
@@ -63,6 +55,6 @@ export const ConnectorInvocationRuntimeCapability = createRuntimeCapability<Conn
   'platform.connector.invocation',
   {
     description:
-      'Invoke governed programmatic operations on active shared Connectors granted to the current Assistant without exposing credentials to the caller.'
+      'Invoke programmatic operations on active shared Connectors granted to the current Assistant without exposing credentials to the caller.'
   }
 )

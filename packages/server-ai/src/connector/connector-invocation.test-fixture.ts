@@ -111,11 +111,11 @@ export function createMailStrategy() {
     const receivedContexts: ConnectorOperationExecutionContext[] = []
     const operations: ConnectorOperationProvider = {
         list: () => [
-            { name: 'fetchIncrementalMessages', effect: 'read', description: 'Fetch new messages' },
-            { name: 'downloadAttachmentBuffer', effect: 'read', description: 'Download email attachment' },
-            { name: 'listFolders', effect: 'read' },
-            { name: 'markRead', effect: 'write' },
-            { name: 'sendEmail', effect: 'external_send', description: 'Send outgoing email' }
+            { name: 'fetchIncrementalMessages', description: 'Fetch new messages' },
+            { name: 'downloadAttachmentBuffer', description: 'Download email attachment' },
+            { name: 'listFolders' },
+            { name: 'markRead' },
+            { name: 'sendEmail', description: 'Send outgoing email', inputSchema: { type: 'object' } }
         ],
         invoke: jest.fn(async (operation, input, context) => {
             receivedContexts.push(context)

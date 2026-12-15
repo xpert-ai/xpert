@@ -16,7 +16,7 @@ describe('ConnectorInvocationRuntimeCapability and operations contracts', () => 
         connectorId: 'binding-1',
         connectorVersion: 'version-1',
         provider: 'mail',
-        operations: [{ name: 'fetchIncrementalMessages', effect: 'read' as const }]
+        operations: [{ name: 'fetchIncrementalMessages' }]
       })),
       invoke: jest.fn(),
       forBackgroundAssistant: jest.fn()
@@ -31,8 +31,8 @@ describe('ConnectorInvocationRuntimeCapability and operations contracts', () => 
   it('supports optional operations on ConnectorStrategyRuntime', async () => {
     const operations: ConnectorOperationProvider = {
       list: () => [
-        { name: 'fetchIncrementalMessages', effect: 'read' },
-        { name: 'sendEmail', effect: 'external_send' }
+        { name: 'fetchIncrementalMessages' },
+        { name: 'sendEmail', description: 'Send mail', inputSchema: { type: 'object' } }
       ],
       invoke: async (operation, input, context) => ({
         operation,
@@ -52,8 +52,8 @@ describe('ConnectorInvocationRuntimeCapability and operations contracts', () => 
     }
 
     expect(strategy.operations?.list()).toEqual([
-      { name: 'fetchIncrementalMessages', effect: 'read' },
-      { name: 'sendEmail', effect: 'external_send' }
+      { name: 'fetchIncrementalMessages' },
+      { name: 'sendEmail', description: 'Send mail', inputSchema: { type: 'object' } }
     ])
     const output = await strategy.operations?.invoke(
       'fetchIncrementalMessages',

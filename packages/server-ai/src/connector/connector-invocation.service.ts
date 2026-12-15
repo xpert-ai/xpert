@@ -8,24 +8,18 @@ import {
     RequestContext,
     type AgentMiddlewareRuntimeScope,
     type ConnectorBackgroundAssistantContext,
-    type ConnectorInvocationListOptions,
     type ConnectorInvocationScopedApi,
     type ConnectorInvocationRequest,
     type ConnectorInvocationResult,
     type ConnectorInvocationRuntimeApi,
     type ConnectorInvocationTarget,
-    type ConnectorOperationEffect,
     type ConnectorOperationProvider,
     type ConnectorOperationExecutionContext
 } from '@xpert-ai/plugin-sdk'
 import { XpertTypeEnum, type IXpert, type TXpertTeamNode } from '@xpert-ai/contracts'
 import { isUUID } from 'class-validator'
 import { applicationAssistantResources } from '../plugin-resource/application/application-assistant-resources'
-import {
-    getConnectorMiddlewareScope,
-    intersectConnectorGrants,
-    type ConnectorGraphGrants
-} from '../shared/agent/connector-runtime'
+import { getConnectorMiddlewareScope, type ConnectorGraphGrants } from '../shared/agent/connector-runtime'
 import { getRuntimeEnabledMiddlewareNodes } from '../shared/agent/middleware'
 import { RuntimeCapabilityProvider } from '../shared/runtime/runtime-capability-provider.decorator'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
@@ -59,7 +53,6 @@ type AuthorizedInvocation = ConnectorGraphGrants & {
     actorUserId: string | null
     xpertId: string
     jobSource?: string
-    allowedEffects?: readonly ConnectorOperationEffect[]
 }
 
 type Authorize = () => Promise<AuthorizedInvocation>
@@ -116,15 +109,14 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             tenantId,
             xpertId,
             jobSource,
-            initiatedByUserId,
-            allowedEffects: principal.allowedEffects?.slice()
+            initiatedByUserId
         }
         return this.bind(() => this.authorizeBackground(snapshot))
     }
 
     private bind(authorize: Authorize): ConnectorInvocationScopedApi {
         return {
-            listOperations: (target, options) => this.listAuthorized(authorize, target, options),
+            listOperations: (target) => this.listAuthorized(authorize, target),
             invoke: (request) => this.invokeAuthorized(authorize, request)
         }
     }
@@ -140,11 +132,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
         }
     }
 
-    private async listAuthorized(
-        authorize: Authorize,
-        target: ConnectorInvocationTarget,
-        options?: ConnectorInvocationListOptions
-    ) {
+    private async listAuthorized(authorize: Authorize, target: ConnectorInvocationTarget) {
         const container = await authorize()
         const binding = await this.resolveBinding(container, target)
         const strategy = await this.operationStrategy(
@@ -153,9 +141,11 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             binding.tenantId
         )
         if (!strategy.operations) throw new BadRequestException(operationsUnsupportedMessage(binding.provider))
-        const operations = listProviderOperations(strategy.operations)
-            .filter(({ effect }) => !effectDenial(container, binding, effect, options?.allowedEffects))
-            .map((descriptor) => ({ ...descriptor }))
+        const operations = listProviderOperations(strategy.operations).map(({ name, description, inputSchema }) => ({
+            name,
+            ...(description === undefined ? {} : { description }),
+            ...(inputSchema === undefined ? {} : { inputSchema })
+        }))
         const identity = await this.checkIdentity(binding, container, target)
         return { ...identity, bindingId: binding.id, provider: binding.provider, operations }
     }
@@ -167,7 +157,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
         const operationName = normalizeOptional(request?.operation)
         if (!operationName) throw new ForbiddenException(accessDeniedMessage())
         const container = await authorize()
-        const binding = await this.resolveBinding(container, request, operationName, request.allowedEffects)
+        const binding = await this.resolveBinding(container, request)
         let denial: string | undefined
         let result: ConnectorInvocationResult<T>
         try {
@@ -180,14 +170,10 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
                 denial = 'operations_unsupported'
                 throw new BadRequestException(operationsUnsupportedMessage(binding.provider))
             }
-            const descriptor = listProviderOperations(strategy.operations).find((item) => item.name === operationName)
-            if (!descriptor) {
+            if (!listProviderOperations(strategy.operations).some(({ name }) => name === operationName)) {
                 denial = 'operation_not_declared'
                 throw new BadRequestException(operationNotDeclaredMessage(binding.provider, operationName))
             }
-
-            denial = effectDenial(container, binding, descriptor.effect, request.allowedEffects)
-            if (denial) throw new ForbiddenException(accessDeniedMessage())
 
             assertExpectedConnector(binding, request)
             const resolved = await this.connectors
@@ -208,9 +194,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             if (expectsConnector(request)) {
                 // Projection can await remote I/O. Recheck the current graph and effective binding before dispatch.
                 const latest = await authorize()
-                const current = await this.resolveBinding(latest, request, operationName, request.allowedEffects)
-                denial = effectDenial(latest, current, descriptor.effect, request.allowedEffects)
-                if (denial) throw new ForbiddenException(accessDeniedMessage())
+                const current = await this.resolveBinding(latest, request)
                 const verified = assertExpectedConnector(current, request)
                 if (verified.connectorVersion !== identity.connectorVersion) throw bindingChanged()
             }
@@ -236,7 +220,6 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
                 bindingId: binding.id,
                 provider: binding.provider,
                 operation: operationName,
-                effect: descriptor.effect,
                 output: output as T
             }
         } catch (error) {
@@ -275,7 +258,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
                 allowedWorkspaceIds: [scope.workspaceId],
                 xpertId,
                 actorUserId: userId,
-                ...intersectConnectorGrants(draft, scope)
+                ...draft
             }
         }
 
@@ -304,6 +287,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             await this.assertWorkspaceReadOrRun(xpert.workspaceId)
         }
 
+        const graph = publishedConnectorGrants(xpert, scope.agentKey)
         return {
             tenantId,
             organizationId,
@@ -311,7 +295,12 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             xpertId,
             actorUserId: userId,
             ...(await this.resolveWorkspaceAccess(xpert, installationId)),
-            ...intersectConnectorGrants(publishedConnectorGrants(xpert, scope.agentKey), scope)
+            // A retained runtime can only use connectors present both at issuance and in the current graph.
+            connectorBindingIds: graph.connectorBindingIds.filter((id) => scope.connectorBindingIds?.includes(id)),
+            connectorProviders: graph.connectorProviders.filter((provider) =>
+                scope.connectorProviders?.includes(provider)
+            ),
+            pinnedProviders: graph.pinnedProviders
         }
     }
 
@@ -353,7 +342,6 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             jobSource,
             xpertId: current.id,
             actorUserId: principal.initiatedByUserId ?? null,
-            allowedEffects: principal.allowedEffects,
             ...(await this.resolveWorkspaceAccess(current, installationId)),
             ...publishedConnectorGrants(current)
         }
@@ -361,9 +349,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
 
     private async resolveBinding(
         container: AuthorizedInvocation,
-        target: ConnectorInvocationTarget,
-        operation?: string,
-        requested?: readonly ConnectorOperationEffect[]
+        target: ConnectorInvocationTarget
     ): Promise<Connector> {
         const provider = normalizeOptional(target?.provider)
         if (!provider) throw new ForbiddenException(accessDeniedMessage())
@@ -375,7 +361,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             const binding = await this.connectorRepository.findOne({ where: { id: bindingId, ...scope } })
             if (!binding) {
                 if (!expectsConnector(target)) throw new ForbiddenException(accessDeniedMessage())
-                return this.missingBinding(container, target, provider, operation, requested)
+                return this.missingBinding(container, target, provider)
             }
             if (binding.provider !== provider || !isBindingInScope(container, binding)) {
                 await this.tryRecordAudit(binding, container, 'denied', 'binding_scope_mismatch')
@@ -408,7 +394,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
         if (!providerGranted) {
             const pins = candidates.filter((binding) => hasMatchingPin(container, binding))
             if (!pins.length && expectsConnector(target)) {
-                return this.missingBinding(container, target, provider, operation, requested)
+                return this.missingBinding(container, target, provider)
             }
             if (pins.length !== 1) return this.denyConnector(container, preferred)
             if (projectBinding && projectBinding !== pins[0]) {
@@ -417,39 +403,21 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             }
             return this.assertSharedBinding(pins[0], container)
         }
-        if (!preferred) return this.missingBinding(container, target, provider, operation, requested)
+        if (!preferred) return this.missingBinding(container, target, provider)
         return this.assertSharedBinding(preferred, container)
     }
 
-    private async missingBinding(
+    private missingBinding(
         container: AuthorizedInvocation,
         target: ConnectorInvocationTarget,
-        provider: string,
-        operation?: string,
-        requested?: readonly ConnectorOperationEffect[]
-    ): Promise<never> {
-        if (!expectsConnector(target)) throw bindingNotConfigured()
-        const pin = container.connectorBindingIds.find(
+        provider: string
+    ): never {
+        const pin = container.connectorBindingIds.some(
             (id) => (!target.bindingId || target.bindingId === id) && container.pinnedProviders.get(id) === provider
         )
-        const key = pin ? `binding:${pin}` : `provider:${provider}`
-        const grants = container.connectorEffectGrants[key]
-        if (!grants) throw new ForbiddenException(accessDeniedMessage())
-        if (operation) {
-            const strategy = await this.operationStrategy(
-                provider,
-                container.organizationId ?? undefined,
-                container.tenantId
-            )
-            const effect = listProviderOperations(strategy.operations).find((item) => item.name === operation)?.effect
-            if (
-                !effect ||
-                !grants.includes(effect) ||
-                (container.allowedEffects && !container.allowedEffects.includes(effect)) ||
-                (requested && !requested.includes(effect))
-            )
-                throw new ForbiddenException(accessDeniedMessage())
-        }
+        if (!pin && !container.connectorProviders.includes(provider))
+            throw new ForbiddenException(accessDeniedMessage())
+        if (!expectsConnector(target)) throw bindingNotConfigured()
         throw bindingChanged()
     }
 
@@ -634,29 +602,6 @@ function publishedConnectorGrants(xpert: IXpert, agentKey?: string | null): Conn
               )?.entity
     if (!agent?.key || (agentKey && agent.key !== agentKey)) throw new ForbiddenException(accessDeniedMessage())
     return getConnectorMiddlewareScope(getRuntimeEnabledMiddlewareNodes(xpert.graph, agent), [])
-}
-
-function effectDenial(
-    container: AuthorizedInvocation,
-    binding: Connector,
-    effect: ConnectorOperationEffect,
-    requested?: readonly ConnectorOperationEffect[]
-) {
-    const key = container.connectorBindingIds.includes(binding.id)
-        ? `binding:${binding.id}`
-        : `provider:${binding.provider}`
-    const granted = container.connectorEffectGrants[key]
-    if (!granted || (container.connectorBindingIds.includes(binding.id) && !hasMatchingPin(container, binding))) {
-        return 'assistant_connector_not_granted'
-    }
-    if (!granted.includes(effect)) return 'assistant_effect_not_granted'
-    if (
-        (container.allowedEffects && !container.allowedEffects.includes(effect)) ||
-        (requested && !requested.includes(effect))
-    ) {
-        return 'effect_not_allowed'
-    }
-    return undefined
 }
 
 function normalizeOptional(value: string | null | undefined): string | null {

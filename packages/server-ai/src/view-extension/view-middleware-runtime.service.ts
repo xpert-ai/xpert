@@ -79,8 +79,7 @@ export class ViewMiddlewareRuntimeService implements ViewMiddlewareRuntimeResolv
             scopeId: runtimeScope.workspaceFiles.scopeId,
             isolateByUser: runtimeScope.workspaceFiles.isolateByUser,
             connectorBindingIds: graphConnectors.connectorBindingIds,
-            connectorProviders: graphConnectors.connectorProviders,
-            connectorEffectGrants: graphConnectors.connectorEffectGrants
+            connectorProviders: graphConnectors.connectorProviders
         }
         const options = normalizeMiddlewareOptions(node.options)
         return {

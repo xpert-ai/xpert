@@ -220,21 +220,7 @@ describe('provider-owned template portability', () => {
             provider: 'mail',
             connectorId: 'local-account'
         })
-        expect(middleware(upgrade('ConnectorMiddleware', { provider: 'other' })).options).toEqual({
-            provider: 'other',
-            exposeTools: false,
-            allowedEffects: []
-        })
-        middleware(current).options.allowedEffects = ['read']
-        const replacement = upgrade('ConnectorMiddleware', {
-            provider: 'mail',
-            allowedEffects: ['read', 'external_send']
-        })
-        expect(middleware(replacement).options).toEqual({
-            provider: 'mail',
-            connectorId: 'local-account',
-            allowedEffects: ['read']
-        })
+        expect(middleware(upgrade('ConnectorMiddleware', { provider: 'other' })).options).toEqual({ provider: 'other' })
         expect(middleware(upgrade('Example', { precision: 4 })).options).toEqual({ precision: 4 })
         expect(JSON.stringify(portableTemplate(current, resolve).content)).not.toContain('local-account')
     })

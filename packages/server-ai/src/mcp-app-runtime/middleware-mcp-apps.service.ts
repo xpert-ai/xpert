@@ -23,7 +23,7 @@ import { z } from 'zod'
 import { toJsonSchema } from '@langchain/core/utils/json_schema'
 import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/middleware-runtime.service'
 import { getRuntimeEnabledMiddlewareNodes } from '../shared/agent/middleware'
-import { getConnectorMiddlewareScope, intersectConnectorGrants } from '../shared/agent/connector-runtime'
+import { getConnectorMiddlewareScope } from '../shared/agent/connector-runtime'
 import { resolveToolRuntimeScope } from '../tool-runtime/workspace-scope'
 import { GetXpertWorkflowQuery, type TXpertWorkflowQueryOutput } from '../xpert/queries/get-xpert-workflow.query'
 import { McpAppBundleService } from '../mcp-publication/mcp-app-bundle.service'
@@ -81,8 +81,7 @@ export class MiddlewareMcpAppsService {
                 ? {
                       connectorGrants: {
                           bindingIds: [...options.connectorGrants.bindingIds],
-                          providers: [...options.connectorGrants.providers],
-                          effects: structuredClone(options.connectorGrants.effects)
+                          providers: [...options.connectorGrants.providers]
                       }
                   }
                 : {})
@@ -260,14 +259,11 @@ export class MiddlewareMcpAppsService {
         const runtimeScope = resolveToolRuntimeScope(identity, agent.team.workspaceDataScope)
         const graphConnectors = getConnectorMiddlewareScope(middlewareNodes, [])
         // Never expand an old App's grants when optional nodes or graph pins change.
-        const { connectorBindingIds, connectorProviders, connectorEffectGrants } = intersectConnectorGrants(
-            graphConnectors,
-            {
-                connectorBindingIds: source.connectorGrants?.bindingIds,
-                connectorProviders: source.connectorGrants?.providers,
-                // Older saved Apps recorded only the allowed keys.
-                connectorEffectGrants: source.connectorGrants?.effects ?? graphConnectors.connectorEffectGrants
-            }
+        const connectorBindingIds = graphConnectors.connectorBindingIds.filter((id) =>
+            source.connectorGrants?.bindingIds.includes(id)
+        )
+        const connectorProviders = graphConnectors.connectorProviders.filter((provider) =>
+            source.connectorGrants?.providers.includes(provider)
         )
         const options = normalizeMiddlewareOptions(entity.options)
         const context: IAgentMiddlewareContext = {
@@ -279,8 +275,7 @@ export class MiddlewareMcpAppsService {
                 ...identity,
                 ...runtimeScope,
                 connectorBindingIds,
-                connectorProviders,
-                connectorEffectGrants
+                connectorProviders
             })
         }
         const middleware = await strategy.createMiddleware(options, context)

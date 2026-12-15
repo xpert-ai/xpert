@@ -135,10 +135,7 @@ export class AgentMiddlewareRuntimeService {
         scope = {
             ...scope,
             connectorBindingIds: [...(scope.connectorBindingIds ?? [])],
-            connectorProviders: [...(scope.connectorProviders ?? [])],
-            connectorEffectGrants: Object.fromEntries(
-                Object.entries(scope.connectorEffectGrants ?? {}).map(([key, effects]) => [key, [...effects]])
-            )
+            connectorProviders: [...(scope.connectorProviders ?? [])]
         }
         const workspaceFilesApi = hasBoundRuntimeWorkspaceScope(scope)
             ? this.workspaceFiles.createScopedApi(scope)

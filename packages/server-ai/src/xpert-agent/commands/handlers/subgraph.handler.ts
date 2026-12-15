@@ -919,8 +919,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                 ...middlewareRuntimeScope,
                 // Selected chat tools retain their exact legacy binding, without any operation grant.
                 connectorBindingIds: [...chatBindingIds],
-                connectorProviders: connectorScope.connectorProviders,
-                connectorEffectGrants: connectorScope.connectorEffectGrants
+                connectorProviders: connectorScope.connectorProviders
             },
             undefined,
             conversationTurn
@@ -1086,8 +1085,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                           isDraft: options.isDraft,
                           connectorGrants: {
                               bindingIds: connectorScope.connectorBindingIds,
-                              providers: connectorScope.connectorProviders,
-                              effects: connectorScope.connectorEffectGrants
+                              providers: connectorScope.connectorProviders
                           }
                       })
                     : middleware

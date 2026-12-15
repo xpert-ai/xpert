@@ -3,19 +3,13 @@ import { IWFNMiddleware, IXpertAgent, TXpertGraph, TXpertTeamNode, WorkflowNodeT
 import { getConnectorMiddlewareScope } from './connector-runtime'
 import { getRuntimeEnabledMiddlewareNodes } from './middleware'
 
-function connectorNode(
-    key: string,
-    provider: string,
-    connectorId?: string,
-    required = false,
-    allowedEffects?: string[]
-): TXpertTeamNode {
+function connectorNode(key: string, provider: string, connectorId?: string, required = false): TXpertTeamNode {
     const entity: IWFNMiddleware = {
         id: key,
         key,
         type: WorkflowNodeTypeEnum.MIDDLEWARE,
         provider: 'ConnectorMiddleware',
-        options: { provider, allowedEffects, ...(connectorId ? { connectorId } : {}) },
+        options: { provider, ...(connectorId ? { connectorId } : {}) },
         required
     }
     return { key, type: 'workflow', entity, position: { x: 0, y: 0 } }
@@ -45,7 +39,6 @@ describe('graph Connector runtime scope', () => {
             connectorBindingIds: ['lark-1'],
             pinnedProviders: new Map([['lark-1', 'lark']]),
             connectorProviders: [],
-            connectorEffectGrants: { 'binding:lark-1': ['read', 'write', 'external_send'] },
             additionalBindings: []
         })
     })
@@ -57,24 +50,16 @@ describe('graph Connector runtime scope', () => {
         ]
         const result = getConnectorMiddlewareScope([connectorNode('lark-node', 'lark', 'lark-1')], bindings)
         expect(result.connectorBindingIds).toEqual(['lark-1'])
-        expect(result.connectorEffectGrants['binding:github-1']).toBeUndefined()
         expect(result.additionalBindings).toEqual([bindings[1]])
     })
 
-    it('unions valid effects in stable order by exact key and preserves empty grants', () => {
-        const nodes = [
-            connectorNode('read', 'mail', undefined, false, ['external_send', 'bogus']),
-            connectorNode('send', 'mail', undefined, false, ['external_send', 'read']),
-            connectorNode('pinned', 'mail', 'mail-1', false, []),
-            connectorNode('invalid', 'github', undefined, false, ['bogus'])
-        ]
-        const grants = {
-            'provider:mail': ['read', 'external_send'],
-            'binding:mail-1': [],
-            'provider:github': []
-        }
-        expect(getConnectorMiddlewareScope(nodes, []).connectorEffectGrants).toEqual(grants)
-        expect(getConnectorMiddlewareScope([...nodes].reverse(), []).connectorEffectGrants).toEqual(grants)
+    it('rejects a connector ID declared under two different providers', () => {
+        expect(() =>
+            getConnectorMiddlewareScope(
+                [connectorNode('first', 'lark', 'shared-id'), connectorNode('second', 'mail', 'shared-id')],
+                []
+            )
+        ).toThrow(ForbiddenException)
     })
 
     it('rejects a manual binding that conflicts with a graph pin', () => {

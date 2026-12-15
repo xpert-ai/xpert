@@ -37,12 +37,7 @@ describe('ConnectorMiddleware', () => {
         expect(schema).toMatchObject({
             properties: {
                 provider: { 'x-ui': { selectUrl: '/api/connector/provider-options' } },
-                exposeTools: { type: 'boolean', default: true },
-                allowedEffects: {
-                    type: 'array',
-                    items: { enum: ['read', 'write', 'external_send'] },
-                    default: ['read', 'write', 'external_send']
-                }
+                exposeTools: { type: 'boolean', default: true }
             }
         })
         expect(schema).not.toHaveProperty('properties.connectorId')
@@ -62,10 +57,7 @@ describe('ConnectorMiddleware', () => {
     it('never creates chat tools for an unconfigured or programmatic-only connector', async () => {
         const { strategy, get } = await fixture()
         expect(await strategy.createMiddleware({}, context)).toEqual({ name: CONNECTOR_MIDDLEWARE_NAME })
-        const middleware = await strategy.createMiddleware(
-            { provider: 'mail', exposeTools: false, allowedEffects: ['read'] },
-            context
-        )
+        const middleware = await strategy.createMiddleware({ provider: 'mail', exposeTools: false }, context)
         expect(middleware).toEqual({ name: CONNECTOR_MIDDLEWARE_NAME })
         expect(get).not.toHaveBeenCalled()
     })
@@ -87,38 +79,26 @@ describe('ConnectorMiddleware', () => {
 })
 
 describe('connector template policy', () => {
-    it.each([
-        { provider: 'mail' },
-        { provider: 'mail', exposeTools: false, allowedEffects: ['read'] },
-        { provider: 'mail', exposeTools: true, allowedEffects: [] }
-    ])('round-trips programmatic grants without exporting local pins: %j', (options) => {
-        if (connectorTemplatePolicy.kind !== 'options') throw new Error('Expected connector options policy')
-        const previous = { ...options, connectorId: 'local' }
-        expect(connectorTemplatePolicy.exportOptions(previous)).toStrictEqual(options)
-        expect(connectorTemplatePolicy.importOptions(options, previous)).toStrictEqual(previous)
-        expect(connectorTemplatePolicy.importOptions(options, { ...previous, provider: 'other' })).toStrictEqual(
-            options
-        )
-    })
+    it.each([{ provider: 'mail' }, { provider: 'mail', exposeTools: false }, { provider: 'mail', exposeTools: true }])(
+        'round-trips tool visibility without exporting local pins: %j',
+        (options) => {
+            if (connectorTemplatePolicy.kind !== 'options') throw new Error('Expected connector options policy')
+            const previous = { ...options, connectorId: 'local' }
+            expect(connectorTemplatePolicy.exportOptions(previous)).toStrictEqual(options)
+            expect(connectorTemplatePolicy.importOptions(options, previous)).toStrictEqual(previous)
+            expect(connectorTemplatePolicy.importOptions(options, { ...previous, provider: 'other' })).toStrictEqual(
+                options
+            )
+        }
+    )
 
-    it('intersects template and local permissions even without a pin', () => {
+    it('omits undefined keys and rejects foreign pins and invalid tool visibility on import', () => {
         if (connectorTemplatePolicy.kind !== 'options') throw new Error('Expected connector options policy')
-        const imported = { provider: 'mail', allowedEffects: ['read', 'external_send'], exposeTools: true }
-        const previous = { provider: 'mail', allowedEffects: ['read', 'write'], exposeTools: false }
-        expect(connectorTemplatePolicy.importOptions(imported, previous)).toEqual({
-            provider: 'mail',
-            allowedEffects: ['read'],
-            exposeTools: false
-        })
-        expect(connectorTemplatePolicy.importOptions(imported)).toEqual(imported)
-    })
-
-    it('omits undefined keys and rejects invalid effects on import', () => {
-        if (connectorTemplatePolicy.kind !== 'options') throw new Error('Expected connector options policy')
-        const options = { provider: 'mail', exposeTools: undefined, allowedEffects: undefined }
+        const options = { provider: 'mail', exposeTools: undefined }
         expect(connectorTemplatePolicy.exportOptions(options)).toStrictEqual({ provider: 'mail' })
         expect(connectorTemplatePolicy.importOptions(options)).toStrictEqual({ provider: 'mail' })
         const { importOptions } = connectorTemplatePolicy
-        expect(() => importOptions({ provider: 'mail', allowedEffects: ['unknown'] })).toThrow()
+        expect(() => importOptions({ provider: 'mail', connectorId: 'foreign' })).toThrow()
+        expect(() => importOptions({ provider: 'mail', exposeTools: 'false' })).toThrow()
     })
 })

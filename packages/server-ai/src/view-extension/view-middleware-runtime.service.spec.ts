@@ -209,7 +209,6 @@ describe('View middleware runtime authorization', () => {
             expect.objectContaining({
                 connectorBindingIds: ['pinned-amap'],
                 connectorProviders: [],
-                connectorEffectGrants: { 'binding:pinned-amap': ['read', 'write', 'external_send'] },
                 workspaceId: 'workspace',
                 viewHost: { type: 'agent', id: 'assistant' }
             }),
@@ -344,36 +343,32 @@ describe('View middleware runtime authorization', () => {
         expect(f.runtimeFactory.createScopedApi).toHaveBeenCalledWith(
             expect.objectContaining({
                 connectorBindingIds: [],
-                connectorProviders: [],
-                connectorEffectGrants: {}
+                connectorProviders: []
             }),
             { feature: FEATURE, projectAccess: toProjectViewAccess('editor', 'active') }
         )
     })
 
-    it('preserves programmatic-only effects from the freshly authorized graph', async () => {
+    it('keeps plugin operations available when the authorized graph hides chat tools', async () => {
         const f = await fixture()
         f.xpert.graph = graph([
             middleware('maps'),
             middleware('mail', 'ConnectorMiddleware', {
                 provider: 'mail',
-                exposeTools: false,
-                allowedEffects: ['read']
+                exposeTools: false
             })
         ])
         const input = { context: f.context, provider: PROVIDER, requiredFeature: FEATURE }
         await f.service.resolve(input)
         expect(f.runtimeFactory.createScopedApi.mock.calls[0][0]).toMatchObject({
             connectorBindingIds: [],
-            connectorProviders: ['mail'],
-            connectorEffectGrants: { 'provider:mail': ['read'] }
+            connectorProviders: ['mail']
         })
         f.xpert.graph = graph([middleware('maps')])
         await f.service.resolve(input)
         expect(f.runtimeFactory.createScopedApi.mock.calls[1][0]).toMatchObject({
             connectorBindingIds: [],
-            connectorProviders: [],
-            connectorEffectGrants: {}
+            connectorProviders: []
         })
     })
 
