@@ -14,6 +14,7 @@ import {
 import { BadRequestException } from '@nestjs/common'
 import { t } from 'i18next'
 import { get, set, unset } from 'lodash'
+import { preserveConnectorBindings } from './connector-bindings'
 import { MiddlewareModelTargetCatalog } from '../shared/index'
 
 export function preserveTemplateInstanceBindings(
@@ -22,6 +23,7 @@ export function preserveTemplateInstanceBindings(
     modelTargets: MiddlewareModelTargetCatalog
 ): void {
     const current = installed.draft ?? { team: installed, ...installed.graph }
+    preserveConnectorBindings(incoming.nodes ?? [], current.nodes ?? [])
     const team = current.team ?? installed
     incoming.team.copilotModel = structuredClone(team.copilotModel ?? null)
     incoming.team.copilotModelId = team.copilotModel?.id ?? null

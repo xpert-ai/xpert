@@ -10,14 +10,19 @@ import {
     resolveI18nText
 } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { ConflictException, Injectable } from '@nestjs/common'
+import { ConflictException, Injectable, Optional } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { EntityManager, Repository } from 'typeorm'
+import { EntityManager, In, Repository } from 'typeorm'
 import { t } from 'i18next'
+import { Connector } from '../../connector/connector.entity'
+import { ConnectorOAuthSession } from '../../connector/connector-oauth-session.entity'
+import { ConnectorPersonalGrant } from '../../connector/connector-personal-grant.entity'
+import { ConnectorRuntimeAudit } from '../../connector/connector-runtime-audit.entity'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
+import { PluginApplicationConnectorsService } from '../application-connectors/plugin-application-connectors.service'
 import { PluginApplicationToolsetsService } from '../application-toolsets/plugin-application-toolsets.service'
 
 export interface ResolvedApplication {
@@ -32,7 +37,9 @@ export function canDiscardApplicationConfiguration(installation: IPluginApplicat
         [Status.CONFIGURING, Status.FAILED].some((status) => status === installation.status) &&
         !installation.xpertId &&
         !installation.knowledgebaseIds?.length &&
-        Object.keys(installation.resourceRefs ?? {}).every((key) => key === 'workspace' || key.startsWith('toolset:'))
+        Object.keys(installation.resourceRefs ?? {}).every(
+            (key) => key === 'workspace' || key.startsWith('toolset:') || key.startsWith('connector:')
+        )
     )
 }
 
@@ -42,7 +49,9 @@ export class PluginApplicationSetupService {
         @InjectRepository(PluginApplicationInstallation)
         private readonly installations: Repository<PluginApplicationInstallation>,
         private readonly access: XpertWorkspaceAccessService,
-        private readonly toolsets: PluginApplicationToolsetsService
+        private readonly toolsets: PluginApplicationToolsetsService,
+        @Optional()
+        private readonly connectors?: PluginApplicationConnectorsService
     ) {}
 
     async prepare(resolved: ResolvedApplication) {
@@ -128,6 +137,17 @@ export class PluginApplicationSetupService {
         })
     }
 
+    async bindConnector(application: PluginTemplateApplicationSummary, selection: { key: string; bindingId: string }) {
+        if (!this.connectors) this.conflict()
+        return this.installations.manager.transaction(async (manager) => {
+            const installation = await this.lock(manager, application)
+            if (installation.status === Status.INITIALIZING || !installation.workspaceId) this.conflict()
+            await this.access.assertCanAuthor(installation.workspaceId)
+            await this.connectors.bind(application, selection, installation, manager)
+            return installation
+        })
+    }
+
     async discard(application: PluginTemplateApplicationSummary) {
         return this.installations.manager.transaction(async (manager) => {
             const installation = await this.lock(manager, application)
@@ -158,6 +178,9 @@ export class PluginApplicationSetupService {
                     for (const metadata of manager.connection.entityMetadatas) {
                         if (
                             metadata.target === XpertToolset ||
+                            metadata.target === Connector ||
+                            metadata.target === ConnectorOAuthSession ||
+                            metadata.target === ConnectorRuntimeAudit ||
                             metadata.target === PluginApplicationInstallation ||
                             !metadata.columns.some((column) => column.propertyName === 'workspaceId')
                         )
@@ -172,6 +195,7 @@ export class PluginApplicationSetupService {
                         )
                             this.conflict()
                     }
+                    await this.deletePreparedWorkspaceConnectors(manager, workspace.id, installation.tenantId)
                     await manager.getRepository(XpertToolset).delete({
                         workspaceId: workspace.id,
                         tenantId: installation.tenantId,
@@ -188,6 +212,30 @@ export class PluginApplicationSetupService {
                 .getRepository(PluginApplicationInstallation)
                 .delete({ id: installation.id, ...this.scope(application) })
         })
+    }
+
+    private async deletePreparedWorkspaceConnectors(manager: EntityManager, workspaceId: string, tenantId: string) {
+        const connectorRepo = manager.getRepository(Connector)
+        if (!connectorRepo) return
+        const connectors = await connectorRepo.find({
+            where: { workspaceId, tenantId }
+        })
+        const connectorIds = connectors.map((item) => item.id).filter(Boolean)
+
+        const personalGrantRepo = manager.getRepository(ConnectorPersonalGrant)
+        if (personalGrantRepo && connectorIds.length) {
+            await personalGrantRepo.delete({ tenantId, connectorId: In(connectorIds) })
+        }
+
+        const sessionRepo = manager.getRepository(ConnectorOAuthSession)
+        if (sessionRepo) {
+            await sessionRepo.delete({ tenantId, workspaceId })
+            if (connectorIds.length) {
+                await sessionRepo.delete({ tenantId, connectorId: In(connectorIds) })
+            }
+        }
+
+        await connectorRepo.delete({ tenantId, workspaceId })
     }
 
     private async lock(manager: EntityManager, application: PluginTemplateApplicationSummary) {

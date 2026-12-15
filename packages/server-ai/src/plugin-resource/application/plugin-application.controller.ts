@@ -24,8 +24,10 @@ import {
 import {
     applicationSetupSchema,
     applicationBindToolsetSchema,
+    applicationBindConnectorSchema,
     ApplicationSetupInput,
-    ApplicationBindToolsetInput
+    ApplicationBindToolsetInput,
+    ApplicationBindConnectorInput
 } from '../application-setup/application-setup.schema'
 
 /** HTTP boundary for trusted plugin application discovery and initialization. */
@@ -175,6 +177,14 @@ export class PluginApplicationController {
         body: ApplicationBindToolsetInput
     ) {
         return this.applications.bindToolset(body)
+    }
+
+    @Post('bind-connector')
+    bindConnector(
+        @Body(new ZodValidationPipe(applicationBindConnectorSchema, invalidApplicationInitializeRequest))
+        body: ApplicationBindConnectorInput
+    ) {
+        return this.applications.bindConnector(body)
     }
 
     @Post('discard-configuration')

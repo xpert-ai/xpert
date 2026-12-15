@@ -4,19 +4,26 @@ import {
     AgentMiddleware,
     AgentMiddlewareRegistry,
     AgentMiddlewareStrategy,
+    type ConnectorOperationEffect,
     IAgentMiddlewareContext,
     IAgentMiddlewareStrategy,
     PromiseOrValue
 } from '@xpert-ai/plugin-sdk'
 import { Injectable } from '@nestjs/common'
-import { connectorTemplatePolicy } from './connector-template-policy'
+import {
+    CONNECTOR_MIDDLEWARE_NAME,
+    connectorOperationEffects,
+    connectorTemplatePolicy
+} from './connector-template-policy'
 
-export const CONNECTOR_MIDDLEWARE_NAME = 'ConnectorMiddleware'
+export { CONNECTOR_MIDDLEWARE_NAME }
 export const CONNECTOR_RUNTIME_MIDDLEWARE_PREFIX = 'ConnectorRuntime:'
 
 type ConnectorMiddlewareConfig = {
     provider?: string
     connectorId?: string
+    exposeTools?: boolean
+    allowedEffects?: ConnectorOperationEffect[]
 }
 
 @Injectable()
@@ -60,6 +67,17 @@ export class ConnectorMiddleware implements IAgentMiddlewareStrategy<ConnectorMi
                         ],
                         span: 2
                     }
+                },
+                exposeTools: {
+                    type: 'boolean',
+                    title: { en_US: 'Expose chat tools', zh_Hans: '向对话提供工具' },
+                    default: true
+                },
+                allowedEffects: {
+                    type: 'array',
+                    title: { en_US: 'Allowed programmatic operations', zh_Hans: '允许的编程调用操作' },
+                    items: { type: 'string', enum: [...connectorOperationEffects] },
+                    default: [...connectorOperationEffects]
                 }
             },
             required: ['provider']
@@ -74,7 +92,7 @@ export class ConnectorMiddleware implements IAgentMiddlewareStrategy<ConnectorMi
     ): PromiseOrValue<AgentMiddleware> {
         const provider = normalizeConfigValue(options?.provider)
         const connectorId = normalizeConfigValue(options?.connectorId)
-        if (!provider) {
+        if (!provider || options?.exposeTools === false) {
             return {
                 name: CONNECTOR_MIDDLEWARE_NAME
             }

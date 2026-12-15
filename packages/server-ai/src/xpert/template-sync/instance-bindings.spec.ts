@@ -77,6 +77,52 @@ function fixture() {
 }
 
 describe('template instance bindings', () => {
+    it.each([
+        { prior: ['read'], offered: ['read', 'external_send'], retained: ['read'] },
+        { prior: ['write'], offered: ['read'], retained: [] },
+        { prior: [], offered: undefined, retained: [] },
+        { prior: ['read'], offered: undefined, retained: ['read'] },
+        { prior: undefined, offered: ['write'], retained: ['write'] }
+    ])('keeps the installed effect ceiling and pin on refresh %j', ({ prior, offered, retained }) => {
+        const { installed, graph, incoming } = fixture()
+        Object.assign(graph.nodes[2].entity, {
+            provider: 'ConnectorMiddleware',
+            tools: { send: { enabled: false } },
+            options: { provider: 'mail', connectorId: 'app-7', allowedEffects: prior, exposeTools: false }
+        })
+        Object.assign(incoming.nodes[2].entity, {
+            provider: 'ConnectorMiddleware',
+            required: true,
+            tools: { send: true },
+            options: { provider: 'mail', allowedEffects: offered, exposeTools: true }
+        })
+        preserveTemplateInstanceBindings(incoming, installed, {})
+        expect(incoming.nodes[2].entity).toMatchObject({
+            required: false,
+            tools: { send: { enabled: false } },
+            options: { provider: 'mail', connectorId: 'app-7', allowedEffects: retained, exposeTools: false }
+        })
+    })
+
+    it.each(['new-key', 'other-provider'])('does not grant a new connector without approval (%s)', (change) => {
+        const { installed, graph, incoming } = fixture()
+        Object.assign(graph.nodes[2].entity, {
+            provider: 'ConnectorMiddleware',
+            options: { provider: change === 'other-provider' ? 'other' : 'mail', connectorId: 'app-7' }
+        })
+        if (change === 'new-key') incoming.nodes[2].key = 'added'
+        Object.assign(incoming.nodes[2].entity, {
+            provider: 'ConnectorMiddleware',
+            options: { provider: 'mail', connectorId: 'template-id', allowedEffects: ['external_send'] }
+        })
+        preserveTemplateInstanceBindings(incoming, installed, {})
+        expect((incoming.nodes[2].entity as IWFNMiddleware).options).toEqual({
+            provider: 'mail',
+            exposeTools: false,
+            allowedEffects: []
+        })
+    })
+
     it.each([true, false])(
         'preserves an installed fallback enabled=%s without overwriting new template instructions',
         (enabled) => {

@@ -3,6 +3,7 @@ import {
     restoreTemplateMiddleware
 } from '../../xpert-template/lifecycle/portable-middleware'
 import { IWFNMiddleware, TemplateUpgradeInput, TXpertTeamDraft } from '@xpert-ai/contracts'
+import { preserveConnectorBindings } from '../template-sync/connector-bindings'
 import { portableDraft, PortableTemplate } from '../../xpert-template/lifecycle/portable-template'
 
 /** Keeps local identity/models/bindings. Imported runtime nodes contain only portable adapter fields. */
@@ -47,6 +48,7 @@ export function mergeTemplateUpgrade(
         const runtime = restoreTemplateMiddleware(source, resolve, current).nodes.filter(
             (node) => node.type !== 'agent'
         )
+        preserveConnectorBindings(runtime, current.nodes)
         draft.nodes = [...draft.nodes.filter((node) => node.type === 'agent'), ...runtime, ...dependencyNodes]
         draft.connections = [
             ...source.connections.map((edge) => ({ ...edge, from: keyFor(edge.from), to: keyFor(edge.to) })),

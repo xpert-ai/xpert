@@ -3571,6 +3571,22 @@
           "Discard": "放弃配置",
           "DiscardDescription": "将删除此应用尚未启用的工作空间及其中的工具集配置。其他工作空间中的来源配置不受影响。"
         },
+        "Connectors": {
+          "Title": "共享连接器",
+          "Description": "为该应用专属工作空间配置应用级默认共享连接器；各项目可按需覆盖为项目专属连接器。",
+          "Optional": "可选",
+          "Required": "必需",
+          "NotConfigured": "未配置",
+          "ConnectedAccount": "已连接账号：{{account}}",
+          "ProviderMissing": "请先安装并启用连接器提供方 {{provider}} 后再配置。",
+          "ProvidersRequired": "部分必需连接器提供方尚不可用，请安装对应插件后刷新。",
+          "ConfigurationsRequired": "请先连接下方必需的连接器，再启用应用。",
+          "Configure": "配置连接",
+          "Update": "更新配置",
+          "Connect": "连接并验证",
+          "Disconnect": "断开连接",
+          "LeaveBlankToKeepSecret": "配置未变更时可留空沿用密钥"
+        },
         "SetupExplanation": "应用已可用。初始化后，将为当前组织创建工作空间和入口助手。",
         "AppTemplate": "App 模板",
         "LoadingDetails": "正在加载应用详情…",

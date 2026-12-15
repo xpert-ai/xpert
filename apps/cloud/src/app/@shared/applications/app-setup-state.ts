@@ -86,8 +86,10 @@ export abstract class ApplicationSetupState {
   readonly toolsetSelections = signal<PluginApplicationToolsetSelection[]>([])
   readonly refreshingToolsets = signal(false)
   readonly configuringToolsets = signal(false)
+  readonly configuringConnectors = signal(false)
   readonly discarding = signal(false)
   readonly toolsetRequirements = computed(() => this.detail()?.preflight.toolsetRequirements ?? [])
+  readonly connectorRequirements = computed(() => this.detail()?.preflight.connectorRequirements ?? [])
   readonly modelType = AiModelTypeEnum
   readonly visionFeatures = [ModelFeature.VISION]
 
@@ -124,6 +126,7 @@ export abstract class ApplicationSetupState {
       applicationToolsetsSelected(this.toolsetRequirements(), this.toolsetSelections()) &&
       !this.refreshingToolsets() &&
       !this.configuringToolsets() &&
+      !this.configuringConnectors() &&
       !this.discarding() &&
       !this.loading() &&
       (this.status() !== 'initializing' || !this.isApplicationSetup || !!this.currentSetupFlow()) &&
@@ -398,7 +401,7 @@ export abstract class ApplicationSetupState {
 
   /** Closes setup and removes its deep-link flag before any follow-up navigation. */
   async closeSetup(): Promise<void> {
-    if (this.configuringToolsets() || this.discarding() || this.initializing()) return
+    if (this.configuringToolsets() || this.configuringConnectors() || this.discarding() || this.initializing()) return
     if (this.setupContext) {
       this.setupContext.close(this.isReady() ? this.detail()?.status : undefined)
       return
@@ -421,6 +424,7 @@ export abstract class ApplicationSetupState {
       !this.detail()?.status.canDiscardConfiguration ||
       this.discarding() ||
       this.configuringToolsets() ||
+      this.configuringConnectors() ||
       this.initializing()
     )
       return
@@ -565,6 +569,14 @@ export abstract class ApplicationSetupState {
         return this.#translate.instant('XP.Explore.Application.Toolsets.ProvidersRequired')
       case 'toolset_configuration_required':
         return this.#translate.instant('XP.Explore.Application.Toolsets.ConfigurationsRequired')
+      case 'connector_provider_required':
+        return this.#translate.instant('XP.Explore.Application.Connectors.ProvidersRequired', {
+          Default: 'Some required connector providers are unavailable. Install the indicated plugins and refresh.'
+        })
+      case 'connector_configuration_required':
+        return this.#translate.instant('XP.Explore.Application.Connectors.ConfigurationsRequired', {
+          Default: 'Connect the required connectors below before enabling the application.'
+        })
       case 'organization_scope_required':
         return this.#translate.instant('XP.Explore.Application.Preflight.OrganizationRequired', {
           Default: 'Switch to an organization before enabling this application.'
@@ -630,6 +642,7 @@ export abstract class ApplicationSetupState {
     if (
       this.initializing() ||
       this.configuringToolsets() ||
+      this.configuringConnectors() ||
       this.discarding() ||
       this.isApplicationSetup ||
       !this.installationScopes().includes(scope)

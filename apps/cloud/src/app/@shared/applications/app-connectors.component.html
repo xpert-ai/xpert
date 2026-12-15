@@ -1,0 +1,174 @@
+@if (requirements().length) {
+  <section
+    [class]="
+      surface() === 'page'
+        ? 'mx-auto mt-8 max-w-[1500px] border-t border-border px-6 pt-8 lg:px-10'
+        : 'mt-8 border-t border-border pt-6'
+    "
+  >
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <z-icon zType="huge-plug" zSize="sm" class="text-primary" aria-hidden="true" />
+        <h3
+          [class]="
+            surface() === 'page' ? 'text-xl font-semibold text-foreground' : 'text-sm font-semibold text-foreground'
+          "
+        >
+          {{ 'XP.Explore.Application.Connectors.Title' | translate: { Default: 'Shared connectors' } }}
+        </h3>
+      </div>
+      <button z-button zType="ghost" type="button" [zDisabled]="disabled() || configuring()" (click)="refresh.emit()">
+        {{ 'XP.Explore.Application.Toolsets.Refresh' | translate: { Default: 'Refresh' } }}
+      </button>
+    </div>
+    <p class="mt-2 text-xs leading-5 text-muted-foreground">
+      {{
+        'XP.Explore.Application.Connectors.Description'
+          | translate
+            : {
+                Default:
+                  'Configure application-level shared connectors for the dedicated application workspace. Projects can override them when needed.'
+              }
+      }}
+    </p>
+    <div class="mt-4 space-y-4">
+      @for (requirement of requirements(); track requirement.key) {
+        <article class="rounded-xl border border-border bg-card p-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="text-sm font-semibold text-foreground">{{ requirement.label | i18n }}</h4>
+                <z-badge zType="outline">
+                  {{
+                    (requirement.optional
+                      ? 'XP.Explore.Application.Connectors.Optional'
+                      : 'XP.Explore.Application.Connectors.Required'
+                    ) | translate: { Default: requirement.optional ? 'Optional' : 'Required' }
+                  }}
+                </z-badge>
+                <z-badge [zType]="statusBadgeType(requirement.status)">
+                  {{ statusLabel(requirement.status) | translate }}
+                </z-badge>
+              </div>
+              @if (requirement.description) {
+                <p class="text-xs leading-5 text-muted-foreground">{{ requirement.description | i18n }}</p>
+              }
+              @if (accountSummary(requirement); as summary) {
+                @let accountLabel = 'Connected account: {{account}}';
+                <p class="text-xs text-muted-foreground">
+                  {{
+                    'XP.Explore.Application.Connectors.ConnectedAccount'
+                      | translate: { account: summary, Default: accountLabel }
+                  }}
+                </p>
+              }
+              @if (!requirement.providerAvailable) {
+                @let providerHint = 'Install and enable connector provider {{provider}} to configure this connector.';
+                <p class="text-xs text-text-warning">
+                  {{
+                    'XP.Explore.Application.Connectors.ProviderMissing'
+                      | translate: { provider: requirement.provider, Default: providerHint }
+                  }}
+                </p>
+              }
+            </div>
+            @if (canManage() && requirement.providerAvailable) {
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  z-button
+                  zType="outline"
+                  type="button"
+                  [zDisabled]="disabled() || configuring()"
+                  [zLoading]="busyKey() === requirement.key"
+                  (click)="openEditor(requirement)"
+                >
+                  {{
+                    (requirement.status === 'active'
+                      ? 'XP.Explore.Application.Connectors.Update'
+                      : 'XP.Explore.Application.Connectors.Configure'
+                    ) | translate: { Default: requirement.status === 'active' ? 'Update connection' : 'Configure' }
+                  }}
+                </button>
+                @if (
+                  requirement.bindingId &&
+                  (requirement.workspaceId || workspaceId()) &&
+                  requirement.status !== 'not_configured' &&
+                  requirement.status !== 'disconnected'
+                ) {
+                  <button
+                    z-button
+                    zType="ghost"
+                    type="button"
+                    [zDisabled]="disabled() || configuring()"
+                    (click)="disconnect(requirement)"
+                  >
+                    {{ 'XP.Explore.Application.Connectors.Disconnect' | translate: { Default: 'Disconnect' } }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
+
+          @if (editingKey() === requirement.key && activeDefinition() && activeForm(); as form) {
+            @let definition = activeDefinition()!;
+            @let authMethods = authMethodsFor(definition);
+            @let authMethod = selectedAuthMethod(definition);
+            <div class="mt-4 border-t border-border pt-4">
+              <form class="grid gap-3" [formGroup]="form">
+                @if (authMethods.length > 1) {
+                  <z-form-field>
+                    <z-form-label>{{ 'XP.Xpert.ConnectorAuthenticationMethod' | translate }}</z-form-label>
+                    <z-select formControlName="authMethodId" (zSelectionChange)="selectAuthMethod(requirement, $event)">
+                      @for (method of authMethods; track method.id) {
+                        <z-select-item [zValue]="method.id">{{ method.label | i18n }}</z-select-item>
+                      }
+                    </z-select>
+                  </z-form-field>
+                }
+                @for (field of credentialFieldsFor(authMethod); track field.name) {
+                  <z-form-field>
+                    <z-form-label>{{ field.label | i18n }}</z-form-label>
+                    <input
+                      z-input
+                      [type]="isSecretField(field) ? 'password' : 'text'"
+                      [formControlName]="field.name"
+                      [placeholder]="
+                        isSecretField(field) && requirement.status === 'active' && authMethod?.type === 'api_key'
+                          ? ('XP.Explore.Application.Connectors.LeaveBlankToKeepSecret'
+                            | translate: { Default: 'Leave blank only if settings are unchanged' })
+                          : field.placeholder
+                            ? (field.placeholder | i18n)
+                            : ''
+                      "
+                      [attr.autocomplete]="isSecretField(field) ? 'new-password' : 'off'"
+                    />
+                  </z-form-field>
+                }
+              </form>
+              <div class="mt-4 flex flex-wrap items-center gap-2">
+                <button
+                  z-button
+                  zType="default"
+                  type="button"
+                  [zLoading]="busyKey() === requirement.key"
+                  [zDisabled]="disabled() || configuring()"
+                  (click)="submit(requirement)"
+                >
+                  {{ 'XP.Explore.Application.Connectors.Connect' | translate: { Default: 'Connect and verify' } }}
+                </button>
+                <button z-button zType="outline" type="button" [zDisabled]="configuring()" (click)="cancelEditor()">
+                  {{ 'XP.ACTIONS.Cancel' | translate: { Default: 'Cancel' } }}
+                </button>
+                @if (pendingAuthorizationUrl(); as authorizationUrl) {
+                  <button z-button zType="ghost" type="button" (click)="openAuthorizationUrl(authorizationUrl)">
+                    {{ 'XP.XProject.ContinueAuthorization' | translate: { Default: 'Continue authorization' } }}
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </article>
+      }
+    </div>
+  </section>
+}

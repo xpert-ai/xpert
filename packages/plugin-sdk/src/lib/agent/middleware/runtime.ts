@@ -18,6 +18,7 @@ import {
 import { Subscriber } from 'rxjs'
 import { AIGCModelClient, AsyncAIGCModelClient, IRerank, TLLMUsage } from '../../ai-model/types'
 import type { RuntimeCapabilityRegistry } from '../../core'
+import type { ConnectorOperationEffect } from '../../connector/operations'
 import type { ConnectorRuntimeScope } from '../../connector/runtime-capability'
 import type { WorkspaceFileCatalog } from '../../runtime/capabilities/workspace-files'
 
@@ -120,6 +121,8 @@ export type AgentMiddlewareModelProviderConnection = {
 }
 
 export type AgentMiddlewareRuntimeScope = ConnectorRuntimeScope & {
+  /** Host-granted operation effects keyed by binding:<id> or provider:<name>. An empty grant permits no effects. */
+  connectorEffectGrants?: Record<string, ConnectorOperationEffect[]>
   providerScopeId?: string | null
   /** Authoritative Volume catalog for runtime workspace files. */
   catalog?: WorkspaceFileCatalog | null

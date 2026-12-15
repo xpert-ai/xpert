@@ -33,6 +33,7 @@ import {
     PluginApplicationInitializeInput,
     PluginApplicationSetupInput,
     PluginApplicationBindToolsetInput,
+    PluginApplicationBindConnectorInput,
     PluginApplicationModelOption,
     PluginApplicationPreflight,
     PluginApplicationStatusSummary,
@@ -70,6 +71,7 @@ import {
     ApplicationToolsetChanges,
     PluginApplicationToolsetsService
 } from '../application-toolsets/plugin-application-toolsets.service'
+import { PluginApplicationConnectorsService } from '../application-connectors/plugin-application-connectors.service'
 import { t } from 'i18next'
 import { PluginApplicationSetupService } from '../application-setup/plugin-application-setup.service'
 
@@ -110,6 +112,10 @@ export class PluginApplicationService {
 
     @Inject(PluginApplicationToolsetsService)
     private readonly applicationToolsets: PluginApplicationToolsetsService
+
+    @Optional()
+    @Inject(PluginApplicationConnectorsService)
+    private readonly applicationConnectors?: PluginApplicationConnectorsService
 
     @Inject(PluginApplicationSetupService)
     private readonly applicationSetup: PluginApplicationSetupService
@@ -263,6 +269,14 @@ export class PluginApplicationService {
         )
     }
 
+    async bindConnector(input: PluginApplicationBindConnectorInput) {
+        const { application } = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
+        await this.applicationAccess.assertCanInitialize(application)
+        return this.toStatus(
+            await this.applicationSetup.bindConnector(application, { key: input.key, bindingId: input.bindingId })
+        )
+    }
+
     async discardConfiguration(input: PluginApplicationSetupInput) {
         const { application } = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         await this.applicationAccess.assertCanInitialize(application)
@@ -335,6 +349,10 @@ export class PluginApplicationService {
                     })
                 )
             }
+            if (preflight.reason === 'connector_provider_required')
+                throw new BadRequestException(t('server-ai:Error.ApplicationConnectorProviderRequired'))
+            if (preflight.reason === 'connector_configuration_required')
+                throw new BadRequestException(t('server-ai:Error.ApplicationConnectorConfigurationRequired'))
             if (preflight.reason === 'role_required') {
                 throw new ForbiddenException(preflight.reason)
             }
@@ -446,6 +464,7 @@ export class PluginApplicationService {
             installation.workspaceId = workspaceId
             await this.installationRepo.save(installation)
             await this.applicationToolsets.ensure(preparedToolsets, installation, toolsetChanges, options)
+            await this.applicationConnectors?.syncManagedReferences(application, installation)
 
             const knowledgebases: Knowledgebase[] = []
             const knowledgebaseIds = [...(installation.knowledgebaseIds ?? [])]
@@ -691,6 +710,11 @@ export class PluginApplicationService {
             )
         )
             reason = 'toolset_configuration_required'
+        const connectorRequirements = (await this.applicationConnectors?.preflight(application, installation)) ?? []
+        if (!reason && connectorRequirements.some((item) => !item.optional && !item.providerAvailable))
+            reason = 'connector_provider_required'
+        else if (!reason && connectorRequirements.some((item) => !item.optional && item.status !== 'active'))
+            reason = 'connector_configuration_required'
         return {
             supported,
             scope: application.scope,
@@ -705,6 +729,7 @@ export class PluginApplicationService {
             defaultVisionModelId: defaultVisionModel?.option.id ?? null,
             primaryModelAvailable,
             toolsetRequirements,
+            ...(connectorRequirements.length ? { connectorRequirements } : {}),
             modelRequirements
         }
     }

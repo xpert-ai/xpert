@@ -259,7 +259,7 @@ describe('middleware MCP Apps boundary', () => {
         const credentialRead = useConnectorTool(f, 'amap-1')
         expect(f.context.executionId).toBeUndefined()
         const bound = f.service.bind(f.middleware, f.context, {
-            connectorGrants: { bindingIds: ['amap-1'], providers: [] }
+            connectorGrants: { bindingIds: ['amap-1'], providers: [], effects: { 'binding:amap-1': ['read'] } }
         })
         await bound.tools[0].invoke(
             {},
@@ -270,6 +270,7 @@ describe('middleware MCP Apps boundary', () => {
         )
         const backend = jest.mocked(registerMcpAppInstance).mock.calls[0][0].middleware
         if (!backend) throw new Error('App middleware backend was not registered')
+        expect(backend.source.connectorGrants.effects).toEqual({ 'binding:amap-1': ['read'] })
         await expect(backend.callTool('save', {})).resolves.toMatchObject({ content: [{ text: 'amap' }] })
         expect(credentialRead).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -325,7 +326,8 @@ describe('middleware MCP Apps boundary', () => {
                 workspaceId: 'workspace',
                 projectId: 'project',
                 connectorBindingIds: ['amap-1'],
-                connectorProviders: []
+                connectorProviders: [],
+                connectorEffectGrants: { 'binding:amap-1': ['read', 'write', 'external_send'] }
             })
         )
         f.graph.connections = f.graph.connections.filter(({ to }) => to !== 'amap-node')
@@ -352,7 +354,25 @@ describe('middleware MCP Apps boundary', () => {
         expect(credentialRead).toHaveBeenCalledWith(
             expect.objectContaining({
                 connectorBindingIds: [],
-                connectorProviders: ['amap']
+                connectorProviders: ['amap'],
+                connectorEffectGrants: { 'provider:amap': ['read', 'write', 'external_send'] }
+            })
+        )
+    })
+    it('keeps the originally issued effect ceiling after republication', async () => {
+        const f = fixture()
+        addConnector(f.graph, 'amap-node', 'amap')
+        f.snapshot.source.connectorGrants = {
+            bindingIds: [],
+            providers: ['amap'],
+            effects: { 'provider:amap': ['read'] }
+        }
+        const credentialRead = useConnectorTool(f)
+        const app = await f.service.restore(f.snapshot)
+        await app.middleware.callTool('save', {})
+        expect(credentialRead).toHaveBeenCalledWith(
+            expect.objectContaining({
+                connectorEffectGrants: { 'provider:amap': ['read'] }
             })
         )
     })

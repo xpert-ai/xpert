@@ -362,7 +362,8 @@ export function useMiddlewareRuntimeFixture() {
             },
             { forView: jest.fn() },
             { forTurn: jest.fn() },
-            Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute: jest.fn() })
+            Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute: jest.fn() }),
+            { createScopedApi: jest.fn() }
         )
 
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')

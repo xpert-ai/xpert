@@ -209,6 +209,7 @@ describe('View middleware runtime authorization', () => {
             expect.objectContaining({
                 connectorBindingIds: ['pinned-amap'],
                 connectorProviders: [],
+                connectorEffectGrants: { 'binding:pinned-amap': ['read', 'write', 'external_send'] },
                 workspaceId: 'workspace',
                 viewHost: { type: 'agent', id: 'assistant' }
             }),
@@ -320,6 +321,62 @@ describe('View middleware runtime authorization', () => {
         )
     })
 
+    it('never grants shared bindings simply because they exist in the project or workspace', async () => {
+        const f = await fixture()
+        f.xpert.graph = graph([middleware('maps')])
+        f.projectAccess.assertCanUseXpert.mockResolvedValue({
+            project: { id: 'project-1', status: 'active' },
+            role: 'editor'
+        })
+        const context: XpertResolvedViewHostContext = {
+            ...f.context,
+            runtimeScope: {
+                projectId: 'project-1',
+                conversationId: null,
+                dataScopeKey: 'project:project-1',
+                projectAccess: toProjectViewAccess('editor', 'active'),
+                workspaceFiles: { catalog: 'projects', scopeId: 'project-1' }
+            }
+        }
+
+        await f.service.resolve({ context, provider: PROVIDER, requiredFeature: FEATURE })
+
+        expect(f.runtimeFactory.createScopedApi).toHaveBeenCalledWith(
+            expect.objectContaining({
+                connectorBindingIds: [],
+                connectorProviders: [],
+                connectorEffectGrants: {}
+            }),
+            { feature: FEATURE, projectAccess: toProjectViewAccess('editor', 'active') }
+        )
+    })
+
+    it('preserves programmatic-only effects from the freshly authorized graph', async () => {
+        const f = await fixture()
+        f.xpert.graph = graph([
+            middleware('maps'),
+            middleware('mail', 'ConnectorMiddleware', {
+                provider: 'mail',
+                exposeTools: false,
+                allowedEffects: ['read']
+            })
+        ])
+        const input = { context: f.context, provider: PROVIDER, requiredFeature: FEATURE }
+        await f.service.resolve(input)
+        expect(f.runtimeFactory.createScopedApi.mock.calls[0][0]).toMatchObject({
+            connectorBindingIds: [],
+            connectorProviders: ['mail'],
+            connectorEffectGrants: { 'provider:mail': ['read'] }
+        })
+        f.xpert.graph = graph([middleware('maps')])
+        await f.service.resolve(input)
+        expect(f.runtimeFactory.createScopedApi.mock.calls[1][0]).toMatchObject({
+            connectorBindingIds: [],
+            connectorProviders: [],
+            connectorEffectGrants: {}
+        })
+    })
+
     it('resolves draft options and grants together only after authoring authorization', async () => {
         const f = await fixture()
         const draftGraph = graph([
@@ -335,7 +392,11 @@ describe('View middleware runtime authorization', () => {
         expect(result.options).toEqual({ mode: 'live', provider: 'tencent' })
         expect(f.runtimeFactory.createScopedApi).toHaveBeenCalledWith(
             expect.objectContaining({ connectorBindingIds: [], connectorProviders: ['tencent-map'] }),
-            { feature: FEATURE, projectAccess: null }
+            {
+                feature: FEATURE,
+                projectAccess: null,
+                draftConnectors: expect.objectContaining({ connectorProviders: ['tencent-map'] })
+            }
         )
     })
 })

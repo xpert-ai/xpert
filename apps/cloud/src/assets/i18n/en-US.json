@@ -1200,6 +1200,22 @@
           "Discard": "Discard configuration",
           "DiscardDescription": "Delete this unactivated application Workspace and its toolset configurations. Source configurations in other Workspaces will be kept."
         },
+        "Connectors": {
+          "Title": "Shared connectors",
+          "Description": "Configure application-level shared connectors for the dedicated application workspace. Projects can override them when needed.",
+          "Optional": "Optional",
+          "Required": "Required",
+          "NotConfigured": "Not configured",
+          "ConnectedAccount": "Connected account: {{account}}",
+          "ProviderMissing": "Install and enable connector provider {{provider}} to configure this connector.",
+          "ProvidersRequired": "Some required connector providers are unavailable. Install the indicated plugins and refresh.",
+          "ConfigurationsRequired": "Connect the required connectors below before enabling the application.",
+          "Configure": "Configure",
+          "Update": "Update connection",
+          "Connect": "Connect and verify",
+          "Disconnect": "Disconnect",
+          "LeaveBlankToKeepSecret": "Leave blank only if settings are unchanged"
+        },
         "SetupExplanation": "The app is available on this platform. Set it up to create a workspace and entry Assistant for the current organization.",
         "AppTemplate": "App template",
         "LoadingDetails": "Loading application details…",

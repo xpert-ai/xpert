@@ -1,3 +1,4 @@
+import { Dialog } from '@angular/cdk/dialog'
 import { BreakpointObserver } from '@angular/cdk/layout'
 import { Component, ErrorHandler, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
@@ -9,6 +10,7 @@ import { Store } from '@cloud/app/@core/state'
 import { XpertProjectApiService } from './project-api.service'
 import { PROJECT_LIST_LINK } from './project-navigation'
 import { PublicProjectSessionService } from '@cloud/app/@core/services/public-project-session.service'
+import { XpertProjectConnectorsDialogComponent } from './project-connectors-dialog.component'
 import { XpertProjectShellComponent } from './project-shell.component'
 import { XpertProjectFacade } from './project.facade'
 import { routes } from './routes'
@@ -54,9 +56,12 @@ it('keeps the localized project type in both the standalone and hosted header', 
   fixture.detectChanges()
   const header: HTMLElement = fixture.nativeElement.querySelector('header')
   const typeTitle = () => header.querySelector('h1')!.previousElementSibling?.textContent?.trim()
+  const connectors = () => header.querySelector('[aria-label="XP.XProject.ProjectConnectors"]')
+  expect(connectors()).toBeNull()
   expect(typeTitle()).toBe('')
   fixture.componentInstance.id.set(base.id)
   fixture.detectChanges()
+  expect(connectors()).not.toBeNull()
   expect(typeTitle()).toBe('代码审查项目')
   expect(header.querySelector('h1')?.textContent?.trim()).toBe(base.name)
   const firstIcon = () => header.querySelector('z-icon')!
@@ -82,10 +87,12 @@ it('keeps the localized project type in both the standalone and hosted header', 
 
 it('uses scoped project links without loading member resources or exposing project chat', () => {
   const loadProject = jest.fn()
+  const dialogOpen = jest.fn()
   TestBed.configureTestingModule({
     imports: [TranslateModule.forRoot(), XpertProjectShellComponent],
     providers: [
       provideRouter([]),
+      { provide: Dialog, useValue: { open: dialogOpen } },
       {
         provide: PublicProjectSessionService,
         useValue: {
@@ -115,6 +122,9 @@ it('uses scoped project links without loading member resources or exposing proje
   fixture.detectChanges()
   const header: HTMLElement = fixture.nativeElement.querySelector('header')
   expect(header.querySelector('h1')?.textContent?.trim()).toBe('Review')
+  expect(header.querySelector('[aria-label="XP.XProject.ProjectConnectors"]')).toBeNull()
+  fixture.componentInstance.openProjectConnectors()
+  expect(dialogOpen).not.toHaveBeenCalled()
   const assistant = header.querySelector('xp-project-assistant-popover')
   expect(assistant?.querySelector('button')?.disabled).toBe(true)
   expect(assistant?.getAttribute('title')).toBe('ProjectShare.ReadOnlyHint')
@@ -137,7 +147,8 @@ describe('Project shell route activation', () => {
   const loadProject = jest.fn()
   const handleError = jest.fn()
   const project = signal({ id: 'project-1', xperts: [{ id: 'expert' }] })
-  const projectAccess = signal({ capabilities: { canUse: true } })
+  const dialogOpen = jest.fn()
+  const projectAccess = signal({ capabilities: { canUse: true, canRead: true, canManage: true } })
 
   beforeEach(() => {
     jest.clearAllMocks()
@@ -168,6 +179,7 @@ describe('Project shell route activation', () => {
             projectAccess
           }
         },
+        { provide: Dialog, useValue: { open: dialogOpen } },
         { provide: BreakpointObserver, useValue: { observe: () => of({ matches: false }) } },
         { provide: ErrorHandler, useValue: { handleError } }
       ]
@@ -222,9 +234,9 @@ describe('Project shell route activation', () => {
     const shell = await harness.navigateByUrl('/project/project-1?threadId=old', XpertProjectShellComponent)
     const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
     try {
-      projectAccess.set({ capabilities: { canUse: false } })
+      projectAccess.set({ capabilities: { ...projectAccess().capabilities, canUse: false } })
       shell.chatWithExpert('expert')
-      projectAccess.set({ capabilities: { canUse: true } })
+      projectAccess.set({ capabilities: { ...projectAccess().capabilities, canUse: true } })
       shell.chatWithExpert('other')
       expect(navigate).not.toHaveBeenCalled()
       shell.chatWithExpert('expert')
@@ -245,6 +257,8 @@ describe('Project shell route activation', () => {
     expect(shell.activeProject()?.id).toBe('project-1')
     await harness.navigateByUrl('/project/project-2')
     expect(shell.activeProject()).toBeNull()
+    shell.openProjectConnectors()
+    expect(dialogOpen).not.toHaveBeenCalled()
   })
 
   it('redirects legacy asset links to Files without losing organization or chat context', async () => {
@@ -256,5 +270,19 @@ describe('Project shell route activation', () => {
     expect(shell.activeTab()).toBe('files')
     expect(shell.tabs.some((tab) => tab.path === 'assets')).toBe(false)
     expect(TestBed.inject(Router).url).toBe('/project/project-1/files?organizationId=org-1&chat=open')
+  })
+
+  it('opens the project connectors dialog with projectId and manager capability', async () => {
+    const harness = await RouterTestingHarness.create()
+    const shell = await harness.navigateByUrl('/project/project-1', XpertProjectShellComponent)
+
+    shell.openProjectConnectors()
+
+    expect(dialogOpen).toHaveBeenCalledWith(
+      XpertProjectConnectorsDialogComponent,
+      expect.objectContaining({
+        data: { projectId: 'project-1', canManage: true }
+      })
+    )
   })
 })

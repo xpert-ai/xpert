@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { connectorOperationEffects } from '../xpert-middleware/connector-template-policy'
 import type { ReadResourceResult } from '@modelcontextprotocol/sdk/types.js'
 import type { TMcpToolAppMeta } from '@xpert-ai/contracts'
 import type { McpConsumerCallToolResult } from '../mcp-consumer/tools/mcp-consumer-call-tool-result'
@@ -16,7 +17,8 @@ const sourceSchema = z.object({
     connectorGrants: z
         .object({
             bindingIds: z.array(z.string().min(1)),
-            providers: z.array(z.string().min(1))
+            providers: z.array(z.string().min(1)),
+            effects: z.record(z.array(z.enum(connectorOperationEffects))).optional()
         })
         .optional()
 })

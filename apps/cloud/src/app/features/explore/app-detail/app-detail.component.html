@@ -316,6 +316,18 @@
         [installed]="true"
       />
     }
+    @if (connectorRequirements().length) {
+      <xp-application-connectors
+        surface="page"
+        [application]="applicationInput()"
+        [requirements]="connectorRequirements()"
+        [workspaceId]="appDetail.status.workspaceId"
+        [canManage]="appDetail.status.initializationAccess === 'allowed'"
+        [(configuring)]="configuringConnectors"
+        [disabled]="initializing() || refreshingToolsets() || discarding() || status() === 'initializing'"
+        (refresh)="refreshToolsets()"
+      />
+    }
     <ng-template #setupDialog>
       <section
         [xpDialogLayout]="setupComplete() ? 'standard' : 'wide'"

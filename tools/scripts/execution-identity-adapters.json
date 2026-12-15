@@ -7,6 +7,10 @@
     "calls": 1,
     "reason": "Exports the existing host-only identity factory for the inventoried Assistant-domain adapter; SDK/plugins and ordinary business consumers cannot mint identities."
   },
+  "packages/server-ai/src/connector/connector-provider.service.ts": {
+    "calls": 1,
+    "reason": "Binds tenant and organization headers only for synchronous static connector strategy selection, without a user, roles or execution authority."
+  },
   "packages/server-ai/src/agent-invocation/invocation-monitor.service.ts": {
     "calls": 2,
     "reason": "Only the Assistant branch retains the published-Assistant audience adapter; human continuations use ResolveExecutionIdentityCommand."

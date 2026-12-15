@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common'
 import { CdkTrapFocus } from '@angular/cdk/a11y'
+import { Dialog } from '@angular/cdk/dialog'
 import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { DestroyRef } from '@angular/core'
@@ -17,6 +18,7 @@ import { map, distinctUntilChanged, filter, startWith } from 'rxjs'
 import { XpertProjectFacade } from './project.facade'
 import { XpertProjectAssistantPopoverComponent } from './project-assistant-popover.component'
 import { XpertProjectChatPanelComponent } from './project-chat-panel.component'
+import { XpertProjectConnectorsDialogComponent } from './project-connectors-dialog.component'
 import { ProjectAccessContext } from './project-access'
 import { PROJECT_LIST_LINK } from './project-navigation'
 import { ProjectViewTabsComponent } from './project-view-tabs.component'
@@ -103,6 +105,22 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
                   <span class="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">{{
                     'ProjectShare.ReadOnly' | translate
                   }}</span>
+                }
+                @if (activeProject() && !readOnly()) {
+                  <button
+                    z-button
+                    zType="outline"
+                    type="button"
+                    class="shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    [attr.aria-label]="'XP.XProject.ProjectConnectors' | translate"
+                    [title]="'XP.XProject.ProjectConnectors' | translate"
+                    (click)="openProjectConnectors()"
+                  >
+                    <z-icon zType="huge-plug" aria-hidden="true" />
+                    <span class="hidden @min-[48rem]/project:inline">{{
+                      'XP.XProject.ProjectConnectors' | translate
+                    }}</span>
+                  </button>
                 }
                 <button
                   #projectDetailsTrigger
@@ -345,6 +363,7 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
 export class XpertProjectShellComponent implements OnDestroy, OnInit {
   readonly access = inject(ProjectAccessContext)
   readonly readOnly = computed(() => !this.access.can('view.interact', this.facade.projectAccess()))
+  readonly canManageProject = computed(() => Boolean(this.facade.projectAccess()?.capabilities?.canManage))
   readonly canUseAssistant = computed(() => this.access.can('assistant.use', this.facade.projectAccess()))
   canOpen(path: string) {
     return this.access.canOpen(path, this.facade.projectAccess())
@@ -355,6 +374,7 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
 
   readonly projectListLink = inject(PROJECT_LIST_LINK)
   readonly facade = inject(XpertProjectFacade)
+  readonly #dialog = inject(Dialog)
   readonly #route = inject(ActivatedRoute)
   readonly #router = inject(Router)
   readonly #translate = inject(TranslateService)
@@ -491,6 +511,20 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
   retryProject() {
     const projectId = this.id()
     if (projectId) void this.facade.loadProject(projectId)
+  }
+
+  openProjectConnectors() {
+    const projectId = this.activeProject()?.id
+    if (!projectId || this.readOnly()) return
+    this.#dialog.open(XpertProjectConnectorsDialogComponent, {
+      backdropClass: 'backdrop-blur-xs-black',
+      panelClass: 'xp-overlay-pane-dialog',
+      maxWidth: 'calc(100vw - 32px)',
+      data: {
+        projectId,
+        canManage: this.canManageProject()
+      }
+    })
   }
 
   ngOnDestroy() {

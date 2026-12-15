@@ -61,9 +61,17 @@ import { ConnectorPersonalAccount } from './connector-personal-account.entity'
 import { ConnectorPersonalGrant } from './connector-personal-grant.entity'
 import { ConnectorRuntimeAudit } from './connector-runtime-audit.entity'
 import { Connector } from './connector.entity'
+import { deleteBindingRecords } from './connector-binding-deletion'
+import {
+    assertExpectedConnector,
+    bindingChanged,
+    connectorIdentity,
+    expectsConnector
+} from './connector-binding-identity'
 import { ConnectorProviderService } from './connector-provider.service'
 import { connectorCatalog } from './connector-catalog'
-import { normalizeLegacyCredential, parseConnectorValues } from './connector-credential'
+import { normalizeLegacyCredential } from './connector-credential'
+import { resolveConnectorValues } from './connector-secret-values'
 import {
     connectorLegacyBindingMessage,
     connectorOAuthConfigurationChangedMessage,
@@ -83,21 +91,11 @@ type ConnectorRepository<T extends { id?: string }> = {
     delete?(criteria: FindOptionsWhere<T>): Promise<{ affected?: number | null }>
 }
 
-type ConnectorEntityRepository = ConnectorRepository<Connector>
+type ConnectorEntityRepository = ConnectorRepository<Connector> & { manager: Pick<EntityManager, 'transaction'> }
 type OAuthSessionRepository = ConnectorRepository<ConnectorOAuthSession>
 type PersonalAccountRepository = ConnectorRepository<ConnectorPersonalAccount>
 type PersonalGrantRepository = ConnectorRepository<ConnectorPersonalGrant>
 type RuntimeAuditRepository = ConnectorRepository<ConnectorRuntimeAudit>
-
-type ConnectorDeletionResult = Promise<{ affected?: number | null }>
-
-type ConnectorDeletionRepositories = {
-    findProjectBindings(input: { tenantId: string; projectId: string }): Promise<Connector[]>
-    findSessions(input: { tenantId: string; connectorId: string }): Promise<ConnectorOAuthSession[]>
-    deleteSessions?(input: { tenantId: string; connectorId: string }): ConnectorDeletionResult
-    deletePersonalGrants?(input: { tenantId: string; connectorId: string }): ConnectorDeletionResult
-    deleteConnector?(input: { id: string; tenantId: string }): ConnectorDeletionResult
-}
 
 type ConnectorAccessService = Pick<XpertWorkspaceAccessService, 'assertCanRead' | 'assertCanManage' | 'assertCanRun'>
 
@@ -451,21 +449,22 @@ export class ConnectorService implements ConnectorRuntimeFactory {
         if (existing && connectorAuthorizationMode(existing) !== 'shared') {
             throw new BadRequestException(connectorLegacyBindingMessage())
         }
-        const connector = this.connectorRepository.create({
-            ...(existing ?? {}),
-            tenantId,
-            organizationId,
-            scopeType: 'workspace',
-            workspaceId,
-            projectId: null,
-            provider,
-            authorizationMode: 'shared',
-            status: existing?.status ?? 'disconnected',
-            updatedById: userId,
-            createdById: existing?.createdById ?? userId
-        })
-
-        const savedConnector = await this.connectorRepository.save(connector)
+        const savedConnector =
+            existing ??
+            (await this.connectorRepository.save(
+                this.connectorRepository.create({
+                    tenantId,
+                    organizationId,
+                    scopeType: 'workspace',
+                    workspaceId,
+                    projectId: null,
+                    provider,
+                    authorizationMode: 'shared',
+                    status: 'disconnected',
+                    updatedById: userId,
+                    createdById: userId
+                })
+            ))
         return this.startBindingConnection(
             { binding: savedConnector, owner: savedConnector, ownerKind: 'shared' },
             input,
@@ -551,6 +550,13 @@ export class ConnectorService implements ConnectorRuntimeFactory {
         const userId = requiredConnectorText(RequestContext.currentUserId(), 'userId')
         const authMethod = resolveAuthMethod(strategy.definition, input.authMethodId)
         if (authMethod.deprecated) throw new BadRequestException(t('server-ai:Error.ConnectorAuthMethodRetired'))
+        const existingCredentialData =
+            authMethod.type === 'api_key' &&
+            connection.owner.status === 'active' &&
+            connection.owner.credentialCiphertext &&
+            connection.owner.authMethodId === authMethod.id
+                ? this.tryDecryptCredentialData(connection.owner, strategy.definition)
+                : null
         binding.appIntegrationId ??= this.storedAppIntegrationId(binding)
         // Inline app selection is a workspace flow; project connectors keep their provider-managed configuration.
         const values =
@@ -558,12 +564,12 @@ export class ConnectorService implements ConnectorRuntimeFactory {
             authMethod.appCredentials?.integration &&
             (binding.workspaceId || binding.appIntegrationId)
                 ? { integrationId: requiredConnectorText(binding.appIntegrationId, 'integrationId') }
-                : resolveConnectorValues(authMethod, input)
+                : resolveConnectorValues(authMethod, input, existingCredentialData)
         const connectionAttemptId = randomUUID()
         if (connection.ownerKind === 'shared') {
             await this.revokeSharedCredential(connection.binding, 'rotate', strategy)
         }
-        Object.assign(connection.owner, {
+        const pending: CredentialOwnerUpdate = {
             authMethodId: authMethod.id,
             connectionAttemptId,
             status: 'pending',
@@ -576,8 +582,11 @@ export class ConnectorService implements ConnectorRuntimeFactory {
             disconnectedAt: null,
             lastError: null,
             updatedById: userId
-        } satisfies Partial<CredentialOwner>)
-        const savedOwner = await this.saveCredentialOwner(connection.ownerKind, connection.owner)
+        }
+        const savedOwner =
+            connection.ownerKind === 'shared'
+                ? await this.updateSharedBinding(binding, pending)
+                : await this.savePersonalCredentialOwner(Object.assign(connection.owner, pending))
         const currentConnection = { ...connection, owner: savedOwner }
         await this.consumeSupersededSessions(currentConnection)
         const state = createState()
@@ -737,82 +746,22 @@ export class ConnectorService implements ConnectorRuntimeFactory {
     async deleteBinding(connectorId: string) {
         const binding = await this.requireBinding(connectorId)
         await this.assertBindingManage(binding)
-        await this.deleteBindingRecords(binding, this.deletionRepositories())
+        await this.connectorRepository.manager.transaction((manager) =>
+            deleteBindingRecords(manager, binding, (current) => this.revokeSharedCredential(current, 'delete'))
+        )
         return null
     }
 
     async deleteProjectBindings(input: { projectId: string; tenantId: string }, manager?: EntityManager) {
-        const repositories = this.deletionRepositories(manager)
-        const bindings = await repositories.findProjectBindings(input)
+        if (!manager) {
+            return this.connectorRepository.manager.transaction((tx) => this.deleteProjectBindings(input, tx))
+        }
+        const bindings = await manager.getRepository(Connector).find({
+            where: { ...input, scopeType: 'project' },
+            order: { id: 'ASC' }
+        })
         for (const binding of bindings) {
-            await this.deleteBindingRecords(binding, repositories)
-        }
-    }
-
-    private async deleteBindingRecords(binding: Connector, repositories: ConnectorDeletionRepositories) {
-        await this.revokeSharedCredential(binding, 'delete')
-        const sessions = await repositories.findSessions({ tenantId: binding.tenantId, connectorId: binding.id })
-        if (repositories.deleteSessions) {
-            await repositories.deleteSessions({ tenantId: binding.tenantId, connectorId: binding.id })
-        } else {
-            await Promise.all(
-                sessions.filter((session) => !session.consumedAt).map((session) => this.consumeOAuthSession(session))
-            )
-        }
-        if (repositories.deletePersonalGrants) {
-            await repositories.deletePersonalGrants({ tenantId: binding.tenantId, connectorId: binding.id })
-        }
-        if (!repositories.deleteConnector) {
-            throw new BadRequestException(
-                t('server-ai:Error.ConnectorBindingDeletionUnavailable', {
-                    defaultValue: 'Connector binding deletion is not available'
-                })
-            )
-        }
-        await repositories.deleteConnector({ id: binding.id, tenantId: binding.tenantId })
-    }
-
-    private deletionRepositories(manager?: EntityManager): ConnectorDeletionRepositories {
-        if (manager) {
-            const connectors = manager.getRepository(Connector)
-            const sessions = manager.getRepository(ConnectorOAuthSession)
-            const personalGrants = manager.getRepository(ConnectorPersonalGrant)
-            return {
-                findProjectBindings: ({ tenantId, projectId }) =>
-                    connectors.find({ where: { tenantId, scopeType: 'project', projectId } }),
-                findSessions: ({ tenantId, connectorId }) => sessions.find({ where: { tenantId, connectorId } }),
-                deleteSessions: ({ tenantId, connectorId }) => sessions.delete({ tenantId, connectorId }),
-                deletePersonalGrants: ({ tenantId, connectorId }) => personalGrants.delete({ tenantId, connectorId }),
-                deleteConnector: ({ id, tenantId }) => connectors.delete({ id, tenantId })
-            }
-        }
-
-        const deleteConnector = this.connectorRepository.delete
-        const deleteSessions = this.sessionRepository.delete
-        const deletePersonalGrants = this.personalGrantRepository?.delete
-        return {
-            findProjectBindings: ({ tenantId, projectId }) =>
-                this.connectorRepository.find({ where: { tenantId, scopeType: 'project', projectId } }),
-            findSessions: ({ tenantId, connectorId }) =>
-                this.sessionRepository.find({ where: { tenantId, connectorId } }),
-            ...(deleteSessions
-                ? {
-                      deleteSessions: (input: { tenantId: string; connectorId: string }) =>
-                          deleteSessions.call(this.sessionRepository, input)
-                  }
-                : {}),
-            ...(deletePersonalGrants && this.personalGrantRepository
-                ? {
-                      deletePersonalGrants: (input: { tenantId: string; connectorId: string }) =>
-                          deletePersonalGrants.call(this.personalGrantRepository, input)
-                  }
-                : {}),
-            ...(deleteConnector
-                ? {
-                      deleteConnector: (input: { id: string; tenantId: string }) =>
-                          deleteConnector.call(this.connectorRepository, input)
-                  }
-                : {})
+            await deleteBindingRecords(manager, binding, (current) => this.revokeSharedCredential(current, 'delete'))
         }
     }
 
@@ -1473,8 +1422,7 @@ export class ConnectorService implements ConnectorRuntimeFactory {
         const connector = await this.requireConnector({ workspaceId, connectorId, authorizationMode: 'shared' })
         await this.revokeSharedCredential(connector, 'disconnect')
         connector.appIntegrationId ??= this.storedAppIntegrationId(connector)
-        Object.assign(connector, disconnectedCredentialState())
-        await this.connectorRepository.save(connector)
+        await this.updateSharedBinding(connector, disconnectedCredentialState())
         await this.consumeSupersededSessions(connector)
         return null
     }
@@ -1560,6 +1508,52 @@ export class ConnectorService implements ConnectorRuntimeFactory {
         }
     }
 
+    async resolveSharedConnectorCredential(
+        binding: Connector,
+        strategy: ConnectorStrategyRuntime
+    ): Promise<ConnectorRuntimeCredentialV2> {
+        if (connectorAuthorizationMode(binding) !== 'shared') {
+            throw new ForbiddenException(t('server-ai:Error.ConnectorWorkspaceConnectionRequired'))
+        }
+        return this.resolveRuntimeCredential({ binding, owner: binding, ownerKind: 'shared' }, strategy)
+    }
+
+    async recordSharedInvocationAudit(input: {
+        binding: Connector
+        actorUserId?: string | null
+        xpertId?: string | null
+        projectId?: string | null
+        workspaceId?: string | null
+        outcome: ConnectorRuntimeAudit['outcome']
+        errorCode?: string | null
+    }) {
+        if (!this.runtimeAuditRepository) {
+            return
+        }
+        const actorUserId = input.actorUserId ?? null
+        await this.runtimeAuditRepository.save(
+            this.runtimeAuditRepository.create({
+                tenantId: input.binding.tenantId,
+                organizationId: input.binding.organizationId,
+                connectorId: input.binding.id,
+                accountId: null,
+                provider: input.binding.provider,
+                scopeType: connectorScopeType(input.binding),
+                authorizationMode: connectorAuthorizationMode(input.binding),
+                workspaceId: input.workspaceId ?? input.binding.workspaceId ?? null,
+                projectId: input.projectId ?? input.binding.projectId ?? null,
+                actorUserId,
+                xpertId: input.xpertId ?? null,
+                conversationId: null,
+                executionId: null,
+                outcome: input.outcome,
+                errorCode: input.errorCode ?? null,
+                createdById: actorUserId,
+                updatedById: actorUserId
+            })
+        )
+    }
+
     async resolveSelectedRuntimeBindings(
         bindingIds: string[] | null | undefined,
         scope: ConnectorRuntimeScope
@@ -1635,7 +1629,11 @@ export class ConnectorService implements ConnectorRuntimeFactory {
             connectorId: input.connectorId,
             provider,
             authorizationMode: 'shared'
+        }).catch((error) => {
+            if (error instanceof NotFoundException && expectsConnector(input)) throw bindingChanged()
+            throw error
         })
+        assertExpectedConnector(connector, input)
         return this.resolveRuntimeCredential({ binding: connector, owner: connector, ownerKind: 'shared' })
     }
 
@@ -1662,10 +1660,25 @@ export class ConnectorService implements ConnectorRuntimeFactory {
             throw new ForbiddenException(connectorAccessDeniedMessage())
         }
         this.assertRuntimeIdentityScope(scope)
-        const binding =
-            requestedBindingId != null
-                ? await this.requireBinding(requestedBindingId, scope.tenantId ?? undefined)
-                : await this.requireRuntimeProviderBinding(requiredConnectorText(input.provider, 'provider'), scope)
+        let binding: Connector
+        try {
+            binding =
+                requestedBindingId != null
+                    ? await this.requireBinding(requestedBindingId, scope.tenantId ?? undefined)
+                    : await this.requireRuntimeProviderBinding(requiredConnectorText(input.provider, 'provider'), scope)
+        } catch (error) {
+            if (!(error instanceof NotFoundException) || !expectsConnector(input)) throw error
+            if (
+                scope.tenantId !== RequestContext.currentTenantId() ||
+                scope.userId !== RequestContext.currentUserId() ||
+                (scope.organizationId ?? null) !== (RequestContext.getOrganizationId() ?? null)
+            ) {
+                throw new ForbiddenException(connectorAccessDeniedMessage())
+            }
+            const xpert = await this.assertXpertRunAccess(scope.xpertId)
+            if (scope.projectId) await this.assertProjectUseXpert(scope.projectId, xpert.id)
+            throw bindingChanged()
+        }
         let connection: BindingConnection | null = null
         try {
             if (input.provider && input.provider !== binding.provider) {
@@ -1674,8 +1687,10 @@ export class ConnectorService implements ConnectorRuntimeFactory {
             if (connectorAuthorizationMode(binding) !== 'shared')
                 throw new ForbiddenException(t('server-ai:Error.ConnectorWorkspaceConnectionRequired'))
             await this.assertRuntimeBindingAccess(binding, { ...scope, allowWorkspaceBindingsInProject: true })
+            assertExpectedConnector(binding, input)
             connection = { binding, owner: binding, ownerKind: 'shared' }
             const resolved = await this.resolveRuntimeCredential(connection)
+            if (expectsConnector(input)) assertExpectedConnector(binding, input)
             await this.recordRuntimeAudit(binding, runtimeAccountId(connection), scope, 'resolved')
             return resolved
         } catch (error) {
@@ -1705,16 +1720,17 @@ export class ConnectorService implements ConnectorRuntimeFactory {
         })
     }
 
-    private async resolveRuntimeCredential(connection: BindingConnection): Promise<ConnectorRuntimeCredentialV2> {
+    private async resolveRuntimeCredential(
+        connection: BindingConnection,
+        resolvedStrategy?: ConnectorStrategyRuntime
+    ): Promise<ConnectorRuntimeCredentialV2> {
         const { binding, owner } = connection
         this.assertConnectionActive(connection)
 
         const credentialCiphertext = owner.credentialCiphertext
-        const strategy = await this.connectorProviders.getRuntime(
-            binding.provider,
-            binding.organizationId,
-            binding.tenantId
-        )
+        const strategy =
+            resolvedStrategy ??
+            (await this.connectorProviders.getRuntime(binding.provider, binding.organizationId, binding.tenantId))
         let stored = this.decryptCredential(owner, strategy.definition)
         if (isExpired(owner.expiresAt)) {
             if (isExpired(owner.refreshExpiresAt)) {
@@ -2226,25 +2242,32 @@ export class ConnectorService implements ConnectorRuntimeFactory {
         return { binding, owner: account, ownerKind: 'personal' }
     }
 
-    private saveCredentialOwner(kind: CredentialOwnerKind, owner: CredentialOwner) {
-        if (kind === 'personal') {
-            if (!isPersonalCredentialOwner(owner)) {
-                throw new BadRequestException(
-                    t('server-ai:Error.ConnectorPersonalCredentialOwnerInvalid', {
-                        defaultValue: 'Personal connector credential owner is invalid'
-                    })
-                )
-            }
-            return this.requirePersonalAccountRepository().save(owner)
-        }
-        if (isPersonalCredentialOwner(owner)) {
+    private async updateSharedBinding(binding: Connector, patch: CredentialOwnerUpdate) {
+        const update = { ...patch, appIntegrationId: binding.appIntegrationId ?? null }
+        // save() upserts an entity deleted after the read. A stale replacement must never recreate it.
+        const result = await this.connectorRepository.update(
+            {
+                id: binding.id,
+                tenantId: binding.tenantId,
+                status: binding.status,
+                connectionAttemptId: binding.connectionAttemptId ?? IsNull(),
+                credentialCiphertext: binding.credentialCiphertext ?? IsNull()
+            },
+            update
+        )
+        if (result.affected !== 1) throw bindingChanged()
+        return Object.assign(binding, update)
+    }
+
+    private savePersonalCredentialOwner(owner: CredentialOwner) {
+        if (!isPersonalCredentialOwner(owner)) {
             throw new BadRequestException(
-                t('server-ai:Error.ConnectorSharedCredentialOwnerInvalid', {
-                    defaultValue: 'Shared connector credential owner is invalid'
+                t('server-ai:Error.ConnectorPersonalCredentialOwnerInvalid', {
+                    defaultValue: 'Personal connector credential owner is invalid'
                 })
             )
         }
-        return this.connectorRepository.save(owner)
+        return this.requirePersonalAccountRepository().save(owner)
     }
 
     private updateCredentialOwner(
@@ -2289,6 +2312,17 @@ export class ConnectorService implements ConnectorRuntimeFactory {
                 updatedById: scope.userId ?? null
             })
         )
+    }
+
+    private tryDecryptCredentialData(
+        connector: CredentialOwner,
+        definition: ConnectorStrategyDefinition
+    ): Record<string, unknown> | null {
+        try {
+            return this.decryptCredential(connector, definition).credential.data
+        } catch {
+            return null
+        }
     }
 
     private decryptCredential(
@@ -2399,6 +2433,8 @@ export class ConnectorService implements ConnectorRuntimeFactory {
         const result = this.toPublicConnector(connector, credentialOwner)
         return {
             ...result,
+            ...connectorIdentity(connector),
+            status: result.status === 'active' && !connector.credentialCiphertext ? 'error' : result.status,
             scopeType: connectorScopeType(connector),
             scope: bindingScope(connector),
             authorizationMode: connectorAuthorizationMode(connector)
@@ -2715,44 +2751,6 @@ function resolveSessionAuthMethodId(
     return authMethodId
 }
 
-function resolveConnectorValues(authMethod: ConnectorAuthMethodDefinition, input: ConnectorConnectRequest) {
-    const form = authMethod.type === 'oauth2' ? authMethod.appCredentials : authMethod.credentials
-    const raw = input.values ?? input.app
-    if (raw != null && !isRecord(raw)) {
-        throw new BadRequestException(
-            t('server-ai:Error.ConnectorCredentialValuesInvalid', {
-                defaultValue: 'Connector credential values are invalid'
-            })
-        )
-    }
-    if (raw && !form) {
-        throw new BadRequestException(
-            t('server-ai:Error.ConnectorCredentialValuesNotAccepted', {
-                defaultValue: 'Connector authentication method does not accept credential values'
-            })
-        )
-    }
-
-    const defaults = form?.defaultValues ?? {}
-    const values = raw
-        ? parseConnectorValues(input.values ? { ...defaults, ...raw } : { ...raw, ...defaults })
-        : Object.keys(defaults).length
-          ? parseConnectorValues(defaults)
-          : undefined
-    const missing = (form?.fields ?? [])
-        .filter((field) => field.required && !hasCredentialValue(values?.[field.name]))
-        .map((field) => field.name)
-    if (missing.length) {
-        throw new BadRequestException(
-            t('server-ai:Error.ConnectorCredentialValuesRequired', {
-                fields: missing.join(', '),
-                defaultValue: `Connector credential values are required: ${missing.join(', ')}`
-            })
-        )
-    }
-    return values
-}
-
 function legacyScopes(definition: ConnectorStrategyDefinition) {
     return definition.auth?.type === 'oauth2' ? definition.auth.scopes : undefined
 }
@@ -2908,10 +2906,6 @@ function hasLegacyAppIntegrationReference(input: ConnectorConnectRequest) {
 
 function hasCredentialPayload(input: unknown) {
     return isRecord(input) && Reflect.get(input, 'credential') != null
-}
-
-function hasCredentialValue(value: unknown) {
-    return value !== undefined && value !== null && (typeof value !== 'string' || !!value.trim())
 }
 
 function stringValue(value: unknown) {

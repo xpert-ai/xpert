@@ -1,4 +1,5 @@
 import type { ConnectorDocumentSource } from './document-source'
+import type { ConnectorOperationProvider } from './operations'
 import type { I18nText, IconDefinition } from '@xpert-ai/contracts'
 
 export type RuntimeI18nText = I18nText
@@ -351,6 +352,10 @@ export type ConnectorInstance = {
 }
 
 export type ConnectorBinding = ConnectorInstance & {
+  /** Stable connector identity, equivalent to id when present. */
+  connectorId?: string
+  /** Opaque revision of the connector configuration. */
+  connectorVersion?: string
   scopeType: ConnectorScopeType
   scope: ConnectorScope
   authorizationMode: ConnectorAuthorizationMode
@@ -474,6 +479,10 @@ export type ConnectorRuntimeCredentialV2 = {
 }
 
 export type ConnectorRuntimeGetInput = {
+  /** Equality constraint on the authorized binding, never a binding selector. */
+  expectedConnectorId?: string
+  /** Opaque configuration revision required for the authorized binding. */
+  expectedConnectorVersion?: string
   bindingId?: string
   /** @deprecated Use bindingId. */
   workspaceId?: string
@@ -663,6 +672,8 @@ export type ConnectorAuthorizationPollResult =
 export interface ConnectorStrategyRuntime {
   /** Optional read-only document adapter, independent of knowledge ingestion and remote editing. */
   documents?: ConnectorDocumentSource
+  /** Optional governed programmatic operations executed by the host with resolved credentials. */
+  operations?: ConnectorOperationProvider
   definition: ConnectorStrategyDefinition
   connect?(input: ConnectorConnectInput): Promise<ConnectorConnectResult>
   exchangeAuthorizationCode?(input: ConnectorAuthorizationCodeInput): Promise<ConnectorCredential>

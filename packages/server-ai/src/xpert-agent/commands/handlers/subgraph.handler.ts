@@ -867,12 +867,10 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             (declaredConnectors?.length
                 ? await this.commandBus.execute(new AssistantTemplateSetupCommand(runtimeXpert.id))
                 : undefined)
-        const templateSelection = templateConnectorSelection(
-            getRuntimeEnabledMiddlewareNodes(graph, agent, {
-                runtimeCapabilities: options.runtimeCapabilities
-            }),
-            templateSetup
-        )
+        const enabledNodes = getRuntimeEnabledMiddlewareNodes(graph, agent, {
+            runtimeCapabilities: options.runtimeCapabilities
+        })
+        const templateSelection = templateConnectorSelection(enabledNodes, templateSetup)
         const visibleMiddlewareNodes = templateSelection.nodes
         const usageRecorder = createExecutionModelUsageRecorder(resolveExecutionId, persistExecutionUsage)
         const connectorBindingIds = [
@@ -893,10 +891,15 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         }
         const selectedRuntimeConnectorBindings =
             await this.agentMiddlewareRuntimeService.resolveSelectedConnectorRuntimeBindings(middlewareRuntimeScope)
-        const { additionalBindings, ...connectorScope } = getConnectorMiddlewareScope(
-            visibleMiddlewareNodes,
+        // Template setup may pin a chat tool. Use the original enabled graph for programmatic grants.
+        const visibleKeys = new Set(visibleMiddlewareNodes.map((node) => node.key))
+        const connectorScope = getConnectorMiddlewareScope(
+            enabledNodes.filter((node) => visibleKeys.has(node.key)),
             selectedRuntimeConnectorBindings
         )
+        const { additionalBindings } = connectorScope
+        const chatBindingIds = new Set(connectorScope.connectorBindingIds)
+        for (const { bindingId } of selectedRuntimeConnectorBindings) chatBindingIds.add(bindingId)
         const conversationTurn =
             options.conversationId && thread_id && execution.id && runtimeUserId && runtimeXpert.tenantId
                 ? {
@@ -912,7 +915,13 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                   }
                 : undefined
         const middlewareRuntime = this.agentMiddlewareRuntimeService.createScopedApi(
-            { ...middlewareRuntimeScope, ...connectorScope },
+            {
+                ...middlewareRuntimeScope,
+                // Selected chat tools retain their exact legacy binding, without any operation grant.
+                connectorBindingIds: [...chatBindingIds],
+                connectorProviders: connectorScope.connectorProviders,
+                connectorEffectGrants: connectorScope.connectorEffectGrants
+            },
             undefined,
             conversationTurn
         )
@@ -1077,7 +1086,8 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                           isDraft: options.isDraft,
                           connectorGrants: {
                               bindingIds: connectorScope.connectorBindingIds,
-                              providers: connectorScope.connectorProviders
+                              providers: connectorScope.connectorProviders,
+                              effects: connectorScope.connectorEffectGrants
                           }
                       })
                     : middleware

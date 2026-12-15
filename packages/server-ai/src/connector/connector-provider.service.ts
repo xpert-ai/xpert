@@ -1,6 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
-import { ConnectorStrategyRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
+import {
+    ConnectorStrategyRegistry,
+    RequestContext,
+    runWithRequestContext,
+    type ConnectorStrategyRuntime
+} from '@xpert-ai/plugin-sdk'
 import { ResolvePluginConnectorsQuery } from '../agent-plugin/connectors/queries/index'
 import { McpOAuthConnectorStrategy } from './mcp-oauth.strategy'
 import { adaptMcpConnector } from './mcp-native-connector-adapter'
@@ -12,15 +17,31 @@ export class ConnectorProviderService {
         private readonly queries: QueryBus
     ) {}
 
+    // The registry reads its tenant fallback from SDK request scope. Bind only the
+    // authoritative lookup keys, never a synthetic user or the ambient caller's grants.
+    private listRegisteredForTenant(tenantId: string, organizationId?: string): ConnectorStrategyRuntime[] {
+        if (!tenantId?.trim()) throw new ForbiddenException()
+        const headers = { 'tenant-id': tenantId, ...(organizationId ? { 'organization-id': organizationId } : {}) }
+        let strategies: ConnectorStrategyRuntime[] | undefined
+        runWithRequestContext({ headers }, {}, () => {
+            const scope = RequestContext.getScope()
+            if (scope.tenantId !== tenantId || scope.organizationId !== (organizationId ?? null)) {
+                throw new ForbiddenException()
+            }
+            strategies = this.registry.listRuntime(organizationId)
+        })
+        if (!strategies) throw new ForbiddenException()
+        return strategies
+    }
+
     async listRuntime(organizationId?: string, tenantId = RequestContext.currentTenantId(), workspaceId?: string) {
+        const available = this.listRegisteredForTenant(tenantId, organizationId)
         const dynamic = await this.queries.execute(
             new ResolvePluginConnectorsQuery({ tenantId, organizationId: organizationId ?? null }, workspaceId)
         )
         // Legacy installation may register adapters before persisting its binding. The
         // catalog always uses current persisted configuration, never those process-local entries.
-        const registered = this.registry
-            .listRuntime(organizationId)
-            .filter((item) => !(item instanceof McpOAuthConnectorStrategy))
+        const registered = available.filter((item) => !(item instanceof McpOAuthConnectorStrategy))
         return [
             ...new Map(
                 [...dynamic.map((item) => adaptMcpConnector(item, registered)), ...registered].map((item) => [
@@ -32,7 +53,7 @@ export class ConnectorProviderService {
     }
 
     async findRuntime(provider: string, organizationId?: string, tenantId = RequestContext.currentTenantId()) {
-        const available = this.registry.listRuntime(organizationId)
+        const available = this.listRegisteredForTenant(tenantId, organizationId)
         const registered = available.find((item) => item.definition.provider === provider)
         if (registered && !(registered instanceof McpOAuthConnectorStrategy)) return registered
         const dynamic = await this.queries.execute(
