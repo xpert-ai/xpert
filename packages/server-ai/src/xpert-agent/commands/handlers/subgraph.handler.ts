@@ -10,6 +10,7 @@ import { createTemplateRuntimeMiddleware } from '../../../xpert/template-setup/t
 import { MiddlewareMcpAppsService } from '../../../mcp-app-runtime/middleware-mcp-apps.service'
 import { createInterruptAfterNode } from '../../../shared/agent/interrupt-after'
 import { authorizeAgentInvocation } from '../../../agent-invocation/invocation-errors'
+import { DISCOVERY_CONTEXT, type DiscoveryContext } from '../../../mcp-consumer/discovery/discovery-context'
 import {
     RUNTIME_RESOURCE_SKILLS,
     RuntimeResourceMiddlewareContext
@@ -907,7 +908,13 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         )
         const middlewareContext: Omit<IAgentMiddlewareContext, 'node'> &
             RuntimeResourceMiddlewareContext &
+            DiscoveryContext &
             ConversationMiddlewareContext = {
+            [DISCOVERY_CONTEXT]: {
+                bound: new Set([...(agent.toolsetIds ?? []), ...dynamicToolsetIds]),
+                preferences: options.toolPreferences,
+                env: toolsetOptions.env
+            },
             [CONVERSATION_TURN]: conversationTurn,
             executionId: execution.id,
             [RUNTIME_RESOURCE_SKILLS]:

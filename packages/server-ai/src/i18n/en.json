@@ -10,6 +10,8 @@
         "connector_failed": "Could not connect the workspace account. Check the connector settings and try again.",
         "denied": "Access denied. Ask your workspace manager to check your permissions.",
         "preview_failed": "Could not load tools. Check the service URL and account permissions.",
+        "too_many_tools": "The chat preview supports up to {{limit}} tools. Narrow the list on the server and retry, or configure the service in your workspace.",
+        "invalid_tools": "The tool list is invalid. Check the tool names returned by the server and try again.",
         "no_tools": "No tools are available to this account. Check access scopes.",
         "save_failed": "Could not save the service. Check your configuration and retry.",
         "save_unknown": "Could not confirm the save. Check your workspace MCP services before retrying.",

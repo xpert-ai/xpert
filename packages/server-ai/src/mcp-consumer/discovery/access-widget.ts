@@ -4,8 +4,12 @@ import { t } from 'i18next'
 import { z } from 'zod/v3'
 
 export const provider = 'mcp.access'
+export const previewLimits = { maxTools: 512, maxToolNameLength: 256 } as const
 export const nextStep = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('tools'), tools: z.array(z.string().min(1).max(256)).min(1).max(512) }),
+    z.object({
+        kind: z.literal('tools'),
+        tools: z.array(z.string().min(1).max(previewLimits.maxToolNameLength)).min(1).max(previewLimits.maxTools)
+    }),
     z.object({ kind: z.literal('login'), host: z.string().regex(/^[a-zA-Z0-9.:[\]-]{1,255}$/) }),
     z.object({ kind: z.literal('authorize'), shared: z.boolean() }),
     z.object({ kind: z.literal('connector') })
@@ -16,6 +20,8 @@ export const accessIssue = z.enum([
     'connector_failed',
     'denied',
     'preview_failed',
+    'too_many_tools',
+    'invalid_tools',
     'no_tools',
     'save_failed',
     'save_unknown',
@@ -88,7 +94,8 @@ export function accessWidget(card: AccessCard, language: string): TMessageConten
     ]
     if (card.issue) {
         const manualOAuthFailure = card.issue === 'oauth_failed' && step.kind === 'configure' && !step.mode
-        children.push(text(label(manualOAuthFailure ? 'ManualOAuthFailed' : card.issue)))
+        const key = manualOAuthFailure ? 'ManualOAuthFailed' : card.issue
+        children.push(text(label(key, { limit: String(previewLimits.maxTools) })))
     }
     const values: { key: string; valueString: string }[] = []
     let submit: string | undefined

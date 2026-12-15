@@ -156,6 +156,16 @@ export class MCPToolset extends _BaseToolset {
         super(params)
     }
 
+    matchesDiscoverySnapshot(item: IXpertToolset) {
+        return (
+            item.id === this.toolset.id &&
+            item.workspaceId === this.toolset.workspaceId &&
+            item.tenantId === this.toolset.tenantId &&
+            item.organizationId === this.toolset.organizationId &&
+            mcpConnectionVersion(item) === mcpConnectionVersion(this.toolset)
+        )
+    }
+
     getId(): string {
         return this.toolset.id
     }

@@ -1,3 +1,6 @@
+import { McpAccessWidgetModule } from '../mcp-consumer/discovery/access-widgets'
+import { McpDiscoveryHandler } from '../mcp-consumer/discovery/discovery.handler'
+import { McpDiscoveryController } from '../mcp-consumer/discovery/discovery.controller'
 import { McpSetupController } from '../mcp-consumer/mcp-setup.controller'
 import { McpSetupService } from '../mcp-consumer/mcp-setup.service'
 import { ActorTokenRuntimeModule } from '../actor-token/actor-token-runtime.module'
@@ -72,6 +75,7 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
             McpConsumerOAuthSession
         ]),
         DiscoveryModule,
+        McpAccessWidgetModule,
         RedisModule,
         TenantModule,
         CqrsModule,
@@ -81,6 +85,7 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
         forwardRef(() => XpertAgentModule)
     ],
     controllers: [
+        McpDiscoveryController,
         McpUpgradeController,
         McpSetupController,
         XpertToolsetController,
@@ -90,6 +95,7 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
         McpConsumerCapabilitiesController
     ],
     providers: [
+        McpDiscoveryHandler,
         McpSetupService,
         McpUpgradeService,
         McpOperationStore,
