@@ -4,6 +4,7 @@ import { legacyThreadGraphRevision } from '../../../chat-conversation/thread-gra
 import { recoveryConflict } from '../../../chat-conversation/recovery/recovery-error'
 import { resumeTargetDenied } from '../../../chat-conversation/resolve-resume-target'
 import { resolveRetryInputCheckpointId } from '../../../chat-conversation/recovery/retry-checkpoint'
+import { accessCheckpoint } from '../../../mcp-consumer/discovery/access-resume'
 import { assertInvocationResume } from '../../../agent-invocation/invocation-resume'
 import { DesktopShellAuthService } from '../../../desktop-shell/desktop-shell-auth.service'
 import { getErrorMessage } from '@xpert-ai/plugin-sdk'
@@ -634,6 +635,10 @@ export class RunCreateStreamHandler implements ICommandHandler<RunCreateStreamCo
 
         let stream: Observable<MessageEvent>
         try {
+            if (command.mcpResume) {
+                if (chatRequest.action !== 'resume') throw resumeTargetDenied()
+                await accessCheckpoint(this.queryBus, threadId, command.mcpResume.widgetId, command.mcpResume)
+            }
             if (command.invocationResume) {
                 await assertInvocationResume(this.queryBus, threadId, chatRequest.action, command.invocationResume)
             }

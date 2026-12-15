@@ -45,7 +45,7 @@
         @if (entry.status) {
           <p role="status" class="text-sm font-medium">{{ 'XP.MCP.' + signInLabel(entry.status) | translate }}</p>
         }
-        @if (identityOnly() && !entry.status) {
+        @if (identityOnly() && entry.identity === 'UserIdentity' && !entry.status) {
           <p role="status" class="text-muted-foreground">{{ 'XP.COMMON.Loading' | translate }}</p>
         } @else if (canAuthorize(entry)) {
           @if (confirmDisconnect().key === entry.key) {
@@ -98,7 +98,19 @@
   @if (error()) {
     <p role="alert" class="py-3 text-destructive">{{ 'XP.MCP.' + error() | translate }}</p>
   }
-  @if (canWrite() && row().tools.length) {
+  @if (version.required() && !version.ready()) {
+    @if (toolVersion() === null) {
+      <div role="alert" class="flex items-center justify-between gap-2 py-4 text-destructive">
+        {{ 'XP.MCP.ToolVersionFailed' | translate }}
+        <button z-button zType="outline" (click)="refresh.emit()">{{ 'XP.ACTIONS.Retry' | translate }}</button>
+      </div>
+    } @else {
+      <p role="status" class="py-4 text-muted-foreground">{{ 'XP.COMMON.Loading' | translate }}</p>
+    }
+  } @else if (version.required() && canManage() && canRun() && row().servers.length) {
+    <xp-mcp-upgrade class="block py-4" [item]="item()" [(status)]="toolVersion" (saved)="refresh.emit()" />
+  }
+  @if (canWrite() && (available().length || linked().length)) {
     <section class="space-y-3 py-4">
       <div class="flex items-center justify-between gap-2">
         <h3 class="font-medium">
@@ -110,15 +122,22 @@
         <button
           z-button
           zType="outline"
-          [zDisabled]="!assistants()"
+          [zDisabled]="busy() || !assistants() || !available().length"
           [attr.aria-expanded]="binding()"
-          (click)="binding.set(!binding())"
+          (click)="editing.set(''); target.set(''); binding.set(!binding())"
         >
           {{ 'XP.MCP.Bind' | translate }}
         </button>
       </div>
       @for (assistant of linked(); track assistant.id) {
-        <div class="truncate">{{ assistant.title || assistant.name }}</div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="truncate">{{ assistant.title || assistant.name }}</span>
+          @if (!assistant.locked) {
+            <button z-button zType="ghost" [zDisabled]="busy() || !version.ready()" (click)="editBinding(assistant.id)">
+              {{ 'XP.MCP.EditBinding' | translate }}
+            </button>
+          }
+        </div>
       }
       @if (assistants() === undefined) {
         <p role="status" class="text-muted-foreground">{{ 'XP.COMMON.Loading' | translate }}</p>
@@ -129,38 +148,52 @@
         <p role="status" class="text-text-success">{{ 'XP.MCP.Bound' | translate }}</p>
       }
       @if (binding() && assistants()) {
-        @if (candidates().length) {
-          <z-select
-            class="block w-full"
-            [zPlaceholder]="'XP.MCP.ChooseAssistant' | translate"
-            [zValue]="target()"
-            (zSelectionChange)="selectTarget($event)"
-          >
-            @for (assistant of candidates(); track assistant.id) {
-              <z-select-item [zValue]="assistant.id">{{ assistant.title || assistant.name }}</z-select-item>
-            }
-          </z-select>
+        @if (editing() || candidates().length) {
+          @if (editing()) {
+            <p class="font-medium">{{ editingName() }}</p>
+          } @else {
+            <z-select
+              class="block w-full"
+              [zPlaceholder]="'XP.MCP.ChooseAssistant' | translate"
+              [zValue]="target()"
+              (zSelectionChange)="selectTarget($event)"
+            >
+              @for (assistant of candidates(); track assistant.id) {
+                <z-select-item [zValue]="assistant.id">{{ assistant.title || assistant.name }}</z-select-item>
+              }
+            </z-select>
+          }
+          @if (target()) {
+            <xp-mcp-tool-picker [tools]="available()" [(selection)]="selection" [disabled]="busy()" />
+          }
           <p class="text-muted-foreground">{{ 'XP.MCP.BindHint' | translate }}</p>
-          <button z-button [zDisabled]="!target() || busy()" (click)="bind()">
-            {{ 'XP.MCP.AddDraft' | translate }}
-          </button>
+          <div class="flex flex-wrap gap-2">
+            <button z-button [zDisabled]="!canSave()" (click)="bind()">
+              {{ (editing() ? 'XP.MCP.SaveBinding' : 'XP.MCP.AddDraft') | translate }}
+            </button>
+            @if (editing()) {
+              <button z-button zType="outline" [zDisabled]="busy()" (click)="bind(true)">
+                {{ 'XP.MCP.Unbind' | translate }}
+              </button>
+            }
+          </div>
         } @else {
           <p class="text-muted-foreground">{{ 'XP.MCP.NoAssistant' | translate }}</p>
         }
       }
     </section>
   }
-  @if (!identityOnly()) {
+  @if (!identityOnly() && version.ready()) {
     <section class="space-y-3 py-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="font-medium">{{ 'XP.MCP.EnabledTools' | translate }} · {{ row().tools.length }}</h3>
+        <h3 class="font-medium">{{ 'XP.MCP.EnabledTools' | translate }} · {{ available().length }}</h3>
         @if (trialAllowed()) {
           <button z-button zType="outline" [zDisabled]="busy()" (click)="discover()">
             {{ 'XP.MCP.Inspect' | translate }}
           </button>
         }
       </div>
-      @for (tool of row().tools; track tool.name) {
+      @for (tool of available(); track tool.name) {
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <p class="break-all font-medium">{{ tool.name }}</p>

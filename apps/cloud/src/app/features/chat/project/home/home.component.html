@@ -465,7 +465,7 @@
 </ng-template>
 
 <ng-template #recentMenu>
-  <div cdkMenu class="cdk-menu__medium !rounded-2xl">
+  <div cdkMenu class="cdk-menu__medium">
     @for (file of project_attachments(); track file.id) {
       <div cdkMenuItem class="flex items-center gap-2" (click)="addAttachment(file)">
         <xp-file-icon [fileType]="file.originalName | fileType" />

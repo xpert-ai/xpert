@@ -32,6 +32,34 @@ describe('MCP OAuth through Connector', () => {
         expect(mcpConnectorProvider(branded)).toBe(key)
     })
 
+    it('uses pre-registered credentials supplied by the Connector without dynamic registration', async () => {
+        const issuer = 'https://auth.example.test'
+        const fetcher: FetchLike = async (url) => {
+            if (String(url).includes('oauth-protected-resource'))
+                return json({ resource: config.serverUrl, authorization_servers: [issuer] })
+            if (String(url) !== issuer + '/.well-known/oauth-authorization-server')
+                throw new Error('Unexpected request')
+            return json({
+                issuer,
+                authorization_endpoint: issuer + '/authorize',
+                token_endpoint: issuer + '/token',
+                response_types_supported: ['code'],
+                code_challenge_methods_supported: ['S256']
+            })
+        }
+        const strategy = new McpOAuthConnectorStrategy({ ...config, clientRegistration: 'preregistered' }, fetcher)
+        const input = { authMethodId: 'mcp-oauth', redirectUri, state: 'test-state' }
+        await expect(strategy.connect(input)).rejects.toThrow()
+        const result = await strategy.connect({
+            ...input,
+            values: { clientId: 'connector-client', clientSecret: 'test-only-secret' }
+        })
+        const url = new URL(result.authorizationUrl)
+        expect(url.searchParams.get('client_id')).toBe('connector-client')
+        expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+        expect(url.href).not.toContain('test-only-secret')
+    })
+
     it.each([config.serverUrl, 'https://MCP.EXAMPLE.TEST:443/v2/mcp'])(
         'restores OAuth sessions and credentials on another replica with endpoint %s',
         async (restoredServerUrl) => {

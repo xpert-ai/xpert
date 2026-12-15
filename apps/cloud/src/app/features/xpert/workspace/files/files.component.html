@@ -1,14 +1,13 @@
 <div class="workspace-files-page">
   @if (xpertId()) {
     <xp-file-workbench
-      class="workspace-files-page__workbench border border-border"
+      class="workspace-files-page__workbench border border-border/80 bg-background"
       layout="library"
       [showTreeRefresh]="true"
       [rootId]="xpertId()"
       [navigationTitle]="library.label | i18n"
-      [treeTitle]="'XP.WorkspaceFiles.WorkspaceFiles' | translate: { Default: 'Workspace files' }"
+      [treeTitle]="'XP.WorkspaceFiles.RootLabel' | translate: { Default: 'Bosi workspace files' }"
       [searchPlaceholder]="'XP.WorkspaceFiles.SearchPlaceholder' | translate: { Default: 'Search workspace files' }"
-      [rootLabel]="'XP.WorkspaceFiles.RootLabel' | translate: { Default: 'Bosi workspace files' }"
       [filesLoader]="loadFiles"
       [fileLoader]="loadFile"
       [fileSaver]="saveFile"

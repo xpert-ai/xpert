@@ -27,6 +27,7 @@ import { LangChainMcpConnection } from './connection/langchain-mcp-connection'
 import { McpConsumerHttpError } from './connection/mcp-consumer-connection'
 import { McpConsumer } from './mcp-consumer'
 import { McpConsumerCapabilitiesService } from './mcp-consumer-capabilities.service'
+import { isToolInstalled } from './upgrade/policy'
 import { CommitInput, invalidSetup, PreviewInput } from './mcp-setup.schema'
 
 @Injectable()
@@ -65,17 +66,29 @@ export class McpSetupService {
         const { workspace } = await this.access.assertCanRun(workspaceId)
         if (!workspace.organizationId || workspace.organizationId !== RequestContext.getOrganizationId())
             throw invalidSetup()
-        const items = await this.toolsets.find({
-            where: {
-                tenantId: workspace.tenantId,
-                organizationId: workspace.organizationId,
-                workspaceId,
-                category: XpertToolsetCategoryEnum.MCP
-            },
-            relations: ['tools', 'tags'],
-            order: { updatedAt: 'DESC' }
+        const items = await this.toolsets
+            .createQueryBuilder('toolset')
+            .setFindOptions({
+                where: {
+                    tenantId: workspace.tenantId,
+                    organizationId: workspace.organizationId,
+                    workspaceId,
+                    category: XpertToolsetCategoryEnum.MCP
+                },
+                relations: ['tools', 'tags'],
+                order: { updatedAt: 'DESC' }
+            })
+            .addSelect('toolset.mcpToolSnapshot')
+            .getMany()
+        return items.map((item) => {
+            const service = memberService(item)
+            const snapshot = item.mcpToolSnapshot
+            service.tools = service.tools?.filter((t) => isToolInstalled(item, snapshot, t.name))
+            const explicitTools = service.tools
+                ?.filter((tool) => snapshot?.tools[tool.name]?.explicit)
+                .map((tool) => tool.name)
+            return explicitTools?.length ? { ...service, explicitTools } : service
         })
-        return items.map((item) => memberService(item))
     }
 
     async preview(workspaceId: string, input: PreviewInput) {
@@ -87,6 +100,11 @@ export class McpSetupService {
             if (!draftId || Object.keys(server.headers ?? {}).length) throw invalidSetup()
             if (server.auth.binding === 'organization') await this.access.assertCanManage(workspaceId)
         } else if (draftId) throw invalidSetup()
+        if (server.auth?.type === 'connector') {
+            if (server.headers || server.url !== server.auth.resource || RequestContext.currentApiPrincipal())
+                throw invalidSetup()
+            await this.access.assertCanManage(workspaceId)
+        }
         const url = normalizeTrustedUrl(server.url, 'MCP')
         await assertPublicResolution(url, 'MCP')
         const toolset: Partial<IXpertToolset> = {
@@ -103,11 +121,18 @@ export class McpSetupService {
         const userId = RequestContext.currentUserId()
         if (!userId) throw invalidSetup()
         return RunnableLambda.from(async () => {
-            const { client, destroy } = await createMCPClient(toolset, schema, env ?? {}, undefined, {
-                userId,
-                tenantId: workspace.tenantId,
-                organizationId: workspace.organizationId
-            })
+            const { client, destroy } = await createMCPClient(
+                toolset,
+                schema,
+                env ?? {},
+                undefined,
+                {
+                    userId,
+                    tenantId: workspace.tenantId,
+                    organizationId: workspace.organizationId
+                },
+                { workspacePreview: true }
+            )
             try {
                 const connection = new LangChainMcpConnection(client)
                 const consumer = new McpConsumer(connection)

@@ -1,3 +1,5 @@
+import { WorkspaceMcpCredentials } from './workspace-mcp-credentials'
+import { McpConnectorsHandler } from './mcp-connectors.handler'
 import { ConnectorOAuthLaunchController } from './oauth-launch/connector-oauth-launch.controller'
 import { ConnectorOAuthLaunchService } from './oauth-launch/connector-oauth-launch.service'
 import { RedisModule } from '@xpert-ai/server-core'
@@ -52,6 +54,8 @@ import { ConnectorIntegrationService } from './integrations/connector-integratio
     ],
     controllers: [ConnectorIntegrationController, ConnectorController, ConnectorOAuthLaunchController],
     providers: [
+        McpConnectorsHandler,
+        WorkspaceMcpCredentials,
         ConnectorDocumentsService,
         ConnectorInvocationRuntimeService,
         ConnectorInvocationRootApi,
@@ -63,6 +67,7 @@ import { ConnectorIntegrationService } from './integrations/connector-integratio
         ResolveTemplateConnectorsHandler
     ],
     exports: [
+        WorkspaceMcpCredentials,
         ConnectorService,
         ConnectorProviderService,
         ConnectorInvocationRuntimeService,

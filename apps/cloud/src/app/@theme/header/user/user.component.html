@@ -14,8 +14,7 @@
             originX: 'end',
             originY: 'bottom',
             overlayX: 'start',
-            overlayY: 'bottom',
-            offsetX: 3
+            overlayY: 'bottom'
           }
         ]
   "
@@ -73,196 +72,143 @@
 </button>
 
 <ng-template #menu>
-  <div class="header-user-menu z-50 text-text-primary" cdkMenu @overlayAnimation1>
-    <div class="header-user-menu__profile p-2 border-b flex items-center border-divider-subtle rounded-t-lg">
-      <xp-user-profile-inline [user]="user()" />
+  <div cdkMenu class="header-user-menu header-user-menu__items p-1.5 text-popover-foreground" @overlayAnimation1>
+    <div class="flex min-w-0 shrink-0 items-center px-3 py-2" [attr.title]="user()?.email">
+      <xp-user-profile-inline
+        class="min-w-0 max-w-full [&_.title>div:first-child]:truncate [&_.title>div:first-child]:text-[14px] [&_.title>div:first-child]:text-foreground [&_.title>div:last-child]:text-[12px]"
+        [user]="user()"
+      />
     </div>
 
     @if (user()) {
-      <div class="header-user-menu__items flex flex-col justify-start items-stretch gap-0 p-1">
-        @if (notifications.supported() !== false) {
-          <button
-            class="flex items-center justify-between px-3 rounded-lg hover:bg-hover-bg"
-            cdkMenuItem
-            (click)="notifications.open()"
-          >
-            {{ 'XP.Notifications.Title' | translate }}
-            @if (notifications.unread()) {
-              <span class="text-xs">{{ notifications.unread() }}</span>
-            }
-          </button>
-        }
-        <div
-          class="flex items-center justify-between px-3 rounded-lg cursor-pointer group hover:bg-hover-bg"
-          cdkMenuItem
-          [cdkMenuTriggerFor]="langMenu"
-        >
-          <div class="font-normal text-text-primary">
-            {{ langLabel() }}
-          </div>
-          <z-icon class="size-5" zType="huge-languages" aria-hidden="true" />
-        </div>
+      <z-divider class="my-1" />
+      @if (notifications.supported() !== false) {
+        <button type="button" z-menu-item (menuItemTriggered)="notifications.open()">
+          <z-icon zType="huge-bell" aria-hidden="true" />
+          <span class="truncate">{{ 'XP.Notifications.Title' | translate }}</span>
+          @if (notifications.unread(); as count) {
+            <z-badge zType="secondary" zShape="pill" class="ml-auto tabular-nums">{{ count }}</z-badge>
+          }
+        </button>
+      }
+      <button type="button" z-menu-item [cdkMenuTriggerFor]="langMenu">
+        <z-icon zType="huge-languages" aria-hidden="true" />
+        <span class="truncate">{{ langLabel() }}</span>
+        <z-icon
+          class="ml-auto size-4 text-muted-foreground rtl:rotate-180"
+          zType="huge-chevron-right"
+          aria-hidden="true"
+        />
+      </button>
+      <button type="button" z-menu-item [cdkMenuTriggerFor]="themeMenu">
+        <z-icon zType="huge-palette" aria-hidden="true" />
+        <span class="truncate">{{ themeLabel() }}</span>
+        <z-icon
+          class="ml-auto size-4 text-muted-foreground rtl:rotate-180"
+          zType="huge-chevron-right"
+          aria-hidden="true"
+        />
+      </button>
+      <button type="button" z-menu-item (menuItemTriggered)="onProfile()">
+        <z-icon zType="huge-user-settings" aria-hidden="true" />
+        <span class="truncate">{{ 'XP.MENU.UserProfile' | translate: { Default: 'User Profile' } }}</span>
+      </button>
+      @if (hasActiveMembership()) {
+        <button type="button" z-menu-item (menuItemTriggered)="onUsageBilling()">
+          <z-icon zType="huge-credit-card" aria-hidden="true" />
+          <span class="truncate">{{ 'XP.Membership.UsageBilling' | translate: { Default: 'Usage & Billing' } }}</span>
+        </button>
+      }
+      @if (canManageOrganizationApplications()) {
+        <button type="button" z-menu-item (menuItemTriggered)="openOrganizationApplications()">
+          <z-icon zType="huge-apps" aria-hidden="true" />
+          <span class="truncate">{{ 'XP.EntryOnboarding.ManageApplications' | translate }}</span>
+        </button>
+      }
+      @if (canUseEntryGuide()) {
+        <button type="button" z-menu-item (menuItemTriggered)="onEntryGuideClick()">
+          <z-icon zType="huge-compass" aria-hidden="true" />
+          <span class="truncate">{{ 'XP.EntryOnboarding.MenuLearning' | translate }}</span>
+        </button>
+      }
 
-        <div
-          class="flex items-center justify-between px-3 rounded-lg cursor-pointer group hover:bg-hover-bg"
-          cdkMenuItem
-          [cdkMenuTriggerFor]="themeMenu"
-        >
-          <div class="font-normal text-text-primary">
-            {{ themeLabel() }}
-          </div>
-          <z-icon class="size-5" zType="huge-palette" aria-hidden="true" />
-        </div>
+      <z-divider class="my-1" />
+      <a
+        z-menu-item
+        class="group"
+        target="_blank"
+        rel="noopener noreferrer"
+        href="https://github.com/orgs/xpert-ai/discussions/categories/feedbacks"
+      >
+        <z-icon zType="huge-message" aria-hidden="true" />
+        <span class="truncate">{{ 'XP.KEY_WORDS.Feedback' | translate: { Default: 'Feedback' } }}</span>
+        <z-icon
+          zType="huge-arrow-up-right"
+          class="ml-auto size-4 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+          aria-hidden="true"
+        />
+      </a>
+      <a z-menu-item class="group" target="_blank" rel="noopener noreferrer" [href]="helpWebsite()">
+        <z-icon zType="huge-book-open" aria-hidden="true" />
+        <span class="truncate">{{ 'XP.KEY_WORDS.HelpDocs' | translate: { Default: 'Help' } }}</span>
+        <z-icon
+          zType="huge-arrow-up-right"
+          class="ml-auto size-4 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+          aria-hidden="true"
+        />
+      </a>
+      <a z-menu-item class="group" target="_blank" rel="noopener noreferrer" href="https://github.com/xpert-ai/xpert/">
+        <i class="ri-github-fill" aria-hidden="true"></i>
+        <span class="truncate">GitHub</span>
+        <z-icon
+          zType="huge-arrow-up-right"
+          class="ml-auto size-4 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+          aria-hidden="true"
+        />
+      </a>
+      <button type="button" z-menu-item (menuItemTriggered)="onAbout()">
+        <z-icon zType="huge-info" aria-hidden="true" />
+        <span class="truncate">{{ 'XP.MENU.About' | translate: { Default: 'About' } }}</span>
+        <span class="ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+          {{ Version }}
+          <span class="size-2 rounded-full bg-text-success" aria-hidden="true"></span>
+        </span>
+      </button>
 
-        <div
-          class="flex items-center justify-between px-3 rounded-lg cursor-pointer group hover:bg-hover-bg"
-          cdkMenuItem
-          (click)="onProfile()"
-        >
-          <div class="font-normal text-text-primary">
-            {{ 'XP.MENU.UserProfile' | translate: { Default: 'User Profile' } }}
-          </div>
-          <z-icon class="size-5" zType="huge-user-settings" aria-hidden="true" />
-        </div>
-
-        @if (hasActiveMembership()) {
-          <div
-            class="flex items-center justify-between px-3 rounded-lg cursor-pointer group hover:bg-hover-bg"
-            cdkMenuItem
-            (click)="onUsageBilling()"
-          >
-            <div class="font-normal text-text-primary">
-              {{ 'XP.Membership.UsageBilling' | translate: { Default: 'Usage & Billing' } }}
-            </div>
-            <z-icon class="size-5" zType="huge-credit-card" aria-hidden="true" />
-          </div>
-        }
-
-        @if (canManageOrganizationApplications()) {
-          <button
-            cdkMenuItem
-            class="flex items-center justify-between gap-3 rounded-lg px-3 text-text-primary hover:bg-hover-bg"
-            (click)="openOrganizationApplications()"
-          >
-            {{ 'XP.EntryOnboarding.ManageApplications' | translate }}
-            <z-icon class="size-5" zType="huge-apps" aria-hidden="true" />
-          </button>
-        }
-        @if (canUseEntryGuide()) {
-          <div
-            class="flex items-center justify-between px-3 rounded-lg cursor-pointer group hover:bg-hover-bg"
-            cdkMenuItem
-            (click)="onEntryGuideClick()"
-          >
-            <div class="font-normal text-text-primary">
-              {{ 'XP.EntryOnboarding.MenuLearning' | translate }}
-            </div>
-            <z-icon class="size-5" zType="huge-compass" aria-hidden="true" />
-          </div>
-        }
-
-        <a
-          class="flex items-center w-full px-3 text-text-primary text-[14px] rounded-lg font-normal hover:bg-hover-bg cursor-pointer group justify-between"
-          target="_blank"
-          rel="noopener noreferrer"
-          role="menuitem"
-          tabindex="-1"
-          cdkMenuItem
-          href="https://github.com/orgs/xpert-ai/discussions/categories/feedbacks"
-        >
-          <div>{{ 'XP.KEY_WORDS.Feedback' | translate: { Default: 'Feedback' } }}</div>
-          <z-icon
-            zType="huge-external-link"
-            class="hidden w-[14px] h-[14px] text-text-tertiary group-hover:flex size-5"
-            aria-hidden="true"
-          />
-        </a>
-
-        <a
-          class="flex items-center w-full px-3 text-text-primary text-[14px] rounded-lg font-normal hover:bg-hover-bg cursor-pointer group justify-between"
-          target="_blank"
-          rel="noopener noreferrer"
-          role="menuitem"
-          tabindex="-1"
-          cdkMenuItem
-          [href]="helpWebsite()"
-        >
-          <div>{{ 'XP.KEY_WORDS.HelpDocs' | translate: { Default: 'Help' } }}</div>
-          <z-icon
-            zType="huge-external-link"
-            class="hidden w-[14px] h-[14px] text-text-tertiary group-hover:flex size-5"
-            aria-hidden="true"
-          />
-        </a>
-
-        <div class="w-full border-b border-solid border-divider-regular my-1"></div>
-
-        <a
-          class="flex justify-start items-center w-full px-3 text-text-primary text-[14px] rounded-lg font-normal hover:bg-hover-bg cursor-pointer group"
-          target="_blank"
-          rel="noopener noreferrer"
-          role="menuitem"
-          tabindex="-1"
-          cdkMenuItem
-          href="https://github.com/xpert-ai/xpert/"
-        >
-          <i class="ri-github-fill text-lg mr-1"></i>
-          <div class="grow">GitHub</div>
-          <z-icon
-            zType="huge-external-link"
-            class="hidden w-[14px] h-[14px] text-text-tertiary group-hover:flex size-5"
-            aria-hidden="true"
-          />
-        </a>
-
-        <div
-          class="flex items-center justify-start px-3 rounded-lg cursor-pointer group hover:bg-hover-bg"
-          cdkMenuItem
-          (click)="onAbout()"
-        >
-          <z-icon class="size-5 mr-1" zType="huge-info" aria-hidden="true" />
-          <div class="grow font-normal text-text-primary">
-            {{ 'XP.MENU.About' | translate: { Default: 'About' } }}
-          </div>
-          <span class="text-xs">{{ Version }}</span>
-          <span class="w-2 h-2 ml-1 rounded-[2.5px] shadow-md bg-emerald-500 flex"></span>
-        </div>
-
-        <div class="w-full border-b border-solid border-divider-regular my-1"></div>
-
-        <div
-          class="flex items-center justify-between px-3 rounded-lg cursor-pointer group hover:bg-hover-bg"
-          cdkMenuItem
-          (click)="onLogoutClick()"
-        >
-          <div class="font-normal text-text-primary">{{ 'XP.MENU.Logout' | translate: { Default: 'Logout' } }}</div>
-          <z-icon
-            zType="huge-logout"
-            class="hidden w-[14px] h-[14px] text-text-tertiary group-hover:flex size-5"
-            aria-hidden="true"
-          />
-        </div>
-      </div>
+      <z-divider class="my-1" />
+      <button type="button" z-menu-item (menuItemTriggered)="onLogoutClick()">
+        <z-icon zType="huge-logout" aria-hidden="true" />
+        <span class="truncate">{{ 'XP.MENU.Logout' | translate: { Default: 'Logout' } }}</span>
+      </button>
     }
   </div>
 </ng-template>
 
 <ng-template #themeMenu>
-  <div cdkMenu class="cdk-menu__medium">
+  <div cdkMenu class="header-user-menu__items min-w-44 p-1.5 text-popover-foreground">
     @for (theme of themeOptions$(); track theme.key) {
-      <div cdkMenuItem class="" [class.active]="theme.key === preferredTheme$()" (click)="onThemeSelect(theme.key)">
-        {{ theme.caption }}
-      </div>
+      @let selected = theme.key === (preferredTheme$() ?? ThemesEnum.default);
+      <button type="button" z-menu-item [class.active]="selected" (menuItemTriggered)="onThemeSelect(theme.key)">
+        <z-icon [zType]="theme.icon" aria-hidden="true" />
+        <span class="truncate">{{ theme.caption }}</span>
+        @if (selected) {
+          <z-icon class="ml-auto size-4 text-accent-foreground" zType="huge-check" aria-hidden="true" />
+        }
+      </button>
     }
   </div>
 </ng-template>
 
 <ng-template #langMenu>
-  <div cdkMenu class="cdk-menu__medium">
-    @for (lang of languages; track lang) {
-      <div cdkMenuItem class="" [class.active]="lang.value === language$()" (click)="onLanguageSelect(lang.value)">
-        {{ lang.label }}
-      </div>
+  <div cdkMenu class="header-user-menu__items min-w-44 p-1.5 text-popover-foreground">
+    @for (lang of languages; track lang.value) {
+      @let selected = lang.value === language$();
+      <button type="button" z-menu-item [class.active]="selected" (menuItemTriggered)="onLanguageSelect(lang.value)">
+        <span class="truncate">{{ lang.label }}</span>
+        @if (selected) {
+          <z-icon class="ml-auto size-4 text-accent-foreground" zType="huge-check" aria-hidden="true" />
+        }
+      </button>
     }
   </div>
 </ng-template>

@@ -20,7 +20,7 @@ import { Permissions, Public, TransformInterceptor, ZodValidationPipe } from '@x
 import type { Response } from 'express'
 import { WorkspaceGuard } from '../../xpert-workspace/guards/workspace.guard'
 import { WorkspaceOwnerGuard } from '../../xpert-workspace/guards/workspace-owner.guard'
-import { McpConsumerOAuthService } from './mcp-consumer-oauth.service'
+import { McpConsumerOAuthService, mcpCallbackUrl } from './mcp-consumer-oauth.service'
 import { renderMcpConsumerOAuthResultPage } from './mcp-consumer-oauth-result-page'
 
 @UseInterceptors(TransformInterceptor)
@@ -162,11 +162,7 @@ export class McpConsumerOAuthController {
     }
 
     private get callbackUrl() {
-        const apiBaseUrl =
-            (this.configService?.get('baseUrl') as string | undefined) ||
-            process.env.API_BASE_URL ||
-            'http://localhost:3000'
-        return new URL('/api/xpert-toolset/mcp-consumer/oauth/callback', apiBaseUrl).toString()
+        return mcpCallbackUrl(this.configService)
     }
 }
 

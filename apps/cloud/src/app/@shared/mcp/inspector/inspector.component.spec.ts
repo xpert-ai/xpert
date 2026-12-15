@@ -17,19 +17,21 @@ jest.mock('@cloud/app/@shared/mcp/tool-test', () => ({ MCPToolTestDialogComponen
 describe('MCP inspector assistant bindings', () => {
   async function setup(canWrite = true) {
     const api = {
+      mcpToolVersion: jest.fn().mockReturnValue(of({ unavailable: [], explicit: [] })),
       listMcpBindingTargets: jest.fn().mockReturnValue(
         of([
           { id: 'a', linked: false },
           { id: 'b', linked: false }
         ])
       ),
-      bindMcp: jest.fn().mockReturnValue(of({}))
+      bindMcp: jest.fn().mockReturnValue(of({})),
+      unbindMcp: jest.fn().mockReturnValue(of({}))
     }
     await TestBed.configureTestingModule({
       providers: [
         { provide: Dialog, useValue: {} },
         { provide: McpConsumerOAuthClientService, useValue: {} },
-        { provide: XpertToolsetService, useValue: {} },
+        { provide: XpertToolsetService, useValue: api },
         { provide: XpertAPIService, useValue: api }
       ]
     })
@@ -40,7 +42,7 @@ describe('MCP inspector assistant bindings', () => {
     fixture.componentRef.setInput('canWrite', canWrite)
     fixture.componentRef.setInput('canRun', true)
     fixture.componentRef.setInput('canManage', false)
-    function select(id: string) {
+    function select(id: string, extra: string[] = []) {
       const item: IXpertToolset = {
         id,
         name: 'Docs',
@@ -49,14 +51,19 @@ describe('MCP inspector assistant bindings', () => {
         category: XpertToolsetCategoryEnum.MCP,
         schema: JSON.stringify({ mcpServers: { docs: { type: 'http', url: 'https://example.test' } } }),
         options: { disableToolDefault: true },
-        tools: [{ name: 'read', disabled: false }, { name: 'edit', disabled: true }, { name: 'inherited' }]
+        tools: [
+          { name: 'read', disabled: false },
+          { name: 'edit', disabled: true },
+          { name: 'inherited' },
+          ...extra.map((name) => ({ name, disabled: false }))
+        ]
       }
       fixture.componentRef.setInput('row', describeService(item, identities(item)))
       fixture.detectChanges()
     }
     select('docs')
     await fixture.whenStable()
-    return { api, inspector, select }
+    return { api, inspector, select, fixture }
   }
 
   it('keeps consecutive successes and only submits explicitly enabled tools once per assistant', async () => {
@@ -71,6 +78,117 @@ describe('MCP inspector assistant bindings', () => {
     ])
     expect(inspector.linked().map((item) => item.id)).toEqual(['a', 'b'])
     expect(inspector.candidates()).toEqual([])
+  })
+
+  it('allows editing a newly added draft and prevents selection of an unavailable tool', async () => {
+    const { inspector, api } = await setup()
+    inspector.selectTarget('a')
+    await inspector.bind()
+    inspector.editBinding('a')
+    expect(inspector.selection()).toEqual(['read'])
+    inspector.toolVersion.set({ unavailable: ['read'], explicit: [] })
+    expect(inspector.available()).toEqual([])
+    await inspector.bind()
+    expect(api.bindMcp).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads the selection policy for a non-manager and never opts a legacy binding into new tools', async () => {
+    const { api, inspector, select } = await setup()
+    api.listMcpBindingTargets.mockReturnValueOnce(of([{ id: 'a', linked: true }]))
+    api.mcpToolVersion.mockReturnValueOnce(of({ unavailable: ['gone'], explicit: ['write'] }))
+    select('docs', ['more', 'write', 'gone'])
+    expect(inspector.canManage()).toBe(false)
+    expect(api.mcpToolVersion).toHaveBeenLastCalledWith(inspector.item())
+    inspector.editBinding('a')
+    expect(inspector.available().map((t) => t.name)).toEqual(['read', 'more', 'write'])
+    expect(inspector.selection()).toEqual(['read', 'more'])
+    inspector.selection.set(['read'])
+    await inspector.bind()
+    expect(api.bindMcp).toHaveBeenCalledWith('a', 'ws', 'docs', ['read'])
+  })
+
+  it('does not auto-select a single explicit tool for a new binding', async () => {
+    const { api, inspector, select } = await setup()
+    api.mcpToolVersion.mockReturnValueOnce(of({ unavailable: [], explicit: ['read'] }))
+    select('docs')
+    inspector.selectTarget('a')
+    expect(inspector.selection()).toEqual([])
+    await inspector.bind()
+    expect(api.bindMcp).not.toHaveBeenCalled()
+    inspector.selection.set(['read'])
+    await inspector.bind()
+    expect(api.bindMcp).toHaveBeenCalledWith('a', 'ws', 'docs', ['read'])
+  })
+
+  it('blocks saves on pending or failed status and ignores stale responses after a switch', async () => {
+    const { api, inspector, select, fixture } = await setup()
+    fixture.componentRef.setInput('canManage', true)
+    const pending = new Subject<{ unavailable: string[]; explicit: string[] }>()
+    api.mcpToolVersion.mockReturnValueOnce(pending).mockReturnValueOnce(throwError(() => new Error('offline')))
+    select('pending')
+    expect(inspector.version.ready()).toBe(false)
+    expect(inspector.available()).toEqual([])
+    inspector.selectTarget('a')
+    inspector.selection.set(['read'])
+    await inspector.bind()
+    select('failed')
+    pending.next({ unavailable: [], explicit: [] })
+    expect(inspector.toolVersion()).toBeNull()
+    expect(inspector.version.ready()).toBe(false)
+    inspector.selectTarget('a')
+    inspector.selection.set(['read'])
+    await inspector.bind()
+    expect(api.bindMcp).not.toHaveBeenCalled()
+    select('failed')
+    expect(inspector.version.ready()).toBe(true)
+    expect(inspector.target()).toBe('')
+  })
+
+  it('preserves manual changes on checks, pruning only unavailable tools and resetting for another target', async () => {
+    const { inspector, select } = await setup()
+    select('docs', ['write', 'more'])
+    inspector.toolVersion.set({ unavailable: [], explicit: ['write'] })
+    inspector.selectTarget('a')
+    inspector.selection.set(['read', 'write'])
+    inspector.toolVersion.set({ unavailable: [], explicit: ['write'] })
+    expect(inspector.selection()).toEqual(['read', 'write'])
+    inspector.toolVersion.set({ unavailable: ['read'], explicit: ['write'] })
+    expect(inspector.selection()).toEqual(['write'])
+    inspector.selectTarget('b')
+    expect(inspector.selection()).toEqual([])
+  })
+
+  it('keeps unchanged bindings with offline tools intact and permits explicit unlink', async () => {
+    const { api, inspector, select } = await setup()
+    api.listMcpBindingTargets.mockReturnValueOnce(of([{ id: 'a', linked: true, enabled: ['read', 'gone', 'edit'] }]))
+    api.mcpToolVersion.mockReturnValueOnce(of({ unavailable: ['gone'], explicit: [] }))
+    select('docs', ['gone'])
+    inspector.editBinding('a')
+    expect(inspector.selection()).toEqual(['read'])
+    expect(inspector.canSave()).toBe(false)
+    await inspector.bind()
+    expect(api.bindMcp).not.toHaveBeenCalled()
+    await inspector.bind(true)
+    expect(api.unbindMcp).toHaveBeenCalledWith('a', 'ws', 'docs')
+  })
+
+  it('excludes locked candidates and keeps existing locked bindings read-only', async () => {
+    const { api, inspector, select } = await setup()
+    api.listMcpBindingTargets.mockReturnValueOnce(
+      of([
+        { id: 'a', linked: false, locked: true },
+        { id: 'b', linked: true, locked: true },
+        { id: 'c', linked: false }
+      ])
+    )
+    select('docs')
+    expect(inspector.candidates().map((a) => a.id)).toEqual(['c'])
+    expect(inspector.linked().map((a) => a.id)).toEqual(['b'])
+    inspector.editBinding('b')
+    expect(inspector.binding()).toBe(false)
+    inspector.selectTarget('a')
+    await inspector.bind()
+    expect(api.bindMcp).not.toHaveBeenCalled()
   })
 
   it('reloads draft-only bindings and reflects subsequent removals on refresh', async () => {
@@ -122,6 +240,7 @@ describe('MCP inspector assistant bindings', () => {
     const { inspector, api } = await setup(false)
     inspector.selectTarget('a')
     await inspector.bind()
+    expect(api.mcpToolVersion).not.toHaveBeenCalled()
     expect(api.listMcpBindingTargets).not.toHaveBeenCalled()
     expect(api.bindMcp).not.toHaveBeenCalled()
   })

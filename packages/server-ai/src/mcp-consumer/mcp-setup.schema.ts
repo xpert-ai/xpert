@@ -27,6 +27,14 @@ const server = z
                         value: z.string().min(1)
                     })
                     .strict(),
+                z
+                    .object({
+                        type: z.literal('connector'),
+                        provider: z.string().min(1).max(180),
+                        bindingId: z.string().uuid(),
+                        resource: z.string().url().max(4096)
+                    })
+                    .strict(),
                 oauthDraft.omit({ url: true }).extend({ type: z.literal('oauth') })
             ])
             .optional(),
@@ -50,6 +58,16 @@ const server = z
         switch (auth?.type) {
             case 'oauth':
                 return { ...base, auth: { type: auth.type, binding: auth.binding, scopes: auth.scopes } }
+            case 'connector':
+                return {
+                    ...base,
+                    auth: {
+                        type: auth.type,
+                        provider: auth.provider,
+                        bindingId: auth.bindingId,
+                        resource: auth.resource
+                    }
+                }
             case 'api_key':
                 return { ...base, auth: { type: auth.type, headerName: auth.headerName, value: auth.value } }
             case 'none':

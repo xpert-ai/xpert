@@ -35,3 +35,31 @@
 .xp-file-preview-reference-button {
   transform: translate(-50%, -100%);
 }
+
+/* In the resource library the available pane width controls navigation. */
+@container workspace-files (width > 0px) {
+  @media (pointer: coarse) {
+    .xp-file-tree-toggle button,
+    .xp-file-tree-back button {
+      @apply size-[44px];
+    }
+  }
+}
+
+@container workspace-files (width < 640px) {
+  .xp-file-tree-toggle {
+    display: none;
+  }
+  .xp-file-tree-back {
+    display: contents;
+  }
+}
+
+@container workspace-files (width >= 640px) {
+  .xp-file-tree-toggle {
+    display: contents;
+  }
+  .xp-file-tree-back {
+    display: none;
+  }
+}

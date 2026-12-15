@@ -200,18 +200,19 @@ Toolset 图标资源（包括内置 Email、Planning SVG）保留现有图形和
 
 横向文字菜单项遵循“上下 padding 小于左右 padding”，两个方向都使用 Tailwind 间距刻度，不使用四边等距的 `p-*`，也不混入固定像素 padding。
 
-| 场景                          | 间距标准                                                                           |
-| ----------------------------- | ---------------------------------------------------------------------------------- |
-| 侧栏浮层 / 固定面板中的菜单项 | `px-3 py-1.5 min-h-9`，适用于 Bosi、模块导航、助手、项目、工作空间、会话和搜索结果 |
-| 通用下拉菜单                  | 由共享 menu variant 管理；已有 `px-3 py-2` 保留其密度，同样满足纵向小于横向        |
-| 粗指针触屏的侧栏菜单项        | 保持相同 padding，使用 `pointer-coarse:min-h-[44px]` 确保触控区域                  |
+| 场景                          | 间距标准                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 侧栏浮层 / 固定面板中的菜单项 | 使用 `sidebar-panel-row`，字号 13px、行高 18px、`px-2 py-0.5`、最小高度 28px，相邻菜单项之间不加外边距 |
+| 通用下拉菜单                  | 由共享 menu variant 管理；已有 `px-3 py-2` 保留其密度，同样满足纵向小于横向                            |
+| 粗指针触屏的侧栏菜单项        | 保持相同 padding，使用 `pointer-coarse:min-h-[44px]` 确保触控区域                                      |
 
 不要只减小 `py-*`，却保留会撑高菜单项的固定 `h-*` 或过大的 `min-h-*`；应检查实际渲染高度。带描述的多行菜单自然增高。折叠侧栏中的纯图标按钮保持方形；分组标题、空状态和菜单外层容器不按菜单项规则调整。
 
-侧栏浮层 / 固定面板的文字菜单统一使用 **20px 图标、24px × 24px 占位容器、`gap-2.5` 图文间距**。适用于 Bosi、模块导航、助手操作与 View、项目、工作空间、群聊、会话及搜索结果：
+侧栏浮层和固定面板的文字菜单统一使用 **16px 前置图标、24px × 24px 占位容器、`gap-2` 图文间距**。适用于 Bosi、模块导航、助手操作与 View、项目、工作空间、群聊、会话及搜索结果。
 
-- 字体图标使用 `inline-flex size-[24px] shrink-0 items-center justify-center text-[20px] leading-none`，占位与字形尺寸分别控制。
-- SVG / 图片图标使用 `size-[20px]`，外层用 `inline-flex size-[24px] shrink-0 items-center justify-center`；不能直接把 SVG 撑满 24px 占位。Assistant View 的 `xp-icon` 显式设置 `[size]="20"`，不沿用插件声明的默认尺寸。
+- 分组标题使用 `sidebar-panel-heading`，字号 12px，组前间距为 `mt-2`。
+- 使用 `sidebar-panel-icon` 作为占位容器。字体图标和直接子元素 `z-icon` 的尺寸由面板的 `--sidebar-panel-icon-size` 统一控制。
+- SVG / 图片图标按面板指定的尺寸居中放在 `sidebar-panel-icon` 内，不能直接把 SVG 撑满 24px 占位。Assistant View 的 `xp-icon` 显式设置 `[size]="16"`，不沿用插件声明的默认尺寸。
 - 助手身份头像占位也为 24px，保留头像组件自己的文字和 emoji 比例。菜单图标不能挤压占位，长标题截断后仍保持文字左边缘一致。
 - Cloud 根字号为 14px，因此图标使用上述固定尺寸，避免 `size-5` / `size-6` 缩小为 17.5px / 21px；padding 和 gap 仍使用 Tailwind 间距刻度。此标准不套用于面板标题栏按钮、行尾状态标记或折叠侧栏的纯图标按钮。
 
@@ -299,7 +300,7 @@ Flow、agent graph、node canvas 不是 zard core 覆盖的 UI primitive，应�
 - 各区域是否按用途、内容方向和交互密度选择留白，内容边缘及分组间距是否一致，是否保留独立的控件尺寸与交互区域。
 - Dialog 底部操作栏是否采用 `py-2.5`、左右与内容区对齐的 Tailwind 间距，且没有固定像素混用或业务层 padding 覆盖。
 - 横向菜单项的上下 padding 是否小于左右 padding，实际高度是否符合菜单密度，触屏目标是否保留。
-- 侧栏文字菜单的前置图标是否为 20px、占位是否为 24px，字体 / SVG / 图片与自定义 View 图标的文字起点是否一致。
+- 侧栏文字菜单的前置图标是否为 16px、占位是否为 24px，字体 / SVG / 图片与自定义 View 图标的文字起点是否一致。
 - 按钮是否使用 `z-button` variant，而不是手写 `components-button-*`。
 - 表单是否使用 `z-form` 和 zard input/select/checkbox/radio/switch。
 - focus 是否走 `ring-ring` / `border-ring`。

@@ -1,0 +1,81 @@
+<section class="space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h3 class="font-medium">{{ 'XP.MCP.UpgradeTitle' | translate }}</h3>
+    <div class="flex flex-wrap items-center gap-2">
+      <button z-button zType="outline" [zLoading]="busy() === 'check'" [zDisabled]="!!busy()" (click)="check()">
+        {{ 'XP.MCP.CheckChanges' | translate }}
+      </button>
+      <button z-button [zLoading]="busy() === 'upgrade'" [zDisabled]="!!busy()" (click)="upgrade()">
+        {{ 'XP.MCP.UpgradeTools' | translate }}
+      </button>
+    </div>
+  </div>
+  <p class="text-xs leading-5 text-muted-foreground">{{ 'XP.MCP.UpgradeHint' | translate }}</p>
+  @if (status()?.upgradedAt; as date) {
+    <p class="text-xs text-muted-foreground">{{ 'XP.MCP.UpgradedAt' | translate }} {{ date | date: 'short' }}</p>
+  }
+  @if (upgraded()) {
+    <p role="status" class="text-text-success">{{ 'XP.MCP.ToolsCurrent' | translate }}</p>
+  }
+  @if (error()) {
+    <p class="text-sm text-destructive" role="alert">{{ 'XP.MCP.UpgradeRetry' | translate }}</p>
+  }
+  @if (result(); as report) {
+    @if (report.changes.length) {
+      @for (change of report.changes; track change.name) {
+        <div class="space-y-2 rounded-lg border border-border p-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="break-all font-medium">{{ change.name }}</span>
+            <span class="shrink-0 rounded bg-muted px-2 py-0.5 text-xs">{{
+              'XP.MCP.Change.' + change.kind | translate
+            }}</span>
+          </div>
+          @if (change.description) {
+            <p class="line-clamp-3 break-words text-muted-foreground">{{ change.description }}</p>
+          }
+          @if (change.kind !== 'missing' && !change.readOnly) {
+            <p class="text-xs text-text-warning">{{ 'XP.MCP.CheckWrite' | translate }}</p>
+          }
+          @for (ref of change.affected; track ref.id) {
+            <a
+              z-button
+              zType="link"
+              class="h-auto max-w-full justify-start whitespace-normal break-all p-0 text-left text-xs"
+              [routerLink]="['/xpert/x', ref.id, 'agents']"
+            >
+              {{ ref.title }}
+              @if (ref.published.length) {
+                · {{ 'XP.MCP.PublishedNodes' | translate }} {{ ref.published.join(', ') }}
+              }
+              @if (ref.draft.length) {
+                · {{ 'XP.MCP.DraftNodes' | translate }} {{ ref.draft.join(', ') }}
+              }
+            </a>
+          }
+          <button
+            z-button
+            zType="ghost"
+            [attr.aria-expanded]="expanded() === change.name"
+            (click)="expanded.set(expanded() === change.name ? '' : change.name)"
+          >
+            {{ 'XP.MCP.CompareSchema' | translate }}
+          </button>
+          @if (expanded() === change.name) {
+            @for (side of ['before', 'after']; track side) {
+              @let schema = side === 'before' ? change.before : change.after;
+              @if (schema) {
+                <p class="text-xs text-muted-foreground">{{ 'XP.MCP.Change.' + side | translate }}</p>
+                <pre class="max-h-52 overflow-auto rounded-md bg-muted p-2 text-xs">{{ schema | json }}</pre>
+              }
+            }
+          }
+        </div>
+      }
+    } @else if (!error()) {
+      <p role="status" class="text-text-success">{{ 'XP.MCP.NoChanges' | translate }}</p>
+    }
+    @if (manualOnly()) {
+      <p class="text-xs text-muted-foreground">{{ 'XP.MCP.ManualRefresh' | translate }}</p>
+    }
+  }
+</section>

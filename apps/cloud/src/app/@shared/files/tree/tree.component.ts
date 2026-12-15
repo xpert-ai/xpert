@@ -10,7 +10,12 @@ import {
   ZardTooltipImports
 } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
-import { FILE_TREE_SIZE_PRESETS, type FileTreeSizeVariants } from './tree.component.variants'
+import {
+  FILE_TREE_SIZE_PRESETS,
+  LIBRARY_ICON_COLORS,
+  LIBRARY_TREE_PRESET,
+  type FileTreeSizeVariants
+} from './tree.component.variants'
 import { FileTreeNode, flattenFileTree } from './tree.utils'
 
 export type FileTreeUploadKind = 'file' | 'folder'
@@ -66,7 +71,8 @@ export class FileTreeComponent {
   readonly selectHint = input<string>('Choose an item to load its file tree.')
 
   readonly flatItems = computed(() => flattenFileTree(this.items() ?? []))
-  readonly sizePreset = computed(() => FILE_TREE_SIZE_PRESETS[this.zSize()])
+  readonly library = computed(() => this.surface() === 'plain')
+  readonly sizePreset = computed(() => (this.library() ? LIBRARY_TREE_PRESET : FILE_TREE_SIZE_PRESETS[this.zSize()]))
   readonly headerClasses = computed(() =>
     mergeClasses('xp-pane-header flex items-start justify-between gap-3', this.sizePreset().headerPadding)
   )
@@ -85,13 +91,14 @@ export class FileTreeComponent {
   readonly itemContentClasses = computed(() =>
     mergeClasses('flex min-w-0 flex-1 items-center text-left', this.sizePreset().contentGap)
   )
-  readonly itemIconClasses = computed(() => mergeClasses('shrink-0 text-text-tertiary', this.sizePreset().itemText))
   readonly uploadActionClasses = computed(() =>
-    mergeClasses(
-      'inline-flex shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60',
-      this.sizePreset().controlSize,
-      this.sizePreset().itemText
-    )
+    this.library()
+      ? 'text-muted-foreground hover:text-foreground pointer-coarse:size-[44px] [&>z-icon]:size-[16px]'
+      : mergeClasses(
+          'inline-flex shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60',
+          this.sizePreset().controlSize,
+          this.sizePreset().itemText
+        )
   )
   readonly emptyTitleClasses = computed(() =>
     mergeClasses('font-semibold text-text-primary', this.sizePreset().emptyTitleText)
@@ -110,8 +117,15 @@ export class FileTreeComponent {
   }
 
   itemRowClasses(item: FileTreeNode) {
+    if (this.library()) {
+      return cx(
+        'group relative flex items-center rounded-lg transition-colors has-[:focus-visible]:inset-ring-1 has-[:focus-visible]:inset-ring-ring/50',
+        this.sizePreset().rowSpacing,
+        this.isActiveItem(item) ? 'bg-accent text-accent-foreground' : 'text-foreground hover:bg-muted'
+      )
+    }
     return mergeClasses(
-      'group flex items-center rounded-lg border border-transparent transition-colors',
+      'group relative flex items-center rounded-lg border border-transparent transition-colors hover:bg-hover-bg',
       this.sizePreset().rowSpacing,
       this.isActiveItem(item)
         ? this.surface() === 'editor'
@@ -122,6 +136,9 @@ export class FileTreeComponent {
   }
 
   itemLabelClasses(item: FileTreeNode) {
+    if (this.library()) {
+      return cx('truncate', this.sizePreset().itemText, this.isActiveItem(item) && 'font-medium')
+    }
     return mergeClasses(
       'truncate transition-colors',
       this.sizePreset().itemText,
@@ -131,6 +148,12 @@ export class FileTreeComponent {
           : 'font-medium text-text-primary'
         : 'text-text-secondary group-hover:text-text-primary'
     )
+  }
+
+  itemIconClasses(icon: string) {
+    return this.library()
+      ? cx('inline-flex size-[20px] shrink-0', LIBRARY_ICON_COLORS[icon] ?? 'text-muted-foreground')
+      : cx('shrink-0 text-text-tertiary', this.sizePreset().itemText)
   }
 
   itemIconType(item: FileTreeNode) {

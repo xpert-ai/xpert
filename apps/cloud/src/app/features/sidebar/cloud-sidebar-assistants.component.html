@@ -437,17 +437,17 @@
   @if (canCreateDigitalExpert()) {
     <button
       type="button"
-      class="mb-2 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-text-secondary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      class="sidebar-panel-row w-full rounded-lg text-text-secondary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       (click)="openCreateDigitalExpert($event)"
     >
-      <span class="sidebar-panel-icon"><z-icon class="size-[20px]" aria-hidden="true" zType="huge-add" /></span>
+      <span class="sidebar-panel-icon"><z-icon aria-hidden="true" zType="huge-add" /></span>
       {{ 'XP.Xpert.CreateDigitalExpert' | translate }}
     </button>
   }
   @if (!activeBusinessAreaFilter()) {
     <xp-sidebar-groups [query]="query" />
   }
-  <h3 class="mb-1 px-[12px] py-1 text-sm font-medium text-muted-foreground">{{ 'XP.MENU.Assistants' | translate }}</h3>
+  <h3 class="sidebar-panel-heading text-muted-foreground">{{ 'XP.MENU.Assistants' | translate }}</h3>
   @if (showCategoryFilters()) {
     <div class="mb-3 flex flex-wrap gap-1 px-2">
       @for (categoryItem of categories(); track categoryItem.value) {
@@ -475,7 +475,7 @@
     <div
       role="button"
       tabindex="0"
-      class="flex sidebar-panel-row cursor-pointer items-center gap-2.5 rounded-lg text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      class="sidebar-panel-row cursor-pointer rounded-lg text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       [attr.data-sidebar-panel-title]="assistantLabel(xpert)"
       [attr.aria-label]="assistantLabel(xpert)"
       [xpSidebarPanelTrigger]="assistantContent"
@@ -485,14 +485,16 @@
       (panelActivated)="activateAssistantPanel(xpert)"
       (panelSelected)="openAssistant($event, xpert)"
     >
-      <emoji-avatar
-        xs
-        class="size-[20px]! shrink-0 overflow-hidden rounded-lg"
-        [avatar]="xpert.avatar"
-        [alt]="assistantLabel(xpert)"
-        [fallbackLabel]="assistantLabel(xpert)"
-        aria-hidden="true"
-      />
+      <span class="sidebar-panel-icon">
+        <emoji-avatar
+          xs
+          class="size-[20px]! shrink-0 overflow-hidden rounded-lg"
+          [avatar]="xpert.avatar"
+          [alt]="assistantLabel(xpert)"
+          [fallbackLabel]="assistantLabel(xpert)"
+          aria-hidden="true"
+        />
+      </span>
       <span class="min-w-0 flex-1 truncate" [title]="assistantLabel(xpert)">{{ assistantLabel(xpert) }}</span>
       @if (hasAssistantRunning(xpert)) {
         <span
@@ -548,10 +550,10 @@
   @if (shouldRender() && availableAssistant(xpert)) {
     <button
       type="button"
-      class="mb-1 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-left text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      class="sidebar-panel-row w-full rounded-lg text-left text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       (click)="startAssistantConversation($event, xpert)"
     >
-      <span class="sidebar-panel-icon"><z-icon class="size-[20px]" zType="huge-new-message" aria-hidden="true" /></span
+      <span class="sidebar-panel-icon"><z-icon zType="huge-new-message" aria-hidden="true" /></span
       >{{ 'XP.Assistant.NewConversation' | translate }}
     </button>
 
@@ -569,7 +571,7 @@
         @for (item of filteredAssistantViews(xpert, query); track item.viewKey) {
           <button
             type="button"
-            class="flex sidebar-panel-row w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 text-left transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg hover:text-text-primary focus-visible:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            class="sidebar-panel-row w-full min-w-0 cursor-pointer rounded-lg text-left transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg hover:text-text-primary focus-visible:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             [class]="
               isAssistantMenuItemActive(xpert, item)
                 ? 'cloud-sidebar-assistants__child-item is-active bg-components-list-option-active-bg text-text-primary'
@@ -582,9 +584,7 @@
             @if (item.icon) {
               <xp-icon class="sidebar-panel-icon" [icon]="item.icon" [size]="16" aria-hidden="true" />
             } @else {
-              <span class="sidebar-panel-icon"
-                ><z-icon class="size-[20px]" aria-hidden="true" zType="huge-file"
-              /></span>
+              <span class="sidebar-panel-icon"><z-icon aria-hidden="true" zType="huge-file" /></span>
             }
             <span class="min-w-0 truncate">{{ item.title }}</span>
           </button>
@@ -608,10 +608,10 @@
         />
       } @else {
         <section
-          class="mt-4 min-w-0"
+          class="min-w-0"
           [attr.aria-label]="'XP.Sidebar.RecentConversations' | translate: { Default: 'Recent conversations' }"
         >
-          <div class="mb-1 px-[12px] py-1 text-sm font-medium leading-5 text-muted-foreground">
+          <div class="sidebar-panel-heading text-muted-foreground">
             {{ 'XP.Sidebar.RecentConversations' | translate: { Default: 'Recent conversations' } }}
           </div>
 
@@ -625,7 +625,7 @@
             </div>
           } @else if (assistantConversationState(xpert).items.length) {
             @for (group of assistantConversationGroups(xpert, query); track group.name) {
-              <div data-conversation-group-label class="px-[12px] py-1 text-sm text-muted-foreground">
+              <div data-conversation-group-label class="px-2 py-0.5 text-[12px] leading-[18px] text-muted-foreground">
                 {{
                   (group.name === 'Pinned' ? 'XP.Sidebar.PinnedConversations' : 'XP.KEY_WORDS.Date_' + group.name)
                     | translate: { Default: group.name }
@@ -650,7 +650,7 @@
             ) {
               <button
                 type="button"
-                class="cloud-sidebar-assistants__load-earlier"
+                class="cloud-sidebar-assistants__load-earlier sidebar-panel-row w-full cursor-pointer justify-center rounded-lg font-medium text-text-secondary hover:text-text-primary focus-visible:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-65"
                 [disabled]="assistantConversationState(xpert).loading"
                 (click)="loadEarlierConversations($event, xpert)"
               >
@@ -677,10 +677,10 @@
       <button
         type="button"
         data-sidebar-panel-action
-        class="mt-1 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-left text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="sidebar-panel-row w-full rounded-lg text-left text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         (click)="openAssistantSettings($event, xpert)"
       >
-        <span class="sidebar-panel-icon"><z-icon class="size-[20px]" zType="huge-sliders" aria-hidden="true" /></span
+        <span class="sidebar-panel-icon"><z-icon zType="huge-sliders" aria-hidden="true" /></span
         >{{ 'XP.XpertSettings.Title' | translate }}
       </button>
     }

@@ -29,14 +29,13 @@
       @if (!browsing()) {
         <button
           type="button"
-          class="mb-2 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg"
+          class="sidebar-panel-row w-full rounded-lg text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg"
           (click)="browsing.set(true)"
         >
-          <span class="sidebar-panel-icon"
-            ><z-icon class="size-[20px]" zType="huge-arrow-left" aria-hidden="true" /></span
+          <span class="sidebar-panel-icon"><z-icon zType="huge-arrow-left" aria-hidden="true" /></span
           >{{ 'XP.Sidebar.ChooseProject' | translate }}
         </button>
-        <h3 class="mb-3 truncate px-[12px] text-base font-semibold" [title]="current.name">{{ current.name }}</h3>
+        <h3 class="sidebar-panel-heading truncate text-foreground" [title]="current.name">{{ current.name }}</h3>
         <xp-sidebar-panel-links [items]="projectLinks()" [query]="query" />
       } @else {
         <ng-container [ngTemplateOutlet]="projectList" [ngTemplateOutletContext]="{ $implicit: query }" />
@@ -59,16 +58,14 @@
       @for (project of filteredProjects(query); track project.id) {
         <li class="min-w-0">
           <a
-            class="flex sidebar-panel-row min-w-0 items-center gap-2.5 rounded-lg text-text-secondary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg hover:text-text-primary focus-visible:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            class="sidebar-panel-row min-w-0 rounded-lg text-text-secondary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg hover:text-text-primary focus-visible:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             [routerLink]="['/project', project.id]"
             routerLinkActive="bg-components-list-option-active-bg text-text-primary!"
             ariaCurrentWhenActive="page"
             [title]="project.name"
             (click)="selectProject()"
           >
-            <span class="sidebar-panel-icon"
-              ><z-icon class="size-[20px]" aria-hidden="true" zType="huge-folder"
-            /></span>
+            <span class="sidebar-panel-icon"><z-icon aria-hidden="true" zType="huge-folder" /></span>
             <span class="min-w-0 flex-1 truncate">{{ project.name }}</span>
           </a>
         </li>
@@ -78,11 +75,11 @@
     </ul>
   }
   <a
-    class="mt-1 flex sidebar-panel-row items-center gap-2.5 rounded-lg text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    class="sidebar-panel-row rounded-lg text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     routerLink="/project"
     (click)="selectProject()"
   >
-    <span class="sidebar-panel-icon"><z-icon class="size-[20px]" aria-hidden="true" zType="huge-folder-open" /></span
+    <span class="sidebar-panel-icon"><z-icon aria-hidden="true" zType="huge-folder-open" /></span
     >{{ 'XP.XProject.AllProjects' | translate }}
   </a>
 </ng-template>
