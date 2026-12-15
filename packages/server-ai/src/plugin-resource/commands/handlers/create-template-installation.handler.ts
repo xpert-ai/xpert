@@ -12,6 +12,6 @@ export class CreateTemplateInstallationHandler implements ICommandHandler<Create
 
     async execute(command: CreateTemplateInstallationCommand) {
         const input = templateInstallationInputSchema.parse(command.input)
-        return this.installations.create(input as InstallationInput)
+        return this.installations.create(input as InstallationInput, command.approved)
     }
 }

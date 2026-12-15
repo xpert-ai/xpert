@@ -1,11 +1,22 @@
+import { review } from './approval'
+import { managedTemplates } from './policy'
+import { capabilityTemplateId } from '../../xpert-template/capabilities/template-capability-reference'
+import { parseCapabilityTemplateDraft } from '../../xpert-template/capabilities/template-draft'
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { type TemplateInstallation, type IXpertWorkspace } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { DataSource } from 'typeorm'
 import { z } from 'zod'
-import { CreateTemplateInstallationCommand } from '../../plugin-resource/commands/index'
-import { GetTemplateInstallationQuery } from '../../plugin-resource/queries/index'
+import {
+    CreateTemplateInstallationCommand,
+    RetryTemplateInstallationCommand
+} from '../../plugin-resource/commands/index'
+import {
+    GetTemplateInstallationQuery,
+    PreviewTemplateInstallationQuery,
+    type TemplateInstallationPreview
+} from '../../plugin-resource/queries/index'
 import { AssistantCapabilityService } from '../../xpert-template/capabilities/assistant-capability.service'
 import { XpertTemplateService } from '../../xpert-template/xpert-template.service'
 import { BLANK_ASSISTANT_TEMPLATE_ID } from '../../xpert-template/capabilities/blank-assistant-template'
@@ -69,14 +80,20 @@ export class CreationService {
      * Preview permitted models and reusable assistants without provisioning a workspace or starting an installation.
      */
     async options(ctx: Context, input: z.input<typeof lookup>) {
-        const w = (await this.spaces(ctx)).find((w) => privateSpace(w, ctx.origin.userId))
+        const spaces = await this.spaces(ctx)
+        const w =
+            input.destination && input.destination !== 'personal'
+                ? spaces.find((w) => w.id === input.destination)
+                : spaces.find((w) => privateSpace(w, ctx.origin.userId))
+        if (input.destination && input.destination !== 'personal' && !w) throw new ForbiddenException()
         const setup = await this.setup(input, w?.id)
         const skip = ((input.page ?? 1) - 1) * 12
         const list = await this.published.findAccessiblePublishedCatalog({ search: input.search, take: 12, skip })
         return {
             mode: ctx.settings.mode,
             personalPublish: ctx.settings.personalPublish,
-            templates: [BLANK_ASSISTANT_TEMPLATE_ID],
+            templates: managedTemplates,
+            workspaces: spaces.slice(skip, skip + 12).map(({ id, name }) => ({ id, name })),
             destination: 'personal',
             capabilities: ['request-user-input'],
             canInstall: setup.canInstall,
@@ -93,33 +110,72 @@ export class CreationService {
      */
     async create(ctx: Context, raw: CreateInput) {
         const input = createInput.parse(raw)
-        const workspace: IXpertWorkspace = await this.personal(ctx)
-        if (!privateSpace(workspace, ctx.origin.userId)) throw new ForbiddenException()
-        const setup = await this.setup(input, workspace.id)
+        const personal = !input.destination || input.destination === 'personal'
+        const managed = !!input.template && input.template !== BLANK_ASSISTANT_TEMPLATE_ID
+        if (managed && input.capabilities?.length)
+            throw new BadRequestException('Select the base template without additional capabilities.')
+        const spaces = await this.spaces(ctx)
+        const selected = personal
+            ? spaces.find((w) => privateSpace(w, ctx.origin.userId))
+            : spaces.find((w) => w.id === input.destination)
+        if (!selected && !personal) throw new ForbiddenException()
+        const setup = await this.setup(input, selected?.id)
         const id = !input.model || input.model === 'recommended' ? setup.defaultModelId : input.model
         const model = setup.models.find((m) => m.id === id)
         if (!setup.canInstall || !model)
             throw new BadRequestException(setup.reason || 'Choose a model from get_assistant_creation_options')
-        const request = new CreateTemplateInstallationCommand({
-            workspaceId: workspace.id,
-            idempotencyKey: installationKey(ctx.origin, ctx.message, input.item ?? 1),
-            templateId: input.template ?? BLANK_ASSISTANT_TEMPLATE_ID,
-            capabilities: input.capabilities ?? [],
-            publish: false,
-            basic: {
-                title: input.title,
-                description: input.description,
-                prompt: input.instructions,
-                workspaceDataScope: 'user',
-                copilotModel: { copilotId: model.copilotModel.copilotId, model: model.copilotModel.model }
-            }
-        })
+        let approved: TemplateInstallationPreview | undefined
+        if (managed || !personal) {
+            const source = await this.templates.getTemplateDetail(
+                capabilityTemplateId(input.template ?? BLANK_ASSISTANT_TEMPLATE_ID, input.capabilities ?? []),
+                RequestContext.getLanguageCode()
+            )
+            const draft = parseCapabilityTemplateDraft(source.export_data)
+            if (!safeGraph(draft)) throw new ForbiddenException('This template requires manual installation.')
+            approved = await this.queries.execute(new PreviewTemplateInstallationQuery(source, selected?.id))
+            const { reviewDigest, ...proposal } = input
+            const decision = await review(
+                ctx.origin,
+                'create_assistant',
+                {
+                    ...proposal,
+                    workspace: selected?.id ?? 'personal',
+                    model: model.id,
+                    ...approved,
+                    publication: 'draft'
+                },
+                reviewDigest
+            )
+            if (decision) return decision
+        }
+        const workspace: IXpertWorkspace = selected ?? (await this.personal(ctx))
+        if (personal && !privateSpace(workspace, ctx.origin.userId)) throw new ForbiddenException()
+        const request = new CreateTemplateInstallationCommand(
+            {
+                workspaceId: workspace.id,
+                idempotencyKey: installationKey(ctx.origin, ctx.message, input.item ?? 1),
+                templateId: input.template ?? BLANK_ASSISTANT_TEMPLATE_ID,
+                capabilities: input.capabilities ?? [],
+                publish: false,
+                basic: {
+                    title: input.title,
+                    description: input.description,
+                    prompt: managed ? undefined : input.instructions,
+                    workspaceDataScope: 'user',
+                    copilotModel: { copilotId: model.copilotModel.copilotId, model: model.copilotModel.model }
+                }
+            },
+            approved
+        )
         let result = await this.commands.execute(request)
         for (let n = 0; n < 24 && result.status === 'running'; n++) {
             await new Promise((resolve) => setTimeout(resolve, 250))
-            result = await this.queries.execute(new GetTemplateInstallationQuery(result.id, sourcePrefix(ctx.origin)))
+            result = (await this.queries.execute(new GetTemplateInstallationQuery(result.id, sourcePrefix(ctx.origin))))
+                .receipt
         }
         if (
+            !managed &&
+            personal &&
             input.requestedOutcome === 'ready' &&
             ctx.settings.personalPublish &&
             ctx.settings.mode === 'simple' &&
@@ -191,8 +247,24 @@ export class CreationService {
     }
 
     /** Resolve a receipt within the original user and thread scope. A plain lookup never retries installation. */
-    async get(ctx: Context, id: string) {
-        const result = await this.queries.execute(new GetTemplateInstallationQuery(id, sourcePrefix(ctx.origin)))
+    async get(ctx: Context, id: string, retry = false, reviewDigest?: string) {
+        const prefix = sourcePrefix(ctx.origin)
+        const { receipt: result, review: attempt } = await this.queries.execute(
+            new GetTemplateInstallationQuery(id, prefix)
+        )
+        if (retry && result.retryable) {
+            const decision = await review(
+                ctx.origin,
+                'retry_assistant_installation',
+                { id, workspace: result.workspaceId, ...attempt },
+                reviewDigest
+            )
+            if (decision) return decision
+            return this.describe(
+                ctx,
+                await this.commands.execute(new RetryTemplateInstallationCommand(id, prefix, attempt))
+            )
+        }
         return this.describe(ctx, result)
     }
 

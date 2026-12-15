@@ -1,3 +1,4 @@
+import { present } from './result'
 import { tool } from '@langchain/core/tools'
 import type { RunnableConfig } from '@langchain/core/runnables'
 import { Injectable } from '@nestjs/common'
@@ -76,20 +77,28 @@ export class CreationMiddleware implements IAgentMiddlewareStrategy {
                         'Read allowed models, reusable assistants and creation policy. For defaults pass {"page":1}. Omit unused fields and creation arguments. No writes.',
                     schema: lookup
                 }),
-                tool((input, config) => this.service.create(scope(config), input), {
+                tool((input, config) => present(this.service.create(scope(config), input), config), {
                     name: names[1],
                     description:
                         (settings.autonomous
                             ? 'Create reusable assistants for recurring tasks.'
                             : 'Only create when the user explicitly asks.') +
-                        ' Select recommended or an exact model id. Default is draft. One item per assistant, numbered from 1. Return the receipt and links.',
+                        ' Select recommended or an exact model id. Default is draft. One item per assistant, numbered from 1. Managed templates keep their original instructions. For review-required, repeat the same call with reviewDigest for human approval. Return the receipt and links.',
                     schema: createInput
                 }),
-                tool((input, config) => this.service.get(scope(config), input.receipt), {
-                    name: names[2],
-                    description: 'Check a creation receipt issued in this thread.',
-                    schema: receiptInput
-                })
+                tool(
+                    (input, config) =>
+                        present(
+                            this.service.get(scope(config), input.receipt, input.retry, input.reviewDigest),
+                            config
+                        ),
+                    {
+                        name: names[2],
+                        description:
+                            'Check this thread’s receipt. Set retry only for explicit recovery. Repeat with returned reviewDigest to request approval.',
+                        schema: receiptInput
+                    }
+                )
             ]
         }
     }

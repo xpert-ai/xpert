@@ -64,11 +64,24 @@ const text = z
         'Remove credentials'
     )
 
+/** Template IDs offered by the creation tools. Keep the catalog and input schema in sync. */
+export const managedTemplates = [
+    BLANK_ASSISTANT_TEMPLATE_ID,
+    'de56c3f5-2951-4faa-8229-2f19c1d43315',
+    'de56c3f5-2951-4faa-8229-2f19c1d43309'
+] as const
+
+/** Identifies the exact proposal shown for review. Only a human decision can approve it. */
+export const reviewDigest = z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional()
+
 /** Shared selection fields for both the options preview and the installation request. */
 export const choice = z
     .object({
-        template: z.literal(BLANK_ASSISTANT_TEMPLATE_ID).optional(),
-        destination: z.literal('personal').optional(),
+        template: z.enum(managedTemplates).optional(),
+        destination: z.union([z.literal('personal'), z.string().uuid()]).optional(),
         capabilities: z.array(z.literal('request-user-input')).max(1).optional()
     })
     .strict()
@@ -76,6 +89,7 @@ export const createInput = choice
     .extend({
         title: z.string().trim().min(1).max(120).pipe(text),
         description: z.string().max(1000).pipe(text).optional(),
+        reviewDigest,
         instructions: text,
         model: z.string().min(1).max(1500).optional(),
         item: z
@@ -98,7 +112,9 @@ export const lookup = choice
     .strict()
 
 /** Lookup by installation receipt. The service verifies the issuing thread before returning any result. */
-export const receiptInput = z.object({ receipt: z.string().uuid() }).strict()
+export const receiptInput = z
+    .object({ receipt: z.string().uuid(), retry: z.boolean().optional(), reviewDigest })
+    .strict()
 
 /** Check for a private default workspace owned by the user. Missing membership data fails this check. */
 export function privateSpace(w: IXpertWorkspace, userId: string) {

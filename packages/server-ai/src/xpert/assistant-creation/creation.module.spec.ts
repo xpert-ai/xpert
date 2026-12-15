@@ -35,7 +35,7 @@ it('keeps creation in Xpert and installation handlers in PluginResource without 
 
 it('dispatches validated installation requests and scoped lookups on the Nest buses', async () => {
     const create = jest.fn().mockResolvedValue({ id: 'receipt' })
-    const getForSource = jest.fn().mockResolvedValue({ id: 'receipt' })
+    const getForSource = jest.fn().mockResolvedValue({ receipt: { id: 'receipt' } })
     const module = await Test.createTestingModule({
         imports: [CqrsModule.forRoot()],
         providers: [

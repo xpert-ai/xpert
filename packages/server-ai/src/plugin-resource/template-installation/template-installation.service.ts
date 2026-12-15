@@ -1,3 +1,4 @@
+import type { TemplateInstallationAttempt, TemplateInstallationPreview } from '../queries/index'
 import { TemplateReadinessService } from './template-readiness.service'
 // The database lock owns execution; the row owns recovery. No JWT or captured user is persisted.
 // A dead API releases its session lock. GET then reports interrupted; explicit retry reauthorizes.
@@ -56,7 +57,11 @@ export class TemplateInstallationService {
         return { tenantId, organizationId, userId, user }
     }
 
-    async create(input: InstallationInput): Promise<TemplateInstallation> {
+    /**
+     * Reuse the receipt for an identical request. When starting a reviewed installation, compare the
+     * template and dependency hashes with the approved preview before persisting a new attempt.
+     */
+    async create(input: InstallationInput, approved?: TemplateInstallationPreview): Promise<TemplateInstallation> {
         const { user, ...scope } = await this.scope()
         await this.workspaces.assertCanAuthor(input.workspaceId)
         const language = input.locale ?? RequestContext.getLanguageCode() ?? 'en-US'
@@ -70,6 +75,12 @@ export class TemplateInstallationService {
                 input.locale ? { locale: input.locale } : undefined
             )
             const prepared = await this.readiness.prepare(template, input.workspaceId)
+            if (
+                approved &&
+                (approved.sourceHash !== templateInstallationSourceHash(template) ||
+                    approved.dependencies !== installationHash(prepared.readiness.dependencies))
+            )
+                throw new ConflictException(t('server-ai:Error.TemplateInstallationSourceChanged'))
             const candidate = this.repository.create({
                 ...scope,
                 id: randomUUID(),
@@ -108,7 +119,19 @@ export class TemplateInstallationService {
     /** Read a receipt only within the current author's trusted key namespace. */
     async getForSource(id: string, keyPrefix: string) {
         const { row } = await this.load(id, { keyPrefix })
-        return this.receipt(row)
+        const receipt = await this.receipt(row)
+        // Keep approval fingerprints internal. Public HTTP receipts never include these hashes.
+        return {
+            receipt,
+            review: { attempt: receipt.attempt, requestHash: row.requestHash, sourceHash: row.sourceHash }
+        }
+    }
+
+    /** Recheck ownership here and the approved attempt under the execution lock. */
+    async retryForSource(id: string, keyPrefix: string, reviewed: TemplateInstallationAttempt) {
+        const { row, user } = await this.load(id, { keyPrefix })
+        if (!reviewed) throw new ForbiddenException(t('server-ai:Error.TemplateInstallationInvalid'))
+        return this.start(row, user, false, reviewed)
     }
 
     async list(query: InstallationList) {
@@ -166,7 +189,8 @@ export class TemplateInstallationService {
     private async start(
         prior: TemplateInstallationEntity,
         user: IUser,
-        firstAttemptOnly = false
+        firstAttemptOnly = false,
+        reviewed?: TemplateInstallationAttempt
     ): Promise<TemplateInstallation> {
         if (prior.status === 'succeeded' || prior.errorCode === 'SOURCE_CHANGED') return this.receipt(prior)
         const runner = await this.lock(prior.id, await this.locks.databaseForExecution())
@@ -180,6 +204,14 @@ export class TemplateInstallationService {
                 (firstAttemptOnly && row.attempt > 0)
             )
                 return this.receipt(row, false)
+            // Another caller may have retried while an approval was pending.
+            if (
+                reviewed &&
+                (row.attempt !== reviewed.attempt ||
+                    row.requestHash !== reviewed.requestHash ||
+                    row.sourceHash !== reviewed.sourceHash)
+            )
+                throw new ConflictException(t('server-ai:Error.TemplateInstallationReviewStale'))
             row.status = 'running'
             row.attempt++
             row.errorCode = null
