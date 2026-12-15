@@ -1,6 +1,6 @@
 // request-context.ts
 import { IApiKey, IRequestScopeContext, IUser, LanguagesEnum, PermissionsEnum, RolesEnum } from '@xpert-ai/contracts'
-import type { IApiPrincipal, RequestScopeLevel } from '@xpert-ai/contracts'
+import type { IApiPrincipal, IRequestInitiator, RequestScopeLevel } from '@xpert-ai/contracts'
 import { BadRequestException, HttpException, HttpStatus } from '@nestjs/common'
 import type { IncomingMessage, ServerResponse } from 'http'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -17,6 +17,19 @@ export class RequestContext {
     public readonly userId?: string,
     public readonly extras: Record<string, any> = {}
   ) {}
+
+  /** Bound once by the host after authentication. Absent for anonymous or unverified work. */
+  declare readonly initiator?: IRequestInitiator
+
+  /** Original authenticated actor. Resource access depends on the current principal and domain policy. */
+  static currentInitiator(): IRequestInitiator | null {
+    return getRequestContext()?.initiator ?? null
+  }
+
+  /** Actor attributed to the original request, independent of the current execution account. */
+  static currentInitiatorId(): string | null {
+    return this.currentInitiator()?.userId ?? null
+  }
 
   static currentRequestContext(): RequestContext {
     const session = getRequestContext()

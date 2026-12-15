@@ -185,11 +185,18 @@ describe('ManagedQueueService', () => {
 		jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
 		jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org-1')
 
+		const initiator = {
+			userId: 'origin',
+			tenantId: 'tenant-1',
+			organizationId: 'org-1',
+			authenticationType: 'user'
+		} as const
+		jest.spyOn(RequestContext, 'currentInitiator').mockReturnValue(initiator)
 		await service.enqueue({
 			pluginName: 'plugin-cut',
 			queueName: 'analysis',
 			jobName: 'transcribe',
-			payload: {},
+			payload: { initiator: { userId: 'forged' } },
 			tenantId: 'tenant-1',
 			organizationId: 'org-1',
 			userId: 'user-1'
@@ -197,6 +204,7 @@ describe('ManagedQueueService', () => {
 
 		const envelope = queue.add.mock.calls[0]?.[1]
 		expect(envelope).toMatchObject({
+			initiator,
 			userId: 'user-1',
 			actor: {
 				userId: 'user-1',

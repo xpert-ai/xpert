@@ -1,4 +1,6 @@
-export * from './request-context';
-export * from './request-context.middleware';
-export * from './tenant.middleware';
-export * from './tenant-domain.utils';
+export * from './request-context'
+export * from './request-context.middleware'
+export * from './tenant.middleware'
+export * from './tenant-domain.utils'
+export { isInteractiveRequestInitiator, inheritRequestInitiator } from './request-initiator'
+export { runWithPlatformRequestTask } from './platform-request-context'
