@@ -47,6 +47,12 @@ Local `mint dev` preview may not provide Git or deployment dates. In that case, 
 
 本地 `mint dev` 预览可能不提供 Git 或部署日期，此时即使开启配置也不会显示日期。可以用带 `lastUpdatedDate` 的临时页面验证渲染，验证后删除临时页面；自动日期仍需在部署站点确认。
 
+## Workspace MCP services
+
+See [Workspace MCP services and assistant tools](./en/guides/workspace-mcp.mdx)
+and [工作空间 MCP 接入与助手工具](./zh-Hans/guides/workspace-mcp.mdx)
+for setup, personal authorization, tool bindings, discovery in chat, and tool upgrades.
+
 ## Tool-call timeline
 
 Maintain activity grouping, call titles, bounded previews, full-detail access, authorization,
