@@ -113,7 +113,7 @@ describe('CloudSidebarWorkspacesComponent', () => {
     )
   })
 
-  it('keeps one link per resource, including files, and only offers settings to managers', async () => {
+  it('omits the standalone library from the workspace panel and only offers settings to managers', async () => {
     const readOnly = {
       ...workspaces[0],
       capabilities: { canRead: true, canRun: true, canWrite: false, canManage: false }
@@ -127,7 +127,6 @@ describe('CloudSidebarWorkspacesComponent', () => {
       'knowledges',
       'skills',
       'prompt-workflows',
-      'files',
       'builtin',
       'mcp',
       'custom',

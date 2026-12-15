@@ -94,12 +94,12 @@ export const categories = [...creation, ...tools, ...connections]
 
 export const library = {
   path: 'files',
-  translationKey: 'XP.MENU.Library',
+  translationKey: 'XP.WorkspaceFiles.Title',
   icon: 'huge-folder',
-  label: label('Resource library', '资源库')
+  label: label('Resource library', '资料库')
 } as const
 export const workspaceGroups = [
   { title: null, entries: [overview] },
-  { title: workspaceText.create, entries: [...creation, library] },
+  { title: workspaceText.create, entries: creation },
   { title: workspaceText.integrate, entries: [...tools, ...connections] }
 ]

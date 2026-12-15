@@ -56,9 +56,6 @@ jest.mock('@cloud/app/@core/state', () => ({
 jest.mock('../settings/settings.component', () => ({
   XpertWorkspaceSettingsComponent: class {}
 }))
-jest.mock('../connectors/custom-connectors-dialog.component', () => ({
-  CustomConnectorsDialogComponent: class {}
-}))
 
 jest.mock('../welcome/welcome.component', () => {
   const { Component } = require('@angular/core')

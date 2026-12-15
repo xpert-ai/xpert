@@ -297,12 +297,15 @@
                 (click)="!embedded() && openAssistant($event, xpert)"
               >
                 @if (!collapsed()) {
-                  <z-icon
-                    class="cloud-sidebar-assistants__drag-handle size-5"
+                  <span
+                    class="cloud-sidebar-assistants__drag-handle inline-flex h-8 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground hover:text-foreground active:cursor-grabbing"
+                    [class]="embedded() ? 'order-last w-8' : 'mr-1 w-6'"
                     cdkDragHandle
                     aria-hidden="true"
-                    zType="huge-grip"
-                  />
+                    (click)="$event.stopPropagation()"
+                  >
+                    <z-icon zType="huge-grip-vertical" class="pointer-events-none size-5" [zStrokeWidth]="2" />
+                  </span>
                 }
                 <div class="cloud-sidebar-assistants__item-layout">
                   @if (embedded()) {

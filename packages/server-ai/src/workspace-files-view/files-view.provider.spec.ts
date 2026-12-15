@@ -49,6 +49,31 @@ describe('Workspace Files View protocol', () => {
         }
         expect(view.getViewManifests(context, 'task.management')).toEqual([])
     })
+    it('offers an on-demand library to assistants and leaves project and user files unchanged', () => {
+        const { view } = fixture()
+        const agent = { ...context, hostType: 'agent' }
+        const [library] = view.getViewManifests(agent, 'agent.workbench')
+        expect(library).toMatchObject({
+            key: 'files',
+            title: { en_US: 'Resource library', zh_Hans: '资料库', zh_Hant: '資料庫' },
+            workbench: { openMode: 'on-demand', menu: { enabled: true } }
+        })
+        const [project] = view.getViewManifests(
+            {
+                ...agent,
+                runtimeScope: {
+                    projectId: 'p',
+                    conversationId: null,
+                    dataScopeKey: 'project:p',
+                    workspaceFiles: { catalog: 'projects', scopeId: 'p', projectId: 'p' }
+                }
+            },
+            'agent.workbench'
+        )
+        const [personal] = view.getViewManifests({ ...context, hostType: 'user' }, 'user.files')
+        expect(project.title).toEqual({ en_US: 'Files', zh_Hans: '文件' })
+        expect(personal.title).toEqual(project.title)
+    })
     it('keeps storage URLs out of the frame and returns server capabilities', async () => {
         const { view } = fixture()
         expect(await view.executeViewAction(context, 'files', 'list', { input: { path: '' } })).toEqual({

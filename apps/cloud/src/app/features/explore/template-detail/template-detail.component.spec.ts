@@ -73,7 +73,7 @@ describe('TemplateDetailComponent', () => {
     await fixture.whenStable()
     fixture.detectChanges()
     expect(fixture.nativeElement.textContent).toContain('Prepare drafts')
-    for (const key of ['NoMemories', 'NoSkills', 'NoRoutines', 'NoIntegrations'])
+    for (const key of ['Instructions', 'NoSkills', 'NoRoutines', 'NoIntegrations', 'NoPolicy'])
       expect(fixture.nativeElement.textContent).toContain(`TemplateOverview.${key}`)
     expect(dialog.open).not.toHaveBeenCalled()
     await fixture.componentInstance.install()

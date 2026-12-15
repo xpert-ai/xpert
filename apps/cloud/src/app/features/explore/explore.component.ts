@@ -1,50 +1,47 @@
-import { CommonModule } from '@angular/common'
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core'
-import { toSignal } from '@angular/core/rxjs-interop'
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core'
+import { rxResource, toSignal } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
-import { ActivatedRoute, Router } from '@angular/router'
-import { AiFeatureEnum, IXpertWorkspace, Store, XpertWorkspaceService } from '@cloud/app/@core'
-import { linkedModel } from '@xpert-ai/headless-ui'
+import { ActivatedRoute, Router, RouterLink } from '@angular/router'
+import { TranslateModule } from '@ngx-translate/core'
+import { AiFeatureEnum, Store, XpertWorkspaceService } from '@cloud/app/@core'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import {
+  linkedModel,
   ZardButtonComponent,
   ZardIconComponent,
-  ZardInputDirective,
-  ZardInputGroupComponent,
-  ZardMenuImports
+  ZardMenuImports,
+  ZardSearchInputComponent
 } from '@xpert-ai/headless-ui'
-import { TranslateModule } from '@ngx-translate/core'
+import { map } from 'rxjs'
 import { injectQueryParams } from 'ngxtension/inject-query-params'
-import { firstValueFrom } from 'rxjs'
 import { ExploreAgentSquareComponent } from './agent-square/agent-square.component'
-import { DEFAULT_EXPLORE_TAB, normalizeExploreTab, type ExploreTab } from './explore-route-state'
-import { ExploreSkillsComponent } from './skills/skills.component'
-import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
+import { exploreLinks, exploreSection } from './explore-navigation'
+import { ExploreNavigationComponent } from './explore-navigation.component'
 import { ExploreScopeComponent } from './explore-scope.component'
-
-type ExploreMode = 'square' | 'mine'
-
-const DEFAULT_MODE: ExploreMode = 'square'
+import { ExploreConnectorsComponent } from './connectors/connectors.component'
+import { ExploreSkillsComponent } from './skills/skills.component'
 
 @Component({
   standalone: true,
   selector: 'xp-explore',
   imports: [
-    CommonModule,
     FormsModule,
+    RouterLink,
     TranslateModule,
     ZardButtonComponent,
     ZardIconComponent,
-    ZardInputDirective,
-    ZardInputGroupComponent,
+    ZardSearchInputComponent,
     ...ZardMenuImports,
+    ExploreNavigationComponent,
     ExploreScopeComponent,
     ExploreAgentSquareComponent,
-    ExploreSkillsComponent
+    ExploreSkillsComponent,
+    ExploreConnectorsComponent
   ],
   templateUrl: './explore.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    class: 'flex min-h-full w-full flex-col overflow-auto bg-(--background)'
+    class: 'flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-background text-foreground'
   }
 })
 export class ExploreComponent {
@@ -53,13 +50,11 @@ export class ExploreComponent {
   readonly #store = inject(Store)
   readonly #workspaceService = inject(XpertWorkspaceService)
   readonly #scope = inject(ApplicationScopeService)
-  #workspaceVersion = 0
-
-  readonly #queryMode = injectQueryParams<string>('mode')
-  readonly #queryTab = injectQueryParams<string>('tab')
+  readonly #queryMode = injectQueryParams('mode')
+  readonly #queryTab = injectQueryParams('tab')
+  readonly #queryCatalog = injectQueryParams('catalog')
   readonly #querySearch = injectQueryParams('search')
-
-  readonly defaultWorkspace = signal<IXpertWorkspace | null>(null)
+  readonly #queryWorkspace = injectQueryParams('workspaceId')
   readonly installedSkillsCount = signal(0)
   readonly installFromRepositoryNonce = signal(0)
   readonly featureContextHydrated = toSignal(this.#store.featureContextHydrated$, {
@@ -69,118 +64,65 @@ export class ExploreComponent {
     () =>
       this.featureContextHydrated() === true && this.#store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_MARKETPLACE)
   )
-
-  readonly mode = linkedModel<ExploreMode>({
-    initialValue: DEFAULT_MODE,
-    compute: () => normalizeMode(this.#queryMode()),
-    update: (mode) => {
-      this.navigate({
-        mode: mode === DEFAULT_MODE ? null : mode
-      })
-    }
+  readonly section = computed(() =>
+    exploreSection(this.#queryTab(), this.#queryCatalog(), this.agentMarketplaceEnabled())
+  )
+  // A bookmarked connector catalog may target a different authorized workspace.
+  readonly connectorWorkspaceId = computed(() => (this.section() === 'connectors' ? this.#queryWorkspace() : null))
+  readonly workspace = rxResource({
+    params: () =>
+      this.#scope.isTenant()
+        ? undefined
+        : {
+            scope: this.#scope.key(),
+            workspaceId: this.connectorWorkspaceId()
+          },
+    stream: ({ params }) =>
+      params.workspaceId
+        ? this.#workspaceService
+            .getAllMy({}, { purpose: 'authoring' })
+            .pipe(map(({ items }) => items.find((item) => item.id === params.workspaceId) ?? null))
+        : this.#workspaceService.getMyDefault({ purpose: 'authoring' })
   })
-
-  readonly tab = linkedModel<ExploreTab>({
-    initialValue: DEFAULT_EXPLORE_TAB,
-    compute: () => normalizeExploreTab(this.#queryTab(), this.agentMarketplaceEnabled()),
-    update: (tab) => {
-      this.navigate({
-        tab: tab === DEFAULT_EXPLORE_TAB ? null : tab
-      })
-    }
-  })
-
+  readonly workspaceTarget = computed(() => (this.workspace.hasValue() ? this.workspace.value() : null))
+  readonly tenant = this.#scope.isTenant
+  readonly link = computed(() => exploreLinks[this.section()])
+  readonly mode = computed(() => (this.#queryMode() === 'mine' ? 'mine' : 'square'))
   readonly search = linkedModel<string>({
     initialValue: '',
     compute: () => this.#querySearch() ?? '',
-    update: (search) => {
-      const value = search.trim()
-      this.navigate({
-        search: value || null
-      })
-    }
+    update: (search) => this.navigate({ search: search.trim() || null })
   })
 
   constructor() {
     effect(() => {
-      this.#scope.key()
-      untracked(() => {
-        void this.loadDefaultWorkspace()
-      })
+      if (this.section() !== 'skills') this.installFromRepositoryNonce.set(0)
     })
-    if (this.#queryTab() === 'connectors') {
-      queueMicrotask(() => this.openConnectorManagement())
-    }
-  }
-
-  setTab(tab: ExploreTab) {
-    if (tab === 'agent-square' && !this.agentMarketplaceEnabled()) {
-      return
-    }
-
-    if (tab === 'connectors') {
-      this.openConnectorManagement()
-      return
-    }
-
-    if (tab === 'skills') {
-      this.mode.set(DEFAULT_MODE)
-    }
-
-    this.tab.set(tab)
   }
 
   clearSearch() {
-    this.search.set('')
+    this.navigate({ search: null })
   }
 
   openSkillManagement() {
-    const workspaceId = this.defaultWorkspace()?.id
+    const workspaceId = this.workspaceTarget()?.id
     void this.#router.navigate(
       workspaceId ? ['/xpert/w', workspaceId, 'bosi-skills'] : ['/xpert/w'],
       workspaceId ? undefined : { queryParams: { section: 'skills' } }
     )
   }
 
-  openConnectorManagement() {
-    const workspaceId = this.defaultWorkspace()?.id
-    void this.#router.navigate(
-      workspaceId ? ['/xpert/w', workspaceId, 'bosi-connectors'] : ['/xpert/w'],
-      workspaceId ? undefined : { queryParams: { section: 'connectors' } }
-    )
-  }
-
-  openSkillSquare() {
-    this.mode.set(DEFAULT_MODE)
-    this.tab.set('skills')
-  }
-
   openInstallFromRepository() {
-    this.openSkillSquare()
+    this.navigate({ mode: null })
     this.installFromRepositoryNonce.update((value) => value + 1)
   }
 
-  async loadDefaultWorkspace() {
-    const version = ++this.#workspaceVersion
-    this.defaultWorkspace.set(null)
-    try {
-      const workspace = await firstValueFrom(this.#workspaceService.getMyDefault({ purpose: 'authoring' }))
-      if (version === this.#workspaceVersion) this.defaultWorkspace.set(workspace)
-    } catch {
-      if (version === this.#workspaceVersion) this.defaultWorkspace.set(null)
-    }
-  }
-
   private navigate(queryParams: Record<string, string | null>) {
-    this.#router.navigate([], {
+    void this.#router.navigate([], {
       relativeTo: this.#route,
       queryParams,
       queryParamsHandling: 'merge',
       replaceUrl: true
     })
   }
-}
-
-function normalizeMode(value: string | null | undefined): ExploreMode {
-  return value === 'mine' ? 'mine' : DEFAULT_MODE
 }

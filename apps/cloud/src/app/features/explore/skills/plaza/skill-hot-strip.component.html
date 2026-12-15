@@ -10,7 +10,7 @@
   </div>
 
   @if (items().length) {
-    <div class="grid grid-cols-1 gap-3 lg:grid-cols-3">
+    <div class="grid grid-cols-1 gap-3 @5xl/explore:grid-cols-3">
       @for (hot of items(); track hot.item.id) {
         <z-card
           class="cursor-pointer overflow-hidden rounded-lg border-border py-0 shadow-none transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"

@@ -1,0 +1,80 @@
+<header class="mb-2 flex flex-wrap items-center justify-between gap-2">
+  <span class="text-sm text-muted-foreground" role="status">
+    @if (!busy()) {
+      {{
+        (hasMore() ? 'XP.Explore.Directory.Showing' : 'XP.Explore.Directory.Count')
+          | translate: { count: visibleRows().length }
+      }}
+    }
+  </span>
+  <div class="flex flex-wrap items-center justify-end gap-2">
+    <ng-content />
+    <button
+      z-button
+      zType="outline"
+      zSize="lg"
+      type="button"
+      z-menu
+      zPlacement="bottomRight"
+      [zMenuTriggerFor]="sortMenu"
+      class="cursor-pointer"
+    >
+      {{ (sort() === 'match' ? 'XP.Explore.Directory.Sort' : 'XP.Explore.AgentSquare.Sort.name') | translate }}
+      <z-icon zType="huge-chevron-down" zSize="sm" />
+    </button>
+  </div>
+</header>
+<ng-template #sortMenu>
+  <div z-menu-content class="w-48">
+    @for (option of sortOptions; track option) {
+      <button
+        z-menu-item
+        type="button"
+        (menuItemTriggered)="sort.set(option)"
+        [attr.aria-pressed]="sort() === option"
+        class="aria-pressed:font-medium"
+      >
+        {{ (option === 'match' ? 'XP.Explore.Directory.Sort' : 'XP.Explore.AgentSquare.Sort.name') | translate }}
+        @if (sort() === option) {
+          <z-icon class="ml-auto" zType="huge-check" zSize="sm" />
+        }
+      </button>
+    }
+  </div>
+</ng-template>
+@if (partial()) {
+  <div
+    role="status"
+    class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-2 text-sm text-muted-foreground"
+  >
+    {{ 'XP.Explore.Directory.Partial' | translate }}
+    <button z-button zType="outline" type="button" (click)="retry()">
+      {{ 'XP.Explore.AgentSquare.TryAgain' | translate }}
+    </button>
+  </div>
+}
+@if (visibleRows().length) {
+  <xp-explore-resource-list [rows]="visibleRows()" [attr.aria-busy]="busy()" />
+} @else {
+  <div class="flex min-h-56 items-center justify-center text-sm text-muted-foreground" role="status">
+    @if (busy()) {
+      <z-icon zType="huge-loader" class="animate-spin" />
+    } @else {
+      {{ (search() ? 'XP.Explore.Directory.NoMatches' : 'XP.Explore.Directory.Empty') | translate }}
+    }
+  </div>
+}
+@if (hasMore()) {
+  <div class="mt-5 flex justify-center">
+    <button
+      type="button"
+      z-button
+      zType="ghost"
+      class="cursor-pointer text-muted-foreground"
+      [zDisabled]="busy()"
+      (click)="loadMore()"
+    >
+      {{ 'XP.Explore.Directory.More' | translate }} <z-icon zType="huge-chevron-down" zSize="sm" />
+    </button>
+  </div>
+}

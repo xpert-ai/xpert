@@ -8,6 +8,7 @@ import {
 } from '../@core/types'
 import { environment } from '../../environments/environment'
 import { getFeatureMenus, getSettingsMenuItems } from './menus'
+import { buildCloudSidebarMenuGroups } from './sidebar/cloud-sidebar-menu.utils'
 
 describe('getSettingsMenuItems', () => {
   it('requires XPERT_EDIT for Analytics definitions in organization settings', () => {
@@ -287,6 +288,35 @@ describe('getFeatureMenus', () => {
     ])
     expect(requests?.data?.permissionKeys).toEqual([RolesEnum.AI_BUILDER, RolesEnum.ADMIN, RolesEnum.SUPER_ADMIN])
   })
+
+  it.each([RequestScopeLevel.ORGANIZATION, RequestScopeLevel.TENANT])(
+    'exposes Explore and Workspace without a global file library in %s scope',
+    (scope) => {
+      const entries = getFeatureMenus(scope, null).filter(
+        (item) => item.link === '/explore' || item.link === '/xpert' || item.data.workspaceSection === 'files'
+      )
+      expect(entries.map((item) => item.data.translationKey)).toEqual(['Explore', 'Workspace'])
+      expect(entries[0]).toMatchObject({ icon: 'huge-discover-circle', data: { sidebarSection: 'explore' } })
+      for (const entry of entries) {
+        expect(entry.data.permissionKeys).toEqual([AIPermissionsEnum.XPERT_EDIT])
+        expect(entry.data.featureKey).toBe(AiFeatureEnum.FEATURE_XPERT)
+      }
+    }
+  )
+
+  it.each([RequestScopeLevel.ORGANIZATION, RequestScopeLevel.TENANT])(
+    'places Projects first in Features with a folder icon in %s scope',
+    (scope) => {
+      const groups = buildCloudSidebarMenuGroups(getFeatureMenus(scope, null))
+      const modules = groups.find((group) => group.key === 'modules')!.items
+      expect(modules[0]).toMatchObject({
+        link: '/project',
+        icon: 'huge-folders',
+        data: { sidebarSection: 'projects', permissionKeys: [AIPermissionsEnum.XPERT_PROJECT_VIEW] }
+      })
+      expect(modules[1].link).toBe('/xpert')
+    }
+  )
 
   it('marks the workspace menu as an onboarding target', () => {
     const menus = getFeatureMenus(RequestScopeLevel.ORGANIZATION, null)

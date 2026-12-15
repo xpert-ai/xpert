@@ -26,16 +26,7 @@ import { EmojiAvatarComponent } from '../../../../@shared/avatar'
 import { UserPipe } from '../../../../@shared/pipes/created-by.pipe'
 import { UserAvatarComponent } from '../../../../@shared/user/avatar/avatar.component'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
-import {
-  categories,
-  creation,
-  tools,
-  connections,
-  library,
-  ResourceSection,
-  sections,
-  workspaceText
-} from '../workspace-labels'
+import { categories, creation, tools, connections, ResourceSection, sections, workspaceText } from '../workspace-labels'
 import { WorkspaceLaunch } from '../workspace-launch'
 import { injectCatalog } from './catalog'
 import { filterResources, keyOf, linkedResources, WorkspaceResource } from './resources'
@@ -79,7 +70,7 @@ export class XpertWorkspaceAllComponent {
   readonly sections = sections
   readonly categories = categories
   readonly shortcuts = creation
-  readonly moreLinks = [...tools, ...connections, library]
+  readonly moreLinks = [...tools, ...connections]
   readonly shortcutIconColors = {
     xperts: 'text-info',
     knowledges: 'text-text-warning',
@@ -89,9 +80,8 @@ export class XpertWorkspaceAllComponent {
     mcp: 'text-text-accent',
     custom: 'text-[color-mix(in_oklab,var(--info),var(--chart-2))]',
     connectors: 'text-chart-2',
-    database: 'text-[color-mix(in_oklch,var(--accent-foreground),var(--chart-1))] dark:text-chart-4',
-    files: 'text-chart-1 dark:text-chart-5'
-  } satisfies Record<ResourceSection | typeof library.path, string>
+    database: 'text-[color-mix(in_oklch,var(--accent-foreground),var(--chart-1))] dark:text-chart-4'
+  } satisfies Record<ResourceSection, string>
   readonly newItems = computed(() => [
     ...creation,
     ...categories.filter(

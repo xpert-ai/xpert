@@ -3384,6 +3384,38 @@
       "WorkspaceScopeCommandsHelp": "工作空间提示词按关联范围默认启用，可在此单独停用。技能命令仍由当前命令配置控制。"
     },
     "Explore": {
+      "Directory": {
+        "Title": "探索",
+        "AllScenes": "全部场景",
+        "AllCategories": "全部分类",
+        "Sort": "综合排序",
+        "Showing": "已显示 {{count}} 项",
+        "All": "全部资源",
+        "Search": "搜索全部资源",
+        "SearchApps": "搜索应用",
+        "SearchTemplates": "搜索智能体模板",
+        "Organization": "当前组织",
+        "Name": "名称",
+        "Type": "类型",
+        "Purpose": "用途",
+        "Action": "操作",
+        "Start": "使用",
+        "Create": "用模板创建",
+        "Details": "查看详情",
+        "Connector": "查看连接器",
+        "Partial": "部分资源暂时无法加载",
+        "NoMatches": "没有匹配的资源，请尝试其他关键词",
+        "Empty": "当前范围暂无可用资源",
+        "More": "加载更多",
+        "Count": "共 {{count}} 项",
+        "Kinds": {
+          "experts": "专家",
+          "applications": "应用",
+          "templates": "智能体模板",
+          "skills": "技能",
+          "connectors": "连接器"
+        }
+      },
       "Scope": {
         "Label": "浏览范围",
         "Select": "选择浏览范围",
@@ -5771,7 +5803,6 @@
       "Assistant settings": "助理设置",
       "Assistant": "助理",
       "New task": "新建任务",
-      "ExpertSkillsConnectors": "专家·技能·连接器",
       "Skills": "技能",
       "Connectors": "连接器",
       "More": "更多",

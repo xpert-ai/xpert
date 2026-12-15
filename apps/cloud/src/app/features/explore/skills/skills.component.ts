@@ -16,20 +16,17 @@ import {
 } from '@cloud/app/@core'
 import type {
   ISkillMarketConfig,
-  ISkillMarketFeaturedSkill,
   ISkillMarketFilterGroup,
   ISkillPackage,
   ISkillRepository,
   ISkillRepositoryIndex,
   IXpertWorkspace
 } from '@cloud/app/@core'
-import { ExploreSkillDetailDialogComponent } from './detail/detail-dialog.component'
-import { ExploreSkillInstallComponent } from './install/install.component'
+import { injectSkillActions } from './skill-actions'
 import { SkillAllListComponent } from './plaza/skill-all-list.component'
 import { SkillFeaturedGridComponent } from './plaza/skill-featured-grid.component'
 import { SkillFilterPanelComponent } from './plaza/skill-filter-panel.component'
 import { SkillHotStripComponent } from './plaza/skill-hot-strip.component'
-import { SkillPlazaHeroComponent } from './plaza/skill-plaza-hero.component'
 import { SkillHotCardViewModel, SkillPlazaTab } from './plaza/skill-plaza.models'
 import { SkillPlazaTabsComponent } from './plaza/skill-plaza-tabs.component'
 import { ExploreSkillShareDialogComponent } from './share/share-dialog.component'
@@ -55,7 +52,6 @@ const EMPTY_FILTER_GROUP: ISkillMarketFilterGroup = {
     ZardButtonComponent,
     ZardIconComponent,
     ...ZardCardImports,
-    SkillPlazaHeroComponent,
     SkillPlazaTabsComponent,
     SkillFeaturedGridComponent,
     SkillHotStripComponent,
@@ -71,7 +67,6 @@ export class ExploreSkillsComponent {
   readonly workspace = input<IXpertWorkspace | null>(null)
   readonly installFromRepositoryNonce = input(0)
   readonly installedCountChange = output<number>()
-  readonly searchChange = output<string>()
 
   readonly #dialog = inject(Dialog)
   readonly #router = inject(Router)
@@ -97,7 +92,9 @@ export class ExploreSkillsComponent {
   readonly loadingSkills = signal(false)
   readonly loadingMore = signal(false)
   readonly loadingInstalledSkills = signal(false)
-  readonly installingSkillId = signal<string | null>(null)
+  private readonly skillActions = injectSkillActions(this.workspace)
+  readonly openSkillDetail = this.skillActions.openSkillDetail
+  readonly install = this.skillActions.install
 
   readonly featuredSkills = computed(() => this.market()?.featured ?? [])
   readonly filteredFeaturedSkills = computed(() => {
@@ -440,10 +437,6 @@ export class ExploreSkillsComponent {
     this.selectedHot.set(normalizeSingleSelectValue(value) ?? 'all')
   }
 
-  updateSearch(value: string) {
-    this.searchChange.emit(value)
-  }
-
   setActivePlazaTab(tab: SkillPlazaTab) {
     this.activePlazaTab.set(tab)
   }
@@ -454,64 +447,6 @@ export class ExploreSkillsComponent {
 
   showEnterpriseSkills() {
     this.activePlazaTab.set('enterprise')
-  }
-
-  openSkillDetail(item: ISkillRepositoryIndex, featured: ISkillMarketFeaturedSkill | null = null) {
-    const dialogRef = this.#dialog.open(ExploreSkillDetailDialogComponent, {
-      backdropClass: 'backdrop-blur-xs-black',
-      panelClass: 'xp-overlay-pane-dialog',
-      maxWidth: 'calc(100vw - 32px)',
-      data: {
-        item,
-        featured,
-        defaultWorkspaceName: this.workspace()?.name ?? null
-      }
-    })
-
-    dialogRef.closed.subscribe((action) => {
-      if (action === 'install') {
-        void this.install(item)
-      }
-    })
-  }
-
-  async install(item: ISkillRepositoryIndex) {
-    if (this.installingSkillId()) {
-      return
-    }
-
-    const workspaceId = this.workspace()?.id
-    if (workspaceId) {
-      await this.installToWorkspace(workspaceId, item)
-      return
-    }
-
-    this.#dialog.open(ExploreSkillInstallComponent, {
-      backdropClass: 'backdrop-blur-xs-black',
-      panelClass: 'xp-overlay-pane-dialog',
-      maxWidth: 'calc(100vw - 32px)',
-      data: item
-    })
-  }
-
-  async installToWorkspace(workspaceId: string, item: ISkillRepositoryIndex) {
-    if (!workspaceId || !item.id) {
-      return
-    }
-
-    this.installingSkillId.set(item.id)
-    try {
-      await firstValueFrom(this.#skillPackageService.installPackage(workspaceId, item.id))
-      this.#toastr.success(
-        this.#translate.instant('XP.Explore.SkillInstallSuccess', {
-          Default: 'Skill is ready. Existing installs are reused, and newer versions update automatically.'
-        })
-      )
-    } catch (error) {
-      this.#toastr.error(getErrorMessage(error))
-    } finally {
-      this.installingSkillId.set(null)
-    }
   }
 
   installedSkillTags(item: ISkillPackage) {

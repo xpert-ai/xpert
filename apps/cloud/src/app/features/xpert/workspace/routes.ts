@@ -13,11 +13,13 @@ import { XpertWorkspaceDatabaseComponent } from './database/database.component'
 import { BosiWorkspaceSkillsPageComponent } from './skills/bosi-skills-page.component'
 import { XpertWorkspaceSkillsComponent } from './skills/skills.component'
 import { XpertWorkspacePromptWorkflowsComponent } from './prompt-workflows/workflows.component'
-import { BosiConnectorsComponent, XpertConnectorsComponent } from './connectors/connectors.component'
+import { redirectConnectorCatalog } from './connectors/connector-redirect'
+import { XpertConnectorsComponent } from './connectors/connectors.component'
 import { XpertWorkspaceFilesComponent } from './files/files.component'
 
 function redirectToSelectedWorkspace(route: ActivatedRouteSnapshot) {
   const router = inject(Router)
+  if (route.queryParamMap.get('section') === 'connectors') return redirectConnectorCatalog(route)
   const appQuery = inject(AppQuery)
   const persistQuery = inject(PersistQuery)
   const workspaceId = appQuery.getValue().selectedWorkspace?.id ?? persistQuery.getValue().workspaceId
@@ -28,11 +30,9 @@ function redirectToSelectedWorkspace(route: ActivatedRouteSnapshot) {
       ? 'bosi-skills'
       : section === 'knowledges'
         ? 'bosi-knowledges'
-        : section === 'connectors'
-          ? 'bosi-connectors'
-          : section === 'files' || section === 'settings'
-            ? section
-            : null
+        : section === 'files' || section === 'settings'
+          ? section
+          : null
   const target = routeSegment ? ['/xpert/w', workspaceId, routeSegment] : ['/xpert/w', workspaceId]
 
   return workspaceId ? router.createUrlTree(target) : true
@@ -48,6 +48,8 @@ export default [
       scopeContext: 'dual-scope'
     }
   },
+  { path: ':id/bosi-connectors', redirectTo: redirectConnectorCatalog, pathMatch: 'full' },
+  { path: ':id/clawxpert-connectors', redirectTo: redirectConnectorCatalog, pathMatch: 'full' },
   {
     path: ':id',
     component: XpertWorkspaceHomeComponent,
@@ -88,15 +90,6 @@ export default [
       {
         path: 'connectors',
         component: XpertConnectorsComponent
-      },
-      {
-        path: 'clawxpert-connectors',
-        redirectTo: 'bosi-connectors',
-        pathMatch: 'full'
-      },
-      {
-        path: 'bosi-connectors',
-        component: BosiConnectorsComponent
       },
       {
         path: 'builtin',

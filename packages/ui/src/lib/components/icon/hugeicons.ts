@@ -46,9 +46,11 @@ import CreditCardIcon from '@hugeicons/core-free-icons/CreditCardIcon'
 import CrownIcon from '@hugeicons/core-free-icons/CrownIcon'
 import DashboardSquare01Icon from '@hugeicons/core-free-icons/DashboardSquare01Icon'
 import DatabaseIcon from '@hugeicons/core-free-icons/DatabaseIcon'
+import DiscoverCircleIcon from '@hugeicons/core-free-icons/DiscoverCircleIcon'
 import Delete02Icon from '@hugeicons/core-free-icons/Delete02Icon'
 import Dna01Icon from '@hugeicons/core-free-icons/Dna01Icon'
 import Drag01Icon from '@hugeicons/core-free-icons/Drag01Icon'
+import DragDropVerticalIcon from '@hugeicons/core-free-icons/DragDropVerticalIcon'
 import Edit02Icon from '@hugeicons/core-free-icons/Edit02Icon'
 import EqualSignIcon from '@hugeicons/core-free-icons/EqualSignIcon'
 import Exchange01Icon from '@hugeicons/core-free-icons/Exchange01Icon'
@@ -68,6 +70,7 @@ import GitCommitIcon from '@hugeicons/core-free-icons/GitCommitIcon'
 import GitPullRequestClosedIcon from '@hugeicons/core-free-icons/GitPullRequestClosedIcon'
 import GridViewIcon from '@hugeicons/core-free-icons/GridViewIcon'
 import HashtagIcon from '@hugeicons/core-free-icons/HashtagIcon'
+import HeadsetIcon from '@hugeicons/core-free-icons/HeadsetIcon'
 import HelpCircleIcon from '@hugeicons/core-free-icons/HelpCircleIcon'
 import HierarchySquare01Icon from '@hugeicons/core-free-icons/HierarchySquare01Icon'
 import HistoryIcon from '@hugeicons/core-free-icons/HistoryIcon'
@@ -151,6 +154,7 @@ import UnfoldMoreIcon from '@hugeicons/core-free-icons/UnfoldMoreIcon'
 import UnfoldVerticalIcon from '@hugeicons/core-free-icons/UnfoldVerticalIcon'
 import UserAdd01Icon from '@hugeicons/core-free-icons/UserAdd01Icon'
 import UserCircleIcon from '@hugeicons/core-free-icons/UserCircleIcon'
+import UserIcon from '@hugeicons/core-free-icons/UserIcon'
 import UserMultipleIcon from '@hugeicons/core-free-icons/UserMultipleIcon'
 import UserSettings01Icon from '@hugeicons/core-free-icons/UserSettings01Icon'
 import VariableIcon from '@hugeicons/core-free-icons/VariableIcon'
@@ -373,6 +377,7 @@ export const HUGE_ICONS: Readonly<Record<string, IconSvgObject>> = {
   'huge-crown': CrownIcon,
   'huge-dashboard': DashboardSquare01Icon,
   'huge-database': DatabaseIcon,
+  'huge-discover-circle': DiscoverCircleIcon,
   'huge-dna': Dna01Icon,
   'huge-edit': Edit02Icon,
   'huge-energy': FlashIcon,
@@ -396,7 +401,9 @@ export const HUGE_ICONS: Readonly<Record<string, IconSvgObject>> = {
   'huge-git-commit': GitCommitIcon,
   'huge-git-pull-request-closed': GitPullRequestClosedIcon,
   'huge-grip': Drag01Icon,
+  'huge-grip-vertical': DragDropVerticalIcon,
   'huge-hash': HashtagIcon,
+  'huge-headset': HeadsetIcon,
   'huge-help': HelpCircleIcon,
   'huge-history': HistoryIcon,
   'huge-home': Home01Icon,
@@ -474,6 +481,7 @@ export const HUGE_ICONS: Readonly<Record<string, IconSvgObject>> = {
   'huge-undo': UndoIcon,
   'huge-unfold-vertical': UnfoldVerticalIcon,
   'huge-user': UserCircleIcon,
+  'huge-user-single': UserIcon,
   'huge-user-add': UserAdd01Icon,
   'huge-user-settings': UserSettings01Icon,
   'huge-users': UserMultipleIcon,

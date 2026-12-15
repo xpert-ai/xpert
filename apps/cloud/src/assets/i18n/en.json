@@ -3656,7 +3656,7 @@
       "My events": "My events",
       "Assistant": "Assistant",
       "New task": "New task",
-      "ExpertSkillsConnectors": "Experts · Skills · Connectors",
+      "Explore": "Explore",
       "Skills": "Skills",
       "Connectors": "Connectors",
       "More": "More",
@@ -4374,6 +4374,38 @@
       "WorkspaceScopeCommandsHelp": "Workspace prompts follow their expert associations and are enabled by default. You can explicitly disable a prompt for this expert; skill commands follow this command profile."
     },
     "Explore": {
+      "Directory": {
+        "Title": "Explore",
+        "AllScenes": "All scenarios",
+        "AllCategories": "All categories",
+        "Sort": "Recommended",
+        "Showing": "Showing {{count}}",
+        "All": "All resources",
+        "Search": "Search all resources",
+        "SearchApps": "Search applications",
+        "SearchTemplates": "Search agent templates",
+        "Organization": "Current organization",
+        "Name": "Name",
+        "Type": "Type",
+        "Purpose": "Purpose",
+        "Action": "Action",
+        "Start": "Use",
+        "Create": "Create from template",
+        "Details": "View details",
+        "Connector": "View connector",
+        "Partial": "Some resources could not be loaded.",
+        "NoMatches": "No matching resources. Try a different search.",
+        "Empty": "No resources available in this scope.",
+        "More": "Show more",
+        "Count": "{{count}} results",
+        "Kinds": {
+          "experts": "Expert",
+          "applications": "Application",
+          "templates": "Agent template",
+          "skills": "Skill",
+          "connectors": "Connector"
+        }
+      },
       "Scope": {
         "Label": "Browsing scope",
         "Select": "Choose a browsing scope",

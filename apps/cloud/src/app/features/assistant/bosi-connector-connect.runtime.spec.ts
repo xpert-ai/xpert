@@ -4,10 +4,10 @@ import { signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import type { WorkspaceConnectorConnectResult } from '@xpert-ai/chatkit-types'
 import { of, Subject, throwError } from 'rxjs'
-import { WORKSPACE_CONNECTOR_DIALOG } from '../xpert/workspace/connectors/workspace-connector-dialog'
+import { WORKSPACE_CONNECTOR_DIALOG } from '@cloud/app/@shared/connectors/workspace-connector-dialog'
 import { injectBosiConnectorConnect } from './bosi-connector-connect.runtime'
 
-jest.mock('../xpert/workspace/connectors/connectors.component', () => ({ XpertConnectorsComponent: class {} }))
+jest.mock('@cloud/app/@shared/connectors/connector-catalog.component', () => ({ ConnectorCatalogComponent: class {} }))
 jest.mock('../../@core/state', () => ({ API_PREFIX: '/api' }))
 
 const target = { workspaceId: 'workspace', bindingId: 'binding' }

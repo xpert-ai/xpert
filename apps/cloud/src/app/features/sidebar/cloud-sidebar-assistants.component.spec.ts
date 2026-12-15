@@ -740,6 +740,27 @@ describe('CloudSidebarAssistantsComponent', () => {
     expect(names()).toEqual(['Assistant 1', 'Assistant 2', 'Assistant 3', 'Assistant 4', 'Assistant 5'])
   })
 
+  it('keeps the trailing drag handle separate from assistant selection and hides it when collapsed', async () => {
+    const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
+    fixture.componentRef.setInput('embedded', true)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    fixture.detectChanges()
+
+    const host: HTMLElement = fixture.nativeElement
+    const handle = host.querySelector<HTMLElement>('.cloud-sidebar-assistants__drag-handle.cdk-drag-handle')
+    expect(handle?.classList).toContain('order-last')
+    expect(handle?.querySelector('z-icon')?.getAttribute('zType')).toBe('huge-grip-vertical')
+    const onRowClick = jest.fn()
+    handle?.parentElement?.addEventListener('click', onRowClick)
+    handle?.click()
+    expect(onRowClick).not.toHaveBeenCalled()
+
+    fixture.componentRef.setInput('collapsed', true)
+    fixture.detectChanges()
+    expect(host.querySelector('.cloud-sidebar-assistants__drag-handle')).toBeNull()
+  })
+
   it('persists drag ordering in local storage and restores it for the same user scope', async () => {
     assistantBindingService.getAvailableXperts.mockReturnValue(
       of([

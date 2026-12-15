@@ -599,14 +599,8 @@
 }
 
 .cloud-sidebar-assistants__drag-handle {
-  width: 0.75rem;
-  flex: 0 0 0.75rem;
-  color: var(--muted-foreground);
-  cursor: grab;
-  font-size: 0.875rem;
   opacity: 0;
   pointer-events: none;
-  touch-action: none;
   transition: opacity 160ms ease;
 }
 
@@ -614,20 +608,6 @@
 .cloud-sidebar-assistants__item:focus-within .cloud-sidebar-assistants__drag-handle {
   opacity: 1;
   pointer-events: auto;
-}
-
-.cloud-sidebar-assistants__drag-handle:active {
-  cursor: grabbing;
-}
-
-.cloud-sidebar-assistants.is-embedded .cloud-sidebar-assistants__drag-handle {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  left: 0.125rem;
-  flex-basis: auto;
-  line-height: 1;
-  transform: translateY(-50%);
 }
 
 .cloud-sidebar-assistants.is-collapsed .cloud-sidebar-assistants__item {
@@ -905,15 +885,6 @@
 .cloud-sidebar-assistants.is-embedded .cloud-sidebar-assistants__item:focus-within .cloud-sidebar-assistants__settings {
   opacity: 1;
   pointer-events: auto;
-}
-
-.cloud-sidebar-assistants.is-embedded:not(.is-collapsed)
-  .cloud-sidebar-assistants__item:hover
-  .cloud-sidebar-assistants__content,
-.cloud-sidebar-assistants.is-embedded:not(.is-collapsed)
-  .cloud-sidebar-assistants__item:focus-within
-  .cloud-sidebar-assistants__content {
-  padding-right: 2rem;
 }
 
 .cloud-sidebar-assistants__settings:hover {

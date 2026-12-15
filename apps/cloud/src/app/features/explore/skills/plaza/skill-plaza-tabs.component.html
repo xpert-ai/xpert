@@ -1,20 +1,34 @@
-<nav z-tab-nav-bar class="m-0" zSize="lg" stretchTabs="false" alignTabs="start" disableRipple>
-  <button z-tab-link type="button" [active]="active() === 'featured'" (click)="setActive('featured')">
-    {{ 'XP.Explore.OfficialFeatured' | translate: { Default: 'Official Picks' } }}
-    @if (featuredCount()) {
-      <span class="ml-1 text-xs text-muted-foreground">{{ featuredCount() }}</span>
+<button
+  z-button
+  zType="outline"
+  zSize="lg"
+  type="button"
+  z-menu
+  zPlacement="bottomLeft"
+  [zMenuTriggerFor]="menu"
+  class="max-w-full cursor-pointer"
+>
+  @for (item of options; track item.id) {
+    @if (active() === item.id) {
+      <span class="truncate">{{ item.label | translate }}</span>
+      <span class="text-muted-foreground">{{ item.count() }}</span>
     }
-  </button>
-  <button z-tab-link type="button" [active]="active() === 'enterprise'" (click)="setActive('enterprise')">
-    {{ 'XP.Explore.EnterpriseArea' | translate: { Default: 'Enterprise Area' } }}
-    @if (enterpriseCount()) {
-      <span class="ml-1 text-xs text-muted-foreground">{{ enterpriseCount() }}</span>
+  }
+  <z-icon zType="huge-chevron-down" zSize="sm" />
+</button>
+<ng-template #menu>
+  <div z-menu-content class="w-60 max-w-[90vw]">
+    @for (item of options; track item.id) {
+      <button
+        z-menu-item
+        type="button"
+        [attr.aria-pressed]="active() === item.id"
+        (menuItemTriggered)="setActive(item.id)"
+        class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+      >
+        {{ item.label | translate }}
+        <span class="ml-auto text-xs text-muted-foreground">{{ item.count() }}</span>
+      </button>
     }
-  </button>
-  <button z-tab-link type="button" [active]="active() === 'favorites'" (click)="setActive('favorites')">
-    {{ 'XP.Explore.MyFavorites' | translate: { Default: 'My Favorites' } }}
-    @if (favoritesCount()) {
-      <span class="ml-1 text-xs text-muted-foreground">{{ favoritesCount() }}</span>
-    }
-  </button>
-</nav>
+  </div>
+</ng-template>

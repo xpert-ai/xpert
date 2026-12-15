@@ -47,6 +47,7 @@ const LOADING_STATE: RecentProjectsState = { items: [], loading: true, error: ''
   host: { class: 'block min-w-0' }
 })
 export class CloudSidebarProjectsComponent {
+  readonly icon = input<string | null>(null)
   readonly collapsed = input(false)
   readonly active = input(false)
   readonly clicked = output<void>()

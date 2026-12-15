@@ -1137,6 +1137,38 @@
       "RemoteComponentLoadFailedHint": "The remote component did not start. Try again or review the technical details."
     },
     "Explore": {
+      "Directory": {
+        "Title": "Explore",
+        "AllScenes": "All scenarios",
+        "AllCategories": "All categories",
+        "Sort": "Recommended",
+        "Showing": "Showing {{count}}",
+        "All": "All resources",
+        "Search": "Search all resources",
+        "SearchApps": "Search applications",
+        "SearchTemplates": "Search agent templates",
+        "Organization": "Current organization",
+        "Name": "Name",
+        "Type": "Type",
+        "Purpose": "Purpose",
+        "Action": "Action",
+        "Start": "Use",
+        "Create": "Create from template",
+        "Details": "View details",
+        "Connector": "View connector",
+        "Partial": "Some resources could not be loaded.",
+        "NoMatches": "No matching resources. Try a different search.",
+        "Empty": "No resources available in this scope.",
+        "More": "Show more",
+        "Count": "{{count}} results",
+        "Kinds": {
+          "experts": "Expert",
+          "applications": "Application",
+          "templates": "Agent template",
+          "skills": "Skill",
+          "connectors": "Connector"
+        }
+      },
       "Scope": {
         "Label": "Browsing scope",
         "Select": "Choose a browsing scope",
@@ -4654,7 +4686,7 @@
       "My events": "My events",
       "Connectors": "Connectors",
       "Skills": "Skills",
-      "ExpertSkillsConnectors": "Experts · Skills · Connectors",
+      "Explore": "Explore",
       "More": "More",
       "Library": "Resource library",
       "My knowledgebases": "My knowledgebases",
