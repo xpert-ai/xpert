@@ -1029,3 +1029,9 @@ constructor(
 - 需要知识库上传、知识流水线或文档派生资产目录时用 `KnowledgeWorkAreaResolver`。
 - 需要浏览受控子目录时用 `VolumeSubtreeClient`。
 - 保留旧 static helper 只做兼容，不要把它们当作新的主入口。
+
+## 同一助手在不同会话里看到的文件不同
+
+1. 确认会话是否绑定项目。有项目时先核对项目 ID、成员权限和项目文件工作区。
+2. 对非项目会话，比较实际 Assistant ID 及创建时的 `workspaceDataScope`。`shared` 的授权用户看到同一根目录，`user` 按用户隔离。相同助手名称或相同创作工作区都不能证明使用了同一卷。
+3. 比较会话 `/workspace` 返回的相对路径与运行时路径映射。文件面板列出工作区内容，`/files` 只列出会话附件。不要通过拼接服务器绝对路径或更换用户 ID 修复差异。

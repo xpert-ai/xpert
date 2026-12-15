@@ -1,22 +1,23 @@
 import { UserType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { isInteractiveRequestInitiator } from '../core/context/request-initiator'
+import { queueIdentityFixture } from './managed-queue-identity.test-fixture'
 import { ManagedQueueProcessor } from './managed-queue.processor'
 
-function fixture() {
+function fixture(actorType: 'user' | 'service' = 'service') {
 	const initiator = { tenantId: 'tenant', organizationId: 'org', userId: 'human', authenticationType: 'user' }
-	const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'executor', type: 'service' }
+	const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'executor', type: actorType }
 	const handle = jest.fn(async () => {
 		expect(RequestContext.currentUserId()).toBe('executor')
 		expect(RequestContext.currentInitiator()).toEqual(initiator)
 		expect(isInteractiveRequestInitiator(RequestContext.currentInitiator())).toBe(false)
 	})
-	const resolve = jest.fn(async (id: string) => ({
+	const { adapter, commands, users } = queueIdentityFixture(async (id, tenantId) => ({
 		id,
-		tenantId: 'tenant',
-		type: id === 'executor' ? UserType.COMMUNICATION : UserType.USER
+		tenantId,
+		type: actorType === 'service' && id === 'executor' ? UserType.COMMUNICATION : UserType.USER
 	}))
-	const processor = new ManagedQueueProcessor({ resolve: () => handle } as never, { resolve } as never, null, null)
+	const processor = new ManagedQueueProcessor({ resolve: () => handle } as never, adapter, null, null)
 	const data = {
 		pluginName: 'plugin',
 		queueName: 'queue',
@@ -28,20 +29,31 @@ function fixture() {
 		payload: { initiator: { userId: 'untrusted' } }
 	}
 	return {
-		resolve,
+		commands,
+		users,
 		handle,
 		run: (source: object = initiator) =>
 			processor.process({ id: 'job', data: { ...data, initiator: source } } as never)
 	}
 }
 it('resolves both actors again on retry and never grants a background task live request privileges', async () => {
-	const { resolve, handle, run } = fixture()
+	const { commands, users, handle, run } = fixture()
 	await run()
-	expect(resolve).toHaveBeenCalledWith('human', 'tenant', 'org')
-	resolve
-		.mockResolvedValueOnce({ id: 'executor', tenantId: 'tenant', type: UserType.COMMUNICATION })
-		.mockRejectedValueOnce(new Error('Revoked'))
+	expect(commands.execute).toHaveBeenCalledWith(
+		expect.objectContaining({
+			actor: { userId: 'human', tenantId: 'tenant', organizationId: 'org', kind: 'user' }
+		})
+	)
+	commands.execute.mockRejectedValueOnce(new Error('Revoked'))
 	await expect(run()).rejects.toThrow('Revoked')
+	expect(users.load).toHaveBeenCalledTimes(4)
+	expect(handle).toHaveBeenCalledTimes(1)
+	expect(RequestContext.currentInitiator()).toBeNull()
+})
+it('keeps the queued initiator when restoring a different ordinary execution identity', async () => {
+	const { commands, handle, run } = fixture('user')
+	await run()
+	expect(commands.execute.mock.calls.map(([command]) => command.actor.userId)).toEqual(['executor', 'human'])
 	expect(handle).toHaveBeenCalledTimes(1)
 	expect(RequestContext.currentInitiator()).toBeNull()
 })

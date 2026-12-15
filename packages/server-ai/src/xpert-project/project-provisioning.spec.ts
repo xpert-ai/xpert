@@ -5,7 +5,11 @@ import { PluginApplicationInstallation } from '../plugin-resource/plugin-applica
 import { XpertProjectTypeService } from './services/project-type.service'
 import type { IUser, IXpert } from '@xpert-ai/contracts'
 import type { CommandBus, QueryBus } from '@nestjs/cqrs'
-import { EntityManager, type DeepPartial, type Repository } from 'typeorm'
+import { randomUUID } from 'node:crypto'
+import { DataSource, EntityManager, Table, type DeepPartial, type Repository } from 'typeorm'
+import { coreEntities } from '@xpert-ai/server-core'
+import { ALL_AI_ENTITIES } from '../core/entities'
+import { ensureProject } from './services/project-provisioning'
 import type { ConnectorService } from '../connector/connector.service'
 import type { PublishedXpertAccessService } from '../xpert/published-access/index'
 import type { GetAccessiblePublishedXpertQuery } from '../xpert/published-agent/get-accessible-published-xpert.query'
@@ -156,6 +160,32 @@ describe('XpertProjectService direct and managed provisioning', () => {
         project.name = 'User name'
         await harness.service.ensureManagedProject(input)
         expect(project.name).toBe('User name')
+    })
+
+    it('initializes the authorized project even when a partial save returns null scope columns', async () => {
+        const requester = buildRequester([])
+        const { service, repository, createdProject, content } = buildHarness({ requester })
+        createdProject.xperts = [requester]
+        repository.findOne.mockResolvedValue(createdProject)
+        repository.save.mockResolvedValueOnce(new XpertProject({ tenantId: null, organizationId: null, ownerId: null }))
+
+        const result = await service.ensureManagedProject({
+            projectId: createdProject.id,
+            xpertId: requester.id,
+            name: 'Updated name',
+            status: 'active'
+        })
+
+        expect(repository.save).toHaveBeenCalledWith({ id: createdProject.id, name: 'Updated name', status: 'active' })
+        expect(content.initialize).toHaveBeenCalledWith(
+            expect.objectContaining({
+                tenantId: 'tenant-1',
+                organizationId: 'org-1',
+                ownerId: 'user-1',
+                name: 'Updated name'
+            })
+        )
+        expect(result.xpertIds).toEqual([requester.id])
     })
 
     it('keeps entity names owned by the application after conversation bootstrap', async () => {
@@ -636,6 +666,101 @@ function buildHarness(input: { requester: IXpert; roles?: IXpert[] }) {
         pipelines
     }
 }
+
+const databaseUrl = process.env.XPERT_EXECUTION_TEST_DATABASE_URL
+const postgres = databaseUrl ? describe : describe.skip
+
+postgres('Managed project initialization / PostgreSQL', () => {
+    const schema = 'project_provision_' + randomUUID().replace(/-/g, '')
+    let db: DataSource
+
+    beforeAll(async () => {
+        if (!new URL(databaseUrl).pathname.startsWith('/xpert_execution_test_'))
+            throw new Error('Dedicated test database required')
+        db = await new DataSource({
+            type: 'postgres',
+            url: databaseUrl,
+            schema,
+            entities: [...coreEntities, ...ALL_AI_ENTITIES],
+            uuidExtension: 'pgcrypto',
+            extra: { options: `-c search_path=${schema},public` }
+        }).initialize()
+        const runner = db.createQueryRunner()
+        try {
+            await runner.createSchema(schema)
+            // The project lookup joins its Assistants and their eager tags.
+            const project = db.getMetadata(XpertProject)
+            const assistants = project.findRelationWithPropertyPath('xperts')
+            const xpert = assistants.inverseEntityMetadata
+            const tags = xpert.findRelationWithPropertyPath('tags')
+            for (const table of [
+                project,
+                xpert,
+                assistants.junctionEntityMetadata,
+                tags.inverseEntityMetadata,
+                tags.junctionEntityMetadata
+            ]) {
+                await runner.createTable(Table.create(table, db.driver))
+            }
+        } finally {
+            await runner.release()
+        }
+    }, 30_000)
+
+    afterEach(() => jest.restoreAllMocks())
+    afterAll(async () => {
+        if (db?.isInitialized) {
+            await db.query(`DROP SCHEMA "${schema}" CASCADE`)
+            await db.destroy()
+        }
+    })
+
+    it.each(['bootstrap', 'rename', 'archive'])(
+        'keeps the project scope on the first %s update and retry',
+        async (change) => {
+            const id = randomUUID()
+            const scope = { tenantId: randomUUID(), organizationId: randomUUID(), ownerId: randomUUID() }
+            const requester = { ...buildRequester([]), tenantId: scope.tenantId, organizationId: scope.organizationId }
+            jest.spyOn(RequestContext, 'currentUser').mockReturnValue({
+                id: scope.ownerId,
+                tenantId: scope.tenantId
+            } as IUser)
+            jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(scope.organizationId)
+            const repository = db.getRepository(XpertProject)
+            const name = 'Original name'
+            const settings =
+                change === 'bootstrap'
+                    ? { conversationBootstrap: { conversationId: randomUUID(), initialName: name } }
+                    : {}
+            await repository.insert({ id, ...scope, name, status: 'active', settings })
+            const expected = {
+                id,
+                ...scope,
+                name: change === 'rename' ? 'Updated name' : name,
+                status: change === 'archive' ? 'archived' : 'active'
+            } as const
+            const initialize = jest.fn(async (project: XpertProject) => {
+                expect(project).toMatchObject(expected)
+            })
+            const store = {
+                repository,
+                initialize,
+                types: projectTypeTestService(),
+                queryBus: {} as QueryBus,
+                create: jest.fn(),
+                resolveXpert: async () => requester
+            }
+            const input = { projectId: id, xpertId: requester.id, name: expected.name, status: expected.status }
+            await ensureProject(store, input)
+            const saved = await repository.findOneByOrFail({ id })
+            expect(saved).toMatchObject(expected)
+            if (change === 'bootstrap') expect(saved.settings.conversationBootstrap.nameResolved).toBe(true)
+            await ensureProject(store, input)
+            expect(initialize).toHaveBeenCalledTimes(2)
+            expect(store.create).not.toHaveBeenCalled()
+        }
+    )
+})
 
 function projectTypeTestService() {
     return new XpertProjectTypeService(

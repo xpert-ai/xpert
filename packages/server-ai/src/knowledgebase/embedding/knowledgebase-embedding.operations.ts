@@ -1,15 +1,21 @@
+import { resolveProviderModelConfiguration } from '../../copilot-model/utils/resolve-provider-model-configuration'
+import { AuthorizeManagedModelQuery, type ManagedModelInvocation } from '../../model-access/queries/index'
+import { managedQueryEmbedding } from './managed-query-embedding'
 import { Embeddings } from '@langchain/core/embeddings'
 import { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import {
     AiModelTypeEnum,
     IKnowledgebase,
+    KnowledgeFilterNode,
     KnowledgebaseStatusEnum,
+    isDocumentKnowledgebaseType,
     mapTranslationLanguage,
     TCopilotModel,
+    resolveModelParameterOptions,
     IModelAccessResolution
 } from '@xpert-ai/contracts'
 
-import { BadRequestException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException } from '@nestjs/common'
 
 import { IRerank } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
@@ -31,7 +37,7 @@ import { Knowledgebase } from '../persistence/knowledgebase.entity'
 
 import {
     createEmbeddingCollectionName,
-    createEmbeddingFingerprint,
+    configuredEmbeddingFingerprint,
     TResolvedEmbeddingModelTarget
 } from './embedding-state'
 
@@ -45,10 +51,28 @@ import { TEmbeddingCopilotModel, TKnowledgebaseModelContext } from './knowledgeb
 interface KnowledgebaseEmbeddingOperationsContext {
     commandBus: CommandBus
     findOne: (id: string, options?: FindOneOptions<Knowledgebase>) => Promise<Knowledgebase>
+    findOneForSearch?: (id: string, options: FindOneOptions<Knowledgebase>) => Promise<Knowledgebase>
     i18nService: I18nService
     queryBus: QueryBus
     // Searches can use the legacy collection name (the library ID) without initializing its index.
     legacyStateWriter?: Pick<Repository<Knowledgebase>, 'update'>
+}
+
+// Only mandatory exclusions can prove an empty search. Other predicates still run in the vector store.
+function excludedSearchDocuments(node: KnowledgeFilterNode, ids = new Set<string>()) {
+    if (node.kind === 'group') {
+        if (node.operator === 'and') {
+            for (const child of node.children) excludedSearchDocuments(child, ids)
+        }
+    } else if (
+        node.field === 'document.id' &&
+        node.operator === 'notIn' &&
+        node.value?.kind === 'literal' &&
+        Array.isArray(node.value.value)
+    ) {
+        for (const id of node.value.value) if (typeof id === 'string') ids.add(id)
+    }
+    return ids
 }
 
 export class KnowledgebaseEmbeddingOperations {
@@ -195,19 +219,18 @@ export class KnowledgebaseEmbeddingOperations {
             throw new BadRequestException('Embedding model is required')
         }
 
+        const explicitDimensions = this.resolveConfiguredEmbeddingDimensions(resolvedModel)
         const dimensions = await this.resolveEmbeddingDimensions(resolvedModel, modelContext)
-        const fingerprint = createEmbeddingFingerprint({
-            provider: this.getEmbeddingProviderName(resolvedModel),
-            model: this.getEmbeddingModelName(resolvedModel),
-            dimensions,
-            options: resolvedModel.options ?? null,
-            providerConfig: {
-                providerId: resolvedModel.copilot?.modelProvider?.id ?? null,
-                providerName: resolvedModel.copilot?.modelProvider?.providerName ?? null,
-                providerType: resolvedModel.copilot?.modelProvider?.providerType ?? null,
-                options: resolvedModel.copilot?.modelProvider?.options ?? null
-            }
-        })
+        // A dimension probe already normalized the model via the shared factory. Explicit sizes skip that call.
+        const effective =
+            explicitDimensions && resolvedModel.copilot?.modelProvider?.id
+                ? (
+                      await resolveProviderModelConfiguration(this.context.queryBus, resolvedModel.copilot, {
+                          ...resolvedModel
+                      })
+                  ).resolvedCopilotModel
+                : { ...resolvedModel, options: resolveModelParameterOptions(resolvedModel.options, []) }
+        const fingerprint = configuredEmbeddingFingerprint(effective, dimensions)
 
         return {
             copilotModel: resolvedModel,
@@ -263,6 +286,7 @@ export class KnowledgebaseEmbeddingOperations {
         collectionName: string
         requiredEmbeddings: boolean
         rerankEnabled: boolean
+        invocation?: ManagedModelInvocation
         embeddingMetadata: TEmbeddingVectorMetadata
         modelContext?: TKnowledgebaseModelContext
     }) {
@@ -294,6 +318,7 @@ export class KnowledgebaseEmbeddingOperations {
             embeddings = await this.context.queryBus.execute<CopilotModelGetEmbeddingsQuery, Embeddings>(
                 new CopilotModelGetEmbeddingsQuery(copilot, copilotModel as TCopilotModel, {
                     ...options.modelContext,
+                    invocation: options.invocation,
                     tokenCallback: (token) => {
                         // execution.tokens += (token ?? 0)
                     },
@@ -409,12 +434,61 @@ export class KnowledgebaseEmbeddingOperations {
             rerankEnabled
         )
         await this.ensureLegacyActiveEmbeddingState(knowledgebase, requiredEmbeddings, modelContext)
+        return this.createActiveStore(knowledgebase, requiredEmbeddings, rerankEnabled, modelContext)
+    }
+
+    async getSearchVectorStore(
+        id: string,
+        modelContext: TKnowledgebaseModelContext = {},
+        filter?: KnowledgeFilterNode
+    ) {
+        if (typeof id !== 'string' || !id.trim() || !this.context.findOneForSearch) throw new ForbiddenException()
+        const knowledgebase = await this.context.findOneForSearch(id, {
+            relations: this.getActiveVectorStoreRelations(true, false)
+        })
+        if (!knowledgebase || knowledgebase.id !== id) throw new ForbiddenException()
+        if (
+            isDocumentKnowledgebaseType(knowledgebase.type) &&
+            !knowledgebase.wikiConfig?.enabled &&
+            knowledgebase.documents
+        ) {
+            if (!knowledgebase.documents.length) return null
+            if (filter) {
+                const excluded = excludedSearchDocuments(filter)
+                if (excluded.size && knowledgebase.documents.every((doc) => doc.id && excluded.has(doc.id))) return null
+            }
+        }
+        const candidate = managedQueryEmbedding(knowledgebase)
+        const invocation = candidate
+            ? await this.context.queryBus.execute(new AuthorizeManagedModelQuery(id, modelContext))
+            : undefined
+        if (
+            candidate &&
+            (!invocation ||
+                invocation.originId !== id ||
+                invocation.index.modelId !== candidate.index.modelId ||
+                invocation.index.collectionName !== candidate.index.collectionName ||
+                invocation.index.dimensions !== candidate.index.dimensions ||
+                invocation.index.fingerprint !== candidate.index.fingerprint)
+        )
+            throw new ForbiddenException()
+        return this.createActiveStore(knowledgebase, true, false, modelContext, invocation)
+    }
+
+    private createActiveStore(
+        knowledgebase: IKnowledgebase,
+        requiredEmbeddings: boolean,
+        rerankEnabled: boolean,
+        modelContext?: TKnowledgebaseModelContext,
+        invocation?: ManagedModelInvocation
+    ) {
         const copilotModel = knowledgebase.copilotModel
         const collectionName = knowledgebase.embeddingCollectionName ?? knowledgebase.id
         return this.createVectorStoreForModel({
             knowledgebase,
             copilotModel,
             collectionName,
+            invocation,
             requiredEmbeddings,
             rerankEnabled,
             modelContext,

@@ -198,6 +198,13 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "ModelQueryEmbeddingOnly": "本次模型调用仅允许生成检索向量。",
+        "ConsumptionScopeMismatch": "该资源属于其他组织。",
+        "ConsumptionPermissionRequired": "使用该资源需要会员使用权限。",
+        "ConsumptionMembershipRequired": "使用该资源需要有效会员。",
+        "ConsumptionIdentityChanged": "计费身份已变更。",
+        "ConsumptionMembershipChanged": "执行期间会员或套餐发生变更。",
+        "KnowledgebaseEmbeddingIndexInvalid": "知识库向量索引信息不完整或与模型不匹配，请重建索引。",
         "OnboardingModelRequired": "请先配置并保存可用的默认 AI 模型，再继续初始化。",
         "SetupApplicationRuntimeUnavailable": "已安装的插件未提供此应用，请检查版本和加载状态。",
         "SetupApplicationCatalogUnavailable": "暂时无法读取应用插件信息，请重试。",
@@ -1444,6 +1451,7 @@
         "KnowledgebaseWikiFingerprintStale": "Wiki 任务的配置指纹已不再生效。",
         "KnowledgebaseWikiIndexCreateFailed": "无法创建确定性的 Wiki 索引页。",
         "KnowledgebaseWikiBillingPrincipalRequired": "调度 Wiki 生成任务需要有效的计费主体和租户。",
+        "ModelUsageSettlementPending": "模型用量结算 {{id}} 已重试 {{attempts}} 次，仍未完成。",
         "ModelUsageDeliveryReceiptMissing": "无法加载模型用量投递凭证。",
         "ModelUsageDeliveryPayloadMismatch": "同一模型用量请求被使用不同的计费数据重放。",
         "KnowledgeDocumentSoftDeleteUnavailable": "派生数据清理能力启用前，暂不支持文档软删除。",

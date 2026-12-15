@@ -1,3 +1,4 @@
+import { ResolveManagedResourceHandler } from './resolve-managed-resource.handler'
 import { KnowledgebaseGetOneHandler } from './get-one.handler'
 import { KnowledgeSearchQueryHandler } from './knowledge-search.handler'
 import { KnowledgeFolderOptionsHandler } from './knowledge-folder-options.handler'
@@ -9,6 +10,7 @@ import { KnowledgeStrategyHandler } from './strategy.handler'
 import { KnowledgeTaskServiceHandler } from './task-service.handler'
 
 export const QueryHandlers = [
+    ResolveManagedResourceHandler,
     KnowledgeSearchQueryHandler,
     KnowledgeFolderOptionsHandler,
     KnowledgeFilterValueOptionsHandler,

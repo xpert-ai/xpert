@@ -1,0 +1,21 @@
+---
+title: 'Assistant profiles and extension tabs'
+---
+
+Hover over an Assistant avatar in the expanded or collapsed Cloud sidebar. Move into the card to inspect it. Escape exits the active interaction. Clicking a navigation item still switches conversations.
+
+## Read the indicators
+
+The header shows the name, version, tags and summary. Basic information identifies the creator from `createdBy`. The publication date does not identify a separate publisher. Opening the card does not require navigating to the authoring workspace.
+
+| Indicator                         | Meaning                                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Skills                            | Accessible installed inventory in the workspace, independent of whether the primary agent mounts Skills middleware. |
+| Tools and sub-agents              | Distinct available tools and direct child agents, respectively.                                                     |
+| Conversations in the last 30 days | Activity in a rolling window. A dash means an optional source was unavailable. It does not indicate a zero count.   |
+
+## Extend the card
+
+`GET /api/xpert/:id/profile` returns selected display fields and indicators. Plugins declare tabs through `agent.profile.tabs`. The host filters tabs by Assistant version family and required features, mounts only the active remote view and tears it down on tab change or close.
+
+For a missing tab, check the selected Assistant version, plugin availability and required features. The server authorizes project reads and approvals independently. Closing the view leaves accepted server tasks running. Read their current state when reopening it.

@@ -93,7 +93,7 @@ describe('middleware model actual usage recording', () => {
             )
             return clients[clients.length - 1]
         }
-        return { create, scope, dispatch, pricing, recordModelUsage, provider }
+        return { create, scope, dispatch, pricing, recordModelUsage, provider, service, clients }
     }
 
     it('records provider quantities with the captured price and trusted model/identity scope', async () => {
@@ -185,6 +185,58 @@ describe('middleware model actual usage recording', () => {
             ['user', 'provider-request'],
             ['other-user', 'other-request']
         ])
+    })
+
+    it('hands actual charge inputs to the host outbox without exposing the provider or double reporting', async () => {
+        const f = fixture()
+        const captureTokenRecord = jest.fn()
+        const access = { billableUserId: 'payer', entitlement: { membershipPeriodId: 'original' } }
+        f.dispatch.mockResolvedValueOnce(access)
+        await f.service.createModelClient(
+            { copilotId: 'copilot', model: 'configured-model', modelType: AiModelTypeEnum.LLM },
+            { skipTokenRecord: true, captureTokenRecord },
+            f.scope
+        )
+        const { handleLLMTokens } = f.clients[0]
+        const usage = {
+            totalTokens: 15,
+            totalPrice: 0.25,
+            currency: 'CNY',
+            priceAuthority: 'provider',
+            cacheReadInputTokens: 7
+        }
+        const report = {
+            copilot: { modelProvider: { credentials: { key: 'private-key' } } },
+            requestId: 'sdk-id',
+            usage
+        }
+        await handleLLMTokens({ ...report, usage: { ...usage, type: 'estimated' } } as never)
+        await handleLLMTokens(report as never)
+        expect(captureTokenRecord).toHaveBeenCalledTimes(1)
+        const [record] = captureTokenRecord.mock.calls[0]
+        expect(record).toMatchObject({
+            requestId: 'sdk-id',
+            model: 'configured-model',
+            recordedAt: expect.any(Date),
+            tokenUsed: 15,
+            priceUsed: 0.25,
+            currency: 'CNY',
+            source: { modelProvider: { id: 'provider-scope' } },
+            tokenDetails: { cacheReadInputTokens: 7 },
+            modelAccess: access
+        })
+        expect(JSON.stringify(record)).not.toContain('private-key')
+        expect(f.dispatch).toHaveBeenCalledTimes(1)
+    })
+
+    it('retains the provider report as unpriced when post-call pricing fails', async () => {
+        const f = fixture()
+        const options = await f.create()
+        f.pricing.mockImplementation(() => {
+            throw new Error('pricing unavailable')
+        })
+        await options.handleModelUsage(report)
+        expect(f.recordModelUsage.mock.calls[0][2].rules).toEqual([])
     })
 
     it('propagates accounting failure and never creates a client after access denial', async () => {

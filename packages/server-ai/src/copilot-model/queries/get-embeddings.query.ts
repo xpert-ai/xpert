@@ -1,3 +1,4 @@
+import type { ManagedModelInvocation } from '../../model-access/queries/index'
 import { ICopilot, ICopilotModel, IModelAccessResolution, ModelUsageReport } from '@xpert-ai/contracts'
 import { IQuery } from '@nestjs/cqrs'
 
@@ -15,6 +16,7 @@ export class CopilotModelGetEmbeddingsQuery implements IQuery {
             tokenCallback?: (tokens: number) => void
             modelUsageCallback?: (report: ModelUsageReport) => void | Promise<void>
             modelAccessCallback?: (modelAccess: IModelAccessResolution) => void
+            invocation?: ManagedModelInvocation
             xpertId?: string
             threadId?: string
         }

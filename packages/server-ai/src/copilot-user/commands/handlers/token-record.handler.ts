@@ -4,10 +4,9 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { CommandHandler, ICommandHandler, QueryBus } from '@nestjs/cqrs'
 import { I18nService } from 'nestjs-i18n'
 import { CopilotGetOneQuery } from '../../../copilot/queries'
-import { ExceedingLimitException } from '../../../core/errors'
+import { ModelUsageLimitException } from '../../../copilot-usage/model-usage/model-usage-acknowledgement'
 import { ModelAccessService } from '../../../model-access'
 import { CopilotUsageService } from '../../../copilot-usage'
-import { CopilotTokenUsageDeliveryService } from '../../copilot-token-usage-delivery.service'
 import { CopilotTokenRecordCommand } from '../token-record.command'
 
 @CommandHandler(CopilotTokenRecordCommand)
@@ -16,14 +15,13 @@ export class CopilotTokenRecordHandler implements ICommandHandler<CopilotTokenRe
         private readonly queryBus: QueryBus,
         private readonly modelAccessService: ModelAccessService,
         private readonly copilotUsageService: CopilotUsageService,
-        private readonly tokenUsageDeliveryService: CopilotTokenUsageDeliveryService,
         private readonly i18nService: I18nService
     ) {}
 
-    public async execute(command: CopilotTokenRecordCommand): Promise<void> {
+    public async execute(command: CopilotTokenRecordCommand) {
         const { input } = command
         const { organizationId, userId, model, tokenUsed, xpertId, threadId } = input
-        const copilotId = input.copilotId ?? input.copilot?.id
+        const copilotId = input.executionModel?.copilotId ?? input.source?.id ?? input.copilotId ?? input.copilot?.id
 
         if (!model) {
             throw new InvalidConfigurationException(
@@ -34,10 +32,14 @@ export class CopilotTokenRecordHandler implements ICommandHandler<CopilotTokenRe
         }
 
         if (tokenUsed > 0) {
-            const copilot = await this.queryBus.execute(
-                new CopilotGetOneQuery(input.tenantId, copilotId, ['modelProvider'])
-            )
-            const modelType = input.modelType ?? copilot.copilotModel?.modelType
+            const copilot =
+                input.source ??
+                input.copilot ??
+                (await this.queryBus.execute(new CopilotGetOneQuery(input.tenantId, copilotId, ['modelProvider'])))
+            const modelType =
+                input.modelType ??
+                input.modelAccess?.modelType ??
+                ('copilotModel' in copilot ? copilot.copilotModel?.modelType : undefined)
             if (!modelType) {
                 throw new InvalidConfigurationException(
                     await this.i18nService.t('copilot.Error.TokenNoModel', {
@@ -70,12 +72,13 @@ export class CopilotTokenRecordHandler implements ICommandHandler<CopilotTokenRe
                       }
                   }
                 : copilot
-            await this.copilotUsageService.recordTokenUsage(
+            const { delivery, settlementStatus } = await this.copilotUsageService.recordTokenUsage(
                 {
                     tenantId: input.tenantId,
                     organizationId,
                     copilotOrganizationId: usageSource.organizationId ?? null,
                     userId: billableUserId,
+                    tokenLimit: usageSource.tokenBalance,
                     execution: input.execution,
                     originId: threadId,
                     originExecutionId: input.originExecutionId,
@@ -88,6 +91,7 @@ export class CopilotTokenRecordHandler implements ICommandHandler<CopilotTokenRe
                 {
                     tokenDetails: input.tokenDetails,
                     requestId: input.requestId,
+                    recordedAt: input.recordedAt,
                     model,
                     modelType,
                     promptTokens: input.promptTokens,
@@ -100,22 +104,25 @@ export class CopilotTokenRecordHandler implements ICommandHandler<CopilotTokenRe
                     pricingBreakdown: input.pricingBreakdown
                 }
             )
-            const delivery = await this.tokenUsageDeliveryService.deliver(input, usageSource, billableUserId)
-            if (delivery.userTokenLimitExceeded) {
-                throw new ExceedingLimitException(
+            if (delivery?.userTokenLimitExceeded) {
+                throw new ModelUsageLimitException(
                     await this.i18nService.t('copilot.Error.TokenExceedsLimit', {
                         lang: mapTranslationLanguage(RequestContext.getLanguageCode())
-                    })
+                    }),
+                    settlementStatus
                 )
             }
 
-            if (delivery.organizationTokenLimitExceeded) {
-                throw new ExceedingLimitException(
+            if (delivery?.organizationTokenLimitExceeded) {
+                throw new ModelUsageLimitException(
                     await this.i18nService.t('copilot.Error.TokenExceedsOrgLimit', {
                         lang: mapTranslationLanguage(RequestContext.getLanguageCode())
-                    })
+                    }),
+                    settlementStatus
                 )
             }
+            return settlementStatus
         }
+        return 'ignored' as const
     }
 }

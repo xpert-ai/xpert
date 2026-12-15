@@ -1,4 +1,6 @@
-# GraphRAG for Knowledge Bases
+---
+title: 'GraphRAG for Knowledge Bases'
+---
 
 GraphRAG adds graph-aware retrieval to Xpert knowledge bases. It keeps the existing vector RAG behavior as the default, then optionally builds a lightweight knowledge graph from uploaded documents so retrieval can use entities, relationships, and source evidence in addition to semantic vector similarity.
 
@@ -129,3 +131,7 @@ The current GraphRAG release focuses on local graph retrieval and curated mainte
 - configuration, rebuild, status, test, graph visualization, and entity/relation maintenance UI
 
 The MVP does not include community/global search, Neo4j or Fuseki, or free-form mention/evidence editing.
+
+## Verify a graph edit
+
+Choose an entity with source evidence and record its document and chunk. Edit an alias, inspect the local neighborhood and check the relationship endpoints. Compare sources for the same query in vector, graph and hybrid modes. After hiding an entity, check default graph results separately from vector results. The source text can still match by vector similarity. After rebuilding, check that curated changes survive and open the current evidence from a mention. Diagnose graph job errors separately from document vector ingestion.

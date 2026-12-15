@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
     AiModelTypeEnum,
     ModelExecutionUsageContext,
@@ -18,9 +19,11 @@ export class CopilotTokenRecordCommand implements ICommand {
         public readonly input: {
             execution?: ModelExecutionUsageContext
             executionModel?: ModelExecutionModel
+            source?: ReturnType<typeof captureTokenSource>
             tokenDetails?: Pick<TTokenUsage, 'cacheReadInputTokens' | 'cacheWriteInputTokens' | 'reasoningTokens'>
             tenantId: string
             requestId: string
+            recordedAt?: Date
             organizationId?: string
             userId: string
             xpertId?: string
@@ -42,4 +45,30 @@ export class CopilotTokenRecordCommand implements ICommand {
             pricingBreakdown?: LLMPriceBreakdownItem[]
         }
     ) {}
+}
+
+// Capture only billing identifiers. The provider connection also holds secrets and can change during a run.
+export function captureTokenSource(copilot: ICopilot) {
+    return Object.freeze({
+        id: copilot.id,
+        organizationId: copilot.organizationId ?? null,
+        tokenBalance: copilot.tokenBalance,
+        modelProvider: Object.freeze({
+            id: copilot.modelProvider.id ?? copilot.id,
+            providerName: copilot.modelProvider.providerName
+        })
+    })
+}
+
+// SDK callbacks normally carry their run ID. Legacy callbacks can be replayed by object identity only.
+export function tokenReportIds() {
+    const ids = new WeakMap<object, string>()
+    return (event: { requestId?: string; usage?: object }) => {
+        const supplied = event.requestId?.trim()
+        if (supplied) return supplied
+        const key = event.usage ?? event
+        const id = ids.get(key) ?? randomUUID()
+        ids.set(key, id)
+        return id
+    }
 }
