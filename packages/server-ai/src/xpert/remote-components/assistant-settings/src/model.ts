@@ -78,6 +78,7 @@ export const snapshot = z.object({
 export type Snapshot = z.output<typeof snapshot>
 export type Values = Snapshot['values']
 export type Selection = {
+    creation?: { mode: 'simple' | 'advanced'; autonomous: boolean; personalPublish: boolean }
     capabilities: string[]
     sandboxProvider: string
     realtimeVoice?: { modelId: string; voice: string }
@@ -89,16 +90,39 @@ export const response = z.object({
     failure: z.object({ code: z.string() }).optional(),
     data: z.unknown()
 })
+// One target per isolated renderer. A new selection remounts Settings and invalidates the old request scope.
+let target: string | undefined
+
+/** Route a renderer's reads and writes to the selected assistant. Pass undefined to restore the host view. */
+export function bindTarget(id?: string) {
+    target = id
+}
+
+/** Validate the resource response against the same schema for local and cross-assistant views. */
 export async function load<S extends z.ZodTypeAny>(
     resource: string,
     schema: S,
     params: object = {}
 ): Promise<z.output<S>> {
-    const raw = await request('requestData', { query: { parameters: { resource, ...params } } })
+    const raw = target
+        ? await request('invokeClientCommand', {
+              commandKey: 'assistant_settings_target',
+              payload: { id: target, resource, parameters: params }
+          })
+        : await request('requestData', { query: { parameters: { resource, ...params } } })
     return schema.parse(z.object({ item: z.unknown() }).parse(raw).item)
 }
+
+/** Send edits through the active target and preserve failure codes for conflict handling. */
 export async function action(key: string, input: object) {
-    const result = response.parse(await request('executeAction', { actionKey: key, input }))
+    const result = response.parse(
+        target
+            ? await request('invokeClientCommand', {
+                  commandKey: 'assistant_settings_target',
+                  payload: { id: target, action: key, input }
+              })
+            : await request('executeAction', { actionKey: key, input })
+    )
     if (!result.success) throw Error(result.failure?.code ?? 'failed')
     return result.data
 }

@@ -690,13 +690,8 @@
 </ng-template>
 
 <ng-template #addAutomationMenu>
-  <div cdkMenu class="xp-cdk-menu min-w-56 p-1.5 shadow-none!">
-    <button
-      cdkMenuItem
-      type="button"
-      class="xp-cdk-menu-item group min-h-12 cursor-pointer gap-3 transition-colors duration-150 hover:bg-background-default-subtle focus-visible:bg-background-default-subtle"
-      (click)="newTask()"
-    >
+  <div cdkMenu class="xp-cdk-menu min-w-56">
+    <button cdkMenuItem type="button" class="xp-cdk-menu-item group min-h-12 cursor-pointer gap-3" (click)="newTask()">
       <z-icon
         zType="huge-calendar-clock"
         class="inline-flex size-[1em] text-xl text-text-secondary transition-colors group-hover:text-text-primary"
@@ -707,7 +702,7 @@
     <button
       cdkMenuItem
       type="button"
-      class="xp-cdk-menu-item group min-h-12 cursor-pointer gap-3 transition-colors duration-150 hover:bg-background-default-subtle focus-visible:bg-background-default-subtle"
+      class="xp-cdk-menu-item group min-h-12 cursor-pointer gap-3"
       (click)="templatePickerOpen.set(true)"
     >
       <z-icon

@@ -578,6 +578,20 @@ describe('FeaturesComponent entry onboarding', () => {
     expect(entry.context().bosiState).toBe('not_started')
   })
 
+  it('clears the previous save error after successfully saving a menu step', async () => {
+    mountEntryOnboardingTargets()
+    const { component, entry } = await setup()
+    await component['maybeOpenEntryOnboardingGuide']()
+    entry.saveMenu.mockRejectedValueOnce(new Error('Save failed'))
+    await component.onEntryOnboardingStepChange(1)
+    expect(component.entryOnboardingError()).toBe('XP.EntryOnboarding.SaveFailed')
+    const attempts = entry.saveMenu.mock.calls.length
+    await component['saveVisibleMenuProgress']()
+    expect(entry.saveMenu).toHaveBeenCalledTimes(attempts)
+    await component.onEntryOnboardingStepChange(1)
+    expect(component.entryOnboardingError()).toBe('')
+  })
+
   it('keeps menu learning open when saving completion fails', async () => {
     const { component, entry, router } = await setup({ bosiState: 'not_started' })
     component.entryOnboardingOpen.set(true)

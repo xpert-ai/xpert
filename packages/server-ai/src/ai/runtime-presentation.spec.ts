@@ -5,6 +5,29 @@ import i18next, { t } from 'i18next'
 import { serializeRunStreamPayload } from '../shared/stream/run-stream-payload'
 
 describe('application user presentation boundary', () => {
+    it.each(['on_agent_start', 'on_agent_end'])('keeps only public sub-agent correlation on %s', (event) => {
+        const identity = { invocationKind: 'sub_agent', sourceToolCallId: 'call' }
+        const data = { id: 'child', parentId: 'root', status: 'running' }
+        const project = (metadata: object, name = event) =>
+            runtimeStreamPayload(
+                serializeRunStreamPayload({
+                    type: 'event',
+                    event: name,
+                    data: { ...data, inputs: { input: 'private' }, metadata: { ...metadata, model: 'private' } }
+                })
+            )
+        expect(project(identity)).toEqual({ type: 'event', event, data: { ...data, ...identity } })
+        expect(project({ ...identity, presentation: 'runtime' })).toBeNull()
+        expect(project({ ...identity, invocationKind: 'external_assistant' })).toEqual({ type: 'event', event, data })
+        expect(project({ sourceToolCallId: 'call' })).toEqual({ type: 'event', event, data })
+        expect(project({ ...identity, sourceToolCallId: { private: true } })).toEqual({
+            type: 'event',
+            event,
+            data: { ...data, invocationKind: 'sub_agent' }
+        })
+        expect(project(identity, 'on_message_start')).toEqual({ type: 'event', event: 'on_message_start', data })
+    })
+
     it('omits background executions before their metadata is stripped', () => {
         const data = { id: 'background', metadata: { presentation: 'runtime' } }
         for (const event of ['on_agent_start', 'on_agent_end']) {

@@ -8,6 +8,17 @@ test('rejects direct context construction in workers including aliases', () => {
     ['runWithCapturedRequestContext', 'captureRequestContext']
   )
 })
+test('requires a reviewed adapter for context setup including authenticated transports', () => {
+  const code = `import { runWithPlatformRequestTask as run } from '@xpert-ai/server-core'
+    import * as ctx from './platform-request-context'
+    run(req, task)
+    ctx.runWithAuthenticatedRequestContext(req, task)
+    ctx.runWithPlatformRequestContext(req, task)`
+  assert.deepEqual(
+    inspect(code, 'other.ts').map((issue) => issue.name),
+    ['runWithPlatformRequestTask', 'runWithAuthenticatedRequestContext', 'runWithPlatformRequestContext']
+  )
+})
 test('covers scheduled work and WorkerHost classes independent of filenames', () => {
   for (const code of [
     `import { Cron } from '@nestjs/schedule'; class S { @Cron('*') tick() { return runWithRequestContext() } }`,

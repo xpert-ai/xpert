@@ -4,7 +4,14 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const ts = require('typescript')
-const lowLevel = new Set(['captureRequestContext', 'runWithCapturedRequestContext', 'runWithRequestContext'])
+const lowLevel = new Set([
+  'captureRequestContext',
+  'runWithCapturedRequestContext',
+  'runWithRequestContext',
+  'runWithPlatformRequestContext',
+  'runWithPlatformRequestTask',
+  'runWithAuthenticatedRequestContext'
+])
 const factoryOwner = 'packages/server/src/user/execution-identity/resolve-execution-identity.handler.ts'
 
 function inspect(text, file) {

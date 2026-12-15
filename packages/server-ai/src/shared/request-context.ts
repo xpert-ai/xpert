@@ -1,6 +1,6 @@
 import type { IUser } from '@xpert-ai/contracts'
-import { runWithRequestContext as runWithPluginRequestContext } from '@xpert-ai/plugin-sdk'
-import { RequestContext, runWithRequestContext as runWithLegacyRequestContext } from '@xpert-ai/server-core'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { inheritRequestInitiator, runWithPlatformRequestTask } from '@xpert-ai/server-core'
 
 export type RequestContextSnapshot = {
     user: IUser | null
@@ -38,24 +38,10 @@ export function runWithCapturedRequestContext<T>(
     context: RequestContextSnapshot,
     task: () => T | Promise<T>
 ): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-        runWithPluginRequestContext(
-            {
-                user: context.user ?? undefined,
-                headers: context.headers
-            },
-            {},
-            () => {
-                return runWithLegacyRequestContext(
-                    {
-                        user: context.user ?? undefined,
-                        headers: context.headers
-                    },
-                    () => {
-                        return Promise.resolve().then(task).then(resolve).catch(reject)
-                    }
-                )
-            }
-        )
+    const parent = RequestContext.currentRequestContext()
+    const request = { user: context.user ?? undefined, headers: context.headers }
+    return runWithPlatformRequestTask(request, () => {
+        inheritRequestInitiator(parent)
+        return task()
     })
 }

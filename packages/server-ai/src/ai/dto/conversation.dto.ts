@@ -1,6 +1,7 @@
 import { resourceSkillsSchema } from '../../agent-plugin/commands/agent-plugin-commands.schema'
 import { publicFileAsset } from '../../file-understanding/file-asset-public'
 import { runtimeMessageContent, runtimePresentationError, usesRuntimePresentation } from '../runtime-presentation'
+import { runtimeAgentRunSummary } from '../agent-run-summary'
 import type { RuntimeResourceSkillReference } from '@xpert-ai/contracts'
 import { readChatMessageEnvelope } from '../../chat-message/message-envelope.schema'
 import {
@@ -211,7 +212,7 @@ export class ChatMessageDTO {
             this.runtimeCapabilities = undefined
             this.resourceSkills = undefined
             this.model = undefined
-            this.agentRuns = undefined
+            this.agentRuns = partial.historicalAgentRuns ? this.agentRuns?.map(runtimeAgentRunSummary) : undefined
             this.fileAssets = partial.fileAssets?.map(publicFileAsset)
         }
     }

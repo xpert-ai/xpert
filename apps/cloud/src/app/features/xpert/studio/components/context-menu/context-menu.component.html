@@ -183,10 +183,7 @@
 </ng-template>
 
 <ng-template #workflowMenu let-fromNode="fromNode">
-  <div
-    cdkMenu
-    class="cdk-menu__medium bg-components-panel-bg-blur !rounded-2xl backdrop-blur-[5px] shadow-lg !min-w-[256px]"
-  >
+  <div cdkMenu class="cdk-menu__medium !min-w-[256px]">
     <div class="flex items-start px-2 my-1 text-base font-medium text-text-tertiary">
       {{ 'XP.Xpert.Logic' | translate: { Default: 'Logic' } }}
     </div>
@@ -391,10 +388,7 @@
 </ng-template>
 
 <ng-template #triggerMenu>
-  <div
-    cdkMenu
-    class="cdk-menu__medium bg-components-panel-bg-blur !rounded-2xl backdrop-blur-[5px] shadow-lg !min-w-[200px]"
-  >
+  <div cdkMenu class="cdk-menu__medium !min-w-[200px]">
     <div class="flex items-start px-2 my-1 text-base font-medium text-text-tertiary">
       {{ 'XP.Workflow.Triggers' | translate: { Default: 'Triggers' } }}
     </div>
@@ -428,10 +422,7 @@
 </ng-template>
 
 <ng-template #databaseMenu>
-  <div
-    cdkMenu
-    class="cdk-menu__medium bg-components-panel-bg-blur !rounded-2xl backdrop-blur-[5px] shadow-lg !min-w-[200px]"
-  >
+  <div cdkMenu class="cdk-menu__medium !min-w-[200px]">
     <div class="flex items-start px-2 my-1 text-base font-medium text-text-tertiary">
       {{ 'XP.KEY_WORDS.Database' | translate: { Default: 'Database' } }}
     </div>
@@ -479,10 +470,7 @@
 </ng-template>
 
 <ng-template #pipelineMenu let-ref="ref">
-  <div
-    cdkMenu
-    class="bg-components-panel-bg-blur rounded-xl backdrop-blur-[5px] shadow-lg border-[0.5px] border-solid border-divider-deep !min-w-[200px]"
-  >
+  <div cdkMenu class="!min-w-[200px]">
     <div class="relative flex bg-components-input-bg-normal pl-1.5 pt-1.5">
       <div
         class="pipeline-tab system-sm-medium relative mr-0.5 flex h-9 cursor-pointer items-center rounded-t-lg px-2 text-text-tertiary hover:text-text-primary"
@@ -584,10 +572,7 @@
 </ng-template>
 
 <ng-template #middlewaresMenu let-ref="ref">
-  <div
-    cdkMenu
-    class="cdk-menu__medium max-h-[70vh] overflow-y-auto bg-components-panel-bg-blur !rounded-2xl backdrop-blur-[5px] shadow-lg !min-w-[360px] !px-1"
-  >
+  <div cdkMenu class="cdk-menu__medium max-h-[70vh] overflow-y-auto !min-w-[360px]">
     <div class="flex justify-between items-center px-1 my-1 text-base font-medium text-text-tertiary">
       <span>{{ 'XP.Xpert.AgentMiddlewares' | translate: { Default: 'Agent Middlewares' } }}</span>
 

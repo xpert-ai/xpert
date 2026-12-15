@@ -168,4 +168,57 @@ describe('organization entry scoped persistence client', () => {
     await rejected
     expect(api.context().applications.status).toBe('completed')
   })
+
+  const step = { status: 'in_progress', currentStep: 'models', deferred: false } as const
+  async function conflict() {
+    await Promise.resolve()
+    http.expectOne(`${url}/personal`).flush({}, { status: 409, statusText: 'Conflict' })
+    await Promise.resolve()
+    await Promise.resolve()
+    return http.expectOne(url)
+  }
+
+  it('retries a menu step once with a fresh revision when only another personal task changed', async () => {
+    await load()
+    const saved = api.saveMenu(step)
+    const current = snapshot()
+    current.personal.revision = 1
+    current.personal.applicationsDeferred = true
+    const refresh = await conflict()
+    refresh.flush(current)
+    for (let i = 0; i < 6; i++) await Promise.resolve()
+    const retry = http.expectOne(`${url}/personal`)
+    expect(retry.request.body).toEqual({ task: 'menu', progress: step, revision: 1 })
+    retry.flush({ ...current.personal, menu: step, revision: 2 })
+    await saved
+    expect(api.context().personal.applicationsDeferred).toBe(true)
+    expect(api.context().personal.menu).toEqual(step)
+  })
+
+  it('accepts a concurrent menu completion without reopening the menu or writing an older step', async () => {
+    await load()
+    const saved = api.saveMenu(step)
+    const current = snapshot()
+    current.personal.revision = 1
+    current.personal.menu = { ...step, status: 'completed', currentStep: 'account' }
+    const refresh = await conflict()
+    refresh.flush(current)
+    await saved
+    await api.saveMenu(step)
+    expect(api.context().personal.menu.status).toBe('completed')
+    http.expectNone(`${url}/personal`)
+  })
+
+  it('preserves another tab’s different menu step on conflict', async () => {
+    await load()
+    const failed = expect(api.saveMenu(step)).rejects.toMatchObject({ status: 409 })
+    const current = snapshot()
+    current.personal.revision = 1
+    current.personal.menu = { ...step, currentStep: 'account' }
+    const refresh = await conflict()
+    refresh.flush(current)
+    await failed
+    http.expectNone(`${url}/personal`)
+    expect(api.context().personal.menu.currentStep).toBe('account')
+  })
 })

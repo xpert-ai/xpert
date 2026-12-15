@@ -1,5 +1,9 @@
+import { WorkerAdmission } from './dynamic-subagents/worker-admission'
+import { BackgroundWorkerStrategy } from './dynamic-subagents/background-strategy'
+import { WorkerRunner } from './dynamic-subagents/worker-runner'
+import { DynamicSubagentsMiddleware } from './dynamic-subagents/dynamic-subagents.middleware'
 import { TemplateSubagentRuntimeService } from './template-subagents/template-subagent-runtime.service'
-import { ActorTokenModule, RedisModule, TenantModule } from '@xpert-ai/server-core'
+import { ActorTokenModule, RedisModule, TenantModule, TaskControlModule } from '@xpert-ai/server-core'
 import { forwardRef, Module } from '@nestjs/common'
 import { DiscoveryModule, RouterModule } from '@nestjs/core'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -52,11 +56,16 @@ import { McpAppBundleService } from '../mcp-publication/mcp-app-bundle.service'
         forwardRef(() => XpertModule),
         forwardRef(() => EnvironmentModule),
         ExecutionControlModule,
+        TaskControlModule,
         SkillPackageModule,
         forwardRef(() => PromptWorkflowModule)
     ],
     controllers: [XpertAgentController],
     providers: [
+        WorkerAdmission,
+        BackgroundWorkerStrategy,
+        WorkerRunner,
+        DynamicSubagentsMiddleware,
         TemplateSubagentRuntimeService,
         XpertAgentService,
         ConversationTitleService,

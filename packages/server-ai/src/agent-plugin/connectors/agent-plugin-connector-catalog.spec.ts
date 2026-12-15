@@ -13,6 +13,7 @@ import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-acc
 import { McpOAuthConnectorStrategy, mcpConnectorProvider } from '../../connector/mcp-oauth.strategy'
 import { connectorMcpProvider } from '../../connector/connector-mcp-provider'
 import { ConnectorProviderService } from '../../connector/connector-provider.service'
+import { WorkspaceMcpCredentials } from '../../connector/workspace-mcp-credentials'
 import { ResolvePluginConnectorsHandler } from './queries/handlers/resolve-plugin-connectors.handler'
 import { guardedOAuthFetch } from '../../mcp-publication/mcp-oauth.service'
 import { PublishedXpertAccessService } from '../../xpert/published-access/index'
@@ -100,6 +101,7 @@ describe('Agent Plugin connectors through the Connector API', () => {
             providers: [
                 ConnectorService,
                 ConnectorProviderService,
+                WorkspaceMcpCredentials,
                 ResolvePluginConnectorsHandler,
                 ConnectorStrategyRegistry,
                 StrategyBus,

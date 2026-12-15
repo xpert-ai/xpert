@@ -1,6 +1,7 @@
 import type { TChatAgentRunSummary } from '@xpert-ai/contracts'
 import type { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { avatarForChat } from '../shared/avatar'
+import { runtimeSubAgentIdentity } from '../shared/stream/agent-run-identity'
 import { runtimePresentationError, usesRuntimePresentation } from './runtime-presentation'
 
 export function toAgentRunSummary(
@@ -8,24 +9,7 @@ export function toAgentRunSummary(
         Pick<XpertAgentExecution, 'id'> & { xpert?: Partial<XpertAgentExecution['xpert']> }
 ): TChatAgentRunSummary {
     const metadata = execution.metadata
-    if (usesRuntimePresentation())
-        return {
-            id: execution.id,
-            parentId: execution.parentId,
-            type: execution.type,
-            category: execution.category,
-            xpertId: execution.xpertId,
-            xpertName: metadata?.assistantName,
-            avatar: avatarForChat(metadata?.assistantAvatar ?? execution.xpert?.avatar),
-            title: execution.title,
-            status: execution.status,
-            businessOutcome: metadata?.businessOutcome,
-            ...(execution.error ? { error: runtimePresentationError(execution.error) } : {}),
-            elapsedTime: execution.elapsedTime,
-            createdAt: execution.createdAt?.toISOString(),
-            updatedAt: execution.updatedAt?.toISOString()
-        }
-    return {
+    const summary: TChatAgentRunSummary = {
         id: execution.id,
         parentId: execution.parentId,
         type: execution.type,
@@ -35,6 +19,7 @@ export function toAgentRunSummary(
         xpertName: metadata?.assistantName,
         avatar: avatarForChat(metadata?.assistantAvatar ?? execution.xpert?.avatar),
         title: execution.title,
+        ...runtimeSubAgentIdentity(metadata),
         invocationKind: metadata?.invocationKind,
         sourceToolCallId: metadata?.sourceToolCallId,
         model: metadata?.model,
@@ -45,5 +30,28 @@ export function toAgentRunSummary(
         error: execution.error,
         createdAt: execution.createdAt?.toISOString(),
         updatedAt: execution.updatedAt?.toISOString()
+    }
+    return usesRuntimePresentation() ? runtimeAgentRunSummary(summary) : summary
+}
+
+/** Branch snapshots may have been sealed by a user with more access than the viewer. */
+export function runtimeAgentRunSummary(run: TChatAgentRunSummary): TChatAgentRunSummary {
+    return {
+        id: run.id,
+        ...(run.isRoot ? { isRoot: true } : {}),
+        parentId: run.parentId,
+        type: run.type,
+        category: run.category,
+        xpertId: run.xpertId,
+        xpertName: run.xpertName,
+        avatar: run.avatar,
+        title: run.title,
+        ...runtimeSubAgentIdentity(run),
+        status: run.status,
+        businessOutcome: run.businessOutcome,
+        ...(run.error ? { error: runtimePresentationError(run.error) } : {}),
+        elapsedTime: run.elapsedTime,
+        createdAt: run.createdAt,
+        updatedAt: run.updatedAt
     }
 }

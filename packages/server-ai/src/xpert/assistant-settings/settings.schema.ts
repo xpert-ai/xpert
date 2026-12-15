@@ -1,3 +1,4 @@
+import { policy } from '../assistant-creation/policy'
 import { z } from 'zod'
 import { portId, workflowConfig } from './orchestration/workflow.schema'
 import { XpertParameterTypeEnum, AiModelTypeEnum, XpertWorkbenchInitialLayoutEnum } from '@xpert-ai/contracts'
@@ -35,6 +36,7 @@ const enabled = z.boolean()
 export const revision = z.string().regex(/^[a-f0-9]{64}$/)
 const capabilities = z
     .object({
+        creation: policy.optional(),
         capabilities: z
             .array(z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/))
             .max(32)

@@ -1,3 +1,5 @@
+import { AssistantDslService } from '../assistant-creation/dsl.service'
+import { creationNode, configure, policy, CREATION } from '../assistant-creation/policy'
 // Only named projections leave the server. Every action resolves its host and actor again.
 // Personal binding changes and QR sessions are independent of the shared publication lifecycle.
 import { ConnectorService } from '../../connector/connector.service'
@@ -64,6 +66,7 @@ function modelDisplay({ provider, connectionName, features, contextWindow }: Mod
 export class AssistantSettingsService {
     constructor(
         private readonly access: AssistantSettingsAccessPolicy,
+        private readonly dsl: AssistantDslService,
         private readonly xperts: XpertService,
         private readonly bindings: AssistantBindingService,
         private readonly configuration: AssistantConfigurationService,
@@ -129,6 +132,10 @@ export class AssistantSettingsService {
         const params = query.parameters ?? {}
         const draft = editableDraft(row)
         switch (params.resource) {
+            case 'revision':
+                return { revision: draftRevision(row) }
+            case 'dsl':
+                return this.dsl.read(row)
             case 'orchestration':
                 return projectOrchestration(draft, draftRevision(row))
             case 'models':
@@ -204,6 +211,7 @@ export class AssistantSettingsService {
                 return {
                     options,
                     selected: enabled,
+                    creation: policy.parse(creationNode(draft)?.options ?? {}),
                     realtimeVoice,
                     revision,
                     modelAvailable,
@@ -276,6 +284,7 @@ export class AssistantSettingsService {
     async action(ctx: XpertResolvedViewHostContext, key: string, input: unknown) {
         const row = await this.load(ctx)
         const id = row.id
+        if (key === 'editDsl') return this.dsl.edit(row, input)
         if (key === 'preferences') {
             const data = preferences.parse(input)
             if ((await this.binding(id))?.id !== data.bindingId) throw new ForbiddenException()
@@ -374,6 +383,7 @@ export class AssistantSettingsService {
                 },
                 changes.models?.primary
             )
+            if (enabled(CREATION) && capabilities.creation) configure(composition, capabilities.creation)
             draft = {
                 ...draft,
                 nodes: composition.nodes,

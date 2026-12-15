@@ -10,7 +10,7 @@ import { I18nService } from 'nestjs-i18n'
 import { IBuiltinTool, XpertToolsetCategoryEnum } from '@xpert-ai/contracts'
 import { ConfigService } from '@xpert-ai/server-config'
 import { RequestContext } from '@xpert-ai/server-core'
-import { ToolsetRegistry } from '@xpert-ai/plugin-sdk'
+import { RequestContext as PluginRequestContext, ToolsetRegistry } from '@xpert-ai/plugin-sdk'
 import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/index'
 import { XpertWorkspaceAccessService } from '../xpert-workspace'
 import { XpertTool } from '../xpert-tool/xpert-tool.entity'
@@ -23,6 +23,7 @@ describe('XpertToolsetService', () => {
 
     function tagWriteFixture() {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')
+        jest.spyOn(PluginRequestContext, 'currentTenantId').mockReturnValue('tenant-1')
         const query = {
             innerJoin: jest.fn().mockReturnThis(),
             select: jest.fn().mockReturnThis(),
@@ -61,6 +62,31 @@ describe('XpertToolsetService', () => {
         )
         return { service, repository, entity, tag, tagRepository, query }
     }
+
+    it.each(['create', 'save', 'updateToolset'] as const)(
+        'protects installed MCP tool names and versions through %s',
+        async (method) => {
+            const { service, repository, entity } = tagWriteFixture()
+            const tool = { id: 'tool-1', name: 'read' }
+            const current = { ...entity, tags: [], category: XpertToolsetCategoryEnum.MCP, tools: [tool] }
+            repository.findOne.mockImplementation(async () => ({ ...current }))
+            const input = {
+                ...current,
+                tools: [{ ...tool, disabled: true }],
+                mcpToolSnapshot: { target: 'forged', tools: {} }
+            }
+            const save = (data: typeof input) =>
+                method === 'updateToolset' ? service.updateToolset(data.id, data) : service[method](data)
+            await expect(save({ ...input, tools: [{ ...input.tools[0], name: 'write' }] })).rejects.toMatchObject({
+                status: 409
+            })
+            await expect(save({ ...input, tools: [] })).rejects.toMatchObject({ status: 409 })
+            expect(repository.save).not.toHaveBeenCalled()
+            await save(input)
+            expect(repository.save.mock.calls[0][0]).not.toHaveProperty('mcpToolSnapshot')
+            expect(repository.save.mock.calls[0][0].tools).toEqual(input.tools)
+        }
+    )
 
     it.each(['create', 'save', 'update', 'updateToolset'] as const)(
         'rejects a newly associated stopped tag through %s',
@@ -212,8 +238,8 @@ describe('XpertToolsetService', () => {
         const createScopedApi = jest.fn().mockReturnValue({ createModelClient, getModelProvider })
         const validateCredentials = jest.fn().mockResolvedValue(undefined)
         jest.mocked(createBuiltinToolset).mockResolvedValue({ validateCredentials } as never)
-        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')
-        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('organization-1')
+        jest.spyOn(PluginRequestContext, 'currentTenantId').mockReturnValue('tenant-1')
+        jest.spyOn(PluginRequestContext, 'getOrganizationId').mockReturnValue('organization-1')
 
         const queryBus = {
             execute: jest.fn(async (query) => {

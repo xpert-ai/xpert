@@ -1,21 +1,21 @@
-<xp-workspace-heading [title]="'XP.MCP.Services' | translate">
-  <a
-    z-button
-    zType="ghost"
-    class="text-muted-foreground"
-    [href]="helpWebsite() + '/docs/ai/tool/mcp/'"
-    target="_blank"
-    rel="noopener noreferrer"
-    >{{ 'XP.MCP.Guide' | translate }}<z-icon zType="huge-arrow-up-right"
-  /></a>
-  @if (canWrite()) {
-    <button z-button zType="outline" (click)="importFromJson($event)">
-      <z-icon zType="huge-file-code" />{{ 'XP.MCP.ImportConfig' | translate }}
-    </button>
-    <button z-button (click)="createTool()"><z-icon zType="huge-add" />{{ 'XP.MCP.AddService' | translate }}</button>
-  }
-</xp-workspace-heading>
-<div class="@container">
+<div class="h-full overflow-auto">
+  <xp-workspace-heading [title]="'XP.MCP.Services' | translate">
+    <a
+      z-button
+      zType="ghost"
+      class="text-muted-foreground"
+      [href]="helpWebsite() + '/docs/ai/tool/mcp/'"
+      target="_blank"
+      rel="noopener noreferrer"
+      >{{ 'XP.MCP.Guide' | translate }}<z-icon zType="huge-arrow-up-right"
+    /></a>
+    @if (canWrite()) {
+      <button z-button zType="outline" (click)="importFromJson($event)">
+        <z-icon zType="huge-file-code" />{{ 'XP.MCP.ImportConfig' | translate }}
+      </button>
+      <button z-button (click)="createTool()"><z-icon zType="huge-add" />{{ 'XP.MCP.AddService' | translate }}</button>
+    }
+  </xp-workspace-heading>
   <div class="mb-4 flex flex-wrap items-center gap-2">
     @for (on of [false, true]; track on) {
       <button
@@ -66,8 +66,12 @@
       }
     </div>
   } @else {
-    <div class="grid min-w-0 items-start gap-5 @3xl:grid-cols-[minmax(0,1fr)_minmax(18rem,34%)]">
-      <div class="min-w-0 overflow-auto @3xl:max-h-[calc(100dvh-14rem)]">
+    @let split = splitView();
+    <div
+      class="grid min-w-0 items-start gap-5"
+      [class]="split ? 'grid-cols-[minmax(0,1fr)_minmax(18rem,34%)]' : 'grid-cols-1'"
+    >
+      <div class="min-w-0 overflow-auto" [class]="split ? 'max-h-[calc(100dvh-14rem)]' : ''">
         <table z-table zSize="compact" class="w-full table-fixed text-left">
           <thead z-table-header class="sticky top-0 z-10 bg-background text-muted-foreground">
             <tr z-table-row>
@@ -119,13 +123,17 @@
       </div>
       @if (selected(); as record) {
         <xp-mcp-inspector
-          class="block min-w-0 overflow-auto rounded-xl border border-border bg-background p-4 @3xl:max-h-[calc(100dvh-14rem)]"
-          [class]="isMobile() ? 'fixed inset-x-2 bottom-2 z-40 max-h-[85dvh] shadow-lg' : ''"
+          class="block min-w-0 overflow-auto rounded-xl border border-border bg-background p-4"
+          [class]="
+            split
+              ? 'max-h-[calc(100dvh-14rem)]'
+              : 'absolute inset-x-2 bottom-2 z-40 max-h-[85%] overscroll-contain shadow-lg'
+          "
           [row]="record"
           [canWrite]="canWrite()"
           [canManage]="homeComponent.canManageWorkspace()"
           [canRun]="canRun()"
-          [mobile]="isMobile()"
+          [mobile]="!split"
           (closePanel)="returnToList()"
           (edit)="openToolset(record.item)"
           (refresh)="refresh()"

@@ -1,6 +1,13 @@
+import { AssistantDslService } from './assistant-creation/dsl.service'
 import { PublicSessionModule } from '../authorization/public-session/public-session.module'
 import { ConnectorModule } from '../connector/connector.module'
 import { SkillRepositoryModule } from '../skill-repository/skill-repository.module'
+import { CreationCapability } from './assistant-creation/creation.capability'
+import { CreationService } from './assistant-creation/creation.service'
+import { CreationMiddleware } from './assistant-creation/creation.middleware'
+import { AuthoringResources } from './assistant-creation/authoring-resources.service'
+import { AuthoringTools } from './assistant-creation/authoring'
+import { ReceiptProvider } from './assistant-creation/receipt.provider'
 import { AssistantSettingsAccessPolicy } from './assistant-settings/settings-access.policy'
 import { AssistantSettingsViewProvider } from './assistant-settings/settings.provider'
 import { AssistantSettingsService } from './assistant-settings/settings.service'
@@ -67,8 +74,6 @@ import { WorkflowTriggerRegistry } from '@xpert-ai/plugin-sdk'
 import { SandboxModule } from '../sandbox/sandbox.module'
 import { HandoffQueueModule } from '../handoff/message-queue.module'
 import { XpertTriggerBootstrapRecoveryService } from './jobs/trigger-bootstrap-recovery.service'
-import { XpertAuthoringMiddleware } from './middlewares/xpert-authoring.middleware'
-import { XpertAuthoringService } from './middlewares/xpert-authoring.service'
 import { XpertToolsetModule } from '../xpert-toolset'
 import {
     XpertProfileController,
@@ -186,10 +191,17 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         AssistantTemplateSetupService,
         AssistantAppearanceService,
         AssistantTriggerService,
+        CreationCapability,
+        CreationService,
+        CreationMiddleware,
+        AuthoringResources,
+        AuthoringTools,
+        ReceiptProvider,
         AssistantSettingsAccessPolicy,
         AssistantSettingsViewProvider,
         AssistantSettingsService,
         SettingsGraphService,
+        AssistantDslService,
         AssistantConfigurationService,
         XpertService,
         XpertTriggerConnectionService,
@@ -201,8 +213,6 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         ViewMiddlewareRuntimeService,
         XpertProfileIdentityService,
         XpertProfileIndicatorsService,
-        XpertAuthoringService,
-        XpertAuthoringMiddleware,
         XpertPrincipalService,
         RuntimeCommandService,
         RuntimeCapabilitiesService,

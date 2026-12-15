@@ -2,7 +2,6 @@
   class="cloud-sidebar"
   [class.is-collapsed]="collapsed()"
   [xpSidebarHoverPanel]="hoverPanelEnabled()"
-  [xpSidebarPanelMobile]="isMobile()"
   [xpSidebarPanelScope]="panelScope()"
   (pinnedPanelWidthChange)="pinnedPanelWidthChange.emit($event)"
   (panelResizingChange)="panelResizingChange.emit($event)"

@@ -180,6 +180,7 @@ describe('organization entry page coordination', () => {
     const component = await create()
     entry.saveApplications.mockRejectedValueOnce(new Error('Progress conflict'))
     await expect(component.applicationNavigation.finish([])).rejects.toThrow('Progress conflict')
+    expect(component.error()).toBe('')
     expect(entry.completeApplications).not.toHaveBeenCalled()
     expect(component.task()).toBe('applications')
   })

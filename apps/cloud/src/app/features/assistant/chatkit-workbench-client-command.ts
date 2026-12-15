@@ -17,6 +17,7 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
   commands: Pick<ViewClientCommandRegistry, 'execute'>
   conversations?: Pick<ChatConversationService, 'getMessages'>
   settings?: {
+    target?: (payload: unknown) => Promise<unknown>
     published: (assistantId: string) => void
     open: (route: string[]) => void
   }
@@ -78,6 +79,15 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
     ) {
       return { success: false, code: 'forbidden' }
     }
+    if (request.commandKey === 'assistant_settings_target') {
+      if (
+        manifest.source.provider !== 'platform.assistant-settings' ||
+        scope.runtimeScope.projectId ||
+        !options.settings?.target
+      )
+        return { success: false, code: 'forbidden' }
+      return options.settings.target(payload)
+    }
     if (request.commandKey === 'assistant_settings_published' || request.commandKey === 'assistant_settings_open') {
       if (
         manifest.source.provider !== 'platform.assistant-settings' ||
@@ -92,12 +102,12 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
       if (!payload || typeof payload !== 'object' || !('target' in payload)) return { success: false, code: 'invalid' }
       if (payload.target === 'integration') options.settings.open(['/settings/integration/create'])
       else if (
-        payload.target === 'studio' &&
+        payload.target === 'orchestration' &&
         'id' in payload &&
         typeof payload.id === 'string' &&
         /^[a-zA-Z0-9_-]{1,128}$/.test(payload.id)
       )
-        options.settings.open(['/xpert/x', payload.id, 'agents'])
+        options.settings.open(['/chat/assistant-settings', payload.id])
       else return { success: false, code: 'invalid' }
       return { success: true }
     }
