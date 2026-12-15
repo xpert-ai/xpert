@@ -1,5 +1,40 @@
 # @xpert-ai/xpert-ui
 
+## 3.43.1
+
+### Patch Changes
+
+- 3693b29: Let capability providers supply localized examples, usage notes and related capabilities. Browse these by purpose in Assistant settings without changing the draft.
+- 5088357: Upgrade the ChatKit packages to 0.31 and require ChatKit UI 0.31.2 or later
+  in the 0.31 series. This release adds a floating conversation in fullscreen
+  Workbench, supports Markdown in clarification questions and restores file path
+  tooltips when keyboard focus returns quickly. It also prevents duplicate user
+  messages after a refresh and keeps narrow-screen Workbench drawers open
+  while users interact with menus.
+
+  Deploy the API that returns `allowedActions` in Assistant runtime capabilities
+  before updating Cloud. ChatKit checks `sandbox.service.read` before requesting
+  services and `sandbox.service.stop` before stopping one. Missing grants disable
+  sandbox controls while chat remains available.
+
+- c81696b: Update Cloud to ChatKit UI 0.31.3 and A2UI React 0.18.3. Users can follow
+  sub-agent runs in Workbench and return to the original message. This update
+  also fixes Traditional Chinese labels and shows a loading indicator on the
+  widget button that submitted an action.
+- 2d92230: Expose the shared `ConnectorActionsApi` (`platform.connector.actions`) capability with `listActions`, `invoke`, and `forAssistant` so application plugins can invoke authorized shared connector actions without receiving plaintext credentials. Add provider-agnostic action error classification, binding identity checks, application-level shared connector setup, and shared connector credential form helpers.
+- c81696b: Rename the Chinese Workbench tab and its settings shortcuts to 专家设置 while preserving existing links.
+- 5eef8a0: Unify the project task list and tree in Tasks, with hierarchy and flat grouping options. Remove the Files tab from Web and Bosi project navigation, keep existing Web file links working, and load project Library views and editors in Bosi.
+- be1e300: Migrate built-in tool categories, middleware metadata, view entries, execution/task cards and file-processing tool icons to Hugeicons Free Stroke Rounded SVGs, including desktop-operation emoji and timer font fallbacks. Preserve the existing SVG contracts, inherit the host foreground and render knowledge toolbar action icons. Keep brand assets unchanged.
+- be1e300: Complete Hugeicons Free Stroke Rounded migration across Cloud business pages, dynamic navigation, shared Formly controls, file-type glyphs, Desktop, shared React controls and built-in remote views. Preserve icon direction, loading/selection/copy feedback, inherited foreground and accessible labels. Keep brand/plugin assets, avatars, specialized diagrams and ChatKit-JS unchanged, with legacy caller-provided icon interfaces still supported.
+- be1e300: Use Hugeicons Free Stroke Rounded for shared Angular control defaults, including loading, search, selection, sorting, pagination, date navigation and dialog actions. Complete sidebar dialog and workspace selector icons, and migrate Studio's agent/workflow panels, state inspector, feature configuration and assistant settings, including their shared model/variable pickers and prompt/code editor controls. Preserve caller-provided icons and templates, brand assets, canvas geometry and ChatKit-JS.
+
+  Keep menu icon colors scoped to direct controls so nested colored workflow tiles retain their contrasting foreground in normal and active states.
+
+- be1e300: Complete Hugeicons Free Stroke Rounded migration for dynamic feature, file, slash-command and skill icons, feature defaults and built-in automation templates. Preserve custom template icons and normalize existing built-in template names on load. Keep toolset icon assets, including Email and Planning, unchanged.
+- be1e300: Migrate empty-state icons across account and model settings, data sources, analytics, notifications, knowledge graphs, chat controls and extension views to Hugeicons Free Stroke Rounded. Use explicit Hugeicons names through z-empty and verify transitions between populated, loading and empty states.
+- 63bc706: Use Hugeicons for knowledge document HTML files and crawled web sources, remove legacy font-icon classes from migrated UI controls, and add template/provider regression coverage while preserving brand and compatibility icons.
+- 2aafe78: Adopt Hugeicons Free Stroke Rounded for Cloud navigation, including personal settings, the user menu, and Studio's inner sidebar and assistant switcher. Migrate Studio toolbars and their nested menus, node actions, variable/environment/command panels, version publishing, and checklists. Add a compatible SVG renderer to z-icon with explicit per-icon imports, preserve business and brand assets and specialized diagrams, and keep ChatKit unchanged.
+
 ## 3.43.0
 
 ### Minor Changes

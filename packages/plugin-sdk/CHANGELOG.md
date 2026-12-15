@@ -1,5 +1,16 @@
 # @xpert-ai/plugin-sdk
 
+## 3.43.1
+
+### Patch Changes
+
+- 3693b29: Let capability providers supply localized examples, usage notes and related capabilities. Browse these by purpose in Assistant settings without changing the draft.
+- 2d92230: Expose the shared `ConnectorActionsApi` (`platform.connector.actions`) capability with `listActions`, `invoke`, and `forAssistant` so application plugins can invoke authorized shared connector actions without receiving plaintext credentials. Add provider-agnostic action error classification, binding identity checks, application-level shared connector setup, and shared connector credential form helpers.
+- Updated dependencies [3693b29]
+- Updated dependencies [5088357]
+- Updated dependencies [2d92230]
+  - @xpert-ai/contracts@3.43.1
+
 ## 3.43.0
 
 ### Minor Changes

@@ -1,5 +1,17 @@
 # @xpert-ai/headless-ui
 
+## 0.1.4
+
+### Patch Changes
+
+- be1e300: Complete Hugeicons Free Stroke Rounded migration across Cloud business pages, dynamic navigation, shared Formly controls, file-type glyphs, Desktop, shared React controls and built-in remote views. Preserve icon direction, loading/selection/copy feedback, inherited foreground and accessible labels. Keep brand/plugin assets, avatars, specialized diagrams and ChatKit-JS unchanged, with legacy caller-provided icon interfaces still supported.
+- be1e300: Use Hugeicons Free Stroke Rounded for shared Angular control defaults, including loading, search, selection, sorting, pagination, date navigation and dialog actions. Complete sidebar dialog and workspace selector icons, and migrate Studio's agent/workflow panels, state inspector, feature configuration and assistant settings, including their shared model/variable pickers and prompt/code editor controls. Preserve caller-provided icons and templates, brand assets, canvas geometry and ChatKit-JS.
+
+  Keep menu icon colors scoped to direct controls so nested colored workflow tiles retain their contrasting foreground in normal and active states.
+
+- be1e300: Complete Hugeicons Free Stroke Rounded migration for dynamic feature, file, slash-command and skill icons, feature defaults and built-in automation templates. Preserve custom template icons and normalize existing built-in template names on load. Keep toolset icon assets, including Email and Planning, unchanged.
+- 2aafe78: Adopt Hugeicons Free Stroke Rounded for Cloud navigation, including personal settings, the user menu, and Studio's inner sidebar and assistant switcher. Migrate Studio toolbars and their nested menus, node actions, variable/environment/command panels, version publishing, and checklists. Add a compatible SVG renderer to z-icon with explicit per-icon imports, preserve business and brand assets and specialized diagrams, and keep ChatKit unchanged.
+
 ## 0.1.3
 
 ### Patch Changes

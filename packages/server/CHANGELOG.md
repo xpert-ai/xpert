@@ -1,5 +1,18 @@
 # @xpert-ai/server-core
 
+## 3.43.1
+
+### Patch Changes
+
+- be1e300: Complete Hugeicons Free Stroke Rounded migration for dynamic feature, file, slash-command and skill icons, feature defaults and built-in automation templates. Preserve custom template icons and normalize existing built-in template names on load. Keep toolset icon assets, including Email and Planning, unchanged.
+- Updated dependencies [3693b29]
+- Updated dependencies [5088357]
+- Updated dependencies [2d92230]
+    - @xpert-ai/contracts@3.43.1
+    - @xpert-ai/plugin-sdk@3.43.1
+    - @xpert-ai/server-common@3.43.1
+    - @xpert-ai/server-config@3.43.1
+
 ## 3.43.0
 
 ### Patch Changes
