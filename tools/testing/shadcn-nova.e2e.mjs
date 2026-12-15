@@ -13,6 +13,27 @@ const root = resolve(import.meta.dirname, '../..')
 const shared = resolve(root, 'packages/shadcn-ui')
 const output = process.env.SHADCN_E2E_OUTPUT ?? resolve(tmpdir(), 'shadcn-nova')
 
+async function checkSwitchGeometry(toggle, scale) {
+  const { diameter, width, height, inset, top, bottom, rem } = await toggle.evaluate(async (element) => {
+    await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished))
+    const track = element.getBoundingClientRect()
+    const thumb = element.querySelector('[data-slot="switch-thumb"]').getBoundingClientRect()
+    return {
+      diameter: thumb.width,
+      width: track.width,
+      height: track.height,
+      inset: element.ariaChecked === 'true' ? track.right - thumb.right : thumb.left - track.left,
+      top: thumb.top - track.top,
+      bottom: track.bottom - thumb.bottom,
+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize)
+    }
+  })
+  assert.equal(diameter, rem * scale)
+  assert.equal(width, 2 * diameter)
+  assert.equal(height, diameter + 2)
+  assert.deepEqual([inset, top, bottom], [1, 1, 1])
+}
+
 test('official Nova primitives render and interact with host theme variables', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'shadcn-nova-build-'))
   const errors = []
@@ -87,11 +108,18 @@ test('official Nova primitives render and interact with host theme variables', a
         await checkbox.check()
         await expect(checkbox).toBeChecked()
         await expect.poll(() => background(checkbox)).not.toBe(unchecked)
-        const toggle = page.getByRole('switch', { name: 'Notifications' })
-        const off = await background(toggle)
-        await toggle.click()
-        await expect(toggle).toBeChecked()
-        await expect.poll(() => background(toggle)).not.toBe(off)
+        for (const [name, scale] of [
+          ['Notifications', 1],
+          ['Sounds', 0.75]
+        ]) {
+          const toggle = page.getByRole('switch', { name })
+          const off = await background(toggle)
+          await checkSwitchGeometry(toggle, scale)
+          await toggle.click()
+          await expect(toggle).toBeChecked()
+          await expect.poll(() => background(toggle)).not.toBe(off)
+          await checkSwitchGeometry(toggle, scale)
+        }
         await page.getByRole('radio', { name: 'Weekly' }).check()
         await expect(page.getByRole('radio', { name: 'Weekly' })).toBeChecked()
         await page.getByRole('button', { name: 'Pin', exact: true }).click()

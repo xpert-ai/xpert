@@ -49,7 +49,7 @@
         "InvalidScopes": "OAuth 权限范围最多可填写 100 项，每项最多 256 个字符。",
         "Invalid": "请填写名称和不含凭证的有效地址，并选择认证方式。"
     },
-    "AssistantSettingsReleaseNotes": "已从工作台更新助理设置",
+    "AssistantSettingsReleaseNotes": "已从工作台更新专家设置",
     "AssistantSettingsInvalid": "请检查设置及所选资源是否有效。",
     "Notification": {
         "Email": "邮件",

@@ -497,7 +497,7 @@ scope 约束如下：
 
 `xpert_shared` 绑定到已发布的 Xpert。路由在 ChatKit 请求中提供 `env.workspaceId` 和 `env.xpertId`，Workbench 可以补充业务上下文。路由信息不授予助手草稿的写入权限。
 
-主 Agent 启用 `assistant-creation` 后默认使用简易模式。两种模式都通过 `create_assistant` 创建助手。显式选择 `advanced` 后，助手可以在目标的「助理设置 → 编排」中读写 YAML。
+主 Agent 启用 `assistant-creation` 后默认使用简易模式。两种模式都通过 `create_assistant` 创建助手。显式选择 `advanced` 后，助手可以在目标的「专家设置 → 编排」中读写 YAML。
 
 - 从创建回执或可编辑的助手选项中取得 `targetRef`。每次调用都要验证签名、当前身份和目标权限。
 - 调用 `getCurrentXpert` 读取目标草稿，调用 `editXpert` 时传回同一引用与 `revision`。默认只校验，显式应用才保存，发布另行授权。

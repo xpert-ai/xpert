@@ -20,7 +20,7 @@ import { ASSISTANT_AUTHORING_FEATURE } from '../../view-extension/hosts/agent-vi
 import { AssistantSettingsAccessPolicy } from './settings-access.policy'
 import { SETTINGS_PROVIDER } from './settings.constants'
 
-const title = { en_US: 'Assistant settings', zh_Hans: '助理设置' }
+const title = { en_US: 'Assistant settings', zh_Hans: '专家设置' }
 const icon = { type: 'svg' as const, value: builtinIcon('settings') }
 const actions = ['editDsl', 'save', 'publish', 'resume', 'preferences', 'connection', 'tools']
 

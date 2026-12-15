@@ -13,7 +13,7 @@ import { CREATION } from './policy'
 export const label = { en_US: 'Create assistants', zh_Hans: '创建助手' }
 export const description = {
     en_US: 'Create a reusable assistant in a separate conversation. Configure authoring and publication in Assistant settings.',
-    zh_Hans: '创建可独立对话的助手。在助理设置中配置编排模式和发布权限。'
+    zh_Hans: '创建可独立对话的助手。在专家设置中配置编排模式和发布权限。'
 }
 
 /** Opt-in capability for persistent assistants. Applying it installs the middleware on the creator's draft. */
@@ -44,7 +44,7 @@ export class CreationCapability implements IAssistantCapabilityProvider {
         ],
         usageNotes: {
             en_US: 'Check the authoring mode and publishing permissions in Assistant settings. Creating an assistant does not grant publishing rights.',
-            zh_Hans: '可在助理设置里配置编排模式和发布权限。具备创建能力不会自动获得发布权限。'
+            zh_Hans: '可在专家设置里配置编排模式和发布权限。具备创建能力不会自动获得发布权限。'
         }
     }
     isEnabled(draft: TXpertTeamDraft) {

@@ -158,6 +158,7 @@ describe('Assistant settings Workbench', () => {
         const manifest = normalizeManifest(raw, SETTINGS_PROVIDER, ctx, AGENT_WORKBENCH_SLOT)
         expect(manifest).toMatchObject({
             key: 'platform.assistant-settings__settings',
+            title: { en_US: 'Assistant settings', zh_Hans: '专家设置' },
             access: { publicVisitor: 'deny' },
             activation: { requiredFeatures: [ASSISTANT_AUTHORING_FEATURE] },
             dataSource: { cache: { enabled: false } },

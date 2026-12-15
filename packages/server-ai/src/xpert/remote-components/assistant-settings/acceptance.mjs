@@ -1,4 +1,5 @@
 import { testCreation } from './creation-acceptance.mjs'
+import { testCapabilityNotice } from './capability-notice-acceptance.mjs'
 // Render the built iframe with a deterministic parent. This fixture has no platform credentials or network access.
 import { testWorkflows } from './workflow-acceptance.mjs'
 import { bindGraph, testGraph, testCompactGraph } from './orchestration-acceptance.mjs'
@@ -281,9 +282,7 @@ try {
                     initialQuery: { selectionId: 'assistant', parameters: { section: 'general' } }
                 })
             if (!m.requestId || m.type === 'closePrepared') return
-            function reply(data) {
-                send({ type: 'result', requestId: m.requestId, data })
-            }
+            const reply = (data) => send({ type: 'result', requestId: m.requestId, data })
             if (m.type === 'requestData') {
                 const { resource, modelType } = m.query.parameters
                 if (resource === 'revision') return reply({ item: { revision: resources.settings.revision } })
@@ -295,6 +294,7 @@ try {
                     })
                 const item = resources[resource]
                 if (!item) throw Error('Unexpected resource')
+                if (resource === 'capabilities' && window.holdCheck) return window.holdCheck(reply, item)
                 return reply({ item })
             }
             if (m.type === 'executeFileAction') return reply({ success: true, data: { url: '/avatar.png' } })
@@ -665,6 +665,7 @@ try {
     await button(en.discard).click()
     await button(en.confirm).click()
     await button(en.realtimeModel).getByText('Voice A').waitFor()
+    await testCapabilityNotice({ page, frame, nav, button, en })
     await nav('Memory & context')
     await frame.getByText(en.toSummarize.replace('{number}', '10'), { exact: true }).waitFor()
     await frame.getByLabel(en.retainedMessages).fill('60')

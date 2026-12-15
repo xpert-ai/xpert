@@ -29,7 +29,7 @@ export async function present<T>(promise: Promise<T>, config: RunnableConfig) {
     await emitResourceCard(
         {
             resource: { namespace: 'platform.assistant-creation', type: 'assistant', id: assistantId },
-            title: title || (zh ? '助理设置' : 'Assistant settings'),
+            title: title || (zh ? '专家设置' : 'Assistant settings'),
             description: status + (zh ? ' · 查看编排' : ' · View orchestration'),
             open: {
                 target: 'workbench.view',

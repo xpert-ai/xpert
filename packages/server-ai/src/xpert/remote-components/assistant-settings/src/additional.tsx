@@ -7,6 +7,7 @@ import { Choice, Group, Hint, Empty, Num, Pending, Toggle, useData } from './ui'
 import { useText } from './i18n'
 import { ModelCascader, display } from './model-cascader'
 import { capability, CapabilityList } from './capability-list'
+import { CapabilityNotice } from './capability-notice'
 import type { Write } from './graph'
 
 const voice = z.object({ id: z.string(), label: z.string() })
@@ -65,7 +66,7 @@ export function Capabilities({
     const voiceModel = data.realtimeModels.find((m) => m.id === value.realtimeVoice?.modelId)
     return (
         <>
-            <Pending state={state} />
+            {voiceOnly ? <Pending state={state} /> : <CapabilityNotice state={state} />}
             {!voiceOnly && (
                 <>
                     <Group
