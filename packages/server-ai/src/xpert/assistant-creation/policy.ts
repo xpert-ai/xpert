@@ -66,11 +66,7 @@ const text = z
     )
 
 /** Template IDs offered by the creation tools. Keep the catalog and input schema in sync. */
-export const managedTemplates = [
-    BLANK_ASSISTANT_TEMPLATE_ID,
-    'de56c3f5-2951-4faa-8229-2f19c1d43315',
-    'de56c3f5-2951-4faa-8229-2f19c1d43309'
-] as const
+export const managedTemplates = [BLANK_ASSISTANT_TEMPLATE_ID, 'de56c3f5-2951-4faa-8229-2f19c1d43315'] as const
 
 /** Identifies the exact proposal shown for review. Only a human decision can approve it. */
 export const reviewDigest = z
@@ -114,7 +110,12 @@ export const lookup = choice
 
 /** Lookup by installation receipt. The service verifies the issuing thread before returning any result. */
 export const receiptInput = z
-    .object({ receipt: z.string().uuid(), retry: z.boolean().optional(), reviewDigest })
+    .object({
+        receipt: z.string().uuid(),
+        addCollaborator: z.boolean().optional(),
+        retry: z.boolean().optional(),
+        reviewDigest
+    })
     .strict()
 
 /** Check for a private default workspace owned by the user. Missing membership data fails this check. */

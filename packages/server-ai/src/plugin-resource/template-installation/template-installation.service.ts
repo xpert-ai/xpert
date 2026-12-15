@@ -4,7 +4,6 @@ import { TemplateReadinessService } from './template-readiness.service'
 // A dead API releases its session lock. GET then reports interrupted; explicit retry reauthorizes.
 import { IUser, LanguagesEnum, TemplateInstallation } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { ResolveUserOrganizationAccessCommand } from '@xpert-ai/server-core'
 import { ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { DataSource, QueryRunner } from 'typeorm'
@@ -17,6 +16,7 @@ import { capabilityTemplateId } from '../../xpert-template/capabilities/template
 import { PluginTemplateInstallCommand } from '../commands/install-template.command'
 import { PluginResourceInstallResult } from '../installation/plugin-resource-installer.service'
 import { TemplateInstallationEntity } from './template-installation.entity'
+import { resolveTemplateInstallationScope } from './template-installation-scope'
 import { TemplateInstallationLocks } from './template-installation-locks'
 import { InstallationInput, InstallationList } from './template-installation.schema'
 import { FindXpertQuery } from '../../xpert/queries/get-one.query'
@@ -43,26 +43,12 @@ export class TemplateInstallationService {
         return this.database.getRepository(TemplateInstallationEntity)
     }
 
-    private async scope() {
-        const tenantId = RequestContext.currentTenantId()
-        const organizationId = RequestContext.getOrganizationId()
-        const userId = RequestContext.currentUserId()
-        // Resource-bound API credentials must not be promoted to the owner's human session.
-        if (!tenantId || !organizationId || !userId || RequestContext.currentApiPrincipal())
-            throw new ForbiddenException(t('server-ai:Error.TemplateInstallationScope'))
-        const user = await this.commands.execute<ResolveUserOrganizationAccessCommand, IUser | null>(
-            new ResolveUserOrganizationAccessCommand({ tenantId, organizationId, userId })
-        )
-        if (!user) throw new ForbiddenException(t('server-ai:Error.TemplateInstallationScope'))
-        return { tenantId, organizationId, userId, user }
-    }
-
     /**
      * Reuse the receipt for an identical request. When starting a reviewed installation, compare the
      * template and dependency hashes with the approved preview before persisting a new attempt.
      */
     async create(input: InstallationInput, approved?: TemplateInstallationPreview): Promise<TemplateInstallation> {
-        const { user, ...scope } = await this.scope()
+        const { user, ...scope } = await resolveTemplateInstallationScope(this.commands)
         await this.workspaces.assertCanAuthor(input.workspaceId)
         const language = input.locale ?? RequestContext.getLanguageCode() ?? 'en-US'
         const requestHash = installationHash({ ...input, language })
@@ -135,7 +121,7 @@ export class TemplateInstallationService {
     }
 
     async list(query: InstallationList) {
-        const { tenantId, organizationId, userId } = await this.scope()
+        const { tenantId, organizationId, userId } = await resolveTemplateInstallationScope(this.commands)
         await this.workspaces.assertCanAuthor(query.workspaceId)
         const [rows, total] = await this.repository.findAndCount({
             where: { tenantId, organizationId, userId, workspaceId: query.workspaceId },
@@ -152,7 +138,7 @@ export class TemplateInstallationService {
     }
 
     private async load(id: string, source?: { keyPrefix: string }) {
-        const { user, ...scope } = await this.scope()
+        const { user, ...scope } = await resolveTemplateInstallationScope(this.commands)
         const row = await this.repository.findOneBy({ id, ...scope })
         if (source && (!source.keyPrefix || !row?.idempotencyKey.startsWith(source.keyPrefix)))
             throw new ForbiddenException(t('server-ai:Error.TemplateInstallationNotFound'))
@@ -248,7 +234,7 @@ export class TemplateInstallationService {
             Object.assign(row, change)
         }
         try {
-            await this.scope()
+            await resolveTemplateInstallationScope(this.commands)
             await this.workspaces.assertCanAuthor(row.workspaceId)
             const input = row.input
             const result = await this.commands.execute<PluginTemplateInstallCommand, PluginResourceInstallResult>(

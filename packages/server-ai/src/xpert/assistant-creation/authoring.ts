@@ -3,7 +3,7 @@ import { tool } from '@langchain/core/tools'
 import type { RunnableConfig } from '@langchain/core/runnables'
 import { z } from 'zod'
 import { AuthoringResources } from './authoring-resources.service'
-import { CreationService, type Context } from './creation.service'
+import { CreationService, type Context, type CreationCall } from './creation.service'
 import { AssistantDslService, edit } from './dsl.service'
 import { target, verifyTarget } from './reference'
 import { review } from './approval'
@@ -64,7 +64,7 @@ export const advancedNames = [
 ]
 
 /** Resolve the active tool call from its runtime configuration on every invocation. */
-export type Scope = (config: RunnableConfig) => Context
+export type Scope = (config: RunnableConfig) => CreationCall
 
 /**
  * Advanced tools share the creator's authorization and the Settings draft editor.
@@ -95,8 +95,9 @@ export class AuthoringTools {
             config: RunnableConfig,
             run: (ctx: Context, row: Xpert) => Promise<T>
         ) => {
-            const ctx = scope(config)
-            return this.resolve(ctx, input.targetRef).then((row) => run(ctx, row))
+            return this.creation.asEditor(scope(config), async (ctx) =>
+                run(ctx, await this.resolve(ctx, input.targetRef))
+            )
         }
 
         const catalog = (name: string, read: (row: Xpert) => unknown) =>
@@ -166,7 +167,16 @@ export class AuthoringTools {
             tool(
                 (input, config) =>
                     withTarget(input, config, async (ctx, row) => {
-                        const { targetRef, ...body } = input
+                        const { targetRef, reviewDigest, ...body } = input
+                        if (body.apply && !(await this.creation.createdHere(ctx, row.id))) {
+                            const decision = await review(
+                                ctx.origin,
+                                'editXpert',
+                                { target: row.id, revision: body.revision, dslYaml: body.dslYaml },
+                                reviewDigest
+                            )
+                            if (decision) return decision
+                        }
                         const result = await this.dsl.edit(row, body)
                         const output = {
                             ...result,
@@ -181,8 +191,8 @@ export class AuthoringTools {
                 {
                     name: 'editXpert',
                     description:
-                        'Validate the full YAML from getCurrentXpert. Fix diagnostics, then repeat with apply true and the same revision. Never publishes.',
-                    schema: edit.extend({ targetRef: target })
+                        'Validate the full YAML from getCurrentXpert. Fix diagnostics, then repeat with apply true and the same revision. For existing targets repeat with reviewDigest to request approval. Never publishes.',
+                    schema: edit.extend({ targetRef: target, reviewDigest })
                 }
             ),
             catalog('getAvailableAgentMiddlewares', () => this.resources.middlewares()),

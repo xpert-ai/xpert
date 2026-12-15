@@ -37,7 +37,11 @@ async function fixture() {
     const row = { id: randomUUID(), workspaceId: 'authorized', draft: { name: 'target' } }
     const ref = targetRef(origin, row.id)
     const revision = 'c'.repeat(64)
-    const creation = { target: jest.fn().mockResolvedValue(row) }
+    const creation = {
+        asEditor: (_call: unknown, operation: (scope: typeof ctx) => Promise<unknown>) => operation(ctx),
+        createdHere: jest.fn().mockResolvedValue(false),
+        target: jest.fn().mockResolvedValue(row)
+    }
     const dsl = {
         read: jest.fn(() => ({ revision, dslYaml: 'draft' })),
         edit: jest.fn().mockResolvedValue({ valid: true, applied: false })
@@ -60,7 +64,11 @@ async function fixture() {
             { provide: XpertWorkspaceAccessService, useValue: spaces }
         ]
     }).compile()
-    const tools: StructuredToolInterface[] = module.get(AuthoringTools).tools(() => ctx)
+    const tools: StructuredToolInterface[] = module.get(AuthoringTools).tools(() => ({
+        host: { tenantId: origin.tenantId, userId: origin.userId },
+        executionId: 'run',
+        settings: ctx.settings
+    }))
     const invoke = (name: string, input: Record<string, unknown>) =>
         tools
             .find((t) => t.name === name)
@@ -122,6 +130,23 @@ it('refuses a changed target between approval and a workspace mutation', async (
             invoke('newSkill', { targetRef: ref, userIntent: 'create', skillMarkdown: 'content' })
         ).rejects.toThrow()
         expect(resources.createSkill).not.toHaveBeenCalled()
+    } finally {
+        await module.close()
+    }
+})
+
+it('requires approval to apply an explicit revision to an existing assistant', async () => {
+    const { module, invoke, dsl, ref, revision } = await fixture()
+    try {
+        jest.mocked(review).mockResolvedValueOnce({ outcome: 'rejected' })
+        await invoke('editXpert', { targetRef: ref, revision, apply: true, dslYaml: 'proposed' })
+        expect(review).toHaveBeenCalledWith(
+            expect.anything(),
+            'editXpert',
+            expect.objectContaining({ revision, dslYaml: 'proposed' }),
+            undefined
+        )
+        expect(dsl.edit).not.toHaveBeenCalled()
     } finally {
         await module.close()
     }

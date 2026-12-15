@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common'
-import { AIPermissionsEnum } from '@xpert-ai/contracts'
+import { AIPermissionsEnum, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { isInteractiveRequestInitiator } from '@xpert-ai/server-core'
 import {
     CONVERSATION_TURN,
@@ -23,7 +23,7 @@ export type Origin = {
     thread: string
 }
 
-/** Gate tool registration on the primary graph entry. Call creatorOrigin when a tool runs to verify the caller. */
+/** Gate tool registration on the primary graph entry. Call authorizeCreation when a tool runs to verify the caller. */
 export function isCreationRoot(ctx: ConversationHost) {
     const turn = ctx[CONVERSATION_TURN]
     return !!turn?.isPrimaryAgent && turn.isStart && !turn.leaderKey
@@ -41,14 +41,22 @@ export function assertCreationPermissions() {
 }
 
 /**
- * Bind a creation call to the live user and the exact primary turn outside a project.
- * Only a directly signed-in user can create an assistant.
+ * Authorize a creation tool call for the current user and primary turn outside a project.
+ * A delegated session must be a user credential bound to the calling assistant itself.
  * @param executionId ID from the running tool configuration, independent of the compiled turn.
+ * @returns The verified origin used to scope installation receipts and retries.
  * @throws ForbiddenException if the caller, execution scope or current permissions fail validation.
  */
-export function creatorOrigin(ctx: ConversationHost, executionId: string): Origin {
+export function authorizeCreation(ctx: ConversationHost, executionId: string): Origin {
     const actor = RequestContext.currentInitiator()
-    const direct = actor?.authenticationType === 'user'
+    const principal = RequestContext.currentApiPrincipal()
+    const direct =
+        actor?.authenticationType === 'user' ||
+        (actor?.authenticationType === 'client_secret' &&
+            actor.grantSource?.kind === 'assistant' &&
+            principal?.clientSecretBindingType === SecretTokenBindingType.USER_XPERT &&
+            principal.resourceScope?.kind === 'assistant' &&
+            principal.resourceScope.xpertId === ctx.xpertId)
     if (
         !actor ||
         !direct ||

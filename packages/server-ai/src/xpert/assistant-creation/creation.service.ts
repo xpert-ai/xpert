@@ -1,3 +1,6 @@
+import { ResolveExecutionIdentityCommand, runWithExecutionIdentity } from '@xpert-ai/server-core'
+import type { ConversationHost } from '../../chat-conversation/conversation-turn'
+import { trial, proposeCollaboration } from './collaboration'
 import { targetRef } from './reference'
 import type { Xpert } from '../xpert.entity'
 import { review } from './approval'
@@ -17,7 +20,8 @@ import {
 import {
     GetTemplateInstallationQuery,
     PreviewTemplateInstallationQuery,
-    type TemplateInstallationPreview
+    type TemplateInstallationPreview,
+    GetInstalledAssistantStatusQuery
 } from '../../plugin-resource/queries/index'
 import { AssistantCapabilityService } from '../../xpert-template/capabilities/assistant-capability.service'
 import { XpertTemplateService } from '../../xpert-template/xpert-template.service'
@@ -28,13 +32,26 @@ import { XpertService } from '../xpert.service'
 import { PublishedXpertAccessService } from '../published-access/published-xpert-access.service'
 import { XpertPublishCommand } from '../commands/publish.command'
 import { draftRevision } from '../shared/draft-revision'
-import { installationKey, sourcePrefix, type Origin } from './actor'
+import { installationKey, sourcePrefix, assertCreationPermissions, authorizeCreation, type Origin } from './actor'
 import { createInput, privateSpace, safeGraph, type CreationPolicy, type CreateInput, type lookup } from './policy'
+
+/** Per-invocation inputs to asEditor. Keep the live execution ID separate from the compiled host scope. */
+export type CreationCall = {
+    host: ConversationHost
+    executionId: string
+    settings: CreationPolicy
+}
 
 /**
  * Creation scope for one authorized operation. The message anchors retries and the origin scopes receipt lookups.
  */
-export type Context = { origin: Origin; message: string; settings: CreationPolicy }
+export type Context = {
+    origin: Origin
+    message?: string
+    conversationId?: string
+    executionId?: string
+    settings: CreationPolicy
+}
 
 /**
  * Coordinate persistent creation through template installation. Installation, connection authorization
@@ -52,6 +69,36 @@ export class CreationService {
         private readonly xperts: XpertService,
         private readonly published: PublishedXpertAccessService
     ) {}
+    /** Only the opt-in creation tools of a directly authorized creator may act for
+     * its human editor. Resolve the editor afresh. Never reuse an owner, API-key
+     * principal, project delegation or a user object from checkpoint state. */
+    async asEditor<T>(
+        { host, executionId, settings }: CreationCall,
+        operation: (context: Context) => Promise<T>
+    ): Promise<T> {
+        const origin = authorizeCreation(host, executionId)
+        const ctx: Context = {
+            origin,
+            message: host.inputMessageId,
+            conversationId: host.conversationId,
+            executionId,
+            settings
+        }
+        if (!RequestContext.currentApiPrincipal()) return operation(ctx)
+        const { tenantId, organizationId, userId, creator } = origin
+        await this.published.getAccessiblePublishedXpertForCurrentUser(creator)
+        await this.xperts.assertCanAuthorById(creator)
+        const editor = await this.commands.execute(
+            new ResolveExecutionIdentityCommand({ tenantId, organizationId, userId, kind: 'user' })
+        )
+        // The delegated session must still be valid after the asynchronous lookups.
+        authorizeCreation(host, executionId)
+        return runWithExecutionIdentity(editor, async () => {
+            assertCreationPermissions()
+            await this.xperts.assertCanAuthorById(creator)
+            return operation(ctx)
+        })
+    }
     private async spaces({ origin }: Context) {
         return (await this.workspaces.findAccessibleWorkspaces({ createdAt: 'ASC' }, { purpose: 'authoring' })).filter(
             (w) => w.organizationId === origin.organizationId && w.tenantId === origin.tenantId
@@ -225,11 +272,21 @@ export class CreationService {
         return row
     }
 
+    /** Only an installation from this creator and thread can authorize publication or collaboration. */
+    async createdHere(ctx: Context, assistantId: string) {
+        const status = await this.queries.execute(
+            new GetInstalledAssistantStatusQuery(assistantId, sourcePrefix(ctx.origin))
+        )
+        return status?.pendingAuthorizations === 0
+    }
+
     /**
      * Validate the private draft before publishing. Pass the reviewed revision through to the publish command
      * so an intervening edit cannot be published by a stale call.
      */
     async publish(ctx: Context, id: string, revision: string) {
+        if (!(await this.createdHere(ctx, id)))
+            throw new ForbiddenException('Review and publish existing assistants in their settings.')
         const row = await this.target(ctx, id)
         const { workspace } = await this.workspaces.assertCanAuthor(row.workspaceId, { relations: ['members'] })
         if (
@@ -265,11 +322,29 @@ export class CreationService {
     }
 
     /** Resolve a receipt within the original user and thread scope. A plain lookup never retries installation. */
-    async get(ctx: Context, id: string, retry = false, reviewDigest?: string) {
+    async get(ctx: Context, id: string, retry = false, reviewDigest?: string, addCollaborator = false) {
         const prefix = sourcePrefix(ctx.origin)
         const { receipt: result, review: attempt } = await this.queries.execute(
             new GetTemplateInstallationQuery(id, prefix)
         )
+        if (addCollaborator) {
+            if (
+                retry ||
+                result.status !== 'succeeded' ||
+                !result.assistantId ||
+                !(await this.createdHere(ctx, result.assistantId))
+            )
+                throw new ForbiddenException()
+            const creator = await this.target(ctx, ctx.origin.creator)
+            return proposeCollaboration(
+                ctx.origin,
+                creator,
+                result.assistantId,
+                reviewDigest,
+                this.published,
+                this.xperts
+            )
+        }
         if (retry && result.retryable) {
             const decision = await review(
                 ctx.origin,
@@ -292,8 +367,16 @@ export class CreationService {
         const base = { receipt, status, stage, retryable, error }
         if (status !== 'succeeded' || !assistantId || result.assistantAvailability !== 'available') return base
         const row = await this.target(ctx, assistantId)
-        const pending = result.pendingAuthInstallationIds?.length ?? 0
-        return { ...base, ...(await this.summary(ctx, row, pending)) }
+        const connections = await this.queries.execute(
+            new GetInstalledAssistantStatusQuery(assistantId, sourcePrefix(ctx.origin))
+        )
+        if (!connections) throw new ForbiddenException()
+        const pending = connections.pendingAuthorizations
+        return {
+            ...base,
+            ...(await this.summary(ctx, row, pending)),
+            configureConnections: pending ? '/xpert/w/' + result.workspaceId + '/connectors' : undefined
+        }
     }
 
     /** Offer a chat link only when publication, required connections and current access allow it. */
@@ -320,7 +403,7 @@ export class CreationService {
                       ? 'unavailable'
                       : 'draft',
             settings: '/chat/assistant-settings/' + assistantId,
-            chat: ready ? '/chat/x/' + encodeURIComponent(row.slug || assistantId) + '/c' : undefined
+            chat: ready ? trial(row) : undefined
         }
     }
 }

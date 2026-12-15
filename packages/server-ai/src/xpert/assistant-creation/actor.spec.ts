@@ -10,7 +10,7 @@ import { SocketRequestContextInterceptor } from '@xpert-ai/server-core'
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host'
 import { defer, firstValueFrom, of } from 'rxjs'
 import { CONVERSATION_TURN } from '../../chat-conversation/conversation-turn'
-import { creatorOrigin, installationKey, sourcePrefix } from './actor'
+import { authorizeCreation, installationKey, sourcePrefix } from './actor'
 
 const origin = { creator: 'creator', thread: 'thread', userId: 'user', tenantId: 'tenant', organizationId: 'org' }
 const scope = {
@@ -49,11 +49,14 @@ beforeEach(() => {
 })
 afterEach(() => jest.restoreAllMocks())
 it('requires a live authenticated direct request, regardless of the caller-provided identifiers', async () => {
-    expect(() => creatorOrigin(ctx, 'run')).toThrow()
-    await authenticated(() => expect(creatorOrigin(ctx, 'run')).toEqual(origin))
-    await authenticated(() => expect(() => creatorOrigin(ctx, 'run')).toThrow(), { kind: 'assistant' })
-    await authenticated(() => expect(() => creatorOrigin(ctx, 'run')).toThrow(), { kind: 'project', projectId: 'p' })
-    await authenticated(() => expect(() => creatorOrigin(ctx, 'run')).toThrow(), {
+    expect(() => authorizeCreation(ctx, 'run')).toThrow()
+    await authenticated(() => expect(authorizeCreation(ctx, 'run')).toEqual(origin))
+    await authenticated(() => expect(authorizeCreation(ctx, 'run')).toEqual(origin), { kind: 'assistant' })
+    await authenticated(() => expect(() => authorizeCreation(ctx, 'run')).toThrow(), {
+        kind: 'project',
+        projectId: 'p'
+    })
+    await authenticated(() => expect(() => authorizeCreation(ctx, 'run')).toThrow(), {
         kind: 'conversation',
         conversationId: 'chat',
         requesterXpertId: 'caller'
@@ -61,22 +64,22 @@ it('requires a live authenticated direct request, regardless of the caller-provi
 })
 it('checks the primary agent, every scope field and both live permissions at use', () =>
     authenticated(() => {
-        expect(creatorOrigin(ctx, 'run')).toEqual(origin)
-        expect(() => creatorOrigin(ctx, 'other')).toThrow()
+        expect(authorizeCreation(ctx, 'run')).toEqual(origin)
+        expect(() => authorizeCreation(ctx, 'other')).toThrow()
         for (const field of [...Object.keys(scope), 'projectId']) {
-            expect(() => creatorOrigin({ ...ctx, [field]: 'other' }, 'run')).toThrow()
+            expect(() => authorizeCreation({ ...ctx, [field]: 'other' }, 'run')).toThrow()
             const turn = { ...ctx[CONVERSATION_TURN], [field]: 'other' }
-            expect(() => creatorOrigin({ ...ctx, [CONVERSATION_TURN]: turn }, 'run')).toThrow()
+            expect(() => authorizeCreation({ ...ctx, [CONVERSATION_TURN]: turn }, 'run')).toThrow()
         }
         const project = { ...ctx, projectId: 'p', [CONVERSATION_TURN]: { ...ctx[CONVERSATION_TURN], projectId: 'p' } }
-        expect(() => creatorOrigin(project, 'run')).toThrow()
+        expect(() => authorizeCreation(project, 'run')).toThrow()
         for (const change of [{ isPrimaryAgent: false }, { isStart: false }, { leaderKey: 'caller' }]) {
             const turn = { ...ctx[CONVERSATION_TURN], ...change }
-            expect(() => creatorOrigin({ ...ctx, [CONVERSATION_TURN]: turn }, 'run')).toThrow()
+            expect(() => authorizeCreation({ ...ctx, [CONVERSATION_TURN]: turn }, 'run')).toThrow()
         }
         for (const denied of [AIPermissionsEnum.XPERT_EDIT, AIPermissionsEnum.APPLICATION_INSTALL]) {
             jest.mocked(RequestContext.hasPermission).mockImplementation((permission) => permission !== denied)
-            expect(() => creatorOrigin(ctx, 'run')).toThrow()
+            expect(() => authorizeCreation(ctx, 'run')).toThrow()
         }
     }))
 it('retains the item key over retries but isolates users, creators, turns and threads', () => {

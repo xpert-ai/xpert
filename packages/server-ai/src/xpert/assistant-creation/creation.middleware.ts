@@ -11,7 +11,8 @@ import {
     type AgentMiddleware
 } from '@xpert-ai/plugin-sdk'
 import { builtinIcon } from '../../shared/icons/builtin-icons'
-import { creatorOrigin, isCreationRoot } from './actor'
+import type { ConversationMiddlewareContext } from '../../chat-conversation/conversation-turn'
+import { isCreationRoot } from './actor'
 import { CREATION, policy, lookup, createInput, receiptInput } from './policy'
 import { label, description } from './creation.capability'
 import { CreationService } from './creation.service'
@@ -64,43 +65,61 @@ export class CreationMiddleware implements IAgentMiddlewareStrategy {
     }
 
     /** Capture the host scope here and take the live execution ID from each tool invocation. */
-    createMiddleware(options: unknown, ctx: IAgentMiddlewareContext): AgentMiddleware {
+    createMiddleware(options: unknown, ctx: IAgentMiddlewareContext & ConversationMiddlewareContext): AgentMiddleware {
         const settings = policy.parse(options ?? {})
         if (!isCreationRoot(ctx)) return { name: CREATION }
         const scope = (config: RunnableConfig) => ({
-            origin: creatorOrigin(ctx, config.configurable?.executionId),
-            message: ctx.inputMessageId,
+            host: ctx,
+            executionId: config.configurable?.executionId,
             settings
         })
         return {
             name: CREATION,
             tools: [
                 ...(settings.mode === 'advanced' ? this.advanced.tools(scope) : []),
-                tool((input, config) => this.service.options(scope(config), input), {
-                    name: names[0],
-                    description:
-                        'Read allowed models, reusable assistants and creation policy. For defaults pass {"page":1}. Omit unused fields and creation arguments. No writes.',
-                    schema: lookup
-                }),
-                tool((input, config) => present(this.service.create(scope(config), input), config), {
-                    name: names[1],
-                    description:
-                        (settings.autonomous
-                            ? 'Create reusable assistants for recurring tasks.'
-                            : 'Only create when the user explicitly asks.') +
-                        ' Select recommended or an exact model id. Default is draft. One item per assistant, numbered from 1. Managed templates keep their original instructions. For review-required, repeat the same call with reviewDigest for human approval. Return the receipt and links.',
-                    schema: createInput
-                }),
+                tool(
+                    (input, config) => this.service.asEditor(scope(config), (ctx) => this.service.options(ctx, input)),
+                    {
+                        name: names[0],
+                        description:
+                            'Read allowed models, reusable assistants and creation policy. For defaults pass {"page":1}. Omit unused fields and creation arguments. No writes.',
+                        schema: lookup
+                    }
+                ),
                 tool(
                     (input, config) =>
                         present(
-                            this.service.get(scope(config), input.receipt, input.retry, input.reviewDigest),
+                            this.service.asEditor(scope(config), (ctx) => this.service.create(ctx, input)),
+                            config
+                        ),
+                    {
+                        name: names[1],
+                        description:
+                            (settings.autonomous
+                                ? 'Create reusable assistants for recurring tasks.'
+                                : 'Only create when the user explicitly asks.') +
+                            ' Select recommended or an exact model id. Default is draft. One item per assistant, numbered from 1. Managed templates keep their original instructions. For review-required, repeat the same call with reviewDigest for human approval. Return the receipt and links.',
+                        schema: createInput
+                    }
+                ),
+                tool(
+                    (input, config) =>
+                        present(
+                            this.service.asEditor(scope(config), (ctx) =>
+                                this.service.get(
+                                    ctx,
+                                    input.receipt,
+                                    input.retry,
+                                    input.reviewDigest,
+                                    input.addCollaborator
+                                )
+                            ),
                             config
                         ),
                     {
                         name: names[2],
                         description:
-                            'Check this thread’s receipt. Set retry only for explicit recovery. Repeat with returned reviewDigest to request approval.',
+                            'Check this thread’s receipt. Open chat for a user trial. Set addCollaborator only to propose a reviewed collaboration draft. Set retry only for explicit recovery. Repeat with returned reviewDigest to request approval.',
                         schema: receiptInput
                     }
                 )
