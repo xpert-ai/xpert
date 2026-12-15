@@ -1,4 +1,6 @@
-# Release Packages and Docker Images
+---
+title: 'Release Packages and Docker Images'
+---
 
 ## Docker image publishing
 
@@ -10,13 +12,13 @@ The repository publishes Docker images to:
 
 `<owner>` comes from `github.repository_owner`. For the upstream repository, that value is `xpert-ai`.
 
-### Push `develop`
+### Pull requests and pushes to `develop`
 
-Pushes to `develop` build affected application images and run their health checks locally on the runner. Registry publication is limited to `main`.
+Pull requests and pushes to `develop` build affected application images and run their health checks locally on the runner. Registry publication is limited to `main`.
 
 ### Push `main`
 
-Every push to `main` publishes API, Web and NsJail production images after verification:
+For each push to `main`, CI selects application images from changed inputs and release declarations. Only selected production images that pass verification are published. Changes to validation inputs alone can trigger checks without a publication.
 
 ```bash
 git checkout main

@@ -12,13 +12,13 @@ title: '发布 npm 包与 Docker 镜像'
 
 其中 `<owner>` 来自 `github.repository_owner`。在上游仓库里，这个值是 `xpert-ai`。
 
-### Push `develop`
+### 拉取请求与推送到 `develop`
 
-推送到 `develop` 后，CI 会在 runner 上构建受影响的应用镜像并运行健康检查。只有推送到 `main` 才会按发布规则推送镜像。
+提交拉取请求或推送到 `develop` 后，CI 会在 runner 上构建受影响的应用镜像并运行健康检查。只有推送到 `main` 才会按发布规则推送镜像。
 
 ### Push `main`
 
-每次推送到 `main`，CI 验证通过后都会发布 API、Web 和 NsJail 的生产镜像。
+推送到 `main` 后，CI 根据变更文件和发布声明选择受影响的应用。只有入选并通过验证的生产镜像才会发布。仅涉及验证输入的变更可以只触发检查。
 
 ```bash
 git checkout main

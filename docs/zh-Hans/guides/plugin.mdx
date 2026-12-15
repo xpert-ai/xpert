@@ -496,3 +496,16 @@ Assistant template 也可以声明 `dependencies`。通过 template 安装 Xpert
 装饰器 Tool Provider 的 `componentKey` 在**插件及其安装作用域内**唯一。两个不同插件可以都使用 `tools`；同一作用域内，不同插件的 Provider 名称和公开 Tool 名称仍需保持不同。
 
 宿主会在 Nest 实例化前检查根模块的 Provider 声明。发现冲突或无效描述时，拒绝整个插件并记录加载失败；运行时确认其余要求后，健康插件和平台 API 仍可继续服务。失败插件的部署状态仍为失败。修正声明后，需要明确刷新或重新安装。请将装饰器 Provider 直接声明在插件根模块中；此检查不隔离任意 JavaScript 导入、构造函数或生命周期钩子的故障。
+
+## 核对插件资源安装
+
+插件代码加载后，可通过 `GET /api/plugin/:name/resources/state` 查询目标上的组件状态。先确认目标工作区、助手和 Agent，再处理缺失的绑定。
+
+| 场景         | 检查入口和结果                                                                                                                      |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 工作区安装   | `POST /api/plugin/:name/resources/install-workspace`。确认技能包、MCP 工具集或应用连接要求已在有创作权限的工作区创建。              |
+| 组织安装     | `POST /api/plugin/:name/resources/install-organization`。以组件支持的安装范围和组织管理权限为准。                                   |
+| 已有助手安装 | `POST /api/plugin/:name/resources/install-xpert`。检查目标 Agent 草稿中的 Hook 中间件及资源状态。                                   |
+| 从模板创建   | 对照模板依赖，检查技能中间件、工具集引用、Hook 和连接要求。详见[模板生命周期](/zh-Hans/architecture/assistant-template-lifecycle)。 |
+
+`installed` 表示已有安装记录。`staleDefinition` 表示记录的定义摘要与当前插件包有差异。先比较版本和绑定，再决定是否重新安装。出现 `pending_auth` 时检查目标连接授权，`blocked` 时检查连接器配置和依赖，`failed` 时先检查失败组件及已成功的资源。确认可用后，再发布需要生效的助手草稿。

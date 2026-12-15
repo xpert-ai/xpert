@@ -97,7 +97,7 @@ export class ModelExecutionReconciliationService {
     async retryDelivery(tenantId: string, callId: string) {
         const call = await this.calls.findOneBy({ id: callId, tenantId, source: 'execution_grant' })
         if (!call) throw executionError('Denied')
-        await this.metering.deliver(callId)
+        await this.metering.deliver(callId, true)
         return { delivered: Boolean((await this.calls.findOneByOrFail({ id: callId, tenantId })).usageDeliveredAt) }
     }
 

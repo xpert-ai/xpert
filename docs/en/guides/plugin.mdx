@@ -1,4 +1,6 @@
-# Plugins
+---
+title: 'Plugins'
+---
 
 ## Add plugins during development
 
@@ -467,3 +469,16 @@ The host expands each map key into a separate `APP` component. `REPLACE_WITH_*` 
 A decorated Tool provider's `componentKey` is unique **within its plugin and installation scope**. Two different plugins can both use `tools`; their provider names and public Tool names still need to differ within the same scope.
 
 The host checks the root module's provider declarations before Nest instantiates them. A detected conflict or invalid descriptor rejects that whole plugin and records its load failure, while healthy plugins and platform APIs remain available when runtime admission confirms the remaining requirements. The failed plugin's deployment status remains failed. Fix the declarations and explicitly refresh/reinstall it. Keep decorated providers directly in the root module; this validation does not isolate arbitrary JavaScript imports, constructors or lifecycle-hook failures.
+
+## Inspect resource installation
+
+After plugin code loads, use `GET /api/plugin/:name/resources/state` to inspect its components on the selected target. Verify workspace, Assistant and agent before repairing a missing binding.
+
+| Scenario           | Entry point and result                                                                                                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspace          | `POST /api/plugin/:name/resources/install-workspace`. Check the skill package, MCP toolset or app connection requirement in a workspace you can author.                                   |
+| Organization       | `POST /api/plugin/:name/resources/install-organization`. Check component eligibility and organization management permissions.                                                             |
+| Existing Assistant | `POST /api/plugin/:name/resources/install-xpert`. Inspect the target agent's draft hook middleware and installation state.                                                                |
+| Template           | Compare declared dependencies with skills middleware, toolset references, hooks and connection requirements. See the [template lifecycle](/en/architecture/assistant-template-lifecycle). |
+
+`installed` indicates an installation record. `staleDefinition` means its definition hash differs from the current bundle. Compare versions and bindings before reinstalling. For `pending_auth` check the target connection's authorization. For `blocked` inspect connector configuration and dependencies. For `failed` identify the failed component and check which resources already succeeded. Verify the result before publishing an updated Assistant draft.

@@ -21,6 +21,7 @@ import { ModelGatewayCall } from '../model-gateway/model-gateway-call.entity'
 import { ModelGatewayUsage } from '../model-gateway/model-gateway.service'
 import { CopilotTokenRecordCommand } from '../copilot-user/commands/token-record.command'
 import { ExceedingLimitException } from '../core/errors'
+import { usageAcknowledgement } from '../copilot-usage/model-usage/model-usage-acknowledgement'
 import { ModelUsageDeliveryReceipt } from '../copilot-usage/model-usage/model-usage-delivery-receipt.entity'
 import { ExecutionUsageFact, ModelExecutionGrant } from './execution.entity'
 import { executionUsageEstimateSchema } from './execution-usage-schema'
@@ -148,48 +149,62 @@ export class ModelExecutionMeteringService {
         if (fact) await this.deliver(call.id)
     }
 
-    async deliver(id: string) {
+    async deliver(id: string, manual = false) {
         const call = await this.calls
             .createQueryBuilder('call')
             .addSelect(['call.usageFact', 'call.settlementContext'])
             .where('call.id = :id AND call.source = :source', { id, source: 'execution_grant' })
             .getOne()
         if (!call?.usageFact || call.usageDeliveredAt) return
+        const review = call.errorCode === 'billing_review' || call.errorCode === 'billing_review_interrupted'
+        if (review && !manual) return
+        const interrupted =
+            call.errorCode === 'execution_interrupted' || call.errorCode === 'billing_review_interrupted'
         const grant = await this.grants.findOneBy({ id: call.grantId, tenantId: call.tenantId })
         const model = call.usageFact.model
         if (!grant || !model || !call.settlementContext) throw executionError('Invalid')
         const fact = call.usageFact
         this.assertAttribution(call, grant, call.settlementContext, fact)
         try {
-            await this.commands.execute(
-                new CopilotTokenRecordCommand({
-                    tenantId: call.tenantId,
-                    requestId: call.requestId,
-                    organizationId: grant.context.runtimeOrganizationId,
-                    userId: grant.context.billableUserId,
-                    xpertId: grant.context.xpertId,
-                    threadId: grant.context.threadId,
-                    copilotId: model.copilotId,
-                    model: model.model,
-                    modelType: model.modelType,
-                    modelAccess: call.settlementContext,
-                    promptTokens: fact.promptTokens,
-                    completionTokens: fact.completionTokens,
-                    tokenUsed: fact.totalTokens,
-                    priceUsed: fact.priceAmount,
-                    currency: fact.currency,
-                    pricingStatus: fact.pricingStatus,
-                    priceAuthority: fact.priceAuthority,
-                    pricingBreakdown: fact.pricingBreakdown,
-                    execution: fact.context,
-                    executionModel: model,
-                    tokenDetails: {
-                        cacheReadInputTokens: fact.cacheReadInputTokens,
-                        cacheWriteInputTokens: fact.cacheWriteInputTokens,
-                        reasoningTokens: fact.reasoningTokens
-                    }
-                })
+            const status = await usageAcknowledgement(
+                this.commands.execute(
+                    new CopilotTokenRecordCommand({
+                        tenantId: call.tenantId,
+                        requestId: call.requestId,
+                        recordedAt: call.completedAt ?? undefined,
+                        organizationId: grant.context.runtimeOrganizationId,
+                        userId: grant.context.billableUserId,
+                        xpertId: grant.context.xpertId,
+                        threadId: grant.context.threadId,
+                        copilotId: model.copilotId,
+                        model: model.model,
+                        modelType: model.modelType,
+                        modelAccess: call.settlementContext,
+                        promptTokens: fact.promptTokens,
+                        completionTokens: fact.completionTokens,
+                        tokenUsed: fact.totalTokens,
+                        priceUsed: fact.priceAmount,
+                        currency: fact.currency,
+                        pricingStatus: fact.pricingStatus,
+                        priceAuthority: fact.priceAuthority,
+                        pricingBreakdown: fact.pricingBreakdown,
+                        execution: fact.context,
+                        executionModel: model,
+                        tokenDetails: {
+                            cacheReadInputTokens: fact.cacheReadInputTokens,
+                            cacheWriteInputTokens: fact.cacheWriteInputTokens,
+                            reasoningTokens: fact.reasoningTokens
+                        }
+                    })
+                )
             )
+            if (status === 'review') {
+                await this.calls.update(id, {
+                    errorCode: interrupted ? 'billing_review_interrupted' : 'billing_review',
+                    status: ModelGatewayCallStatusEnum.SettlementPending
+                })
+                return
+            }
         } catch (error) {
             // Limit errors can occur before settlement or after a completed quota update.
             // Only a durable receipt proves the latter; the exception alone is not an acknowledgement.
@@ -222,7 +237,10 @@ export class ModelExecutionMeteringService {
         )
         await this.calls.update(id, {
             usageDeliveredAt: new Date(),
-            status: call.errorCode ? ModelGatewayCallStatusEnum.Failed : ModelGatewayCallStatusEnum.Succeeded
+            ...(review ? { errorCode: interrupted ? 'execution_interrupted' : null } : {}),
+            status: (review ? interrupted : call.errorCode)
+                ? ModelGatewayCallStatusEnum.Failed
+                : ModelGatewayCallStatusEnum.Succeeded
         })
     }
 
@@ -292,6 +310,7 @@ export class ModelExecutionMeteringService {
             .where(
                 "call.source = 'execution_grant' AND call.status = 'settlement_pending' AND call.usageFact IS NOT NULL"
             )
+            .andWhere("COALESCE(call.errorCode, '') NOT IN ('billing_review', 'billing_review_interrupted')")
             .orderBy('call.createdAt', 'ASC')
             .take(100)
             .getMany()

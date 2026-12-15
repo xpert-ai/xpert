@@ -1,4 +1,6 @@
-# Volume / Workspace Architecture
+---
+title: 'Volume / Workspace Architecture'
+---
 
 This guide documents the current Volume / Workspace split in `xpert`.
 
@@ -980,3 +982,9 @@ Do this instead of manually joining `project/users/agents/sessions/.xpert/memory
 - Use `KnowledgeWorkAreaResolver` when resolving knowledgebase uploads, knowledge pipelines, or document-derived assets.
 - Use `VolumeSubtreeClient` when you need a controlled subtree browser.
 - Keep the old static helpers only for compatibility, not as the main entry point for new code.
+
+## Files differ across conversations
+
+1. Check whether each conversation belongs to a project. For project conversations verify the project ID, membership and project file workspace.
+2. Outside a project compare the actual Assistant IDs and `workspaceDataScope` selected at creation. Authorized users of a `shared` volume see the same root. A `user` volume isolates each user. Neither a matching display name nor the same authoring workspace proves that two runs share a volume.
+3. Compare relative paths from the conversation's `/workspace` route with the runtime mapping. The file panel lists workspace contents. The `/files` route lists conversation attachments. Avoid constructing server paths or changing user IDs to resolve differences.

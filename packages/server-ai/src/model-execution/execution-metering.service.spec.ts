@@ -96,7 +96,9 @@ async function setup() {
         },
         update: jest.fn(async (_id: string, update: Partial<ModelGatewayCall>) => Object.assign(call, update))
     }
-    const commands = { execute: jest.fn<Promise<void>, [CopilotTokenRecordCommand]>().mockResolvedValue(undefined) }
+    const commands = {
+        execute: jest.fn<Promise<'completed' | 'review'>, [CopilotTokenRecordCommand]>().mockResolvedValue('completed')
+    }
     const module = await Test.createTestingModule({
         providers: [
             ModelExecutionMeteringService,
@@ -180,6 +182,28 @@ describe('execution usage outbox', () => {
             expect(test.call.usageDeliveredAt).toBeNull()
         }
     )
+    it('keeps the provider fact visible for manual review without acknowledging or resending it', async () => {
+        const test = await setup()
+        test.commands.execute.mockResolvedValueOnce('review')
+        await test.service.finish(test.input)
+        expect(test.call.status).toBe(ModelGatewayCallStatusEnum.SettlementPending)
+        expect(test.call.errorCode).toBe('billing_review')
+        expect(test.call.usageDeliveredAt).toBeFalsy()
+        await test.service.deliver(test.call.id)
+        expect(test.commands.execute).toHaveBeenCalledTimes(1)
+    })
+
+    it('preserves interrupted execution when manual delivery confirms the reviewed charge', async () => {
+        const test = await setup()
+        test.commands.execute.mockResolvedValueOnce('review')
+        await test.service.finish({ ...test.input, error: new Error('cancelled') })
+        expect(test.call.errorCode).toBe('billing_review_interrupted')
+        await test.service.deliver(test.call.id, true)
+        expect(test.call.usageDeliveredAt).toBeInstanceOf(Date)
+        expect(test.call.status).toBe(ModelGatewayCallStatusEnum.Failed)
+        expect(test.call.errorCode).toBe('execution_interrupted')
+    })
+
     it('keeps a quota error pending when no completed token delivery receipt exists', async () => {
         const test = await setup()
         test.commands.execute.mockRejectedValueOnce(new ExceedingLimitException('plan unavailable'))
@@ -224,6 +248,7 @@ describe('execution usage outbox', () => {
         for (const [command] of test.commands.execute.mock.calls)
             expect(command.input).toMatchObject({
                 requestId: 'attempt',
+                recordedAt: test.call.completedAt,
                 userId: 'payer',
                 organizationId: 'runtime-org',
                 executionModel: model,

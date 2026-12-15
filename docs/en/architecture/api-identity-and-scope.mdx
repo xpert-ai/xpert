@@ -1,0 +1,32 @@
+---
+title: 'API identity and request scope'
+---
+
+When an API request fails, identify the acting user, the selected scope and the resource in that order. The credential owner, acting user and billing account can differ. Correlate the tenant, organization, user, Assistant and request ID before attributing a charge.
+
+## How the host resolves identity
+
+| Entry point         | Identity                                                                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Personal API key    | Restricted to the bound user. A different requested user is rejected.                                                                                               |
+| Resource API key    | Loads the active bound user first. Unbound integrations and clients resolve a technical user from the entity. The compatibility fallback reloads the creator by ID. |
+| Client secret       | Checks expiry and revocation first. Explicit bindings follow their type. Legacy untyped secrets and API key bindings use the referenced key and the secret creator. |
+| Assistant execution | The technical user has the identifier `xpert:<id>`. An explicit business user is preserved. Access to the particular Assistant is checked separately.               |
+
+Integration and client identities reuse the tenant's communication user under `integration:<id>` and `client:<entityId>`. Rotating a key does not require a new technical account for the same entity. On the resource key path, `x-principal-user-id` identifies the requested user within the tenant. The header grants no resource access on its own.
+
+## Select a scope
+
+| Headers                                              | Interpretation                                                     |
+| ---------------------------------------------------- | ------------------------------------------------------------------ |
+| `X-Scope-Level: tenant` without `Organization-Id`    | Current tenant                                                     |
+| `X-Scope-Level: organization` with `Organization-Id` | Selected organization, subject to organization and resource checks |
+| Legacy request without a level                       | Organization when its header is present, tenant otherwise          |
+
+Cloud distinguishes tenant and organization selection. An organization page can explicitly request tenant scope. The authenticated user determines the tenant. Any tenant IDs supplied in headers, query filters or request bodies must agree with that identity.
+
+## Diagnose a rejection
+
+1. For `request_scope_invalid` check the level, organization header and duplicate or blank identifiers.
+2. For `request_scope_mismatch` compare the authenticated identity with the supplied tenant. Check whether the user bound to the credential is still active.
+3. Check [resource authorization](/en/architecture/resource-authorization). For identity restoration, renewed authorization and failure handling in async work see [managed queues](/en/guides/managed-queue).

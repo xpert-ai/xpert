@@ -1,3 +1,4 @@
+import type { ManagedModelInvocation } from '../../model-access/queries/index'
 import { ICopilot, ICopilotModel, IModelAccessResolution, ModelUsageReport } from '@xpert-ai/contracts'
 import type { TLLMUsage } from '@xpert-ai/plugin-sdk'
 import { IQuery } from '@nestjs/cqrs'
@@ -20,6 +21,7 @@ export class CopilotModelGetChatModelQuery implements IQuery {
             resolveExecutionId?: () => string | undefined
             modelUsageCallback?: (report: ModelUsageReport) => void | Promise<void>
             modelAccessCallback?: (modelAccess: IModelAccessResolution) => void
+            invocation?: ManagedModelInvocation
             xpertId?: string
             threadId?: string
         }

@@ -1,3 +1,4 @@
+import { reportedPricing, runUsageSteps } from '../../../copilot-user/commands/usage-callbacks'
 import {
     AiModelTypeEnum,
     IModelAccessResolution,
@@ -83,29 +84,34 @@ export class CopilotModelGetRerankHandler implements IQueryHandler<CopilotModelG
                         model: modelName,
                         modelType: copilotModel.modelType
                     }
-                    await command.options?.modelUsageCallback?.(normalizedReport)
                     const pricingSnapshot =
                         normalizedReport.pricingSnapshot ??
-                        (await resolveUsagePricingSnapshot({
-                            model: modelName,
-                            operation: normalizedReport.operation,
-                            modality: normalizedReport.modality,
-                            pricingDimensions: normalizedReport.pricingDimensions,
-                            startedAt: normalizedReport.recordedAt
-                        }))
-                    await this.recordModelUsage(
-                        new CopilotModelUsageRecordCommand({
-                            tenantId,
-                            organizationId,
-                            userId,
-                            xpertId: command.options?.xpertId,
-                            originId: command.options?.threadId,
-                            copilot,
-                            modelAccess,
-                            report: normalizedReport,
-                            pricingSnapshot
-                        }),
-                        command.options?.abortController
+                        (await reportedPricing(() =>
+                            resolveUsagePricingSnapshot({
+                                model: modelName,
+                                operation: normalizedReport.operation,
+                                modality: normalizedReport.modality,
+                                pricingDimensions: normalizedReport.pricingDimensions,
+                                startedAt: normalizedReport.recordedAt
+                            })
+                        ))
+                    await runUsageSteps(
+                        () => command.options?.modelUsageCallback?.(normalizedReport),
+                        () =>
+                            this.recordModelUsage(
+                                new CopilotModelUsageRecordCommand({
+                                    tenantId,
+                                    organizationId,
+                                    userId,
+                                    xpertId: command.options?.xpertId,
+                                    originId: command.options?.threadId,
+                                    copilot,
+                                    modelAccess,
+                                    report: normalizedReport,
+                                    pricingSnapshot
+                                }),
+                                command.options?.abortController
+                            )
                     )
                 },
                 handleLLMTokens: () => undefined

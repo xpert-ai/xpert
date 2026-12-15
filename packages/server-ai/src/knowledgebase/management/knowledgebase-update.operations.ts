@@ -1,3 +1,4 @@
+import { knowledgebaseWriteInput } from './knowledgebase-write-input'
 import { KnowledgeResourceAccessService } from '../runtime/knowledge-resource-access.service'
 import { KnowledgeKeywordAnalyzerService } from '../analyzer/keyword-analyzer.service'
 import { VectorStoreSettingsService } from '../../rag-vstore/vector-store-settings.service'
@@ -89,26 +90,7 @@ export class KnowledgebaseUpdateOperations {
                 ...(wikiInput ? ['wikiModel'] : [])
             ]
         })
-        const changes = { ...entity }
-        // Readback state is not writable configuration. Only the rebuild lifecycle
-        // may claim tasks, promote indices or clear a saved target.
-        for (const field of [
-            'status',
-            'embeddingCollectionName',
-            'embeddingModelFingerprint',
-            'embeddingDimensions',
-            'embeddingRevision',
-            'pendingCopilotModel',
-            'pendingCopilotModelId',
-            'pendingEmbeddingCollectionName',
-            'pendingEmbeddingModelFingerprint',
-            'pendingEmbeddingDimensions',
-            'pendingEmbeddingRevision',
-            'rebuildTaskId',
-            'embeddingRebuildError'
-        ] as const) {
-            delete changes[field]
-        }
+        const changes = knowledgebaseWriteInput(entity)
         delete changes.keywordAnalyzerLocked
         const hasKeywordAnalyzer = Object.prototype.hasOwnProperty.call(changes, 'keywordAnalyzer')
         delete changes.keywordAnalyzer

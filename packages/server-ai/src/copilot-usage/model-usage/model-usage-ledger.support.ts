@@ -139,6 +139,8 @@ export function toLedgerEntry(
         originType: scope.originType ?? (scope.originExecutionId ? 'execution' : 'tool'),
         originId: scope.originId ?? scope.originExecutionId ?? report.requestId,
         originExecutionId: scope.originExecutionId,
+        threadId: scope.threadId,
+        accessSource: scope.modelAccess?.accessSource,
         xpertId: scope.xpertId,
         copilotId: scope.copilotId,
         providerScopeId: scope.providerScopeId,

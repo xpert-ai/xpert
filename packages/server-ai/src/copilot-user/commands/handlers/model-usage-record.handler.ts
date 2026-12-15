@@ -52,7 +52,9 @@ export class CopilotModelUsageRecordHandler implements ICommandHandler<CopilotMo
                 copilotId: copilot.id,
                 providerScopeId: copilot.modelProvider.id ?? copilot.id,
                 provider: copilot.modelProvider.providerName,
-                modelAccess
+                modelAccess,
+                threadId: input.threadId,
+                tokenLimit: copilot.tokenBalance
             },
             { ...input.report, model },
             input.pricingSnapshot
