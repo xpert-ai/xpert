@@ -60,7 +60,13 @@ The shared endpoint checks the caller's permission to contribute, any restricted
 
 Under either policy, the handler validates form values, permissions on the target resource and current business state, and handles retries. ChatKit blocks concurrent clicks on the same card. A surface can also set `requiresIdleThread: true` to wait for the active run to finish. These controls govern the interface. The backend must still enforce its own state checks.
 
-A handler can return `{ refresh: 'thread' }` to reload the originating thread if the user is still viewing the same card. Returning `{}` leaves the view in place. Actions outside `serverActions` follow the existing A2UI `onAction` callback path for host-side interactions.
+A handler can return `{ refresh: 'thread' }` to reload the originating thread if the user is still viewing the same card. Returning `{}` leaves the view in place. If an action is absent from `serverActions` but listed in `agentActions`, ChatKit submits it to the assistant as user input. The host handles remaining actions through the A2UI `onAction` callback.
+
+### Submission feedback and sign-in windows
+
+In ChatKit versions with button-level loading feedback, `WidgetActions` disables the current form while submitting a server or agent action. Only the clicked button shows a loading indicator, even when several buttons share an action name. The button ID stays on the client. If the server requests a refresh, the indicator remains until the original thread reloads. After a thread switch, a late response cannot change the new card's state.
+
+For example, during [workspace MCP setup](/en/guides/workspace-mcp), the server handles configuration, authorization checks, saving, and cancellation. The host handles `mcp.access.login` to open the sign-in window or connector interface. When the user returns, the server verifies the user, session, and authorization before resuming the original task.
 
 ### Business behavior stays with the provider
 

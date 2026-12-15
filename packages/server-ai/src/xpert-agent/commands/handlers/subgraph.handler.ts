@@ -11,6 +11,7 @@ import { createTemplateRuntimeMiddleware } from '../../../xpert/template-setup/t
 import { MiddlewareMcpAppsService } from '../../../mcp-app-runtime/middleware-mcp-apps.service'
 import { createInterruptAfterNode } from '../../../shared/agent/interrupt-after'
 import { authorizeAgentInvocation } from '../../../agent-invocation/invocation-errors'
+import { DISCOVERY_CONTEXT, type DiscoveryContext } from '../../../mcp-consumer/discovery/discovery-context'
 import {
     RUNTIME_RESOURCE_SKILLS,
     RuntimeResourceMiddlewareContext
@@ -455,9 +456,17 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                 toolsetVarirables.push(...(_variables ?? []))
                 stateVariables.push(...(_variables ?? []))
                 // Filter available tools by agent
-                const availableTools = agent.options?.availableTools?.[toolset.getName()] ?? []
+                const node = graph?.nodes?.find((n) => n.type === 'toolset' && n.key === toolset.getId())
+                const boundName =
+                    node?.type === 'toolset' && toolset.providerName === 'mcp' ? node.entity.name : toolset.getName()
+                const selection = agent.options?.availableTools
+                const availableTools = selection?.[boundName] ?? selection?.[toolset.getName()] ?? []
                 const filteredItems = filterDisabledTools(
-                    items.filter((tool) => (availableTools.length ? availableTools.includes(tool.name) : true)),
+                    items.filter((tool) =>
+                        availableTools.length
+                            ? availableTools.includes(tool.name)
+                            : !(tool instanceof DynamicStructuredTool && tool.metadata?.mcpExplicit)
+                    ),
                     'toolset',
                     toolset.getId(),
                     options.toolPreferences
@@ -907,7 +916,13 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         )
         const middlewareContext: Omit<IAgentMiddlewareContext, 'node'> &
             RuntimeResourceMiddlewareContext &
+            DiscoveryContext &
             ConversationMiddlewareContext = {
+            [DISCOVERY_CONTEXT]: {
+                bound: new Set([...(agent.toolsetIds ?? []), ...dynamicToolsetIds]),
+                preferences: options.toolPreferences,
+                env: toolsetOptions.env
+            },
             [CONVERSATION_TURN]: conversationTurn,
             executionId: execution.id,
             [RUNTIME_RESOURCE_SKILLS]:

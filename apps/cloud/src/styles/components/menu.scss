@@ -2,79 +2,22 @@
 
 // The overlay hosts both floating and pinned secondary navigation.
 xp-cloud-sidebar-hover-panel {
+  --sidebar-panel-icon-size: 16px;
+
   .sidebar-panel-row {
-    @apply min-h-[30px] px-[12px] py-[4px] text-[14px] leading-[20px] pointer-coarse:min-h-[44px];
+    @apply flex h-auto min-h-[28px] items-center gap-2 border-0 px-2 py-0.5 text-[13px] leading-[18px] pointer-coarse:min-h-[44px];
+  }
+
+  .sidebar-panel-heading {
+    @apply mt-2 px-2 py-0.5 text-[12px] font-medium leading-[18px];
   }
 
   .sidebar-panel-icon {
-    @apply inline-flex size-[24px] shrink-0 items-center justify-center text-[20px] leading-none;
+    @apply inline-flex size-[24px] shrink-0 items-center justify-center text-(length:--sidebar-panel-icon-size) leading-none;
 
     > z-icon {
-      @apply size-[20px] text-[20px] leading-none;
+      @apply size-(--sidebar-panel-icon-size) text-[length:inherit] leading-none;
     }
-  }
-}
-
-.cdk-menu-trigger[aria-expanded='true'],
-[z-menu][data-state='open'] {
-  @apply bg-components-list-option-active-bg text-text-secondary;
-}
-
-.cdk-menu,
-[z-menu-content] {
-  .cdk-menu-item,
-  [z-menu-item],
-  .xp-cdk-menu-item {
-    @apply relative flex min-h-9 w-full cursor-default select-none items-center rounded-lg px-3 py-2 text-left text-sm
-      outline-none transition-colors hover:bg-hover-bg hover:text-text-primary
-      focus:bg-components-list-option-active-bg focus:text-text-primary data-disabled:pointer-events-none data-disabled:opacity-50;
-
-    .z-icon {
-      @apply shrink-0;
-    }
-
-    &[aria-expanded='true'] {
-      @apply bg-components-list-option-active-bg text-text-primary;
-    }
-
-    &.active,
-    &[aria-checked='true'] {
-      @apply bg-components-list-option-active-bg text-text-primary font-medium;
-
-      > i,
-      > svg,
-      > .z-icon {
-        color: var(--color-text-accent);
-      }
-    }
-
-    &.danger,
-    &.xp-cdk-menu__danger {
-      @apply text-destructive;
-
-      &:hover,
-      &:focus {
-        @apply bg-destructive/10 text-destructive;
-      }
-    }
-
-    &.disabled,
-    &:disabled,
-    &[disabled],
-    &[aria-disabled='true'],
-    &[data-disabled='true'],
-    &.xp-cdk-menu-item__disabled {
-      @apply pointer-events-none opacity-50;
-    }
-  }
-}
-
-.xp-cdk-menu {
-  .xp-cdk-menu-item {
-    @apply w-full overflow-hidden;
-  }
-  .xp-cdk-menu-item.danger:hover {
-    @apply bg-destructive/10 text-destructive;
   }
 }
 

@@ -8,6 +8,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  ElementRef,
   inject,
   input,
   signal,
@@ -32,10 +34,12 @@ import {
   XpertToolsetCategoryEnum,
   XpertToolsetService
 } from '../../../../@core'
-import { AppService } from '../../../../app.service'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { injectQueryParams } from 'ngxtension/inject-query-params'
 import { MCPImportJsonComponent, MCPMarketplaceComponent, XpertMCPManageComponent } from '@cloud/app/@shared/mcp'
+
+// The previous @3xl layout fits a service list and an 18rem inspector at 48rem (14px root).
+const MIN_SPLIT_WIDTH = 672
 
 @Component({
   standalone: true,
@@ -49,13 +53,13 @@ import { MCPImportJsonComponent, MCPMarketplaceComponent, XpertMCPManageComponen
     MCPMarketplaceComponent
   ],
   selector: 'xpert-workspace-mcp-tools',
+  host: { class: '@container min-h-0 flex-1' },
   templateUrl: './tools.component.html',
   styleUrl: '../resource-grid.css',
   animations: [routeAnimations],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertWorkspaceMCPToolsComponent {
-  readonly appService = inject(AppService)
   readonly #dialog = inject(Dialog)
   readonly toolsetService = inject(XpertToolsetService)
   readonly homeComponent = inject(XpertWorkspaceHomeComponent)
@@ -67,7 +71,7 @@ export class XpertWorkspaceMCPToolsComponent {
   })
 
   // States
-  readonly isMobile = this.appService.isMobile
+  readonly splitView = signal(false)
 
   readonly helpWebsite = injectHelpWebsite()
   readonly workspace = this.homeComponent.workspace
@@ -160,7 +164,7 @@ export class XpertWorkspaceMCPToolsComponent {
   readonly toolsets = computed(() => this.filtered().map((row) => row.item))
   readonly selected = computed(
     () =>
-      this.filtered().find((row) => row.item.id === this.selectedId()) ?? (this.isMobile() ? null : this.filtered()[0])
+      this.filtered().find((row) => row.item.id === this.selectedId()) ?? (this.splitView() ? this.filtered()[0] : null)
   )
   readonly loading = computed(() => !this.#toolsets())
   private lastTrigger: HTMLElement
@@ -174,6 +178,11 @@ export class XpertWorkspaceMCPToolsComponent {
     this.lastTrigger?.focus()
   }
   constructor() {
+    // Pinned navigation can change the usable workspace width without resizing the viewport.
+    const observer = new ResizeObserver(([entry]) => this.splitView.set(entry.contentRect.width >= MIN_SPLIT_WIDTH))
+    observer.observe(inject(ElementRef<HTMLElement>).nativeElement)
+    inject(DestroyRef).onDestroy(() => observer.disconnect())
+
     onWorkspaceLaunch(this.homeComponent, 'mcp', {
       create: () => this.createTool(),
       items: () => this.toolsets(),

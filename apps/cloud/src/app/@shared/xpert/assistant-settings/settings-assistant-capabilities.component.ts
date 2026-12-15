@@ -1,3 +1,4 @@
+import { AssistantMcpComponent } from '../../mcp/assistant-mcp.component'
 import {
   ChangeDetectionStrategy,
   Component,
@@ -25,6 +26,7 @@ import { SettingsRealtimeVoiceComponent } from './settings-realtime-voice.compon
   selector: 'xp-settings-assistant-capabilities',
   standalone: true,
   imports: [
+    AssistantMcpComponent,
     ZardIconComponent,
     FormsModule,
     TranslateModule,

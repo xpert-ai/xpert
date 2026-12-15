@@ -43,6 +43,11 @@ export type FindAccessibleWorkspacesOptions = {
     purpose?: TXpertWorkspaceAccessPurpose
 }
 
+type WorkspaceCapabilityOptions = {
+    includePublishedRunAccess?: boolean
+    excludeUserAssistantGrant?: boolean
+}
+
 const TENANT_SHARED_VISIBILITY = 'tenant-shared'
 
 @Injectable()
@@ -193,12 +198,12 @@ export class XpertWorkspaceAccessService {
      */
     async getCapabilities(
         workspace: XpertWorkspace,
-        options?: { includePublishedRunAccess?: boolean }
+        options?: WorkspaceCapabilityOptions
     ): Promise<TXpertWorkspaceCapabilities> {
         return (await this.resolveCapabilities(workspace, options)).capabilities
     }
 
-    private async resolveCapabilities(workspace: XpertWorkspace, options?: { includePublishedRunAccess?: boolean }) {
+    private async resolveCapabilities(workspace: XpertWorkspace, options?: WorkspaceCapabilityOptions) {
         if (!serviceWorkspaceScopeAllows(workspace)) return { capabilities: this.emptyCapabilities(), scoped: true }
         const scope = await this.credentialWorkspace()
         if (scope) {
@@ -232,7 +237,7 @@ export class XpertWorkspaceAccessService {
 
     private async getResourceAccess(
         workspace: XpertWorkspace,
-        options?: { includePublishedRunAccess?: boolean }
+        options?: WorkspaceCapabilityOptions
     ): Promise<TXpertWorkspaceCapabilities> {
         const user = RequestContext.currentUser()
         const tenantId = user?.tenantId
@@ -253,7 +258,14 @@ export class XpertWorkspaceAccessService {
             return this.emptyCapabilities()
         }
 
-        const apiKeyBoundWorkspaceId = await this.currentApiKeyBoundWorkspaceIdForUser(user)
+        // A signed-in ChatKit session can ask what the member may configure in the host UI.
+        // Do not let the synthetic assistant key grant membership or mask the member's own permissions.
+        const principal = RequestContext.currentApiPrincipal()
+        const excludeGrant =
+            options?.excludeUserAssistantGrant &&
+            principal?.principalType === 'client_secret' &&
+            principal.clientSecretBindingType === SecretTokenBindingType.USER_XPERT
+        const apiKeyBoundWorkspaceId = excludeGrant ? null : await this.currentApiKeyBoundWorkspaceIdForUser(user)
         const hasApiKeyWorkspaceAccess = !!apiKeyBoundWorkspaceId && workspace.id === apiKeyBoundWorkspaceId
         if (hasApiKeyWorkspaceAccess) {
             return {

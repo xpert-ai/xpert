@@ -1,0 +1,89 @@
+@if (workspaceId()) {
+  <section class="space-y-2 border-t border-border pt-4">
+    <h3 class="text-base font-semibold">{{ 'XP.MCP.ServicesTitle' | translate }}</h3>
+    <p class="text-sm text-muted-foreground">{{ 'XP.MCP.AssistantHint' | translate }}</p>
+    @if (services() === null) {
+      <p role="alert">
+        {{ 'XP.MCP.LoadFailed' | translate }}
+        <button type="button" z-button zType="ghost" (click)="reload.set(reload() + 1)">
+          {{ 'XP.ACTIONS.Retry' | translate }}
+        </button>
+      </p>
+    } @else if (!services()) {
+      <p role="status">{{ 'XP.COMMON.Loading' | translate }}</p>
+    } @else {
+      <div class="divide-y divide-border">
+        @for (service of services(); track service.id) {
+          @let state = binding(service);
+          <div class="py-2">
+            <button
+              type="button"
+              z-button
+              zType="ghost"
+              class="w-full justify-start"
+              [zDisabled]="disabled()"
+              [attr.aria-expanded]="service.id === active()"
+              (click)="toggle(service.id)"
+            >
+              <z-icon zType="huge-arrow-right" [class.rotate-90]="service.id === active()" />
+              <span class="min-w-0 flex-1 truncate text-left">{{ service.name }}</span>
+              <span class="text-xs text-muted-foreground" [class.text-text-success]="state.linked">
+                {{
+                  (state.linked ? 'XP.MCP.LinkedTools' : 'XP.MCP.NotBound')
+                    | translate: { count: state.selected.length }
+                }}
+              </span>
+            </button>
+            @if (service.id === active()) {
+              <div class="space-y-3 px-3 pb-2">
+                @if (identity(); as row) {
+                  @if (row.item === service) {
+                    <xp-mcp-inspector
+                      [row]="row"
+                      [canWrite]="false"
+                      [canRun]="true"
+                      [canManage]="false"
+                      [identityOnly]="true"
+                      (refresh)="refresh.set(refresh() + 1)"
+                      (retryStatus)="refresh.set(refresh() + 1)"
+                    />
+                  }
+                }
+                <xp-mcp-tool-picker
+                  [tools]="service.tools ?? []"
+                  [(selection)]="selection"
+                  [disabled]="state.locked || disabled()"
+                />
+                @if (state.locked) {
+                  <p class="text-sm text-muted-foreground">{{ 'XP.MCP.ManagedBinding' | translate }}</p>
+                } @else {
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      z-button
+                      [zLoading]="saving()"
+                      [zDisabled]="disabled() || !selection().length"
+                      (click)="apply()"
+                    >
+                      {{ 'XP.MCP.SaveBinding' | translate }}
+                    </button>
+                    @if (state.linked) {
+                      <button type="button" z-button zType="outline" [zDisabled]="disabled()" (click)="apply(true)">
+                        {{ 'XP.MCP.Unbind' | translate }}
+                      </button>
+                    }
+                  </div>
+                }
+                @if (error()) {
+                  <p class="text-sm text-destructive" role="alert">{{ 'XP.MCP.BindFailed' | translate }}</p>
+                }
+              </div>
+            }
+          </div>
+        } @empty {
+          <p class="py-2 text-sm text-muted-foreground">{{ 'XP.MCP.MemberHint' | translate }}</p>
+        }
+      </div>
+    }
+  </section>
+}

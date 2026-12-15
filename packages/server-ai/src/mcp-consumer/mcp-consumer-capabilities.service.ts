@@ -1,6 +1,9 @@
+import { normalizeMcpConsumerToolVisibility } from './upgrade/visibility'
+export { normalizeMcpConsumerToolVisibility } from './upgrade/visibility'
 import { mcpToolTaskSupport } from './tools/mcp-tool-task-support'
 import type { IMcpConsumerServerCapabilities, McpJsonSchema, McpToolAnnotations } from '@xpert-ai/contracts'
-import { RequestContext } from '@xpert-ai/server-core'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { workspaceMcpCatalog } from './auth/mcp-consumer-auth.registry'
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { ToolRuntimeService } from '../tool-runtime'
 import { MCPToolset } from '../xpert-toolset/provider/mcp/mcp-toolset'
@@ -10,6 +13,18 @@ export class McpConsumerCapabilitiesService {
     constructor(private readonly toolRuntime: ToolRuntimeService) {}
 
     async discover(workspaceId: string, toolsetId: string): Promise<IMcpConsumerServerCapabilities[]> {
+        return this.withConsumer(workspaceId, toolsetId, (consumer) =>
+            Promise.all(
+                consumer.connection.serverNames().map((serverName) => this.describeServer(consumer, serverName))
+            )
+        )
+    }
+
+    async withConsumer<T>(
+        workspaceId: string,
+        toolsetId: string,
+        run: (consumer: Awaited<ReturnType<MCPToolset['getMcpConsumer']>>) => Promise<T>
+    ): Promise<T> {
         const userId = RequestContext.currentUserId()
         const runtimes = await this.toolRuntime.loadToolsets({
             tenantId: RequestContext.currentTenantId(),
@@ -19,6 +34,7 @@ export class McpConsumerCapabilitiesService {
                 ? { type: 'user', id: userId, userId }
                 : { type: 'service_account', id: 'mcp-consumer-discovery' },
             toolsetIds: [toolsetId],
+            [workspaceMcpCatalog]: true,
             env: { workspaceId }
         })
         const runtime = runtimes[0]
@@ -28,9 +44,7 @@ export class McpConsumerCapabilitiesService {
         }
         try {
             const consumer = await runtime.getMcpConsumer()
-            return await Promise.all(
-                consumer.connection.serverNames().map((serverName) => this.describeServer(consumer, serverName))
-            )
+            return await run(consumer)
         } finally {
             await runtime.close()
         }
@@ -109,16 +123,6 @@ async function capture<TValue>(operation: () => Promise<TValue>) {
     } catch (error) {
         return { value: undefined, error: error instanceof Error ? error.message : 'MCP capability discovery failed' }
     }
-}
-
-export function normalizeMcpConsumerToolVisibility(tool: object): Array<'model' | 'app'> {
-    const meta = Reflect.get(tool, '_meta')
-    const ui = typeof meta === 'object' && meta !== null && !Array.isArray(meta) ? Reflect.get(meta, 'ui') : undefined
-    const visibility =
-        typeof ui === 'object' && ui !== null && !Array.isArray(ui) ? Reflect.get(ui, 'visibility') : undefined
-    if (!Array.isArray(visibility)) return ['model', 'app']
-    const normalized = visibility.filter((item): item is 'model' | 'app' => item === 'model' || item === 'app')
-    return normalized.length ? [...new Set(normalized)] : ['model', 'app']
 }
 
 function jsonSchemaProperty(value: object, property: string): McpJsonSchema | undefined {

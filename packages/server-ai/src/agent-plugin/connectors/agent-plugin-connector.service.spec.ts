@@ -99,7 +99,10 @@ describe('Agent Plugin Connector binding boundary', () => {
                 definitionsForScope: connectorDefinitions,
                 runtimeOptions
             } as unknown as ConnectorService,
-            {} as ConnectorStrategyRegistry
+            {} as ConnectorStrategyRegistry,
+            Object.assign(Object.create(null), {
+                resolve: jest.fn().mockRejectedValue(new Error('Not a standalone service'))
+            })
         )
         await service.onApplicationBootstrap()
         request = {

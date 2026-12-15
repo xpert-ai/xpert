@@ -45,14 +45,14 @@ let nextPanelId = 0
       (focusout)="blurred.emit()"
       (keydown.escape)="onEscape($event)"
     >
-      <header class="flex min-h-14 shrink-0 items-center gap-1 px-3 py-2">
+      <header class="flex min-h-12 shrink-0 items-center gap-1 px-3 py-2">
         @if (opened()) {
           <ng-container
             [ngTemplateOutlet]="headerContent()"
             [ngTemplateOutletContext]="{ assistant: assistantContext(), holdOpen: holdOpen }"
           />
         }
-        <h2 [id]="id + '-title'" [title]="title()" class="min-w-0 flex-1 truncate pl-1 text-[16px] font-semibold">
+        <h2 [id]="id + '-title'" [title]="title()" class="min-w-0 flex-1 truncate pl-1 text-[15px] font-semibold">
           {{ title() }}
         </h2>
         <button

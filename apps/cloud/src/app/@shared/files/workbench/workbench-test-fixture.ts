@@ -59,6 +59,8 @@ jest.mock('@xpert-ai/headless-ui', () => {
 
   return {
     ZardIconComponent: jest.requireActual('@xpert-ai/headless-ui').ZardIconComponent,
+    ZardSearchInputComponent: jest.requireActual('@xpert-ai/headless-ui').ZardSearchInputComponent,
+    ZardEmptyComponent: jest.requireActual('@xpert-ai/headless-ui').ZardEmptyComponent,
     injectConfirmDelete: () => (_config: unknown, action: () => ReturnType<typeof of>) => action(),
     ZardButtonComponent,
     XpDialogFrameImports: jest.requireActual('@xpert-ai/headless-ui').XpDialogFrameImports

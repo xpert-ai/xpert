@@ -1,5 +1,6 @@
 import { TXpertTeamDraft, XpertToolsetCategoryEnum, XpertTypeEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { targetFingerprint } from '../mcp-consumer/upgrade/fingerprint'
 import { McpBindingController } from './mcp-binding.controller'
 import { XpertService } from './xpert.service'
 
@@ -67,6 +68,7 @@ describe('MCP assistant draft binding', () => {
         const assertWorkspaceAuthoringAccess = jest.fn().mockResolvedValue({})
         const findAll = jest.fn().mockImplementation(async () => ({ items: [assistant] }))
         const service = Object.assign(Object.create(XpertService.prototype), {
+            commandBus: { execute: jest.fn().mockRejectedValue(new Error('denied')) },
             assertWorkspaceAuthoringAccess,
             findAll,
             findOne: jest.fn(async () => structuredClone(assistant)),
@@ -96,7 +98,9 @@ describe('MCP assistant draft binding', () => {
             })
         )
         await controller.bind('assistant', input)
-        expect(await targets()).toEqual([{ id: 'assistant', title: 'Published title', linked: true }])
+        expect(await targets()).toEqual([
+            { id: 'assistant', title: 'Published title', linked: true, enabled: ['read'] }
+        ])
     })
 
     it('respects draft removals, main agent scope and incomplete bindings', async () => {
@@ -120,6 +124,12 @@ describe('MCP assistant draft binding', () => {
             ['incomplete', false],
             ['legacy', true]
         ])
+    })
+
+    it('hides restricted business area assistants from the target chooser', async () => {
+        const { controller, findAll, assistant } = setup()
+        findAll.mockResolvedValue({ items: [{ ...assistant, businessAreaId: 'private' }] })
+        await expect(controller.targets('ws', 'mcp')).resolves.toEqual([])
     })
 
     it('does not query assistants without workspace authoring access', async () => {
@@ -214,7 +224,8 @@ describe('MCP assistant draft binding', () => {
         await controller.bind('assistant', input)
         await controller.bind('assistant', input)
         expect(update).toHaveBeenCalledTimes(1)
-        expect(assistant.draft.nodes).toEqual([...original.nodes, node])
+        expect(assistant.draft.nodes.slice(1)).toEqual([original.nodes[1], node])
+        expect(assistant.draft.team.agent.options.availableTools).toEqual({ 'Custom name': ['read'] })
         expect(assistant.draft.connections).toEqual([existing, expect.objectContaining({ from: 'main', to: 'mcp' })])
     })
 
@@ -222,6 +233,174 @@ describe('MCP assistant draft binding', () => {
         const { controller, update } = setup()
         await expect(controller.bind('assistant', { ...input, enabled: ['write'] })).rejects.toThrow()
         await expect(controller.bind('assistant', { ...input, workspaceId: 'elsewhere' })).rejects.toThrow()
+        expect(update).not.toHaveBeenCalled()
+    })
+
+    it('composes a selection without writing the draft or returning tool secrets', async () => {
+        const { controller, update, findOne } = setup()
+        findOne.mockResolvedValue({
+            id: 'mcp',
+            name: 'Demo',
+            category: XpertToolsetCategoryEnum.MCP,
+            tools: [{ name: 'read' }, { name: 'more' }],
+            schema: 'private'
+        })
+        const preview = await controller.compose('assistant', input)
+        expect(preview).toMatchObject({
+            agentKey: 'main',
+            key: 'Demo',
+            node: { key: 'mcp' },
+            edge: { from: 'main', to: 'mcp' }
+        })
+        expect(preview).not.toHaveProperty('nodes')
+        expect(preview).not.toHaveProperty('team')
+        expect(JSON.stringify(preview)).not.toContain('private')
+        expect(update).not.toHaveBeenCalled()
+    })
+    function withOfflineTools() {
+        const context = setup()
+        const schema = JSON.stringify({ mcpServers: { docs: { url: 'https://example.test' } } })
+        context.findOne.mockResolvedValue({
+            ...scope,
+            id: 'mcp',
+            name: 'Demo',
+            category: XpertToolsetCategoryEnum.MCP,
+            schema,
+            tools: ['read', 'more', 'offline', 'added', 'disabled'].map((name) => ({
+                name,
+                disabled: name === 'disabled'
+            })),
+            mcpToolSnapshot: {
+                target: targetFingerprint({ schema }),
+                tools: {
+                    read: { hash: 'r', explicit: false },
+                    more: { hash: 'm', explicit: true },
+                    offline: { hash: null, explicit: false },
+                    added: { hash: null, explicit: true },
+                    disabled: { hash: 'd', explicit: false }
+                }
+            }
+        })
+        return context
+    }
+
+    it('retains only previously bound inactive tools during edits and clears them on unlink', async () => {
+        const { controller, assistant, update } = withOfflineTools()
+        await controller.bind('assistant', input)
+        const draft = assistant.draft
+        expect(draft.team.agent.options.availableTools.Demo).toEqual(['read'])
+        draft.team.agent.options.availableTools.Demo = ['read', 'offline', 'disabled']
+        for (const name of ['offline', 'added', 'disabled', 'unknown']) {
+            await expect(controller.bind('assistant', { ...input, enabled: ['more', name] })).rejects.toThrow()
+        }
+        const preview = await controller.compose('assistant', { ...input, enabled: ['more'] })
+        expect(preview).toMatchObject({ enabled: ['more', 'offline', 'disabled'] })
+        expect(update).toHaveBeenCalledTimes(1)
+        await controller.bind('assistant', { ...input, enabled: ['more'] })
+        const availableTools = { Demo: ['more', 'offline', 'disabled'] }
+        expect(assistant.draft.team.agent.options.availableTools).toEqual(availableTools)
+        expect(assistant.draft.nodes[0].entity).toMatchObject({ options: { availableTools } })
+        await controller.unlink('assistant', 'ws', 'mcp')
+        expect(assistant.draft.team.agent.options.availableTools).toEqual({})
+    })
+
+    it('retains legacy offline tools without granting newly installed tools implicitly', async () => {
+        const { controller, assistant } = withOfflineTools()
+        await controller.bind('assistant', input)
+        const draft = assistant.draft
+        delete draft.team.agent.options.availableTools.Demo
+        const main = draft.nodes[0]
+        if (main.type === 'agent') delete main.entity.options.availableTools.Demo
+        await controller.bind('assistant', input)
+        expect(assistant.draft.team.agent.options.availableTools).toEqual({ Demo: ['read', 'offline'] })
+    })
+
+    it('keeps selections independent and removes only the main edge', async () => {
+        const a = setup()
+        const b = setup()
+        for (const { findOne } of [a, b])
+            findOne.mockResolvedValue({
+                id: 'mcp',
+                name: 'Demo',
+                category: XpertToolsetCategoryEnum.MCP,
+                tools: [
+                    { name: 'read', disabled: false },
+                    { name: 'more', disabled: false }
+                ]
+            })
+        await a.controller.bind('assistant', input)
+        await b.controller.bind('assistant', { ...input, enabled: ['more'] })
+        expect(b.assistant.draft.team.agent.options.availableTools).toEqual({ Demo: ['more'] })
+        const sub = { ...existing, key: 'sub/mcp', from: 'sub', to: 'mcp' }
+        a.assistant.draft.connections.push(sub)
+        await a.controller.unlink('assistant', 'ws', 'mcp')
+        expect(a.assistant.draft.connections).toEqual([existing, sub])
+        expect(a.assistant.draft.nodes.map((n) => n.key)).toContain('mcp')
+        expect(a.assistant.draft.team.agent.options.availableTools).toEqual({})
+        expect(b.assistant.draft.team.agent.options.availableTools).toEqual({ Demo: ['more'] })
+    })
+    it('keeps tool restrictions from both the draft team and the main node when binding and unbinding', async () => {
+        const draft = structuredClone(original)
+        draft.team.agent.options = { availableTools: { Other: ['read_only'], Shared: ['old'] } }
+        const node = draft.nodes[0]
+        if (node.type !== 'agent') throw new Error('Missing main node')
+        node.entity = { key: 'main', options: { availableTools: { Local: ['search'], Shared: ['current'] } } }
+        const { controller, assistant } = setup(draft)
+        await expect(controller.targets('ws', 'other')).resolves.toMatchObject([{ enabled: ['read_only'] }])
+
+        const preserved = { Other: ['read_only'], Local: ['search'], Shared: ['current'] }
+        await controller.bind('assistant', input)
+        expect(assistant.draft.team.agent.options.availableTools).toEqual({ ...preserved, Demo: ['read'] })
+        expect(assistant.draft.nodes[0].entity).toMatchObject({
+            options: { availableTools: { ...preserved, Demo: ['read'] } }
+        })
+        await controller.unlink('assistant', 'ws', 'mcp')
+        expect(assistant.draft.team.agent.options.availableTools).toEqual(preserved)
+        expect(assistant.draft.nodes[0].entity).toMatchObject({ options: { availableTools: preserved } })
+    })
+
+    it('unlinks all duplicate main edges, retaining independent references and their node', async () => {
+        const { controller, assistant } = setup()
+        await controller.bind('assistant', input)
+        const duplicate = { ...existing, key: 'dup', to: 'mcp' }
+        const child = { ...duplicate, key: 'child/mcp', from: 'child' }
+        assistant.draft.connections.push(duplicate, child)
+        await controller.unlink('assistant', 'ws', 'mcp')
+        expect(assistant.draft.connections).toEqual([existing, child])
+        expect(assistant.draft.nodes.some((node) => node.key === 'mcp')).toBe(true)
+        await expect(controller.targets('ws', 'mcp')).resolves.toMatchObject([{ linked: false }])
+    })
+
+    it.each(['readonly', 'managed'])('blocks edits if a later duplicate edge is %s', async (protection) => {
+        const { controller, assistant, update } = setup()
+        await controller.bind('assistant', input)
+        const duplicate = { ...existing, key: 'dup', to: 'mcp', readonly: protection === 'readonly' }
+        assistant.draft.connections.push(duplicate)
+        if (protection === 'managed') {
+            assistant.draft.team.options = {
+                assistantCapabilities: {
+                    version: 1,
+                    agentKey: 'main',
+                    selected: [],
+                    nodes: [],
+                    connections: [{ key: duplicate.key, after: duplicate }],
+                    instructions: ''
+                }
+            }
+        }
+        update.mockClear()
+        await expect(controller.targets('ws', 'mcp')).resolves.toMatchObject([{ linked: true, locked: true }])
+        await expect(controller.compose('assistant', { ...input, enabled: null })).rejects.toThrow()
+        await expect(controller.unlink('assistant', 'ws', 'mcp')).rejects.toThrow()
+        expect(update).not.toHaveBeenCalled()
+    })
+
+    it('rejects duplicates, empty, missing and locked selections', async () => {
+        const { controller, assistant, update } = setup()
+        for (const enabled of [[], ['read', 'read'], ['gone']])
+            await expect(controller.bind('assistant', { ...input, enabled })).rejects.toThrow()
+        assistant.draft.nodes[0].readonly = true
+        await expect(controller.bind('assistant', input)).rejects.toThrow()
         expect(update).not.toHaveBeenCalled()
     })
 })

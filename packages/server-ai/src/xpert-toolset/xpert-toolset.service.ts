@@ -1,4 +1,4 @@
-import { PaginationParams, RequestContext } from '@xpert-ai/server-core'
+import { PaginationParams } from '@xpert-ai/server-core'
 import { ConfigService } from '@xpert-ai/server-config'
 import { Injectable, Logger, Type, Inject, NotFoundException } from '@nestjs/common'
 import { CommandBus, ICommand, QueryBus } from '@nestjs/cqrs'
@@ -16,7 +16,7 @@ import {
     TAvatar,
     XpertToolsetCategoryEnum
 } from '@xpert-ai/contracts'
-import { ToolsetRegistry } from '@xpert-ai/plugin-sdk'
+import { RequestContext, ToolsetRegistry } from '@xpert-ai/plugin-sdk'
 import { assign } from 'lodash'
 import { XpertWorkspaceAccessService, XpertWorkspaceBaseService } from '../xpert-workspace'
 import { DEFAULT_TOOL_TAG_MAP, defaultToolTags } from './utils/tags'
@@ -29,6 +29,7 @@ import { createBuiltinToolset } from './provider/builtin'
 import { EnvStateQuery } from '../environment'
 import { BuiltinToolset } from '../shared'
 import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/index'
+import { upgradeConflict } from '../mcp-consumer/upgrade/compare'
 import { assertValidTagAssociations } from '../shared/tag-associations'
 
 const DEFAULT_MCP_AVATAR: TAvatar = {
@@ -105,18 +106,40 @@ export class XpertToolsetService extends XpertWorkspaceBaseService<XpertToolset>
 
     async updateToolset(id: string, entity: Partial<XpertToolset>): Promise<XpertToolset> {
         const _entity = await super.findOne(id)
-        assign(_entity, entity)
+        assign(_entity, entity, { id })
         return await this.save(_entity)
+    }
+
+    // TypeORM save can update an existing id even on create/import. Keep catalog membership
+    // under the manager's upgrade action while allowing edits to individual tool settings.
+    private async toolsetWrite(entity: DeepPartial<XpertToolset>) {
+        const { mcpToolSnapshot: _snapshot, ...input } = entity
+        if (!input.id || input.tools === undefined) return input
+        const stored = await this.repository.findOne({
+            where: { id: input.id, tenantId: RequestContext.currentTenantId() },
+            select: { id: true, workspaceId: true, category: true, options: true, tools: { id: true, name: true } },
+            relations: ['tools'],
+            loadEagerRelations: false
+        })
+        if (!stored?.workspaceId || stored.category !== XpertToolsetCategoryEnum.MCP || stored.options?.pluginManaged)
+            return input
+        const names = new Map(stored.tools.map((tool) => [tool.id, tool.name]))
+        if (!Array.isArray(input.tools) || input.tools.length !== names.size) throw upgradeConflict()
+        for (const tool of input.tools) {
+            if (!names.has(tool.id) || names.get(tool.id) !== tool.name || tool.deletedAt) throw upgradeConflict()
+            names.delete(tool.id)
+        }
+        return input
     }
 
     async create(entity: DeepPartial<XpertToolset>, ...options: unknown[]) {
         await assertValidTagAssociations(this.repository, this.workspaceAccessService, entity, TagCategoryEnum.TOOLSET)
-        return super.create(entity, ...options)
+        return super.create(await this.toolsetWrite(entity), ...options)
     }
 
     async save(entity: DeepPartial<XpertToolset>) {
         await assertValidTagAssociations(this.repository, this.workspaceAccessService, entity, TagCategoryEnum.TOOLSET)
-        return super.save(entity)
+        return super.save(await this.toolsetWrite(entity))
     }
 
     async getAllByWorkspace(

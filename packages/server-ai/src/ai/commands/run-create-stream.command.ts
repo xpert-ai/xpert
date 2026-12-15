@@ -1,3 +1,4 @@
+import type { McpAccessResume } from '../../mcp-consumer/discovery/access-resume'
 import type { AgentInvocationResumeFence } from '../../agent-invocation/invocation-continuation'
 import { IXpertAgentExecution } from '@xpert-ai/contracts'
 import { Command } from '@nestjs/cqrs'
@@ -23,7 +24,9 @@ export class RunCreateStreamCommand extends Command<RunCreateStreamResult> {
         public readonly runCreate: RunCreateStreamInput,
         public readonly resumePaused?: { executionId: string; pauseId: string },
         /** Trusted internal continuation, never sourced from request JSON. */
-        public readonly invocationResume?: AgentInvocationResumeFence
+        public readonly invocationResume?: AgentInvocationResumeFence,
+        /** Server-issued MCP card only. Never populate this from a request body. */
+        public readonly mcpResume?: McpAccessResume
     ) {
         super()
     }

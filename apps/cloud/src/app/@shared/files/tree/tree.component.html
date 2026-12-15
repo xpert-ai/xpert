@@ -1,27 +1,27 @@
 <section class="xp-file-pane">
   <div [class]="headerClasses()">
     <div class="min-w-0">
-      <div class="flex gap-1">
-        <div [class]="titleClasses()">
+      <div class="flex items-center gap-1">
+        <div [class]="titleClasses()" [title]="title()">
           {{ title() }}
         </div>
         @if (loading() || uploading()) {
           <z-loader zSize="sm" class="shrink-0" />
         }
       </div>
-      <div [class]="subtitleClasses()">
-        {{ subtitle() || '' }}
-      </div>
+      @if (subtitle()) {
+        <div [class]="subtitleClasses()">{{ subtitle() }}</div>
+      }
     </div>
 
     <div class="flex shrink-0 items-start gap-2">
       @if (canUpload() || showRefresh()) {
         <div class="flex shrink-0 flex-col items-end gap-1">
-          <div class="flex flex-wrap justify-end gap-2">
+          <div class="flex flex-wrap justify-end" [class]="library() ? 'gap-0.5' : 'gap-2'">
             @if (showRefresh()) {
               <button
                 z-button
-                zSize="sm"
+                [zSize]="library() ? 'icon' : 'sm'"
                 zType="ghost"
                 type="button"
                 [class]="uploadActionClasses()"
@@ -41,7 +41,7 @@
             @if (canUpload()) {
               <button
                 z-button
-                zSize="sm"
+                [zSize]="library() ? 'icon' : 'sm'"
                 zType="ghost"
                 type="button"
                 [class]="uploadActionClasses()"
@@ -57,7 +57,7 @@
 
               <button
                 z-button
-                zSize="sm"
+                [zSize]="library() ? 'icon' : 'sm'"
                 zType="ghost"
                 type="button"
                 [class]="uploadActionClasses()"
@@ -77,7 +77,7 @@
             }
           </div>
 
-          @if (canUpload() && uploadTargetHint()) {
+          @if (!library() && canUpload() && uploadTargetHint()) {
             <div class="max-w-[14rem] text-right text-xs text-text-tertiary">
               {{ uploadTargetHint() }}
             </div>
@@ -92,15 +92,28 @@
       @if (flatItems().length) {
         <div [class]="cx('flex flex-col', sizePreset().listGap)">
           @for (item of flatItems(); track item.fullPath ?? item.filePath) {
-            <div [class]="cx(itemRowClasses(item), 'relative hover:bg-hover-bg')">
+            <div [class]="itemRowClasses(item)">
               @for (level of item.levels; track $index) {
-                <div [class]="cx('flex h-full shrink-0 justify-center', sizePreset().indentWidth)">
+                <div
+                  [class]="
+                    cx(
+                      library() ? 'flex shrink-0 self-stretch justify-center' : 'flex h-full shrink-0 justify-center',
+                      sizePreset().indentWidth
+                    )
+                  "
+                >
                   <div class="w-px bg-divider-regular"></div>
                 </div>
               }
 
               @if (item.hasChildren) {
-                <button type="button" [class]="toggleClasses()" (click)="onDirectoryToggle($event, item)">
+                <button
+                  type="button"
+                  [class]="toggleClasses()"
+                  [attr.aria-expanded]="!!item.expanded"
+                  [attr.aria-label]="item.filePath"
+                  (click)="onDirectoryToggle($event, item)"
+                >
                   @if (isDirectoryLoading(item.fullPath || item.filePath)) {
                     <z-icon zType="huge-loader" class="animate-spin" aria-hidden="true" />
                   } @else if (item.expanded) {
@@ -116,11 +129,13 @@
               <button
                 type="button"
                 data-file-tree-item-content
-                [class]="itemContentClasses()"
+                [class]="cx(itemContentClasses(), library() && 'self-stretch')"
+                [attr.aria-current]="isActiveItem(item) ? 'true' : null"
                 [title]="item.fullPath || item.filePath"
                 (click)="onItemClick(item)"
               >
-                <z-icon [zType]="itemIconType(item)" [class]="itemIconClasses()" aria-hidden="true" />
+                @let icon = itemIconType(item);
+                <z-icon [zType]="icon" [class]="itemIconClasses(icon)" aria-hidden="true" />
                 <span [class]="itemLabelClasses(item)">
                   {{ item.filePath }}
                 </span>
@@ -128,13 +143,19 @@
 
               @if (showActions(item)) {
                 <div
-                  class="absolute right-1 ml-auto flex shrink-0 items-center rounded-md opacity-100 transition-opacity md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto"
+                  class="ml-auto flex shrink-0 items-center rounded-md transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                  [class]="
+                    library()
+                      ? 'pointer-fine:pointer-events-none pointer-fine:opacity-0 has-[[aria-expanded=true]]:opacity-100'
+                      : 'absolute right-1 md:pointer-events-none md:opacity-0'
+                  "
                 >
                   <button
                     type="button"
                     z-button
                     zType="ghost"
                     zSize="icon-xs"
+                    [class]="library() ? 'text-muted-foreground pointer-coarse:size-[44px] [&>z-icon]:size-4' : ''"
                     z-menu
                     [zMenuTriggerFor]="itemMenu"
                     [zMenuTriggerData]="{ item: item }"
@@ -149,6 +170,16 @@
             </div>
           }
         </div>
+      } @else if (library()) {
+        @if (!loading()) {
+          <div
+            role="status"
+            class="flex flex-col items-center gap-2 px-3 py-8 text-center text-sm text-muted-foreground"
+          >
+            <z-icon zType="huge-file-search" class="size-6" aria-hidden="true" />
+            {{ emptyTitle() }}
+          </div>
+        }
       } @else {
         <div class="xp-empty-state">
           <div [class]="emptyTitleClasses()">
@@ -170,6 +201,14 @@
       </div>
     }
   </div>
+  @if (library() && canUpload() && uploadTargetHint()) {
+    <footer
+      class="flex shrink-0 items-center gap-2 border-t border-border/60 px-4 py-2.5 text-[12px] text-muted-foreground"
+    >
+      <z-icon zType="huge-folder-upload" class="size-4 shrink-0" aria-hidden="true" />
+      <span class="truncate" [title]="uploadTargetHint()">{{ uploadTargetHint() }}</span>
+    </footer>
+  }
 </section>
 
 <ng-template #itemMenu let-item="item">

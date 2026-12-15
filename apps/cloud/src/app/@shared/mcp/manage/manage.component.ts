@@ -349,6 +349,8 @@ export class XpertMCPManageComponent {
    * Sync update the latest tool list
    */
   onToolsChange(tools: IXpertTool[]) {
+    // A connection test only previews remote tools. Existing catalogs change through the manager action.
+    if (this.toolset()?.id && !this.toolset().options?.pluginManaged) return
     this.tools.update((state) => {
       if (state?.length) {
         tools.forEach((tool) => {
@@ -363,11 +365,7 @@ export class XpertMCPManageComponent {
           }
         })
 
-        state.forEach((tool) => {
-          if (!tools.some((_) => _.name === tool.name)) {
-            tool.deletedAt = new Date()
-          }
-        })
+        state = state.filter((tool) => tools.some((t) => t.name === tool.name))
       } else {
         state = tools
       }

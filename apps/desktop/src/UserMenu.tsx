@@ -14,7 +14,7 @@ import { Bell, ExternalLink, Inbox, LogOut, MoreHorizontal, Settings2 } from '@/
 import { openWorkspace } from './host'
 import type { Profile } from './types'
 
-const menuItemClassName = 'rounded-lg px-3 py-2.5'
+const menuItemClassName = 'px-3 py-2.5'
 
 export function UserMenu({
   profile,
@@ -67,7 +67,7 @@ export function UserMenu({
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side={compact ? 'right' : 'top'} align="end" sideOffset={12} className="w-64 p-2">
+      <DropdownMenuContent side={compact ? 'right' : 'top'} align="end" sideOffset={12} className="w-64">
         <DropdownMenuLabel className="px-3 py-2">
           <span className="block truncate">{name}</span>
           <span className="mt-1 block truncate text-xs font-normal text-muted-foreground">{organization?.name}</span>

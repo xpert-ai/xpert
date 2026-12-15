@@ -45,3 +45,27 @@ export const FILE_TREE_SIZE_PRESETS = {
 
 export type FileTreeSizeVariants = keyof typeof FILE_TREE_SIZE_PRESETS
 export type FileTreeSizePreset = (typeof FILE_TREE_SIZE_PRESETS)[FileTreeSizeVariants]
+
+export const LIBRARY_TREE_PRESET = {
+  ...FILE_TREE_SIZE_PRESETS.default,
+  bodyPadding: 'px-2 pb-3',
+  listGap: 'gap-0.5',
+  rowSpacing: 'min-h-[30px] gap-1 px-1 pointer-coarse:min-h-[44px]',
+  indentWidth: 'w-3 translate-x-1.5',
+  controlSize: 'size-6 text-sm',
+  contentGap: 'gap-2.5',
+  itemText: 'text-[14px] leading-[20px]',
+  titleText: 'truncate text-[12px] font-medium text-muted-foreground'
+}
+
+export const LIBRARY_ICON_COLORS: Record<string, string> = {
+  'huge-folder': 'text-text-warning',
+  'huge-folder-open': 'text-text-warning',
+  'huge-book-open': 'text-info',
+  'huge-file-text': 'text-info',
+  'huge-file-code': 'text-accent-foreground',
+  'huge-file-spreadsheet': 'text-text-success',
+  'huge-file-image': 'text-text-warning',
+  'huge-file-pdf': 'text-destructive',
+  'huge-file-presentation': 'text-text-warning'
+}

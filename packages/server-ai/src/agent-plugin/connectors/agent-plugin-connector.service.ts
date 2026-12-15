@@ -13,6 +13,7 @@ import { ConnectorStrategyRegistry, RequestContext, type ConnectorRuntimeOptions
 import type { AgentPluginConnectorAuth, AgentPluginConnectorBinding } from '@xpert-ai/contracts'
 import { t } from 'i18next'
 import { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
+import { WorkspaceMcpCredentials } from '../../connector/workspace-mcp-credentials'
 import { ConnectorService } from '../../connector/connector.service'
 import { isEqual } from 'lodash'
 import { agentPluginConnectorProviders } from './agent-plugin-connector-providers'
@@ -21,6 +22,7 @@ import { adaptMcpConnector } from '../../connector/mcp-native-connector-adapter'
 import { connectorMcpProvider } from '../../connector/connector-mcp-provider'
 import {
     configureMcpConnectorAuthProviderResolver,
+    workspaceMcpCatalog,
     type McpConsumerAuthProviderRequest
 } from '../../mcp-consumer/auth/mcp-consumer-auth.registry'
 import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
@@ -34,7 +36,8 @@ export class AgentPluginConnectorService implements OnApplicationBootstrap, OnMo
         @InjectRepository(AgentPluginPackage) private readonly packages: Repository<AgentPluginPackage>,
         @InjectRepository(AgentResourceBinding) private readonly bindings: Repository<AgentResourceBinding>,
         private readonly connectors: ConnectorService,
-        private readonly registry: ConnectorStrategyRegistry
+        private readonly registry: ConnectorStrategyRegistry,
+        private readonly workspaceMcp: WorkspaceMcpCredentials
     ) {}
 
     onApplicationBootstrap() {
@@ -200,11 +203,11 @@ export class AgentPluginConnectorService implements OnApplicationBootstrap, OnMo
         const config = request.server.auth
         if (config?.type !== 'connector' || !request.server.url || !request.toolset.id) throw invalidConfiguration()
         const resolve = async () => {
+            if (request.workspacePreview) return this.workspaceMcp.resolve(request)
             const scope = request.runtimeScope
             if (
-                !scope?.xpertId ||
-                !scope.conversationId ||
-                !scope.executionId ||
+                !scope ||
+                (!request[workspaceMcpCatalog] && (!scope.xpertId || !scope.conversationId || !scope.executionId)) ||
                 scope.tenantId !== RequestContext.currentTenantId() ||
                 scope.userId !== RequestContext.currentUserId() ||
                 scope.organizationId !== RequestContext.getOrganizationId()
@@ -219,6 +222,12 @@ export class AgentPluginConnectorService implements OnApplicationBootstrap, OnMo
                 .findOneBy({ ...where, id: request.toolset.id })
             if (!toolset || toolset.workspaceId !== request.toolset.workspaceId) throw denied()
             const candidates = await this.bindings.find({ where: visibleAgentPluginScopes(agentPluginScope()) })
+            // Plugin installations retain their full binding checks, even after being disabled.
+            if (
+                !candidates.some((binding) => binding.installations[toolset.workspaceId]?.toolsets.includes(toolset.id))
+            )
+                return this.workspaceMcp.resolve(request, toolset)
+            if (request[workspaceMcpCatalog]) throw denied()
             const owner = candidates.find(
                 (binding) =>
                     binding.enabled &&

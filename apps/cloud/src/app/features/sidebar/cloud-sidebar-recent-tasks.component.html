@@ -13,7 +13,7 @@
     [context]="{ assistantId: xpertId(), conversationRoute: ['/chat/bosi/c'] }"
   />
 } @else if (panelMode()) {
-  <h3 class="mb-1 mt-5 px-[12px] text-sm font-medium text-muted-foreground">
+  <h3 class="sidebar-panel-heading text-muted-foreground">
     {{ 'XP.Sidebar.RecentTasks' | translate }}
   </h3>
   <ng-container [ngTemplateOutlet]="taskList" />
