@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import { builtinIconDefinition } from '../../shared/icons/builtin-icons'
 import { ModelFeature, type TXpertTeamDraft } from '@xpert-ai/contracts'
 import {
     AssistantCapabilityProvider,
@@ -20,12 +21,32 @@ export const description = {
 @AssistantCapabilityProvider(CREATION)
 export class CreationCapability implements IAssistantCapabilityProvider {
     readonly key = CREATION
+    readonly icon = builtinIconDefinition('agent')
     readonly availableForBlankAssistant = true
     readonly supportsQuickCreation = true
     readonly templates = [{ templateId: 'xpert-bosi-desktop', required: false }]
     readonly requiredModelFeatures = [ModelFeature.TOOL_CALL]
     readonly label = label
     readonly description = description
+    readonly guide = {
+        category: 'resources' as const,
+        examples: [
+            {
+                prompt: {
+                    en_US: 'Create a release assistant that turns change logs into release notes for customers.',
+                    zh_Hans: '建一个「发布小助手」，专门把更新记录整理成面向客户的发布说明。'
+                },
+                result: {
+                    en_US: 'A separate assistant is ready for future conversations about release notes.',
+                    zh_Hans: '新助手「发布小助手」有独立的职责说明，之后可以单独与它对话。'
+                }
+            }
+        ],
+        usageNotes: {
+            en_US: 'Check the authoring mode and publishing permissions in Assistant settings. Creating an assistant does not grant publishing rights.',
+            zh_Hans: '可在助理设置里配置编排模式和发布权限。具备创建能力不会自动获得发布权限。'
+        }
+    }
     isEnabled(draft: TXpertTeamDraft) {
         return hasAssistantMiddleware(draft, CREATION)
     }

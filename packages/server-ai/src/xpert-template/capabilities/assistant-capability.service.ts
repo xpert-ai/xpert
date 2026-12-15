@@ -7,6 +7,7 @@ import {
     AssistantCapabilityToolsetBinding,
     RealtimeVoiceSelection,
     AssistantCapabilityConfiguration,
+    iconDefinitionSchema,
     LanguagesEnum,
     ModelFeature,
     RolesEnum,
@@ -38,6 +39,23 @@ import { ResolveCapabilityToolsetsQuery } from '../../xpert-toolset/queries/reso
 import { blankAssistantTemplate } from './blank-assistant-template'
 import { templateModelOption } from './template-model-option'
 import { findAvailableLlmSelection, findDefaultLlmSelection } from '../../copilot/llm-selection'
+import { capabilityGuideSchema } from '../../shared/capabilities/guide.schema'
+
+const localizedGuide = (language: LanguagesEnum) => capabilityGuideSchema((value) => resolveI18nText(value, language))
+// Creation checks visit the same catalog repeatedly. Reuse validators, never provider or user data.
+const guideSchemas = new Map(Object.values(LanguagesEnum).map((language) => [language, localizedGuide(language)]))
+
+function capabilityMetadata(provider: IAssistantCapabilityProvider, language: LanguagesEnum) {
+    const icon = provider.icon && iconDefinitionSchema.safeParse(provider.icon)
+    const guide = provider.guide && (guideSchemas.get(language) ?? localizedGuide(language)).parse(provider.guide)
+    return {
+        key: provider.key,
+        label: resolveI18nText(provider.label, language) || provider.key,
+        description: resolveI18nText(provider.description, language) || '',
+        ...(guide && { guide }),
+        ...(icon?.success ? { icon: icon.data } : {})
+    }
+}
 
 @Injectable()
 export class AssistantCapabilityService {
@@ -85,9 +103,7 @@ export class AssistantCapabilityService {
                         ? await this.setup(template, language, [provider.key], undefined, undefined, workspaceId)
                         : { canInstall: false, reason: t('server-ai:Error.CapabilityClientUnsupported') }
                     return {
-                        key: provider.key,
-                        label: resolveI18nText(provider.label, language) || provider.key,
-                        description: resolveI18nText(provider.description, language) || '',
+                        ...capabilityMetadata(provider, language),
                         supportsQuickCreation: provider.supportsQuickCreation,
                         enabled,
                         available: check.canInstall,
@@ -152,11 +168,10 @@ export class AssistantCapabilityService {
                         }
                     }
                     return {
-                        key: provider.key,
-                        label: resolveI18nText(provider.label, RequestContext.getLanguageCode()) || provider.key,
-                        description: resolveI18nText(provider.description, RequestContext.getLanguageCode()) || '',
+                        ...capabilityMetadata(provider, RequestContext.getLanguageCode()),
                         required: declarations.get(provider.key).required === true,
-                        ...availability
+                        available: availability.available,
+                        ...(availability.reason !== undefined ? { reason: availability.reason } : {})
                     }
                 })
         )
@@ -419,9 +434,7 @@ export class AssistantCapabilityService {
             }
             if (!required)
                 options.push({
-                    key,
-                    label: resolveI18nText(provider.label, RequestContext.getLanguageCode()) || key,
-                    description: resolveI18nText(provider.description, RequestContext.getLanguageCode()) || '',
+                    ...capabilityMetadata(provider, RequestContext.getLanguageCode()),
                     ...(provider.supportsQuickCreation === true ? { supportsQuickCreation: true } : {}),
                     ...(provider.supportedClients ? { supportedClients: provider.supportedClients } : {}),
                     ...(provider.clientRequirements ? { clientRequirements: provider.clientRequirements } : {})

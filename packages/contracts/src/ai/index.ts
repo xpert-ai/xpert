@@ -160,6 +160,7 @@ export * from './assistant-template-dependencies.model'
 export type {
   AssistantCapabilityClient,
   AssistantCapabilityClientRequirement,
+  AssistantCapabilityGuide,
   AssistantCapabilityOption,
   AssistantCapabilitySummary,
   AssistantCapabilityToolsetRequirement,

@@ -4,7 +4,9 @@ import type {
   AssistantCapabilityToolsetRequirement,
   AssistantCapabilityClient,
   AssistantCapabilityClientRequirement,
+  AssistantCapabilityGuide,
   I18nObject,
+  IconDefinition,
   LanguagesEnum,
   ModelFeature,
   TXpertTeamDraft,
@@ -31,6 +33,10 @@ export interface IAssistantCapabilityProvider {
   readonly key: string
   readonly label: string | I18nObject
   readonly description: string | I18nObject
+  /** Public visual identity of this capability, independent of availability and authorization. */
+  readonly icon?: IconDefinition
+  /** Localizable, public capability guidance, independent of runtime policy and draft state. */
+  readonly guide?: AssistantCapabilityGuide<string | I18nObject>
   readonly requiredModelFeatures?: ModelFeature[]
   /** Existing workspace connections resolved by the host, outside the pure apply hook. */
   readonly toolsets?: readonly AssistantCapabilityToolsetRequirement[]

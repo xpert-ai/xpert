@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
 import assert from 'node:assert/strict'
-import { identityResources, testProviderIcons } from './identity-acceptance.mjs'
+import { capabilityOptions, identityResources, testCapabilityIcons, testProviderIcons } from './identity-acceptance.mjs'
 import { sampleProvider, testSchemaForm } from './schema-acceptance.mjs'
 
 const require = createRequire(import.meta.url)
@@ -59,11 +59,12 @@ try {
         '<style>* {margin:0;border:0} iframe {width:100%;height:100vh}</style><iframe sandbox="allow-scripts"></iframe>'
     )
     await page.evaluate(
-        ({ sampleProvider, identityResources }) => {
+        ({ sampleProvider, identityResources, capabilityOptions }) => {
             window.sampleProvider = sampleProvider
             window.identityResources = identityResources
+            window.capabilityOptions = capabilityOptions
         },
-        { sampleProvider, identityResources }
+        { sampleProvider, identityResources, capabilityOptions }
     )
     await page.evaluate((html) => {
         const frame = document.querySelector('iframe')
@@ -230,7 +231,7 @@ try {
             ],
             rules: [{ name: 'temperature', label: 'Temperature', type: 'float', min: 0, max: 2, default: 0.5 }],
             capabilities: {
-                options: [{ key: 'realtime-voice', label: 'Voice', required: false, available: true }],
+                options: window.capabilityOptions,
                 selected: ['realtime-voice'],
                 revision: '1',
                 canInstall: true,
@@ -393,6 +394,7 @@ try {
         await frame.locator('[data-settings-body] .animate-pulse').first().waitFor({ state: 'hidden' })
         assert.equal(await frame.getByRole('alert').count(), 0, name)
         await assertHugeicons(name)
+        if (name === en['section.capabilities']) await testCapabilityIcons(frame, en)
     }
     const title = frame.getByLabel('Display name', { exact: true })
     await title.waitFor()

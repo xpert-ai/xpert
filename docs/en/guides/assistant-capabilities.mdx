@@ -8,6 +8,33 @@ implements a capability through the SDK's `IAssistantCapabilityProvider` and reg
 it with `@AssistantCapabilityProvider('stable-key')` in its Nest module. The scoped
 registry uses the existing plugin strategy lifecycle and organization/tenant precedence.
 
+## Capability icons
+
+Set the optional `icon` field on the capability provider. You can reuse a plugin asset or declare an `IconDefinition` from `@xpert-ai/contracts` directly in the provider class.
+
+```ts
+readonly icon: IconDefinition = { type: 'emoji', value: '📊' }
+```
+
+Creation, template and settings options carry the provider's icon. Assistant settings displays SVGs, images and emoji. A missing, unsupported or unreadable icon falls back to a puzzle piece. Use static SVG markup or a stable public image URL without credentials. Icons have no effect on availability or authorization.
+
+## Exploring a capability
+
+In Assistant settings, open Capabilities and choose a category. Select a name or **See examples** to read sample requests, results and usage notes. Select a related capability to compare it. Reading examples never sends a message, performs an action or changes a switch. Unavailable capabilities retain their descriptions alongside the current reason.
+
+Declare guidance on `IAssistantCapabilityProvider.guide`. Use `description` for the outcome, `usageNotes` for general requirements and `check()` for current availability. This example reads localized strings from a plugin catalog.
+
+```ts
+readonly guide = {
+  category: 'project' as const,
+  examples: [{ prompt: copy('capability.prompt'), result: copy('capability.result') }],
+  usageNotes: copy('capability.notes'),
+  relatedCapabilities: [{ key: 'scheduler', hint: copy('capability.related') }]
+}
+```
+
+The plugin's `copy` helper returns a string or an `I18nObject`. Use public, fictional examples in plain text. Choose `project`, `development`, `conversation` or `resources`. Uncategorized capabilities appear under Other. Related links appear only for capabilities in the current list and imply no dependency. Existing providers can omit `guide`.
+
 ## Declarations and selection
 
 A template contribution or catalog descriptor can declare:

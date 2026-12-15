@@ -1,6 +1,8 @@
+import type { IconDefinition } from '@xpert-ai/contracts'
 import Airplane01Icon from '@hugeicons/core-free-icons/Airplane01Icon'
 import AlertCircleIcon from '@hugeicons/core-free-icons/AlertCircleIcon'
 import ArrowShrink01Icon from '@hugeicons/core-free-icons/ArrowShrink01Icon'
+import AudioWave01Icon from '@hugeicons/core-free-icons/AudioWave01Icon'
 import BookOpen01Icon from '@hugeicons/core-free-icons/BookOpen01Icon'
 import BookPlusIcon from '@hugeicons/core-free-icons/BookPlusIcon'
 import Books01Icon from '@hugeicons/core-free-icons/Books01Icon'
@@ -38,6 +40,7 @@ import MessageQuestionIcon from '@hugeicons/core-free-icons/MessageQuestionIcon'
 import MoreHorizontalIcon from '@hugeicons/core-free-icons/MoreHorizontalIcon'
 import News01Icon from '@hugeicons/core-free-icons/News01Icon'
 import Plug01Icon from '@hugeicons/core-free-icons/Plug01Icon'
+import QuoteIcon from '@hugeicons/core-free-icons/QuoteIcon'
 import RulerIcon from '@hugeicons/core-free-icons/RulerIcon'
 import Search01Icon from '@hugeicons/core-free-icons/Search01Icon'
 import ServerIcon from '@hugeicons/core-free-icons/ServerIcon'
@@ -91,6 +94,8 @@ const icons = {
     structured: CodeIcon,
     todo: ListTodoIcon,
     question: MessageQuestionIcon,
+    quote: QuoteIcon,
+    voice: AudioWave01Icon,
     apps: Plug01Icon,
     filter: FilterIcon,
     compress: ArrowShrink01Icon,
@@ -123,6 +128,10 @@ const icons = {
 }
 
 export type BuiltinIconName = keyof typeof icons
+
+export function builtinIconDefinition(name: BuiltinIconName): IconDefinition {
+    return { type: 'svg', value: builtinIcon(name) }
+}
 
 function attributeValue(value: string | number): string {
     return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

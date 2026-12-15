@@ -1,3 +1,5 @@
+import type { IconDefinition } from '../types'
+
 export interface AssistantCapabilityDeclaration {
   key: string
   /** Required capabilities cannot be disabled; optional capabilities default to off. */
@@ -16,11 +18,31 @@ export type AssistantCapabilityClientRequirement =
   /** Requires native window control support and user authorization. */
   | 'desktop-window-control'
 
+/** Provider-owned guidance. Examples describe possible outcomes and confer no access or execution rights. */
+export interface AssistantCapabilityGuide<T = string> {
+  category?: /** Organizing projects, shared work and scheduled tasks. */
+    | 'project'
+    /** Working with software, commands or execution environments. */
+    | 'development'
+    /** Exchanging information with the user. */
+    | 'conversation'
+    /** Discovering or using resources, assistants, tools and skills. */
+    | 'resources'
+  examples?: readonly { prompt: T; result: T }[]
+  /** General conditions independent of current availability. */
+  usageNotes?: T
+  /** References to related capabilities by stable key, without dependency semantics. */
+  relatedCapabilities?: readonly { key: string; hint: T }[]
+}
+
 /** Public creation metadata; availability is a preflight result, never a runtime authorization grant. */
 export interface AssistantCapabilityOption {
   key: string
   label: string
   description: string
+  /** Optional presentation metadata supplied by the capability provider. */
+  icon?: IconDefinition
+  guide?: AssistantCapabilityGuide
   supportsQuickCreation?: boolean
   /** Already present in the source workflow and retained independently of optional selections. */
   enabled?: boolean

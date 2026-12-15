@@ -118,6 +118,71 @@ describe('Assistant capabilities (OSS)', () => {
             expect.objectContaining({ key: 'plugin.quick', enabled: false, available: true })
         ])
     })
+    it('uses provider icons in settings, creation and template choices without changing the draft', async () => {
+        const icon = { type: 'emoji' as const, value: '📊' }
+        const pluginIcon = { ...icon, internal: 'private' }
+        providers.push(
+            { ...createProvider('custom'), icon: pluginIcon, availableForBlankAssistant: true },
+            { ...createProvider('invalid'), icon: { type: 'svg', value: '' }, availableForBlankAssistant: true },
+            { ...createProvider('legacy'), availableForBlankAssistant: true }
+        )
+        const draft = parseCapabilityTemplateDraft(template.export_data)
+        const config = service.configurationTemplate(draft)
+        const settings = await service.configurationOptions(config, draft, language, [])
+        const creation = await service.creationOptions(template, language, 'web')
+        const setup = await service.setup(template, language)
+        for (const options of [settings, creation, setup.optionalCapabilities]) {
+            expect(options.find((option) => option.key === 'custom')?.icon).toEqual(icon)
+            expect(options.find((option) => option.key === 'invalid')).not.toHaveProperty('icon')
+            expect(options.find((option) => option.key === 'legacy')).not.toHaveProperty('icon')
+        }
+        expect(config.export_data).not.toContain(icon.value)
+        expect(config.capabilities?.every((entry) => !('icon' in entry))).toBe(true)
+    })
+    it('localizes public guidance without persisting it or changing what can be enabled', async () => {
+        const guide = {
+            category: 'project' as const,
+            examples: [{ prompt: { en_US: 'Plan', zh_Hans: '规划' }, result: '  A plan  ', debug: 'private' }],
+            usageNotes: { en_US: 'Permission required' },
+            relatedCapabilities: [{ key: 'target', hint: { en_US: 'Check', zh_Hans: '查看' } }],
+            internal: true
+        }
+        const provider = {
+            ...createProvider('custom'),
+            guide,
+            availableForBlankAssistant: true,
+            check: jest.fn(async () => ({ available: false, reason: 'Offline' }))
+        }
+        providers.push(provider, { ...createProvider('legacy'), availableForBlankAssistant: true })
+        jest.mocked(RequestContext.getLanguageCode).mockReturnValue(LanguagesEnum.SimplifiedChinese)
+        const draft = parseCapabilityTemplateDraft(template.export_data)
+        const config = service.configurationTemplate(draft)
+        const settings = await service.configurationOptions(config, draft, language, [])
+        const creation = await service.creationOptions(template, language, 'web')
+        const setup = await service.setup(template, language)
+        expect(settings.find((o) => o.key === 'custom')).toMatchObject({ available: false, reason: 'Offline' })
+        for (const options of [settings, setup.optionalCapabilities, creation]) {
+            const english = options === creation
+            expect(options.find((o) => o.key === 'custom')?.guide).toEqual({
+                category: 'project',
+                examples: [{ prompt: english ? 'Plan' : '规划', result: 'A plan' }],
+                usageNotes: 'Permission required',
+                relatedCapabilities: [{ key: 'target', hint: english ? 'Check' : '查看' }]
+            })
+            expect(options.find((o) => o.key === 'legacy')).not.toHaveProperty('guide')
+        }
+        expect(config.export_data).not.toContain('Permission required')
+        expect(config.capabilities?.every((entry) => !('guide' in entry))).toBe(true)
+        expect(provider.apply).not.toHaveBeenCalled()
+    })
+    it('ignores incomplete guide content without dropping an available option', async () => {
+        providers.push({
+            ...createProvider('partial'),
+            guide: { examples: [{ prompt: 'Ask', result: ' ' }], usageNotes: 'Note' }
+        })
+        const setup = await service.setup(template, language)
+        expect(setup.optionalCapabilities[0].guide).toEqual({ usageNotes: 'Note' })
+    })
     it('preflights client support and dependency availability without hiding registered choices', async () => {
         const native = {
             ...createProvider('native'),
@@ -290,7 +355,12 @@ describe('Assistant capabilities (OSS)', () => {
             const blank = service.blankTemplate()
             const setup = await service.setup(blank, language)
             expect(setup.optionalCapabilities).toEqual([
-                expect.objectContaining({ key: provider.key, label, supportsQuickCreation: true })
+                expect.objectContaining({
+                    key: provider.key,
+                    label,
+                    icon: { type: 'svg', value: expect.stringContaining('data-icon-provider="hugeicons"') },
+                    supportsQuickCreation: true
+                })
             ])
             expect(
                 provider.isEnabled(

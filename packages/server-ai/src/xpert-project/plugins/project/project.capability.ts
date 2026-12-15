@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import { builtinIconDefinition } from '../../../shared/icons/builtin-icons'
 import { ModelFeature, type TXpertTeamDraft } from '@xpert-ai/contracts'
 import {
     AssistantCapabilityProvider,
@@ -15,14 +16,40 @@ export const PROJECT_CAPABILITY = 'project-management'
 @AssistantCapabilityProvider(PROJECT_CAPABILITY)
 export class ProjectCapabilityProvider implements IAssistantCapabilityProvider {
     readonly key = PROJECT_CAPABILITY
+    readonly icon = builtinIconDefinition('project')
     readonly availableForBlankAssistant = true
     readonly supportsQuickCreation = true
     readonly templates = [{ templateId: 'xpert-bosi-desktop', required: false }]
     readonly requiredModelFeatures = [ModelFeature.TOOL_CALL]
     readonly label = { en_US: 'Project management', zh_Hans: '项目管理' }
     readonly description = {
-        en_US: 'Choose or create a project in the conversation, move the conversation into it and continue the current request.',
-        zh_Hans: '在对话中选择或创建项目，将当前对话移入项目并继续处理请求。'
+        en_US: 'Create or choose a project to keep related conversations together.',
+        zh_Hans: '新建或选择项目，把相关对话归到一起。'
+    }
+    readonly guide = {
+        category: 'project' as const,
+        examples: [
+            {
+                prompt: {
+                    en_US: 'Create a Spring Release project and move this conversation there.',
+                    zh_Hans: '新建一个「春季发布」项目，把这段讨论移进去。'
+                },
+                result: {
+                    en_US: 'Find this discussion in Conversations under Spring Release.',
+                    zh_Hans: '已创建「春季发布」。在项目的「对话」里可以找到这次讨论。'
+                }
+            }
+        ],
+        usageNotes: {
+            en_US: 'Creating a project requires permission. Moving a conversation does not automatically create tasks.',
+            zh_Hans: '创建项目需要相应权限。移动对话不会自动生成任务。'
+        },
+        relatedCapabilities: [
+            {
+                key: 'project-tasks',
+                hint: { en_US: 'Want to turn the discussion into action items?', zh_Hans: '想把讨论拆成待办？' }
+            }
+        ]
     }
 
     isEnabled(draft: TXpertTeamDraft) {

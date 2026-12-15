@@ -6,16 +6,9 @@ import { action, type Patch, type Selection } from './model'
 import { Choice, Group, Hint, Empty, Num, Pending, Toggle, useData } from './ui'
 import { useText } from './i18n'
 import { ModelCascader, display } from './model-cascader'
+import { capability, CapabilityList } from './capability-list'
 import type { Write } from './graph'
 
-const capability = z.object({
-    key: z.string(),
-    label: z.string(),
-    description: z.string().nullish(),
-    required: z.boolean(),
-    available: z.boolean(),
-    reason: z.string().nullish()
-})
 const voice = z.object({ id: z.string(), label: z.string() })
 const config = z.object({
     options: z.array(capability),
@@ -81,35 +74,18 @@ export function Capabilities({
                         action={<span className="text-sm text-muted-foreground">{t('activeCount', active.size)}</span>}
                     >
                         {!data.options.length && <Empty icon={Zap}>{t('noOptions')}</Empty>}
-                        <div className="grid grid-cols-1 divide-y [&>label]:py-3.5 [&>label:first-child]:pt-0 [&>label:last-child]:pb-0">
-                            {data.options.map((item) => (
-                                <Toggle
-                                    key={item.key}
-                                    title={item.label}
-                                    badge={
-                                        item.required ? (
-                                            <Badge variant="secondary">{t('required')}</Badge>
-                                        ) : !item.available ? (
-                                            <Badge variant="outline">{t('unavailable')}</Badge>
-                                        ) : null
-                                    }
-                                    hint={item.reason || item.description || ''}
-                                    value={active.has(item.key)}
-                                    disabled={
-                                        item.required ||
-                                        (!item.available && !value.capabilities.includes(item.key)) ||
-                                        state.loading
-                                    }
-                                    set={(on) =>
-                                        update({
-                                            capabilities: on
-                                                ? [...value.capabilities, item.key]
-                                                : value.capabilities.filter((k) => k !== item.key)
-                                        })
-                                    }
-                                />
-                            ))}
-                        </div>
+                        <CapabilityList
+                            options={data.options}
+                            active={active}
+                            loading={state.loading}
+                            onToggle={(key, on) =>
+                                update({
+                                    capabilities: on
+                                        ? [...value.capabilities, key]
+                                        : value.capabilities.filter((k) => k !== key)
+                                })
+                            }
+                        />
                     </Group>
                     {active.has('assistant-creation') && (
                         <Group title={t('creation')} icon={Sparkles}>

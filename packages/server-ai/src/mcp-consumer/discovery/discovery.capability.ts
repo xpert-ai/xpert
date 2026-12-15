@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common'
+import { builtinIconDefinition } from '../../shared/icons/builtin-icons'
 import { ModelFeature, type TXpertTeamDraft } from '@xpert-ai/contracts'
 import {
     AssistantCapabilityProvider,
@@ -14,13 +15,33 @@ export const MCP_DISCOVERY = 'mcp-discovery'
 @AssistantCapabilityProvider(MCP_DISCOVERY)
 export class McpDiscoveryCapability implements IAssistantCapabilityProvider {
     readonly key = MCP_DISCOVERY
+    readonly icon = builtinIconDefinition('apps')
     readonly supportsQuickCreation = true
     readonly availableForBlankAssistant = true
     readonly requiredModelFeatures = [ModelFeature.TOOL_CALL]
     readonly label = { en_US: 'MCP tool discovery', zh_Hans: 'MCP 工具发现' }
     readonly description = {
-        en_US: 'Find and use authorized tools in this workspace. Ask in chat when a service needs setup or sign-in.',
-        zh_Hans: '按需查找和使用当前工作空间的 MCP 工具。需要配置或授权时，在对话中提示你。'
+        en_US: 'Find and use connected workspace tools to look up information or take action in other systems.',
+        zh_Hans: '需要操作外部系统时，查找并调用工作空间已接入的 MCP 工具。'
+    }
+    readonly guide = {
+        category: 'resources' as const,
+        examples: [
+            {
+                prompt: {
+                    en_US: 'Check our issue tracker for anything blocking next week’s release.',
+                    zh_Hans: '查一下工单系统里还有哪些问题会影响下周发布。'
+                },
+                result: {
+                    en_US: 'The issue tracker returned two open blockers with links to the tickets.',
+                    zh_Hans: '通过工单查询工具找到两条尚未解决的发布问题，并附上工单链接。'
+                }
+            }
+        ],
+        usageNotes: {
+            en_US: 'The tool must be connected to this workspace. You may need to sign in or request access separately.',
+            zh_Hans: '工作空间需先接入相应工具。使用时可能需要单独登录或申请授权。'
+        }
     }
     isEnabled(draft: TXpertTeamDraft) {
         return hasAssistantMiddleware(draft, MCP_DISCOVERY)

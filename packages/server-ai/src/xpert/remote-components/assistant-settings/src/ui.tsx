@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { isValidElement, useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import {
     Button,
     Input,
@@ -140,7 +140,7 @@ export function Toggle({
     value: boolean
     set: (v: boolean) => void
     disabled?: boolean
-    icon?: RoundedIcon
+    icon?: RoundedIcon | ReactElement<unknown>
     badge?: ReactNode
     hint?: string
 }) {
@@ -148,7 +148,7 @@ export function Toggle({
         <Label className="flex min-h-9 items-center gap-3 leading-normal">
             {Icon && (
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-foreground/80">
-                    <Icon className="size-5" />
+                    {isValidElement(Icon) ? Icon : <Icon className="size-5" />}
                 </span>
             )}
             <span className="grid min-w-0 flex-1 gap-1">

@@ -1,3 +1,5 @@
+import type { IconDefinition } from '../types'
+import type { AssistantCapabilityGuide } from './assistant-capability.model'
 import type { IXpertAgent } from './xpert-agent.model'
 import type { TXpertFeatures, TXpertTeamConnection, TXpertTeamNode } from './xpert.model'
 import type { XpertTemplateSetup } from './xpert-template.model'
@@ -45,6 +47,9 @@ export interface AssistantCapabilityConfiguration {
     key: string
     label: string
     description: string
+    /** Provider-owned visual identity, independent of the draft's selection state. */
+    icon?: IconDefinition
+    guide?: AssistantCapabilityGuide
     required: boolean
     available: boolean
     reason?: string
