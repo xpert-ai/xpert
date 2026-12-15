@@ -1,4 +1,4 @@
-import { McpAccessWidgets } from './access-widgets'
+import { McpAccessActions } from './access-actions'
 import { Controller, Get, Header, Post, NotFoundException, Param, ParseUUIDPipe, Query } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -10,24 +10,35 @@ import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
 import { Xpert } from '../../xpert/xpert.entity'
 import { McpDiscoveryQuery, mcpTarget } from './discovery.query'
 
-// The host resolves the target independently of the model. Never accept a URL, workspace or grant from chat.
+// Browser routes take only a server-issued card reference. URLs, bindings and authorization stay server-owned.
 @Controller('mcp-consumer/discovery')
 export class McpDiscoveryController {
     constructor(
         @InjectRepository(XpertToolset) private readonly toolsets: Repository<XpertToolset>,
         private readonly queries: QueryBus,
-        private readonly cards: McpAccessWidgets
+        private readonly cards: McpAccessActions
     ) {}
 
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
-    @Post(':assistantId/cards/:id/:nonce/consume')
+    @Post(':assistantId/cards/:id/:nonce/launch')
     @Header('Cache-Control', 'no-store')
-    consume(
+    launch(
         @Param('assistantId', ParseUUIDPipe) assistant: string,
         @Param('id', ParseUUIDPipe) id: string,
         @Param('nonce', ParseUUIDPipe) nonce: string
     ) {
-        return this.cards.consume(assistant, id, nonce)
+        return this.cards.browser(assistant, id, nonce, false)
+    }
+
+    @Permissions(AIPermissionsEnum.CHAT_VIEW)
+    @Post(':assistantId/cards/:id/:nonce/return')
+    @Header('Cache-Control', 'no-store')
+    returned(
+        @Param('assistantId', ParseUUIDPipe) assistant: string,
+        @Param('id', ParseUUIDPipe) id: string,
+        @Param('nonce', ParseUUIDPipe) nonce: string
+    ) {
+        return this.cards.browser(assistant, id, nonce, true)
     }
 
     @Permissions(AIPermissionsEnum.CHAT_VIEW)

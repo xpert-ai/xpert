@@ -1,5 +1,5 @@
 import type { IXpertToolset, TMCPServer, TMcpConsumerAuth } from '@xpert-ai/contracts'
-import { environment } from '@xpert-ai/server-config'
+import { environment, type ConfigService } from '@xpert-ai/server-config'
 import { decryptSecret, encryptSecret } from '@xpert-ai/server-core'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { OAuthClientMetadataSchema } from '@modelcontextprotocol/sdk-oauth/shared/auth.js'
@@ -15,7 +15,7 @@ import type {
     OAuthTokens
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { OAuthClientInformationSchema, OAuthTokensSchema } from '@modelcontextprotocol/sdk/shared/auth.js'
-import { BadRequestException, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
 import { t } from 'i18next'
 import { InjectRepository } from '@nestjs/typeorm'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
@@ -25,9 +25,17 @@ import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
 import { configureMcpConsumerAuthProviderResolver, McpConsumerAuthProviderRequest } from './mcp-consumer-auth.registry'
 import { McpConsumerOAuthCredential } from './mcp-consumer-oauth-credential.entity'
 import { McpConsumerOAuthSession } from './mcp-consumer-oauth-session.entity'
+import { oauthRevision } from '../upgrade/fingerprint'
 
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000
 const OAUTH_EXPIRY_SKEW_MS = 30 * 1000
+
+// Both workspace settings and message cards must use the same registered redirect URI.
+export function mcpCallbackUrl(configService?: ConfigService) {
+    const apiBaseUrl =
+        (configService?.get('baseUrl') as string | undefined) || process.env.API_BASE_URL || 'http://localhost:3000'
+    return new URL('/api/xpert-toolset/mcp-consumer/oauth/callback', apiBaseUrl).toString()
+}
 
 class McpConnectorRequiredError extends BadRequestException {
     constructor() {
@@ -82,6 +90,7 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
             workspaceId: string
             toolsetId: string
             serverName: string
+            revision?: string
             redirectUri: string
         },
         personalResource = false
@@ -89,6 +98,8 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
         if (personalResource) await assertMcpMember(this.workspaceAccess, input.workspaceId)
         else await this.workspaceAccess.assertCanManage(input.workspaceId)
         const { toolset, server, authConfig } = await this.requireOAuthServer(input)
+        if (input.revision !== undefined && input.revision !== oauthRevision(toolset.id, input.serverName, server))
+            throw new ConflictException({ code: 'consent_changed' })
         if (personalResource && authConfig.binding !== 'user') throw invalidSetup()
         const userId = RequestContext.currentUserId()
         if (!userId) throw new BadRequestException('MCP OAuth requires an authenticated user')

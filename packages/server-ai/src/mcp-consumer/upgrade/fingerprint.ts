@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { IXpertToolset, TMCPSchema } from '@xpert-ai/contracts'
+import type { IXpertToolset, TMCPSchema, TMCPServer } from '@xpert-ai/contracts'
 import type { McpConsumerTool } from '../tools/mcp-consumer-tool-schema'
 
 /** Ignore object key order, but preserve arrays, argument types and security metadata. */
@@ -15,6 +15,11 @@ export function fingerprint(value: unknown) {
 export function targetFingerprint(item: Pick<IXpertToolset, 'schema'>) {
     const schema: TMCPSchema = JSON.parse(item.schema)
     return fingerprint(schema.servers ?? schema.mcpServers)
+}
+
+// Pin the consent prompt to the specific OAuth resource, including its binding and requested scopes.
+export function oauthRevision(toolsetId: string, serverName: string, server: TMCPServer) {
+    return fingerprint([toolsetId, serverName, server.url, server.auth])
 }
 
 export function toolFingerprint(server: string, tool: McpConsumerTool) {

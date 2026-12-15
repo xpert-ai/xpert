@@ -1,3 +1,6 @@
+import { McpAccessActions } from '../mcp-consumer/discovery/access-actions'
+import { McpAccessWorkflow } from '../mcp-consumer/discovery/access-workflow'
+import { ConnectorModule } from '../connector/connector.module'
 import { McpAccessWidgetModule } from '../mcp-consumer/discovery/access-widgets'
 import { McpDiscoveryHandler } from '../mcp-consumer/discovery/discovery.handler'
 import { McpDiscoveryController } from '../mcp-consumer/discovery/discovery.controller'
@@ -76,6 +79,7 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
         ]),
         DiscoveryModule,
         McpAccessWidgetModule,
+        forwardRef(() => ConnectorModule),
         RedisModule,
         TenantModule,
         CqrsModule,
@@ -96,6 +100,8 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
     ],
     providers: [
         McpDiscoveryHandler,
+        McpAccessWorkflow,
+        McpAccessActions,
         McpSetupService,
         McpUpgradeService,
         McpOperationStore,

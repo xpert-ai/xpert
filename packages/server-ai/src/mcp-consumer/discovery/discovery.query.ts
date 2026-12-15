@@ -19,6 +19,7 @@ export type ServiceChoice = {
     name: string
     action: 'ready' | 'configure' | 'authorize' | 'authorize-organization' | 'connector' | 'ask-admin'
     serverName?: string
+    revision?: string
     bindingId?: string
     host?: string
     url?: string

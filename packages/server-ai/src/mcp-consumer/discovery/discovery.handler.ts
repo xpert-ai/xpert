@@ -17,6 +17,7 @@ import { getPluginManagedMcpOptions } from '../../xpert-toolset/provider/mcp/plu
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { getMcpMemberCapabilities } from '../auth/mcp-member'
 import { McpConsumerOAuthService } from '../auth/mcp-consumer-oauth.service'
+import { oauthRevision } from '../upgrade/fingerprint'
 import { AuthorizeAssistantMcpQuery } from '../execution/mcp-operation-authority'
 import {
     publicMcpEndpoint,
@@ -136,12 +137,13 @@ export class McpDiscoveryHandler implements IQueryHandler<McpDiscoveryQuery> {
                     if (status?.status === 'connected') continue
                     service.action = personal
                         ? 'authorize'
-                        : capabilities.canManage
+                        : capabilities.canManage && canConfigure
                           ? 'authorize-organization'
                           : 'ask-admin'
                     service.scopes = auth.scopes
                     service.host = URL.canParse(server.url) ? new URL(server.url).host : undefined
                     service.serverName = serverName
+                    if (service.action !== 'ask-admin') service.revision = oauthRevision(item.id, serverName, server)
                     break
                 }
                 if (auth?.type === 'connector') {

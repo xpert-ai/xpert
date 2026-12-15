@@ -2,14 +2,13 @@
 // call. Only search can interrupt for setup, so a resume cannot replay a remote side effect.
 import { randomUUID } from 'node:crypto'
 import { McpAccessWidgets } from './access-widgets'
-import { accessIssue, nextStep, previewLimits, type AccessStep, type AccessIssue } from './access-widget'
+import { firstStep } from './access-widget'
 import { DynamicStructuredTool, tool } from '@langchain/core/tools'
 import type { RunnableConfig } from '@langchain/core/runnables'
 import { getConfig, interrupt, isGraphInterrupt, task } from '@langchain/langgraph'
 import { ForbiddenException, Injectable } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { getEnabledTools, getToolCallIdFromConfig, type TAgentMiddlewareMeta } from '@xpert-ai/contracts'
-import type { ClientToolRequest, ClientToolResponse } from '@xpert-ai/chatkit-types'
 import {
     AgentMiddlewareStrategy,
     ConversationRuntimeCapability,
@@ -26,7 +25,7 @@ import { fingerprint } from '../upgrade/fingerprint'
 import { mcpConnectionVersion } from '../runtime/mcp-connection-version'
 import { MCP_DISCOVERY } from './discovery.capability'
 import { DISCOVERY_CONTEXT, type DiscoveryContext } from './discovery-context'
-import { McpDiscoveryQuery, mcpTarget, publicMcpEndpoint, type ServiceChoice } from './discovery.query'
+import { McpDiscoveryQuery, mcpTarget, type ServiceChoice } from './discovery.query'
 
 const names = ['search_mcp_tools', 'get_mcp_tool', 'call_mcp_tool']
 const changeSummary = z.string().max(240).optional().describe('Short operation summary in the user’s language')
@@ -73,73 +72,6 @@ type Operation =
 
 function present({ id, name, action }: ServiceChoice) {
     return { serviceId: id, name, action }
-}
-
-const response = z.discriminatedUnion('status', [
-    z.object({ status: z.literal('cancelled') }),
-    z.object({ status: z.literal('connected'), serviceId }),
-    z.object({ status: z.literal('failed'), reason: accessIssue.optional() }),
-    z.object({ status: z.literal('retry'), reason: accessIssue }),
-    z.object({ status: z.literal('next'), step: nextStep })
-])
-function requestAccess(target: string, id: string, widgetId: string, nonce: string, stage: string) {
-    const request: ClientToolRequest = {
-        clientToolCalls: [
-            { id, name: 'configure_mcp_access', args: { target, widgetId, nonce, stage, ...previewLimits } }
-        ]
-    }
-    const result = interrupt<ClientToolRequest, ClientToolResponse>(request)
-    const message = result?.toolMessages?.find((m) => m.tool_call_id === id)
-    const failure = (reason: AccessIssue = stage === 'tools' ? 'save_unknown' : 'unavailable') =>
-        ({ status: 'failed', reason }) as const
-    if (!message || message.status === 'error') return failure()
-    let content: unknown = message.content
-    if (typeof content === 'string') {
-        try {
-            content = JSON.parse(content)
-        } catch {
-            return failure()
-        }
-    }
-    const parsed = response.safeParse(content)
-    if (parsed.success) return parsed.data
-    // Older hosts may send an entire oversized preview. Never silently truncate it or infer cancellation.
-    const errors = parsed.error.issues.filter(({ path }) => path[0] === 'step' && path[1] === 'tools')
-    if (!errors.length) return failure()
-    return failure(
-        errors.some((issue) => issue.code === 'too_big' && issue.type === 'array') ? 'too_many_tools' : 'invalid_tools'
-    )
-}
-
-function firstStep(service: ServiceChoice, setup?: z.infer<typeof search>['setup']): AccessStep {
-    switch (service.action) {
-        case 'configure':
-            // A manual draft only initializes the form. Catalog entries retain their own endpoint and auth policy.
-            if (service.id === 'setup:manual') {
-                return {
-                    kind: 'configure',
-                    canShare: !!service.canShare,
-                    url: publicMcpEndpoint(setup?.url),
-                    initialIdentity: setup?.authType === 'none' ? 'none' : 'user'
-                }
-            }
-            return {
-                kind: 'configure',
-                canShare: !!service.canShare,
-                url: service.url,
-                mode: service.connector
-                    ? service.connector.connected
-                        ? 'reuse'
-                        : 'connect'
-                    : service.authType === 'none' || service.authType === 'oauth'
-                      ? service.authType
-                      : undefined
-            }
-        case 'connector':
-            return { kind: 'connector' }
-        default:
-            return { kind: 'authorize', shared: service.action === 'authorize-organization' }
-    }
 }
 
 @Injectable()
@@ -245,57 +177,36 @@ export class McpDiscoveryMiddleware implements IAgentMiddlewareStrategy {
             const runtime = context.runtime.capabilities?.get(ConversationRuntimeCapability)
             if (!runtime) return { status: 'unavailable', applied: false }
             const threadId = getConfig().configurable.thread_id
-            let issue: AccessIssue | undefined
-            const show = (step: AccessStep) =>
+            // A single durable interrupt covers all card steps. Graph replay must never repeat a save,
+            // open another OAuth session or overwrite a newer version of the card.
+            await task('mcp_access_card', () =>
                 this.cards.show(runtime, {
                     id: requested.id,
                     name: requested.name,
                     target: requested.target,
-                    step,
-                    issue,
+                    step: requested.step,
                     threadId,
-                    xpertId
+                    scope
                 })
-            let step = requested.step
-            let reply: ReturnType<typeof requestAccess>
-            // Only a public presentation crosses the interrupt. Calls to OAuth, preview
-            // and commit stay in the authenticated host and are never replayed by the graph.
-            for (let i = 0; i < 16; i++) {
-                const nonce = await task('mcp_access_card', () => show(step))()
-                reply = requestAccess(requested.target, callId, requested.id, nonce, step.kind)
-                issue = undefined
-                if (reply?.status === 'retry') {
-                    issue = reply.reason
-                    // A failed preview may follow a successful authorization. Re-read permissions
-                    // and the current provider rather than asking for the same grant again.
-                    const fresh = await task('mcp_access_retry', async () => {
-                        const entry = (await lookup(requested.target)).services.find((s) => s.id === requested.target)
-                        return entry && entry.action !== 'ask-admin' && entry.action !== 'ready'
-                            ? firstStep(entry, draft)
-                            : null
-                    })()
-                    if (!fresh) {
-                        issue = 'unavailable'
-                        break
-                    }
-                    step = fresh
-                    continue
+            )()
+            const resumed: unknown = interrupt({ type: 'mcp_access', widgetId: requested.id })
+            // A graph resume is a wake-up only. The decision always comes from the owner's server-side card.
+            const reply = await task('mcp_access_result', () =>
+                this.cards.result(requested.id, threadId, requested.target, resumed)
+            )()
+            if (reply?.status !== 'connected')
+                return {
+                    status: reply?.status === 'cancelled' ? 'cancelled' : 'setup_failed',
+                    reason: reply?.reason,
+                    applied: false,
+                    retry: false
                 }
-                if (reply?.status !== 'next') break
-                step = reply.step
-            }
             if (
-                reply?.status !== 'connected' ||
                 host.bound.has(reply.serviceId) ||
                 (requested.step.kind !== 'configure' && requested.target !== reply.serviceId)
-            ) {
-                const failed = reply?.status !== 'cancelled'
-                if (reply?.status === 'failed') issue = reply.reason
-                await show({ kind: failed ? 'failed' : 'cancelled' })
-                return { status: failed ? 'setup_failed' : 'cancelled', reason: issue, applied: false, retry: false }
-            }
+            )
+                return { status: 'not_authorized', applied: false }
             catalog = await lookup(reply.serviceId)
-            await show({ kind: catalog.selected ? 'connected' : 'failed' })
         } else {
             if (!service) return { services: services.map(present) }
             if (service.action !== 'ready') return present(service)

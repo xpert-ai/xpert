@@ -1,38 +1,35 @@
 import type { v0_8 } from '@a2ui/lit'
 import type { TMessageContentWidget } from '@xpert-ai/contracts'
 import { t } from 'i18next'
-import { z } from 'zod/v3'
+import { publicMcpEndpoint, type ServiceChoice } from './discovery.query'
 
 export const provider = 'mcp.access'
 export const previewLimits = { maxTools: 512, maxToolNameLength: 256 } as const
-export const nextStep = z.discriminatedUnion('kind', [
-    z.object({
-        kind: z.literal('tools'),
-        tools: z.array(z.string().min(1).max(previewLimits.maxToolNameLength)).min(1).max(previewLimits.maxTools)
-    }),
-    z.object({ kind: z.literal('login'), host: z.string().regex(/^[a-zA-Z0-9.:[\]-]{1,255}$/) }),
-    z.object({ kind: z.literal('authorize'), shared: z.boolean() }),
-    z.object({ kind: z.literal('connector') })
-])
-export const accessIssue = z.enum([
-    'client_required',
-    'oauth_failed',
-    'connector_failed',
-    'denied',
-    'preview_failed',
-    'too_many_tools',
-    'invalid_tools',
-    'no_tools',
-    'save_failed',
-    'save_unknown',
-    'unavailable'
-])
-export type AccessIssue = z.infer<typeof accessIssue>
+export type AccessIssue =
+    | 'pending'
+    | 'client_required'
+    | 'oauth_failed'
+    | 'connector_failed'
+    | 'denied'
+    | 'preview_failed'
+    | 'too_many_tools'
+    | 'invalid_tools'
+    | 'no_tools'
+    | 'save_failed'
+    | 'save_unknown'
+    | 'unavailable'
+
 export type AccessStep =
-    | z.infer<typeof nextStep>
+    | { kind: 'tools'; tools: string[] }
+    | { kind: 'login'; host: string; connector?: boolean }
+    | { kind: 'connector'; bindingId?: string }
+    | { kind: 'resume' }
+    | { kind: 'authorize'; shared: boolean; revision: string; host?: string }
     | {
           kind: 'configure'
           canShare: boolean
+          provider?: string
+          bindingId?: string
           url?: string
           mode?: 'oauth' | 'none' | 'connect' | 'reuse'
           initialIdentity?: 'user' | 'none'
@@ -42,6 +39,45 @@ export type AccessStep =
       }
     | { kind: 'processing' | 'connected' | 'failed' | 'cancelled' }
 export type AccessCard = { name: string; id: string; step: AccessStep; nonce: string; issue?: AccessIssue }
+
+export function firstStep(service: ServiceChoice, setup?: { url?: string; authType?: 'none' | 'oauth' }): AccessStep {
+    switch (service.action) {
+        case 'configure':
+            // A manual draft only initializes the form. Catalog entries retain their own endpoint and auth policy.
+            if (service.id === 'setup:manual') {
+                return {
+                    kind: 'configure',
+                    canShare: !!service.canShare,
+                    url: publicMcpEndpoint(setup?.url),
+                    initialIdentity: setup?.authType === 'none' ? 'none' : 'user'
+                }
+            }
+            return {
+                kind: 'configure',
+                canShare: !!service.canShare,
+                url: service.url,
+                bindingId: service.connector?.bindingId,
+                provider: service.connector?.provider,
+                mode: service.connector
+                    ? service.connector.connected
+                        ? 'reuse'
+                        : 'connect'
+                    : service.authType === 'none' || service.authType === 'oauth'
+                      ? service.authType
+                      : undefined
+            }
+        case 'connector':
+            return { kind: 'connector', bindingId: service.bindingId }
+        default:
+            if (!service.revision) return { kind: 'failed' }
+            return {
+                kind: 'authorize',
+                shared: service.action === 'authorize-organization',
+                revision: service.revision,
+                host: service.host
+            }
+    }
+}
 
 export function allowedIdentities(step: Extract<AccessStep, { kind: 'configure' }>): string[] {
     if (step.mode === 'connect' || step.mode === 'reuse') return []
@@ -72,11 +108,21 @@ export function accessWidget(card: AccessCard, language: string): TMessageConten
         return add({
             Button: {
                 child: text(label(key)),
-                primary: name !== 'cancel',
+                primary: name !== 'cancel' && !host,
                 action: {
                     name: action,
                     context: [
                         { key: 'nonce', value: literal(nonce) },
+                        ...(host
+                            ? [
+                                  { key: 'widgetId', value: literal(card.id) },
+                                  // A2UI Button resolves literal strings and data paths in its action context.
+                                  {
+                                      key: 'launchType',
+                                      value: literal(step.kind === 'login' && step.connector ? 'connector' : 'oauth')
+                                  }
+                              ]
+                            : []),
                         ...(identity ? [{ key: 'identity', value: literal(identity) }] : []),
                         ...fields.map((key) => ({ key, value: { path: '/' + key } }))
                     ]
@@ -152,10 +198,26 @@ export function accessWidget(card: AccessCard, language: string): TMessageConten
             break
         }
         case 'login':
-            children.push(text(label('LoginHint', { host: step.host })))
-            submit = button('Login', 'login', { host: true })
+            children.push(text(step.connector ? label('ConnectorHint') : label('LoginHint', { host: step.host })))
+            children.push(
+                add({
+                    Row: {
+                        children: {
+                            explicitList: [
+                                button('Cancel', 'cancel'),
+                                button('CheckLogin', 'check'),
+                                button(step.connector ? 'Connector' : 'Login', 'login', { host: true })
+                            ]
+                        }
+                    }
+                })
+            )
+            break
+        case 'resume':
+            children.push(text(label('ResumeHint')), button('Resume', 'resume'))
             break
         case 'authorize':
+            if (step.host) children.push(text(step.host))
             children.push(text(label(step.shared ? 'SharedHint' : 'PersonalHint')))
             submit = button('Authorize', 'continue')
             break

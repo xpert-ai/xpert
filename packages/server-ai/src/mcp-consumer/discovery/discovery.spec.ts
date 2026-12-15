@@ -18,7 +18,7 @@ import { McpDiscoveryController } from './discovery.controller'
 import { McpDiscoveryHandler, remoteServers } from './discovery.handler'
 import { McpDiscoveryQuery, McpConnectorsQuery, McpTemplatesQuery } from './discovery.query'
 import { randomUUID } from 'node:crypto'
-import { emitMessageWidget } from '../../chat-message/widgets/message-widget-stream'
+import { accessCheckpoint } from './access-resume'
 import { accessWidget } from './access-widget'
 import type { McpAccessWidgets } from './access-widgets'
 import { McpDiscoveryMiddleware } from './discovery.middleware'
@@ -111,11 +111,12 @@ function setup(workspaceAccess?: XpertWorkspaceAccessService) {
     const init = jest.spyOn(instance, 'initTools').mockResolvedValue(tools)
     const close = jest.spyOn(instance, 'close').mockResolvedValue(undefined)
     const load = jest.fn().mockResolvedValue([instance])
+    const result = jest.fn()
     const show = jest.fn(async (..._args: Parameters<McpAccessWidgets['show']>) => randomUUID())
     const middleware = new McpDiscoveryMiddleware(
         Object.assign(Object.create(null), { execute: (query: McpDiscoveryQuery) => handler.execute(query) }),
         Object.assign(Object.create(null), { execute: load }),
-        Object.assign(Object.create(null), { show, claim: jest.fn().mockResolvedValue(true) })
+        Object.assign(Object.create(null), { show, result, claim: jest.fn().mockResolvedValue(true) })
     )
     const bound = new Set<string>()
     const context: IAgentMiddlewareContext = {
@@ -143,6 +144,7 @@ function setup(workspaceAccess?: XpertWorkspaceAccessService) {
     }
     return {
         show,
+        result,
         server,
         item,
         handler,
@@ -200,7 +202,7 @@ describe('MCP discovery and authorization', () => {
             .addEdge(START, 'search')
             .compile({ checkpointer: new MemorySaver() })
         const start = await graph.invoke({ output: '' }, { configurable: { thread_id: 'chatkit' } })
-        expect(JSON.stringify(start)).toContain('configure_mcp_access')
+        expect(JSON.stringify(start)).toContain('mcp_access')
         expect(show).toHaveBeenCalledTimes(1)
         expect(load).not.toHaveBeenCalled()
         expect(init).not.toHaveBeenCalled()
@@ -279,8 +281,8 @@ describe('MCP discovery and authorization', () => {
             .addEdge(START, 'search')
             .compile({ checkpointer: new MemorySaver() })
         const start = await graph.invoke({ output: '' }, { configurable: { thread_id: 'chatkit' } })
-        expect(JSON.stringify(start)).toContain('configure_mcp_access')
-        expect(JSON.stringify(start)).toContain('template:git')
+        expect(JSON.stringify(start)).toContain('mcp_access')
+        expect(JSON.stringify(start)).not.toContain('template:git')
         expect(load).not.toHaveBeenCalled()
     })
 
@@ -502,151 +504,50 @@ describe('MCP discovery and authorization', () => {
         expect(result.services[0].serverName).toBe('second')
     })
 
-    it('publishes each setup step once, resumes the same card, and only loads the authorized tools', async () => {
-        const { run, repository, item, show, init, oauth } = setup()
-        repository.find.mockResolvedValue([])
-        await chatkitSession()
-        const graph = new StateGraph(Annotation.Root({ output: Annotation<string>() }))
-            .addNode('search', async () => ({
-                output: JSON.stringify(await run('search_mcp_tools', { query: 'github' }))
-            }))
-            .addEdge(START, 'search')
-            .compile({ checkpointer: new MemorySaver() })
-        const messageId = randomUUID()
-        const events: unknown[] = []
-        show.mockImplementation(async (_runtime, { id, threadId }) => {
-            await emitMessageWidget({ provider: 'mcp.access', widgetId: id, threadId, messageId })
-            return randomUUID()
-        })
-        const config = {
-            configurable: { thread_id: 'thread' },
-            callbacks: [
-                {
-                    handleCustomEvent: (_name: string, data: unknown) => {
-                        if ((data as { type?: string })?.type === 'message_widget_published') events.push(data)
-                    }
-                }
-            ]
-        }
-        const resume = (content: Record<string, unknown>) =>
-            graph.invoke(
-                new Command({
-                    resume: { toolMessages: [{ tool_call_id: 'call1', content }] }
-                }),
-                config
-            )
-        await graph.invoke({ output: '' }, config)
-        await resume({ status: 'retry', reason: 'client_required' })
-        await resume({
-            status: 'next',
-            step: { kind: 'login', host: 'login.example.test', authorizationUrl: 'private' }
-        })
-        await resume({ status: 'next', step: { kind: 'tools', tools: ['list_issues'] } })
-        expect(init).not.toHaveBeenCalled()
-        repository.find.mockResolvedValue([item])
-        oauth.status.mockResolvedValue({ status: 'connected' })
-        const result = await resume({ status: 'connected', serviceId: id })
-        expect(JSON.parse(result.output).tools.map((t) => t.name)).toEqual(['list_issues'])
-        expect(init).toHaveBeenCalledTimes(1)
-        const cards = show.mock.calls.map(([, card]) => card)
-        expect(cards.map((c) => c.step.kind)).toEqual(['configure', 'configure', 'login', 'tools', 'connected'])
-        expect(new Set(cards.map((c) => c.id)).size).toBe(1)
-        expect(events).toHaveLength(5)
-        expect(cards[1].issue).toBe('client_required')
-        expect(cards[2].step).toEqual({ kind: 'login', host: 'login.example.test' })
-    })
-
-    async function resumeSetup(content: unknown) {
-        const { run, show, load } = setup()
-        await chatkitSession()
-        const graph = new StateGraph(Annotation.Root({ output: Annotation<string>() }))
-            .addNode('search', async () => ({
-                output: JSON.stringify(await run('search_mcp_tools', { serviceId: 'setup:manual' }))
-            }))
-            .addEdge(START, 'search')
-            .compile({ checkpointer: new MemorySaver() })
-        const config = { configurable: { thread_id: 'preview' } }
-        const start = await graph.invoke({ output: '' }, config)
-        const result = await graph.invoke(
-            new Command({ resume: { toolMessages: [{ tool_call_id: 'call1', content }] } }),
-            config
-        )
-        expect(load).not.toHaveBeenCalled()
-        expect(show).toHaveBeenCalledTimes(2)
-        return { start, result, first: show.mock.calls[0][1], card: show.mock.calls[1][1] }
-    }
-
-    it('accepts all 512 tools at the card limit', async () => {
-        const tools = Array.from({ length: 512 }, (_, i) => 'tool_' + i)
-        const { start, card } = await resumeSetup({ status: 'next', step: { kind: 'tools', tools } })
-        expect(JSON.stringify(start)).toContain('"maxTools":512')
-        expect(JSON.stringify(start)).toContain('"maxToolNameLength":256')
-        expect(card.step).toEqual({ kind: 'tools', tools })
-    })
-
-    it.each([
-        [{ status: 'next', step: { kind: 'tools', tools: Array(513).fill('tool') } }, 'too_many_tools'],
-        [{ status: 'next', step: { kind: 'tools', tools: ['a'.repeat(257)] } }, 'invalid_tools'],
-        [{ status: 'next', step: { kind: 'tools', tools: [''] } }, 'invalid_tools'],
-        ['{broken', 'unavailable'],
-        [{ status: 'unexpected' }, 'unavailable']
-    ])('reports invalid replies as setup failures, case %#', async (content, reason) => {
-        const { result, card } = await resumeSetup(content)
-        expect(card).toMatchObject({ step: { kind: 'failed' }, issue: reason })
-        expect(JSON.parse(result.output)).toMatchObject({
-            status: 'setup_failed',
-            reason,
-            applied: false,
-            retry: false
-        })
-    })
-
-    it('keeps the setup card available when the host rejects a large preview before sending the list', async () => {
-        const { first, card } = await resumeSetup({ status: 'retry', reason: 'too_many_tools' })
-        expect(card).toMatchObject({ id: first.id, step: { kind: 'configure' }, issue: 'too_many_tools' })
-    })
-
-    it.each(['cancelled', 'cancelled-after-login', 'forged', 'connected'])(
-        'resumes an actual graph after %s and rechecks the stored grant',
+    it.each(['cancelled', 'cancelled-after-login', 'forged', 'other-service', 'revoked', 'connected'])(
+        'resumes a checkpointed graph after %s and rechecks the stored grant',
         async (status) => {
-            const { run, init, oauth, close } = setup()
+            const { run, init, oauth, close, show, result } = setup()
             await chatkitSession()
-            const state = Annotation.Root({ output: Annotation<string>() })
-            const graph = new StateGraph(state)
+            const checkpointer = new MemorySaver()
+            const graph = new StateGraph(Annotation.Root({ output: Annotation<string>() }))
                 .addNode('search', async () => ({
                     output: JSON.stringify(await run('search_mcp_tools', { query: 'GitHub' }))
                 }))
                 .addEdge(START, 'search')
-                .compile({ checkpointer: new MemorySaver() })
+                .compile({ checkpointer })
             const config = { configurable: { thread_id: 'thread' } }
             const start = await graph.invoke({ output: '' }, config)
-            expect(JSON.stringify(start)).toContain('configure_mcp_access')
+            expect(JSON.stringify(start)).toContain('mcp_access')
             expect(JSON.stringify(start)).not.toContain('private')
             expect(init).not.toHaveBeenCalled()
-            if (status === 'connected' || status === 'cancelled-after-login')
-                oauth.status.mockResolvedValue({ status: 'connected' })
-            const resumed = await graph.invoke(
-                new Command({
-                    resume: {
-                        toolMessages: [
-                            {
-                                tool_call_id: 'call1',
-                                content: {
-                                    status: status.startsWith('cancelled') ? 'cancelled' : 'connected',
-                                    serviceId: id
-                                }
-                            }
-                        ]
-                    }
-                }),
-                config
-            )
+            const card = show.mock.calls[0][1]
+            expect(card).toMatchObject({ scope, target: id, step: { kind: 'authorize', shared: false } })
+            const queries = Object.assign(Object.create(null), { execute: () => checkpointer.getTuple(config) })
+            const checkpoint = await accessCheckpoint(queries, 'thread', card.id)
+            if (status !== 'revoked') oauth.status.mockResolvedValue({ status: 'connected' })
+            if (status !== 'forged')
+                result.mockResolvedValue(
+                    status.startsWith('cancelled')
+                        ? { status: 'cancelled' }
+                        : { status: 'connected', serviceId: status === 'other-service' ? randomUUID() : id }
+                )
+            const payload = status === 'forged' ? { status: 'connected', serviceId: id } : { receipt: randomUUID() }
+            const resumed = await graph.invoke(new Command({ resume: { [checkpoint.interruptId]: payload } }), config)
+            expect(show).toHaveBeenCalledTimes(1)
+            expect(result).toHaveBeenCalledWith(card.id, 'thread', id, payload)
             if (status === 'connected') {
                 expect(JSON.parse(resumed.output).tools.map((t) => t.name)).toEqual(['list_issues'])
                 expect(close).toHaveBeenCalledTimes(1)
             } else {
                 expect(init).not.toHaveBeenCalled()
-                expect(JSON.parse(resumed.output).status).toBe(status === 'forged' ? 'not_authorized' : 'cancelled')
+                expect(JSON.parse(resumed.output).status).toBe(
+                    status.startsWith('cancelled')
+                        ? 'cancelled'
+                        : status === 'forged'
+                          ? 'setup_failed'
+                          : 'not_authorized'
+                )
             }
         }
     )

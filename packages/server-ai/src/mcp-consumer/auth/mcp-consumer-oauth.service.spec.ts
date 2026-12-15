@@ -5,6 +5,7 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { McpConsumerOAuthCredential } from './mcp-consumer-oauth-credential.entity'
 import { McpConsumerOAuthSession } from './mcp-consumer-oauth-session.entity'
 import { McpConsumerOAuthService } from './mcp-consumer-oauth.service'
+import { oauthRevision } from '../upgrade/fingerprint'
 import { resolveMcpConsumerAuthProvider } from './mcp-consumer-auth.registry'
 import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
@@ -257,6 +258,12 @@ describe('McpConsumerOAuthService', () => {
                 resolveMcpConsumerAuthProvider({ ...request, server: { ...server, url: 'https://elsewhere.test' } })
             ).rejects.toThrow()
             const memberAuth = { workspaceId: 'w', toolsetId: 'id', serverName: '', redirectUri: 'https://test.local' }
+            const approved = { ...memberAuth, revision: oauthRevision('id', '', server) }
+            await expect(service.begin(approved, true)).resolves.toMatchObject({ status: 'connected' })
+            const changed = { ...server, auth: { ...server.auth, scopes: ['new-scope'] } }
+            saved.schema = JSON.stringify({ mcpServers: { '': changed } })
+            await expect(service.begin(approved, true)).rejects.toMatchObject({ response: { code: 'consent_changed' } })
+            saved.schema = JSON.stringify({ mcpServers: { '': server } })
             await expect(service.begin(memberAuth, true)).resolves.toMatchObject({ status: 'connected' })
             expect(access.assertCanRun).toHaveBeenCalledWith('w')
             expect(access.assertCanManage).not.toHaveBeenCalled()

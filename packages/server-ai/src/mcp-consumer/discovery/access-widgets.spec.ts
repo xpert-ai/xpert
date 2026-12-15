@@ -3,10 +3,23 @@ import { randomUUID } from 'node:crypto'
 import { RequestContext, type ConversationRuntimeApi } from '@xpert-ai/plugin-sdk'
 import { SecretTokenBindingType, type IApiPrincipal } from '@xpert-ai/contracts'
 import { messageOffersWidgetAction } from '../../ai/widgets/message-widget-action.schema'
-import { McpAccessActions, McpAccessWidgets } from './access-widgets'
-import { provider, type AccessStep } from './access-widget'
+import { createExecutionIdentity } from '@xpert-ai/server-core'
+import { of } from 'rxjs'
+import { RunCreateStreamCommand } from '../../ai/commands/run-create-stream.command'
+import { McpAccessWidgets, type StoredOffer } from './access-widgets'
+import { McpAccessActions } from './access-actions'
+import { McpAccessWorkflow } from './access-workflow'
+import { McpDiscoveryQuery, type ServiceChoice } from './discovery.query'
+import { accessCheckpoint } from './access-resume'
+import { provider, firstStep, type AccessStep } from './access-widget'
 
-async function setup(step: AccessStep = { kind: 'configure', canShare: false }, waitForTransition = false) {
+const manual: ServiceChoice = { id: 'setup:manual', name: 'Example', action: 'configure' }
+const form = { url: 'https://example.test/mcp', name: 'Example', identity: 'none' }
+const scope = { userId: 'user', tenantId: 'tenant', organizationId: 'org', xpertId: 'assistant', workspaceId: 'space' }
+const draft = randomUUID()
+const redirect = 'https://login.test/authorize?state=confidential'
+
+async function setup(step: AccessStep = { kind: 'configure', canShare: false }, entry: ServiceChoice = manual) {
     jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user')
     jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
     jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
@@ -32,231 +45,87 @@ async function setup(step: AccessStep = { kind: 'configure', canShare: false }, 
         })
     }
     const cards = new McpAccessWidgets(Object.assign(Object.create(null), redis))
-    if (!waitForTransition) jest.spyOn(cards, 'waitForNextCard').mockResolvedValue({})
-    const { actions } = new McpAccessActions(cards)
     const runtime: ConversationRuntimeApi = { publishWidget: jest.fn() }
-    const offer = {
-        id: randomUUID(),
-        threadId: 'thread',
-        xpertId: 'assistant',
-        name: 'GitHub',
-        target: 'template:git',
-        step
-    }
+    const offer = { id: randomUUID(), threadId: 'thread', scope, name: entry.name, target: entry.id, step }
     const nonce = await cards.show(runtime, offer)
-    const ref = { threadId: offer.threadId, widgetId: offer.id, messageId: randomUUID(), provider }
-    const ctx = {
-        ...ref,
-        fields: {
-            nonce,
-            name: 'GitHub',
-            url: 'https://example.test/mcp',
-            identity: 'user',
-            scopes: '  repo  read:org '
-        }
+    const ref = { threadId: 'thread', widgetId: offer.id, messageId: randomUUID(), provider }
+    const ctx = { ...ref, fields: { nonce, ...form } }
+    const current = (): StoredOffer => JSON.parse(read('mcp:card:tenant:org:user:' + offer.id).value)
+    const saved = { id: randomUUID(), name: 'Saved', action: 'ready' }
+    const checkpoint = {
+        checkpoint: { id: 'cp' },
+        pendingWrites: [
+            ['task', '__interrupt__', [{ id: 'pending', value: { type: 'mcp_access', widgetId: offer.id } }]]
+        ]
     }
-    const consume = () => cards.consume(offer.xpertId, offer.id, nonce)
-    return { cards, runtime, offer, ref, nonce, ctx, actions, consume, redis }
+    const queries = Object.assign(Object.create(null), {
+        execute: jest.fn(async (q: unknown) =>
+            q instanceof McpDiscoveryQuery ? { services: [entry, saved] } : checkpoint
+        )
+    })
+    const resume = jest.fn().mockResolvedValue({ stream: of() })
+    const identity = createExecutionIdentity(
+        { id: 'user', tenantId: 'tenant' },
+        { kind: 'user', userId: 'user', tenantId: 'tenant', organizationId: 'org' }
+    )
+    const commands = Object.assign(Object.create(null), {
+        execute: jest.fn(async (cmd: unknown) => (cmd instanceof RunCreateStreamCommand ? resume(cmd) : identity))
+    })
+    const oauth = {
+        begin: jest.fn().mockResolvedValue({ authorizationUrl: redirect }),
+        beginDraft: jest.fn().mockResolvedValue({ authorizationUrl: redirect, toolsetId: draft }),
+        draftStatus: jest.fn().mockResolvedValue({ status: 'connected' }),
+        cancelDraft: jest.fn().mockResolvedValue({})
+    }
+    const preview = jest
+        .fn()
+        .mockResolvedValue({ tools: [{ name: 'read', description: 'private schema' }, { name: 'write' }] })
+    const commit = jest.fn().mockResolvedValue(saved)
+    const create = jest.fn().mockResolvedValue(saved)
+    const createBinding = jest.fn().mockResolvedValue({ id: randomUUID() })
+    const workflow = new McpAccessWorkflow(
+        queries,
+        Object.assign(Object.create(null), oauth),
+        Object.assign(Object.create(null), { preview, commit }),
+        Object.assign(Object.create(null), { create }),
+        Object.assign(Object.create(null), { createBinding }),
+        Object.assign(Object.create(null), { get: () => 'https://xpert.test' })
+    )
+    const handler = new McpAccessActions(cards, workflow, commands, queries)
+    const actions = handler.actions
+    const act = (action: keyof typeof actions, fields = {}) =>
+        actions[action].execute({ ...ref, fields: { nonce: current().nonce, ...fields } })
+    const browser = (returned = false) => handler.browser(scope.xpertId, offer.id, current().nonce, returned)
+    return {
+        cards,
+        current,
+        offer,
+        runtime,
+        ref,
+        ctx,
+        actions,
+        act,
+        handler,
+        browser,
+        saved,
+        queries,
+        checkpoint,
+        resume,
+        preview,
+        commit,
+        create,
+        createBinding,
+        oauth,
+        workflow,
+        redis
+    }
 }
+afterEach(() => {
+    jest.restoreAllMocks()
+    jest.useRealTimers()
+})
 
-describe('MCP message widgets', () => {
-    afterEach(() => {
-        jest.useRealTimers()
-        jest.restoreAllMocks()
-    })
-
-    it.each(['tools', 'retry'] as const)('keeps Next pending until the host receives the %s card', async (stage) => {
-        jest.useFakeTimers()
-        const { cards, offer, runtime, actions, ctx, ref, consume } = await setup(undefined, true)
-        const finished = jest.fn()
-        const submission = actions.configure.execute(ctx).then(finished)
-        await jest.advanceTimersByTimeAsync(200)
-        expect((await consume()).answer).toMatchObject({ action: 'configure' })
-        await jest.advanceTimersByTimeAsync(4200)
-        expect(finished).not.toHaveBeenCalled()
-        const [pending] = await cards.resolve([ref])
-        expect(messageOffersWidgetAction([pending.widget], offer.id, 'mcp.access.configure')).toBe(false)
-        await expect(actions.configure.execute(ctx)).rejects.toThrow(ConflictException)
-        expect((await consume()).answer).toBeNull()
-        const next =
-            stage === 'tools'
-                ? await cards.show(runtime, { ...offer, step: { kind: 'tools', tools: ['read'] } })
-                : await cards.show(runtime, { ...offer, issue: 'preview_failed' })
-        await jest.advanceTimersByTimeAsync(2800)
-        expect(finished).not.toHaveBeenCalled()
-        await cards.consume(offer.xpertId, offer.id, next)
-        await jest.advanceTimersByTimeAsync(800)
-        expect(finished).toHaveBeenCalledWith({})
-        await submission
-        const [fresh] = await cards.resolve([ref])
-        expect(
-            messageOffersWidgetAction(
-                [fresh.widget],
-                offer.id,
-                stage === 'tools' ? 'mcp.access.save' : 'mcp.access.configure'
-            )
-        ).toBe(true)
-    })
-
-    it('finishes an action on a terminal card without waiting for another client tool', async () => {
-        jest.useFakeTimers()
-        const { actions, ctx, consume, cards, runtime, offer } = await setup(undefined, true)
-        const submission = actions.cancel.execute(ctx)
-        await jest.advanceTimersByTimeAsync(200)
-        expect((await consume()).answer).toEqual({ action: 'cancel' })
-        await cards.show(runtime, { ...offer, step: { kind: 'cancelled' } })
-        await jest.advanceTimersByTimeAsync(800)
-        await expect(submission).resolves.toEqual({})
-    })
-
-    it('delivers a submission once even when the host returns after a minute and the UI has timed out', async () => {
-        jest.useFakeTimers()
-        const { actions, ctx, consume } = await setup(undefined, true)
-        const submission = actions.configure.execute(ctx)
-        await jest.advanceTimersByTimeAsync(46_000)
-        await expect(submission).resolves.toEqual({ refresh: 'thread' })
-        await jest.advanceTimersByTimeAsync(15_000)
-        await expect(actions.configure.execute(ctx)).rejects.toThrow(ConflictException)
-        const results = await Promise.all([consume(), consume()])
-        expect(results.filter((item) => item.answer)).toMatchObject([{ answer: { action: 'configure' } }])
-        expect((await consume()).answer).toBeNull()
-        await expect(actions.configure.execute(ctx)).rejects.toThrow(ConflictException)
-    })
-
-    it('keeps an editable form on write failure and an unclaimed answer on delivery failure', async () => {
-        const { actions, ctx, consume, redis, cards, ref, offer } = await setup()
-        redis.eval.mockRejectedValueOnce(new Error('write failed'))
-        await expect(actions.configure.execute(ctx)).rejects.toThrow('write failed')
-        expect((await consume()).answer).toBeNull()
-        const [{ widget }] = await cards.resolve([ref])
-        expect(messageOffersWidgetAction([widget], offer.id, 'mcp.access.configure')).toBe(true)
-        await actions.configure.execute(ctx)
-        redis.eval.mockRejectedValueOnce(new Error('delivery failed'))
-        await expect(consume()).rejects.toThrow('delivery failed')
-        expect((await consume()).answer).toMatchObject({ action: 'configure' })
-        expect((await consume()).answer).toBeNull()
-    })
-
-    it('does not extend the issued card lifetime on submit', async () => {
-        jest.useFakeTimers()
-        const { actions, ctx, consume, cards, ref } = await setup()
-        jest.advanceTimersByTime(899_000)
-        await actions.configure.execute(ctx)
-        jest.advanceTimersByTime(1_001)
-        await expect(consume()).rejects.toThrow(NotFoundException)
-        expect(await cards.resolve([ref])).toEqual([])
-    })
-
-    it('allows correcting an invalid URL immediately without starting a transition', async () => {
-        const { actions, ctx, cards, ref, offer } = await setup(undefined, true)
-        await expect(actions.configure.execute({ ...ctx, fields: { ...ctx.fields, url: '' } })).rejects.toThrow(
-            BadRequestException
-        )
-        const [{ widget }] = await cards.resolve([ref])
-        expect(messageOffersWidgetAction([widget], offer.id, 'mcp.access.configure')).toBe(true)
-    })
-
-    it('issues one offer per service and execution and rotates the nonce on retry', async () => {
-        const { cards, offer, runtime, nonce, actions, ctx, ref } = await setup()
-        expect(await cards.claim('run', offer.target)).toBe(true)
-        expect(await cards.claim('run', offer.target)).toBe(false)
-        expect(await cards.claim('next', offer.target)).toBe(true)
-        await actions.configure.execute(ctx)
-        const next = await cards.show(runtime, { ...offer, issue: 'client_required' })
-        expect(next).not.toEqual(nonce)
-        await expect(actions.configure.execute(ctx)).rejects.toThrow(ConflictException)
-        const [{ widget }] = await cards.resolve([ref])
-        expect(JSON.stringify(widget)).toContain(ctx.fields.url)
-    })
-    it('keeps the user’s corrections instead of reinstating the model draft when retrying', async () => {
-        const { cards, runtime, offer, ctx, actions, ref, consume } = await setup({
-            kind: 'configure',
-            canShare: false,
-            initialIdentity: 'none',
-            url: 'https://draft.example.test/mcp'
-        })
-        const name = 'Edited service'
-        await actions.configure.execute({ ...ctx, fields: { ...ctx.fields, name } })
-        expect((await consume()).answer).toMatchObject({ scopes: ['repo', 'read:org'] })
-        await cards.show(runtime, { ...offer, step: { kind: 'login', host: 'example.test' } })
-        await cards.show(runtime, { ...offer, issue: 'oauth_failed' })
-        const [{ widget }] = await cards.resolve([ref])
-        expect(widget.data.widgets[0].messages).toContainEqual({
-            dataModelUpdate: expect.objectContaining({
-                contents: [
-                    { key: 'name', valueString: name },
-                    { key: 'url', valueString: ctx.fields.url },
-                    { key: 'scopes', valueString: 'repo read:org' }
-                ]
-            })
-        })
-        const components = widget.data.widgets[0].messages.flatMap((m) => m.surfaceUpdate?.components ?? [])
-        expect(components.find((item) => item.component?.Button)).toMatchObject({
-            component: {
-                Button: {
-                    action: { context: expect.arrayContaining([{ key: 'identity', value: { literalString: 'user' } }]) }
-                }
-            }
-        })
-    })
-
-    it('drops the older URL and OAuth scopes after a new public submission with query parameters', async () => {
-        const { cards, runtime, offer, ctx, actions, ref, consume } = await setup({
-            kind: 'configure',
-            canShare: false,
-            url: 'https://initial.example.test/mcp'
-        })
-        await actions.configure.execute(ctx)
-        await consume()
-        const retry = { ...offer, issue: 'preview_failed' as const }
-        const nonce = await cards.show(runtime, retry)
-        const url = 'https://other.example.test/mcp?region=east'
-        await actions.configure.execute({
-            ...ctx,
-            fields: { ...ctx.fields, nonce, name: 'Other', identity: 'none', url }
-        })
-        expect((await cards.consume(offer.xpertId, offer.id, nonce)).answer).toEqual({
-            action: 'configure',
-            name: 'Other',
-            identity: 'none',
-            url
-        })
-        await cards.show(runtime, retry)
-        const [{ widget }] = await cards.resolve([ref])
-        const contents = widget.data.widgets[0].messages.flatMap((m) => m.dataModelUpdate?.contents ?? [])
-        expect(contents).toEqual([
-            { key: 'name', valueString: 'Other' },
-            { key: 'url', valueString: '' }
-        ])
-        expect(JSON.stringify(widget)).not.toContain('region=east')
-    })
-
-    it('validates OAuth scope count and length before consuming the form and accepts the draft limits', async () => {
-        const { actions, ctx, consume } = await setup()
-        const submit = (scopes: string) => actions.configure.execute({ ...ctx, fields: { ...ctx.fields, scopes } })
-        await expect(submit('r'.repeat(257))).rejects.toThrow(BadRequestException)
-        await expect(submit(Array.from({ length: 101 }, (_, i) => 'r' + i).join(' '))).rejects.toThrow(
-            BadRequestException
-        )
-        expect((await consume()).answer).toBeNull()
-        const scopes = Array.from({ length: 100 }, (_, i) => String(i).padStart(256, 'r'))
-        await submit(scopes.join(' '))
-        expect((await consume()).answer).toMatchObject({ scopes })
-    })
-
-    it('does not render or accept OAuth scopes for a public-only service', async () => {
-        const { actions, ctx, cards, ref, consume } = await setup({ kind: 'configure', canShare: true, mode: 'none' })
-        const [{ widget }] = await cards.resolve([ref])
-        expect(JSON.stringify(widget)).not.toContain('/scopes')
-        await actions.configure.execute({ ...ctx, fields: { ...ctx.fields, identity: 'none' } })
-        expect((await consume()).answer).toEqual({
-            action: 'configure',
-            name: ctx.fields.name,
-            url: ctx.fields.url,
-            identity: 'none'
-        })
-    })
-
+describe('MCP server widget actions', () => {
     it('offers a separate set of fields for each allowed authentication choice', async () => {
         const { cards, ref } = await setup({ kind: 'configure', canShare: true })
         const [{ widget }] = await cards.resolve([ref])
@@ -286,47 +155,123 @@ describe('MCP message widgets', () => {
         expect(buttons).toMatchObject([configure('user'), {}, configure('organization'), {}, configure('none'), {}])
     })
 
-    it('only offers the Connector action when the resource belongs to a provider', async () => {
-        const { actions, ctx, cards, ref, offer, consume } = await setup({
-            kind: 'configure',
-            mode: 'connect',
-            canShare: true
-        })
-        const [{ widget }] = await cards.resolve([ref])
-        expect(messageOffersWidgetAction([widget], offer.id, 'mcp.access.configure')).toBe(false)
-        await expect(actions.configure.execute(ctx)).rejects.toThrow(ForbiddenException)
-        await actions.continue.execute(ctx)
-        expect((await consume()).answer).toEqual({ action: 'continue' })
-    })
-
-    it('publishes a registered widget and delivers the allowed form fields only once to the signed-in host', async () => {
-        const { cards, runtime, ref, offer, nonce, ctx, actions, consume } = await setup()
+    it('only accepts the issued service, checked tool names and server receipt', async () => {
+        const { cards, act, ref, offer, ctx, actions, runtime, current, create, preview, resume, saved, oauth } =
+            await setup()
         expect(runtime.publishWidget).toHaveBeenCalledWith(cards, { provider, widgetId: offer.id })
+        await expect(actions.configure.execute(ctx)).resolves.toEqual({ refresh: 'thread' })
+        expect(oauth.beginDraft).not.toHaveBeenCalled()
         const [{ widget }] = await cards.resolve([ref])
-        expect(messageOffersWidgetAction([widget], offer.id, 'mcp.access.configure')).toBe(true)
-        expect(messageOffersWidgetAction([widget], offer.id, 'mcp.access.save')).toBe(false)
-        expect(JSON.stringify(widget)).not.toContain('organization')
-        expect((await consume()).answer).toBeNull()
-        await actions.configure.execute({
-            ...ctx,
-            fields: { ...ctx.fields, accessToken: 'must-not-leave', target: 'other' }
+        expect(messageOffersWidgetAction([widget], offer.id, 'mcp.access.save')).toBe(true)
+        expect(JSON.stringify(widget)).not.toContain('private schema')
+        await expect(actions.configure.execute(ctx)).rejects.toThrow(NotFoundException)
+        await expect(act('save', { enabled: ['write'], tool9: true })).rejects.toThrow(BadRequestException)
+        await act('save', { tool0: true, tool1: 'true', workspaceId: 'other', url: 'https://fake.test' })
+        expect(preview).toHaveBeenCalledTimes(2)
+        expect(create).toHaveBeenCalledWith(
+            expect.objectContaining({
+                workspaceId: 'space',
+                schema: expect.stringContaining(form.url),
+                tools: [
+                    expect.objectContaining({ name: 'read', disabled: false }),
+                    expect.objectContaining({ name: 'write', disabled: true })
+                ]
+            })
+        )
+        const { receipt } = current()
+        expect(resume).toHaveBeenCalledWith(
+            expect.objectContaining({
+                threadId: 'thread',
+                mcpResume: { interruptId: 'pending', checkpointId: 'cp', widgetId: offer.id },
+                runCreate: expect.objectContaining({
+                    input: {
+                        action: 'resume',
+                        target: { aiMessageId: ref.messageId },
+                        decision: { type: 'confirm', payload: { pending: { receipt } } }
+                    }
+                })
+            })
+        )
+        expect(await cards.result(offer.id, 'thread', manual.id, { receipt })).toEqual({
+            status: 'connected',
+            serviceId: saved.id
         })
-        await expect(cards.consume('other', offer.id, nonce)).rejects.toThrow(NotFoundException)
-        await expect(consume()).resolves.toEqual({
-            target: offer.target,
-            answer: {
-                action: 'configure',
-                identity: 'user',
-                url: ctx.fields.url,
-                name: 'GitHub',
-                scopes: ['repo', 'read:org']
-            }
-        })
-        await expect(actions.configure.execute(ctx)).rejects.toThrow(ConflictException)
-        expect((await consume()).answer).toBeNull()
+        expect(await cards.result(offer.id, 'thread', manual.id, { receipt: 'forged' })).toBeNull()
+        expect(JSON.stringify(await cards.resolve([ref]))).not.toContain(receipt)
+        await expect(act('save', { tool0: true })).rejects.toThrow(ConflictException)
+    })
+    it('retries run admission with the saved decision without repeating a save', async () => {
+        const { act, resume, create, current } = await setup()
+        resume.mockRejectedValueOnce(new ConflictException())
+        await act('configure', form)
+        await act('save', { tool0: true })
+        const { receipt, step } = current()
+        expect(step.kind).toBe('resume')
+        await expect(act('cancel')).rejects.toThrow(ConflictException)
+        await act('resume')
+        expect(current()).toMatchObject({ receipt, step: { kind: 'connected' } })
+        expect(create).toHaveBeenCalledTimes(1)
+        expect(resume).toHaveBeenCalledTimes(2)
+    })
+    it('leaves Next pending and rejects repeat submissions during slow preview', async () => {
+        const { act, actions, ctx, preview, cards, ref, current } = await setup()
+        let finish: () => void
+        const started = new Promise<void>((resolve) =>
+            preview.mockImplementationOnce(
+                () =>
+                    new Promise((done) => {
+                        finish = () => done({ tools: [{ name: 'read' }] })
+                        resolve()
+                    })
+            )
+        )
+        const pending = act('configure', form)
+        await started
+        expect(current().busy).toBe(true)
+        const [{ widget }] = await cards.resolve([ref])
+        expect(widget.data.widgets[0].serverActions).toEqual([])
+        await expect(actions.configure.execute(ctx)).rejects.toThrow(NotFoundException)
+        finish()
+        await pending
+        expect(current().step.kind).toBe('tools')
+        expect(preview).toHaveBeenCalledTimes(1)
+    })
+    it('lets only one concurrent save take effect', async () => {
+        const { act, create } = await setup()
+        await act('configure', form)
+        const outcomes = await Promise.allSettled([act('save', { tool0: true }), act('save', { tool1: true })])
+        expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1)
+        expect(create).toHaveBeenCalledTimes(1)
+    })
+    it('rotates the nonce, keeps the original expiry, and rejects unrelated interrupts', async () => {
+        jest.useFakeTimers()
+        const { offer, cards, act, checkpoint, queries, ctx, current, ref } = await setup()
+        expect(await cards.claim('execution', offer.target)).toBe(true)
+        expect(await cards.claim('execution', offer.target)).toBe(false)
+        jest.advanceTimersByTime(30000)
+        await act('configure', form)
+        expect(current().nonce).not.toEqual(ctx.fields.nonce)
+        const expected = await accessCheckpoint(queries, 'thread', offer.id)
+        checkpoint.checkpoint.id = 'other'
+        await expect(accessCheckpoint(queries, 'thread', offer.id, expected)).rejects.toThrow(ConflictException)
+        checkpoint.pendingWrites = []
+        await expect(act('save', { tool0: true })).rejects.toThrow(ConflictException)
+        jest.advanceTimersByTime(870000)
+        expect(await cards.resolve([ref])).toEqual([])
+    })
+    it('preserves the current card during graph replay and accepts cancellation after service removal', async () => {
+        const { cards, act, ref, offer, runtime, current, workflow } = await setup()
+        await act('configure', form)
+        await expect(cards.show(runtime, offer)).rejects.toThrow(ConflictException)
+        expect(current().step.kind).toBe('tools')
+        expect(await cards.resolve([{ ...ref, messageId: randomUUID() }])).toEqual([])
+        jest.spyOn(workflow, 'service').mockRejectedValue(new ForbiddenException())
+        await expect(act('save', { tool0: true })).rejects.toThrow(ForbiddenException)
+        await act('cancel')
+        expect(current().step.kind).toBe('cancelled')
     })
     it('isolates threads, tenants, organizations, users and assistant sessions', async () => {
-        const { cards, ref, ctx, actions, consume, offer } = await setup()
+        const { cards, ref, ctx, actions } = await setup()
         expect(await cards.resolve([{ ...ref, threadId: 'other' }])).toEqual([])
         await expect(actions.cancel.execute({ ...ctx, threadId: 'other' })).rejects.toThrow(ConflictException)
         for (const method of ['currentUserId', 'getOrganizationId', 'currentTenantId'] as const) {
@@ -334,9 +279,7 @@ describe('MCP message widgets', () => {
             spy.mockReturnValueOnce('other')
             expect(await cards.resolve([ref])).toEqual([])
             spy.mockReturnValueOnce('other')
-            await expect(actions.cancel.execute(ctx)).rejects.toThrow(ConflictException)
-            spy.mockReturnValueOnce('other')
-            await expect(consume()).rejects.toThrow(NotFoundException)
+            await expect(actions.cancel.execute(ctx)).rejects.toThrow(NotFoundException)
         }
         const actor = (xpertId: string) =>
             ({
@@ -345,40 +288,158 @@ describe('MCP message widgets', () => {
             }) as IApiPrincipal
         jest.mocked(RequestContext.currentApiPrincipal).mockReturnValue(actor('other'))
         expect(await cards.resolve([ref])).toEqual([])
-        jest.mocked(RequestContext.currentApiPrincipal).mockReturnValue(actor(offer.xpertId))
+        jest.mocked(RequestContext.currentApiPrincipal).mockReturnValue(actor('assistant'))
         expect(await cards.resolve([ref])).toHaveLength(1)
-        await actions.cancel.execute(ctx)
-        await expect(consume()).rejects.toThrow(NotFoundException)
-        jest.mocked(RequestContext.currentApiPrincipal).mockReturnValue(null)
-        expect((await consume()).answer).toEqual({ action: 'cancel' })
     })
-    it('rejects credential-bearing URLs, unoffered identity, invalid actions and stale cards', async () => {
-        const { cards, runtime, offer, ctx, actions, consume } = await setup()
+    it('rejects unoffered authentication and invalid fields before consuming a step', async () => {
+        const { act, current, ctx, oauth } = await setup()
         for (const url of [
-            'https://username:secret@example.test/mcp',
-            'https://example.test/mcp?access_token=test',
-            'https://example.test/mcp?api-key=test'
-        ]) {
-            await expect(actions.configure.execute({ ...ctx, fields: { ...ctx.fields, url } })).rejects.toThrow(
-                BadRequestException
-            )
-        }
-        await expect(
-            actions.configure.execute({ ...ctx, fields: { ...ctx.fields, identity: 'organization' } })
-        ).rejects.toThrow(ForbiddenException)
-        await expect(actions.continue.execute(ctx)).rejects.toThrow(ConflictException)
-        await cards.show(runtime, { ...offer, step: { kind: 'login', host: 'example.test' } })
-        await expect(actions.cancel.execute(ctx)).rejects.toThrow(ConflictException)
-        await expect(consume()).rejects.toThrow(NotFoundException)
+            'bad',
+            'https://secret@example.test',
+            'https://example.test?api_key=secret',
+            'https://example.test?accessToken=secret'
+        ])
+            await expect(act('configure', { ...form, url })).rejects.toThrow()
+        await expect(act('configure', { ...form, identity: 'organization' })).rejects.toThrow(ForbiddenException)
+        await expect(act('continue')).rejects.toThrow(ConflictException)
+        for (const scopes of ['r'.repeat(257), 'r '.repeat(101)])
+            await expect(act('configure', { ...form, identity: 'user', scopes })).rejects.toThrow(BadRequestException)
+        expect(current().nonce).toBe(ctx.fields.nonce)
+        await act('configure', { ...form, identity: 'user', scopes: '  repo  read:org ' })
+        expect(oauth.beginDraft).toHaveBeenCalledWith(
+            'space',
+            { binding: 'user', url: form.url, scopes: ['repo', 'read:org'] },
+            expect.any(String)
+        )
     })
-    it('accepts only checked, offered tool names and a single concurrent submission', async () => {
-        const { ctx, actions, consume } = await setup({ kind: 'tools', tools: ['read', 'write'] })
-        await expect(
-            actions.save.execute({ ...ctx, fields: { ...ctx.fields, tool2: true, tool1: 'true' } })
-        ).rejects.toThrow(BadRequestException)
-        const request = { ...ctx, fields: { ...ctx.fields, tool0: true, tool2: true, enabled: ['write'] } }
-        const replies = await Promise.allSettled([actions.save.execute(request), actions.save.execute(request)])
-        expect(replies.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
-        expect((await consume()).answer).toEqual({ action: 'save', enabled: ['read'] })
+    it('never includes OAuth fields on a public-only service', async () => {
+        const entry: ServiceChoice = { ...manual, id: 'template:docs', authType: 'none' }
+        const { act, cards, ref, current } = await setup(firstStep(entry), entry)
+        expect(JSON.stringify(await cards.resolve([ref]))).not.toContain('/scopes')
+        await expect(act('configure', { ...form, identity: 'user' })).rejects.toThrow(ForbiddenException)
+        await act('configure', { ...form, scopes: 'discard' })
+        expect(current().input.server.auth).toEqual({ type: 'none' })
+    })
+    it('retains editable fields on failure without echoing query credentials', async () => {
+        const { act, current, preview } = await setup()
+        preview.mockRejectedValue(new Error('unavailable'))
+        await act('configure', { ...form, name: 'Corrected' })
+        expect(current()).toMatchObject({
+            issue: 'preview_failed',
+            step: { previousName: 'Corrected', url: form.url, previousIdentity: 'none' }
+        })
+        await act('configure', { ...form, url: form.url + '?opaque=private' })
+        expect(JSON.stringify(current())).not.toContain('private')
+    })
+    it.each([
+        [[], 'no_tools'],
+        [['duplicate', 'duplicate'], 'invalid_tools'],
+        [['x'.repeat(257)], 'invalid_tools'],
+        [Array.from({ length: 513 }, (_, i) => String(i)), 'too_many_tools']
+    ] as const)('rejects unsupported previews %#', async (names, issue) => {
+        const { act, preview, current } = await setup()
+        preview.mockResolvedValue({ tools: names.map((name) => ({ name })) })
+        await act('configure', form)
+        expect(current()).toMatchObject({ issue, step: { kind: 'configure' } })
+    })
+    it('keeps all 512 tool choices at the preview limit', async () => {
+        const { act, preview, current } = await setup()
+        const tools = Array.from({ length: 512 }, (_, i) => ({ name: String(i) }))
+        preview.mockResolvedValue({ tools })
+        await act('configure', form)
+        expect(current().step).toMatchObject({ kind: 'tools', tools: tools.map((t) => t.name) })
+    })
+    it('keeps draft credentials off the surface, rechecks the grant and commits only after preview', async () => {
+        const { act, oauth, cards, ref, preview, commit, current, browser, create } = await setup()
+        await act('configure', { ...form, identity: 'user' })
+        const [{ widget }] = await cards.resolve([ref])
+        expect(JSON.stringify(widget)).not.toContain(draft)
+        expect(JSON.stringify(widget)).not.toContain('confidential')
+        expect(widget.data.widgets[0].serverActions).toEqual(['mcp.access.cancel', 'mcp.access.check'])
+        oauth.draftStatus.mockResolvedValueOnce({ status: 'pending' }).mockResolvedValueOnce({ status: 'pending' })
+        expect(await browser()).toEqual({ url: redirect })
+        await browser(true)
+        expect(preview).not.toHaveBeenCalled()
+        expect(current().issue).toBe('pending')
+        await act('check')
+        expect(preview).toHaveBeenCalledTimes(1)
+        await act('save', { tool1: true })
+        expect(commit).toHaveBeenCalledWith('space', expect.objectContaining({ draftId: draft, enabled: ['write'] }))
+        expect(create).not.toHaveBeenCalled()
+    })
+    it('discards the draft if cancellation wins a slow status query', async () => {
+        const { act, oauth, browser, current, preview, resume } = await setup()
+        await act('configure', { ...form, identity: 'user' })
+        let finish: () => void
+        const started = new Promise<void>((resolve) =>
+            oauth.draftStatus.mockImplementationOnce(
+                () =>
+                    new Promise((done) => {
+                        finish = () => done({ status: 'connected' })
+                        resolve()
+                    })
+            )
+        )
+        const pending = browser(true)
+        await started
+        await act('cancel')
+        finish()
+        await expect(pending).rejects.toThrow(ConflictException)
+        expect(oauth.cancelDraft).toHaveBeenCalledWith('space', draft)
+        expect(preview).not.toHaveBeenCalled()
+        expect(resume).toHaveBeenCalledTimes(1)
+        expect(current().decision).toEqual({ status: 'cancelled' })
+    })
+    it('requests new consent for changed scope and never trusts a client-supplied revision', async () => {
+        const entry: ServiceChoice = { id: randomUUID(), name: 'Example', action: 'authorize', revision: 'old' }
+        const { act, oauth, browser, current } = await setup(firstStep(entry), entry)
+        entry.action = 'authorize-organization'
+        entry.revision = 'changed'
+        await act('continue', { shared: true, revision: 'changed' })
+        expect(oauth.begin).not.toHaveBeenCalled()
+        expect(current().step).toMatchObject({ kind: 'authorize', shared: true, revision: 'changed' })
+        await act('continue', { shared: false, revision: 'old' })
+        expect(oauth.begin).toHaveBeenCalledWith(
+            expect.objectContaining({ revision: 'changed', toolsetId: entry.id }),
+            false
+        )
+        expect(await browser()).toEqual({ url: redirect })
+        entry.revision = 'new'
+        await expect(browser()).rejects.toThrow(ConflictException)
+        await act('check')
+        expect(current().step).toMatchObject({ kind: 'authorize', revision: 'new' })
+    })
+    it('offers only the approved Connector binding and waits until the catalog confirms it', async () => {
+        const entry: ServiceChoice = {
+            ...manual,
+            id: 'provider:example',
+            url: form.url,
+            connector: { provider: 'example', connected: false }
+        }
+        const { act, browser, preview, createBinding, current, cards, ref } = await setup(firstStep(entry), entry)
+        await expect(act('configure', form)).rejects.toThrow(ConflictException)
+        await act('continue', { bindingId: 'spoof' })
+        const { id } = await createBinding.mock.results[0].value
+        const [{ widget }] = await cards.resolve([ref])
+        const buttons = widget.data.widgets[0].messages
+            .flatMap((m) => m.surfaceUpdate?.components ?? [])
+            .map((c) => c.component?.Button)
+            .filter(Boolean)
+        expect(buttons.find((b) => b.action.name === 'mcp.access.login').action.context).toContainEqual({
+            key: 'launchType',
+            value: { literalString: 'connector' }
+        })
+        expect(buttons.filter((b) => b.primary)).toHaveLength(1)
+        expect(JSON.stringify(widget)).not.toContain(id)
+        entry.connector.bindingId = id
+        expect(await browser()).toEqual({ bindingId: id })
+        await browser(true)
+        expect(preview).not.toHaveBeenCalled()
+        entry.connector.connected = true
+        await act('check')
+        expect(current().step.kind).toBe('tools')
+        entry.connector.bindingId = randomUUID()
+        await act('save', { tool0: true })
+        expect(current().decision).toEqual({ status: 'failed', reason: 'denied' })
     })
 })

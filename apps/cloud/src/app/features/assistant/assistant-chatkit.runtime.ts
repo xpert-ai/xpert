@@ -1,3 +1,4 @@
+import { injectMcpAccess } from './mcp-access.runtime'
 import { DOCUMENT } from '@angular/common'
 import { injectDataSourceCreateCommand } from './data-source-create.runtime'
 import { injectWorkspaceConnectorConnect } from './workspace-connector-connect.runtime'
@@ -248,7 +249,6 @@ export function injectAssistantBindingRuntimeState(input: AssistantBindingRuntim
 
 export function injectHostedAssistantChatkitControl(input: AssistantHostedRuntimeInput) {
   injectDataSourceCreateCommand()
-  const connectWorkspaceConnector = injectWorkspaceConnectorConnect(input.assistantId)
   const document = inject(DOCUMENT)
   const translate = inject(TranslateService)
   const toastr = inject(ToastrService)
@@ -299,6 +299,13 @@ export function injectHostedAssistantChatkitControl(input: AssistantHostedRuntim
       authToken() ?? '',
       organizationId() ?? ''
     ].join(':')
+  })
+
+  const connectWorkspaceConnector = injectWorkspaceConnectorConnect(input.assistantId, { requestKey: runtimeKey })
+  const mcpAccess = injectMcpAccess(input.assistantId, runtimeKey, connectWorkspaceConnector, async (threadId) => {
+    // Reopening the current thread hydrates the server-rendered card without resetting the conversation.
+    const current = threadId ?? input.initialThread?.()
+    if (current) await control()?.setThreadId(current)
   })
 
   effect(() => {
@@ -458,12 +465,28 @@ export function injectHostedAssistantChatkitControl(input: AssistantHostedRuntim
           }
         })
       }),
+      // Server widget actions own setup and task resumption. Only login needs a browser gesture.
+      widgets: {
+        onAction: async (action, item) => {
+          if (
+            !group &&
+            !delegatedConversation &&
+            !input.loading?.() &&
+            revision === sessionRevision &&
+            runtimeKey() === key
+          )
+            await mcpAccess.onAction(action, item)
+        }
+      },
       onReady: forward(input.onReady),
       onEffect: forward(input.onEffect),
       onLog: forward(input.onLog),
       onResponseStart: forward(input.onResponseStart),
       onResponseEnd: forward(input.onResponseEnd),
-      onThreadChange: forward(input.onThreadChange),
+      onThreadChange: forward((event: { threadId: string | null }) => {
+        mcpAccess.threadChanged(event.threadId)
+        input.onThreadChange?.(event)
+      }),
       onProjectChange: forward(input.onProjectChange),
       onThreadLoadStart: forward(input.onThreadLoadStart),
       onThreadLoadEnd: forward(input.onThreadLoadEnd),

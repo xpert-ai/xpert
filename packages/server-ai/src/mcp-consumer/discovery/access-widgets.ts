@@ -10,31 +10,32 @@ import { REDIS_CLIENT, RedisModule } from '@xpert-ai/server-core'
 import {
     MessageWidgetProvider,
     RequestContext,
-    WidgetActionProvider,
     type ConversationRuntimeApi,
     type IMessageWidgetProvider,
-    type IWidgetActionProvider,
-    type MessageWidgetReference,
-    type WidgetActionContext
+    type MessageWidgetReference
 } from '@xpert-ai/plugin-sdk'
-import { SecretTokenBindingType } from '@xpert-ai/contracts'
+import { SecretTokenBindingType, MCPServerType } from '@xpert-ai/contracts'
 import { randomUUID } from 'node:crypto'
 import type { RedisClientType } from 'redis'
 import { t } from 'i18next'
 import { z } from 'zod/v3'
-import { oauthDraft } from '../mcp-setup.schema'
+import { oauthDraft, previewInput, type PreviewInput } from '../mcp-setup.schema'
 import { normalizeTrustedUrl } from '../../mcp/oauth-network'
-import { accessWidget, allowedIdentities, provider, type AccessCard } from './access-widget'
+import { accessWidget, allowedIdentities, provider, type AccessCard, type AccessIssue } from './access-widget'
 
-type Offer = AccessCard & { threadId: string; xpertId: string; target: string }
-type RetryForm = Pick<
-    Extract<AccessCard['step'], { kind: 'configure' }>,
-    'url' | 'previousName' | 'previousIdentity' | 'previousScopes'
->
-type StoredOffer = Offer & {
-    retryForm?: RetryForm
-    // Absent while editable, present until claimed, null after delivery.
-    answer?: Record<string, unknown> | null
+import type { DiscoveryScope } from './discovery.query'
+
+export type Offer = AccessCard & { threadId: string; scope: DiscoveryScope; target: string }
+export type Decision =
+    | { status: 'connected'; serviceId: string }
+    | { status: 'failed' | 'cancelled'; reason?: AccessIssue }
+export type StoredOffer = Offer & {
+    messageId?: string
+    input?: PreviewInput
+    launch?: { url: string; revision?: string } | { bindingId: string }
+    receipt?: string
+    decision?: Decision
+    busy?: boolean
 }
 
 // Compare the entire issued card so concurrent submissions, delivery and nonce rotation cannot overwrite each other.
@@ -44,7 +45,6 @@ redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
 return 1
 `
 const ttl = 900
-const transitionTimeoutMs = 45_000
 const form = z.object({
     name: z.string().trim().min(1).max(120),
     url: z.string().trim().url().max(4096),
@@ -63,8 +63,8 @@ function key(id: string) {
     return ['mcp', 'card', tenant, org, user, id].join(':')
 }
 
-// The host consumes one validated choice, never a grant. The host's normal workspace
-// endpoints still authorize all network, OAuth and save operations.
+// Only validated public presentation fields may reach the message. The signed-in launch endpoint
+// and the server workflow read the private draft under the original actor's key.
 @MessageWidgetProvider(provider)
 export class McpAccessWidgets implements IMessageWidgetProvider {
     readonly visibleInRestrictedSessions = true
@@ -76,24 +76,10 @@ export class McpAccessWidgets implements IMessageWidgetProvider {
 
     async show(runtime: ConversationRuntimeApi, offer: Omit<Offer, 'nonce'>) {
         const nonce = randomUUID()
-        const terminal =
-            offer.step.kind === 'connected' || offer.step.kind === 'cancelled' || offer.step.kind === 'failed'
-        const previous =
-            !terminal && (offer.issue || offer.step.kind !== 'configure') ? await this.read(offer.id) : null
-        const retryForm =
-            previous?.threadId === offer.threadId &&
-            previous.xpertId === offer.xpertId &&
-            previous.target === offer.target
-                ? previous.retryForm
-                : undefined
-        if (retryForm && offer.issue && offer.step.kind === 'configure')
-            offer = { ...offer, step: { ...offer.step, ...retryForm } }
-        await this.redis.set(key(offer.id), JSON.stringify({ ...offer, nonce, retryForm }), { EX: ttl })
+        // Recovering the publishing task must not reset an already submitted card.
+        const issued = await this.redis.set(key(offer.id), JSON.stringify({ ...offer, nonce }), { EX: ttl, NX: true })
+        if (!issued) throw new ConflictException()
         await runtime.publishWidget(this, { provider, widgetId: offer.id })
-        // Terminal cards have no client tool to acknowledge their arrival.
-        if (terminal) {
-            await this.redis.set(key(offer.id) + ':presented', nonce, { EX: ttl })
-        }
         return nonce
     }
 
@@ -106,122 +92,103 @@ export class McpAccessWidgets implements IMessageWidgetProvider {
             actor &&
             (actor.clientSecretBindingType !== SecretTokenBindingType.USER_XPERT ||
                 actor.resourceScope?.kind !== 'assistant' ||
-                actor.resourceScope.xpertId !== offer.xpertId)
+                actor.resourceScope.xpertId !== offer.scope?.xpertId)
+        )
+            return null
+        if (
+            !offer.scope ||
+            offer.scope.tenantId !== RequestContext.currentTenantId() ||
+            offer.scope.organizationId !== RequestContext.getOrganizationId() ||
+            offer.scope.userId !== RequestContext.currentUserId()
         )
             return null
         return offer
     }
 
-    private async replace(current: StoredOffer, next: StoredOffer) {
+    async require(id: string, nonce: unknown) {
+        const offer = await this.read(id)
+        if (!offer || offer.nonce !== nonce) throw new NotFoundException()
+        return offer
+    }
+
+    async result(id: string, threadId: string, target: string, resumed: unknown) {
+        const offer = await this.read(id)
+        if (
+            !offer ||
+            offer.threadId !== threadId ||
+            offer.target !== target ||
+            !resumed ||
+            typeof resumed !== 'object' ||
+            !('receipt' in resumed) ||
+            !offer.receipt ||
+            resumed.receipt !== offer.receipt
+        )
+            return null
+        return offer.decision
+    }
+
+    // Claim before a side effect. A lost compare-and-set must never be retried against a newer step.
+    async change(current: StoredOffer, patch: Partial<StoredOffer>) {
+        const next = { ...current, ...patch, nonce: randomUUID() }
         const updated = await this.redis.eval(replaceOffer, {
             keys: [key(current.id)],
             arguments: [JSON.stringify(current), JSON.stringify(next)]
         })
-        return updated === 1
+        if (updated !== 1) throw new ConflictException()
+        return next
     }
 
     async resolve(refs: readonly MessageWidgetReference[]) {
         const cards = await Promise.all(
             refs.map(async (ref) => {
                 const offer = await this.read(ref.widgetId)
-                if (!offer || offer.threadId !== ref.threadId) return null
+                if (!offer || offer.threadId !== ref.threadId || (offer.messageId && offer.messageId !== ref.messageId))
+                    return null
                 // A history reload must not offer the same single-use form again during a slow preview.
-                const card: AccessCard =
-                    offer.answer !== undefined ? { ...offer, issue: undefined, step: { kind: 'processing' } } : offer
+                const card: AccessCard = {
+                    id: offer.id,
+                    name: offer.name,
+                    nonce: offer.nonce,
+                    issue: offer.busy ? undefined : offer.issue,
+                    step: offer.busy ? { kind: 'processing' } : offer.step
+                }
                 return { messageId: ref.messageId, widget: accessWidget(card, RequestContext.getLanguageCode()) }
             })
         )
         return cards.filter((card) => !!card)
     }
-
-    async submit({ threadId, widgetId, fields }: WidgetActionContext, action: string) {
-        const offer = await this.read(widgetId)
-        if (!offer || offer.threadId !== threadId || fields.nonce !== offer.nonce || offer.answer !== undefined)
-            throw new ConflictException()
-        const { step, nonce } = offer
-        let retryForm = offer.retryForm
-        let answer: Record<string, unknown>
-        if (action === 'cancel') answer = { action }
-        else if (action === 'configure' && step.kind === 'configure') {
-            const result = form.safeParse(fields)
-            if (!result.success) throw invalid()
-            const { url, name, identity, scopes } = result.data
-            if (!allowedIdentities(step).includes(identity)) throw new ForbiddenException()
-            const endpoint = normalizeTrustedUrl(url, 'MCP')
-            for (const k of endpoint.searchParams.keys()) {
-                if (
-                    /^(?:x?apikey|(?:access|refresh|id|auth|api)?token|(?:client)?secret|password|auth|authorization)$/.test(
-                        k.trim().toLowerCase().replace(/[-_]/g, '')
-                    )
-                )
-                    throw invalid()
-            }
-            answer = { action, name, url: endpoint.href, identity }
-            const parsed = oauthDraft.shape.scopes.safeParse(
-                identity !== 'none' && scopes ? scopes.split(/\s+/) : undefined
-            )
-            if (!parsed.success) throw new BadRequestException(t('server-ai:McpAccess.InvalidScopes'))
-            if (parsed.data) answer.scopes = parsed.data
-            // Never put query parameters in a retry card or fall back to an older endpoint.
-            retryForm = {
-                url: endpoint.search ? '' : endpoint.href,
-                previousName: name,
-                previousIdentity: identity,
-                previousScopes: parsed.data?.join(' ')
-            }
-        } else if (action === 'save' && step.kind === 'tools') {
-            const enabled = step.tools.filter((_, i) => fields['tool' + i] === true)
-            if (!enabled.length) throw new BadRequestException(t('server-ai:McpAccess.Choose'))
-            answer = { action, enabled }
-        } else if (
-            action === 'continue' &&
-            (['authorize', 'connector'].includes(step.kind) ||
-                (step.kind === 'configure' && (step.mode === 'connect' || step.mode === 'reuse')))
-        )
-            answer = { action }
-        else throw new ConflictException()
-        if (!(await this.replace(offer, { ...offer, answer, retryForm }))) throw new ConflictException()
-        return this.waitForNextCard(widgetId, nonce)
-    }
-
-    // Keep the form busy until the host has the replacement. Publishing a
-    // widget alone does not mean its stream has reached the browser yet.
-    async waitForNextCard(widgetId: string, nonce: string): Promise<{ refresh?: 'thread' }> {
-        const presented = key(widgetId) + ':presented'
-        const deadline = Date.now() + transitionTimeoutMs
-        for (let interval = 100; Date.now() < deadline; interval = Math.min(interval * 2, 750)) {
-            await new Promise<void>((resolve) => setTimeout(resolve, interval))
-            const current = await this.redis.get(presented)
-            if (current && current !== nonce && (await this.read(widgetId))?.nonce === current) return {}
-        }
-        // Never repeat an accepted action if the host closes during a transition.
-        return { refresh: 'thread' }
-    }
-
-    async consume(xpertId: string, id: string, nonce: string) {
-        const offer = await this.read(id)
-        if (!offer || offer.xpertId !== xpertId || offer.nonce !== nonce || RequestContext.currentApiPrincipal())
-            throw new NotFoundException()
-        // The authenticated host polls only after receiving this step's nonce.
-        const presented = key(id) + ':presented'
-        if ((await this.redis.get(presented)) !== nonce) {
-            await this.redis.set(presented, nonce, { EX: ttl })
-        }
-        const answer = offer.answer && (await this.replace(offer, { ...offer, answer: null })) ? offer.answer : null
-        return { target: offer.target, answer }
-    }
 }
 
-@WidgetActionProvider(provider)
-export class McpAccessActions implements IWidgetActionProvider {
-    constructor(private readonly widgets: McpAccessWidgets) {}
-    readonly actions = {
-        configure: { execute: (ctx: WidgetActionContext) => this.widgets.submit(ctx, 'configure') },
-        save: { execute: (ctx: WidgetActionContext) => this.widgets.submit(ctx, 'save') },
-        continue: { execute: (ctx: WidgetActionContext) => this.widgets.submit(ctx, 'continue') },
-        cancel: { execute: (ctx: WidgetActionContext) => this.widgets.submit(ctx, 'cancel') }
-    }
-}
-
-@Module({ imports: [RedisModule], providers: [McpAccessWidgets, McpAccessActions], exports: [McpAccessWidgets] })
+@Module({ imports: [RedisModule], providers: [McpAccessWidgets], exports: [McpAccessWidgets] })
 export class McpAccessWidgetModule {}
+
+// Neither ownership nor server configuration is obtained from the browser's form fields.
+export function configuration(
+    step: Extract<AccessCard['step'], { kind: 'configure' }>,
+    fields: Record<string, unknown>
+): PreviewInput {
+    const result = form.safeParse(fields)
+    if (!result.success) throw invalid()
+    const { url, name, identity, scopes } = result.data
+    if (!allowedIdentities(step).includes(identity)) throw new ForbiddenException()
+    const endpoint = normalizeTrustedUrl(url, 'MCP')
+    for (const k of endpoint.searchParams.keys()) {
+        if (
+            /^(?:x?apikey|(?:access|refresh|id|auth|api)?token|(?:client)?secret|password|auth|authorization)$/.test(
+                k.trim().toLowerCase().replace(/[-_]/g, '')
+            )
+        )
+            throw invalid()
+    }
+    const parsed = oauthDraft.shape.scopes.safeParse(identity !== 'none' && scopes ? scopes.split(/\s+/) : undefined)
+    if (!parsed.success) throw new BadRequestException(t('server-ai:McpAccess.InvalidScopes'))
+
+    return previewInput.parse({
+        name,
+        server: {
+            type: MCPServerType.HTTP,
+            url: endpoint.href,
+            auth: identity === 'none' ? { type: 'none' } : { type: 'oauth', binding: identity, scopes: parsed.data }
+        }
+    })
+}
