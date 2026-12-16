@@ -45,7 +45,7 @@ export class TypeOrmAgentInvocationStore extends AgentInvocationStore {
                 .returning('id')
                 .execute()
             const inserted = Array.isArray(result.raw) && result.raw.length === 1
-            if (inserted) await this.appendEvent(manager, record)
+            if (inserted) await TypeOrmAgentInvocationStore.appendEvent(manager, record)
             return inserted
         })
     }
@@ -64,33 +64,9 @@ export class TypeOrmAgentInvocationStore extends AgentInvocationStore {
 
     async replace(record: StoredAgentInvocation, expectedRevision: number): Promise<boolean> {
         const { invocation } = record
-        const committed = await this.repository.manager.transaction(async (manager) => {
-            const result = await manager
-                .getRepository(AgentInvocationEntity)
-                .createQueryBuilder()
-                .update()
-                .set({
-                    invocation: () => ':invocation::jsonb',
-                    providerSource: () => ':providerSource::jsonb',
-                    revision: invocation.revision,
-                    nextObservationAt: new Date()
-                })
-                .where({
-                    id: invocation.id,
-                    tenantId: invocation.scope.tenantId,
-                    organizationId: invocation.scope.organizationId,
-                    ownerId: invocation.scope.userId,
-                    revision: expectedRevision
-                })
-                .setParameters({
-                    invocation: JSON.stringify(invocation),
-                    providerSource: JSON.stringify(record.providerSource)
-                })
-                .execute()
-            if (result.affected !== 1) return false
-            await this.appendEvent(manager, record)
-            return true
-        })
+        const committed = await this.repository.manager.transaction((manager) =>
+            TypeOrmAgentInvocationStore.replaceInTransaction(manager, record, expectedRevision)
+        )
         if (committed && ['succeeded', 'failed', 'cancelled', 'waiting'].includes(invocation.status)) {
             // The due-time update is already durable; a local notification must not undo a committed result.
             try {
@@ -102,7 +78,37 @@ export class TypeOrmAgentInvocationStore extends AgentInvocationStore {
         return committed
     }
 
-    private async appendEvent(manager: EntityManager, record: StoredAgentInvocation) {
+    /** Keep cancellation, its observation and the owning thread's recovery in one transaction. */
+    static async replaceInTransaction(manager: EntityManager, record: StoredAgentInvocation, expectedRevision: number) {
+        const { invocation } = record
+        const result = await manager
+            .getRepository(AgentInvocationEntity)
+            .createQueryBuilder()
+            .update()
+            .set({
+                invocation: () => ':invocation::jsonb',
+                providerSource: () => ':providerSource::jsonb',
+                revision: invocation.revision,
+                nextObservationAt: new Date()
+            })
+            .where({
+                id: invocation.id,
+                tenantId: invocation.scope.tenantId,
+                organizationId: invocation.scope.organizationId,
+                ownerId: invocation.scope.userId,
+                revision: expectedRevision
+            })
+            .setParameters({
+                invocation: JSON.stringify(invocation),
+                providerSource: JSON.stringify(record.providerSource)
+            })
+            .execute()
+        if (result.affected !== 1) return false
+        await TypeOrmAgentInvocationStore.appendEvent(manager, record)
+        return true
+    }
+
+    private static async appendEvent(manager: EntityManager, record: StoredAgentInvocation) {
         const { invocation } = record
         const observation = {
             status: invocation.status,

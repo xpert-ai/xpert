@@ -180,6 +180,17 @@ export default {
         if (message.type === 'requestData') {
             const parameters = message.query?.parameters ?? {}
             context.state.queries.push(parameters)
+            if (parameters.operation === 'runningThreads') return { data: { item: [] } }
+            if (parameters.operation === 'trailTarget')
+                return {
+                    data: {
+                        item: { threadId: parameters.threadId ?? threadId, access: false, armed: false, waiting: true }
+                    }
+                }
+            if (parameters.operation?.startsWith('trace'))
+                return {
+                    data: { item: { access: false, armed: false, events: [], more: false, cursor: 0, gap: false } }
+                }
             if (parameters.operation === 'trail') {
                 const graph = parameters.messageId ? context.state.execution : context.state.discussion
                 if (process.env.TRAIL_PREVIEW_SCENARIO === 'live') {

@@ -21,7 +21,7 @@ export function assistantMapPage(source: MapSourcePage): MapPage {
                 capabilities.push('rename')
             if (node.kind === 'thread' || node.kind === 'segment') capabilities.push('side-chat')
             if (node.branchAvailable) capabilities.push('branch')
-            if (node.branchMessageId) capabilities.push('inspect')
+            if (node.branchMessageId || node.reply) capabilities.push('inspect')
         }
         // A segment chooses among already-authorized branches in the renderer.
         if (node.kind === 'segment' && node.conversationId && node.segmentThreads?.length && !anchor)

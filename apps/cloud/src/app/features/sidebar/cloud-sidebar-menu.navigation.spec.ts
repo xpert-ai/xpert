@@ -1,7 +1,6 @@
 import { TranslateModule } from '@ngx-translate/core'
-import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
 import { TestBed } from '@angular/core/testing'
-import { DefaultUrlSerializer, NavigationEnd, Router } from '@angular/router'
+import { DefaultUrlSerializer, NavigationEnd, Router, type UrlTree } from '@angular/router'
 import { SettingsNavigationService } from '../setting/settings-navigation.service'
 import { Store } from '@cloud/app/@core/state'
 import { BehaviorSubject, Subject } from 'rxjs'
@@ -19,9 +18,8 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
       tree.queryParams = options.queryParams
       return tree
     }),
-    navigateByUrl: jest.fn(() => Promise.resolve(true))
+    navigateByUrl: jest.fn((_url: string | UrlTree) => Promise.resolve(true))
   }
-  const settings = { openBoundAssistant: jest.fn() }
   const store = {
     userRolePermissions$: new BehaviorSubject([]),
     hasPermission: () => true,
@@ -31,14 +29,12 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
 
   beforeEach(() => {
     router.navigateByUrl.mockClear()
-    settings.openBoundAssistant.mockClear()
     router.url = '/chat/bosi/c/thread-1'
 
     TestBed.configureTestingModule({
       imports: [CloudSidebarMenuComponent, TranslateModule.forRoot()],
       providers: [
         { provide: SettingsNavigationService, useValue: { groups: () => [{ items: [{ path: 'account/profile' }] }] } },
-        { provide: XpertSettingsService, useValue: settings },
         { provide: Router, useValue: router },
         { provide: Store, useValue: store }
       ]
@@ -92,19 +88,29 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
     expect(router.navigateByUrl).toHaveBeenCalledWith(expectedUrl)
   })
 
-  it('opens assistant settings in place, without navigation or resetting the conversation', () => {
+  it('marks the settings View instead of the current task and ignores unavailable shortcuts', () => {
     const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
+    fixture.componentRef.setInput('menus', [])
     const component = fixture.componentInstance
-    const item: CloudMenuItem = { title: 'Assistant settings', data: { action: 'openAssistantSettings' } }
+    const item: CloudMenuItem = {
+      title: 'Assistant settings',
+      data: { viewKey: 'platform.assistant-settings__settings' }
+    }
+    router.url = '/chat/bosi/c/thread-1?view=platform.assistant-settings__settings'
+    router.events.next(new NavigationEnd(1, router.url, router.url))
     expect(component.routerLinkFor(item)).toBeNull()
+    expect(component.isActive(item)).toBe(true)
+    expect(component.bosiActive()).toBe(true)
+    expect(
+      component.isActive({ title: 'New task', link: '/chat/bosi/c', data: { action: 'newBosiConversation' } })
+    ).toBe(false)
     component.onChildClick(new MouseEvent('click'), item)
-    expect(settings.openBoundAssistant).toHaveBeenCalledTimes(1)
     expect(router.navigateByUrl).not.toHaveBeenCalled()
-    expect(router.url).toBe('/chat/bosi/c/thread-1')
   })
 
   it.each([
     '/chat/bosi/c?view=platform.workspace-files__files&viewLayout=maximized',
+    '/chat/bosi/c/thread-1?view=spaces.views__spaces.workspace',
     '/xpert/w/workspace-2/files',
     '/xpert/w?section=files'
   ])('marks Bosi and the library, never a new task or workspace, for %s', (url) => {
@@ -114,7 +120,7 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
     router.url = url
     router.events.next(new NavigationEnd(1, url, url))
     expect(component.bosiActive()).toBe(true)
-    expect(component.isActive({ title: 'Library', data: { action: 'openBosiLibrary' } })).toBe(true)
+    expect(component.isActive({ title: 'Library', data: { viewKey: 'platform.workspace-files__files' } })).toBe(true)
     expect(
       component.isActive({ title: 'New task', link: '/chat/bosi/c', data: { action: 'newBosiConversation' } })
     ).toBe(false)
@@ -122,6 +128,27 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
       false
     )
   })
+
+  it.each(['knowledgebase_workbench', 'knowledgebase_workbench__knowledgebase_workbench'])(
+    'keeps the Bosi knowledge entry active for %s, including citation links',
+    (key) => {
+      const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
+      fixture.componentRef.setInput('menus', [])
+      const component = fixture.componentInstance
+      router.url = `/chat/bosi/c/thread-1?view=${key}&viewLayout=maximized`
+      router.events.next(new NavigationEnd(1, router.url, router.url))
+      expect(
+        component.isActive({
+          title: 'Knowledgebase',
+          data: { viewKey: 'knowledgebase_workbench__knowledgebase_workbench' }
+        })
+      ).toBe(true)
+      expect(
+        component.isActive({ title: 'New task', link: '/chat/bosi/c', data: { action: 'newBosiConversation' } })
+      ).toBe(false)
+      expect(component.isActive({ title: 'Library', data: { viewKey: 'platform.workspace-files__files' } })).toBe(false)
+    }
+  )
 
   it('opens Explore without a tab or workspace redirect', async () => {
     const component = TestBed.createComponent(CloudSidebarMenuComponent).componentInstance

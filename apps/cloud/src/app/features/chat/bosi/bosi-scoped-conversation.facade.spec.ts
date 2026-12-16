@@ -12,7 +12,7 @@ import { injectFrequentQuestionsStartScreen } from '../workbench-chat/frequent-q
 import { BosiFacade } from './bosi.facade'
 import { BosiScopedConversationFacade } from './bosi-scoped-conversation.facade'
 import { BosiConversationEntryStore } from './bosi-conversation-entry.store'
-import { BOSI_CONVERSATION_SCOPE } from './bosi-conversation-scope'
+import { BOSI_CONVERSATION_SCOPE, BosiActiveThread } from './bosi-conversation-scope'
 
 jest.mock('./bosi.facade', () => ({ BosiFacade: class BosiFacade {} }))
 
@@ -80,6 +80,28 @@ describe('isolated Bosi conversation entries', () => {
     TestBed.inject(HttpTestingController).verify()
     for (const injector of injectors) injector.destroy()
     TestBed.resetTestingModule()
+  })
+
+  it('exposes only the active pane and matched thread to the sidebar', () => {
+    const active = TestBed.inject(BosiActiveThread)
+    const task = facade('task')
+    const assistant = facade('assistant')
+    navigate('/chat/bosi/c/task-1')
+    task.setActiveConversation({ from: 'platform', id: 'one', threadId: 'task-1', projectId: 'project-1' })
+    TestBed.flushEffects()
+    const first = active.current()
+    expect(first).toEqual({ assistantId: 'xpert-1', threadId: 'task-1', projectId: 'project-1' })
+    task.patchActiveConversationStatus('busy')
+    TestBed.flushEffects()
+    expect(active.current()).toBe(first)
+    navigate('/chat/bosi/c/task-2')
+    expect(active.current()).toBeNull()
+    navigate('/chat/bosi/assistant/thread-2')
+    assistant.setActiveConversation({ from: 'platform', id: 'two', threadId: 'thread-2' })
+    TestBed.flushEffects()
+    expect(active.current()).toEqual({ assistantId: 'xpert-1', threadId: 'thread-2', projectId: null })
+    navigate('/explore')
+    expect(active.current()).toBeNull()
   })
 
   it.each(['task', 'assistant'] as const)('loads frequent questions through the %s conversation facade', (scope) => {

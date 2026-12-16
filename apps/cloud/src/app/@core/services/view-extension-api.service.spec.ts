@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http'
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing'
 import { TestBed } from '@angular/core/testing'
 import { ViewExtensionApiService } from './view-extension-api.service'
@@ -17,6 +18,18 @@ describe('ViewExtensionApiService', () => {
 
   afterEach(() => {
     httpMock.verify()
+  })
+
+  it('preserves the HTTP status and structured action error for the caller', () => {
+    const rejected = jest.fn()
+    service.executeAction('agent', 'assistant-1', 'editor', 'save', {}).subscribe({ error: rejected })
+    const request = httpMock.expectOne(
+      'http://localhost:3000/api/view-hosts/agent/assistant-1/views/editor/actions/save'
+    )
+    const error = { message: 'Refresh before saving.', code: 'CONFLICT', reason: 'stale_revision' }
+    request.flush(error, { status: 409, statusText: 'Conflict' })
+    expect(rejected).toHaveBeenCalledWith(expect.any(HttpErrorResponse))
+    expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ status: 409, error }))
   })
 
   it('requests draft-aware slot views only when explicitly enabled', () => {

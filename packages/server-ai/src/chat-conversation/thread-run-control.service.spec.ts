@@ -1,3 +1,4 @@
+import * as quotaPolicy from '../shared/volume/storage-quota-policy'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { AppPlatformDelivery } from '../plugin-resource/app-platform/app-platform-delivery.entity'
 import { ExecutionControlStore } from '../execution-control/execution-control.store'
@@ -101,6 +102,7 @@ describe('ThreadRunControlService', () => {
         { used: 20, active: 2, rejected: 429 },
         { used: 20, active: 0, rejected: null }
     ])('checks account capacity before resuming a paused thread: %j', async ({ used, active, rejected }) => {
+        jest.spyOn(quotaPolicy, 'enforcesStorageQuota').mockReturnValue(true)
         const f = setup()
         const pause = await f.service.requestPause('thread', 'run')
         const reference = { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' }
@@ -379,7 +381,11 @@ describe('ThreadRunControlService', () => {
         expect(service.displaySnapshotOwner('thread', 'run')).toBeUndefined()
         expect(manager.update).toHaveBeenCalledWith(
             XpertAgentExecution,
-            expect.objectContaining({ id: 'run', status: In([ExecutionStatus.RUNNING, ExecutionStatus.PENDING]) }),
+            expect.objectContaining({
+                id: In(['run']),
+                threadId: 'thread',
+                status: In([ExecutionStatus.RUNNING, ExecutionStatus.PENDING])
+            }),
             expect.objectContaining({ status: ExecutionStatus.INTERRUPTED, completedAt: expect.any(Date) })
         )
         expect(thread.status).toBe('error')

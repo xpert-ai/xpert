@@ -36,6 +36,19 @@
                 <ng-container [ngTemplateOutlet]="bosiItem" [ngTemplateOutletContext]="{ $implicit: item }" />
               }
             }
+            @if (bosiViews()?.error) {
+              <button
+                type="button"
+                class="sidebar-panel-row w-full text-muted-foreground hover:bg-hover-bg"
+                (click)="activateBosiPanel()"
+              >
+                {{ 'XP.ViewExtension.LoadFailed' | translate }} · {{ 'XP.Common.ErrorState.Retry' | translate }}
+              </button>
+            } @else if (bosiViews()?.loading) {
+              <span class="sidebar-panel-row text-muted-foreground" role="status">{{
+                'XP.Sidebar.LoadingAssistantViews' | translate
+              }}</span>
+            }
             <xp-cloud-sidebar-recent-tasks [panelMode]="true" [query]="query" />
           </ng-template>
         }
@@ -47,6 +60,7 @@
           [collapsed]="collapsed()"
           [enabled]="canViewChat()"
           [embedded]="true"
+          [recentProjects]="projects()?.state()?.items ?? []"
         />
       } @else {
         @if (!collapsed()) {
@@ -139,5 +153,8 @@
       </span>
     }
     <span class="truncate">{{ menuTitleKey(item) | translate: { Default: item.title } }}</span>
+    @if (assistants()?.libraryProjectLabel(item.data.viewKey, true); as project) {
+      <span class="ml-auto max-w-[45%] truncate text-xs text-muted-foreground" [title]="project">{{ project }}</span>
+    }
   </button>
 </ng-template>

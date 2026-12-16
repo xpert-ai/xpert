@@ -7,7 +7,6 @@ import { discardPeriodicTasks, fakeAsync, TestBed, tick } from '@angular/core/te
 import { provideRouter, Router } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { BehaviorSubject, Observable, of, Subject } from 'rxjs'
-import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
 import {
   AiFeatureEnum,
   AssistantBindingService,
@@ -18,24 +17,10 @@ import {
   ViewExtensionApiService,
   XpertAPIService
 } from '../../@core'
-import { CloudSidebarAssistantsComponent, formatConversationUpdatedAt } from './cloud-sidebar-assistants.component'
-import type { IChatConversationUnreadXpertSummary } from '@xpert-ai/contracts'
-import {
-  type AssistantXpertLike,
-  filterAssistantXperts,
-  getAssistantBusinessArea,
-  getAssistantBusinessAreaInitial,
-  getAssistantDescription,
-  getAssistantLabel,
-  getAssistantName,
-  getAssistantRouteId,
-  isAssistantRouteActive,
-  normalizeAssistantXperts,
-  orderAssistantXperts
-} from './cloud-sidebar-assistants.utils'
-
+import { CloudSidebarAssistantsComponent } from './cloud-sidebar-assistants.component'
+import type { IChatConversationUnreadXpertSummary, IXpert } from '@xpert-ai/contracts'
 jest.mock('../../@shared/xpert/assistant-profile/assistant-profile.directive', () => {
-  const { Directive, Input, Output, EventEmitter } = jest.requireActual('@angular/core')
+  const { Directive, Input, Output, EventEmitter } = jest.requireActual<typeof import('@angular/core')>('@angular/core')
 
   @Directive({ standalone: true, selector: '[xpAssistantProfile]', exportAs: 'xpAssistantProfile' })
   class AssistantProfileDirective {
@@ -62,8 +47,6 @@ jest.mock('./cloud-sidebar-groups.component', () => {
   }
   return { CloudSidebarGroupsComponent: Groups }
 })
-
-jest.mock('../../@core/services/xpert-settings.service', () => ({ XpertSettingsService: class {} }))
 
 jest.mock('../../@core', () => {
   class AssistantBindingService {}
@@ -161,7 +144,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     organizationId: string | null
     selectOrganizationId: jest.Mock
     selectedWorkspace$: Observable<{ id: string } | null>
-    featureContextHydrated$: ReturnType<typeof of<boolean>>
+    featureContextHydrated$: Observable<boolean>
     featureContextHydrated: boolean
     hasFeatureEnabled: jest.Mock
     userRolePermissions$: BehaviorSubject<unknown[]>
@@ -239,7 +222,7 @@ describe('CloudSidebarAssistantsComponent', () => {
             hostType: 'agent',
             slot: 'agent.workbench',
             source: { type: 'builtin' },
-            view: {},
+            view: { type: 'remote_component', component: { isolation: 'iframe' } },
             dataSource: {},
             workbench: {
               fixed: true,
@@ -274,7 +257,6 @@ describe('CloudSidebarAssistantsComponent', () => {
     await TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot(), CloudSidebarAssistantsComponent],
       providers: [
-        { provide: XpertSettingsService, useValue: { open: jest.fn() } },
         provideRouter([{ path: '**', component: DummyComponent }]),
         {
           provide: AssistantBindingService,
@@ -411,14 +393,21 @@ describe('CloudSidebarAssistantsComponent', () => {
 
     expect(navigateSpy).toHaveBeenCalledWith(['/chat/x', 'other-assistant', 'c', 'thread-unread'])
     navigateSpy.mockClear()
-    fixture.componentInstance.openAssistantMenuItem(
-      new Event('click'),
-      { id: 'other-xpert', slug: 'other-assistant' },
-      { viewKey: 'sales-orders', title: 'Orders', icon: null, order: 1 }
-    )
-    expect(navigateSpy).toHaveBeenCalledWith(['/chat/x', 'other-assistant', 'c'], {
-      queryParams: { view: 'sales-orders', viewLayout: 'maximized' }
+    const assistant = fixture.componentInstance.listXperts().find((item) => item.id === 'other-xpert')!
+    fixture.componentInstance.activateAssistantPanel(assistant)
+    fixture.detectChanges()
+    fixture.componentInstance.openAssistantMenuItem(new Event('click'), assistant, {
+      viewKey: 'sales-orders',
+      title: 'Orders',
+      icon: null,
+      order: 1
     })
+    expect(navigateSpy).toHaveBeenCalledWith(
+      ['/chat/x', 'other-assistant', 'c'],
+      expect.objectContaining({
+        queryParams: { view: 'sales-orders', viewLayout: 'maximized' }
+      })
+    )
   })
 
   it('shows inline groups and rounded avatar fallbacks in the directory, retaining keyboard assistant switching', async () => {
@@ -486,60 +475,68 @@ describe('CloudSidebarAssistantsComponent', () => {
 
     const child = TestBed.inject(OverlayContainer)
       .getContainerElement()
-      .querySelector('.cloud-sidebar-assistants__child-item')
+      .querySelector<HTMLButtonElement>('.cloud-sidebar-assistants__child-item')
     expect(child.textContent).toContain('未清销售订单')
     expect(child.querySelector('.icon-emoji')?.textContent).toContain('📦')
     child.click()
 
-    expect(navigateSpy).toHaveBeenCalledWith(['/chat/x', 'other-assistant', 'c'], {
-      queryParams: { view: 'sales-orders', viewLayout: 'maximized' }
-    })
+    expect(navigateSpy).toHaveBeenCalledWith(
+      ['/chat/x', 'other-assistant', 'c'],
+      expect.objectContaining({
+        queryParams: { view: 'sales-orders', viewLayout: 'maximized' }
+      })
+    )
 
     expect(fixture.nativeElement.querySelector('.cloud-sidebar-assistants__children')).toBeNull()
   })
 
   it('discovers the authorized Bosi library lazily, without treating other providers or hidden views as the library', async () => {
     const key = 'platform.workspace-files__files'
+    const view = { type: 'remote_component', component: { isolation: 'iframe' } }
     viewExtensionApi.getSlotViews.mockReturnValue(
       of([
-        { key: 'other__files', title: 'Other' },
-        { key, visible: false },
-        { key, workbench: { menu: { enabled: false } } },
-        { key, title: 'Library', workbench: { openMode: 'on-demand', menu: { enabled: true } } }
+        { key: 'other__files', title: 'Other', view },
+        { key, visible: false, view },
+        { key, view, workbench: { menu: { enabled: false } } },
+        { key, view, title: 'Library', workbench: { openMode: 'on-demand', menu: { enabled: true } } }
       ])
     )
     const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
     fixture.detectChanges()
     await fixture.whenStable()
     const sidebar = fixture.componentInstance
-    expect(sidebar.bosiLibrary()).toBeUndefined()
+    expect(sidebar.bosiViews().items).toHaveLength(0)
     expect(viewExtensionApi.getSlotViews).not.toHaveBeenCalled()
     sidebar.activateBosiPanel()
     fixture.detectChanges()
     await fixture.whenStable()
     expect(viewExtensionApi.getSlotViews).toHaveBeenCalledWith('agent', 'bound-xpert', 'agent.workbench')
-    expect(sidebar.bosiLibrary()?.title).toBe('Library')
+    expect(sidebar.bosiViews().items.find((item) => item.viewKey === key)?.title).toBe('Library')
     expect(sidebar.assistantMenuState({ id: 'bound-xpert' }).items).toHaveLength(2)
     scopeService.activeScope.set({ level: 'tenant' })
     fixture.detectChanges()
-    expect(sidebar.bosiLibrary()).toBeUndefined()
+    expect(sidebar.bosiViews().items).toHaveLength(0)
   })
 
-  it('opens an assistant library outside the previous project and clears stale selections', async () => {
-    const router = TestBed.inject(Router)
-    await router.navigateByUrl(
-      '/chat/x/other-assistant/p/project-1/c/thread-1?view=platform.workspace-files__files&viewProject=project-1&viewSelection=old'
+  it('opens only the authorized Bosi setting in place and rejects stale menu items', async () => {
+    const key = 'platform.assistant-settings__settings'
+    viewExtensionApi.getSlotViews.mockReturnValue(
+      of([{ key, view: { type: 'remote_component', component: { isolation: 'iframe' } } }])
     )
+    const router = TestBed.inject(Router)
+    await router.navigateByUrl('/chat/bosi/c?view=old&viewProject=stale&viewSelection=stale')
     const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
+    const component = fixture.componentInstance
+    component.activateBosiPanel()
     fixture.detectChanges()
     await fixture.whenStable()
-    const assistant = { id: 'other-xpert', slug: 'other-assistant' }
-    const item = { viewKey: 'platform.workspace-files__files', title: 'Library', icon: null, order: 20 }
-    expect(fixture.componentInstance.isAssistantMenuItemActive(assistant, item)).toBe(false)
-    fixture.componentInstance.openAssistantMenuItem(new Event('click'), assistant, item)
-    await fixture.whenStable()
-    expect(router.url).toBe('/chat/x/other-assistant/c?view=platform.workspace-files__files&viewLayout=maximized')
-    expect(fixture.componentInstance.isAssistantMenuItemActive(assistant, item)).toBe(true)
+    fixture.detectChanges()
+    expect(component.openBosiView('other__settings')).toBeUndefined()
+    await component.openBosiView(key)
+    expect(router.url).toBe('/chat/bosi/c?view=platform.assistant-settings__settings&viewLayout=maximized')
+    scopeService.activeScope.set({ level: 'tenant' })
+    fixture.detectChanges()
+    expect(component.openBosiView(key)).toBeUndefined()
   })
 
   it('opens a menu view in the current Project thread and drops the previous view selection', async () => {
@@ -549,9 +546,13 @@ describe('CloudSidebarAssistantsComponent', () => {
     const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
     fixture.detectChanges()
     await fixture.whenStable()
-    const assistant = { id: 'other-xpert', slug: 'other-assistant' }
+    const assistant = fixture.componentInstance.listXperts().find((item) => item.id === 'other-xpert')!
     const item = { viewKey: 'sales-orders', title: 'Orders', icon: null, order: 1 }
-
+    fixture.componentRef.setInput('recentProjects', [{ id: 'project-1', name: 'Orchid' }])
+    fixture.componentInstance.activateAssistantPanel(assistant)
+    expect(fixture.componentInstance.libraryProjectLabel('platform.workspace-files__files')).toBe('Orchid')
+    expect(fixture.componentInstance.libraryProjectLabel(item.viewKey)).toBeNull()
+    fixture.detectChanges()
     fixture.componentInstance.openAssistantMenuItem(new Event('click'), assistant, item)
     await fixture.whenStable()
     expect(router.url).toBe(path + '?view=sales-orders&viewLayout=maximized')
@@ -577,7 +578,7 @@ describe('CloudSidebarAssistantsComponent', () => {
 
     const child = TestBed.inject(OverlayContainer)
       .getContainerElement()
-      .querySelector('.cloud-sidebar-assistants__child-item')
+      .querySelector<HTMLButtonElement>('.cloud-sidebar-assistants__child-item')
     expect(child.classList.contains('is-active')).toBe(true)
     expect(child.getAttribute('aria-current')).toBe('page')
 
@@ -648,7 +649,7 @@ describe('CloudSidebarAssistantsComponent', () => {
 
     TestBed.inject(OverlayContainer)
       .getContainerElement()
-      .querySelector('.cloud-sidebar-assistants__load-earlier')
+      .querySelector<HTMLButtonElement>('.cloud-sidebar-assistants__load-earlier')
       .click()
     fixture.detectChanges()
     await fixture.whenStable()
@@ -659,7 +660,9 @@ describe('CloudSidebarAssistantsComponent', () => {
       TestBed.inject(OverlayContainer).getContainerElement().querySelectorAll('xp-sidebar-conversation a')
     ).toHaveLength(12)
     expect(
-      TestBed.inject(OverlayContainer).getContainerElement().querySelector('.cloud-sidebar-assistants__load-earlier')
+      TestBed.inject(OverlayContainer)
+        .getContainerElement()
+        .querySelector<HTMLButtonElement>('.cloud-sidebar-assistants__load-earlier')
     ).toBeNull()
 
     expect(
@@ -759,21 +762,18 @@ describe('CloudSidebarAssistantsComponent', () => {
     ).toContain('XP.Sidebar.NoAssistantViews')
   })
 
-  it('opens normal assistant settings through the settings service', async () => {
+  it('routes the standalone settings shortcut through its authorized view', async () => {
+    const key = 'platform.assistant-settings__settings'
+    viewExtensionApi.getSlotViews.mockReturnValue(
+      of([{ key, view: { type: 'remote_component', component: { isolation: 'iframe' } } }])
+    )
     const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
-    fixture.componentRef.setInput('xpSidebarHoverPanel', true)
-    const settings = TestBed.inject(XpertSettingsService)
-
     fixture.detectChanges()
     await fixture.whenStable()
     fixture.detectChanges()
-
-    const normalAssistantSettingsButton = fixture.nativeElement.querySelectorAll(
-      '.cloud-sidebar-assistants__settings'
-    )[0]
-    normalAssistantSettingsButton.click()
-
-    expect(settings.open).toHaveBeenCalledWith(expect.anything(), 'other-xpert')
+    fixture.nativeElement.querySelector('.cloud-sidebar-assistants__settings').click()
+    await fixture.whenStable()
+    expect(TestBed.inject(Router).url).toBe('/chat/x/other-assistant/c?view=' + key + '&viewLayout=maximized')
   })
 
   it('routes the create shortcut to the selected workspace digital experts page', async () => {
@@ -916,7 +916,7 @@ describe('CloudSidebarAssistantsComponent', () => {
 
   it('keeps the list and in-flight unread request while refreshing the same assistant IDs', async () => {
     const pendingUnread = new Subject<never[]>()
-    const refreshedItems = new Subject<Array<{ id: string; latest: boolean }>>()
+    const refreshedItems = new Subject<IXpert[]>()
     conversationService.watchUnreadByXperts.mockReturnValue(pendingUnread)
     const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
     fixture.detectChanges()

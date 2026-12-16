@@ -5,10 +5,14 @@ import type { TrailGraph, TrailStep } from '@xpert-ai/contracts'
 import { layoutTrail } from './trail-layout'
 import { fitTrailBounds, revealTrailPoint, type TrailBounds } from './trail-camera'
 import { ActivityGlyph } from './trail-glyph'
+import type { TurnControls } from './turn-actions'
+import { useTurnPreview } from './turn-preview'
 import { TrailLegend } from './trail-legend'
 import type { TrailLabels } from './trail-i18n'
 
+export type TrailCamera = { zoom: number; pan: { x: number; y: number } }
 export function TrailTree({
+    camera,
     graph,
     collapsed,
     selected,
@@ -16,9 +20,11 @@ export function TrailTree({
     focusRequest,
     panelOpen,
     panelRef,
+    controls,
     labels: l,
     showStatus = true
 }: {
+    camera?: React.MutableRefObject<TrailCamera | undefined>
     graph: TrailGraph
     collapsed: ReadonlySet<string>
     selected?: string
@@ -27,19 +33,28 @@ export function TrailTree({
     panelOpen: boolean
     panelRef: React.RefObject<HTMLElement>
     labels: TrailLabels
+    controls?: TurnControls
     /** Public message projections have no execution status; hide status glyphs and labels. */
     showStatus?: boolean
 }) {
     const drawing = useMemo(() => layoutTrail(graph, collapsed), [graph, collapsed])
     const maskId = useId().replaceAll(':', '')
-    const [zoom, setZoom] = useState(1)
-    const [fitBesidePanel, setFitBesidePanel] = useState(false)
-    useEffect(() => {
-        if (!panelOpen) setFitBesidePanel(false)
-    }, [panelOpen])
-    const [pan, setPan] = useState({ x: 0, y: 0 })
+    const [zoom, setZoom] = useState(camera?.current?.zoom ?? 1)
+    const [pan, setPan] = useState(camera?.current?.pan ?? { x: 0, y: 0 })
+    useLayoutEffect(() => {
+        if (camera) camera.current = { zoom, pan }
+    }, [camera, zoom, pan])
     const [size, setSize] = useState({ width: 0, height: 0, panelWidth: 0 })
+    // Leave manual zoom and pan intact. In the default view keep the leaves reachable beside the list.
+    const [fitBesidePanel, setFitBesidePanel] = useState(false)
+    const previouslyOpen = useRef(false)
+    useLayoutEffect(() => {
+        if (previouslyOpen.current === panelOpen) return
+        previouslyOpen.current = panelOpen
+        setFitBesidePanel(panelOpen && !!controls && zoom === 1 && !pan.x && !pan.y)
+    }, [panelOpen, controls, zoom, pan])
     const viewportRef = useRef<HTMLDivElement>(null)
+    const { bindings, preview, close } = useTurnPreview(controls, graph.steps, viewportRef, panelRef, panelOpen)
     const contentRef = useRef<SVGGElement>(null)
     const [measurement, setMeasurement] = useState<{
         drawing: typeof drawing
@@ -164,6 +179,7 @@ export function TrailTree({
                         (event.target instanceof Element && event.target.closest('[role="button"]'))
                     )
                         return
+                    close()
                     drag.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y }
                     event.currentTarget.setPointerCapture(event.pointerId)
                     event.currentTarget.focus({ preventScroll: true })
@@ -267,15 +283,20 @@ export function TrailTree({
                                 aria-label={`${step.title || l[step.activity]}${showStatus ? ` — ${l[step.status]}` : ''}`}
                                 aria-pressed={step.id === selected}
                                 data-step-id={step.id}
+                                {...bindings(step)}
                                 onKeyDown={(event) => {
                                     if (event.key === 'Enter' || event.key === ' ') {
                                         event.preventDefault()
+                                        close()
                                         select(step)
                                     }
                                 }}
-                                onClick={() => select(step)}
+                                onClick={() => {
+                                    close()
+                                    select(step)
+                                }}
                             >
-                                <title>{`${step.title || l[step.activity]}${showStatus ? ` — ${l[step.status]}` : ''}`}</title>
+                                {!controls && <title>{step.title || l[step.activity]}</title>}
                                 <circle r={16} fill="transparent" />
                                 {junction ? (
                                     <circle r={2.5} fill="currentColor" />
@@ -356,6 +377,7 @@ export function TrailTree({
                     </g>
                 </svg>
             </div>
+            {preview}
             <p className="pointer-events-none absolute bottom-3 left-4 text-xs text-muted-foreground">{l.pan}</p>
         </div>
     )

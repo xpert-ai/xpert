@@ -1,4 +1,4 @@
-import { computed } from '@angular/core'
+import { computed, signal } from '@angular/core'
 import type { ChatKitWorkbenchNavigation } from '@xpert-ai/chatkit-types'
 import {
   AGENT_WORKBENCH_SLOT,
@@ -33,13 +33,17 @@ export function createChatkitWorkbenchNavigation(options: {
   selectProject: (projectId: string, view?: WorkbenchExtensionViewOpenRequest) => Promise<boolean> | void
 }) {
   let revision = 0
+  const layoutReplay = signal(0)
+  let resizingView: LayoutAwareNavigation | null = null
   const state = computed<LayoutAwareNavigation>(() => {
     const routedViewKey = options.url.viewKey()
     const viewKey = routedViewKey ?? (options.url.viewClosed() ? null : options.defaultViewKey())
     const maximizeDefault =
       !routedViewKey && options.initialLayout() === XpertWorkbenchInitialLayoutEnum.WorkbenchMaximized
     const layout = maximizeDefault ? 'maximized' : options.url.viewLayout()
-    const requestId = options.url.menuRequestId()
+    const menuRequest = options.url.menuRequestId()
+    const replay = layoutReplay()
+    const requestId = replay ? (menuRequest ?? '') + ':layout:' + replay : menuRequest
     return {
       ...(requestId ? { requestId } : {}),
       // Legacy deep links carry a separately scoped Project; never apply that
@@ -55,6 +59,36 @@ export function createChatkitWorkbenchNavigation(options: {
           : null
     }
   })
+
+  // ChatKit 0.19 resets its visible layout when crossing WORKBENCH_NARROW_BREAKPOINT.
+  // Only replay a maximized URL if the embedded layout resets it during that resize.
+  const observeHost = (host: HTMLElement) => {
+    if (typeof ResizeObserver === 'undefined') return () => {}
+    let narrow: boolean | undefined
+    let frame = 0
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width)
+      if (!width) return
+      const next = width < 960
+      if (narrow !== undefined && next !== narrow && options.url.viewLayout() === 'maximized') {
+        resizingView = state()
+        cancelAnimationFrame(frame)
+        // The iframe measures its own size and reports navigation after painting.
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            resizingView = null
+          })
+        })
+      }
+      narrow = next
+    })
+    observer.observe(host)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+      resizingView = null
+    }
+  }
 
   const openProject = async (request: WorkbenchAssistantProjectOpenRequest, cancelled = () => false) => {
     const assistantId = options.assistantId()
@@ -112,6 +146,16 @@ export function createChatkitWorkbenchNavigation(options: {
   const onNavigationChange = async (navigation: LayoutAwareNavigation) => {
     if (navigation.projectId !== options.projectId() || options.url.projectId()) return
     if (navigation.view && !options.isChatkitView(navigation.view.viewKey)) return
+    const previous = resizingView
+    resizingView = null
+    if (
+      previous?.view &&
+      previous === state() &&
+      (!navigation.view || (navigation.view.viewKey === previous.view.viewKey && navigation.view.layout === 'split'))
+    ) {
+      layoutReplay.update((value) => value + 1)
+      return
+    }
     revision++
     await options.url.setViewState(
       navigation.view?.viewKey ?? null,
@@ -119,7 +163,7 @@ export function createChatkitWorkbenchNavigation(options: {
       { closed: !navigation.view, ...(navigation.view?.layout ? { layout: navigation.view.layout } : {}) }
     )
   }
-  return { state, openProject, openView, onNavigationChange }
+  return { state, openProject, openView, onNavigationChange, observeHost }
 }
 
 function viewQuery(view: WorkbenchExtensionViewOpenRequest) {

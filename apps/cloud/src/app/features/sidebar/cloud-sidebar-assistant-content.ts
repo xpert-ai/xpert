@@ -4,18 +4,14 @@ import {
   type XpertExtensionViewManifest,
   type IChatConversation
 } from '@xpert-ai/contracts'
-import type { Router } from '@angular/router'
-import { WORKBENCH_VIEW_MENU_CLICK } from '../chat/bosi/bosi-workbench-view-url-state.service'
+import { canRenderViewInChatkit, resolveI18nText } from '../chat/bosi/conversation-detail/workspace/fixed-views'
 
 export const ASSISTANT_LIBRARY_VIEW = `${WORKSPACE_FILES_FEATURE}__files`
+export const SPACES_VIEW = 'spaces.views__spaces.workspace'
+export const ASSISTANT_SETTINGS_VIEW = 'platform.assistant-settings__settings'
 
-// A project thread resolves the Files view to the project volume. Open the assistant root instead.
-export function openAssistantLibrary(router: Router, assistantRoute?: string) {
-  return router.navigate(assistantRoute ? ['/chat/x', assistantRoute, 'c'] : ['/chat/bosi/c'], {
-    info: WORKBENCH_VIEW_MENU_CLICK,
-    onSameUrlNavigation: 'reload',
-    queryParams: { view: ASSISTANT_LIBRARY_VIEW, viewLayout: 'maximized' }
-  })
+export function isLibraryView(key: string | null | undefined) {
+  return key === ASSISTANT_LIBRARY_VIEW || key === SPACES_VIEW
 }
 
 export type AssistantMenuItem = {
@@ -53,43 +49,35 @@ export const EMPTY_ASSISTANT_CONVERSATION_STATE: AssistantConversationState = {
   error: false
 }
 
-export function shouldShowAssistantMenuItem(manifest: XpertExtensionViewManifest) {
-  return manifest.visible !== false && manifest.workbench?.menu?.enabled !== false
+function visible(manifest: XpertExtensionViewManifest) {
+  return (
+    manifest.visible !== false && manifest.workbench?.menu?.enabled !== false && canRenderViewInChatkit(manifest.view)
+  )
 }
 
-export function toAssistantMenuItem(manifest: XpertExtensionViewManifest): AssistantMenuItem {
-  const menu = manifest.workbench?.menu
-
-  return {
-    viewKey: manifest.key,
-    title: resolveAssistantMenuText(menu?.label ?? manifest.title, manifest.key),
-    icon: menu?.icon ?? manifest.icon ?? null,
-    order: menu?.order ?? manifest.order ?? Number.MAX_SAFE_INTEGER
-  }
-}
-
-function resolveAssistantMenuText(value: unknown, fallback: string) {
-  if (typeof value === 'string') {
-    return value.trim() || fallback
-  }
-
-  if (!value || typeof value !== 'object') {
-    return fallback
-  }
-
-  const languageKeys = ['zh_Hans', 'zh-Hans', 'en_US', 'en-US', 'en']
-  for (const key of languageKeys) {
-    const candidate = Reflect.get(value, key)
-    if (typeof candidate === 'string' && candidate.trim()) {
-      return candidate.trim()
-    }
-  }
-
-  for (const candidate of Object.values(value)) {
-    if (typeof candidate === 'string' && candidate.trim()) {
-      return candidate.trim()
-    }
-  }
-
-  return fallback
+/** Project menus inherit only Settings from the assistant root, never its files or other resources. */
+export function assistantMenuItems(
+  root: XpertExtensionViewManifest[],
+  project: XpertExtensionViewManifest[] | null,
+  language: string
+): AssistantMenuItem[] {
+  const scoped = (project ?? root).filter(visible)
+  const library =
+    (project && scoped.find((item) => item.key === SPACES_VIEW)) ||
+    scoped.find((item) => item.key === ASSISTANT_LIBRARY_VIEW)
+  const settings = root.find((item) => item.key === ASSISTANT_SETTINGS_VIEW && visible(item))
+  const items = scoped.filter((item) => !isLibraryView(item.key) && item.key !== ASSISTANT_SETTINGS_VIEW)
+  if (library) items.push(library)
+  if (settings) items.push(settings)
+  return items
+    .map((manifest) => {
+      const menu = manifest.workbench?.menu
+      return {
+        viewKey: manifest.key,
+        title: resolveI18nText(menu?.label ?? manifest.title, manifest.key, language),
+        icon: menu?.icon ?? manifest.icon ?? null,
+        order: menu?.order ?? manifest.order ?? Number.MAX_SAFE_INTEGER
+      }
+    })
+    .sort((left, right) => left.order - right.order)
 }

@@ -4,7 +4,6 @@ import {
     Badge,
     Card,
     CardContent,
-    CardDescription,
     CardHeader,
     CardTitle,
     ScrollArea,
@@ -12,10 +11,10 @@ import {
     TabsList,
     TabsTrigger
 } from '@xpert-ai/shadcn-ui'
-import { Check, ChevronRight, ExternalLink, FileText } from '@/icons/hugeicons'
-import { MarkdownPreview } from './document-components'
+import { Check, ChevronRight, ExternalLink, FileText, Link } from '@/icons/hugeicons'
+import { DocumentVisual, MarkdownPreview } from './document-components'
 import { KnowledgeGraphInspector } from './graph-components'
-import { t } from './i18n'
+import { getLocale, t } from './i18n'
 import type {
     ChunkPreview,
     DocumentPreview,
@@ -36,6 +35,7 @@ type PreviewChunkNode = {
 }
 
 export function WorkbenchPreviewPanel({
+    loading,
     viewMode,
     graph,
     focusedGraphNode,
@@ -55,6 +55,7 @@ export function WorkbenchPreviewPanel({
     onOpenOriginal,
     onToggleDocument
 }: {
+    loading: boolean
     viewMode: 'documents' | 'graph'
     graph: GraphSummary | null
     focusedGraphNode: GraphNode | null
@@ -72,8 +73,9 @@ export function WorkbenchPreviewPanel({
     onOpenGraphEvidence: (chunk: GraphEvidenceChunk) => void
     onPreviewModeChange: (mode: 'markdown' | 'text') => void
     onOpenOriginal: (row: DocumentRow) => void
-    onToggleDocument: (row: DocumentRow) => void
+    onToggleDocument?: (row: DocumentRow) => void
 }) {
+    const inChat = !!preview && Boolean(selected[preview.document.id])
     const previewChunkTree = React.useMemo(
         () =>
             preview
@@ -160,7 +162,7 @@ export function WorkbenchPreviewPanel({
     }, [])
 
     return (
-        <Card className="min-h-0 overflow-hidden">
+        <Card className="min-h-0 min-w-0 overflow-hidden ring-border" size="sm">
             {viewMode === 'graph' ? (
                 <KnowledgeGraphInspector
                     graph={graph}
@@ -176,43 +178,61 @@ export function WorkbenchPreviewPanel({
                 />
             ) : preview ? (
                 <>
-                    <CardHeader className="flex flex-row flex-wrap items-center justify-between">
-                        <div className="grid min-w-0 gap-1">
-                            <CardTitle className="truncate">{preview.document.name || preview.document.id}</CardTitle>
-                            <CardDescription className="truncate">
-                                {preview.document.type || preview.document.mimeType || t('document')}
-                            </CardDescription>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                            <Tabs
-                                value={previewMode}
-                                onValueChange={(value) => onPreviewModeChange(value === 'text' ? 'text' : 'markdown')}
+                    <CardHeader className="@container shrink-0 gap-3">
+                        <div className="flex min-w-0 items-center gap-2">
+                            <div className="shrink-0 [&>svg]:size-5">
+                                <DocumentVisual row={preview.document} />
+                            </div>
+                            <CardTitle
+                                className="min-w-0 flex-1 truncate font-semibold group-data-[size=sm]/card:text-base"
+                                title={preview.document.name}
                             >
-                                <TabsList>
-                                    <TabsTrigger value="markdown">{t('markdown')}</TabsTrigger>
-                                    <TabsTrigger value="text">{t('rawText')}</TabsTrigger>
-                                </TabsList>
-                            </Tabs>
-                            {preview.document.fileUrl ? (
-                                <Button variant="outline" size="sm" onClick={() => onOpenOriginal(preview.document)}>
+                                {preview.document.name || preview.document.id}
+                            </CardTitle>
+                            {preview.document.fileUrl || preview.originalFile?.url ? (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    title={t('open')}
+                                    aria-label={t('open')}
+                                    onClick={() => onOpenOriginal(preview.document)}
+                                >
                                     <ExternalLink />
-                                    {t('open')}
+                                    <span className="@max-[28rem]:sr-only">{t('open')}</span>
                                 </Button>
                             ) : null}
-                            {!preview.document.isFolder ? (
+                            {!preview.document.isFolder && onToggleDocument ? (
                                 <Button
-                                    variant={selected[preview.document.id] ? 'secondary' : 'outline'}
-                                    size="icon-sm"
+                                    variant={inChat ? 'secondary' : 'outline'}
+                                    size="sm"
+                                    aria-pressed={inChat}
+                                    aria-label={t('selectForChat')}
+                                    title={inChat ? t('removeFromChat') : t('selectForChat')}
                                     onClick={() => onToggleDocument(preview.document)}
                                 >
-                                    {selected[preview.document.id] ? <Check /> : <FileText />}
+                                    {inChat ? <Check /> : <FileText />}
+                                    <span className="@max-[20rem]:sr-only">
+                                        {inChat ? t('selectedForChat') : t('selectForChat')}
+                                    </span>
                                 </Button>
                             ) : null}
                         </div>
+                        <Tabs
+                            value={previewMode}
+                            onValueChange={(value) => onPreviewModeChange(value === 'text' ? 'text' : 'markdown')}
+                        >
+                            <TabsList>
+                                <TabsTrigger value="markdown">{t('markdown')}</TabsTrigger>
+                                <TabsTrigger value="text">{t('rawText')}</TabsTrigger>
+                            </TabsList>
+                        </Tabs>
                     </CardHeader>
                     <CardContent className="min-h-0 flex-1">
-                        <ScrollArea className="h-full min-h-0">
-                            <div className="space-y-2">
+                        <ScrollArea
+                            key={preview.document.id}
+                            className="h-full min-h-0 border-t [&_[data-slot=scroll-area-viewport]>div]:!block"
+                        >
+                            <div className="divide-y pb-16">
                                 {previewChunkTree.map((node) => (
                                     <PreviewChunkArticle
                                         key={node.id}
@@ -226,7 +246,7 @@ export function WorkbenchPreviewPanel({
                                 ))}
                                 {!previewChunkTree.length ? (
                                     <div className="grid min-h-28 place-items-center text-muted-foreground">
-                                        {t('preview')}
+                                        {loading ? t('loading') : t('noPreview')}
                                     </div>
                                 ) : null}
                             </div>
@@ -234,7 +254,12 @@ export function WorkbenchPreviewPanel({
                     </CardContent>
                 </>
             ) : (
-                <div className="grid min-h-full place-items-center text-muted-foreground">{t('preview')}</div>
+                <div role="status" className="grid min-h-full place-items-center text-muted-foreground">
+                    <div className="flex flex-col items-center gap-2">
+                        <FileText className="size-8" />
+                        {loading ? t('loading') : t('selectPreview')}
+                    </div>
+                </div>
             )}
         </Card>
     )
@@ -256,40 +281,32 @@ function PreviewChunkArticle({
     registerChunkRef: (chunk: ChunkPreview, node: HTMLElement | null) => void
 }) {
     const highlighted = isChunkHighlighted(node.chunk, highlightedChunkId)
-    const headerDetails = getChunkHeaderDetails(node.chunk)
 
     return (
-        <article
-            ref={(element) => registerChunkRef(node.chunk, element)}
-            data-chunk-id={node.chunk.chunkId || node.chunk.id}
-            className={
-                highlighted
-                    ? 'scroll-mt-3 rounded-lg border border-primary bg-primary/10'
-                    : 'scroll-mt-3 rounded-lg border bg-muted/30'
-            }
-        >
-            <header className="flex items-center justify-between gap-2 border-b px-3 py-2 font-medium">
-                <span>
-                    {t('chunks')} {node.sequence}
-                </span>
-                {headerDetails ? (
-                    <span className="truncate text-muted-foreground" title={headerDetails}>
-                        {headerDetails}
-                    </span>
+        <div className="py-4">
+            <article
+                ref={(element) => registerChunkRef(node.chunk, element)}
+                data-chunk-id={node.chunk.chunkId || node.chunk.id}
+                className={
+                    highlighted
+                        ? 'scroll-mt-3 rounded-md border-l-2 border-primary bg-primary/5 px-3 py-3'
+                        : 'scroll-mt-3 px-1 py-1'
+                }
+            >
+                <ChunkHeader node={node} highlighted={highlighted} />
+                <ChunkPreviewContent chunk={node.chunk} previewMode={previewMode} className="pt-2 text-base" />
+                {node.children.length ? (
+                    <ChunkChildren
+                        node={node}
+                        previewMode={previewMode}
+                        highlightedChunkId={highlightedChunkId}
+                        expandedChunkIds={expandedChunkIds}
+                        onToggleChunkExpanded={onToggleChunkExpanded}
+                        registerChunkRef={registerChunkRef}
+                    />
                 ) : null}
-            </header>
-            <ChunkPreviewContent chunk={node.chunk} previewMode={previewMode} className="px-3 py-2" />
-            {node.children.length ? (
-                <ChunkChildren
-                    node={node}
-                    previewMode={previewMode}
-                    highlightedChunkId={highlightedChunkId}
-                    expandedChunkIds={expandedChunkIds}
-                    onToggleChunkExpanded={onToggleChunkExpanded}
-                    registerChunkRef={registerChunkRef}
-                />
-            ) : null}
-        </article>
+            </article>
+        </div>
     )
 }
 
@@ -370,7 +387,6 @@ function PreviewChildChunk({
     registerChunkRef: (chunk: ChunkPreview, node: HTMLElement | null) => void
 }) {
     const highlighted = isChunkHighlighted(node.chunk, highlightedChunkId)
-    const headerDetails = getChunkHeaderDetails(node.chunk)
 
     return (
         <div
@@ -382,18 +398,8 @@ function PreviewChildChunk({
                     : 'scroll-mt-3 rounded-md bg-background/70'
             }
         >
-            <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-sm font-medium">
-                <span className="flex items-center gap-2">
-                    <Badge variant="secondary">C-{childIndex + 1}</Badge>
-                    <span>
-                        {t('chunks')} {node.sequence}
-                    </span>
-                </span>
-                {headerDetails ? (
-                    <span className="truncate text-muted-foreground" title={headerDetails}>
-                        {headerDetails}
-                    </span>
-                ) : null}
+            <div className="px-2 py-1.5">
+                <ChunkHeader node={node} highlighted={highlighted} childIndex={childIndex} />
             </div>
             <ChunkPreviewContent chunk={node.chunk} previewMode={previewMode} className="px-2 pb-2" />
             {node.children.length ? (
@@ -412,6 +418,37 @@ function PreviewChildChunk({
     )
 }
 
+function ChunkHeader({
+    node,
+    highlighted,
+    childIndex
+}: {
+    node: PreviewChunkNode
+    highlighted: boolean
+    childIndex?: number
+}) {
+    const details = getChunkHeaderDetails(node.chunk)
+    return (
+        <header className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+            {childIndex !== undefined ? <Badge variant="secondary">C-{childIndex + 1}</Badge> : null}
+            <span className="shrink-0">
+                {t('chunks')} {String(node.sequence).padStart(2, '0')}
+            </span>
+            {details ? (
+                <span className="truncate" title={details}>
+                    · {details}
+                </span>
+            ) : null}
+            {highlighted ? (
+                <span className="ml-auto flex shrink-0 items-center gap-1 text-foreground">
+                    <Link className="size-3.5" />
+                    {t('citationSource')}
+                </span>
+            ) : null}
+        </header>
+    )
+}
+
 function ChunkPreviewContent({
     chunk,
     previewMode,
@@ -426,7 +463,9 @@ function ChunkPreviewContent({
             {previewMode === 'markdown' ? (
                 <MarkdownPreview value={chunk.pageContent || ''} />
             ) : (
-                <pre className="whitespace-pre-wrap break-words font-sans">{chunk.pageContent || ''}</pre>
+                <pre className="whitespace-pre-wrap font-sans leading-relaxed [overflow-wrap:anywhere]">
+                    {chunk.pageContent || ''}
+                </pre>
             )}
         </div>
     )
@@ -440,18 +479,13 @@ function getChunkHeaderDetails(chunk: ChunkPreview) {
     const image = getChunkImageLabel(metadata)
 
     if (pages.length) {
-        parts.push(`${t('chunkPage')} ${pages.join(', ')}`)
+        parts.push(getLocale().startsWith('zh') ? `第 ${pages.join('、')} 页` : `${t('chunkPage')} ${pages.join(', ')}`)
     }
     if (lines) {
         parts.push(`${t('chunkLines')} ${lines}`)
     }
     if (image) {
         parts.push(image)
-    }
-
-    const chunkIndex = getChunkIndex(chunk)
-    if (!parts.length && Number.isFinite(chunkIndex)) {
-        parts.push(`${t('chunkIndex')} ${chunkIndex}`)
     }
 
     return parts.join(' · ')

@@ -116,7 +116,10 @@ export class BosiConversationDetailComponent implements OnDestroy {
 
   private readonly registerChatkitLifecycle = effect((onCleanup) => {
     const host = this.chatkitHost()?.nativeElement
-    if (host) onCleanup(this.#chatkitLifecycle.register(host))
+    if (host) {
+      onCleanup(this.#chatkitLifecycle.register(host))
+      onCleanup(this.#chatkitNavigation.observeHost(host))
+    }
   })
 
   readonly #dialog = inject(Dialog)

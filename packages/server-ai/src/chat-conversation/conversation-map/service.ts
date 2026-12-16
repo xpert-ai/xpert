@@ -1,3 +1,11 @@
+import { readCheckpoints } from './checkpoint-reader'
+import type { CheckpointQuery } from './checkpoint.schema'
+import { ChatConversationThread } from '../conversation-thread.entity'
+import { Optional } from '@nestjs/common'
+import { AIPermissionsEnum, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
+import { XpertService } from '../../xpert/xpert.service'
+import { ExecutionTraceStore } from '../../xpert-agent-execution/trace/trace.store'
+import type { TracePage, TraceTarget, TraceQuery, Capture } from '../../xpert-agent-execution/trace/trace.schema'
 import { BadRequestException, ForbiddenException, HttpException, Injectable } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { DataSource, In, IsNull } from 'typeorm'
@@ -48,7 +56,9 @@ export class ConversationMapService {
         private readonly published: PublishedXpertAccessService,
         private readonly navigation: WorkbenchAssistantConversationNavigationService,
         private readonly commands: CommandBus,
-        private readonly db: DataSource
+        private readonly db: DataSource,
+        @Optional() private readonly traces?: ExecutionTraceStore,
+        @Optional() private readonly authors?: XpertService
     ) {}
 
     private async scope(context: XpertResolvedViewHostContext) {
@@ -132,20 +142,203 @@ export class ConversationMapService {
             lastHumanMessage: humanMessageSummary(messages.items[0], threadId)
         }
     }
-    async trail(context: XpertResolvedViewHostContext, query: TrailQuery): Promise<TrailGraph> {
+    private async trailScope(
+        context: XpertResolvedViewHostContext,
+        query: { conversationId?: string; threadId?: string; projectId?: string | null }
+    ) {
+        if (!query.conversationId) throw new BadRequestException()
         const conversation = await this.conversation(context, query.conversationId)
         await this.threads.ensurePrimary(conversation)
         const threadId = query.threadId ?? conversation.threadId
         const selected = await this.threads.requireByThreadId(threadId)
         if (selected.conversationId !== conversation.id)
             throw new ForbiddenException(t('server-ai:Error.ConversationAccessDenied'))
+        if (query.projectId !== undefined && query.projectId !== (conversation.projectId ?? null))
+            throw new ForbiddenException()
+        return { conversation, threadId, selected }
+    }
+    private async reply(threadId: string, messageId: string): Promise<IChatMessage> {
+        const messages = await this.threads.findVisibleMessages(threadId)
+        const message = messages.items.find((item) => item.id === messageId)
+        if (!message || message.role !== 'ai' || isRuntimeChatMessage(message))
+            throw new ForbiddenException(t('server-ai:Error.ConversationAccessDenied'))
+        return { ...message, historical: message.historicalAgentRuns != null }
+    }
+    private async traceAccess(context: XpertResolvedViewHostContext) {
+        // ChatKit represents interactive editors with a user session bound to this Assistant.
+        // API keys and grants delegated by projects or shared conversations cannot inspect traces.
+        const principal = RequestContext.currentApiPrincipal()
+        if (
+            principal &&
+            !(
+                principal.principalType === 'client_secret' &&
+                principal.clientSecretBindingType === SecretTokenBindingType.USER_XPERT &&
+                principal.resourceScope?.kind === 'assistant' &&
+                principal.resourceScope.xpertId === context.hostId &&
+                principal.grantSource?.kind === 'assistant' &&
+                principal.id === context.userId &&
+                principal.tenantId === context.tenantId
+            )
+        )
+            return false
+        if (
+            !this.authors ||
+            !context.workspaceId ||
+            !context.organizationId ||
+            context.assistant?.organizationId !== context.organizationId ||
+            !context.permissions?.includes(AIPermissionsEnum.XPERT_EDIT) ||
+            RequestContext.currentUser()?.type !== UserType.USER ||
+            !RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT, false)
+        )
+            return false
+        try {
+            await this.authors.assertCanAuthorById(context.hostId)
+            const row = await this.authors.findOneByIdWithinTenant(context.hostId)
+            return (
+                row.active !== false &&
+                row.workspaceId === context.workspaceId &&
+                row.tenantId === context.tenantId &&
+                row.organizationId === context.organizationId
+            )
+        } catch {
+            return false
+        }
+    }
+    private traceScope(context: XpertResolvedViewHostContext, conversationId: string, threadId: string) {
+        return {
+            tenantId: context.tenantId,
+            organizationId: context.organizationId,
+            userId: context.userId,
+            conversationId,
+            threadId
+        }
+    }
+    async runningThreads(context: XpertResolvedViewHostContext, conversationIds: string[], projectId: string | null) {
+        await this.scope(context)
+        const active = await this.db.getRepository(ChatConversationThread).find({
+            where: {
+                tenantId: context.tenantId,
+                organizationId: context.organizationId ?? IsNull(),
+                conversationId: In(conversationIds),
+                status: In(['busy', 'pausing'])
+            },
+            select: { conversationId: true, threadId: true },
+            take: 50
+        })
+        const allowed = new Set<string>()
+        for (const id of new Set(active.map((t) => t.conversationId))) {
+            try {
+                const row = await this.conversation(context, id)
+                if ((row.projectId ?? null) === projectId) allowed.add(id)
+            } catch (error) {
+                if (!(error instanceof HttpException) || ![403, 404].includes(error.getStatus())) throw error
+            }
+        }
+        return active
+            .filter((t) => allowed.has(t.conversationId))
+            .map(({ conversationId, threadId }) => ({ conversationId, threadId }))
+    }
+    async trailTarget(context: XpertResolvedViewHostContext, query: TraceTarget) {
+        const { conversation, threadId, selected } = await this.trailScope(context, query)
+        const access = (await this.traceAccess(context)) && !!this.traces?.ready
+        const armed =
+            access && (await this.traces.armed(this.traceScope(context, conversation.id, threadId)).catch(() => false))
+        const active = selected.runControl?.executionId
+        const messages = await this.threads.findVisibleMessages(threadId)
+        const candidates = messages.items.filter(
+            (item) =>
+                item.role === 'ai' &&
+                !isRuntimeChatMessage(item) &&
+                !!item.executionId &&
+                (active ? item.executionId === active : item.id === selected.headMessageId)
+        )
+        const messageId = candidates.length === 1 ? candidates[0].id : undefined
+        return { threadId, messageId, waiting: !messageId, access, armed }
+    }
+    async armTrace(context: XpertResolvedViewHostContext, query: Capture) {
+        const { conversation, threadId } = await this.trailScope(context, query)
+        if (!this.traces?.ready || !(await this.traceAccess(context))) throw new ForbiddenException()
+        await this.traces.arm(this.traceScope(context, conversation.id, threadId), query.enabled)
+        return { armed: query.enabled }
+    }
+    async checkpoints(context: XpertResolvedViewHostContext, query: CheckpointQuery) {
+        const { conversation, threadId, selected } = await this.trailScope(context, query)
+        if (conversation.createdById !== context.userId || !(await this.traceAccess(context)))
+            throw new ForbiddenException()
+        const message = await this.reply(threadId, query.messageId)
+        if (message.historical || !message.executionId || message.createdInThreadId !== threadId)
+            throw new ForbiddenException()
+        const { runs } = await readTrailRuns(this.db, context, message, threadId)
+        const run = runs.find((item) => item.id === query.executionId)
+        if (!run || !runs.some((item) => item.isRoot && item.id === message.executionId)) throw new ForbiddenException()
+        return readCheckpoints(
+            this.db,
+            context,
+            query,
+            !!run.isRoot,
+            selected.runControl?.executionId === message.executionId
+        )
+    }
+    async trace(context: XpertResolvedViewHostContext, query: TraceQuery): Promise<TracePage> {
+        const { conversation, threadId } = await this.trailScope(context, query)
+        const message = await this.reply(threadId, query.messageId)
+        const page: TracePage = { access: false, armed: false, gap: false, cursor: 0, more: false, events: [] }
+        const detail = query.operation === 'traceDetail' || query.operation === 'traceStateDiff'
+        if (
+            message.historical ||
+            !message.executionId ||
+            (message.createdInThreadId && message.createdInThreadId !== threadId)
+        ) {
+            if (detail) throw new ForbiddenException()
+            return page
+        }
+        const { runs } = await readTrailRuns(this.db, context, message, threadId)
+        if (!runs.some((run) => run.id === message.executionId && run.isRoot)) throw new ForbiddenException()
+        if (!detail && query.operation === 'traceSnapshot')
+            page.timings = runs.flatMap((run) =>
+                run.createdAt
+                    ? [
+                          {
+                              id: run.id,
+                              start: Date.parse(run.createdAt),
+                              end: run.completedAt ? Date.parse(run.completedAt) : undefined
+                          }
+                      ]
+                    : []
+            )
+        if (!(await this.traceAccess(context))) {
+            if (detail) throw new ForbiddenException()
+            return page
+        }
+        const scope = this.traceScope(context, conversation.id, message.createdInThreadId ?? threadId)
+        if (!this.traces?.ready) return { ...page, unavailable: true }
+        if (detail && !query.indices?.length) throw new BadRequestException()
+        const data = await Promise.all([
+            this.traces.read(scope, message.executionId, query.cursor, detail ? query.indices : undefined),
+            this.traces.armed(scope)
+        ]).catch(() => null)
+        if (!data) return { ...page, unavailable: true }
+        const [result, armed] = data
+        const allowed = new Set(runs.map((run) => run.id))
+        const events: TracePage['events'] = result.events.map((event) => {
+            if (allowed.has(event.executionId)) return event
+            // Keep committed offsets aligned without disclosing an unbound child.
+            return { id: 'gap', at: 0, executionId: '', segment: '', kind: 'node', phase: 'cancelled', name: '' }
+        })
+        return {
+            ...page,
+            ...result,
+            events,
+            access: true,
+            armed,
+            gap: result.gap || events.some((e) => !e.executionId)
+        }
+    }
+    async trail(context: XpertResolvedViewHostContext, query: TrailQuery): Promise<TrailGraph> {
+        const { conversation, threadId } = await this.trailScope(context, query)
         const title = displayConversationTitle(conversation.title)
         if (query.messageId) {
-            const messages = await this.threads.findVisibleMessages(threadId)
-            const message = messages.items.find((item) => item.id === query.messageId)
-            if (!message || message.role !== 'ai' || isRuntimeChatMessage(message))
-                throw new ForbiddenException(t('server-ai:Error.ConversationAccessDenied'))
-            const recorded: IChatMessage = { ...message, historical: message.historicalAgentRuns != null }
+            const recorded = await this.reply(threadId, query.messageId)
             const { runs, truncated } = await readTrailRuns(this.db, context, recorded, threadId)
             const graph = executionTrail(conversation.id, threadId, title, recorded, runs)
             if (truncated) graph.coverage.push('record_limit')
