@@ -51,7 +51,7 @@ jest.mock('../app.service', () => ({
 }))
 
 import { WorkbenchPresentationService } from '../@core/services/workbench-presentation.service'
-import { Renderer2, signal } from '@angular/core'
+import { isWritableSignal, Renderer2, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { NavigationStart, Router } from '@angular/router'
 import { CurrentUserHydrationService, UsersService } from '@cloud/app/@core/state'
@@ -381,6 +381,25 @@ describe('FeaturesComponent sidebar organization default', () => {
   afterEach(() => {
     document.body.innerHTML = ''
     TestBed.resetTestingModule()
+  })
+
+  it('keeps narrow chat navigation separate from the expanded desktop layout', async () => {
+    const { component } = await setup({ sidebarExpandedByDefault: true })
+    const mobile = TestBed.inject(AppService).isMobile
+    if (!isWritableSignal(mobile)) throw Error('Expected a controllable viewport')
+    component.activeRouteUrl.set('/chat/x/assistant/c')
+    mobile.set(true)
+    expect(component.renderedSidebarCollapsed()).toBe(true)
+    component.toggleSidebar()
+    expect(component.chatDrawerVisible()).toBe(true)
+    component.onCollapsedChange(true)
+    expect(component.chatDrawerVisible()).toBe(false)
+    component.onCollapsedChange(false)
+    component.activeRouteUrl.set('/chat/x/another/c')
+    expect(component.renderedSidebarCollapsed()).toBe(true)
+    mobile.set(false)
+    expect(component.renderedSidebarCollapsed()).toBe(false)
+    expect(component.sidebarCollapsed()).toBe(false)
   })
 
   it('restores the saved sidebar width and collapse choice after an immersive workbench leaves', async () => {

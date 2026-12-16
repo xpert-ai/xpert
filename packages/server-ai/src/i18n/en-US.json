@@ -52,6 +52,13 @@
     "AssistantSettingsReleaseNotes": "Updated assistant settings in Workbench",
     "AssistantSettingsInvalid": "Check the settings and selected resources.",
     "Notification": {
+        "OutboxTest": "Outbox test notification sent only to you.",
+        "OutboxConflict": "This call already recorded a different reminder. Do not resend.",
+        "OutboxInvalid": "Check the reminder title and message. Both must be short, single lines.",
+        "OutboxDenied": "Sending was denied. Check conversation access and the notification rule with the administrator.",
+        "OutboxTypeUnavailable": "Not sent. The notification type may be disabled, changed or unavailable to you. Refresh the outbox and check that it is enabled and you can trigger it.",
+        "OutboxUnavailable": "The notification type or conversation is unavailable. Refresh the available types and check access.",
+        "OutboxUnconfirmed": "The outbox could not confirm the result. Check notifications before trying again. Do not retry automatically.",
         "Email": "Email",
         "OrganizationEmailService": "Use organization email service"
     },
@@ -1673,6 +1680,7 @@
         "application_skill_sync_conflict": "Project skills could not be synchronized because workspace files were changing. Retry after the file updates finish.",
         "application_temporary_storage_limit": "This operation requires more temporary storage than your account allows. Contact support.",
         "Notification_busy": "Too many notification connections. Retry shortly.",
+        "Notification_limit": "The notification rate limit was reached. Try again later.",
         "Notification_invalid": "The notification request is invalid.",
         "Notification_denied": "You do not have access to this notification operation.",
         "Notification_conflict": "This announcement changed. Reload before saving.",

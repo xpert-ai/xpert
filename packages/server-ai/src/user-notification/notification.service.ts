@@ -6,6 +6,7 @@ import { QueryBus } from '@nestjs/cqrs'
 import { UserOrganization } from '@xpert-ai/server-core'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { DataSource } from 'typeorm'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { createHash } from 'node:crypto'
 import {
     agentOutputOriginSchema,
@@ -53,24 +54,45 @@ export class UserNotificationService {
                 pending: 'pending',
                 since: new Date(Date.now() - 90 * 86400000)
             })
+        const organizationId = RequestContext.getScope().organizationId ?? null
+        // Older notifications have no organization column. Use the delivery's scope before paging.
+        if (outputs || actions) {
+            if (organizationId) {
+                query.andWhere(
+                    `(n.kind <> 'agent.output' OR EXISTS (
+                    SELECT 1 FROM agent_output_delivery d
+                    WHERE d.id::text = n.source->>'deliveryId' AND d."tenantId" = n."tenantId"
+                      AND d."userId" = n."userId" AND d."organizationId" = :organizationId
+                ))`,
+                    { organizationId }
+                )
+            } else query.andWhere("n.kind <> 'agent.output'")
+        }
         if (!pipelines) query.andWhere('n.kind <> :pipelineKind', { pipelineKind: 'pipeline.event' })
         if (!actions)
             query.andWhere('n.kind IN (:...kinds)', {
                 kinds: outputs ? ['agent.completed', 'agent.output'] : ['agent.completed']
             })
-        const [rows, total] = await query
+        query
             .orderBy("CASE WHEN n.actionState = 'pending' THEN 0 ELSE 1 END", 'ASC')
             .addOrderBy('n.createdAt', 'DESC')
             .addOrderBy('n.id', 'DESC')
-            .skip(offset)
-            .take(limit)
-            .getManyAndCount()
+        // Actions and events obtain their organization from the authorized live target. A different
+        // organization's rows must neither consume the first page nor inflate the visible cursor/count.
         const items: UserNotification[] = []
-        for (const row of rows) {
-            const visible = await this.view(row, details)
-            if (visible && supportsTarget(visible, workbenchViews)) items.push(visible)
+        const batch = Math.max(50, limit + 1)
+        let visibleCount = 0
+        for (let skip = 0; ; skip += batch) {
+            const rows = await query.skip(skip).take(batch).getMany()
+            for (const row of rows) {
+                const visible = await this.view(row, organizationId, details)
+                if (!visible || !supportsTarget(visible, workbenchViews) || visibleCount++ < offset) continue
+                if (items.length === limit) return { items, hasMore: true, nextOffset: offset + items.length }
+                items.push(visible)
+            }
+            if (rows.length < batch) break
         }
-        return { items, hasMore: offset + rows.length < total, nextOffset: offset + rows.length }
+        return { items, hasMore: false, nextOffset: offset + items.length }
     }
 
     async snapshot(
@@ -100,24 +122,27 @@ export class UserNotificationService {
 
     async read(id: string, workbenchViews = false) {
         const scope = notificationScope()
+        const organizationId = RequestContext.getScope().organizationId ?? null
         const row = await this.database.getRepository(UserNotificationEntity).findOneBy({ ...scope, id })
         if (
             !row ||
             (row.actionState !== 'pending' && (row.resolvedAt ?? row.createdAt).getTime() < Date.now() - 90 * 86400000)
         )
             throw notificationError('unavailable')
-        const notification = ['action.required', 'pipeline.event'].includes(row.kind) ? await this.view(row) : undefined
+        const notification = ['action.required', 'pipeline.event'].includes(row.kind)
+            ? await this.view(row, organizationId)
+            : undefined
         if (notification && !supportsTarget(notification, workbenchViews)) throw notificationError('unavailable')
         const items =
             row.kind === 'agent.output'
                 ? await this.outputs.view(
                       agentOutputOriginSchema.parse(row.source).deliveryId,
-                      row.tenantId,
-                      row.userId,
+                      { ...scope, organizationId },
                       true
                   )
                 : undefined
-        if (items ? !items.length : !(notification ?? (await this.view(row)))) throw notificationError('unavailable')
+        if (items ? !items.length : !(notification ?? (await this.view(row, organizationId))))
+            throw notificationError('unavailable')
         await this.database.transaction(async (manager) => {
             await manager
                 .createQueryBuilder()
@@ -138,9 +163,10 @@ export class UserNotificationService {
         const rows = await this.database
             .getRepository(UserNotificationEntity)
             .findBy({ ...notificationScope(), actionState: 'pending' })
+        const organizationId = RequestContext.getScope().organizationId ?? null
         let count = 0
         for (const row of rows) {
-            const visible = await this.view(row)
+            const visible = await this.view(row, organizationId)
             if (
                 visible?.kind === 'action.required' &&
                 visible.presentation.state === 'pending' &&
@@ -151,7 +177,11 @@ export class UserNotificationService {
         return count
     }
 
-    private async view(row: UserNotificationEntity, details = false): Promise<UserNotification | null> {
+    private async view(
+        row: UserNotificationEntity,
+        organizationId: string | null,
+        details = false
+    ): Promise<UserNotification | null> {
         if (row.kind === 'pipeline.event') {
             try {
                 const source = pipelineNotificationSourceSchema.parse(row.source)
@@ -166,7 +196,7 @@ export class UserNotificationService {
                         }
                     )
                 )
-                return presentation
+                return presentation && presentation.presentation.workbench.organizationId === organizationId
                     ? parseUserNotification({
                           ...presentation,
                           id: row.id,
@@ -198,7 +228,7 @@ export class UserNotificationService {
                         version: source.version
                     }
                 )
-                return presentation
+                return presentation && presentation.workbench.organizationId === organizationId
                     ? parseUserNotification({
                           id: row.id,
                           kind: row.kind,
@@ -222,7 +252,11 @@ export class UserNotificationService {
         }
         if (row.kind === 'agent.output') {
             const source = agentOutputOriginSchema.parse(row.source)
-            const items = await this.outputs.view(source.deliveryId, row.tenantId, row.userId, details)
+            const items = await this.outputs.view(
+                source.deliveryId,
+                { tenantId: row.tenantId, userId: row.userId, organizationId },
+                details
+            )
             return items.length
                 ? parseUserNotification({
                       id: row.id,
@@ -246,6 +280,7 @@ export class UserNotificationService {
                     ...(threadId ? { threadId, xpertId: source.assistantId } : { createdById: scope.userId })
                 })
             )
+            if ((conversation.organizationId ?? null) !== organizationId) return null
             if (
                 conversation.organizationId &&
                 !(await this.database.getRepository(UserOrganization).existsBy({

@@ -1,7 +1,9 @@
 import { signal } from '@angular/core'
 import { Dialog } from '@angular/cdk/dialog'
 import { TestBed } from '@angular/core/testing'
-import { Router } from '@angular/router'
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router'
+import { of } from 'rxjs'
+import { WorkbenchEntryNavigation } from '../../@core/services/workbench-entry-navigation.service'
 import { TranslateModule } from '@ngx-translate/core'
 import type { Announcement, NotificationSnapshot } from '@xpert-ai/contracts'
 import { UserNotificationsService } from '../../@core/services/user-notifications.service'
@@ -60,6 +62,8 @@ describe('Announcement notices', () => {
       providers: [
         { provide: UserNotificationsService, useValue: service },
         { provide: Dialog, useValue: dialog },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
+        { provide: WorkbenchEntryNavigation, useValue: { open: jest.fn() } },
         { provide: Router, useValue: { url: '/chat' } }
       ]
     })

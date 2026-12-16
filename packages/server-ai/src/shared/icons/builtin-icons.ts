@@ -1,4 +1,5 @@
 import type { IconDefinition } from '@xpert-ai/contracts'
+import SentIcon from '@hugeicons/core-free-icons/SentIcon'
 import Airplane01Icon from '@hugeicons/core-free-icons/Airplane01Icon'
 import AlertCircleIcon from '@hugeicons/core-free-icons/AlertCircleIcon'
 import ArrowShrink01Icon from '@hugeicons/core-free-icons/ArrowShrink01Icon'
@@ -106,6 +107,7 @@ const icons = {
     map: GitBranchIcon,
     parse: FileSearchIcon,
     inbox: InboxIcon,
+    outbox: SentIcon,
     skillCreate: BookPlusIcon,
     skill: BookOpen01Icon,
     upload: Upload01Icon,

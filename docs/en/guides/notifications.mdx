@@ -3,7 +3,7 @@ title: 'Announcements and notifications'
 description: 'Read announcements and task results, configure approval channels, and manage notification delivery and upgrades.'
 ---
 
-Open **Notifications** in Web or Bosi Desktop to see tenant announcements, personal scheduled task results and business reminders from assistants. The badge counts pending announcements, pending actions and other unread notifications in the current snapshot. An unread pending action is not counted twice. Open the history list to load older entries.
+Open **Notifications** in Web or Bosi Desktop to see tenant announcements and personal notifications for the current organization. Assistant reminders, scheduled task results, pipeline events, pending actions and unread counts follow the selected organization. Switch back to the original organization to open an earlier notification. The badge counts pending announcements, pending actions and other unread notifications in the current snapshot. An unread pending action is not counted twice. Open the history list to load older entries.
 
 ## Read announcements
 
@@ -17,7 +17,7 @@ Bodies display as safe text, preserving line breaks and simple list markers with
 
 When a personal scheduled task succeeds and its result conversation is idle and accessible, a notification lets you return to that conversation. Revoking conversation access also removes access to the result. Signing in or reconnecting refreshes the list. Opening the result does not rerun the task.
 
-For procurement reminders, code review results and Feishu private delivery, see [Agent Outbox](/en/guides/agent-outbox).
+To enable `send_notification` for any Assistant or configure procurement reminders, code review results and Feishu delivery, see [Agent Outbox](/en/guides/agent-outbox).
 
 ## Pipeline events and deliverables
 
@@ -162,7 +162,7 @@ Clients negotiate v4, v3, v2 and v1 through the shared `USER_NOTIFICATION_ACCEPT
 
 Notifications use the existing PostgreSQL, Redis and authentication configuration and have no separate enable switch. Apply and verify database changes before starting the compatible API, Web and Desktop builds. The schema component is `ai.user-notifications`; its SQL and checks live under `packages/server-ai/src/user-notification/migrations/`.
 
-The migration chain covers base notifications (`20261031010000`), Agent Outbox (`20261116090000`), private decisions (`20261117090000`), action notifications (`20261125010000`), external actions (`20261206010000`) and channel providers (`20261207010000`). Use the normal migration runner to apply the ordered chain; do not selectively copy tables or enable global automatic schema synchronization. Business plugins may also require their own migrations. Deploy compatible readers and workers before enabling their result producers; an upgrade does not resend historical reminders.
+The migration chain covers base notifications (`20261031010000`), Agent Outbox (`20261116090000`), private decisions (`20261117090000`), action notifications (`20261125010000`), external actions (`20261206010000`), channel providers (`20261207010000`), Assistant reminders (`20261216010000`) and outbox rules (`20261216020000`). Use the normal migration runner to apply the ordered chain; do not selectively copy tables or enable global automatic schema synchronization. Business plugins may also require their own migrations. Deploy compatible readers and workers before enabling their result producers; an upgrade does not resend historical reminders.
 
 The reverse proxy must support SSE and disable response buffering. Preserve `Cache-Control: no-store` and `X-Accel-Buffering: no`. Verify a real client connection, reconnection and cross-instance updates after deployment. Each API instance allows up to eight notification streams per tenant/user; excess connections return 429. Streams periodically reconnect to recheck authentication.
 
