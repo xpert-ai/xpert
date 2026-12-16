@@ -34,7 +34,7 @@ import { formatDisplayTime } from '../../../../../../libs/utils/date-time'
     ZardEmptyComponent,
     ...ZardTooltipImports
   ],
-  template: `<section xpDialogLayout="standard">
+  template: `<section xpDialogLayout="standard" class="w-[min(640px,calc(100vw-32px))] max-h-[85dvh]">
     <header xpDialogHeader>
       <div class="flex items-center gap-2">
         <span class="relative size-5 shrink-0" role="status">
