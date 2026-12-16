@@ -58,6 +58,8 @@
                 "{workspaceRoot}/tools/remote-components/**/*",
                 "{projectRoot}/tsconfig*.json",
                 "{projectRoot}/package.json",
+                "{projectRoot}/src/assistant-binding/activity/activity.evidence.ts",
+                "{projectRoot}/src/shared/redact-credentials.ts",
                 "{projectRoot}/src/chat-conversation/conversation-map/schema.ts",
                 "{projectRoot}/src/chat-conversation/project-tree/schema.ts",
                 "{projectRoot}/src/chat-conversation/conversation-map/trail.schema.ts",

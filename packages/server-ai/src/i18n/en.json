@@ -1,4 +1,8 @@
 {
+    "ActivityCenter": {
+        "Denied": "This activity scope is not available.",
+        "Invalid": "Invalid activity query."
+    },
     "McpAccess": {
         "Retry": "Retry",
         "MissingEndpoint": "Enter the remote HTTPS endpoint or ask your administrator to install the connector.",

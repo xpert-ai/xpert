@@ -1,4 +1,10 @@
+import { ExecutionObservationModule } from '../xpert-agent-execution/observability/observation.module'
 import { QueryHandlers as BosiQueryHandlers } from './bosi/queries/handlers'
+import { ActivityViewProvider } from './activity/activity.provider'
+import { ActivityThreadActions } from './activity/activity.thread'
+import { ChatConversationModule } from '../chat-conversation/conversation.module'
+import { AssistantActivityService } from './activity/activity.service'
+import { XpertProjectAccessModule } from '../xpert-project/project-access.module'
 import { SharedModule, TenantModule } from '@xpert-ai/server-core'
 import { Module, forwardRef } from '@nestjs/common'
 import { RouterModule } from '@nestjs/core'
@@ -25,6 +31,9 @@ import { BosiConversationInitializer } from './bosi/bosi-conversation.initialize
         forwardRef(() => TenantModule),
         forwardRef(() => XpertModule),
         SharedModule,
+        XpertProjectAccessModule,
+        ExecutionObservationModule,
+        forwardRef(() => ChatConversationModule),
         CqrsModule,
         ConnectorModule,
         forwardRef(() => XpertTemplateModule),
@@ -33,6 +42,9 @@ import { BosiConversationInitializer } from './bosi/bosi-conversation.initialize
     controllers: [BosiBootstrapController, AssistantBindingController],
     providers: [
         ...BosiQueryHandlers,
+        AssistantActivityService,
+        ActivityViewProvider,
+        ActivityThreadActions,
         AssistantBindingService,
         BosiBootstrapService,
         BosiOnboardingService,

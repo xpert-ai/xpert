@@ -4,7 +4,8 @@ import {
   AGENT_WORKBENCH_SLOT,
   XpertWorkbenchInitialLayoutEnum,
   type WorkbenchAssistantProjectOpenRequest,
-  type WorkbenchExtensionViewOpenRequest
+  type WorkbenchExtensionViewOpenRequest,
+  type XpertExtensionViewManifest
 } from '@xpert-ai/contracts'
 import { firstValueFrom } from 'rxjs'
 import type { ViewExtensionApiService } from '../../../@core/services/view-extension-api.service'
@@ -89,16 +90,23 @@ export function createChatkitWorkbenchNavigation(options: {
     return options.selectProject(request.projectId, view)
   }
 
-  const openView = async (view: WorkbenchExtensionViewOpenRequest) => {
+  const openView = async (
+    view: WorkbenchExtensionViewOpenRequest,
+    // A host command has already resolved the slot in its authorized conversation.
+    // Keep this separate from the untrusted View request.
+    slot?: { assistantId: string; manifests: readonly XpertExtensionViewManifest[] }
+  ) => {
     const version = ++revision
     const assistantId = options.assistantId()
-    if (!assistantId) return false
+    if (!assistantId || (slot && slot.assistantId !== assistantId)) return false
     const routeKey = options.routeKey()
-    const manifests = await firstValueFrom(
-      options.views.getSlotViews('agent', assistantId, AGENT_WORKBENCH_SLOT, {
-        runtimeScope: { projectId: options.projectId() }
-      })
-    )
+    const manifests =
+      slot?.manifests ??
+      (await firstValueFrom(
+        options.views.getSlotViews('agent', assistantId, AGENT_WORKBENCH_SLOT, {
+          runtimeScope: { projectId: options.projectId() }
+        })
+      ))
     if (version !== revision || assistantId !== options.assistantId() || routeKey !== options.routeKey()) return false
     const manifest = findResolvedViewByKey(
       manifests.filter((item) => item.visible !== false).map((item) => ({ ...item, viewKey: item.key })),

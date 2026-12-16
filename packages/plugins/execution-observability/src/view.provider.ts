@@ -26,7 +26,7 @@ import {
   type RuntimeCapabilityRegistry,
   type IXpertViewExtensionProvider
 } from '@xpert-ai/plugin-sdk'
-import { PROVIDER, FEATURE, VIEW_KEY, ICON, label } from './constants'
+import { PROVIDER, FEATURE, VIEW_KEY, ICON, PLUGIN_NAME, label } from './constants'
 
 const requireHere = createRequire(__filename)
 
@@ -49,12 +49,12 @@ export class ExecutionObservationViewProvider implements IXpertViewExtensionProv
     return [
       {
         key: VIEW_KEY,
-        title: label('Execution overview', '执行总览'),
+        title: label('Execution Analytics', '组织执行分析'),
         hostType: 'agent',
         slot,
         icon: ICON,
         activation: { requiredFeatures: [FEATURE] },
-        source: { provider: PROVIDER },
+        source: { provider: PROVIDER, plugin: PLUGIN_NAME },
         refreshable: true,
         workbench: { openMode: 'on-demand', menu: { enabled: true } },
         view: {
@@ -75,6 +75,7 @@ export class ExecutionObservationViewProvider implements IXpertViewExtensionProv
           }
         },
         clientCommands: [
+          { key: 'activity_center_link', label: label('Activity center', '运行中心') },
           { key: ASSISTANT_CHAT_SEND_MESSAGE_COMMAND, label: label('Analyze selection', '分析此时段') },
           { key: WORKBENCH_NAVIGATION_OPEN_COMMAND, label: label('Open conversation', '打开会话') }
         ],
@@ -190,7 +191,7 @@ export class ExecutionObservationViewProvider implements IXpertViewExtensionProv
       packageFile('react-dom', 'umd/react-dom.production.min.js')
     ])
     return {
-      html: renderRemoteReactIframeHtml({ title: 'Execution overview', appScript, appCss, reactUmd, reactDomUmd }),
+      html: renderRemoteReactIframeHtml({ title: 'Execution Analytics', appScript, appCss, reactUmd, reactDomUmd }),
       contentType: 'text/html; charset=utf-8' as const
     }
   }

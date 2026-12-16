@@ -8,6 +8,11 @@ import { provideRouter, Router } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { BehaviorSubject, Observable, of, Subject } from 'rxjs'
 import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
+import { WorkbenchViewNavigation } from '../../@core/services/workbench-view-navigation.service'
+import {
+  BosiWorkbenchViewUrlState,
+  WORKBENCH_VIEW_MENU_CLICK
+} from '../chat/bosi/bosi-workbench-view-url-state.service'
 import {
   AiFeatureEnum,
   AssistantBindingService,
@@ -64,6 +69,7 @@ jest.mock('./cloud-sidebar-groups.component', () => {
 })
 
 jest.mock('../../@core/services/xpert-settings.service', () => ({ XpertSettingsService: class {} }))
+jest.mock('../../@core/services/plugin-application.service', () => ({ PluginApplicationService: class {} }))
 
 jest.mock('../../@core', () => {
   class AssistantBindingService {}
@@ -417,6 +423,8 @@ describe('CloudSidebarAssistantsComponent', () => {
       { viewKey: 'sales-orders', title: 'Orders', icon: null, order: 1 }
     )
     expect(navigateSpy).toHaveBeenCalledWith(['/chat/x', 'other-assistant', 'c'], {
+      info: WORKBENCH_VIEW_MENU_CLICK,
+      onSameUrlNavigation: 'reload',
       queryParams: { view: 'sales-orders', viewLayout: 'maximized' }
     })
   })
@@ -492,6 +500,8 @@ describe('CloudSidebarAssistantsComponent', () => {
     child.click()
 
     expect(navigateSpy).toHaveBeenCalledWith(['/chat/x', 'other-assistant', 'c'], {
+      info: WORKBENCH_VIEW_MENU_CLICK,
+      onSameUrlNavigation: 'reload',
       queryParams: { view: 'sales-orders', viewLayout: 'maximized' }
     })
 
@@ -525,36 +535,29 @@ describe('CloudSidebarAssistantsComponent', () => {
     expect(sidebar.bosiLibrary()).toBeUndefined()
   })
 
-  it('opens an assistant library outside the previous project and clears stale selections', async () => {
+  it.each([
+    ['platform.workspace-files__files', '/chat/x/other-assistant/c'],
+    ['sales-orders', '/chat/x/other-assistant/p/project-1/c/thread-1']
+  ])('opens %s in its correct scope and clears old view selections', async (viewKey, destination) => {
     const router = TestBed.inject(Router)
     await router.navigateByUrl(
-      '/chat/x/other-assistant/p/project-1/c/thread-1?view=platform.workspace-files__files&viewProject=project-1&viewSelection=old'
+      '/chat/x/other-assistant/p/project-1/c/thread-1?view=platform.workspace-files__files&viewProject=project-1&viewSelection=old&viewParameters=%7B%7D&viewLayout=split'
     )
+    TestBed.inject(WorkbenchViewNavigation).register({
+      active: () => true,
+      assistantId: () => 'other-xpert',
+      projectId: () => 'project-1',
+      url: TestBed.inject(BosiWorkbenchViewUrlState)
+    })
     const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
     fixture.detectChanges()
     await fixture.whenStable()
     const assistant = { id: 'other-xpert', slug: 'other-assistant' }
-    const item = { viewKey: 'platform.workspace-files__files', title: 'Library', icon: null, order: 20 }
+    const item = { viewKey, title: 'View', icon: null, order: 1 }
     expect(fixture.componentInstance.isAssistantMenuItemActive(assistant, item)).toBe(false)
     fixture.componentInstance.openAssistantMenuItem(new Event('click'), assistant, item)
     await fixture.whenStable()
-    expect(router.url).toBe('/chat/x/other-assistant/c?view=platform.workspace-files__files&viewLayout=maximized')
-    expect(fixture.componentInstance.isAssistantMenuItemActive(assistant, item)).toBe(true)
-  })
-
-  it('opens a menu view in the current Project thread and drops the previous view selection', async () => {
-    const router = TestBed.inject(Router)
-    const path = '/chat/x/other-assistant/p/project-1/c/thread-1'
-    await router.navigateByUrl(path + '?view=previous&viewSelection=old&viewParameters=%7B%7D&viewLayout=split')
-    const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
-    fixture.detectChanges()
-    await fixture.whenStable()
-    const assistant = { id: 'other-xpert', slug: 'other-assistant' }
-    const item = { viewKey: 'sales-orders', title: 'Orders', icon: null, order: 1 }
-
-    fixture.componentInstance.openAssistantMenuItem(new Event('click'), assistant, item)
-    await fixture.whenStable()
-    expect(router.url).toBe(path + '?view=sales-orders&viewLayout=maximized')
+    expect(router.url).toBe(destination + '?view=' + viewKey + '&viewLayout=maximized')
     expect(fixture.componentInstance.isAssistantMenuItemActive(assistant, item)).toBe(true)
   })
 

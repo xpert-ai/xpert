@@ -7,6 +7,7 @@ import { Store } from '../state'
 import { OrganizationsService } from './organizations.service'
 import { ScopeService } from './scope.service'
 import { WorkbenchEntryNavigation } from './workbench-entry-navigation.service'
+import { WorkbenchViewNavigation } from './workbench-view-navigation.service'
 import { OPEN_CONVERSATION_NAVIGATION } from '../../@shared/notifications/open-conversation'
 
 describe('notification workbench navigation', () => {
@@ -98,6 +99,35 @@ describe('notification workbench navigation', () => {
       })
     }
   )
+  it('keeps a server-authorized View in the same Assistant and Project, including a cancelled open', async () => {
+    store.organizationId = id
+    const view = { viewKey: 'audit__timeline', selectionId: 'row-1', parameters: { tab: 'evidence' } }
+    const input = { target: 'workbench.view' as const, assistantId: id, organizationId: id, projectId: id, ...view }
+    const setViewState = jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    TestBed.inject(WorkbenchViewNavigation).register({
+      active: () => true,
+      assistantId: () => id,
+      projectId: () => id,
+      url: { setViewState }
+    })
+    const service = TestBed.inject(WorkbenchEntryNavigation)
+    post.mockReturnValue(of({ organizationId: id, projectId: id, assistant: { id, name: 'Audit' }, view }))
+    expect(await service.open(input)).toBe(true)
+    expect(setViewState).toHaveBeenCalledWith(
+      view.viewKey,
+      { selectionId: view.selectionId, parameters: view.parameters },
+      expect.objectContaining({ menu: true })
+    )
+    expect(await service.open(input)).toBe(false)
+    post.mockReturnValueOnce(throwError(() => new Error('revoked')))
+    await expect(service.open(input)).rejects.toThrow('revoked')
+    expect(setViewState).toHaveBeenCalledTimes(2)
+    expect(navigate).not.toHaveBeenCalled()
+    store.organizationId = null
+    expect(await service.open(input)).toBe(true)
+    expect(navigate).toHaveBeenCalledWith(['/chat/x', id, 'p', id, 'c'], expect.anything())
+    expect(setViewState).toHaveBeenCalledTimes(2)
+  })
   it('retains Project scope for generic business Views and rejects unavailable View responses', async () => {
     const view = { viewKey: 'audit__timeline' }
     const input = { target: 'workbench.view' as const, assistantId: id, organizationId: id, projectId: id, ...view }

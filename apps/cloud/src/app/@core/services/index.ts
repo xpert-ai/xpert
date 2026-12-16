@@ -1,3 +1,4 @@
+export * from './activity-center.service'
 export * from './app-init-service'
 export * from './ai-assistant.service'
 export * from './ai-thread.service'

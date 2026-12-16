@@ -55,6 +55,7 @@ jest.mock('../chat/workbench-chat/workbench-assistant-menu.component', () => ({
 }))
 
 jest.mock('../../@core/services/xpert-settings.service', () => ({ XpertSettingsService: class {} }))
+jest.mock('../../@core/services/plugin-application.service', () => ({ PluginApplicationService: class {} }))
 
 jest.mock('../../@core', () => {
   class AssistantBindingService {}

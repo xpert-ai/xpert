@@ -1,4 +1,8 @@
 {
+    "ActivityCenter": {
+        "Denied": "没有访问此运行范围的权限",
+        "Invalid": "运行中心查询参数无效"
+    },
     "McpAccess": {
         "Retry": "重新配置并重试",
         "MissingEndpoint": "请填写服务的 HTTPS 远程地址，或请管理员安装对应的连接器。",

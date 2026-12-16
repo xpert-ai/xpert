@@ -4,19 +4,8 @@ import {
   type XpertExtensionViewManifest,
   type IChatConversation
 } from '@xpert-ai/contracts'
-import type { Router } from '@angular/router'
-import { WORKBENCH_VIEW_MENU_CLICK } from '../chat/bosi/bosi-workbench-view-url-state.service'
 
 export const ASSISTANT_LIBRARY_VIEW = `${WORKSPACE_FILES_FEATURE}__files`
-
-// A project thread resolves the Files view to the project volume. Open the assistant root instead.
-export function openAssistantLibrary(router: Router, assistantRoute?: string) {
-  return router.navigate(assistantRoute ? ['/chat/x', assistantRoute, 'c'] : ['/chat/bosi/c'], {
-    info: WORKBENCH_VIEW_MENU_CLICK,
-    onSameUrlNavigation: 'reload',
-    queryParams: { view: ASSISTANT_LIBRARY_VIEW, viewLayout: 'maximized' }
-  })
-}
 
 export type AssistantMenuItem = {
   viewKey: string

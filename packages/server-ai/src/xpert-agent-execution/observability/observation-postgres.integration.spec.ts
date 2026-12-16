@@ -1,3 +1,4 @@
+import { observationActivityCenterCases } from './observation-activity-center.test-fixture'
 import { DataSource, EntitySchema, type QueryRunner } from 'typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { MembershipLedgerSourceEnum, executionObservationQuerySchema } from '@xpert-ai/contracts'
@@ -296,6 +297,8 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
 
     checkpointObservationCases(() => ({ runner, api }))
     observationQueryCases(() => ({ runner, api }))
+
+    observationActivityCenterCases(() => ({ runner, api }))
 
     it('filters scope and half-open edges while retaining executions of a soft-deleted Assistant', async () => {
         const first = await api.query(input),
@@ -670,6 +673,10 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
             await message(9204, [reply(44)], [], organization, tenant, 'ai', true)
             await message(9205, [
                 { ...reply(44), executionId: uuid(999) },
+                { ...reply(44), runId: uuid(999) },
+                { ...reply(44), data: { executionId: uuid(999) } },
+                { type: 'component', data: { ...tool(42, 43), executionId: uuid(999) } },
+                { type: 'component', data: ['not a tool'] },
                 { ...reply(44), created_date: 'not-a-date' },
                 reply(60)
             ])
@@ -905,9 +912,7 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
             const selected = selectObservations(
                 observationBase(runner.manager.getRepository(XpertAgentExecution), {
                     tenantId: tenant,
-                    organizationId: organization,
-                    userId: user,
-                    restricted: false
+                    organizationId: organization
                 })
             )
                 .andWhere('e.id >= :first AND e.id <= :last', { first: uuid(5000), last: uuid(6999) })

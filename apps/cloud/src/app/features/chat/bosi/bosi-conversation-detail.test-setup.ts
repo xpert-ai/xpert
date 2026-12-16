@@ -30,6 +30,9 @@ import { BosiFacade } from './bosi.facade'
 jest.mock('../../assistant/workspace-connector-client-command', () => ({
   injectWorkspaceConnectorClientCommand: jest.fn()
 }))
+jest.mock('../../../@core/services/plugin-application.service', () => ({
+  PluginApplicationService: class PluginApplicationService {}
+}))
 
 jest.mock('../../../@core', () => ({
   AssistantCode: {

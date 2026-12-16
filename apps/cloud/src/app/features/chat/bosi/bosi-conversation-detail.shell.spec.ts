@@ -6,6 +6,10 @@ import { XpertWorkbenchInitialLayoutEnum, type XpertExtensionViewManifest } from
 import { BosiConversationDetailComponent } from './bosi-conversation-detail.component'
 import { BosiWorkbenchViewUrlState } from './bosi-workbench-view-url-state.service'
 import {
+  injectWorkbenchViewHost,
+  WorkbenchViewNavigation
+} from '../../../@core/services/workbench-view-navigation.service'
+import {
   buildFixedViewManifest,
   configureConversationDetailTests,
   getRuntimeInput,
@@ -23,6 +27,38 @@ const remoteView: XpertExtensionViewManifest['view'] = {
 
 describe('Configured Workbench entry', () => {
   const setup = configureConversationDetailTests([BosiWorkbenchViewUrlState])
+
+  it.each(['/chat/bosi/c', '/chat/bosi/assistant', '/chat/x/bid/c', '/chat/x/assistant-1/c'])(
+    'keeps the mounted Assistant and thread at %s for explicit menu requests',
+    async (path) => {
+      const { facade } = setup()
+      const router = TestBed.inject(Router)
+      router.resetConfig([{ path: '**', children: [] }])
+      const thread = path + '/thread-1'
+      await router.navigateByUrl(thread + '?view=old&viewSelection=stale&viewParameters=%7B%7D&mode=focus#details')
+      const fixture = TestBed.createComponent(BosiConversationDetailComponent)
+      await settle(fixture)
+      const frame = fixture.nativeElement.querySelector('xpert-chatkit')
+      const views = TestBed.inject(WorkbenchViewNavigation)
+      const state = TestBed.inject(BosiWorkbenchViewUrlState)
+      const view = { viewKey: 'platform.workspace-files__files' }
+      const open = () => views.openMenu('assistant-1', view, ['/chat/bosi/c'], 'root')
+      expect(await open()).toBe(true)
+      expect(router.url).toBe(thread + '?view=' + view.viewKey + '&mode=focus&viewLayout=maximized#details')
+      const initial = state.menuRequestId()
+      expect(initial).toBeDefined()
+      expect(await open()).toBe(true)
+      expect(state.menuRequestId()).not.toEqual(initial)
+      expect(fixture.nativeElement.querySelector('xpert-chatkit')).toBe(frame)
+      expect(views.openHere('another', view)).toBeNull()
+      expect(views.openHere('assistant-1', view, { projectId: 'other' })).toBeNull()
+      facade.group.set({ id: 'group-1' })
+      expect(views.openHere('assistant-1', view)).toBeNull()
+      facade.group.set(null)
+      fixture.destroy()
+      expect(views.openHere('assistant-1', view)).toBeNull()
+    }
+  )
 
   it('maximizes the default on entry and restores a manual split or dismissal on remount', async () => {
     const { facade, viewExtensionApi } = setup()
@@ -60,6 +96,17 @@ describe('Configured Workbench entry', () => {
 
 describe('ChatKit-only conversation shell', () => {
   const setup = configureConversationDetailTests()
+
+  it('does not infer the Bosi root volume from a thread whose history is still loading', async () => {
+    const { facade, workbenchViewUrlState } = setup()
+    TestBed.runInInjectionContext(() => injectWorkbenchViewHost({ ...facade, projectId: undefined }, () => null))
+    const views = TestBed.inject(WorkbenchViewNavigation)
+    const view = { viewKey: 'platform.workspace-files__files' }
+    expect(views.openHere('assistant-1', view, { projectId: null })).toBeNull()
+    expect(workbenchViewUrlState.setViewState).not.toHaveBeenCalled()
+    facade.threadId.set(null)
+    expect(await views.openHere('assistant-1', view, { projectId: null })).toBe(true)
+  })
 
   it.each(Object.values(XpertWorkbenchInitialLayoutEnum))(
     'fills the page despite the configured %s layout and saved maximized/pet preferences',

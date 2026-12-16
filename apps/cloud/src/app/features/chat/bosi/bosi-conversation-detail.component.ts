@@ -1,3 +1,5 @@
+import { ActivityCenterService } from '../../../@core/services/activity-center.service'
+import { injectWorkbenchViewHost } from '../../../@core/services/workbench-view-navigation.service'
 import { injectAssistantSettingsCommands } from '../../assistant/assistant-settings-commands'
 import type { LoadedChatkitConversation } from './conversation-detail/chatkit/conversation'
 import { Dialog } from '@angular/cdk/dialog'
@@ -105,6 +107,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
   readonly #threadService = inject(AiThreadService)
   readonly #conversationService = inject(ChatConversationService)
   readonly #viewExtensionApi = inject(ViewExtensionApiService)
+  readonly #activity = inject(ActivityCenterService)
   readonly #groupWorkbenchApi = inject(GroupWorkbenchApiService)
   readonly #translate = inject(TranslateService)
   readonly #toastr = injectToastr()
@@ -283,8 +286,10 @@ export class BosiConversationDetailComponent implements OnDestroy {
       })(),
       onClientCommand: createChatkitWorkbenchClientCommandHandler({
         conversations: this.#conversationService,
+        openView: this.#chatkitNavigation.openView,
         getScope: () => ({
           assistantId: this.chatkitAssistantId(),
+          assistantSlug: this.facade.currentXpert?.()?.slug,
           runtimeScope: {
             projectId: this.chatkitProjectId(),
             conversationId: this.#workbenchConversationScope()?.conversationId ?? this.resolvedConversationId()
@@ -292,6 +297,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
         }),
         views: this.#viewExtensionApi,
         commands: this.#clientCommands,
+        activity: this.chatkitGroup() || this.#workbenchConversationScope() ? undefined : this.#activity,
         settings: this.#settingsCommands
       }),
       sideChat: {
@@ -439,6 +445,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
   readonly chatkitHost = viewChild('chatkitHost', { read: ElementRef<HTMLElement> })
 
   constructor() {
+    injectWorkbenchViewHost(this.facade, this.runtimeProjectId)
     injectWorkspaceConnectorClientCommand(this.chatkitAssistantId)
     effect((onCleanup) => {
       const hostId = this.fixedViewHostId()

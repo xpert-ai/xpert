@@ -1,10 +1,10 @@
+import { ACTIVITY_VIEW_KEY, ActivityCenterService } from '../../@core/services/activity-center.service'
 import { SidebarSearchResultsComponent } from './search/sidebar-search-results.component'
-import { WORKBENCH_VIEW_MENU_CLICK } from '../chat/bosi/bosi-workbench-view-url-state.service'
+import { WorkbenchViewNavigation } from '../../@core/services/workbench-view-navigation.service'
 import { CloudSidebarGroupsComponent } from './cloud-sidebar-groups.component'
 import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
 import {
   ASSISTANT_LIBRARY_VIEW,
-  openAssistantLibrary,
   AssistantMenuItem,
   AssistantMenuState,
   AssistantConversationState,
@@ -151,6 +151,7 @@ export class CloudSidebarAssistantsComponent {
   readonly #conversationService = inject(ChatConversationService)
   readonly #destroyRef = inject(DestroyRef)
   readonly #router = inject(Router)
+  readonly #views = inject(WorkbenchViewNavigation)
   readonly #scopeService = inject(ScopeService)
   readonly #store = inject(Store)
   readonly #viewExtensionApi = inject(ViewExtensionApiService, { optional: true })
@@ -450,6 +451,10 @@ export class CloudSidebarAssistantsComponent {
       const bosi = this.boundXpert()
       if (bosi && this.#bosiPanelRequest()) untracked(() => this.loadAssistantMenu(bosi))
     })
+    effect((cleanup) => {
+      const host = this.boundXpert()?.id
+      if (host) cleanup(this.activity.bindPortraits(host, this.xperts()))
+    })
     this.#conversationService.sidebarRefresh$.pipe(takeUntilDestroyed()).subscribe(({ xpertId }) => {
       const xpert = this.listXperts().find((item) => item.id === xpertId)
       if (!xpert || !this.assistantConversations()[xpertId]?.loaded) return
@@ -623,28 +628,20 @@ export class CloudSidebarAssistantsComponent {
     this.loadAssistantConversations(xpert, true)
   }
 
-  openAssistantMenuItem(event: Event, xpert: IXpert, item: AssistantMenuItem) {
+  openAssistantMenuItem(event: Event, xpert: IXpert, item: Pick<AssistantMenuItem, 'viewKey'>) {
     event.stopPropagation()
     const routeId = getAssistantRouteId(xpert)
     if (!routeId) {
       return
     }
 
-    if (item.viewKey === ASSISTANT_LIBRARY_VIEW) {
-      void openAssistantLibrary(this.#router, routeId)
-      return
-    }
-    const queryParams = { view: item.viewKey, viewLayout: 'maximized' }
-    if (this.isActive(xpert)) {
-      void this.#router.navigate([], {
-        info: WORKBENCH_VIEW_MENU_CLICK,
-        onSameUrlNavigation: 'reload',
-        queryParamsHandling: 'merge',
-        queryParams: { ...queryParams, viewProject: null, viewSelection: null, viewParameters: null }
-      })
-    } else {
-      void this.#router.navigate(['/chat/x', routeId, 'c'], { queryParams })
-    }
+    // A project thread resolves Files to the project volume. The sidebar library targets the Assistant root.
+    void this.#views.openMenu(
+      xpert.id,
+      { viewKey: item.viewKey },
+      ['/chat/x', routeId, 'c'],
+      item.viewKey === ASSISTANT_LIBRARY_VIEW ? 'root' : 'current'
+    )
   }
 
   openAssistantSettings(event: Event, xpert: IXpert) {
@@ -736,6 +733,9 @@ export class CloudSidebarAssistantsComponent {
   assistantLabel(xpert: IXpert) {
     return getAssistantLabel(xpert)
   }
+
+  readonly activity = inject(ActivityCenterService)
+  readonly activityView = { viewKey: ACTIVITY_VIEW_KEY }
 
   hasAssistantRunning(xpert: IXpert) {
     const summary = this.conversationSummaryByXpertId().get(xpert.id)

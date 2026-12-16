@@ -1,4 +1,11 @@
 {
+  "Activity": {
+    "Title": "运行中心",
+    "ActiveCount": "运行中心 · {{count}} 项执行中或等待中",
+    "AttnFilter": "查看 {{count}} 项需关注的运行",
+    "Close": "关闭",
+    "Loading": "正在读取运行记录…"
+  },
   "BrowserCapture": {
     "Title": "选择录音来源",
     "Help": "录音前，请告知所有参会者。选择后，浏览器将请求相应权限。",

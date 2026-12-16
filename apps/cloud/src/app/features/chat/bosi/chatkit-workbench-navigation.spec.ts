@@ -56,6 +56,22 @@ function setup() {
 afterEach(() => TestBed.resetTestingModule())
 
 describe('ChatKit Workbench route ownership', () => {
+  it('switches Views in the existing authorized slot without reloading the slot or changing projects', async () => {
+    const h = setup()
+    const slot = { assistantId: 'assistant', manifests: [manifest] }
+    expect(await h.openView(view, { ...slot, assistantId: 'previous' })).toBe(false)
+    await expect(h.openView(view, { ...slot, manifests: [{ ...manifest, visible: false }] })).rejects.toThrow(
+      'not available'
+    )
+    expect(h.url.setViewState).not.toHaveBeenCalled()
+    expect(await h.openView(view, slot)).toBe(true)
+    expect(h.url.setViewState).toHaveBeenCalledWith(manifest.key, {
+      selectionId: view.selectionId,
+      parameters: view.parameters
+    })
+    expect(h.views.getSlotViews).not.toHaveBeenCalled()
+    expect(h.selectProject).not.toHaveBeenCalled()
+  })
   it('applies the configured maximized layout only to the default View on a plain entry', () => {
     const h = setup()
     h.defaultViewKey.set(manifest.key)

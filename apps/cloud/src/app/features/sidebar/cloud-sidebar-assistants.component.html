@@ -367,7 +367,17 @@
                       </span>
                       <span class="cloud-sidebar-assistants__description">{{ assistantDescription(xpert) }}</span>
                     </span>
-                    @if (hasAssistantRunning(xpert)) {
+                    @if (activity.badges()?.counts?.[xpert.id]; as count) {
+                      <button
+                        type="button"
+                        data-sidebar-direct
+                        class="mx-1 inline-flex min-w-6 shrink-0 items-center justify-center rounded-full bg-muted px-1.5 py-0.5 text-xs font-semibold text-foreground hover:bg-accent"
+                        [attr.aria-label]="('Activity.Title' | translate) + ' ' + count"
+                        (click)="openAssistantMenuItem($event, xpert, activityView)"
+                      >
+                        {{ count }}
+                      </button>
+                    } @else if (hasAssistantRunning(xpert)) {
                       <span
                         class="mx-1 inline-flex size-5 shrink-0 items-center justify-center text-muted-foreground"
                         [class]="!embedded() && canEditAssistant(xpert) ? 'mr-8!' : ''"

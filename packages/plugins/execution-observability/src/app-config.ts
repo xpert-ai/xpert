@@ -6,7 +6,7 @@ export const appConfig: PluginMarketplaceAppConfig = {
   assistantTemplateKey: ADMINISTRATOR_TEMPLATE_KEY,
   workspace: {
     mode: 'dedicated',
-    name: label('Execution overview workspace', '执行总览工作空间'),
+    name: label('Execution Analytics workspace', '组织执行分析工作空间'),
     description: label(
       'Administrator workspace for read-only Assistant execution analysis.',
       '供管理员分析助手执行记录的专用工作空间。'
@@ -81,8 +81,8 @@ export const appConfig: PluginMarketplaceAppConfig = {
         '安装包含执行分析中间件的执行管理助手模板。'
       ),
       label(
-        'Bind the model and publish the Assistant for chat and the Execution overview View.',
-        '绑定模型并发布助手，进入聊天与执行总览 View。'
+        'Bind the model and publish the Assistant for chat and the Execution Analytics View.',
+        '绑定模型并发布助手，进入聊天与组织执行分析 View。'
       )
     ]
   }
@@ -91,7 +91,7 @@ export const appConfig: PluginMarketplaceAppConfig = {
 export const appContribution: PluginMarketplaceContribution = {
   type: 'app',
   name: 'execution-observability',
-  displayName: label('Execution overview', '执行总览'),
+  displayName: label('Execution Analytics', '组织执行分析'),
   description: label(
     'An execution timeline and read-only analysis Assistant for organization administrators.',
     '面向组织管理员的助手执行时间线与只读分析助手。'

@@ -1,13 +1,16 @@
 import { XpertServerPlugin, type XpertPlugin } from '@xpert-ai/plugin-sdk'
 import { z } from 'zod/v3'
 import manifest from '../package.json'
+import { ExecutionOverviewCapability } from './assistant.capability'
 import { ExecutionObservationMiddleware } from './middleware'
 import { ExecutionObservationViewProvider } from './view.provider'
 import { administratorTemplate } from './template'
 import { appContribution } from './app-config'
 import { NAMESPACE, FEATURE, ICON, APP_COVER, label } from './constants'
 
-@XpertServerPlugin({ providers: [ExecutionObservationMiddleware, ExecutionObservationViewProvider] })
+@XpertServerPlugin({
+  providers: [ExecutionObservationMiddleware, ExecutionObservationViewProvider, ExecutionOverviewCapability]
+})
 export class ExecutionObservabilityPlugin {}
 
 const plugin: XpertPlugin = {
@@ -32,7 +35,7 @@ const plugin: XpertPlugin = {
         }
       }
     },
-    displayName: label('Execution observability', '执行总览'),
+    displayName: label('Execution Analytics', '组织执行分析'),
     description: label(manifest.description, '管理员专用的助手执行时间线与只读分析工具。')
   },
   config: { schema: z.object({}).strict() },

@@ -15,11 +15,14 @@ export function withStoredObservationActivity<Entity extends ObjectLiteral>(qb: 
     // PostgreSQL 15's JSON operators decode even unrelated payload strings. Replace
     // unsupported escapes in this read projection only; no message content is returned or rewritten.
     const readable = (value: string) =>
-        `regexp_replace((${value})::text, '\\\\u(0000|[dD][89aAbBcCdDeEfF][0-9a-fA-F]{2})', '\\\\ufffd', 'g')::json`
+        `CASE WHEN strpos((${value})::text, '\\u') = 0 THEN ${value} ELSE regexp_replace((${value})::text, '\\\\u(0000|[dD][89aAbBcCdDeEfF][0-9a-fA-F]{2})', '\\\\ufffd', 'g')::json END`
     const valid = (value: string) =>
         `CASE WHEN ${value} >= selected."createdAt" AND ${value} >= member."createdAt"
             AND ${value} <= :storedObservationAt THEN ${value} ELSE NULL END`
-    const references = ["part->'executionId'", "part->'runId'", "part->'data'->'executionId'"]
+    const references = ['p."executionId"', 'p."runId"', 'p."dataExecutionId"']
+    // Project the few timestamp and ownership fields once. Joining the full JSON parts
+    // reparses long message bodies for each reference and materializes them repeatedly.
+    const object = (value: string) => `CASE WHEN json_typeof(${value})='object' THEN ${value} ELSE '{}'::json END`
     const result = qb
         .setParameter('storedObservationAt', new Date())
         .addCommonTableExpression(
@@ -72,26 +75,37 @@ export function withStoredObservationActivity<Entity extends ObjectLiteral>(qb: 
             WHERE (message->'role')::text IN ('"ai"', '"assistant"') AND ${text("message->'executionId'")} = s.id::text
         `,
             'observation_messages',
-            { materialized: true }
+            { materialized: false }
         )
         .addCommonTableExpression(
             `
-            SELECT m."rootId", m.id, part, false AS "isStep"
-            FROM observation_messages m CROSS JOIN LATERAL json_array_elements(${array('m.content')}) part
-            WHERE (part->'type')::text IN ('"text"', '"reasoning"', '"component"', '"file_activity"')
-            UNION ALL
-            SELECT m."rootId", m.id, part, true AS "isStep"
-            FROM observation_messages m CROSS JOIN LATERAL json_array_elements(${array('m.events')}) part
-            WHERE (part->'category')::text = '"Tool"'
+            SELECT m."rootId", p."executionId", p."runId", d."executionId" AS "dataExecutionId",
+                CASE WHEN NOT entry.step THEN p.created_date END AS event,
+                CASE WHEN entry.step THEN p.created_date
+                     WHEN p.type::text='"component"' AND d.category::text='"Tool"' THEN d.created_date END AS started,
+                CASE WHEN entry.step AND p.status::text IN ('"success"', '"fail"', '"canceled"') THEN p.end_date
+                     WHEN NOT entry.step AND p.type::text='"component"' AND d.category::text='"Tool"'
+                       AND d.status::text IN ('"success"', '"fail"', '"canceled"') THEN d.end_date END AS ended
+            FROM observation_messages m
+            CROSS JOIN LATERAL (
+                SELECT value, false AS step FROM json_array_elements(${array('m.content')})
+                UNION ALL
+                SELECT value, true AS step FROM json_array_elements(${array('m.events')})
+            ) entry
+            CROSS JOIN LATERAL json_to_record(${object('entry.value')}) p(
+                type json, category json, "executionId" json, "runId" json, data json,
+                created_date json, status json, end_date json)
+            CROSS JOIN LATERAL json_to_record(${object('p.data')}) d(
+                "executionId" json, category json, created_date json, status json, end_date json)
+            WHERE (NOT entry.step AND p.type::text IN ('"text"', '"reasoning"', '"component"', '"file_activity"'))
+                OR (entry.step AND p.category::text = '"Tool"')
         `,
             'observation_message_parts',
             { materialized: true }
         )
         .addCommonTableExpression(
             `
-            SELECT p.*, CASE WHEN "isStep" THEN part
-                WHEN (part->'type')::text = '"component"' AND (part->'data'->'category')::text = '"Tool"'
-                THEN part->'data' ELSE NULL END AS tool
+            SELECT p."rootId", p.event, p.started, p.ended
             FROM observation_message_parts p
             ${references
                 .map(
@@ -112,9 +126,7 @@ export function withStoredObservationActivity<Entity extends ObjectLiteral>(qb: 
             `
             SELECT p."rootId", point.kind, ${text('point.value')} AS time
             FROM observation_owned_parts p CROSS JOIN LATERAL (VALUES
-                ('event', CASE WHEN NOT "isStep" THEN part->'created_date' ELSE NULL END),
-                ('toolStart', tool->'created_date'),
-                ('toolEnd', CASE WHEN (tool->'status')::text IN ('"success"', '"fail"', '"canceled"') THEN tool->'end_date' ELSE NULL END)
+                ('event', p.event), ('toolStart', p.started), ('toolEnd', p.ended)
             ) point(kind, value)
             WHERE json_typeof(point.value) = 'string' AND length(point.value::text) <= 80
             UNION ALL

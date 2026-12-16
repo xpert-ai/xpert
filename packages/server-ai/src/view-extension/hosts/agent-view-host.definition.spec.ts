@@ -159,6 +159,7 @@ describe('AgentViewHostDefinition', () => {
                     'sandbox',
                     'platform.event-inbox',
                     'platform.workspace-files',
+                    'platform.activity-center',
                     'platform.assistant-authoring'
                 ]
             },
@@ -633,6 +634,7 @@ describe('AgentViewHostDefinition', () => {
                     'platform.conversation-map',
                     'platform.event-inbox',
                     'platform.workspace-files',
+                    'platform.activity-center',
                     'platform.assistant-authoring'
                 ]
             },
@@ -650,6 +652,7 @@ describe('AgentViewHostDefinition', () => {
                     'story-studio',
                     'platform.event-inbox',
                     'platform.workspace-files',
+                    'platform.activity-center',
                     'platform.assistant-authoring'
                 ]
             },

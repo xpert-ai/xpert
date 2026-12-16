@@ -1,4 +1,11 @@
 {
+  "Activity": {
+    "Title": "運行中心",
+    "ActiveCount": "運行中心 · {{count}} 項執行中或等待中",
+    "AttnFilter": "查看 {{count}} 項需關注的運行",
+    "Close": "關閉",
+    "Loading": "正在讀取運行記錄…"
+  },
   "Auth": {
     "McpConsent": {
       "Eyebrow": "授權請求",
