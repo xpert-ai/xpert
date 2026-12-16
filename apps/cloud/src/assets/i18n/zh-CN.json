@@ -1510,6 +1510,16 @@
       "RemoteComponentLoadFailedHint": "远程组件未能启动。请重试，或查看技术详情。"
     },
     "Explore": {
+      "ExpertDirectory": {
+        "Recommended": "推荐专家",
+        "Next": "换一组",
+        "More": "更多专家",
+        "All": "全部专家",
+        "Results": "筛选结果",
+        "AllCapabilities": "全部能力",
+        "Agents": "{{count}} 个智能体",
+        "Updated": "更新于"
+      },
       "AppDirectory": {
         "ShowAll": "查看全部（{{count}}）",
         "Collapse": "收起",
@@ -1595,6 +1605,25 @@
         "BrowseTemplates": "浏览模板"
       },
       "AgentSquare": {
+        "Technical": {
+          "knowledge-retrieval": "知识检索",
+          "tool-calling": "工具调用",
+          "workflow": "工作流",
+          "external-xpert": "外部智能体",
+          "file-understanding": "文件理解",
+          "sandbox": "沙盒",
+          "trigger": "触发器",
+          "http": "HTTP",
+          "code": "代码",
+          "database": "数据库",
+          "structured-output": "结构化输出"
+        },
+        "Access": {
+          "Available": "可直接使用",
+          "Pending": "审批中",
+          "Rejected": "申请被拒绝",
+          "Protected": "需申请权限"
+        },
         "UseExpert": "使用专家",
         "BusinessDomains": "业务域",
         "MarketplaceCategories": "业务分类",

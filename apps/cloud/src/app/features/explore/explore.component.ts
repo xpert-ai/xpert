@@ -73,7 +73,7 @@ export class ExploreComponent {
   readonly connectorWorkspaceId = computed(() => (this.section() === 'connectors' ? this.#queryWorkspace() : null))
   readonly workspace = rxResource({
     params: () =>
-      this.#scope.isTenant() || this.section() === 'applications'
+      this.#scope.isTenant() || this.section() === 'applications' || this.section() === 'experts'
         ? undefined
         : {
             scope: this.#scope.key(),

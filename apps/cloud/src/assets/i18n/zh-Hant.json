@@ -703,6 +703,16 @@
     },
     "Title": "元數分析雲",
     "Explore": {
+      "ExpertDirectory": {
+        "Recommended": "推薦專家",
+        "Next": "換一組",
+        "More": "更多專家",
+        "All": "全部專家",
+        "Results": "篩選結果",
+        "AllCapabilities": "全部能力",
+        "Agents": "{{count}} 個智慧體",
+        "Updated": "更新於"
+      },
       "AppDirectory": {
         "ShowAll": "查看全部（{{count}}）",
         "Collapse": "收起",
@@ -788,6 +798,25 @@
         "BrowseTemplates": "瀏覽範本"
       },
       "AgentSquare": {
+        "Technical": {
+          "knowledge-retrieval": "知識檢索",
+          "tool-calling": "工具呼叫",
+          "workflow": "工作流程",
+          "external-xpert": "外部智慧體",
+          "file-understanding": "檔案理解",
+          "sandbox": "沙盒",
+          "trigger": "觸發器",
+          "http": "HTTP",
+          "code": "程式碼",
+          "database": "資料庫",
+          "structured-output": "結構化輸出"
+        },
+        "Access": {
+          "Available": "可直接使用",
+          "Pending": "審批中",
+          "Rejected": "申請遭拒",
+          "Protected": "需申請權限"
+        },
         "UseExpert": "使用專家",
         "BusinessDomains": "業務領域",
         "MarketplaceCategories": "業務分類",

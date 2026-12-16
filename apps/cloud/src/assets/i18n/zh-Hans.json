@@ -3384,6 +3384,16 @@
       "WorkspaceScopeCommandsHelp": "工作空间提示词按关联范围默认启用，可在此单独停用。技能命令仍由当前命令配置控制。"
     },
     "Explore": {
+      "ExpertDirectory": {
+        "Recommended": "推荐专家",
+        "Next": "换一组",
+        "More": "更多专家",
+        "All": "全部专家",
+        "Results": "筛选结果",
+        "AllCapabilities": "全部能力",
+        "Agents": "{{count}} 个智能体",
+        "Updated": "更新于"
+      },
       "AppDirectory": {
         "ShowAll": "查看全部（{{count}}）",
         "Collapse": "收起",

@@ -1,4 +1,3 @@
-import { getPluginApplicationScopes } from '@xpert-ai/contracts'
 import { firstValueFrom, lastValueFrom, tap } from 'rxjs'
 import { injectLanguage } from '@cloud/app/@core/providers/translate'
 import { Dialog } from '@angular/cdk/dialog'
@@ -11,6 +10,7 @@ import {
   inject,
   input,
   linkedSignal,
+  output,
   signal,
   untracked,
   WritableSignal
@@ -18,6 +18,7 @@ import {
 import { ActivatedRoute, Router } from '@angular/router'
 import {
   getErrorMessage,
+  getPluginApplicationScopes,
   injectToastr,
   IXpertMarketplaceItem,
   IXpertWorkspace,
@@ -28,6 +29,7 @@ import {
   TXpertMarketplaceTechnicalCategory,
   TXpertTemplateSummary,
   XpertMarketplaceBusinessCategories,
+  XpertMarketplaceTechnicalCategories,
   XpertMarketplaceService,
   XpertTemplateService,
   XpertTypeEnum
@@ -36,6 +38,7 @@ import { ExploreResourceListComponent } from '../directory/resource-list.compone
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { linkedModel, ZardButtonComponent, ZardIconComponent, ZardMenuImports } from '@xpert-ai/headless-ui'
 import { injectQueryParams } from 'ngxtension/inject-query-params'
+import { ExpertDirectoryComponent } from './expert-directory.component'
 import { ExploreDirectoryComponent } from '../directory/directory.component'
 import { DEFAULT_CATALOG, normalizeAgentSquareCatalog, type AgentSquareCatalog } from '../explore-navigation'
 import { localizedCatalogText } from './catalog-text'
@@ -63,6 +66,7 @@ const TEMPLATE_SOURCES: TemplateSource[] = ['agent-plugin', 'plugin', 'builtin',
     CommonModule,
     TranslateModule,
     ExploreDirectoryComponent,
+    ExpertDirectoryComponent,
     ExploreResourceListComponent,
     ...ZardMenuImports,
     ZardButtonComponent,
@@ -80,6 +84,7 @@ export class ExploreAgentSquareComponent {
     return catalogGroups(this)
   })
   readonly search = input('')
+  readonly clearSearch = output<void>()
   readonly workspace = input<IXpertWorkspace | null>(null)
 
   readonly #marketplaceService = inject(XpertMarketplaceService)
@@ -105,6 +110,11 @@ export class ExploreAgentSquareComponent {
     }
   })
 
+  readonly technicalCategories = XpertMarketplaceTechnicalCategories
+  readonly selectedCapability = linkedSignal({
+    source: this.catalog,
+    computation: (): TXpertMarketplaceTechnicalCategory | null => null
+  })
   readonly businessCategories = XpertMarketplaceBusinessCategories
   readonly expertSortOptions: ExpertSort[] = ['match', 'updated']
   readonly catalogSortOptions: CatalogSort[] = ['comprehensive', 'name']
@@ -121,10 +131,14 @@ export class ExploreAgentSquareComponent {
   readonly businessAreas = signal<{ id: string; name: string }[]>([])
   readonly expertSort = linkedSignal({ source: this.catalog, computation: (): ExpertSort => 'match' })
 
+  readonly showRecommendations = computed(
+    () => this.expertSort() === 'match' && !this.search().trim() && !this.activeExpertFilterCount()
+  )
   readonly experts = signal<IXpertMarketplaceItem[]>([])
   readonly expertTotal = signal<number | null>(null)
   readonly reviewableCount = signal(0)
   readonly loadingExperts = signal(false)
+  readonly loadingMoreExperts = signal(false)
   readonly expertLoadError = signal<string | null>(null)
 
   readonly applications = signal<PluginApplicationCatalogItem[]>([])
@@ -149,7 +163,7 @@ export class ExploreAgentSquareComponent {
   readonly activeExpertFilterCount = computed(
     () =>
       this.selectedBusinessCategories().length +
-      (this.catalog() === 'experts' ? this.selectedBusinessAreaIds().length : 0)
+      (this.catalog() === 'experts' ? this.selectedBusinessAreaIds().length + Number(!!this.selectedCapability()) : 0)
   )
   readonly activeApplicationFilterCount = computed(
     () =>
@@ -194,7 +208,7 @@ export class ExploreAgentSquareComponent {
   readonly catalogLoading = computed(() => {
     switch (this.catalog()) {
       case 'experts':
-        return this.loadingExperts()
+        return this.loadingExperts() && !this.loadingMoreExperts()
       case 'applications':
         return this.loadingApplications()
       case 'templates':
@@ -395,6 +409,7 @@ export class ExploreAgentSquareComponent {
     this.expertTotal.set(null)
     this.reviewableCount.set(0)
     this.loadingExperts.set(false)
+    this.loadingMoreExperts.set(false)
     this.loadingApplications.set(false)
     this.loadingTemplates.set(false)
     this.expertLoadError.set(null)
@@ -414,8 +429,10 @@ export class ExploreAgentSquareComponent {
   }
 
   async loadExperts(query = this.currentExpertQuery(), append = false) {
+    if (append && this.loadingExperts()) return
     const version = ++this.#expertQueryVersion
     this.loadingExperts.set(true)
+    this.loadingMoreExperts.set(append)
     this.expertLoadError.set(null)
     try {
       const result = await firstValueFrom(
@@ -430,15 +447,18 @@ export class ExploreAgentSquareComponent {
       this.reviewableCount.set(result.reviewableCount ?? 0)
     } catch (error) {
       if (version === this.#expertQueryVersion) {
-        if (!append) this.experts.set([])
-        this.expertTotal.set(null)
-        this.reviewableCount.set(0)
+        if (!append) {
+          this.experts.set([])
+          this.expertTotal.set(null)
+          this.reviewableCount.set(0)
+        }
         const message = getErrorMessage(error)
         this.expertLoadError.set(message)
       }
     } finally {
       if (version === this.#expertQueryVersion) {
         this.loadingExperts.set(false)
+        this.loadingMoreExperts.set(false)
       }
     }
   }
@@ -541,6 +561,11 @@ export class ExploreAgentSquareComponent {
   }
 
   resetExpertFilters() {
+    this.selectedCapability.set(null)
+    this.resetExpertScenes()
+  }
+
+  resetExpertScenes() {
     this.selectedBusinessAreaIds.set([])
     this.selectedBusinessCategories.set([])
   }
@@ -667,17 +692,14 @@ export class ExploreAgentSquareComponent {
   }
 
   isFeatured(item: IXpertMarketplaceItem, index: number) {
-    // The unfiltered match ranking supplied the previous first carousel pick.
-    return (
-      item.marketplace.featured === true ||
-      (index === 0 && this.expertSort() === 'match' && !this.search().trim() && !this.activeExpertFilterCount())
-    )
+    return item.marketplace.featured === true || (index === 0 && this.showRecommendations())
   }
 
-  expertSubtitle(item: IXpertMarketplaceItem): string {
+  expertArea(item: IXpertMarketplaceItem): string | undefined {
     const category = item.marketplace.businessCategories?.[0]
-    const label = category ? this.#translate.instant(this.businessLabelKey(category)) : this.expertCreator(item)
-    return this.canUseExpert(item) ? label : [this.expertAccessLabel(item), label].join(' · ')
+    return (
+      item.xpert.businessArea?.name || (category ? this.#translate.instant(this.businessLabelKey(category)) : undefined)
+    )
   }
 
   applicationSubtitle(item: PluginApplicationCatalogItem): string {
@@ -912,7 +934,9 @@ export class ExploreAgentSquareComponent {
   }
 
   private currentExpertQuery() {
+    const capability = this.selectedCapability()
     return {
+      ...(capability ? { technicalCategories: [capability] } : {}),
       search: this.search(),
       businessAreaIds: this.selectedBusinessAreaIds(),
       businessCategories: this.selectedBusinessCategories(),

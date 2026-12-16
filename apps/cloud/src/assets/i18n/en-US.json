@@ -1137,6 +1137,16 @@
       "RemoteComponentLoadFailedHint": "The remote component did not start. Try again or review the technical details."
     },
     "Explore": {
+      "ExpertDirectory": {
+        "Recommended": "Recommended experts",
+        "Next": "Show another set",
+        "More": "More experts",
+        "All": "All experts",
+        "Results": "Results",
+        "AllCapabilities": "All capabilities",
+        "Agents": "{{count}} agents",
+        "Updated": "Updated"
+      },
       "AppDirectory": {
         "ShowAll": "Show all ({{count}})",
         "Collapse": "Collapse",
@@ -1222,6 +1232,25 @@
         "BrowseTemplates": "Browse templates"
       },
       "AgentSquare": {
+        "Technical": {
+          "knowledge-retrieval": "Knowledge retrieval",
+          "tool-calling": "Tool calling",
+          "workflow": "Workflow",
+          "external-xpert": "External agents",
+          "file-understanding": "File understanding",
+          "sandbox": "Sandbox",
+          "trigger": "Trigger",
+          "http": "HTTP",
+          "code": "Code",
+          "database": "Database",
+          "structured-output": "Structured output"
+        },
+        "Access": {
+          "Available": "Available",
+          "Pending": "Pending",
+          "Rejected": "Request rejected",
+          "Protected": "Access required"
+        },
         "UseExpert": "Use Expert",
         "BusinessDomains": "Business domains",
         "MarketplaceCategories": "Marketplace categories",

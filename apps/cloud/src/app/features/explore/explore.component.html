@@ -89,7 +89,7 @@
         }
       }
       @default {
-        <xp-explore-agent-square [search]="search()" [workspace]="workspaceTarget()" />
+        <xp-explore-agent-square [search]="search()" [workspace]="workspaceTarget()" (clearSearch)="clearSearch()" />
       }
     }
   </xp-explore-navigation>

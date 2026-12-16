@@ -4374,6 +4374,16 @@
       "WorkspaceScopeCommandsHelp": "Workspace prompts follow their expert associations and are enabled by default. You can explicitly disable a prompt for this expert; skill commands follow this command profile."
     },
     "Explore": {
+      "ExpertDirectory": {
+        "Recommended": "Recommended experts",
+        "Next": "Show another set",
+        "More": "More experts",
+        "All": "All experts",
+        "Results": "Results",
+        "AllCapabilities": "All capabilities",
+        "Agents": "{{count}} agents",
+        "Updated": "Updated"
+      },
       "AppDirectory": {
         "ShowAll": "Show all ({{count}})",
         "Collapse": "Collapse",

@@ -1,0 +1,193 @@
+@let featured = picks();
+@if (featured.length) {
+  <section aria-labelledby="recommended-experts" class="mb-6 @4xl/explore:mb-10">
+    <div class="mb-3 flex items-center justify-between gap-3 @4xl/explore:mb-5">
+      <h2 id="recommended-experts" class="text-lg font-medium">
+        {{ 'XP.Explore.ExpertDirectory.Recommended' | translate }}
+      </h2>
+      @if (canRotate()) {
+        <button
+          type="button"
+          z-button
+          zType="ghost"
+          zSize="sm"
+          class="cursor-pointer text-sm font-normal text-muted-foreground hover:text-primary"
+          (click)="next(); strip.scrollLeft = 0"
+        >
+          <z-icon zType="huge-shuffle" zSize="sm" />
+          {{ 'XP.Explore.ExpertDirectory.Next' | translate }}
+        </button>
+      }
+    </div>
+    <div
+      #strip
+      class="flex snap-x snap-mandatory gap-3 overflow-x-auto [scrollbar-width:none] @4xl/explore:grid @4xl/explore:grid-cols-3 @4xl/explore:gap-5 @4xl/explore:overflow-visible"
+    >
+      @for (row of featured; track row.key) {
+        <z-card
+          class="group/expert relative min-w-0 shrink-0 basis-11/12 snap-start gap-4 @xl/explore:basis-5/12 @4xl/explore:basis-auto overflow-hidden rounded-xl border-border bg-linear-to-br via-card to-card p-4 @4xl/explore:p-5 shadow-none transition-colors first:from-chart-2/15 even:from-chart-3/15 hover:border-primary/40 focus-within:border-ring nth-3:from-chart-4/15"
+        >
+          <div class="flex min-w-0 items-center gap-3">
+            <ng-container [ngTemplateOutlet]="identity" [ngTemplateOutletContext]="{ $implicit: row, card: true }" />
+          </div>
+          <div class="text-sm leading-relaxed text-text-secondary">
+            @if (row.description) {
+              <p class="line-clamp-2 break-words" [title]="row.description">{{ row.description }}</p>
+            } @else {
+              <span class="inline-flex items-center gap-2">
+                @if (row.agentCount) {
+                  <z-icon zType="huge-users" zSize="sm" />
+                  {{ 'XP.Explore.ExpertDirectory.Agents' | translate: { count: row.agentCount } }}
+                } @else {
+                  <ng-container [ngTemplateOutlet]="date" [ngTemplateOutletContext]="{ $implicit: row }" />
+                }
+              </span>
+            }
+          </div>
+          <div class="mt-auto flex min-w-0 items-center justify-between gap-3 pt-1">
+            <ng-container [ngTemplateOutlet]="tags" [ngTemplateOutletContext]="{ $implicit: row }" />
+            <ng-container [ngTemplateOutlet]="action" [ngTemplateOutletContext]="{ $implicit: row, card: true }" />
+          </div>
+        </z-card>
+      }
+    </div>
+  </section>
+}
+<header class="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3">
+  <div class="flex flex-wrap items-center gap-2.5 @max-xl/explore:w-full">
+    <div class="flex items-center gap-2.5 @max-xl/explore:mr-auto">
+      <h2 id="expert-list-title" class="text-lg font-medium">
+        {{
+          (filtered()
+            ? 'XP.Explore.ExpertDirectory.Results'
+            : featured.length
+              ? 'XP.Explore.ExpertDirectory.More'
+              : 'XP.Explore.ExpertDirectory.All'
+          ) | translate
+        }}
+      </h2>
+      @if (total() !== null && !loading()) {
+        <span
+          role="status"
+          class="rounded-md bg-muted px-2 py-0.5 text-sm font-normal text-muted-foreground tabular-nums"
+          [attr.aria-label]="'XP.Explore.Directory.Count' | translate: { count: count() }"
+          >{{ count() }}</span
+        >
+      }
+    </div>
+    <ng-content select="[expertActions]" />
+  </div>
+  <ng-content />
+</header>
+@if (remaining().length) {
+  <ul aria-labelledby="expert-list-title" class="divide-y divide-border border-b border-border">
+    @for (row of remaining(); track row.key) {
+      @let locked = !!row.accessLabel;
+      <li
+        class="group/expert relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-1 py-3.5 transition-colors focus-within:bg-muted/50 hover:bg-muted/40 @xl/explore:px-3 @3xl/explore:grid-cols-[30%_minmax(0,1fr)_auto] @5xl/explore:grid-cols-[28%_minmax(0,1fr)_13rem_8rem]"
+      >
+        <div class="flex min-w-0 items-center gap-3">
+          <ng-container [ngTemplateOutlet]="identity" [ngTemplateOutletContext]="{ $implicit: row, card: false }" />
+        </div>
+        <div
+          class="col-span-full row-start-2 min-w-0 text-sm leading-relaxed text-text-secondary @3xl/explore:col-auto @3xl/explore:row-auto"
+          [class]="!row.description && !row.tags.length ? '@max-3xl/explore:hidden' : ''"
+        >
+          @if (row.description) {
+            <p class="line-clamp-2 break-words" [title]="row.description">{{ row.description }}</p>
+          } @else if (locked || updated()) {
+            <ng-container [ngTemplateOutlet]="tags" [ngTemplateOutletContext]="{ $implicit: row }" />
+          } @else {
+            <div class="hidden @5xl/explore:block">
+              <ng-container [ngTemplateOutlet]="date" [ngTemplateOutletContext]="{ $implicit: row }" />
+            </div>
+            <div class="@5xl/explore:hidden">
+              <ng-container [ngTemplateOutlet]="tags" [ngTemplateOutletContext]="{ $implicit: row }" />
+            </div>
+          }
+        </div>
+        <div class="hidden min-w-0 items-center gap-1.5 text-sm text-muted-foreground @5xl/explore:flex">
+          @if (locked) {
+            <z-icon [zType]="row.disabled ? 'huge-clock' : 'huge-lock'" zSize="sm" />
+            {{ row.accessLabel }}
+          } @else if (updated()) {
+            <ng-container [ngTemplateOutlet]="date" [ngTemplateOutletContext]="{ $implicit: row }" />
+          } @else {
+            <ng-container [ngTemplateOutlet]="tags" [ngTemplateOutletContext]="{ $implicit: row }" />
+          }
+        </div>
+        <div class="col-start-2 row-start-1 justify-self-end @3xl/explore:col-auto @3xl/explore:row-auto">
+          @if (row.disabled) {
+            <span class="inline-flex items-center gap-1.5 text-sm text-muted-foreground @5xl/explore:hidden">
+              <z-icon zType="huge-clock" zSize="sm" /> {{ row.action | translate }}
+            </span>
+          } @else {
+            <ng-container [ngTemplateOutlet]="action" [ngTemplateOutletContext]="{ $implicit: row, card: false }" />
+          }
+        </div>
+      </li>
+    }
+  </ul>
+}
+
+<!-- Keep the row or card as the containing block for the hit target, including during a button press. -->
+<ng-template #action let-row let-card="card">
+  <button
+    type="button"
+    z-button
+    zType="outline"
+    class="cursor-pointer text-sm font-normal translate-none! after:absolute after:inset-0 pointer-coarse:min-h-11 group-hover/expert:border-primary/25 group-hover/expert:text-primary"
+    [class]="
+      card || row.accessLabel
+        ? ''
+        : 'opacity-0 group-hover/expert:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
+    "
+    [attr.aria-label]="(row.action | translate) + ' ' + row.title"
+    (click)="row.run()"
+  >
+    <z-icon [zType]="row.accessLabel ? 'huge-lock' : 'huge-message'" zSize="sm" />
+    {{ row.action | translate }}
+  </button>
+</ng-template>
+
+<ng-template #identity let-row let-card="card">
+  <span
+    aria-hidden="true"
+    class="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary/10 font-normal text-primary"
+    [class]="card ? 'size-12 text-xl' : 'size-10 text-lg'"
+  >
+    @if (row.avatar?.url || row.avatar?.emoji?.id) {
+      <emoji-avatar [avatar]="row.avatar" [large]="card" [alt]="row.title" [fallbackLabel]="row.title" />
+    } @else {
+      {{ row.title.slice(0, 1) }}
+    }
+  </span>
+  <div class="min-w-0">
+    <div class="truncate text-base font-normal text-foreground" [title]="row.title">{{ row.title }}</div>
+    <div class="mt-0.5 truncate text-sm text-muted-foreground">
+      @if (row.accessLabel && !row.disabled) {
+        <span [class]="card ? '' : '@5xl/explore:hidden'">{{ row.accessLabel }} · </span>
+      } @else if (updated() && row.updatedAt) {
+        <span class="@5xl/explore:hidden">{{ row.updatedAt | date: 'yyyy-MM-dd' }} · </span>
+      }
+      {{ row.area || row.subtitle }}
+    </div>
+  </div>
+</ng-template>
+<ng-template #tags let-row>
+  <div class="flex min-w-0 items-center gap-1.5 overflow-hidden" [title]="row.tags.join(' · ')">
+    @for (tag of row.tags.slice(0, 3); track tag) {
+      <span class="truncate rounded-md bg-muted px-2 py-1 text-xs font-normal text-text-secondary">{{ tag }}</span>
+    }
+  </div>
+</ng-template>
+
+<ng-template #date let-row>
+  @if (row.updatedAt) {
+    <span class="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+      <z-icon zType="huge-clock" zSize="sm" />
+      {{ 'XP.Explore.ExpertDirectory.Updated' | translate }}
+      <time [attr.datetime]="row.updatedAt | date: 'yyyy-MM-dd'">{{ row.updatedAt | date: 'yyyy-MM-dd' }}</time>
+    </span>
+  }
+</ng-template>
