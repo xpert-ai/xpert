@@ -1,4 +1,5 @@
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
+import { remoteComponentError } from './remote-component-error'
 import {
   REMOTE_COMPONENT_CHANNEL,
   REMOTE_COMPONENT_PROTOCOL_VERSION,
@@ -532,10 +533,7 @@ export class RemoteComponentRendererComponent {
       })
     } catch (error) {
       if (this.#destroyRef.destroyed || instanceId !== this.instanceId() || revision !== this.#entryRequestId) return
-      this.sendToFrame('error', {
-        requestId,
-        message: getErrorMessage(error)
-      })
+      this.sendToFrame('error', { requestId, ...remoteComponentError(error) })
     } finally {
       if (action && !this.#destroyRef.destroyed) this.actionPending.emit(false)
     }
