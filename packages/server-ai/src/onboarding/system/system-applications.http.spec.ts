@@ -11,6 +11,7 @@ import {
     ResolveUserOrganizationAccessCommand,
     EnsureSetupApplicationPluginCommand,
     GetApplicationPluginReadinessQuery,
+    ListSetupApplicationIdentitiesQuery,
     ListSetupApplicationsQuery
 } from '@xpert-ai/server-core'
 import { PluginApplicationService } from '../../plugin-resource/application/plugin-application.service'
@@ -27,6 +28,7 @@ describe('application onboarding ownership and HTTP boundary', () => {
     const commands = { execute: jest.fn() }
     const queries = { execute: jest.fn() }
     const applications = {
+        getDefinitions: jest.fn(),
         getCatalog: jest.fn(),
         getDetail: jest.fn(),
         initialize: jest.fn(),
@@ -212,6 +214,22 @@ describe('application onboarding ownership and HTTP boundary', () => {
         }
     )
 
+    it('includes recommendations and organization definitions without readiness or marketplace checks', async () => {
+        const curated = { pluginName: 'recommended', appName: 'unavailable' }
+        queries.execute.mockResolvedValue([curated])
+        applications.getDefinitions.mockResolvedValue([
+            { pluginName: 'native', appName: 'personal', config: { scope: 'personal' } },
+            { pluginName: 'agent-plugin/a', appName: 'a', config: { scope: ['personal', 'organization'] } }
+        ])
+        expect(await app.get(OnboardingApplicationCatalogService).identities()).toEqual([
+            curated,
+            { pluginName: 'agent-plugin/a', appName: 'a' }
+        ])
+        expect(queries.execute).toHaveBeenCalledTimes(1)
+        expect(queries.execute).toHaveBeenCalledWith(new ListSetupApplicationIdentitiesQuery())
+        expect(applications.getCatalog).not.toHaveBeenCalled()
+    })
+
     it('only offers applications declaring organization installation, including dual-scope apps', async () => {
         const items = ['personal', 'organization', ['personal', 'organization']].map((scope, index) => ({
             application: { id: String(index), scope: 'organization', config: { scope } },
@@ -225,7 +243,7 @@ describe('application onboarding ownership and HTTP boundary', () => {
                 .slice(1)
                 .map((application) => ({ id: application.application.id, availability: 'available', application }))
         )
-        expect(applications.getCatalog).toHaveBeenCalledWith('organization')
+        expect(applications.getCatalog).toHaveBeenCalledWith('organization', {})
     })
 
     it('keeps configuration and notification reads in organization scope and disallows personal-only definitions', async () => {

@@ -1,0 +1,148 @@
+@if (loading() && !detail()) {
+  <p role="status" class="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+    <z-loader zSize="sm" />{{ 'XP.Explore.Application.LoadingDetails' | translate }}
+  </p>
+} @else if (detail(); as appDetail) {
+  @if (organizationPage) {
+    <div class="space-y-6">
+      @if (isReady() && !settingsOnly()) {
+        <div role="status" class="flex items-start gap-3 rounded-xl border border-success/20 bg-success/5 p-5">
+          <z-icon zType="huge-check-circle" class="shrink-0 text-text-success" />
+          <div class="min-w-0">
+            <h3 class="text-base font-semibold">{{ 'XP.EntryOnboarding.ReadyTitle' | translate }}</h3>
+            <p class="mt-1 text-sm leading-6 text-muted-foreground">
+              {{ 'XP.EntryOnboarding.ReadyDescription' | translate }}
+            </p>
+            <ng-container [ngTemplateOutlet]="editSettings" />
+          </div>
+        </div>
+      } @else {
+        <div
+          class="grid items-start gap-6"
+          [class]="
+            !settingsOnly() && !multipleModels() && initializationSteps().length
+              ? '@[680px]/detail:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)] @[680px]/detail:gap-8'
+              : ''
+          "
+        >
+          <section class="min-w-0" [attr.aria-label]="'XP.Onboarding.ApplicationConfiguration' | translate">
+            <h3 class="mb-5 text-lg font-semibold">{{ 'XP.Onboarding.ApplicationConfiguration' | translate }}</h3>
+            <xp-application-setup-form [state]="this" [compact]="true" [inline]="true" [organizationPage]="true" />
+          </section>
+          @if (!settingsOnly() && initializationSteps().length) {
+            <section
+              class="min-w-0 rounded-xl border border-border bg-muted/30 p-5"
+              [attr.aria-label]="'XP.Onboarding.ApplicationResources' | translate"
+            >
+              <h3 class="text-base font-semibold">{{ 'XP.EntryOnboarding.PlannedSteps' | translate }}</h3>
+              <ol class="mt-5 space-y-4">
+                @for (resource of initializationSteps(); track $index) {
+                  <li class="flex items-start gap-3">
+                    <span
+                      class="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-sm font-medium text-primary"
+                      aria-hidden="true"
+                      >{{ $index + 1 }}</span
+                    >
+                    <span class="pt-1 text-sm leading-6 wrap-anywhere text-text-secondary">{{ resource | i18n }}</span>
+                  </li>
+                }
+              </ol>
+            </section>
+          }
+        </div>
+      }
+      @if (presentation()?.longDescription || presentation()?.features?.length || isReady()) {
+        <z-accordion displayMode="flat" displayDensity="cosy" class="border-t border-border">
+          <z-accordion-item>
+            <z-accordion-header class="px-1 py-5 focus-visible:ring-inset">
+              <z-accordion-title>
+                <z-icon zType="huge-book-open" class="shrink-0 text-muted-foreground" />
+                <span class="shrink-0 font-semibold">{{ 'XP.EntryOnboarding.Features' | translate }}</span>
+                <span class="truncate font-normal text-muted-foreground">
+                  @for (feature of presentation()?.features; track feature.key; let first = $first) {
+                    @if (!first) {
+                      ·
+                    }
+                    {{ feature.title | i18n }}
+                  }
+                </span>
+              </z-accordion-title>
+            </z-accordion-header>
+            <ng-template zAccordionContent>
+              <div class="space-y-5">
+                <ng-container [ngTemplateOutlet]="description" />
+                @if (isReady()) {
+                  <ng-container [ngTemplateOutlet]="resources" />
+                }
+              </div>
+            </ng-template>
+          </z-accordion-item>
+        </z-accordion>
+      }
+    </div>
+  } @else {
+    <div class="space-y-6">
+      <ng-container [ngTemplateOutlet]="description" />
+      <ng-container [ngTemplateOutlet]="resources" />
+      <section
+        class="border-t border-border pt-6"
+        [attr.aria-label]="'XP.Onboarding.ApplicationConfiguration' | translate"
+      >
+        <h3 class="mb-5 text-lg font-semibold">{{ 'XP.Onboarding.ApplicationConfiguration' | translate }}</h3>
+        @if (isReady() && !settingsOnly()) {
+          <p role="status" class="flex items-center gap-2 text-sm text-text-success">
+            <z-icon zType="circle-check" aria-hidden="true" />
+            {{ 'XP.Onboarding.ApplicationInitializedDescription' | translate }}
+          </p>
+          <ng-container [ngTemplateOutlet]="editSettings" />
+        } @else {
+          <xp-application-setup-form [state]="this" [compact]="true" [inline]="true" />
+        }
+      </section>
+    </div>
+  }
+  <ng-template #editSettings>
+    @if (needsSettings() && appDetail.status.initializationAccess === 'allowed') {
+      <button z-button zType="outline" class="mt-4" (click)="settingsOnly.set(true)">
+        {{ 'XP.Explore.Application.OrganizationSetup.Complete' | translate }}
+      </button>
+    }
+  </ng-template>
+} @else {
+  <p role="alert" class="py-4 text-sm text-destructive">
+    {{ setupError() || ('XP.Explore.Application.DetailsUnavailable' | translate) }}
+  </p>
+  <button z-button zType="outline" (click)="load()">
+    <z-icon zType="huge-refresh" />{{ 'XP.Onboarding.ApplicationRetry' | translate }}
+  </button>
+}
+<ng-template #description>
+  @if (presentation()?.longDescription; as descriptionText) {
+    <p class="max-w-prose whitespace-pre-line text-sm leading-6 wrap-anywhere text-muted-foreground">
+      {{ descriptionText | i18n }}
+    </p>
+  }
+  @if (presentation()?.features?.length) {
+    <ul class="grid gap-4" [class]="organizationPage ? '@[520px]/detail:grid-cols-2' : 'sm:grid-cols-2'">
+      @for (feature of presentation()?.features; track feature.key) {
+        <li class="min-w-0 wrap-anywhere">
+          <p class="text-sm font-semibold">{{ feature.title | i18n }}</p>
+          <p class="mt-1 text-sm leading-6 text-muted-foreground">{{ feature.description | i18n }}</p>
+        </li>
+      }
+    </ul>
+  }
+</ng-template>
+<ng-template #resources>
+  <section class="border-t border-border pt-6" [attr.aria-label]="'XP.Onboarding.ApplicationResources' | translate">
+    <h3 class="text-base font-semibold">{{ 'XP.Onboarding.ApplicationResources' | translate }}</h3>
+    <ul class="mt-3 space-y-2">
+      @for (resource of initializationSteps(); track $index) {
+        <li class="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
+          <z-icon zType="check" class="mt-1 shrink-0" aria-hidden="true" />
+          <span>{{ resource | i18n }}</span>
+        </li>
+      }
+    </ul>
+  </section>
+</ng-template>

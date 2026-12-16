@@ -125,6 +125,107 @@ describe('application onboarding catalog', () => {
     return { navigation }
   }
 
+  it('filters locally by feature and status without changing the selected app or the organization totals', async () => {
+    const { navigation } = organizationNavigation()
+    const current = item('Current')
+    const ready = item('Ready')
+    ready.application.status.status = 'ready'
+    ready.application.application.config.presentation = {
+      features: [{ key: 'trace', title: 'Request tracing', description: 'Review call history' }]
+    }
+    const unavailable = item('Unavailable')
+    unavailable.availability = 'unavailable'
+    const installable: SetupApplicationCatalogItem = {
+      ...item('Installable'),
+      application: undefined,
+      availability: 'installable'
+    }
+    applications.getCatalog.mockReturnValue(of([current, ready, unavailable, installable]))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    const component = fixture.componentInstance
+    fixture.detectChanges()
+    await fixture.whenStable()
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('z-search-input')).not.toBeNull()
+    expect(fixture.nativeElement.querySelectorAll('button[z-button][data-setup-app]')).toHaveLength(4)
+    component.search.setValue('  TRACING ')
+    fixture.detectChanges()
+    expect(component.filtered()).toEqual([ready])
+    expect(fixture.nativeElement.textContent).toContain('XP.EntryOnboarding.OutsideResults')
+    component.search.setValue('call history')
+    expect(component.filtered()).toEqual([ready])
+    component.statusFilter.set('pending')
+    fixture.detectChanges()
+    expect(fixture.nativeElement.textContent).toContain('XP.Onboarding.NoMatchingApplications')
+    expect(component.readyCount()).toBe(1)
+    expect(component.canFinish()).toBe(true)
+    component.search.setValue('')
+    for (const [filter, match] of [
+      ['pending', current],
+      ['ready', ready],
+      ['unavailable', unavailable],
+      ['installable', installable]
+    ] as const) {
+      component.statusFilter.set(filter)
+      expect(component.filtered()).toEqual([match])
+    }
+    component.clearFilters()
+    expect(component.installed()).toHaveLength(3)
+    expect(component.uninstalled()).toEqual([installable])
+    expect(component.selected()).toBe(current)
+    expect(navigation.select).not.toHaveBeenCalled()
+    expect(applications.getCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('can return to the directory and reopen the active app without reloading or writing progress', async () => {
+    const { navigation } = organizationNavigation()
+    const current = item('Current')
+    applications.getCatalog.mockReturnValue(of([current]))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    const component = fixture.componentInstance
+    fixture.detectChanges()
+    await fixture.whenStable()
+    fixture.detectChanges()
+    const panel = fixture.nativeElement.querySelector('xp-application-setup-inline')
+    expect(panel).not.toBeNull()
+    for (let visit = 0; visit < 2; visit++) {
+      expect(component.showDetail()).toBe(false)
+      await component.selectApplication(current)
+      fixture.detectChanges()
+      expect(component.showDetail()).toBe(true)
+      expect(fixture.nativeElement.querySelector('xp-application-setup-inline')).toBe(panel)
+      component.showDirectory()
+      fixture.detectChanges()
+    }
+    expect(navigation.select).not.toHaveBeenCalled()
+    expect(applications.getCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('distinguishes a loading or failed catalog from a confirmed empty directory', async () => {
+    const { navigation } = organizationNavigation()
+    navigation.completed = () => true
+    const catalog = new Subject<SetupApplicationCatalogItem[]>()
+    applications.getCatalog.mockReturnValueOnce(catalog)
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    const component = fixture.componentInstance
+    fixture.detectChanges()
+    expect(component.canFinish()).toBe(false)
+    expect(fixture.nativeElement.textContent).toContain('XP.EntryOnboarding.LoadStatus')
+    catalog.error(new Error('Catalog offline'))
+    await fixture.whenStable()
+    fixture.detectChanges()
+    expect(fixture.nativeElement.textContent).toContain('XP.EntryOnboarding.UnknownStatus')
+    expect(component.canFinish()).toBe(false)
+    expect(fixture.nativeElement.querySelector('footer button:last-child').disabled).toBe(true)
+    applications.getCatalog.mockReturnValueOnce(of([]))
+    await component.retryReadOrSelection()
+    fixture.detectChanges()
+    expect(fixture.nativeElement.textContent).toContain('XP.EntryOnboarding.EmptyDirectory')
+    expect(component.catalogFailed()).toBe(false)
+    expect(component.canFinish()).toBe(true)
+    expect(navigation.finish).not.toHaveBeenCalled()
+  })
+
   it('opens organization application details directly without a second selection or initialization', async () => {
     const { navigation } = organizationNavigation()
     const catalog = [item('First'), item('Second')]
@@ -142,6 +243,93 @@ describe('application onboarding catalog', () => {
     expect(coordinator.start).not.toHaveBeenCalled()
     expect(coordinator.prepare).not.toHaveBeenCalled()
     expect(fixture.componentInstance.canFinish()).toBe(false)
+  })
+
+  it('coalesces rapid browsing, skips duplicate clicks and waits for the latest selection before finishing', async () => {
+    const { navigation } = organizationNavigation()
+    let release: () => void
+    const select = jest.spyOn(navigation, 'select')
+    select.mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)))
+    const catalog = [item('First'), item('Second'), item('Third')]
+    catalog[0].application.status.status = 'ready'
+    applications.getCatalog.mockReturnValue(of(catalog))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    const component = fixture.componentInstance
+    await component.load()
+    await component.selectApplication(catalog[0])
+    expect(select).not.toHaveBeenCalled()
+    const writes = [1, 2, 0, 0].map((index) => component.selectApplication(catalog[index]))
+    expect(component.selected()?.appName).toBe('First')
+    expect(select).toHaveBeenCalledTimes(1)
+    const finish = component.enterOrganization()
+    expect(navigation.finish).not.toHaveBeenCalled()
+    component.prepareApplication(catalog[1])
+    expect(coordinator.prepare).not.toHaveBeenCalled()
+    release()
+    await Promise.all(writes)
+    expect(await finish).toBe(true)
+    expect(select.mock.calls.map(([app]) => app.appName)).toEqual(['Second', 'First'])
+    expect(navigation.finish).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not persist the automatic fallback if a refresh removes the selected app during a save', async () => {
+    const { navigation } = organizationNavigation()
+    let release: () => void
+    const select = jest.spyOn(navigation, 'select')
+    select.mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)))
+    const catalog = [item('First'), item('Second'), item('Third')]
+    applications.getCatalog.mockReturnValue(of(catalog))
+    const component = TestBed.createComponent(SetupApplicationsComponent).componentInstance
+    await component.load()
+    const writes = [component.selectApplication(catalog[1]), component.selectApplication(catalog[2])]
+    applications.getCatalog.mockReturnValue(of([catalog[0]]))
+    await component.load('recheck')
+    release()
+    await Promise.all(writes)
+    expect(component.selected()?.appName).toBe('First')
+    expect(select).toHaveBeenCalledTimes(1)
+    expect(component.selectionError()).toBeNull()
+  })
+
+  it('keeps the latest panel on conflict and only retries the selection on request', async () => {
+    const { navigation } = organizationNavigation()
+    const select = jest.spyOn(navigation, 'select').mockRejectedValueOnce(new Error('Revision conflict'))
+    const catalog = [item('First'), item('Second'), item('Third')]
+    catalog[0].application.status.status = 'ready'
+    applications.getCatalog.mockReturnValue(of(catalog))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    const component = fixture.componentInstance
+    fixture.detectChanges()
+    await component.load()
+    await Promise.all([component.selectApplication(catalog[1]), component.selectApplication(catalog[2])])
+    fixture.detectChanges()
+    expect(component.selectionError()).toContain('Revision conflict')
+    expect(component.selected()?.appName).toBe('Third')
+    expect(select).toHaveBeenCalledTimes(1)
+    expect(await component.enterOrganization()).toBe(false)
+    expect(navigation.finish).not.toHaveBeenCalled()
+    applications.getCatalog.mockClear()
+    await component.retryReadOrSelection()
+    expect(select).toHaveBeenLastCalledWith({ pluginName: 'fixture', appName: 'Third' })
+    expect(component.selectionError()).toBeNull()
+    expect(applications.getCatalog).not.toHaveBeenCalled()
+  })
+
+  it('drops queued browsing when leaving the current organization', async () => {
+    const { navigation } = organizationNavigation()
+    let release: () => void
+    const select = jest.spyOn(navigation, 'select')
+    select.mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)))
+    const catalog = [item('First'), item('Second'), item('Third')]
+    applications.getCatalog.mockReturnValue(of(catalog))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    const component = fixture.componentInstance
+    await component.load()
+    const writes = [component.selectApplication(catalog[1]), component.selectApplication(catalog[2])]
+    fixture.destroy()
+    release()
+    await Promise.all(writes)
+    expect(select).toHaveBeenCalledTimes(1)
   })
 
   it('finishes with ready applications without requiring every browsed app to be initialized', async () => {
@@ -409,8 +597,16 @@ describe('application onboarding catalog', () => {
   })
 
   it('binds real organization forms immediately and retains unfinished input when switching', async () => {
-    organizationNavigation()
+    const { navigation } = organizationNavigation()
+    let release: () => void
+    jest.spyOn(navigation, 'select').mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)))
     const catalog = [item('First'), item('Second')]
+    catalog[0].application.application.config.presentation = {
+      initializationSteps: ['Prepare workspace', 'Publish assistant'],
+      dataScope: 'Organization only',
+      longDescription: 'Details behind the disclosure',
+      features: [{ key: 'overview', title: 'Timeline' }]
+    }
     applications.getCatalog.mockReturnValue(of(catalog))
     const getDetail = jest.fn((_plugin: string, appName: string) =>
       of({
@@ -456,8 +652,13 @@ describe('application onboarding catalog', () => {
     const first = fixture.debugElement.query(By.directive(ApplicationSetupInlineComponent))
       .componentInstance as ApplicationSetupInlineComponent
     expect(first.application()?.appName).toBe('First')
+    const content = fixture.nativeElement.querySelector('xp-application-setup-inline')
+    expect(content.querySelector('xp-application-setup-form').textContent).toContain('Organization only')
+    expect(content.querySelector('ol').textContent).toContain('Prepare workspace')
+    expect(content.querySelector('z-accordion-title').textContent).toContain('Timeline')
+    expect(content.textContent).not.toContain('Details behind the disclosure')
     first.primaryModel.set({ model: 'unfinished-choice' })
-    await fixture.componentInstance.selectApplication(catalog[1])
+    const saving = fixture.componentInstance.selectApplication(catalog[1])
     fixture.detectChanges()
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
     fixture.detectChanges()
@@ -465,6 +666,9 @@ describe('application onboarding catalog', () => {
     expect(
       panels.map((panel) => (panel.componentInstance as ApplicationSetupInlineComponent).application()?.appName)
     ).toEqual(['First', 'Second'])
+    expect(fixture.nativeElement.querySelector('#application-detail-title').textContent).toContain('Second')
+    release()
+    await saving
     await fixture.componentInstance.selectApplication(catalog[0])
     fixture.detectChanges()
     expect(first.primaryModel()?.model).toBe('unfinished-choice')

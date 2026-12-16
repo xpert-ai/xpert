@@ -115,15 +115,30 @@
         state().modelRequirements().vision ||
         state().modelRequirements().speechToText
       ) {
-        <div [class]="compact() ? 'space-y-5' : 'mt-8 space-y-5'">
+        <div
+          [class]="
+            organizationPage()
+              ? 'grid min-w-0 gap-5 @[680px]/detail:has-[>div:nth-child(2)]:grid-cols-2'
+              : compact()
+                ? 'space-y-5'
+                : 'mt-8 space-y-5'
+          "
+        >
           @if (state().modelRequirements().primary) {
             <div>
               <div class="text-sm font-semibold text-foreground">
                 {{ 'XP.Explore.Application.PrimaryModel' | translate }}
+                @if (organizationPage()) {
+                  <span class="ml-1 font-normal text-muted-foreground">{{
+                    'XP.EntryOnboarding.Required' | translate
+                  }}</span>
+                }
               </div>
-              <p class="mt-1 text-sm text-muted-foreground">
-                {{ 'XP.Explore.Application.PrimaryModelDescription' | translate }}
-              </p>
+              @if (!organizationPage()) {
+                <p class="mt-1 text-sm text-muted-foreground">
+                  {{ 'XP.Explore.Application.PrimaryModelDescription' | translate }}
+                </p>
+              }
               <copilot-model-select
                 class="mt-2 block w-full"
                 hiddenLabel
@@ -136,6 +151,11 @@
                 [(ngModel)]="state().primaryModel"
                 [ngModelOptions]="{ standalone: true }"
               />
+              @if (organizationPage()) {
+                <p class="mt-2 text-sm leading-6 text-muted-foreground">
+                  {{ 'XP.Explore.Application.PrimaryModelDescription' | translate }}
+                </p>
+              }
             </div>
           }
           @if (state().modelRequirements().embedding) {
@@ -275,14 +295,21 @@
         }
       }
 
-      <div class="mt-6 rounded-xl border border-border p-4">
+      <div class="mt-6" [class]="organizationPage() ? '' : 'rounded-xl border border-border p-4'">
         <div class="flex gap-3">
-          <z-icon zType="huge-lock" zSize="sm" class="mt-1 text-muted-foreground" />
+          <z-icon
+            [zType]="organizationPage() ? 'huge-shield-check' : 'huge-lock'"
+            [zSize]="organizationPage() ? 'default' : 'sm'"
+            class="mt-0.5 shrink-0 text-muted-foreground"
+          />
           <div>
             <div class="text-sm font-semibold text-foreground">
               {{ 'XP.Explore.Application.DataScope' | translate: { Default: 'Data scope' } }}
             </div>
-            <p class="mt-1 text-xs leading-5 text-muted-foreground">
+            <p
+              class="mt-1 wrap-anywhere text-muted-foreground"
+              [class]="organizationPage() ? 'text-sm leading-6' : 'text-xs leading-5'"
+            >
               {{
                 state().application()?.scope === 'personal'
                   ? ('XP.Explore.Application.PersonalDataScope' | translate)
@@ -313,11 +340,27 @@
       <button
         z-button
         type="button"
+        [zSize]="organizationPage() ? 'lg' : 'default'"
+        [class]="
+          organizationPage()
+            ? 'h-auto min-h-10 max-w-full whitespace-normal wrap-anywhere px-4 py-2 hover:bg-primary/90 @max-[420px]/detail:w-full'
+            : ''
+        "
         [zLoading]="state().initializing()"
         [zDisabled]="!state().canSubmit()"
         (click)="state().initialize()"
       >
-        {{ state().initializeActionLabel() }}
+        @if (
+          organizationPage() &&
+          state().status() === 'not_installed' &&
+          !state().initializing() &&
+          appDetail.preflight.canInitialize
+        ) {
+          {{ 'XP.EntryOnboarding.InitializeNamed' | translate: { name: appDetail.application.displayName | i18n } }}
+          <z-icon zType="huge-arrow-right" />
+        } @else {
+          {{ state().initializeActionLabel() }}
+        }
       </button>
     }
     @if (!inline()) {
