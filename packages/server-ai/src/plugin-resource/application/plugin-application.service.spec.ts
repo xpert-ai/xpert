@@ -235,6 +235,7 @@ describe('PluginApplicationService', () => {
             {
                 type: 'app',
                 name: 'example-app',
+                icon: { type: 'svg', value: '<svg/>' },
                 appConfig: {
                     scope: ['organization', 'personal'],
                     assistantTemplateKey: 'assistant',
@@ -247,7 +248,11 @@ describe('PluginApplicationService', () => {
         expect(cards).toHaveLength(1)
         expect(cards[0]).toMatchObject({
             hasCardImages: true,
-            application: { scope: 'personal', config: { presentation: { tagline: 'Card summary' } } },
+            application: {
+                scope: 'personal',
+                icon: { type: 'svg', value: '<svg/>' },
+                config: { presentation: { tagline: 'Card summary' } }
+            },
             status: { installationScope: 'personal' }
         })
         expect(JSON.stringify(cards)).not.toContain(cover)

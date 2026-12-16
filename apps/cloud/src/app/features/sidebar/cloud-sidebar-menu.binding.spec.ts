@@ -8,20 +8,21 @@ import { BehaviorSubject } from 'rxjs'
 import { Store } from '../../@core/state'
 import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
 import { CloudSidebarAssistantsComponent } from './cloud-sidebar-assistants.component'
+import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
 import { CloudSidebarMenuComponent } from './cloud-sidebar-menu.component'
 import { SettingsNavigationService } from '../setting/settings-navigation.service'
 
 jest.mock('./cloud-sidebar-assistants.component', () => {
-  const { Component, signal, input } = jest.requireActual('@angular/core')
+  const { Component, signal, Input } = jest.requireActual('@angular/core')
 
   @Component({ standalone: true, selector: 'xp-cloud-sidebar-assistants', template: '' })
   class CloudSidebarAssistantsComponent {
     readonly isBosiConfigured = signal(false)
     readonly bosiLibrary = signal(null)
     readonly activateBosiPanel = jest.fn()
-    readonly collapsed = input(false)
-    readonly enabled = input(true)
-    readonly embedded = input(false)
+    @Input() collapsed = false
+    @Input() enabled = true
+    @Input() embedded = false
   }
 
   return { CloudSidebarAssistantsComponent }
@@ -77,7 +78,7 @@ describe('CloudSidebarMenuComponent binding visibility', () => {
         title: 'Explore',
         link: '/explore',
         icon: 'huge-discover-circle',
-        data: { sidebarSection: 'explore', translationKey: 'Explore' }
+        data: { sidebarSection: 'explore', panel: 'explore', translationKey: 'Explore' }
       }
     ])
     fixture.detectChanges()
@@ -90,9 +91,9 @@ describe('CloudSidebarMenuComponent binding visibility', () => {
         .find((item) => item.data?.translationKey === 'More')
 
     expect(more()).toBeUndefined()
-    const direct = () => fixture.debugElement.queryAll(By.css('[data-sidebar-direct]'))
-    expect(direct().map((el) => el.attributes['aria-label'])).toEqual(['XP.MENU.Explore'])
-    expect(direct().some((el) => el.attributes['data-sidebar-panel-title'])).toBe(false)
+    const explore = () => fixture.debugElement.queryAll(By.css('[data-sidebar-panel-title="XP.MENU.Explore"]'))
+    expect(explore().map((el) => el.attributes['aria-label'])).toEqual(['XP.MENU.Explore'])
+    expect(explore()[0].injector.get(CloudSidebarPanelTriggerDirective).xpSidebarPanelKey()).toBe('explore')
 
     assistants.isBosiConfigured.set(true)
     fixture.detectChanges()
@@ -103,7 +104,7 @@ describe('CloudSidebarMenuComponent binding visibility', () => {
     fixture.detectChanges()
     const item = more()!.children![0]
     expect(item.data.action).toBe('openBosiLibrary')
-    expect(direct()).toHaveLength(1)
+    expect(explore()).toHaveLength(1)
     const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
     fixture.componentInstance.onMenuClick(new Event('click'), item)
     await fixture.whenStable()
@@ -122,7 +123,7 @@ describe('CloudSidebarMenuComponent binding visibility', () => {
     assistants.isBosiConfigured.set(false)
     fixture.detectChanges()
     expect(more()).toBeUndefined()
-    expect(direct()).toHaveLength(1)
+    expect(explore()).toHaveLength(1)
     expect(fixture.debugElement.query(By.directive(CloudSidebarAssistantsComponent)).componentInstance).toBe(assistants)
 
     assistants.isBosiConfigured.set(true)

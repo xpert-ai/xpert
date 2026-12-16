@@ -3384,6 +3384,41 @@
       "WorkspaceScopeCommandsHelp": "工作空间提示词按关联范围默认启用，可在此单独停用。技能命令仍由当前命令配置控制。"
     },
     "Explore": {
+      "AppDirectory": {
+        "ShowAll": "查看全部（{{count}}）",
+        "Collapse": "收起",
+        "Featured": "精选应用",
+        "More": "更多应用",
+        "Results": "筛选结果",
+        "All": "全部应用",
+        "Open": "打开",
+        "Install": "安装",
+        "Initialize": "初始化",
+        "Details": "查看详情",
+        "Confirm": "安装「{{name}}」？",
+        "Group": {
+          "official": "官方应用",
+          "community": "社区应用",
+          "installed": "其他已安装应用"
+        },
+        "InstallScope": {
+          "system": "将为整个平台安装系统插件 {{plugin}} 及其依赖。安装后，可单独为「{{organization}}」配置此应用。",
+          "tenant": "将为当前租户安装插件 {{plugin}} 及其依赖。安装后，可单独为「{{organization}}」配置此应用。",
+          "organization": "将为「{{organization}}」安装插件 {{plugin}} 及其依赖。安装完成后，可继续配置此应用。"
+        },
+        "Stage": {
+          "installing": "正在安装…",
+          "activating": "正在启用…",
+          "initializing": "正在初始化…",
+          "waiting_restart": "等待重启",
+          "restarting": "正在重启…"
+        },
+        "Loading": "正在加载应用…",
+        "LoadFailed": "已安装应用加载失败。",
+        "Partial": "部分市场应用加载失败。",
+        "Reset": "清除搜索和筛选",
+        "NoMatches": "没有符合当前搜索和筛选条件的应用。"
+      },
       "Directory": {
         "Title": "探索",
         "AllScenes": "全部场景",

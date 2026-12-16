@@ -1,5 +1,5 @@
 @if (featureContextHydrated()) {
-  <xp-explore-navigation [section]="section()" [search]="search()" [connectorWorkspaceId]="connectorWorkspaceId()">
+  <xp-explore-navigation [section]="section()">
     <ng-container exploreTools>
       <z-search-input
         class="min-w-0 flex-1 @xl/explore:max-w-80 @4xl/explore:max-w-sm"
@@ -52,6 +52,11 @@
           [search]="search()"
           [workspace]="workspaceTarget()"
         />
+      }
+      @case ('applications') {
+        @for (scope of [applicationScope()]; track scope) {
+          <xp-explore-applications [search]="search()" (clearSearch)="clearSearch()" />
+        }
       }
       @case ('skills') {
         <xp-explore-skills

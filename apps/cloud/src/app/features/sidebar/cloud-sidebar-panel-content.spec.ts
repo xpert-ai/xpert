@@ -13,7 +13,10 @@ import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger
   imports: [CloudSidebarHoverPanelDirective, CloudSidebarPanelTriggerDirective, RouterModule],
   template: `
     <nav [xpSidebarHoverPanel]="true" [xpSidebarPanelScope]="scope" (pinnedPanelWidthChange)="width = $event">
-      <button data-sidebar-direct><span>Explore</span></button>
+      <button data-sidebar-panel-title="Explore" [xpSidebarPanelTrigger]="explore" xpSidebarPanelKey="explore">
+        Explore
+      </button>
+      <ng-template #explore><a routerLink="/explore">Applications</a></ng-template>
       @if (allowed) {
         <button data-sidebar-panel-title="Bosi" [xpSidebarPanelTrigger]="bosi" xpSidebarPanelKey="bosi">Bosi</button>
         <button
@@ -183,21 +186,18 @@ describe('shared sidebar panel content', () => {
     expect(TestBed.inject(Router).url).toBe('/')
   }))
 
-  it('releases the pinned width on a direct link and restores it on explicit panel selection only', fakeAsync(() => {
+  it('keeps the panel pinned when switching between Explore and Bosi', fakeAsync(() => {
     click('Bosi')
     region().querySelector<HTMLButtonElement>('[data-sidebar-panel-pin]')!.click()
     fixture.detectChanges()
     const width = fixture.componentInstance.width
     expect(width).toBeGreaterThan(0)
-    fixture.nativeElement.querySelector('[data-sidebar-direct] span').click()
-    fixture.detectChanges()
-    expect(fixture.componentInstance.width).toBe(0)
-    expect(region().getAttribute('aria-hidden')).toBe('true')
-    hover('Bosi')
-    tick(120)
-    fixture.detectChanges()
-    expect(fixture.componentInstance.width).toBe(0)
+    click('Explore')
+    expect(fixture.componentInstance.width).toBe(width)
+    expect(region().textContent).toContain('Applications')
+    expect(trigger('Explore').getAttribute('aria-expanded')).toBe('true')
     click('Bosi')
+    expect(region().textContent).toContain('Bosi resources')
     expect(fixture.componentInstance.width).toBe(width)
     expect(region().querySelector('[data-sidebar-panel-pin]')?.getAttribute('aria-pressed')).toBe('true')
   }))

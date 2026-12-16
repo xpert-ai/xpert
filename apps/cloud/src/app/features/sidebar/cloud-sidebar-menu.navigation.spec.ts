@@ -128,10 +128,25 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
     component.openPrimaryMenu(new MouseEvent('click'), {
       title: 'Explore',
       link: '/explore',
-      data: { sidebarSection: 'explore' }
+      data: { sidebarSection: 'explore', panel: 'explore' }
     })
     await Promise.resolve()
     expect(router.navigateByUrl).toHaveBeenCalledWith('/explore')
+  })
+
+  it.each([
+    ['/explore?catalog=applications&search=test', false],
+    ['/chat/bosi/c', true]
+  ] as const)('keeps the current page when opening the Explore panel from %s (mobile=%s)', (url, mobile) => {
+    router.url = url
+    const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
+    fixture.componentRef.setInput('isMobile', mobile)
+    fixture.componentInstance.openPrimaryMenu(new MouseEvent('click'), {
+      title: 'Explore',
+      link: '/explore',
+      data: { sidebarSection: 'explore', panel: 'explore' }
+    })
+    expect(router.navigateByUrl).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -148,7 +163,7 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
     const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
     const component = fixture.componentInstance
     const items: CloudMenuItem[] = [
-      { title: 'Explore', link: '/explore', data: { sidebarSection: 'explore' } },
+      { title: 'Explore', link: '/explore', data: { sidebarSection: 'explore', panel: 'explore' } },
       { title: 'Workspace', link: '/xpert', pathMatch: 'prefix', data: { sidebarSection: 'workspaces' } }
     ]
     fixture.componentRef.setInput('menus', [

@@ -14,7 +14,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router, RouterModule } from '@angular/router'
 import { injectWorkspace, injectWorkspaceId } from '@cloud/app/@core/state'
-import { ZardIconComponent, ZardMenuImports, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { AIPermissionsEnum, isNil } from '@xpert-ai/contracts'
 import { Store } from '../../@core/state'
 import { TranslateService, TranslateModule } from '@ngx-translate/core'
@@ -62,9 +62,7 @@ import {
     CloudSidebarAssistantsComponent,
     CloudSidebarRecentTasksComponent,
     CloudSidebarProjectsComponent,
-    CloudSidebarWorkspacesComponent,
-    ...ZardMenuImports,
-    ...ZardTooltipImports
+    CloudSidebarWorkspacesComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -238,6 +236,8 @@ export class CloudSidebarMenuComponent {
       this.onMenuClick(event, item)
       return
     }
+    // Let the panel select a section without resetting an open catalog or dismissing the phone overlay.
+    if (item.data?.panel === 'explore' && (this.isMobile() || this.isActive(item))) return
     // Each module's first entry is available whenever its primary menu is authorized.
     const destination = modulePanelLinks(item.data?.panel, {
       resourceAdmin: false,

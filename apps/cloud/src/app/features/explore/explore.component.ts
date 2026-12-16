@@ -14,6 +14,7 @@ import {
 } from '@xpert-ai/headless-ui'
 import { map } from 'rxjs'
 import { injectQueryParams } from 'ngxtension/inject-query-params'
+import { ExploreApplicationsComponent } from './applications/explore-applications.component'
 import { ExploreAgentSquareComponent } from './agent-square/agent-square.component'
 import { exploreLinks, exploreSection } from './explore-navigation'
 import { ExploreNavigationComponent } from './explore-navigation.component'
@@ -35,6 +36,7 @@ import { ExploreSkillsComponent } from './skills/skills.component'
     ExploreNavigationComponent,
     ExploreScopeComponent,
     ExploreAgentSquareComponent,
+    ExploreApplicationsComponent,
     ExploreSkillsComponent,
     ExploreConnectorsComponent
   ],
@@ -71,7 +73,7 @@ export class ExploreComponent {
   readonly connectorWorkspaceId = computed(() => (this.section() === 'connectors' ? this.#queryWorkspace() : null))
   readonly workspace = rxResource({
     params: () =>
-      this.#scope.isTenant()
+      this.#scope.isTenant() || this.section() === 'applications'
         ? undefined
         : {
             scope: this.#scope.key(),
@@ -85,6 +87,8 @@ export class ExploreComponent {
         : this.#workspaceService.getMyDefault({ purpose: 'authoring' })
   })
   readonly workspaceTarget = computed(() => (this.workspace.hasValue() ? this.workspace.value() : null))
+  // Reset scoped setup progress and pending callbacks when switching organization.
+  readonly applicationScope = this.#scope.key
   readonly tenant = this.#scope.isTenant
   readonly link = computed(() => exploreLinks[this.section()])
   readonly mode = computed(() => (this.#queryMode() === 'mine' ? 'mine' : 'square'))

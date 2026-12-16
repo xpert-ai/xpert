@@ -40,25 +40,7 @@
           </ng-template>
         }
         @for (item of group.primaryItems; track item.link) {
-          @let label = menuTitleKey(item) | translate: { Default: item.title };
-          @let active = isActive(item);
-          <button
-            type="button"
-            class="cloud-sidebar-menu__item"
-            [class.is-active]="active"
-            [attr.aria-current]="active ? 'page' : null"
-            [attr.aria-label]="label"
-            [zTooltip]="label"
-            zPosition="right"
-            [zDisabled]="!collapsed()"
-            data-sidebar-direct
-            (click)="openPrimaryMenu($event, item)"
-          >
-            <span class="cloud-sidebar-menu__icon" aria-hidden="true"><z-icon [zType]="item.icon" /></span>
-            @if (!collapsed()) {
-              <span class="cloud-sidebar-menu__title">{{ label }}</span>
-            }
-          </button>
+          <ng-container [ngTemplateOutlet]="moduleEntry" [ngTemplateOutletContext]="{ $implicit: item }" />
         }
         <xp-cloud-sidebar-assistants
           class="cloud-sidebar-menu__assistant-list"
@@ -105,27 +87,7 @@
                   }
                 </button>
               } @else {
-                <button
-                  type="button"
-                  class="cloud-sidebar-menu__item"
-                  [class.is-active]="isActive(item)"
-                  [attr.aria-label]="menuTitleKey(item) | translate: { Default: item.title }"
-                  [attr.data-sidebar-panel-title]="menuTitleKey(item) | translate: { Default: item.title }"
-                  [attr.data-onboarding-target]="item.data.onboardingTarget || null"
-                  [xpSidebarPanelTrigger]="modulePanel"
-                  [xpSidebarPanelKey]="item.data.panel || item.link"
-                  (panelSelected)="openPrimaryMenu($event, item)"
-                >
-                  <span class="cloud-sidebar-menu__icon"><z-icon [zType]="item.icon" /></span>
-                  @if (!collapsed()) {
-                    <span class="cloud-sidebar-menu__title">{{
-                      menuTitleKey(item) | translate: { Default: item.title }
-                    }}</span>
-                  }
-                </button>
-                <ng-template #modulePanel let-query>
-                  <xp-sidebar-module-panel [menu]="item" [query]="query" />
-                </ng-template>
+                <ng-container [ngTemplateOutlet]="moduleEntry" [ngTemplateOutletContext]="{ $implicit: item }" />
               }
             </li>
           }
@@ -134,6 +96,31 @@
     </section>
   }
 </div>
+
+<ng-template #moduleEntry let-item>
+  @let label = menuTitleKey(item) | translate: { Default: item.title };
+  @let active = isActive(item);
+  <button
+    type="button"
+    class="cloud-sidebar-menu__item"
+    [class.is-active]="active"
+    [attr.aria-current]="active ? 'page' : null"
+    [attr.aria-label]="label"
+    [attr.data-sidebar-panel-title]="label"
+    [attr.data-onboarding-target]="item.data.onboardingTarget || null"
+    [xpSidebarPanelTrigger]="modulePanel"
+    [xpSidebarPanelKey]="item.data.panel || item.link"
+    (panelSelected)="openPrimaryMenu($event, item)"
+  >
+    <span class="cloud-sidebar-menu__icon"><z-icon [zType]="item.icon" /></span>
+    @if (!collapsed()) {
+      <span class="cloud-sidebar-menu__title">{{ label }}</span>
+    }
+  </button>
+  <ng-template #modulePanel let-query>
+    <xp-sidebar-module-panel [menu]="item" [query]="query" />
+  </ng-template>
+</ng-template>
 
 <ng-template #bosiItem let-item>
   <button

@@ -296,7 +296,10 @@ describe('getFeatureMenus', () => {
         (item) => item.link === '/explore' || item.link === '/xpert' || item.data.workspaceSection === 'files'
       )
       expect(entries.map((item) => item.data.translationKey)).toEqual(['Explore', 'Workspace'])
-      expect(entries[0]).toMatchObject({ icon: 'huge-discover-circle', data: { sidebarSection: 'explore' } })
+      expect(entries[0]).toMatchObject({
+        icon: 'huge-discover-circle',
+        data: { sidebarSection: 'explore', panel: 'explore' }
+      })
       for (const entry of entries) {
         expect(entry.data.permissionKeys).toEqual([AIPermissionsEnum.XPERT_EDIT])
         expect(entry.data.featureKey).toBe(AiFeatureEnum.FEATURE_XPERT)

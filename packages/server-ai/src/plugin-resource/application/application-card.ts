@@ -15,7 +15,11 @@ export function applicationCard(app: PluginTemplateApplicationSummary) {
             displayName,
             description,
             scope,
-            icon: icon?.type === 'emoji' ? icon : undefined,
+            // Keep list-sized icons inline so a directory never needs a thumbnail request per row.
+            icon:
+                icon && typeof icon.value === 'string' && icon.value.length <= 8192
+                    ? { type: icon.type, value: icon.value }
+                    : undefined,
             config: { scope: app.config.scope, presentation: { tagline, developer } }
         }
     }

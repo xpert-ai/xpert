@@ -10,7 +10,7 @@ import { AiFeatureEnum, AIPermissionsEnum, RequestScopeLevel, RolesEnum, Store }
 import { SettingsNavigationService } from '../setting/settings-navigation.service'
 import { CloudMenuItem } from './cloud-sidebar-menu.types'
 import { CloudSidebarPanelLinksComponent } from './cloud-sidebar-panel-links.component'
-import { modulePanelLinks } from './cloud-sidebar-module-navigation'
+import { explorePanelLinks, modulePanelLinks } from './cloud-sidebar-module-navigation'
 
 @Component({
   standalone: true,
@@ -31,7 +31,7 @@ import { modulePanelLinks } from './cloud-sidebar-module-navigation'
         }
       }
     } @else {
-      <xp-sidebar-panel-links [items]="links()" [query]="query()" [showEmpty]="!query().trim()" />
+      <xp-sidebar-panel-links [items]="links()" [query]="query()" [showEmpty]="!searchSources().length" />
       @if (query().trim()) {
         @for (source of searchSources(); track source) {
           <xp-sidebar-search-results [source]="source" [query]="query()" />
@@ -103,6 +103,13 @@ export class CloudSidebarModulePanelComponent {
   })
   readonly links = computed(() => {
     this.permissions()
+    if (this.menu().data.panel === 'explore') {
+      if (!this.hydrated()) return []
+      return explorePanelLinks(
+        this.router.parseUrl(this.url()),
+        this.store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_MARKETPLACE)
+      )
+    }
     const links = modulePanelLinks(this.menu().data.panel, {
       resourceAdmin: [RolesEnum.ADMIN, RolesEnum.SUPER_ADMIN].some((role) => role === this.user()?.role?.name),
       monitoring:

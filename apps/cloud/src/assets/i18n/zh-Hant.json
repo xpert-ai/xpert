@@ -703,6 +703,41 @@
     },
     "Title": "元數分析雲",
     "Explore": {
+      "AppDirectory": {
+        "ShowAll": "查看全部（{{count}}）",
+        "Collapse": "收起",
+        "Featured": "精選應用",
+        "More": "更多應用",
+        "Results": "篩選結果",
+        "All": "全部應用",
+        "Open": "開啟",
+        "Install": "安裝",
+        "Initialize": "初始化",
+        "Details": "檢視詳情",
+        "Confirm": "安裝「{{name}}」？",
+        "Group": {
+          "official": "官方應用",
+          "community": "社群應用",
+          "installed": "其他已安裝應用"
+        },
+        "InstallScope": {
+          "system": "將為整個平台安裝系統外掛程式 {{plugin}} 及其相依項目。安裝後可單獨為「{{organization}}」設定此應用。",
+          "tenant": "將為目前租戶安裝 {{plugin}} 及其相依項目。安裝後可單獨為「{{organization}}」設定此應用。",
+          "organization": "將為「{{organization}}」安裝 {{plugin}} 及其相依項目。安裝後可繼續設定此應用。"
+        },
+        "Stage": {
+          "installing": "正在安裝…",
+          "activating": "正在啟用…",
+          "initializing": "正在初始化…",
+          "waiting_restart": "等待重新啟動",
+          "restarting": "正在重新啟動…"
+        },
+        "Loading": "正在載入應用…",
+        "LoadFailed": "已安裝應用載入失敗。",
+        "Partial": "部分市集應用載入失敗。",
+        "Reset": "清除搜尋與篩選",
+        "NoMatches": "沒有符合目前搜尋和篩選條件的應用。"
+      },
       "Directory": {
         "Title": "探索",
         "AllScenes": "全部場景",

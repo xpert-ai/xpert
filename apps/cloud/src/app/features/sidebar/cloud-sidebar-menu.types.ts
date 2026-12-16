@@ -20,7 +20,7 @@ export interface CloudMenuData {
   workspaceSection?: 'skills' | 'connectors' | 'files' | 'knowledges' | 'settings'
   action?: 'newBosiConversation' | 'openAssistantSettings' | 'openBosiLibrary'
   sidebarSection?: 'explore' | 'projects' | 'workspaces'
-  panel?: 'evolution' | 'plugins' | 'mcp' | 'models' | 'approvals' | 'settings'
+  panel?: 'explore' | 'evolution' | 'plugins' | 'mcp' | 'models' | 'approvals' | 'settings'
   [key: string]: unknown
 }
 

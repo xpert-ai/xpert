@@ -50,7 +50,6 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
   private closeTimer?: ReturnType<typeof setTimeout>
   private panelHovered = false
   private pinnedWidth = 0
-  private resumePin = false
   private phoneLayout = false
   private readonly sidebarResizeObserver =
     typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => this.onResize())
@@ -88,10 +87,6 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
 
   openRegistered(element: HTMLElement) {
     if (!this.xpSidebarHoverPanel() || !this.entries.get(element)?.().template) return false
-    if (this.resumePin) {
-      this.panel?.instance.pinned.set(true)
-      this.resumePin = false
-    }
     this.show(element)
     this.panel?.location.nativeElement.querySelector('[data-sidebar-panel-search]')?.focus()
     return true
@@ -129,7 +124,6 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
   }
 
   private resetPanel() {
-    this.resumePin = false
     this.close(false, true)
     this.panel?.instance.clearContent()
   }
@@ -184,13 +178,6 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
 
   @HostListener('click', ['$event'])
   onClick(event: MouseEvent) {
-    // Direct destinations have no panel. Restore pinning only on explicit panel selection, never on hover.
-    if (event.target instanceof Element && event.target.closest('[data-sidebar-direct]')) {
-      if (this.panel?.instance.pinned()) this.resumePin = true
-      this.close(false, true)
-      return
-    }
-
     const trigger = this.findTrigger(event.target)
     if (trigger && this.entries.get(trigger)?.().template && this.xpSidebarHoverPanel()) {
       event.preventDefault()
@@ -347,7 +334,6 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
   }
 
   private togglePinned() {
-    this.resumePin = false
     this.cancelTimers()
     this.panel?.instance.pinned.update((pinned) => !pinned)
     this.positionPanel()

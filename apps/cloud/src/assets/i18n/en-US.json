@@ -1137,6 +1137,41 @@
       "RemoteComponentLoadFailedHint": "The remote component did not start. Try again or review the technical details."
     },
     "Explore": {
+      "AppDirectory": {
+        "ShowAll": "Show all ({{count}})",
+        "Collapse": "Collapse",
+        "Featured": "Featured apps",
+        "More": "More apps",
+        "Results": "Results",
+        "All": "All apps",
+        "Open": "Open",
+        "Install": "Install",
+        "Initialize": "Set up",
+        "Details": "Details",
+        "Confirm": "Install {{name}}?",
+        "Group": {
+          "official": "Official apps",
+          "community": "Community apps",
+          "installed": "Other installed apps"
+        },
+        "InstallScope": {
+          "system": "This installs the system plugin {{plugin}} and its dependencies for this deployment. Configure the app separately for {{organization}}.",
+          "tenant": "This installs {{plugin}} and its dependencies for your tenant. Configure the app separately for {{organization}}.",
+          "organization": "This installs {{plugin}} and its dependencies for {{organization}}. You can then review the app settings."
+        },
+        "Stage": {
+          "installing": "Installing…",
+          "activating": "Activating…",
+          "initializing": "Setting up…",
+          "waiting_restart": "Waiting for restart",
+          "restarting": "Restarting…"
+        },
+        "Loading": "Loading apps…",
+        "LoadFailed": "Could not load installed apps.",
+        "Partial": "Some marketplace apps could not be loaded.",
+        "Reset": "Clear search and filters",
+        "NoMatches": "No apps match this search and these filters."
+      },
       "Directory": {
         "Title": "Explore",
         "AllScenes": "All scenarios",
