@@ -3,6 +3,7 @@ import { CommandBus } from '@nestjs/cqrs'
 import { getPluginApplicationScopes } from '@xpert-ai/contracts'
 import { ZodValidationPipe, EnsureSetupApplicationPluginCommand } from '@xpert-ai/server-core'
 import { z } from 'zod/v3'
+import { ApplicationReadOptions } from '../../plugin-resource/application/application-install-options'
 import { PluginApplicationService } from '../../plugin-resource/application/plugin-application.service'
 import { ApplicationNotificationsService } from '../../plugin-resource/application-setup/application-notifications.service'
 import { OrganizationSettingsService } from '../../plugin-resource/application-setup/organization-settings.service'
@@ -20,6 +21,8 @@ import {
 
 @Injectable()
 export abstract class ApplicationSetupController {
+    protected readonly readOptions: ApplicationReadOptions = {}
+
     constructor(
         private readonly applications: PluginApplicationService,
         private readonly settings: OrganizationSettingsService,
@@ -33,7 +36,7 @@ export abstract class ApplicationSetupController {
         @Query(new ZodValidationPipe(setupApplicationsQuery, invalidApplicationInitializeRequest))
         _query: z.output<typeof setupApplicationsQuery>
     ) {
-        return this.catalogService.catalog()
+        return this.catalogService.catalog(this.readOptions)
     }
 
     @Post('ensure-plugin')
@@ -50,7 +53,12 @@ export abstract class ApplicationSetupController {
         query: z.output<typeof setupApplicationDetailQuery>
     ) {
         await this.catalogService.assertPluginsReady(query.pluginName, query.appName)
-        const detail = await this.applications.getDetail(query.pluginName, query.appName, 'organization')
+        const detail = await this.applications.getDetail(
+            query.pluginName,
+            query.appName,
+            'organization',
+            this.readOptions
+        )
         if (!getPluginApplicationScopes(detail.application.config.scope).includes('organization')) {
             throw invalidApplicationInitializeRequest()
         }

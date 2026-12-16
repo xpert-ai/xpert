@@ -3,7 +3,7 @@ import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/application
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
 import { applicationStatus } from './application-status'
 import { ApplicationInitializationLocks } from './application-initialization-locks'
-import { ApplicationInstallOptions } from './application-install-options'
+import { ApplicationInstallOptions, ApplicationReadOptions } from './application-install-options'
 import { ApplicationDetailQuery } from './application-scope.schema'
 import { ApplicationUpdateService } from '../application-update/application-update.service'
 import { ApplicationUpdateInput } from '../application-update/application-update.schema'
@@ -66,6 +66,7 @@ import { PluginResourceInstallResult } from '../installation/plugin-resource-ins
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
 import { XpertWorkspaceService } from '../../xpert-workspace/workspace.service'
 import { loadedApplications, ResolvedApplication } from './loaded-applications'
+import { withoutApplicationScreenshots } from './plugin-application-assets'
 import { applicationCard, applicationCardImages } from './application-card'
 import {
     ApplicationToolsetChanges,
@@ -148,18 +149,19 @@ export class PluginApplicationService {
         pluginName: string,
         appName: string,
         installationScope?: PluginApplicationScope,
-        options: ApplicationInstallOptions = {}
+        options: ApplicationInstallOptions & ApplicationReadOptions = {}
     ): Promise<PluginApplicationDetail> {
         await this.applicationAccess.assertMembership()
-        const resolved = await this.resolveApplication(pluginName, appName, installationScope)
+        const resolved = await this.resolveApplication(pluginName, appName, installationScope, !options.setup)
         return {
             canUpdate:
+                !options.setup &&
                 resolved.source === 'native' &&
                 this.applicationUpdates &&
                 applicationInitializationAccess(resolved.application) === 'allowed'
                     ? await this.applicationUpdates.canUpdate(await this.findCurrentInstallation(resolved.application))
                     : false,
-            application: resolved.application,
+            application: options.setup ? withoutApplicationScreenshots(resolved.application) : resolved.application,
             composition: applicationComposition(resolved.application),
             status: await this.getStatusForApplication(resolved.application),
             preflight: await this.getPreflightForApplication(resolved.application, undefined, options)
@@ -211,20 +213,26 @@ export class PluginApplicationService {
 
     /** Returns card-sized installation state for every App exposed by effective loaded plugins. */
     async getStatuses(installationScope?: PluginApplicationScope): Promise<PluginApplicationStatusSummary[]> {
+        const apps = await this.getDefinitions(installationScope)
+        return Promise.all(apps.map((app) => this.getStatusForApplication(app)))
+    }
+
+    /** Visible definitions only, without health checks or image resolution. */
+    async getDefinitions(scope?: PluginApplicationScope) {
         await this.applicationAccess.assertMembership()
-        return Promise.all(
-            (await this.getApplications(installationScope, false)).map(({ application }) =>
-                this.getStatusForApplication(application)
-            )
-        )
+        return (await this.getApplications(scope, false)).map(({ application }) => application)
     }
 
     /** Returns trusted App card metadata with status for the current request scope. */
-    async getCatalog(installationScope?: PluginApplicationScope): Promise<PluginApplicationCatalogItem[]> {
+    async getCatalog(
+        installationScope?: PluginApplicationScope,
+        options: ApplicationReadOptions = {}
+    ): Promise<PluginApplicationCatalogItem[]> {
         await this.applicationAccess.assertMembership()
+        const apps = await this.getApplications(installationScope, !options.setup)
         return Promise.all(
-            (await this.getApplications(installationScope)).map(async ({ application, marketplace }) => ({
-                application,
+            apps.map(async ({ application, marketplace }) => ({
+                application: options.setup ? withoutApplicationScreenshots(application) : application,
                 marketplace,
                 status: await this.getStatusForApplication(application)
             }))
@@ -620,21 +628,12 @@ export class PluginApplicationService {
         resolveImages = true,
         target?: { pluginName: string; appName: string }
     ): Promise<ResolvedApplication[]> {
-        const native = loadedApplications(this.effectiveLoadedPlugins(), scope, resolveImages, target)
+        const native = loadedApplications(effectiveLoadedPlugins(this.loadedPlugins), scope, resolveImages, target)
         if (target && !target.pluginName.startsWith('agent-plugin/')) return native
         const portable = await this.queryBus.execute<ListAgentPluginApplicationsQuery, ResolvedApplication[]>(
             new ListAgentPluginApplicationsQuery(scope, resolveImages, target)
         )
         return [...native, ...portable]
-    }
-
-    /**
-     * Selects the latest loaded record visible to the current request scope.
-     * Process-global plugin registration must not make another tenant or
-     * organization's application contribution discoverable or executable.
-     */
-    private effectiveLoadedPlugins(): LoadedPluginRecord[] {
-        return effectiveLoadedPlugins(this.loadedPlugins)
     }
 
     /** Computes role, scope, and organization-visible model prerequisites. */

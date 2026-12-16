@@ -7,3 +7,8 @@ export interface ApplicationInstallOptions {
     knowledgebaseBindings?: ReadonlyMap<string, string>
     toolsetSourceIds?: readonly string[]
 }
+
+/** Organization setup does not display screenshots or offer plugin updates. */
+export interface ApplicationReadOptions {
+    setup?: boolean
+}

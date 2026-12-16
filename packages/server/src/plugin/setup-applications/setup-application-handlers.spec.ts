@@ -17,9 +17,16 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 import { PluginMarketplaceService } from '../marketplace/plugin-marketplace.service'
 import { PluginManagementService } from '../plugin-management.service'
 import { PluginInstanceService } from '../plugin-instance.service'
-import { GetApplicationPluginReadinessQuery, ListSetupApplicationsQuery } from '../queries/index'
+import {
+	GetApplicationPluginReadinessQuery,
+	ListSetupApplicationIdentitiesQuery,
+	ListSetupApplicationsQuery
+} from '../queries/index'
 import { EnsureSetupApplicationPluginCommand } from '../commands/index'
-import { ListSetupApplicationsHandler } from '../queries/handlers/list-setup-applications.handler'
+import {
+	ListSetupApplicationIdentitiesHandler,
+	ListSetupApplicationsHandler
+} from '../queries/handlers/list-setup-applications.handler'
 import { EnsureSetupApplicationPluginHandler } from '../commands/handlers/ensure-setup-application-plugin.handler'
 
 const catalog = ['review', 'studio'].map((name) => ({
@@ -104,6 +111,7 @@ describe('setup application CQRS handlers', () => {
 				SetupApplicationCatalog,
 				SetupApplicationMarketplace,
 				GetApplicationPluginReadinessHandler,
+				ListSetupApplicationIdentitiesHandler,
 				ListSetupApplicationsHandler,
 				EnsureSetupApplicationPluginHandler,
 				{ provide: PluginMarketplaceService, useValue: marketplace },
@@ -122,6 +130,15 @@ describe('setup application CQRS handlers', () => {
 	afterEach(async () => {
 		await close()
 		jest.restoreAllMocks()
+	})
+
+	it('checks curated identities without loading plugin instances or marketplace data', async () => {
+		const identities = () => queries.execute(new ListSetupApplicationIdentitiesQuery())
+		expect(await identities()).toEqual(catalog.map(({ pluginName, appName }) => ({ pluginName, appName })))
+		expect(instances.findVisibleInOrganization).not.toHaveBeenCalled()
+		expect(marketplace.getMarketplacePlugin).not.toHaveBeenCalled()
+		jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
+		await expect(identities()).rejects.toBeInstanceOf(ForbiddenException)
 	})
 
 	it('resolves the one curated list through its registered query and excludes loaded identities', async () => {

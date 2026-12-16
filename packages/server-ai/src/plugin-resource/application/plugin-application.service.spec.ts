@@ -287,6 +287,38 @@ describe('PluginApplicationService', () => {
         expect(detail.application.config.presentation?.screenshots).toEqual(expected)
     })
 
+    it('skips screenshot resolution for organization setup without modifying full app reads', async () => {
+        const screenshots = ['data:image/png;base64,AAAA', 'assets/preview.png']
+        const service = createService([
+            {
+                type: 'app',
+                name: 'sample',
+                appConfig: {
+                    scope: 'organization',
+                    workspace: { mode: 'dedicated', name: 'Sample' },
+                    assistantTemplateKey: 'assistant',
+                    presentation: { tagline: 'Visible', screenshots }
+                }
+            }
+        ])
+        const queries = jest.spyOn(service['queryBus'], 'execute')
+        const updates = { canUpdate: jest.fn() }
+        Object.assign(service, { applicationUpdates: updates })
+        const catalog = await service.getCatalog('organization', { setup: true })
+        expect(queries).toHaveBeenCalledWith(new ListAgentPluginApplicationsQuery('organization', false))
+        const detail = await service.getDetail('@acme/plugin-example-app', 'sample', 'organization', { setup: true })
+        for (const result of [catalog[0], detail]) {
+            expect(result.application.config.presentation).toStrictEqual({ tagline: 'Visible' })
+            expect(result.status).toMatchObject({ status: 'not_installed' })
+        }
+        expect(detail.preflight).toBeDefined()
+        expect(detail.canUpdate).toBe(false)
+        expect(updates.canUpdate).not.toHaveBeenCalled()
+        expect((await service.getCatalog())[0].application.config.presentation.screenshots).toEqual(screenshots)
+        const full = await service.getDetail('@acme/plugin-example-app', 'sample')
+        expect(full.application.config.presentation.screenshots).toEqual(screenshots)
+    })
+
     it('does not infer an App configuration from names or an Assistant template alone', async () => {
         const service = createService([
             {

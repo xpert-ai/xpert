@@ -2,7 +2,7 @@ import { IQueryHandler, QueryHandler } from '@nestjs/cqrs'
 import { BadRequestException } from '@nestjs/common'
 import type { SetupApplicationCatalogItem } from '@xpert-ai/contracts'
 import { t } from 'i18next'
-import { ListSetupApplicationsQuery } from '../list-setup-applications.query'
+import { ListSetupApplicationIdentitiesQuery, ListSetupApplicationsQuery } from '../list-setup-applications.query'
 import { PluginManagementService } from '../../plugin-management.service'
 import { PluginInstanceService } from '../../plugin-instance.service'
 import { normalizePluginName } from '../../types'
@@ -61,5 +61,15 @@ export class ListSetupApplicationsHandler implements IQueryHandler<ListSetupAppl
 					}
 				})
 		)
+	}
+}
+
+@QueryHandler(ListSetupApplicationIdentitiesQuery)
+export class ListSetupApplicationIdentitiesHandler implements IQueryHandler<ListSetupApplicationIdentitiesQuery> {
+	constructor(private readonly catalog: SetupApplicationCatalog) {}
+
+	async execute() {
+		assertSetupApplicationAccess()
+		return this.catalog.getAll().map(({ pluginName, appName }) => ({ pluginName, appName }))
 	}
 }

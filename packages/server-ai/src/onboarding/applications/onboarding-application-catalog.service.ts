@@ -5,10 +5,15 @@ import {
     SetupApplicationCatalogItem,
     SetupApplicationPluginReadiness
 } from '@xpert-ai/contracts'
-import { ListSetupApplicationsQuery, GetApplicationPluginReadinessQuery } from '@xpert-ai/server-core'
+import {
+    ListSetupApplicationIdentitiesQuery,
+    ListSetupApplicationsQuery,
+    GetApplicationPluginReadinessQuery
+} from '@xpert-ai/server-core'
 import { t } from 'i18next'
 import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
 import type { ResolvedApplication } from '../../plugin-resource/application/loaded-applications'
+import { ApplicationReadOptions } from '../../plugin-resource/application/application-install-options'
 import { PluginApplicationService } from '../../plugin-resource/application/plugin-application.service'
 
 @Injectable()
@@ -18,8 +23,17 @@ export class OnboardingApplicationCatalogService {
         private readonly queries: QueryBus
     ) {}
 
-    async catalog(): Promise<SetupApplicationCatalogItem[]> {
-        const available = (await this.applications.getCatalog('organization')).filter(({ application }) =>
+    /** Progress records membership in the directory, not readiness or installation health. */
+    async identities() {
+        const curated = await this.queries.execute(new ListSetupApplicationIdentitiesQuery())
+        const loaded = (await this.applications.getDefinitions('organization'))
+            .filter((app) => getPluginApplicationScopes(app.config.scope).includes('organization'))
+            .map(({ pluginName, appName }) => ({ pluginName, appName }))
+        return [...curated, ...loaded]
+    }
+
+    async catalog(options: ApplicationReadOptions = {}): Promise<SetupApplicationCatalogItem[]> {
+        const available = (await this.applications.getCatalog('organization', options)).filter(({ application }) =>
             getPluginApplicationScopes(application.config.scope).includes('organization')
         )
         const items: SetupApplicationCatalogItem[] = available.map((item) => ({

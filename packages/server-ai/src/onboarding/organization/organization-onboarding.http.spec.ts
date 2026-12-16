@@ -73,7 +73,7 @@ describe('organization entry authorization and independent HTTP progress', () =>
     const organizations = { findOneBy: jest.fn() }
     const organizationProgress = new ProgressRepository<OrganizationOnboarding>()
     const personalProgress = new ProgressRepository<UserOrganizationOnboarding>()
-    const catalog = { catalog: jest.fn(), assertPluginsReady: jest.fn() }
+    const catalog = { identities: jest.fn(), catalog: jest.fn(), assertPluginsReady: jest.fn() }
     const applications = { getDetail: jest.fn(), initialize: jest.fn() }
     const commands = { execute: jest.fn() },
         queries = { execute: jest.fn() }
@@ -162,6 +162,7 @@ describe('organization entry authorization and independent HTTP progress', () =>
             }
         )
         queries.execute.mockResolvedValue('not_started')
+        catalog.identities.mockResolvedValue([identity])
         catalog.catalog.mockResolvedValue([{ ...identity, availability: 'available' }])
         catalog.assertPluginsReady.mockResolvedValue(undefined)
         applications.getDetail.mockResolvedValue({ status: { status: 'ready' } })
@@ -174,6 +175,13 @@ describe('organization entry authorization and independent HTTP progress', () =>
         expect(response.status).toBe(200)
         expect((await response.json()).organization.id).toBe('organization-a')
         expect((await fetch(`${origin}/organization/setup/apps/catalog`)).status).toBe(200)
+        expect(catalog.catalog).toHaveBeenCalledWith({ setup: true })
+        applications.getDetail.mockResolvedValue({ application: { config: { scope: 'organization' } } })
+        const detail = await fetch(`${origin}/organization/setup/apps/detail?${new URLSearchParams(identity)}`)
+        expect(detail.status).toBe(200)
+        expect(applications.getDetail).toHaveBeenCalledWith(identity.pluginName, identity.appName, 'organization', {
+            setup: true
+        })
         expect(commands.execute).toHaveBeenCalledWith(
             new ResolveUserOrganizationAccessCommand({
                 tenantId: 'tenant',
@@ -328,6 +336,22 @@ describe('organization entry authorization and independent HTTP progress', () =>
         userId = 'user-b'
         expect((await read()).personal.applicationsDeferred).toBe(false)
     })
+    it('validates both progress fields against visible identities without checking application health', async () => {
+        const foreign = { ...identity, pluginName: 'other' }
+        const input = { revision: 0, selectedApplications: [identity], currentApplication: identity }
+        for (const invalid of [{ currentApplication: foreign }, { selectedApplications: [foreign] }]) {
+            expect((await request('/progress', 'PUT', { ...input, ...invalid })).status).toBe(400)
+        }
+        expect((await request('/progress', 'PUT', input)).status).toBe(200)
+        expect(catalog.catalog).not.toHaveBeenCalled()
+        expect(catalog.assertPluginsReady).not.toHaveBeenCalled()
+        expect(applications.getDetail).not.toHaveBeenCalled()
+        expect((await read()).applications.revision).toBe(1)
+        grants = []
+        expect((await request('/progress', 'PUT', { ...input, revision: 1 })).status).toBe(403)
+        expect(catalog.identities).toHaveBeenCalledTimes(3)
+    })
+
     it('rejects stale revisions and leaves newer progress intact', async () => {
         await read()
         const input = { revision: 0, selectedApplications: [identity], currentApplication: identity }
@@ -349,7 +373,7 @@ describe('organization entry authorization and independent HTTP progress', () =>
     it('requires an explicit choice unless the catalog is empty', async () => {
         await read()
         expect((await request('/complete', 'POST', { revision: 0 })).status).toBe(400)
-        catalog.catalog.mockResolvedValue([])
+        catalog.identities.mockResolvedValue([])
         expect((await request('/complete', 'POST', { revision: 0 })).status).toBe(201)
     })
     it('validates HTTP shapes, scope overrides, duplicates and client-forged completion', async () => {
