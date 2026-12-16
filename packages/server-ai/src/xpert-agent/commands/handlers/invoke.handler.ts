@@ -1,3 +1,4 @@
+import { ExecutionTraceStore } from '../../../xpert-agent-execution/trace/trace.store'
 import { prepareAgentWorkspace } from '../../prepare-agent-workspace'
 import { taskControlledStream } from '@xpert-ai/server-core'
 import { resolveAgentExecutionScope } from '../../../shared/agent/middleware-runtime/execution-scope'
@@ -98,7 +99,8 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
         @InjectRepository(ChatMessage)
         private readonly chatMessageRepository: Repository<ChatMessage>,
         @Optional() private readonly threadRunControl?: ThreadRunControlService,
-        @Optional() private readonly messageCheckpoints?: MessageCheckpointService
+        @Optional() private readonly messageCheckpoints?: MessageCheckpointService,
+        @Optional() private readonly traces?: ExecutionTraceStore
     ) {}
 
     private async downgradePendingSteerFollowUpsToQueue(conversationId?: string, executionId?: string) {
@@ -313,6 +315,7 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
             ...(options.checkpointId ? { checkpoint_id: options.checkpointId } : {})
         }
 
+        let trace: Awaited<ReturnType<ExecutionTraceStore['observe']>>
         const recordLastState = async () => {
             // Don't pass checkpoint_id here - we want the LATEST state, not the state
             // from when graph execution started (which would be the retry checkpoint).
@@ -341,6 +344,7 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
                 execution.checkpointNs = state.config?.configurable?.checkpoint_ns
                 execution.checkpointId = state.config?.configurable?.checkpoint_id
             }
+            trace?.checkpoint(state.values, !!state.tasks?.some((task) => task.interrupts?.length))
             // Update execution title from graph states
             if (state.values.title) {
                 execution.title = state.values.title
@@ -486,7 +490,19 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
             graphInput = null
         }
         const controlTask = await this.executionControls.tasks.execution(execution.id)
-        const source = () => graph.streamEvents(graphInput, { ...runConfig, context: getExecutionContext() })
+        if (options.conversationId && threadId && execution.id === rootExecutionId) {
+            trace = await this.traces?.observe(
+                { tenantId, organizationId, userId, conversationId: options.conversationId, threadId },
+                rootExecutionId,
+                abortController.signal
+            )
+        }
+        const source = () =>
+            graph.streamEvents(graphInput, {
+                ...runConfig,
+                callbacks: trace ? [...runConfig.callbacks, trace.callback] : runConfig.callbacks,
+                context: getExecutionContext()
+            })
         const showStructuredDebugResult =
             options.from === 'debugger' &&
             agent.options?.structuredOutputMethod &&

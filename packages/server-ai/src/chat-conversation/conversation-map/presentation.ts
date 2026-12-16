@@ -1,5 +1,6 @@
 import type { IChatMessage } from '@xpert-ai/contracts'
 import { isRuntimeChatMessage } from '@xpert-ai/contracts'
+import { trailStatus } from './trail-model'
 import { messageBranching } from '../../chat-message/message-branching'
 import type { MapSourceNode as MapNode } from './schema'
 
@@ -39,6 +40,13 @@ export function humanMessageSummary(message: IChatMessage | undefined, threadId:
         inherited: Boolean(message.createdInThreadId && message.createdInThreadId !== threadId)
     }
 }
+
+/** The chat anchor points to the question. Inspection always targets its visible assistant reply. */
+export function replyTarget(message?: IChatMessage): MapNode['reply'] {
+    if (!message?.id || message.role !== 'ai' || isRuntimeChatMessage(message)) return undefined
+    return { messageId: message.id, executionId: message.executionId ?? undefined, status: trailStatus(message.status) }
+}
+
 export function turnNodes(
     messages: IChatMessage[],
     threadId: string,
@@ -77,6 +85,7 @@ export function turnNodes(
             current.answer = [current.answer, text].filter(Boolean).join('\n')
             const capability = messageBranching(message)
             current.branchMessageId = message.id
+            current.reply = replyTarget(message)
             current.branchAvailable = capability?.available ?? false
             current.branchReason = capability?.reason
             if (message.createdInThreadId === threadId) current.shared = false

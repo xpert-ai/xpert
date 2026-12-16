@@ -17,7 +17,13 @@ describe('tree summary query efficiency', () => {
                 .mockResolvedValueOnce(links)
                 .mockResolvedValueOnce([
                     { id: 'h2', role: 'human', content: 'Latest question' },
-                    { id: 'a2', role: 'ai', content: 'First sentence. Second sentence. Not returned.' }
+                    {
+                        id: 'a2',
+                        role: 'ai',
+                        status: 'success',
+                        executionId: 'run-2',
+                        content: 'First sentence. Second sentence. Not returned.'
+                    }
                 ])
         }
         const nodes = await readSegments(repository, scope, 'Title', [thread])
@@ -31,6 +37,7 @@ describe('tree summary query efficiency', () => {
         expect(nodes[0]).toMatchObject({
             messageCount: 4,
             messageId: 'h2',
+            reply: { messageId: 'a2', executionId: 'run-2', status: 'success' },
             lastHumanMessage: { text: 'Latest question' },
             answer: 'First sentence. Second sentence.'
         })
@@ -63,6 +70,7 @@ describe('tree summary query efficiency', () => {
             thread,
             { ...thread, threadId: 'side', current: false, headMessageId: 'side' }
         ])
+        expect(nodes.find((node) => node.endMessageId === 'side')?.reply).toBeUndefined()
         expect(nodes.map((node) => node.messageCount)).toEqual([2, 2, 1])
         expect(repository.find.mock.calls[1][0].where.id.value.sort()).toEqual(['a1', 'a2', 'h1', 'h2', 'side'])
         expect(repository.find).toHaveBeenCalledTimes(2)

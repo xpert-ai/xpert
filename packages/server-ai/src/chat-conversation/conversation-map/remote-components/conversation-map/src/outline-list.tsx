@@ -5,6 +5,7 @@ import type { MapNode } from '../../../schema'
 import type { Labels } from './i18n'
 import type { OutlineEntry } from './layout'
 import { icons, NodeMenu, NodeQuickActions, type NodeAction } from './graph'
+import { ReplyActions } from './reply-actions'
 import { NodeUpdatedAt, MessageMetadata, messageCaption } from './node-details'
 
 export function OutlineList({
@@ -207,6 +208,7 @@ export function OutlineList({
                         </div>
                         <div className="pl-14">
                             <MessageMetadata node={node} labels={l} />
+                            <ReplyActions node={node} />
                         </div>
                         {path && (
                             <Tooltip>

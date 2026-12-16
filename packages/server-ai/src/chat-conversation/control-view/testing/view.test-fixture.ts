@@ -117,6 +117,9 @@ export async function viewFixture(url: string, extraEntities: DataSource['option
                 ...scope,
                 threadId: text,
                 state: text,
+                nextCheckAt: { type: 'timestamptz', nullable: true },
+                ownerId: nullable,
+                request: { type: 'jsonb', nullable: true },
                 leaseToken: { ...uuid, nullable: true },
                 leaseUntil: { type: 'timestamptz', nullable: true },
                 lastError: nullable

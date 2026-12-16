@@ -18,6 +18,7 @@ import { AI_ROUTE_PATH } from './ai-route'
 import { ThreadsController } from './thread.controller'
 import { ThreadRecoveryController } from './thread-recovery/thread-recovery.controller'
 import { ThreadRecoveryService } from '../chat-conversation/recovery/thread-recovery.service'
+import { ChatConversationThread } from '../chat-conversation/conversation-thread.entity'
 import { ThreadRunControlService } from '../chat-conversation/thread-run-control.service'
 import { ReadThreadControlViewQuery } from '../chat-conversation/control-view/read-thread-control-view.query'
 import { viewFixture } from '../chat-conversation/control-view/testing/view.test-fixture'
@@ -159,7 +160,24 @@ integration('public run controls at /api/ai/threads', () => {
         expect(await current()).toMatchObject({ state: 'stopped' })
         expect(commands.execute).toHaveBeenCalledWith(expect.any(CancelConversationCommand))
     })
-    it.each(['pause', 'resume', 'cancel'])(
+    it('enforces the grace period and consumes a force request only once', async () => {
+        const route = `${base}/runs/${f.executionId}/cancel?action=force&wait=1`
+        expect((await post(route)).status).toBe(409)
+        await f.control.cancel(f.threadId, [f.executionId])
+        expect((await post(route)).status).toBe(409)
+        await f.db.manager.update(
+            ChatConversationThread,
+            { threadId: f.threadId },
+            {
+                runtimeContinuationBlockedAt: new Date(Date.now() - 11000)
+            }
+        )
+        expect((await post(route)).status).toBe(201)
+        expect(await current()).toMatchObject({ state: 'stopped', actions: { canSend: true } })
+        expect((await post(route)).status).toBe(409)
+        expect(commands.execute).not.toHaveBeenCalled()
+    })
+    it.each(['pause', 'resume', 'cancel', 'cancel?action=force'])(
         'rejects unauthorized and foreign-thread %s without changing controls',
         async (action) => {
             const route = `${base}/runs/${f.executionId}/${action}`

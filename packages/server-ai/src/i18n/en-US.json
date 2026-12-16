@@ -496,6 +496,8 @@
         "RealtimeUnavailable": "Realtime voice is unavailable. Please retry.",
         "RealtimeCallAlreadyActive": "A voice call is already active. End it before starting another.",
         "RealtimeForbidden": "This voice session is not accessible.",
+        "RunForcedStop": "The user ended this run. Completed actions were preserved.",
+        "RunRecoveryUnconfirmed": "Attached work has not confirmed termination. Retry later or start a new conversation.",
         "RunOwnerLost": "Execution was interrupted before its progress could be finalized. Completed actions were not undone.",
         "BosiOrganizationAccessDenied": "You do not have access to the current organization.",
         "BosiWelcomeReconcileFailed": "Could not reconcile the Bosi welcome conversation status.",

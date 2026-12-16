@@ -7,6 +7,6 @@ import { RedisSseStreamService } from './redis-sse.service'
 @Module({
     imports: [RedisModule],
     providers: [RedisSseStreamService, RunDisplaySnapshotStore],
-    exports: [RedisSseStreamService]
+    exports: [RedisSseStreamService, RunDisplaySnapshotStore]
 })
 export class SseStreamModule {}

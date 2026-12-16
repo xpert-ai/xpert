@@ -7,8 +7,16 @@ import type { TrailLabels } from './trail-i18n'
 
 type Structure = 'trunk' | 'limb' | 'episode' | 'leaf' | 'uncertain'
 
-export function TrailLegend({ layer, labels: l }: { layer: TrailGraph['layer']; labels: TrailLabels }) {
-    const [expanded, setExpanded] = useState(true)
+export function TrailLegend({
+    layer,
+    labels: l,
+    compact
+}: {
+    compact?: boolean
+    layer: TrailGraph['layer']
+    labels: TrailLabels
+}) {
+    const [expanded, setExpanded] = useState(!compact)
     const contentId = useId()
     const structures: { kind: Structure; label: string }[] =
         layer === 'execution'
@@ -28,7 +36,7 @@ export function TrailLegend({ layer, labels: l }: { layer: TrailGraph['layer']; 
         <section
             aria-label={l.legend}
             data-testid="trail-legend"
-            className="pointer-events-auto flex min-h-0 w-full flex-col overflow-hidden rounded-lg border bg-card/95 text-card-foreground shadow-md backdrop-blur-sm"
+            className={`pointer-events-auto flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card/95 text-card-foreground backdrop-blur-sm ${compact && !expanded ? 'w-24 shadow-xs' : 'w-full shadow-md'}`}
         >
             <Button
                 variant="ghost"
@@ -87,10 +95,12 @@ export function TrailLegend({ layer, labels: l }: { layer: TrailGraph['layer']; 
     )
 }
 
-function StructureGlyph({ kind }: { kind: Structure }) {
+export function StructureGlyph({ kind }: { kind: Structure }) {
     return (
         <svg
             aria-hidden
+            width={20}
+            height={20}
             className="size-5 shrink-0"
             viewBox="0 0 24 24"
             fill="none"
