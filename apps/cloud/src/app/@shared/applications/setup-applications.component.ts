@@ -75,6 +75,8 @@ export class SetupApplicationsComponent implements OnInit {
   readonly #injector = inject(Injector)
   readonly #flows = inject(SetupApplicationFlowService)
   #loadVersion = 0
+  #selectionSave: Promise<void> | null = null
+  #pendingSelectionKey: string | null = null
   protected lastLoadMode: CatalogLoadMode = 'resume'
   readonly fixedLayout = input(false)
   readonly showIntroduction = input(true)
@@ -124,6 +126,7 @@ export class SetupApplicationsComponent implements OnInit {
   readonly panels = signal<Array<{ key: string; injector: Injector }>>([])
   readonly selected = computed(() => this.items().find((item) => this.itemKey(item) === this.selectedKey()))
   readonly error = signal<string | null>(null)
+  readonly selectionError = signal<string | null>(null)
   readonly readyApplications = computed(() => this.items().filter((item) => this.isReady(item)))
   readonly readyCount = computed(() => this.readyApplications().length)
   readonly filtered = computed(() => {
@@ -196,6 +199,11 @@ export class SetupApplicationsComponent implements OnInit {
         items.filter((item) => item.availability === 'available').map((item) => this.itemKey(item))
       )
       this.panels.update((panels) => panels.filter((panel) => available.has(panel.key)))
+      if (!this.selected()) {
+        // A fallback after a catalog change is not a new browsing request.
+        this.#pendingSelectionKey = null
+        this.selectionError.set(null)
+      }
       const current = this.navigation?.current()
       const selected =
         this.selected() ??
@@ -239,22 +247,52 @@ export class SetupApplicationsComponent implements OnInit {
   }
 
   async selectApplication(item: SetupApplicationCatalogItem) {
-    if (this.disabled() || this.hasActiveSetup() || this.navigation?.busy()) return
+    if (this.disabled() || this.finishing() || this.hasActiveSetup() || this.navigation?.busy()) return
+    const key = this.itemKey(item)
+    if (key === this.selectedKey() && !this.selectionError()) return
+    this.selectedKey.set(key)
+    this.ensurePanel(item)
+    if (!this.navigation) return
+    this.selectionError.set(null)
+    this.#pendingSelectionKey = key
+    this.#selectionSave ??= this.saveSelection(item)
+    await this.#selectionSave
+  }
+
+  /** Mount details immediately. Only the latest selection needs a write after the in-flight one. */
+  private async saveSelection(item: SetupApplicationCatalogItem) {
     try {
-      if (this.navigation) await this.navigation.select({ pluginName: item.pluginName, appName: item.appName })
-      if (this.#destroy.destroyed) return
-      this.selectedKey.set(this.itemKey(item))
-      this.ensurePanel(item)
+      while (!this.#destroy.destroyed) {
+        await this.navigation.select({ pluginName: item.pluginName, appName: item.appName })
+        const latest = this.selected()
+        if (!latest || !this.#pendingSelectionKey || this.#pendingSelectionKey === this.itemKey(item)) break
+        item = latest
+      }
     } catch (error) {
-      if (!this.#destroy.destroyed) this.error.set(getErrorMessage(error))
+      // A conflict refreshes the authoritative revision. Never replay the next selection automatically.
+      if (!this.#destroy.destroyed && this.#pendingSelectionKey) this.selectionError.set(getErrorMessage(error))
+    } finally {
+      this.#pendingSelectionKey = null
+      this.#selectionSave = null
     }
   }
 
+  retryReadOrSelection() {
+    const item = this.selected()
+    if (!this.error() && this.selectionError() && item) return this.selectApplication(item)
+    return this.load(this.lastLoadMode)
+  }
+
   async deferApplications() {
+    if (this.finishing()) return
+    this.finishing.set(true)
     try {
-      await this.navigation?.defer()
+      if (this.#selectionSave) await this.#selectionSave
+      if (!this.#destroy.destroyed) await this.navigation?.defer()
     } catch (error) {
       if (!this.#destroy.destroyed) this.error.set(getErrorMessage(error))
+    } finally {
+      this.finishing.set(false)
     }
   }
 
@@ -288,7 +326,7 @@ export class SetupApplicationsComponent implements OnInit {
   }
 
   prepareApplication(item: SetupApplicationCatalogItem) {
-    if (this.disabled() || this.hasActiveSetup() || item.availability === 'unavailable') return
+    if (this.disabled() || this.finishing() || this.hasActiveSetup() || item.availability === 'unavailable') return
     return this.setup.prepare(item)
   }
 
@@ -307,6 +345,8 @@ export class SetupApplicationsComponent implements OnInit {
       if (this.finishing() || this.hasActiveSetup() || !this.canFinish()) return false
       this.finishing.set(true)
       try {
+        if (this.#selectionSave) await this.#selectionSave
+        if (this.#destroy.destroyed || this.selectionError() || !this.canFinish() || this.hasActiveSetup()) return false
         await this.navigation.finish(
           this.readyApplications().map(({ pluginName, appName }) => ({ pluginName, appName }))
         )

@@ -44,10 +44,15 @@
       </p>
     </header>
   }
-  @if (error()) {
+  @if (error() || selectionError()) {
     <div role="alert" class="mb-6 flex shrink-0 items-center gap-3 text-sm text-destructive">
-      <p class="break-words">{{ error() }}</p>
-      <button z-button zType="outline" [zDisabled]="loading() || hasActiveSetup()" (click)="load(lastLoadMode)">
+      <p class="break-words">
+        @if (!error()) {
+          {{ 'XP.EntryOnboarding.SelectionNotSaved' | translate }}
+        }
+        {{ error() || selectionError() }}
+      </p>
+      <button z-button zType="outline" [zDisabled]="loading() || hasActiveSetup()" (click)="retryReadOrSelection()">
         {{ 'XP.Onboarding.ApplicationRetry' | translate }}
       </button>
     </div>
@@ -194,7 +199,7 @@
           <fieldset
             class="min-w-0"
             [class.hidden]="panel.key !== selectedKey()"
-            [disabled]="hasActiveSetup() || !!navigation?.busy()"
+            [disabled]="finishing() || hasActiveSetup() || !!navigation?.busy()"
           >
             <ng-container
               [ngTemplateOutlet]="applicationPanel"
@@ -214,7 +219,11 @@
                 ) | translate
               }}
             </p>
-            <button z-button [zDisabled]="hasActiveSetup() || loading()" (click)="prepareApplication(item)">
+            <button
+              z-button
+              [zDisabled]="finishing() || hasActiveSetup() || loading()"
+              (click)="prepareApplication(item)"
+            >
               {{
                 (progress(item)?.stage === 'failed'
                   ? 'XP.Onboarding.ApplicationRetry'
@@ -257,7 +266,9 @@
       }
       <button
         z-button
-        [zDisabled]="finishing() || hasActiveSetup() || loading() || !canFinish() || !!navigation?.busy()"
+        [zDisabled]="
+          finishing() || hasActiveSetup() || loading() || !!selectionError() || !canFinish() || !!navigation?.busy()
+        "
         [zLoading]="finishing()"
         (click)="enterOrganization()"
       >
@@ -284,7 +295,7 @@
         [attr.data-setup-app]="item.appName"
         [attr.aria-pressed]="selectedKey() === itemKey(item)"
         aria-controls="application-configuration"
-        [disabled]="hasActiveSetup() || disabled()"
+        [disabled]="finishing() || hasActiveSetup() || disabled()"
         (click)="selectApplication(item)"
         class="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
         [class.bg-muted]="selectedKey() === itemKey(item)"

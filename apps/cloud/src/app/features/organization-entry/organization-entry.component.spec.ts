@@ -172,7 +172,12 @@ describe('organization entry page coordination', () => {
     context.update((value) => ({ ...value, applications: { ...value.applications, selectedApplications: saved } }))
     const component = await create()
     const browsed = { pluginName: 'fixture', appName: 'browsed' }
-    await component.applicationNavigation.select(browsed)
+    let release: () => void
+    entry.saveApplications.mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)))
+    const saving = component.applicationNavigation.select(browsed)
+    expect(component.applicationNavigation.busy()).toBe(false)
+    release()
+    await saving
     expect(entry.saveApplications).toHaveBeenCalledWith(saved, browsed)
     expect(entry.completeApplications).not.toHaveBeenCalled()
   })

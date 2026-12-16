@@ -13254,6 +13254,7 @@
       }
     },
     "EntryOnboarding": {
+      "SelectionNotSaved": "未能保存当前浏览的应用。",
       "FinishApplications": "完成组织配置",
       "ManagePlugins": "在新标签页管理插件",
       "ContactPluginAdmin": "请联系管理员检查插件，处理后再重新检查。",

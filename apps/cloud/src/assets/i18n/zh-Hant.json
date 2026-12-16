@@ -10093,6 +10093,7 @@
       }
     },
     "EntryOnboarding": {
+      "SelectionNotSaved": "未能儲存目前瀏覽的應用。",
       "FinishApplications": "完成組織配置",
       "ManagePlugins": "在新分頁管理插件",
       "ContactPluginAdmin": "請聯絡管理員處理插件問題，再回來重新檢查。",
