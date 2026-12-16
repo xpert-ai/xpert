@@ -125,6 +125,107 @@ describe('application onboarding catalog', () => {
     return { navigation }
   }
 
+  it('filters locally by feature and status without changing the selected app or the organization totals', async () => {
+    const { navigation } = organizationNavigation()
+    const current = item('Current')
+    const ready = item('Ready')
+    ready.application.status.status = 'ready'
+    ready.application.application.config.presentation = {
+      features: [{ key: 'trace', title: 'Request tracing', description: 'Review call history' }]
+    }
+    const unavailable = item('Unavailable')
+    unavailable.availability = 'unavailable'
+    const installable: SetupApplicationCatalogItem = {
+      ...item('Installable'),
+      application: undefined,
+      availability: 'installable'
+    }
+    applications.getCatalog.mockReturnValue(of([current, ready, unavailable, installable]))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    const component = fixture.componentInstance
+    fixture.detectChanges()
+    await fixture.whenStable()
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('z-search-input')).not.toBeNull()
+    expect(fixture.nativeElement.querySelectorAll('button[z-button][data-setup-app]')).toHaveLength(4)
+    component.search.setValue('  TRACING ')
+    fixture.detectChanges()
+    expect(component.filtered()).toEqual([ready])
+    expect(fixture.nativeElement.textContent).toContain('XP.EntryOnboarding.OutsideResults')
+    component.search.setValue('call history')
+    expect(component.filtered()).toEqual([ready])
+    component.statusFilter.set('pending')
+    fixture.detectChanges()
+    expect(fixture.nativeElement.textContent).toContain('XP.Onboarding.NoMatchingApplications')
+    expect(component.readyCount()).toBe(1)
+    expect(component.canFinish()).toBe(true)
+    component.search.setValue('')
+    for (const [filter, match] of [
+      ['pending', current],
+      ['ready', ready],
+      ['unavailable', unavailable],
+      ['installable', installable]
+    ] as const) {
+      component.statusFilter.set(filter)
+      expect(component.filtered()).toEqual([match])
+    }
+    component.clearFilters()
+    expect(component.installed()).toHaveLength(3)
+    expect(component.uninstalled()).toEqual([installable])
+    expect(component.selected()).toBe(current)
+    expect(navigation.select).not.toHaveBeenCalled()
+    expect(applications.getCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('can return to the directory and reopen the active app without reloading or writing progress', async () => {
+    const { navigation } = organizationNavigation()
+    const current = item('Current')
+    applications.getCatalog.mockReturnValue(of([current]))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    const component = fixture.componentInstance
+    fixture.detectChanges()
+    await fixture.whenStable()
+    fixture.detectChanges()
+    const panel = fixture.nativeElement.querySelector('xp-application-setup-inline')
+    expect(panel).not.toBeNull()
+    for (let visit = 0; visit < 2; visit++) {
+      expect(component.showDetail()).toBe(false)
+      await component.selectApplication(current)
+      fixture.detectChanges()
+      expect(component.showDetail()).toBe(true)
+      expect(fixture.nativeElement.querySelector('xp-application-setup-inline')).toBe(panel)
+      component.showDirectory()
+      fixture.detectChanges()
+    }
+    expect(navigation.select).not.toHaveBeenCalled()
+    expect(applications.getCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('distinguishes a loading or failed catalog from a confirmed empty directory', async () => {
+    const { navigation } = organizationNavigation()
+    navigation.completed = () => true
+    const catalog = new Subject<SetupApplicationCatalogItem[]>()
+    applications.getCatalog.mockReturnValueOnce(catalog)
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    const component = fixture.componentInstance
+    fixture.detectChanges()
+    expect(component.canFinish()).toBe(false)
+    expect(fixture.nativeElement.textContent).toContain('XP.EntryOnboarding.LoadStatus')
+    catalog.error(new Error('Catalog offline'))
+    await fixture.whenStable()
+    fixture.detectChanges()
+    expect(fixture.nativeElement.textContent).toContain('XP.EntryOnboarding.UnknownStatus')
+    expect(component.canFinish()).toBe(false)
+    expect(fixture.nativeElement.querySelector('footer button:last-child').disabled).toBe(true)
+    applications.getCatalog.mockReturnValueOnce(of([]))
+    await component.retryReadOrSelection()
+    fixture.detectChanges()
+    expect(fixture.nativeElement.textContent).toContain('XP.EntryOnboarding.EmptyDirectory')
+    expect(component.catalogFailed()).toBe(false)
+    expect(component.canFinish()).toBe(true)
+    expect(navigation.finish).not.toHaveBeenCalled()
+  })
+
   it('opens organization application details directly without a second selection or initialization', async () => {
     const { navigation } = organizationNavigation()
     const catalog = [item('First'), item('Second')]
@@ -500,6 +601,12 @@ describe('application onboarding catalog', () => {
     let release: () => void
     jest.spyOn(navigation, 'select').mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)))
     const catalog = [item('First'), item('Second')]
+    catalog[0].application.application.config.presentation = {
+      initializationSteps: ['Prepare workspace', 'Publish assistant'],
+      dataScope: 'Organization only',
+      longDescription: 'Details behind the disclosure',
+      features: [{ key: 'overview', title: 'Timeline' }]
+    }
     applications.getCatalog.mockReturnValue(of(catalog))
     const getDetail = jest.fn((_plugin: string, appName: string) =>
       of({
@@ -545,6 +652,11 @@ describe('application onboarding catalog', () => {
     const first = fixture.debugElement.query(By.directive(ApplicationSetupInlineComponent))
       .componentInstance as ApplicationSetupInlineComponent
     expect(first.application()?.appName).toBe('First')
+    const content = fixture.nativeElement.querySelector('xp-application-setup-inline')
+    expect(content.querySelector('xp-application-setup-form').textContent).toContain('Organization only')
+    expect(content.querySelector('ol').textContent).toContain('Prepare workspace')
+    expect(content.querySelector('z-accordion-title').textContent).toContain('Timeline')
+    expect(content.textContent).not.toContain('Details behind the disclosure')
     first.primaryModel.set({ model: 'unfinished-choice' })
     const saving = fixture.componentInstance.selectApplication(catalog[1])
     fixture.detectChanges()
