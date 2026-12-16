@@ -200,6 +200,10 @@ completed stages there and update its capability and compatibility boundaries.
 Keep future adapters and rollout proposals in the linked upgrade plan; implementation
 status does not imply deployment acceptance.
 
+The [Sandbox Job restart recovery proposal](./proposal/sandbox-job-restart-recovery.md)
+describes the capacity incident, how to verify exit after a host restart, and
+the rollout and acceptance plan.
+
 ## Event Inbox
 
 The [user guide](./en/guides/event-inbox.mdx) and [中文用户指南](./zh-Hans/guides/event-inbox.mdx) cover the three entry points, receipt visibility, and opening a conversation. For binding configuration, rollback, and diagnostics, see [平台操作文档](./operations/event-inbox.md). The [Always-on Agents proposal](./proposal/always-on-agents.md) tracks rollout conditions and future capabilities.
