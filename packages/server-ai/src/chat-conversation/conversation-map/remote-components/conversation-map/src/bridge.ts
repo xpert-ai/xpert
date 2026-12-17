@@ -21,8 +21,10 @@ const hostSchema = z.object({
     data: z.unknown().optional(),
     result: z.unknown().optional(),
     message: z.string().optional(),
+    visible: z.boolean().optional(),
     locale: z.string().optional(),
     initialQuery: z.unknown().optional(),
+    viewState: z.unknown().optional(),
     event: z.unknown().optional(),
     debug: z.object({ enabled: z.boolean() }).optional(),
     theme: z
@@ -38,6 +40,10 @@ export const prefsSchema = z.object({
     search: z.string().max(200).optional(),
     mode: z.enum(['tree', 'graph', 'list', 'growth']).default('tree'),
     mapMode: z.enum(['tree', 'graph']).optional(),
+    trailFollow: z.enum(['current', 'off']).optional(),
+    trailPresentation: z.enum(['tree', 'collaboration']).optional(),
+    trailPanel: z.enum(['activity', 'debug', 'right', 'closed']).optional(),
+    trailCallsCollapsed: z.boolean().optional(),
     trailConversationId: z.string().uuid().optional(),
     trailThreadId: z.string().min(1).max(100).optional(),
     trailMessageId: z.string().uuid().optional(),
@@ -47,6 +53,22 @@ export const prefsSchema = z.object({
     showShared: z.boolean().default(false)
 })
 export type Prefs = z.infer<typeof prefsSchema>
+const savedPrefsSchema = prefsSchema.extend({ entryKey: z.string().optional() })
+let entryKey: string | undefined
+
+// A different legacy link must win over the last panel opened in this browser tab.
+function restorePrefs(initialQuery: unknown, viewState: unknown): Prefs {
+    const query = z.object({ parameters: prefsSchema.optional() }).safeParse(initialQuery)
+    const entry = query.success ? query.data.parameters : undefined
+    entryKey = entry && JSON.stringify(entry)
+    const saved = savedPrefsSchema.safeParse(viewState)
+    if (saved.success && saved.data.entryKey === entryKey) {
+        const { entryKey: _, ...prefs } = saved.data
+        return prefs
+    }
+    return entry ?? prefsSchema.parse({})
+}
+
 /** Keep legacy mode values in links; the UI groups tree and graph under one Map entry. */
 export function preferredMapMode(prefs: Prefs): 'tree' | 'graph' {
     return prefs.mode === 'tree' || prefs.mode === 'graph' ? prefs.mode : (prefs.mapMode ?? 'tree')
@@ -85,7 +107,11 @@ function clear(reason: string) {
     }
     pending.clear()
 }
-export function connect(ready: (locale: string, prefs: Prefs) => void, changed: () => void) {
+export function connect(
+    ready: (locale: string, prefs: Prefs) => void,
+    changed: () => void,
+    visibility?: (visible: boolean) => void
+) {
     const listener = (event: MessageEvent<unknown>) => {
         if (event.source !== window.parent) return
         const result = hostSchema.safeParse(event.data)
@@ -104,11 +130,8 @@ export function connect(ready: (locale: string, prefs: Prefs) => void, changed: 
                 )
             installShadcnThemeVars({ density: msg.theme?.density ?? 'compact' })
             document.documentElement.classList.toggle('dark', msg.theme?.mode === 'dark')
-            const query = z.object({ parameters: prefsSchema.optional() }).safeParse(msg.initialQuery)
-            ready(
-                msg.locale ?? 'en-US',
-                query.success && query.data.parameters ? query.data.parameters : prefsSchema.parse({})
-            )
+            visibility?.(msg.visible ?? true)
+            ready(msg.locale ?? 'en-US', restorePrefs(msg.initialQuery, msg.viewState))
             send('resize', { height: window.innerHeight, viewportBound: true })
             return
         }
@@ -126,6 +149,10 @@ export function connect(ready: (locale: string, prefs: Prefs) => void, changed: 
             return
         }
         if (msg.scopeRevision !== undefined && msg.scopeRevision !== revision) return
+        if (msg.type === 'visibility' && msg.visible !== undefined) {
+            visibility?.(msg.visible)
+            return
+        }
         if (!msg.requestId) return
         const entry = pending.get(msg.requestId)
         if (!entry) return
@@ -198,11 +225,14 @@ export async function navigate(target: Navigation, copy = false) {
     )
     if (!reply.success) throw Error(reply.message ?? reply.code ?? 'Navigation failed')
 }
-export async function savePrefs(prefs: Prefs) {
-    await request('invokeClientCommand', {
-        commandKey: 'workbench.navigation.open',
-        payload: { target: 'workbench.view', viewKey: 'platform.conversation-map__topics', parameters: prefs }
-    })
+// The host accepts only scalar preferences. postMessage preserves undefined values.
+export function savePrefs(prefs: Prefs) {
+    const parsed = prefsSchema.safeParse(prefs)
+    if (!parsed.success) return
+    const state = Object.fromEntries(
+        Object.entries({ ...parsed.data, entryKey }).filter(([, value]) => value !== undefined)
+    )
+    send('saveViewState', { state })
 }
 
 /** Navigate only to the server-projected audience; never substitute a runtime conversation ID. */

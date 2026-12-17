@@ -61,12 +61,7 @@ import {
 import { Copilot } from './copilot.entity'
 import { CopilotService } from './copilot.service'
 import { CopilotDto, CopilotWithProviderDto } from './dto'
-import {
-    CopilotModelCatalogMode,
-    ResolveDefaultModelQuery,
-    FindCopilotModelsQuery,
-    ModelParameterRulesQuery
-} from './queries'
+import { CopilotModelCatalogMode, FindCopilotModelsQuery, ModelParameterRulesQuery } from './queries'
 import { GeneratePromptCommand } from './commands/'
 import { MembershipService } from '../membership'
 import { PrimaryModelSmokeService } from './primary-model-smoke.service'
@@ -207,26 +202,6 @@ export class CopilotController extends CrudController<Copilot> {
     async findAllAvalibles(): Promise<CopilotDto[]> {
         const items = await this.service.findAvailables()
         return items.map((item) => new CopilotDto(item, this.baseUrl))
-    }
-
-    @Get(['default-models/:role', 'availables/:role'])
-    async findAvailableByRole(
-        @Param(
-            'role',
-            new ZodValidationPipe(
-                defaultModelRoleSchema,
-                () => new BadRequestException(t('server-ai:Error.ModelDefaultInvalid'))
-            )
-        )
-        role: DefaultModelRole
-    ): Promise<CopilotDto | null> {
-        const copilot = await this.queryBus.execute<ResolveDefaultModelQuery, ICopilot>(
-            new ResolveDefaultModelQuery(RequestContext.currentTenantId(), RequestContext.getOrganizationId(), role, [
-                'copilotModel'
-            ])
-        )
-
-        return copilot ? new CopilotDto(copilot, this.baseUrl) : null
     }
 
     @Get('model-select-options')

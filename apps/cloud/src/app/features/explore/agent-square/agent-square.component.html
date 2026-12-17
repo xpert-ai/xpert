@@ -1,6 +1,13 @@
 <ng-template #review>
   @if (reviewableCount() > 0) {
-    <button z-button zType="outline" zSize="lg" type="button" class="w-fit cursor-pointer" (click)="openReviewDialog()">
+    <button
+      z-button
+      zType="outline"
+      zSize="lg"
+      type="button"
+      class="w-fit cursor-pointer text-sm font-normal"
+      (click)="openReviewDialog()"
+    >
       <z-icon zType="huge-inbox" zSize="sm" />
       {{ 'XP.Explore.AgentSquare.ReviewEntry' | translate: { Default: 'Review' } }}
       <span class="ml-1 rounded-md bg-primary px-1.5 py-0.5 text-xs text-primary-foreground">
@@ -28,22 +35,27 @@
   @let filters = templatesView ? activeTemplateFilterCount() : activeExpertFilterCount();
   @let total =
     expertView ? (expertTotal() ?? 0) : templatesView ? filteredTemplates().length : filteredApplications().length;
-  <header class="mb-2 flex flex-wrap items-center justify-between gap-2">
-    <span class="text-sm text-muted-foreground" role="status">
-      {{ 'XP.Explore.Directory.Count' | translate: { count: total } }}
-    </span>
-    <div class="flex min-w-0 flex-wrap items-center justify-end gap-2">
-      <ng-container [ngTemplateOutlet]="review" />
-      @if (filters) {
-        <button
-          z-button
-          zType="ghost"
-          type="button"
-          class="cursor-pointer"
-          (click)="templatesView ? resetTemplateFilters() : resetExpertFilters()"
-        >
-          {{ 'XP.Explore.AgentSquare.ResetFilters' | translate }}
-        </button>
+  <ng-template #actions>
+    <ng-container [ngTemplateOutlet]="review" />
+    @if (filters) {
+      <button
+        z-button
+        zType="ghost"
+        type="button"
+        class="cursor-pointer font-normal text-muted-foreground"
+        (click)="templatesView ? resetTemplateFilters() : resetExpertFilters()"
+      >
+        {{ 'XP.Explore.AgentSquare.ResetFilters' | translate }}
+      </button>
+    }
+  </ng-template>
+  <ng-template #tools>
+    <div
+      class="flex min-w-0 flex-wrap items-center gap-2 @xl/explore:justify-end"
+      [class]="expertView ? '@max-sm/explore:[&>button]:px-1' : ''"
+    >
+      @if (!expertView) {
+        <ng-container [ngTemplateOutlet]="actions" />
       }
       @if (templatesView && templateSourceGroups().length) {
         <button
@@ -70,15 +82,36 @@
         z-menu
         zPlacement="bottomRight"
         [zMenuTriggerFor]="filterMenu"
-        class="max-w-full cursor-pointer @xl/explore:max-w-56"
+        class="max-w-full cursor-pointer text-sm font-normal @xl/explore:max-w-56"
+        [class.text-primary]="expertView && !!currentFilter()"
       >
-        <z-icon zType="huge-filter" />
+        <z-icon class="@max-xl/explore:hidden" zType="huge-filter" />
         <span class="truncate">{{
           currentFilter() ||
             ((templatesView ? 'XP.Explore.Directory.AllCategories' : 'XP.Explore.Directory.AllScenes') | translate)
         }}</span>
         <z-icon zType="huge-chevron-down" zSize="sm" />
       </button>
+      @if (expertView) {
+        @let capability = selectedCapability();
+        <button
+          z-button
+          zType="outline"
+          zSize="lg"
+          type="button"
+          z-menu
+          zPlacement="bottomRight"
+          [zMenuTriggerFor]="capabilityMenu"
+          class="max-w-full cursor-pointer text-sm font-normal"
+          [class.text-primary]="!!capability"
+        >
+          <z-icon class="@max-xl/explore:hidden" zType="huge-layers" />
+          <span class="truncate">{{
+            (capability ? technicalLabelKey(capability) : 'XP.Explore.ExpertDirectory.AllCapabilities') | translate
+          }}</span>
+          <z-icon zType="huge-chevron-down" zSize="sm" />
+        </button>
+      }
       <button
         z-button
         zType="outline"
@@ -87,15 +120,38 @@
         z-menu
         zPlacement="bottomRight"
         [zMenuTriggerFor]="sortMenu"
-        class="max-w-full cursor-pointer"
+        class="max-w-full cursor-pointer text-sm font-normal"
       >
+        @if (expertView) {
+          <z-icon class="@max-xl/explore:hidden" zType="huge-sort" />
+        }
         {{
           (expertSort() === 'match' ? 'XP.Explore.Directory.Sort' : 'XP.Explore.AgentSquare.Sort.updated') | translate
         }}
         <z-icon zType="huge-chevron-down" zSize="sm" />
       </button>
     </div>
-  </header>
+  </ng-template>
+  @if (expertView) {
+    <xp-expert-directory
+      [rows]="catalogLoading() ? [] : groups()[0]"
+      [total]="expertTotal()"
+      [recommend]="showRecommendations()"
+      [updated]="expertSort() === 'updated'"
+      [filtered]="!!search().trim() || !!filters"
+      [loading]="catalogLoading()"
+    >
+      <ng-container ngProjectAs="[expertActions]" [ngTemplateOutlet]="actions" />
+      <ng-container [ngTemplateOutlet]="tools" />
+    </xp-expert-directory>
+  } @else {
+    <header class="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <span class="text-sm text-muted-foreground" role="status">
+        {{ 'XP.Explore.Directory.Count' | translate: { count: total } }}
+      </span>
+      <ng-container [ngTemplateOutlet]="tools" />
+    </header>
+  }
 
   @if (catalogError(); as error) {
     <div
@@ -124,7 +180,9 @@
       <z-icon zType="huge-loader" class="animate-spin" />
     </div>
   } @else if (catalogRows().length) {
-    <xp-explore-resource-list [rows]="catalogRows()" />
+    @if (!expertView) {
+      <xp-explore-resource-list [rows]="catalogRows()" />
+    }
     @if (total > catalogRows().length) {
       <div class="mt-4 flex justify-center">
         <button
@@ -132,6 +190,8 @@
           zType="ghost"
           type="button"
           class="cursor-pointer text-muted-foreground"
+          [zDisabled]="expertView && loadingMoreExperts()"
+          [zLoading]="expertView && loadingMoreExperts()"
           (click)="expertView ? loadExperts(undefined, true) : visibleTemplateCount.set(visibleTemplateCount() + 24)"
         >
           {{ 'XP.Explore.Directory.More' | translate }} <z-icon zType="huge-chevron-down" zSize="sm" />
@@ -143,7 +203,19 @@
       class="flex min-h-56 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"
       role="status"
     >
-      @if (expertView && scope.isTenant() && !search() && !filters) {
+      @let noMatches = expertView && (!!search().trim() || !!filters);
+      @if (noMatches) {
+        {{ 'XP.Explore.Directory.NoMatches' | translate }}
+        <button
+          z-button
+          zType="outline"
+          type="button"
+          class="cursor-pointer font-normal"
+          (click)="resetExpertFilters(); clearSearch.emit()"
+        >
+          {{ 'XP.Explore.AppDirectory.Reset' | translate }}
+        </button>
+      } @else if (expertView && scope.isTenant()) {
         <strong class="text-base font-medium text-foreground">{{ 'XP.Explore.Scope.EmptyTitle' | translate }}</strong>
         {{ 'XP.Explore.Scope.EmptyHint' | translate }}
       } @else {
@@ -156,7 +228,7 @@
           ) | translate
         }}
       }
-      @if (expertView) {
+      @if (expertView && !noMatches) {
         <div class="flex flex-wrap justify-center gap-2">
           <button z-button zType="outline" type="button" (click)="scope.choose(true)">
             {{ 'XP.Explore.Scope.BrowseOrganization' | translate }}
@@ -181,7 +253,7 @@
     <button
       z-menu-item
       type="button"
-      (menuItemTriggered)="templatesView ? selectedTemplateCategories.set([]) : resetExpertFilters()"
+      (menuItemTriggered)="templatesView ? selectedTemplateCategories.set([]) : resetExpertScenes()"
       [attr.aria-pressed]="!currentFilter()"
       class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
     >
@@ -227,6 +299,34 @@
           {{ businessLabelKey(category) | translate }}
         </button>
       }
+    }
+  </div>
+</ng-template>
+<ng-template #capabilityMenu>
+  <div z-menu-content class="max-h-[60dvh] w-56 max-w-[90vw] overflow-y-auto">
+    <button
+      z-menu-item
+      type="button"
+      (menuItemTriggered)="selectedCapability.set(null)"
+      [attr.aria-pressed]="!selectedCapability()"
+    >
+      {{ 'XP.Explore.ExpertDirectory.AllCapabilities' | translate }}
+      @if (!selectedCapability()) {
+        <z-icon zType="huge-check" class="ml-auto text-primary" zSize="sm" />
+      }
+    </button>
+    @for (value of technicalCategories; track value) {
+      <button
+        z-menu-item
+        type="button"
+        (menuItemTriggered)="selectedCapability.set(value)"
+        [attr.aria-pressed]="selectedCapability() === value"
+      >
+        {{ technicalLabelKey(value) | translate }}
+        @if (selectedCapability() === value) {
+          <z-icon zType="huge-check" class="ml-auto text-primary" zSize="sm" />
+        }
+      </button>
     }
   </div>
 </ng-template>

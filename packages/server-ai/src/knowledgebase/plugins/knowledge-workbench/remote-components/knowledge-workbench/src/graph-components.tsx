@@ -32,6 +32,10 @@ export function KnowledgeGraphPanel({
     const activeNodeId = hoveredNodeId ?? focusedNodeId
     const normalizedSearch = searchTerm?.trim().toLowerCase() ?? ''
     const nodeIdSet = React.useMemo(() => new Set(nodes.map((node) => node.id)), [nodes])
+    const root = document.documentElement
+    const theme = root.className + root.style.cssText
+    const palette = React.useMemo(() => graphPalette.map((name) => readCssColor(name)), [theme])
+    const typeColors = React.useMemo(() => graphColorIndices(nodes), [nodes])
     const graphElements = React.useMemo(
         () => [
             ...nodes.map((node) => ({
@@ -42,7 +46,7 @@ export function KnowledgeGraphPanel({
                     searchHit:
                         normalizedSearch.length > 0 &&
                         `${node.name} ${node.type}`.toLowerCase().includes(normalizedSearch),
-                    color: getGraphNodeColor(node.type),
+                    color: palette[typeColors.get(node.type) ?? 0],
                     size: Math.max(18, Math.min(42, 22 + Math.sqrt(node.mentionCount ?? node.value ?? 1) * 4))
                 }
             })),
@@ -58,18 +62,18 @@ export function KnowledgeGraphPanel({
                     }
                 }))
         ],
-        [edges, nodeIdSet, nodes, normalizedSearch]
+        [edges, nodeIdSet, nodes, normalizedSearch, palette, typeColors]
     )
     const graphColors = React.useMemo(
         () => ({
-            background: readCssColor('--background', '#ffffff'),
-            foreground: readCssColor('--foreground', '#18181b'),
-            mutedForeground: readCssColor('--muted-foreground', '#71717a'),
-            border: readCssColor('--border', '#e4e4e7'),
-            primary: readCssColor('--primary', '#0f766e'),
+            background: readCssColor('--background'),
+            foreground: readCssColor('--foreground'),
+            mutedForeground: readCssColor('--muted-foreground'),
+            border: readCssColor('--border'),
+            primary: readCssColor('--primary'),
             fontFamily: readCssFontFamily()
         }),
-        []
+        [theme]
     )
 
     React.useEffect(() => {
@@ -126,7 +130,7 @@ export function KnowledgeGraphPanel({
                     }
                 },
                 {
-                    selector: 'node[searchHit]',
+                    selector: 'node[?searchHit]',
                     style: {
                         'border-color': graphColors.primary,
                         'border-width': 2.5,
@@ -265,7 +269,8 @@ export function KnowledgeGraphPanel({
     }, [focusedNodeId])
 
     const fitGraph = React.useCallback(() => {
-        cytoscapeRef.current?.animate({ fit: { padding: 48 } }, { duration: 180 })
+        const cy = cytoscapeRef.current
+        if (cy) cy.animate({ fit: { eles: cy.elements(), padding: 48 } }, { duration: 180 })
     }, [])
 
     const resetLayout = React.useCallback(() => {
@@ -325,7 +330,7 @@ export function KnowledgeGraphPanel({
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
             <div className="flex min-h-8 flex-wrap items-center gap-2 text-xs text-muted-foreground/75">
-                <Badge variant="secondary">{graph?.status || 'ready'}</Badge>
+                <Badge variant="secondary">{graphStatus(graph?.status)}</Badge>
                 <span>
                     {formatNumber(graph?.entityCount ?? nodes.length)} {t('entities')}
                 </span>
@@ -339,7 +344,7 @@ export function KnowledgeGraphPanel({
                 </span>
             </div>
             <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg border bg-muted/20">
-                <div ref={graphContainerRef} className="h-full min-h-[360px] w-full" />
+                <div ref={graphContainerRef} className="h-full min-h-0 w-full" />
                 <div className="absolute left-3 top-3 flex items-center gap-1 rounded-md border bg-background/85 p-1 shadow-sm backdrop-blur">
                     <Button variant="ghost" size="icon-xs" title={t('fitGraph')} onClick={fitGraph}>
                         <Maximize2 className="size-3.5" />
@@ -404,14 +409,14 @@ export function KnowledgeGraphInspector({
                     <CardDescription className="truncate">
                         {headerNode
                             ? `${headerNode.type} · ${formatNumber(headerNode.mentionCount ?? headerNode.value ?? 0)} ${t('mentions')}`
-                            : `${formatNumber(graph?.entityCount ?? graph?.totalNodes ?? 0)} ${t('entities')} · ${formatNumber(graph?.relationCount ?? graph?.totalEdges ?? 0)} ${t('relations')}`}
+                            : `${formatNumber(graph?.entityCount ?? graph?.totalNodes ?? graph?.nodes?.length ?? 0)} ${t('entities')} · ${formatNumber(graph?.relationCount ?? graph?.totalEdges ?? graph?.edges?.length ?? 0)} ${t('relations')}`}
                     </CardDescription>
                 </div>
                 <Network className="size-4 shrink-0 text-muted-foreground" />
             </CardHeader>
             <CardContent className="min-h-0 flex-1">
                 <ScrollArea className="h-full min-h-0">
-                    <div className="grid gap-3">
+                    <div className="grid gap-3 pb-16">
                         {loading && !graph ? (
                             <div className="grid min-h-28 place-items-center text-muted-foreground">{t('loading')}</div>
                         ) : node ? (
@@ -462,11 +467,12 @@ function GraphOverview({
     }
 
     const overview = buildGraphOverview(graph)
+    const typeColors = graphColorIndices(graph.nodes)
     return (
         <div className="grid gap-4">
             <section className="grid gap-2 border-b pb-3">
                 <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="secondary">{graph.status || 'ready'}</Badge>
+                    <Badge variant="secondary">{graphStatus(graph.status)}</Badge>
                     {graph.revision !== undefined && graph.revision !== null ? (
                         <Badge variant="outline">
                             {t('revision')} {formatNumber(graph.revision)}
@@ -474,8 +480,14 @@ function GraphOverview({
                     ) : null}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                    <GraphMetric label={t('entities')} value={graph.entityCount ?? graph.totalNodes ?? 0} />
-                    <GraphMetric label={t('relations')} value={graph.relationCount ?? graph.totalEdges ?? 0} />
+                    <GraphMetric
+                        label={t('entities')}
+                        value={graph.entityCount ?? graph.totalNodes ?? graph.nodes.length}
+                    />
+                    <GraphMetric
+                        label={t('relations')}
+                        value={graph.relationCount ?? graph.totalEdges ?? graph.edges.length}
+                    />
                     <GraphMetric label={t('mentions')} value={graph.mentionCount ?? 0} />
                 </div>
                 {graph.queuedJobCount || graph.runningJobCount || graph.failedJobCount ? (
@@ -513,7 +525,9 @@ function GraphOverview({
                                 <span className="flex min-w-0 items-center gap-2">
                                     <span
                                         className="size-2.5 shrink-0 rounded-full"
-                                        style={{ backgroundColor: getGraphNodeColor(item.node.type) }}
+                                        style={{
+                                            backgroundColor: `var(${graphPalette[typeColors.get(item.node.type) ?? 0]})`
+                                        }}
                                     />
                                     <span className="truncate font-medium">{item.node.name}</span>
                                 </span>
@@ -560,7 +574,7 @@ function FocusedGraphNodeDetails({
         [...(graph?.nodes ?? []), ...(detail?.connectedEntities ?? []), entity].map((item) => [item.id, item])
     )
     const relationGroups = groupGraphRelations(displayEdges)
-    const summaryText = entity.summary || entity.description
+    const summaryText = detail?.entity.summary || detail?.entity.description
 
     return (
         <div className="grid gap-4">
@@ -866,13 +880,35 @@ function GraphEmptyState({
     )
 }
 
-function getGraphNodeColor(type: string) {
-    const palette = ['#14b8a6', '#3b82f6', '#a855f7', '#f59e0b', '#ef4444', '#64748b', '#06b6d4', '#84cc16']
-    let hash = 0
-    for (const char of type || 'entity') {
-        hash = (hash * 31 + char.charCodeAt(0)) % palette.length
+const graphPalette = [
+    '--chart-1',
+    '--chart-2',
+    '--chart-3',
+    '--chart-4',
+    '--chart-5',
+    '--success',
+    '--info',
+    '--warning'
+]
+
+function graphColorIndices(nodes: GraphNode[]) {
+    const types = [...new Set(nodes.map((node) => node.type))].sort()
+    return new Map(types.map((type, index) => [type, index % graphPalette.length]))
+}
+
+function graphStatus(status?: string | null) {
+    switch (status) {
+        case 'indexing':
+            return t('graphIndexing')
+        case 'rebuild_required':
+            return t('graphRebuild')
+        case 'failed':
+            return t('failed')
+        case 'disabled':
+            return t('graphUnavailable')
+        default:
+            return t('graphReady')
     }
-    return palette[Math.abs(hash) % palette.length]
 }
 
 function getGraphLayoutOptions() {
@@ -893,7 +929,8 @@ function getGraphLayoutOptions() {
     }
 }
 
-function readCssColor(variableName: string, fallback: string) {
+function readCssColor(variableName: string) {
+    const fallback = 'currentColor'
     if (typeof document === 'undefined') {
         return fallback
     }

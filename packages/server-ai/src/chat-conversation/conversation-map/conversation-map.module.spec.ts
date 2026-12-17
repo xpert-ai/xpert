@@ -1,3 +1,4 @@
+import { RedisModule } from '@xpert-ai/server-core'
 import { ForbiddenException, Global, Module, type DynamicModule, type ValueProvider } from '@nestjs/common'
 import { MODULE_METADATA } from '@nestjs/common/constants'
 import { DiscoveryModule, DiscoveryService } from '@nestjs/core'
@@ -75,6 +76,8 @@ describe('Conversation feature module boundaries', () => {
             imports: [TestDatabaseModule, DiscoveryModule, CqrsModule, ConversationBranchModule, ConversationMapModule],
             providers: [ConversationBranchController]
         })
+            .overrideModule(RedisModule)
+            .useModule(boundary([]))
             .overrideModule(ChatConversationModule)
             .useModule(
                 boundary([

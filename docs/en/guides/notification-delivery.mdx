@@ -13,7 +13,7 @@ See [Announcements and notifications](./notifications) for user actions and [Age
 | -------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Tenant announcements | Active, non-withdrawn announcements applicable to the current client | Administrators publish; dismissal neither deletes the announcement nor notifies others again           |
 | `agent.completed`    | An accessible result conversation from a personal scheduled task     | Completion checks the actual user, organization and conversation; reading does not rerun the task      |
-| `agent.output`       | Plugin-owned business results or digests                             | Recipient preferences control delivery; member visibility is rechecked during delivery and reads       |
+| `agent.output`       | Assistant reminders, plugin results or digests                       | Recipient preferences control delivery; member visibility is rechecked during delivery and reads       |
 | `action.required`    | A business action and its Workbench entry                            | The source resolves current action state; reading neither completes nor approves it                    |
 | `pipeline.event`     | A pipeline error or end event for its initiating user                | The trusted Run origin supplies the recipient; account notification is independent of Assistant return |
 
@@ -35,6 +35,10 @@ A plugin first saves its domain result and pending handoff marker in its busines
 Tenant, organization, plugin, kind, output key and recipient identify one logical output. A retry must still match the original binding and revision, output revision and publication time. Changed business results require a distinct output key. Procurement's `procurement.delivery_check` and code review's `code_review.result` are domain sources; writing a GitHub review remains a separate business publication flow.
 
 External channels are registered by native plugin providers; the platform owns persistence and dispatch while providers validate configuration, resolve recipients and send messages. Agent Plugins may declare channel IDs in `appConfig`. Registration and callback contracts are documented in `packages/plugin-sdk/docs/notification-channels.md`. Lifecycle account notices remain independent of external approval channels.
+
+The built-in [Agent Outbox](./agent-outbox) reserves `assistant.notification` and `agent_output_message.assistant` for personal reminders. Each organization type has its own `assistant.outbox.<type UUID>` preference. Rules and audit history live in `agent_outbox_type` and `agent_outbox_revision`. The `agent_outbox_send` record deduplicates calls by sender, Assistant, conversation branch, execution and call ID. Each recipient message has a `route` pointing to its send and matching rule rows. Delivery and read operations recheck permissions. Plugin outputs keep their event bindings.
+
+Apply and verify `20261216010000-agent-outbox.sql` followed by `20261216020000-agent-outbox-rules.sql` for `ai.user-notifications` before upgrading the API. Upgrade all API instances and workers before enabling the capability. Types default to 50 recipients and 10 sends per hour, with upper limits of 100 recipients and 60 sends. Each send allows at most 100 external deliveries. Workers periodically remove terminal message content and recipient references older than 90 days while retaining deduplication keys, audit records and unresolved attempts.
 
 The SDK entry is `packages/plugin-sdk/src/lib/agent-event/index.ts`; shared output contracts are in `packages/contracts/src/always-on/agent-output.model.ts`. Successful handoff does not prove external-channel acceptance.
 
@@ -99,6 +103,8 @@ Clients send `Accept: application/json; profile="..."`, trying v4, v3, v2 and v1
 Capabilities describe representations a client can consume, not Project or conversation access or an administrator's business preference. Desktop uses a lightweight entry from the same source, included in its isolated release build.
 
 ## Identity and APIs
+
+Lists, pagination, snapshots, pending counts and read acknowledgements enforce the current organization. Assistant outputs use the delivery record, scheduled results use the source conversation, and actions and pipeline events use the authorized workbench target. Tenant scope only includes personal notifications without an organization. Announcements retain tenant and client filtering.
 
 Trusted request identity supplies user and tenant. Notification APIs reject communication accounts and client-secret principals. Business results recheck source and domain access; opening a conversation also requires current read access. Announcement and delivery-management endpoints require `ANNOUNCEMENT_MANAGE` in the current tenant.
 

@@ -1,4 +1,4 @@
-import { InjectionToken, Signal } from '@angular/core'
+import { Injectable, InjectionToken, Signal, signal } from '@angular/core'
 import type { BosiConversationScope } from '@xpert-ai/contracts'
 
 export const BOSI_CONVERSATION_SCOPE = new InjectionToken<Signal<BosiConversationScope>>('Bosi conversation scope')
@@ -25,4 +25,14 @@ export function bosiScopedThreadId(url: string, scope: BosiConversationScope): s
   } catch {
     return null
   }
+}
+
+// Bosi thread URLs do not carry the Project id. Only the active pane can supply it.
+@Injectable({ providedIn: 'root' })
+export class BosiActiveThread {
+  readonly current = signal<{
+    assistantId: string
+    threadId: string
+    projectId: string | null
+  } | null>(null)
 }

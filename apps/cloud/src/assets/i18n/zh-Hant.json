@@ -720,6 +720,51 @@
     },
     "Title": "元數分析雲",
     "Explore": {
+      "ExpertDirectory": {
+        "Recommended": "推薦專家",
+        "Next": "換一組",
+        "More": "更多專家",
+        "All": "全部專家",
+        "Results": "篩選結果",
+        "AllCapabilities": "全部能力",
+        "Agents": "{{count}} 個智慧體",
+        "Updated": "更新於"
+      },
+      "AppDirectory": {
+        "ShowAll": "查看全部（{{count}}）",
+        "Collapse": "收起",
+        "Featured": "精選應用",
+        "More": "更多應用",
+        "Results": "篩選結果",
+        "All": "全部應用",
+        "Open": "開啟",
+        "Install": "安裝",
+        "Initialize": "初始化",
+        "Details": "檢視詳情",
+        "Confirm": "安裝「{{name}}」？",
+        "Group": {
+          "official": "官方應用",
+          "community": "社群應用",
+          "installed": "其他已安裝應用"
+        },
+        "InstallScope": {
+          "system": "將為整個平台安裝系統外掛程式 {{plugin}} 及其相依項目。安裝後可單獨為「{{organization}}」設定此應用。",
+          "tenant": "將為目前租戶安裝 {{plugin}} 及其相依項目。安裝後可單獨為「{{organization}}」設定此應用。",
+          "organization": "將為「{{organization}}」安裝 {{plugin}} 及其相依項目。安裝後可繼續設定此應用。"
+        },
+        "Stage": {
+          "installing": "正在安裝…",
+          "activating": "正在啟用…",
+          "initializing": "正在初始化…",
+          "waiting_restart": "等待重新啟動",
+          "restarting": "正在重新啟動…"
+        },
+        "Loading": "正在載入應用…",
+        "LoadFailed": "已安裝應用載入失敗。",
+        "Partial": "部分市集應用載入失敗。",
+        "Reset": "清除搜尋與篩選",
+        "NoMatches": "沒有符合目前搜尋和篩選條件的應用。"
+      },
       "Directory": {
         "Title": "探索",
         "AllScenes": "全部場景",
@@ -770,6 +815,25 @@
         "BrowseTemplates": "瀏覽範本"
       },
       "AgentSquare": {
+        "Technical": {
+          "knowledge-retrieval": "知識檢索",
+          "tool-calling": "工具呼叫",
+          "workflow": "工作流程",
+          "external-xpert": "外部智慧體",
+          "file-understanding": "檔案理解",
+          "sandbox": "沙盒",
+          "trigger": "觸發器",
+          "http": "HTTP",
+          "code": "程式碼",
+          "database": "資料庫",
+          "structured-output": "結構化輸出"
+        },
+        "Access": {
+          "Available": "可直接使用",
+          "Pending": "審批中",
+          "Rejected": "申請遭拒",
+          "Protected": "需申請權限"
+        },
         "UseExpert": "使用專家",
         "BusinessDomains": "業務領域",
         "MarketplaceCategories": "業務分類",
@@ -10110,6 +10174,32 @@
       }
     },
     "EntryOnboarding": {
+      "Directory": "應用目錄",
+      "SharedConfiguration": "設定由組織共用",
+      "Installed": "已安裝",
+      "NotInstalled": "未安裝",
+      "Unavailable": "暫時無法使用",
+      "AllStatuses": "全部狀態",
+      "FilterStatus": "依狀態篩選",
+      "OutsideResults": "正在檢視的「{{name}}」不在結果中。",
+      "ShowAll": "顯示所有應用",
+      "ClearFilters": "清除搜尋與篩選",
+      "LoadDirectory": "正在載入應用目錄…",
+      "DirectoryFailed": "暫時無法取得應用目錄",
+      "EmptyDirectory": "目前組織沒有可設定的應用",
+      "LoadStatus": "正在取得應用狀態…",
+      "UnknownStatus": "暫時無法確認應用狀態",
+      "CanFinish": "可直接完成組織設定",
+      "NeedOne": "請先初始化至少一個應用",
+      "Required": "必選",
+      "PlannedSteps": "初始化時將執行",
+      "InitializeNamed": "初始化「{{name}}」",
+      "Features": "功能介紹",
+      "ReadyTitle": "應用已初始化",
+      "ReadyDescription": "已保留現有資源與設定。你可以繼續設定其他應用，或完成組織設定。",
+      "InstallRequired": "需要安裝外掛程式",
+      "CheckDependencies": "請檢查外掛程式和相依項目的執行狀態，處理後再重新檢查。你仍可設定其他應用。",
+      "SelectionNotSaved": "未能儲存目前瀏覽的應用。",
       "FinishApplications": "完成組織配置",
       "ManagePlugins": "在新分頁管理插件",
       "ContactPluginAdmin": "請聯絡管理員處理插件問題，再回來重新檢查。",

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { trailStatusSchema } from '@xpert-ai/contracts'
 
 export const mapQuerySchema = z.object({
     /** Optional public-history filters; the host determines the authorized group. */
@@ -83,6 +84,9 @@ export const mapSourceNodeSchema = z.object({
     threadId: z.string().optional(),
     messageId: z.string().optional(),
     branchMessageId: z.string().optional(),
+    reply: z
+        .object({ messageId: z.string(), executionId: z.string().optional(), status: trailStatusSchema })
+        .optional(),
     parentId: z.string().nullable(),
     parentThreadId: z.string().nullable().optional(),
     sourceConversationId: z.string().optional(),

@@ -10,7 +10,7 @@ import { createChatkitWorkbenchNavigation } from './chatkit-workbench-navigation
 
 const manifest: XpertExtensionViewManifest = {
   key: 'bid.view-provider__bid.studio',
-  title: 'Bid',
+  title: { en_US: 'Bid' },
   hostType: 'agent',
   slot: 'agent.workbench',
   source: { provider: 'bid' },
@@ -72,6 +72,39 @@ describe('ChatKit Workbench route ownership', () => {
     expect(h.views.getSlotViews).not.toHaveBeenCalled()
     expect(h.selectProject).not.toHaveBeenCalled()
   })
+
+  it('replays an explicit maximized view after a layout reset and allows an actual dismissal', async () => {
+    const previous = globalThis.ResizeObserver
+    let resize: (width: number) => void
+    globalThis.ResizeObserver = class {
+      constructor(callback: ResizeObserverCallback) {
+        resize = (width) => callback([{ contentRect: { width } } as ResizeObserverEntry], this)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    try {
+      const h = setup()
+      h.url.viewKey.set(manifest.key)
+      h.url.viewLayout.set('maximized')
+      h.url.viewQuery.set({ selectionId: 'order' })
+      const cleanup = h.observeHost(document.createElement('div'))
+      resize!(1030)
+      resize!(870)
+      await h.onNavigationChange({ projectId: 'project-a', view: null })
+      expect(h.url.setViewState).not.toHaveBeenCalled()
+      expect(h.state().requestId).toBeDefined()
+      expect(h.state().view).toEqual({ viewKey: manifest.key, selectionId: 'order', layout: 'maximized' })
+      resize!(790)
+      await h.onNavigationChange({ projectId: 'project-a', view: null })
+      expect(h.url.setViewState).toHaveBeenCalledWith(null, null, { closed: true })
+      cleanup()
+    } finally {
+      globalThis.ResizeObserver = previous
+    }
+  })
+
   it('applies the configured maximized layout only to the default View on a plain entry', () => {
     const h = setup()
     h.defaultViewKey.set(manifest.key)

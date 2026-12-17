@@ -19,3 +19,12 @@ export const trailQuerySchema = z
     })
     .strict()
 export type TrailQuery = z.infer<typeof trailQuerySchema>
+
+export const runningThreadsSchema = z
+    .object({
+        operation: z.literal('runningThreads'),
+        conversationIds: z.array(z.string().uuid()).min(1).max(50),
+        projectId: z.string().uuid().nullable()
+    })
+    .strict()
+export const runningResultSchema = z.array(z.object({ conversationId: z.string().uuid(), threadId: z.string().min(1) }))

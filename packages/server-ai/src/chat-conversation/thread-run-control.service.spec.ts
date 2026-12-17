@@ -1,3 +1,4 @@
+import * as quotaPolicy from '../shared/volume/storage-quota-policy'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { AppPlatformDelivery } from '../plugin-resource/app-platform/app-platform-delivery.entity'
 import { ExecutionControlStore } from '../execution-control/execution-control.store'
@@ -67,7 +68,7 @@ describe('ThreadRunControlService', () => {
             update: jest.fn(),
             save: jest.fn(async () => thread)
         } as unknown as EntityManager
-        const cancellations = { cancelExecutions: jest.fn() }
+        const cancellations = { notifyTermination: jest.fn() }
         const controls = {
             tasks: { execution: jest.fn().mockResolvedValue(null), bind: jest.fn(), restoreAttempt: jest.fn() },
             has: jest.fn(),
@@ -101,6 +102,7 @@ describe('ThreadRunControlService', () => {
         { used: 20, active: 2, rejected: 429 },
         { used: 20, active: 0, rejected: null }
     ])('checks account capacity before resuming a paused thread: %j', async ({ used, active, rejected }) => {
+        jest.spyOn(quotaPolicy, 'enforcesStorageQuota').mockReturnValue(true)
         const f = setup()
         const pause = await f.service.requestPause('thread', 'run')
         const reference = { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' }
@@ -379,13 +381,17 @@ describe('ThreadRunControlService', () => {
         expect(service.displaySnapshotOwner('thread', 'run')).toBeUndefined()
         expect(manager.update).toHaveBeenCalledWith(
             XpertAgentExecution,
-            expect.objectContaining({ id: 'run', status: In([ExecutionStatus.RUNNING, ExecutionStatus.PENDING]) }),
+            expect.objectContaining({
+                id: In(['run']),
+                threadId: 'thread',
+                status: In([ExecutionStatus.RUNNING, ExecutionStatus.PENDING])
+            }),
             expect.objectContaining({ status: ExecutionStatus.INTERRUPTED, completedAt: expect.any(Date) })
         )
         expect(thread.status).toBe('error')
         expect(thread.runControl).toBeNull()
         expect(thread.encryptedRunContext).toBeNull()
-        expect(cancellations.cancelExecutions).toHaveBeenCalledWith(['run'], 'Run owner lost')
+        expect(cancellations.notifyTermination).toHaveBeenCalledWith(['run'], 'Run owner lost')
         expect(await service.finish('thread', 'run', 'idle')).toBe('error')
         await expect(service.shouldPause('thread', 'run')).rejects.toThrow('Execution ownership ended')
         expect(await service.recoverExpiredRun('thread')).toBe(false)
@@ -408,12 +414,12 @@ describe('ThreadRunControlService', () => {
         expect(thread.runControl).toMatchObject({ executionId: 'run', state: 'terminating' })
         expect(thread.encryptedRunContext).toBeNull()
         expect(manager.save).toHaveBeenCalledTimes(1)
-        expect(cancellations.cancelExecutions).toHaveBeenCalledTimes(1)
+        expect(cancellations.notifyTermination).toHaveBeenCalledTimes(1)
 
         expect(await service.recoverExpiredRun('thread')).toBe(false)
         expect(thread.runtimeContinuationBlockedAt).toBe(firstBlockedAt)
         expect(manager.save).toHaveBeenCalledTimes(1)
-        expect(cancellations.cancelExecutions).toHaveBeenCalledTimes(1)
+        expect(cancellations.notifyTermination).toHaveBeenCalledTimes(1)
     })
 
     it.each(['busy', 'pausing', 'paused'] as const)(
@@ -423,7 +429,7 @@ describe('ThreadRunControlService', () => {
             await service.start('thread', 'run')
             thread.status = status
             expect(await service.recoverExpiredRun('thread')).toBe(false)
-            expect(cancellations.cancelExecutions).not.toHaveBeenCalled()
+            expect(cancellations.notifyTermination).not.toHaveBeenCalled()
         }
     )
 

@@ -67,7 +67,19 @@
 />
 
 <z-layout class="flex-1 h-full bg-sidebar" zDirection="horizontal">
+  @if (chatDrawerVisible() && !entryOnboardingVisible()) {
+    <button
+      type="button"
+      class="fixed inset-0 z-40 bg-foreground/20"
+      [attr.aria-label]="'XP.Sidebar.Collapse' | translate: { Default: 'Collapse sidebar' }"
+      (click)="onCollapsedChange(true)"
+    ></button>
+  }
   <z-sidebar
+    [style.position]="chatDrawerVisible() ? 'absolute' : null"
+    [style.z-index]="chatDrawerVisible() ? 41 : null"
+    [style.max-width]="chatDrawerVisible() ? 'calc(100vw - 3rem)' : null"
+    (keydown.escape)="chatDrawerVisible() && onCollapsedChange(true)"
     [class]="
       sidebarResizing()
         ? 'xp-features__sidenav transition-none flex flex-col border-r-0 p-0!'
@@ -136,7 +148,8 @@
     class="relative max-h-full min-w-0 flex-1 overflow-auto bg-background transition-[padding-left] duration-200 ease-out motion-reduce:transition-none"
     [style.transition-duration]="sidebarPanelResizing() ? '0s' : null"
     [class]="platformSidebarHidden() ? '' : 'rounded-l-[16px] shadow-page'"
-    [style.padding-left.px]="platformSidebarHidden() ? 0 : sidebarPanelWidth()"
+    [style.margin-left.px]="chatDrawerVisible() ? 50 : null"
+    [style.padding-left.px]="platformSidebarHidden() || compactChat() ? 0 : sidebarPanelWidth()"
     cdkDropListGroup
   >
     <div

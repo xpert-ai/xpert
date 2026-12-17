@@ -1,4 +1,8 @@
-import { PluginMarketplaceAppConfig, PluginTargetAppMarketplaceMetadata } from '@xpert-ai/contracts'
+import {
+    PluginMarketplaceAppConfig,
+    PluginTargetAppMarketplaceMetadata,
+    PluginTemplateApplicationSummary
+} from '@xpert-ai/contracts'
 import { LoadedPluginRecord, readPluginBundleManifest, resolveLoadedPluginBundleRoot } from '@xpert-ai/server-core'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { extname, isAbsolute, relative, resolve } from 'node:path'
@@ -21,6 +25,14 @@ type CachedScreenshot = {
 }
 
 const screenshotCache = new Map<string, CachedScreenshot>()
+
+/** Skipping asset resolution alone still leaves declared paths and embedded images. */
+export function withoutApplicationScreenshots(app: PluginTemplateApplicationSummary): PluginTemplateApplicationSummary {
+    if (!app.config.presentation?.screenshots) return app
+    const presentation = { ...app.config.presentation }
+    delete presentation.screenshots
+    return { ...app, config: { ...app.config, presentation } }
+}
 
 /**
  * App screenshots override marketplace screenshots; an explicit [] hides them.

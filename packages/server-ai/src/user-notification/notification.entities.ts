@@ -1,7 +1,10 @@
 import { NotificationTenantEntity } from './notification-tenant.entity'
 import { ActionNotificationDelivery } from './channels/notification-delivery.entity'
 export { NotificationTenantEntity } from './notification-tenant.entity'
-import { Column, Entity, Index } from 'typeorm'
+import type { AssistantOutput } from './agent-outbox/agent-outbox.schema'
+import type { OutboxRoute } from './agent-outbox/rules.schema'
+import { OutboxType, OutboxRevision, OutboxSend } from './agent-outbox/outbox.entities'
+import { Check, Column, Entity, Index } from 'typeorm'
 import type {
     AgentOutputReference,
     NotificationDeliveryState,
@@ -73,16 +76,27 @@ export class NotificationOutbox extends NotificationTenantEntity {
     @Column({ type: 'varchar', length: 64, nullable: true }) lastError: string | null
 }
 
-/** Durable handoff of one plugin result to one recipient. Retries reuse this message across channels. */
+/** Durable handoff of one Assistant reminder or plugin result to one recipient. Retries reuse this message across channels. */
 @Entity('agent_output_message')
+@Check(
+    'ck_agent_output_origin',
+    `(route IS NULL AND assistant IS NULL AND "bindingId" IS NOT NULL AND "bindingRevision" IS NOT NULL) OR
+    (route IS NULL AND assistant IS NOT NULL AND jsonb_typeof(assistant) = 'object' AND "bindingId" IS NULL AND "bindingRevision" IS NULL AND
+    plugin = 'platform.agent-outbox' AND kind = 'assistant.notification') OR
+    (route IS NOT NULL AND jsonb_typeof(route) = 'object' AND route ? 'sendId' AND route ? 'rows' AND
+    assistant IS NULL AND "bindingId" IS NULL AND "bindingRevision" IS NULL AND
+    plugin = 'platform.agent-outbox' AND kind LIKE 'assistant.outbox.%')`
+)
 @Index('uq_agent_output_message', ['tenantId', 'organizationId', 'plugin', 'kind', 'outputKey', 'userId'], {
     unique: true
 })
 export class AgentOutputMessage extends NotificationTenantEntity {
     @Column('uuid') organizationId: string
     @Column('uuid') userId: string
-    @Column('uuid') bindingId: string
-    @Column('int') bindingRevision: number
+    @Column({ type: 'uuid', nullable: true }) bindingId: string | null
+    @Column({ type: 'int', nullable: true }) bindingRevision: number | null
+    @Column({ type: 'jsonb', nullable: true }) assistant: AssistantOutput | null
+    @Column({ type: 'jsonb', nullable: true }) route: OutboxRoute | null
     @Column('varchar') plugin: string
     @Column('varchar') kind: string
     @Column('varchar') outputKey: string
@@ -150,6 +164,9 @@ export class AgentOutputMember extends NotificationTenantEntity {
 }
 
 export const USER_NOTIFICATION_ENTITIES = [
+    OutboxType,
+    OutboxRevision,
+    OutboxSend,
     ActionNotificationDelivery,
     AgentOutputMessage,
     AgentOutputPreference,

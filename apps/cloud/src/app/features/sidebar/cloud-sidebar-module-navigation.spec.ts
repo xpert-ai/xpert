@@ -1,4 +1,5 @@
-import { modulePanelLinks } from './cloud-sidebar-module-navigation'
+import { DefaultUrlSerializer } from '@angular/router'
+import { explorePanelLinks, modulePanelLinks } from './cloud-sidebar-module-navigation'
 
 const limited = { resourceAdmin: false, monitoring: false, usage: false }
 describe('module panel navigation', () => {
@@ -36,5 +37,61 @@ describe('module panel navigation', () => {
   it('does not turn assistant approval into a different authorization domain', () => {
     expect(modulePanelLinks('approvals', limited).map((item) => item.path)).toEqual(['/xpert-access-requests'])
     expect(modulePanelLinks(undefined, limited)).toEqual([])
+  })
+})
+
+describe('Explore sidebar destinations', () => {
+  const links = (url: string, enabled = true) => explorePanelLinks(new DefaultUrlSerializer().parse(url), enabled)
+  const active = (url: string) =>
+    links(url)
+      .filter((link) => link.active)
+      .map((link) => link.id)
+
+  it('retains directory searches, keeping the target workspace only on the connector link', () => {
+    const items = links('/explore?tab=connectors&search=docs&workspaceId=work')
+    expect(items.map((item) => item.id)).toEqual([
+      'all',
+      'experts',
+      'applications',
+      'templates',
+      'skills',
+      'connectors'
+    ])
+    expect(items.every((item) => item.path === '/explore')).toBe(true)
+    expect(items.map((item) => item.queryParams)).toEqual([
+      { search: 'docs' },
+      { tab: 'agent-square', search: 'docs' },
+      { catalog: 'applications', search: 'docs' },
+      { catalog: 'templates', search: 'docs' },
+      { tab: 'skills', search: 'docs' },
+      { tab: 'connectors', search: 'docs', workspaceId: 'work' }
+    ])
+  })
+
+  it('keeps only skills and connectors when the marketplace is disabled', () => {
+    const items = links('/explore?catalog=apps', false)
+    expect(items.map(({ id, active }) => [id, active])).toEqual([
+      ['skills', true],
+      ['connectors', false]
+    ])
+  })
+
+  it.each([
+    ['/explore?search=test', 'all'],
+    ['/explore?tab=agents', 'experts'],
+    ['/explore?catalog=apps', 'applications'],
+    ['/explore/apps/id', 'applications'],
+    ['/explore?catalog=template', 'templates'],
+    ['/explore/templates/id', 'templates'],
+    ['/xpert/w?section=skills', 'skills'],
+    ['/xpert/w/abc/bosi-connectors', 'connectors']
+  ])('highlights exactly one owner for %s', (url, id) => {
+    expect(active(url)).toEqual([id])
+  })
+
+  it('does not pick up search or selection from another module', () => {
+    const url = '/xpert/w/abc/skills?search=private&workspaceId=abc'
+    expect(active(url)).toEqual([])
+    expect(links(url).every((item) => !item.queryParams?.search && !item.queryParams?.workspaceId)).toBe(true)
   })
 })

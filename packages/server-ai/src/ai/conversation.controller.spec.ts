@@ -500,6 +500,41 @@ describe('ConversationsController searchConversations', () => {
         expect(commandBus.execute).not.toHaveBeenCalled()
     })
 
+    it('shows an interrupted snapshot only on its original empty authorized reply', async () => {
+        const { controller, conversationService, messageService, agentRunsService, snapshots } = createController()
+        const conversation = { id: 'conversation-1', threadId: 'thread-1', tenantId: 'tenant', organizationId: 'org' }
+        const reply = {
+            id: 'a',
+            conversationId: conversation.id,
+            createdInThreadId: conversation.threadId,
+            role: 'ai',
+            executionId: 'root',
+            status: 'aborted',
+            content: ''
+        }
+        const items = [
+            reply,
+            { ...reply, id: 'b', content: 'saved' },
+            { ...reply, id: 'c', historical: true },
+            { ...reply, id: 'd', status: 'success' }
+        ]
+        conversationService.findOneInOrganizationOrTenant.mockResolvedValue(conversation)
+        messageService.findAllInOrganizationOrTenant.mockResolvedValue({ items, total: items.length })
+        agentRunsService.forMessages.mockResolvedValue(
+            new Map(items.map((item) => [item.id, [{ id: 'root', isRoot: true, status: 'interrupted' }]]))
+        )
+        const result = await controller.searchMessages(conversation.id, {})
+        expect(result.items.map((item) => item.content)).toEqual(['Visible partial reply', 'saved', '', ''])
+        expect(snapshots.interruptedText).toHaveBeenCalledTimes(1)
+        expect(snapshots.interruptedText).toHaveBeenCalledWith(
+            { id: conversation.id, tenantId: 'tenant', organizationId: 'org' },
+            'thread-1',
+            'root',
+            'a'
+        )
+        expect(reply.content).toBe('')
+    })
+
     it.each(['list', 'search'])('adds execution summaries to authorized %s message responses', async (method) => {
         const { controller, conversationService, messageService, agentRunsService } = createController()
         const conversation = { id: 'conversation-1', threadId: 'thread-1' }
@@ -660,6 +695,7 @@ function createController() {
         execute: jest.fn()
     }
 
+    const snapshots = { interruptedText: jest.fn().mockResolvedValue('Visible partial reply') }
     const projectWidgets = { resolve: jest.fn().mockResolvedValue([]) }
     const controller = new ConversationsController(
         conversationService as any,
@@ -674,11 +710,13 @@ function createController() {
         projectService as never,
         undefined,
         agentRunsService as never,
-        projectWidgets as never
+        projectWidgets as never,
+        snapshots as never
     )
 
     return {
         projectWidgets,
+        snapshots,
         agentRunsService,
         controller,
         conversationService,

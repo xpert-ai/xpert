@@ -27,6 +27,7 @@ import { ProjectPipelineOperationStore, type PipelineOperationClaim } from './pi
 import { lockManagedProject } from './pipeline-transaction'
 import { pipelineAssistantIntentSchema } from './pipeline-assistant-intent.schema'
 import { readPipelineModelBudgetDenial } from '../budget/pipeline-model-budget-denial'
+import { inspectPipelineInterruption } from './pipeline-owner-loss'
 import { assistantControl } from './pipeline-assistant-control'
 
 /** Native Assistant Task owns execution and Invocation persistence. Pipeline owns only the governed intent and acceptance. */
@@ -209,13 +210,38 @@ export class ProjectPipelineAssistantBridgeService {
             control.source === 'platform' &&
             control.desired === 'terminated' &&
             !['succeeded', 'failed'].includes(native.status)
-        )
+        ) {
+            if (native.status === 'interrupted' && !operation.cancelRequestedAt) {
+                const interruption = await inspectPipelineInterruption(
+                    this.operations.manager,
+                    context,
+                    control,
+                    intent.conversationId
+                )
+                if (interruption === 'observing')
+                    return {
+                        status: 'pending',
+                        code: 'ASSISTANT_OWNER_LOST_PENDING',
+                        receiptKey: operation.id,
+                        control,
+                        execution
+                    }
+                if (interruption !== 'stopped')
+                    return {
+                        status: 'failed',
+                        code: interruption === 'failed' ? 'ASSISTANT_OWNER_LOST' : 'ASSISTANT_OWNER_LOST_UNCONFIRMED',
+                        receiptKey: operation.id,
+                        control,
+                        execution: { ...execution, status: 'failed' }
+                    }
+            }
             return {
                 status: 'cancelled',
                 receiptKey: operation.id,
                 control,
                 execution: { ...execution, status: 'cancelled' }
             }
+        }
         if (native.status === 'failed')
             return {
                 control,

@@ -1,3 +1,5 @@
+import { RedisModule } from '@xpert-ai/server-core'
+import { ExecutionTraceStore } from '../../xpert-agent-execution/trace/trace.store'
 import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
 import { ChatConversationModule } from '../conversation.module'
@@ -8,7 +10,14 @@ import { ConversationMapViewProvider } from './provider'
 import { ConversationMapService } from './service'
 
 @Module({
-    imports: [CqrsModule, ChatConversationModule, XpertModule, XpertProjectModule, XpertProjectAccessModule],
-    providers: [ConversationMapService, ConversationMapViewProvider]
+    imports: [
+        RedisModule,
+        CqrsModule,
+        ChatConversationModule,
+        XpertModule,
+        XpertProjectModule,
+        XpertProjectAccessModule
+    ],
+    providers: [ExecutionTraceStore, ConversationMapService, ConversationMapViewProvider]
 })
 export class ConversationMapModule {}

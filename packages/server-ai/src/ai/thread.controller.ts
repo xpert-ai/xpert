@@ -570,8 +570,17 @@ export class ThreadsController {
 
     @Post(':thread_id/runs/:run_id/cancel')
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
-    async cancelThreadRun(@Param('thread_id') thread_id: string, @Param('run_id') run_id: string) {
+    async cancelThreadRun(
+        @Param('thread_id') thread_id: string,
+        @Param('run_id') run_id: string,
+        @Query('action') action?: string
+    ) {
         const execution = await this.ensureThreadRunAccess(thread_id, run_id, 'contribute')
+        if (action === 'force') {
+            if (!this.threadRunControl || execution.metadata?.invocationKind === 'external_assistant')
+                throw new UnimplementedException()
+            return this.threadRunControl.forceStop(thread_id, run_id)
+        }
         if (execution.metadata?.invocationKind === 'external_assistant') {
             return this.commandBus.execute(new CancelExternalAssistantCommand(execution))
         }

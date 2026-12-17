@@ -34,6 +34,7 @@ export function MapHeader({
             ref={headerRef}
             tabIndex={-1}
             data-testid="map-header"
+            data-trail={prefs.mode === 'growth'}
             className="flex shrink-0 flex-wrap items-center gap-3 border-b px-4 py-2"
         >
             <div className="flex shrink-0 items-center gap-2">
@@ -67,12 +68,13 @@ export function MapHeader({
                     }
                     scopeKey="projects"
                     labels={l}
-                    className="w-52 max-w-full"
+                    className="map-project w-52 max-w-full"
                     fixedChoices={[{ value: 'unassigned', label: l.unassigned }]}
                     load={(search, offset) => readOptions({ kind: 'projects', search, offset })}
                     onChange={(value) =>
                         update({
                             projectId: value === 'unassigned' ? null : value,
+                            trailFollow: 'off',
                             trailConversationId: undefined,
                             trailThreadId: undefined,
                             trailMessageId: undefined
@@ -96,6 +98,7 @@ export function MapHeader({
                 <InputGroupInput
                     aria-label={l.search}
                     placeholder={l.search}
+                    maxLength={200}
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                 />

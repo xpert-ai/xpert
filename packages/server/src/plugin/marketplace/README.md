@@ -10,6 +10,12 @@ API replicas must run the same cache protocol version and connect to the same Po
 - `plugin-marketplace-packages.ts` and `plugin-marketplace-registry.ts`: public npm metadata, bundle manifests, README and download counts; tenant-scoped platform catalog projections. Registry download updates compare the package and prior indexing timestamp and update only download fields.
 - `plugin-marketplace-assets.ts`: publishes icon contents before returning their hashes. Asset keys include tenant, organization, source, plugin and target application. Requests recheck current catalog visibility before reading cached bytes. Historical hashes remain available for one day.
 
+## Explore application directory
+
+`GET /plugin/marketplace/applications/catalog` projects the visible Xpert catalog into organization-compatible applications. It omits screenshots and configuration payloads. Explore merges the response with `GET /plugin-applications/catalog/cards` by package and application name. Installed cards remain available when a registry is offline.
+
+`POST /plugin/marketplace/applications/ensure-plugin` takes the package and application names. It rechecks the visible contribution and plugin level, then uses the shared installer to resolve and activate dependencies. Both marketplace routes require an organization, application installation permission and plugin management access. Application initialization remains a separate action. This directory does not expand the onboarding recommendations.
+
 ## Cache behavior
 
 | Data                                    | Fresh lifetime                                              | Retention / retry                                                    |

@@ -4,6 +4,7 @@
 
 ## 仍有独立方案的工作
 
+- [Agent 发件箱产品与实施计划](./2026-12-16-agent-outbox.md)。按通知类型配置收件对象、渠道与发送权限。D1–D7 已通过，第一阶段实施与验证中。
 - Cloud 的 [React 19 远程视图](./PLAN_react_19_remote_view_runtime.md)、[移除 Nx](./PLAN_remove_nx.md) 和 [CRUD Observable 完成语义](./PLAN_finite_observable_crud.md)。
 - [多实例整改](./PLAN_multi_instance_remediation.md)的受控回归与后续阶段。
 - [群组智能体需求](./tag.mdx)与[助手和 MCP 任务导出](../zh-Hans/plans/2026-09-04-agent-plugin-runtime-export-assistant-mcp-tasks.md)。

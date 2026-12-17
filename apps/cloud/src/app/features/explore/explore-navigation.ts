@@ -9,6 +9,7 @@ export interface ExploreLink {
   id: ExploreSection
   icon: ZardIcon
   label: string
+  fallback: string
   search: string
   params: { tab?: string; catalog?: string }
 }
@@ -16,6 +17,7 @@ export interface ExploreLink {
 export const exploreLinks = {
   all: {
     id: 'all',
+    fallback: 'All',
     icon: 'huge-apps',
     label: 'XP.Explore.AgentSquare.All',
     search: 'XP.Explore.Directory.Search',
@@ -23,6 +25,7 @@ export const exploreLinks = {
   },
   experts: {
     id: 'experts',
+    fallback: 'Experts',
     icon: 'huge-user-single',
     label: 'XP.Explore.AgentSquare.Catalog.Experts',
     search: 'XP.Explore.AgentSquare.SearchExpertsPlaceholder',
@@ -30,6 +33,7 @@ export const exploreLinks = {
   },
   applications: {
     id: 'applications',
+    fallback: 'Applications',
     icon: 'huge-dashboard',
     label: 'XP.Explore.AgentSquare.Catalog.Applications',
     search: 'XP.Explore.Directory.SearchApps',
@@ -37,6 +41,7 @@ export const exploreLinks = {
   },
   templates: {
     id: 'templates',
+    fallback: 'Agent templates',
     icon: 'huge-bot',
     label: 'XP.Explore.AgentSquare.Catalog.Templates',
     search: 'XP.Explore.Directory.SearchTemplates',
@@ -44,6 +49,7 @@ export const exploreLinks = {
   },
   skills: {
     id: 'skills',
+    fallback: 'Skills',
     icon: 'huge-pencil-ruler',
     label: 'XP.Explore.SkillsTab',
     search: 'XP.Explore.SkillSearchPlaceholder',
@@ -51,6 +57,7 @@ export const exploreLinks = {
   },
   connectors: {
     id: 'connectors',
+    fallback: 'Connectors',
     icon: 'huge-plug',
     label: 'XP.Explore.ConnectorsTab',
     search: 'XP.Xpert.SearchConnectors',

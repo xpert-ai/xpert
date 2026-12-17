@@ -1,9 +1,10 @@
+import { ASSISTANT_CONTEXT_SET_COMMAND } from '@xpert-ai/contracts'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { z } from 'zod/v3'
 import type { DocumentRow, ViewData } from './types'
 import { viewContextEventSchema } from '../../../../../../view-extension/remote-context'
-import { installShadcnThemeVars } from '@xpert-ai/shadcn-ui'
-import { setLocale } from './i18n'
+import { applyRemoteComponentTheme } from '@xpert-ai/shadcn-ui'
+import { getLocale, setLocale, t } from './i18n'
 
 export const CHANNEL = 'xpertai.remote_component'
 export const PROTOCOL_VERSION = 1
@@ -15,6 +16,7 @@ const hostMessageSchema = z.object({
     scopeRevision: z.number().int().nonnegative().optional(),
     requestId: z.string().optional(),
     locale: z.string().optional(),
+    manifest: z.object({ clientCommands: z.array(z.object({ key: z.string() })).optional() }).optional(),
     theme: z
         .object({
             mode: z.string().optional(),
@@ -148,21 +150,11 @@ export function notify(message: string, level: 'success' | 'error' = 'success') 
     sendToHost('notify', { message, level })
 }
 
-export function applyTheme(theme: z.infer<typeof hostMessageSchema>['theme']) {
-    if (!theme?.tokens) {
-        return
-    }
-    const root = document.documentElement
-    for (const [key, value] of Object.entries(theme.tokens)) {
-        root.style.setProperty(`--xui-${kebab(key)}`, String(value))
-    }
-}
-
 export async function syncAssistantContext(knowledgebaseId: string, rows: DocumentRow[]) {
     if (!knowledgebaseId) {
         return
     }
-    await invokeClientCommand('assistant.context.set', {
+    const result = await invokeClientCommand(ASSISTANT_CONTEXT_SET_COMMAND, {
         key: CONTEXT_KEY,
         context: {
             knowledgebaseId,
@@ -173,16 +165,15 @@ export async function syncAssistantContext(knowledgebaseId: string, rows: Docume
                 path: row.folder || row.filePath || undefined
             }))
         }
-    }).catch(() => undefined)
-}
-
-function kebab(value: string) {
-    return value.replace(/[A-Z]/g, (match) => `-${match.toLowerCase()}`)
+    })
+    if (!result || typeof result !== 'object' || !('success' in result) || result.success !== true) {
+        throw new Error(t('selectionFailed'))
+    }
 }
 
 /** The View chooses to reset its data and selection when its host scope changes. */
 export function connectHost(
-    init: (query?: { parameters?: Record<string, unknown> }) => void,
+    init: (canSelectForChat: boolean, query?: { parameters?: Record<string, unknown> }) => void,
     hostEvent: (event: unknown) => void,
     contextChanged: () => void
 ) {
@@ -195,10 +186,10 @@ export function connectHost(
             setInstanceId(message.instanceId)
             scopeRevision = message.scopeRevision
             setLocale(message.locale)
-            applyTheme(message.theme)
-            installShadcnThemeVars({ density: message.theme?.density ?? 'compact' })
-            document.documentElement.classList.toggle('dark', message.theme?.mode === 'dark')
-            init(message.initialQuery)
+            applyRemoteComponentTheme(getLocale(), message.theme)
+            const canSelectForChat =
+                message.manifest?.clientCommands?.some(({ key }) => key === ASSISTANT_CONTEXT_SET_COMMAND) ?? false
+            init(canSelectForChat, message.initialQuery)
             return
         }
         if (!instanceId || message.instanceId !== instanceId) return

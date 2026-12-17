@@ -111,9 +111,10 @@ export class ThreadControlViewService {
                     const actions = { ...disabled }
                     const desired = task ? await this.tasks.desired(task.id, manager) : null
                     const terminated = desired === 'terminated'
-                    actions.canTerminate = Boolean(
-                        thread.runControl && !terminated && !['stopped', 'completed', 'failed'].includes(state)
-                    )
+                    const runControl = publicRunControl(thread.runControl, thread)
+                    actions.canTerminate =
+                        Boolean(runControl?.recovery && terminated) ||
+                        Boolean(thread.runControl && !terminated && !['stopped', 'completed', 'failed'].includes(state))
                     actions.canPause = Boolean(
                         thread.runControl && ['running', 'input_required'].includes(state) && desired === 'running'
                     )
@@ -175,7 +176,9 @@ export class ThreadControlViewService {
                         actions,
                         ...(thread.runControl?.pauseId ? { pauseId: thread.runControl.pauseId } : {})
                     }
-                    const fingerprint = createHash('sha256').update(JSON.stringify(fact)).digest('hex')
+                    const fingerprint = createHash('sha256')
+                        .update(JSON.stringify({ ...fact, recovery: runControl?.recovery }))
+                        .digest('hex')
                     let projection = await manager.findOneBy(ThreadControlProjection, { threadId })
                     if (
                         projection &&
@@ -201,7 +204,7 @@ export class ThreadControlViewService {
                         revision: projection.revision,
                         actions: canContribute ? actions : { ...disabled }
                     }
-                    return { thread, controlView, runControl: publicRunControl(thread.runControl) }
+                    return { thread, controlView, runControl }
                 })
             } catch (error) {
                 if (attempt >= 2 || !projectionConflict(error)) throw error

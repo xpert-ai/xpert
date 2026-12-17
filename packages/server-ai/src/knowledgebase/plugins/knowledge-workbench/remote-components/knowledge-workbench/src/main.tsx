@@ -2,7 +2,6 @@ import { FolderDialog } from './folder-dialog'
 import * as React from 'react'
 import { WORKBENCH_FILE_OPEN_COMMAND, type WorkbenchOpenFile } from '@xpert-ai/contracts'
 import {
-    Badge,
     Button,
     InputGroup,
     InputGroupAddon,
@@ -13,13 +12,10 @@ import {
     SelectItem,
     SelectTrigger,
     SelectValue,
-    Tabs,
-    TabsList,
-    TabsTrigger,
     TooltipProvider,
     cn
 } from '@xpert-ai/shadcn-ui'
-import { ArrowDownUp, ChevronLeft, ChevronRight, FilePlus2, FolderPlus, RefreshCw, Search } from '@/icons/hugeicons'
+import { Search } from '@/icons/hugeicons'
 import {
     executeAction,
     executeFileAction,
@@ -27,14 +23,14 @@ import {
     notify,
     requestData,
     sendToHost,
-    clearPendingRequests,
-    syncAssistantContext
+    clearPendingRequests
 } from './bridge'
 import { DocumentListRow, sortDocumentRows } from './document-components'
 import { KnowledgeGraphPanel } from './graph-components'
 import { t } from './i18n'
-import { IconButton, KnowledgebaseOverview } from './layout-components'
+import { DocumentToolbar, KnowledgebaseEmptyState, KnowledgebaseHeader } from './layout-components'
 import { WorkbenchPreviewPanel } from './preview-components'
+import { useDocumentSelection } from './use-document-selection'
 import { useWorkbenchHost } from './use-workbench-host'
 import type {
     DocumentPreview,
@@ -49,14 +45,16 @@ import { compact, normalizeFileSize, readError, type KnowledgeWorkbenchCitationT
 declare const ReactDOM: any
 
 // Keep the preview column as a percentage so it adapts to different workbench widths.
-const DEFAULT_PREVIEW_WIDTH_PERCENT = 46
+const DEFAULT_PREVIEW_WIDTH_PERCENT = 54
 const MIN_PREVIEW_WIDTH_PERCENT = 28
 const MAX_PREVIEW_WIDTH_PERCENT = 72
 const MIN_WORKBENCH_COLUMN_WIDTH = 320
 const RESIZE_HANDLE_WIDTH = 10
 
 function App() {
-    const [ready, setReady] = React.useState(false)
+    const host = useWorkbenchHost({ openCitation, resetContext })
+    const ready = !!host
+    const canSelectForChat = host?.canSelectForChat
     const [loading, setLoading] = React.useState(false)
     const [error, setError] = React.useState<string | null>(null)
     const [knowledgebases, setKnowledgebases] = React.useState<KnowledgebaseRow[]>([])
@@ -68,7 +66,6 @@ function App() {
     const [search, setSearch] = React.useState('')
     const [page, setPage] = React.useState(1)
     const [pageSize] = React.useState(20)
-    const [selected, setSelected] = React.useState<Record<string, DocumentRow>>({})
     const [preview, setPreview] = React.useState<DocumentPreview | null>(null)
     const [previewMode, setPreviewMode] = React.useState<'markdown' | 'text'>('markdown')
     const [viewMode, setViewMode] = React.useState<'documents' | 'graph'>('documents')
@@ -81,10 +78,11 @@ function App() {
     const [focusedGraphNodeDetail, setFocusedGraphNodeDetail] = React.useState<GraphNodeDetail | null>(null)
     const [graphDetailLoading, setGraphDetailLoading] = React.useState(false)
     const [highlightedChunkId, setHighlightedChunkId] = React.useState<string | null>(null)
-    const [initialCitationTarget, setInitialCitationTarget] = React.useState<KnowledgeWorkbenchCitationTarget | null>(
-        null
-    )
-    const [searchOpen, setSearchOpen] = React.useState(false)
+    const listRequest = React.useRef(0)
+    const graphRequest = React.useRef(0)
+    const detailRequest = React.useRef(0)
+    const searchTimer = React.useRef<number | undefined>(undefined)
+    const [saving, setSaving] = React.useState(false)
     const [sortMode, setSortMode] = React.useState<'updated' | 'name'>('updated')
     const [createFolderDialogOpen, setCreateFolderDialogOpen] = React.useState(false)
     const [folderNameInput, setFolderNameInput] = React.useState('')
@@ -93,9 +91,8 @@ function App() {
     const layoutRef = React.useRef<HTMLElement | null>(null)
     const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
-    const selectedRows = React.useMemo(() => Object.values(selected), [selected])
-    const selectedIds = React.useMemo(() => selectedRows.map((row) => row.id).join('|'), [selectedRows])
     const activeKnowledgebase = knowledgebases.find((item) => item.id === activeKnowledgebaseId) ?? null
+    const { selected, toggleDocument } = useDocumentSelection(canSelectForChat ? activeKnowledgebase?.id : undefined)
     const visibleItems = React.useMemo(() => sortDocumentRows(items, sortMode), [items, sortMode])
     const graphSupported = activeKnowledgebase?.graphEnabled === true
     const graphNodes = graph?.nodes ?? []
@@ -110,6 +107,7 @@ function App() {
             options: {
                 documentId?: string
                 chunkId?: string
+                nextSearch?: string
                 nextPage?: number
                 nextParentId?: string | null
                 nextKbId?: string
@@ -119,16 +117,15 @@ function App() {
                 return
             }
             const resolvedKbId = options.nextKbId ?? activeKnowledgebaseId
-            if (!resolvedKbId && knowledgebases.length) {
-                return
-            }
+            const request = ++listRequest.current
+            window.clearTimeout(searchTimer.current)
             setLoading(true)
             setError(null)
             try {
                 const data = await requestData({
                     page: options.nextPage ?? page,
                     pageSize,
-                    search,
+                    search: options.nextSearch ?? search,
                     parameters: compact({
                         knowledgebaseId: resolvedKbId,
                         parentId: options.nextParentId === undefined ? parentId : options.nextParentId,
@@ -136,26 +133,41 @@ function App() {
                         chunkId: options.chunkId
                     })
                 })
+                if (listRequest.current !== request) return
                 const summary = data.summary ?? {}
-                const nextKbs = summary.knowledgebases ?? knowledgebases
-                const nextKbId = summary.activeKnowledgebaseId ?? resolvedKbId ?? nextKbs[0]?.id ?? ''
+                const nextKbs = summary.knowledgebases ?? []
+                const nextKbId = summary.activeKnowledgebaseId ?? ''
+                if (!nextKbId && resolvedKbId && nextKbs.length && !nextKbs.some((kb) => kb.id === resolvedKbId)) {
+                    // A saved link may point to a library that has since been disconnected.
+                    changeKnowledgebase(nextKbs[0].id)
+                    return
+                }
                 setKnowledgebases(nextKbs)
                 setActiveKnowledgebaseId(nextKbId)
+                if (nextKbId !== activeKnowledgebaseId) {
+                    setPreview(null)
+                }
                 setItems(data.items ?? [])
                 setTotal(data.total ?? 0)
                 setBreadcrumb(summary.breadcrumb ?? [])
-                if (summary.selectedDocument) {
+                if (
+                    summary.selectedDocument &&
+                    (!summary.selectedDocument.document.knowledgebaseId ||
+                        summary.selectedDocument.document.knowledgebaseId === nextKbId)
+                ) {
                     setPreview(summary.selectedDocument)
                 } else if (options.documentId) {
                     setPreview(null)
                 }
             } catch (loadError) {
+                if (request !== listRequest.current) return
                 setError(readError(loadError))
+                if (options.documentId) setPreview(null)
             } finally {
-                setLoading(false)
+                if (listRequest.current === request) setLoading(false)
             }
         },
-        [ready, activeKnowledgebaseId, knowledgebases, page, pageSize, search, parentId]
+        [ready, activeKnowledgebaseId, page, pageSize, search, parentId]
     )
 
     const loadGraphData = React.useCallback(
@@ -175,6 +187,7 @@ function App() {
             if (!resolvedKbId) {
                 return
             }
+            const request = ++graphRequest.current
             setGraphLoading(true)
             setError(null)
             try {
@@ -196,16 +209,18 @@ function App() {
                         take: 120
                     })
                 })
+                if (graphRequest.current !== request) return
                 const summary = data.summary ?? {}
                 if (summary.knowledgebases?.length) {
                     setKnowledgebases(summary.knowledgebases)
                 }
                 setGraph(summary.graph ?? null)
             } catch (graphError) {
+                if (graphRequest.current !== request) return
                 setError(readError(graphError))
                 setGraph(null)
             } finally {
-                setGraphLoading(false)
+                if (graphRequest.current === request) setGraphLoading(false)
             }
         },
         [ready, activeKnowledgebaseId, graphSearch, graphEntityType, graphRelationType, focusedGraphNodeId]
@@ -216,6 +231,7 @@ function App() {
             if (!ready || !activeKnowledgebaseId) {
                 return
             }
+            const request = ++detailRequest.current
             setGraphDetailLoading(true)
             setError(null)
             try {
@@ -231,44 +247,36 @@ function App() {
                         mentionTake: 3
                     })
                 })
+                if (detailRequest.current !== request) return
                 setFocusedGraphNodeDetail(data.summary?.graphNodeDetail ?? null)
             } catch (detailError) {
+                if (detailRequest.current !== request) return
                 setFocusedGraphNodeDetail(null)
                 setError(readError(detailError))
             } finally {
-                setGraphDetailLoading(false)
+                if (detailRequest.current === request) setGraphDetailLoading(false)
             }
         },
         [ready, activeKnowledgebaseId]
     )
 
-    useWorkbenchHost({
-        setActiveKnowledgebaseId,
-        setViewMode,
-        setHighlightedChunkId,
-        setParentId,
-        setPage,
-        setInitialCitationTarget,
-        setReady,
-        loadData,
-        resetContext
-    })
-
+    // The host resends init on theme or language changes. Only navigation should reset the reader.
     React.useEffect(() => {
-        if (!ready) {
-            return
-        }
-        if (initialCitationTarget) {
-            void loadData({
-                documentId: initialCitationTarget.documentId,
-                chunkId: initialCitationTarget.chunkId,
-                nextParentId: null,
-                nextKbId: initialCitationTarget.knowledgebaseId
-            })
-            return
-        }
-        void loadData()
-    }, [ready, initialCitationTarget])
+        if (!host) return
+        if (host.target) openCitation(host.target)
+        else changeKnowledgebase(host.knowledgebaseId)
+    }, [host?.knowledgebaseId, host?.target?.documentId, host?.target?.chunkId])
+
+    React.useEffect(() => () => window.clearTimeout(searchTimer.current), [])
+
+    function searchDocuments(value: string) {
+        setSearch(value)
+        setPage(1)
+        window.clearTimeout(searchTimer.current)
+        searchTimer.current = window.setTimeout(() => {
+            void loadData({ nextPage: 1, nextSearch: value })
+        }, 250)
+    }
 
     React.useEffect(() => {
         if (!graphSupported && viewMode === 'graph') {
@@ -279,23 +287,17 @@ function App() {
     }, [graphSupported, viewMode])
 
     React.useEffect(() => {
-        const timer = window.setTimeout(() => {
-            if (ready) {
-                setPage(1)
-                void loadData({ nextPage: 1 })
-            }
-        }, 250)
-        return () => window.clearTimeout(timer)
-    }, [search])
-
-    React.useEffect(() => {
         if (viewMode !== 'graph' || !graphSupported) {
+            setGraphLoading(false)
             return
         }
         const timer = window.setTimeout(() => {
             void loadGraphData()
         }, 250)
-        return () => window.clearTimeout(timer)
+        return () => {
+            window.clearTimeout(timer)
+            graphRequest.current++
+        }
     }, [
         viewMode,
         graphSupported,
@@ -315,12 +317,11 @@ function App() {
         const timer = window.setTimeout(() => {
             void loadGraphNodeDetail(focusedGraphNodeId)
         }, 120)
-        return () => window.clearTimeout(timer)
+        return () => {
+            window.clearTimeout(timer)
+            detailRequest.current++
+        }
     }, [viewMode, graphSupported, focusedGraphNodeId, loadGraphNodeDetail])
-
-    React.useEffect(() => {
-        void syncAssistantContext(activeKnowledgebaseId, selectedRows)
-    }, [activeKnowledgebaseId, selectedIds])
 
     React.useEffect(() => {
         if (typeof window === 'undefined' || !window.matchMedia) {
@@ -338,7 +339,7 @@ function App() {
         if (!ready) return
         const resize = () =>
             sendToHost('resize', {
-                height: Math.max(620, document.documentElement.scrollHeight),
+                height: document.documentElement.scrollHeight,
                 viewportBound: true
             })
         resize()
@@ -346,11 +347,16 @@ function App() {
         return () => window.clearTimeout(timer)
     })
 
-    const changeKnowledgebase = (value: string) => {
+    function resetKnowledgebase(value: string) {
+        setItems([])
+        setBreadcrumb([])
+        setTotal(0)
+        setSearch('')
+        setFolderNameInput('')
+        setCreateFolderDialogOpen(false)
         setActiveKnowledgebaseId(value)
         setParentId(null)
         setPage(1)
-        setSelected({})
         setPreview(null)
         setGraph(null)
         setGraphSearch('')
@@ -360,23 +366,20 @@ function App() {
         setFocusedGraphNodeDetail(null)
         setViewMode('documents')
         setHighlightedChunkId(null)
-        void loadData({ nextKbId: value, nextParentId: null, nextPage: 1 })
     }
 
-    const openFolder = (row: DocumentRow) => {
-        setParentId(row.id)
+    function changeKnowledgebase(value: string) {
+        resetKnowledgebase(value)
+        void loadData({ nextKbId: value, nextParentId: null, nextPage: 1, nextSearch: '' })
+    }
+
+    function openFolder(id: string | null) {
+        setParentId(id)
+        setSearch('')
         setPage(1)
         setPreview(null)
         setHighlightedChunkId(null)
-        void loadData({ nextParentId: row.id, nextPage: 1 })
-    }
-
-    const openRoot = () => {
-        setParentId(null)
-        setPage(1)
-        setPreview(null)
-        setHighlightedChunkId(null)
-        void loadData({ nextParentId: null, nextPage: 1 })
+        void loadData({ nextParentId: id, nextPage: 1, nextSearch: '' })
     }
 
     const previewDocument = (row: DocumentRow) => {
@@ -386,31 +389,17 @@ function App() {
         void loadData({ documentId: row.id })
     }
 
-    const toggleDocument = (row: DocumentRow) => {
-        if (row.isFolder) {
-            return
-        }
-        setSelected((current) => {
-            const next = { ...current }
-            if (next[row.id]) {
-                delete next[row.id]
-            } else {
-                next[row.id] = row
-            }
-            return next
-        })
-    }
-
     const uploadFiles = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const files: File[] = Array.from(event.target.files ?? [])
         event.target.value = ''
         if (!files.length || !activeKnowledgebaseId) {
             return
         }
-        setLoading(true)
+        const request = listRequest.current
+        setSaving(true)
         try {
             for (const file of files) {
-                await executeFileAction(
+                const result = await executeFileAction(
                     'upload_document',
                     file,
                     compact({
@@ -419,13 +408,14 @@ function App() {
                         process: true
                     })
                 )
+                if (result?.success === false) throw new Error(t('uploadFailed'))
             }
             notify(t('uploadDone'))
-            await loadData()
+            if (request === listRequest.current) await loadData()
         } catch (uploadError) {
             notify(readError(uploadError), 'error')
         } finally {
-            setLoading(false)
+            setSaving(false)
         }
     }
 
@@ -434,9 +424,10 @@ function App() {
         if (!name || !activeKnowledgebaseId) {
             return
         }
-        setLoading(true)
+        const request = listRequest.current
+        setSaving(true)
         try {
-            await executeAction(
+            const result = await executeAction(
                 'create_folder',
                 compact({
                     name,
@@ -444,13 +435,14 @@ function App() {
                     parentId
                 })
             )
+            if (result?.success === false) throw new Error(t('createFailed'))
             setCreateFolderDialogOpen(false)
             setFolderNameInput('')
-            await loadData()
+            if (request === listRequest.current) await loadData()
         } catch (folderError) {
             notify(readError(folderError), 'error')
         } finally {
-            setLoading(false)
+            setSaving(false)
         }
     }
 
@@ -467,42 +459,38 @@ function App() {
             url,
             previewUrl: url
         } satisfies WorkbenchOpenFile
-        await invokeClientCommand(WORKBENCH_FILE_OPEN_COMMAND, file)
+        await invokeClientCommand(WORKBENCH_FILE_OPEN_COMMAND, file).catch((error) => notify(readError(error), 'error'))
     }
 
-    const openGraphEvidence = React.useCallback(
-        (chunk: GraphEvidenceChunk) => {
-            if (!chunk.documentId) {
-                return
-            }
-            setViewMode('documents')
-            setParentId(null)
-            setPage(1)
-            setPreviewMode('markdown')
-            setHighlightedChunkId(chunk.chunkId ?? null)
-            setPreview({
-                document: {
-                    id: chunk.documentId,
-                    knowledgebaseId: chunk.knowledgebaseId ?? activeKnowledgebaseId,
-                    name: chunk.documentName ?? chunk.documentId,
-                    type: chunk.mimeType ?? null,
-                    mimeType: chunk.mimeType ?? null,
-                    fileUrl: chunk.fileUrl ?? null,
-                    isFolder: false
-                },
-                chunks: [],
-                totalChunks: 0
-            })
-            void loadData({
+    function openCitation(target: KnowledgeWorkbenchCitationTarget) {
+        if (target.knowledgebaseId && target.knowledgebaseId !== activeKnowledgebaseId) {
+            resetKnowledgebase(target.knowledgebaseId)
+        }
+        setViewMode('documents')
+        setParentId(null)
+        setPage(1)
+        setSearch('')
+        setPreview(null)
+        setPreviewMode('markdown')
+        setHighlightedChunkId(target.chunkId ?? null)
+        void loadData({
+            documentId: target.documentId,
+            chunkId: target.chunkId,
+            nextParentId: null,
+            nextSearch: '',
+            nextPage: 1,
+            nextKbId: target.knowledgebaseId
+        })
+    }
+
+    function openGraphEvidence(chunk: GraphEvidenceChunk) {
+        if (chunk.documentId)
+            openCitation({
                 documentId: chunk.documentId,
                 chunkId: chunk.chunkId,
-                nextParentId: null,
-                nextKbId: chunk.knowledgebaseId ?? activeKnowledgebaseId
+                knowledgebaseId: chunk.knowledgebaseId
             })
-            notify(t('sourceHighlighted'))
-        },
-        [activeKnowledgebaseId, loadData]
-    )
+    }
 
     const openKnowledgebaseDocuments = async () => {
         if (!activeKnowledgebaseId) {
@@ -512,7 +500,7 @@ function App() {
         await invokeClientCommand('workbench.navigation.open', {
             target: 'knowledgebase.documents',
             knowledgebaseId: activeKnowledgebaseId
-        })
+        }).catch((error) => notify(readError(error), 'error'))
     }
 
     const resolvePreviewWidth = React.useCallback(
@@ -549,12 +537,14 @@ function App() {
             const onPointerUp = () => {
                 document.removeEventListener('pointermove', onPointerMove)
                 document.removeEventListener('pointerup', onPointerUp)
+                document.removeEventListener('pointercancel', onPointerUp)
                 document.body.style.cursor = previousCursor
                 document.body.style.userSelect = previousUserSelect
             }
 
             document.addEventListener('pointermove', onPointerMove)
             document.addEventListener('pointerup', onPointerUp)
+            document.addEventListener('pointercancel', onPointerUp)
         },
         [isNarrowViewport, resolvePreviewWidth]
     )
@@ -587,371 +577,261 @@ function App() {
 
     return (
         <TooltipProvider>
-            <main className="flex h-screen min-h-[620px] flex-col gap-2 bg-background p-3 font-sans text-foreground">
-                <header className="flex min-h-10 items-center justify-between gap-2 max-[760px]:items-stretch max-[760px]:flex-col">
-                    <div className="flex min-w-0 items-center gap-2 max-[760px]:w-full">
-                        <span className="shrink-0 font-medium text-muted-foreground">{t('knowledgebase')}</span>
-                        <Select
-                            value={activeKnowledgebaseId}
-                            onValueChange={changeKnowledgebase}
-                            disabled={!knowledgebases.length}
-                        >
-                            <SelectTrigger className="min-w-0 max-w-[300px] flex-1 max-[760px]:max-w-none">
-                                <SelectValue placeholder={t('knowledgebase')} />
-                            </SelectTrigger>
-                            <SelectContent position="popper">
-                                {knowledgebases.map((kb) => (
-                                    <SelectItem key={kb.id} value={kb.id}>
-                                        {kb.name || kb.id}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        {activeKnowledgebase ? (
-                            <Badge variant="secondary" className="shrink-0">
-                                {activeKnowledgebase.documentNum ?? 0} {t('docs')}
-                            </Badge>
-                        ) : null}
-                    </div>
-
-                    <div className="flex min-w-0 items-center gap-2 max-[760px]:w-full">
-                        <IconButton title={t('refresh')} onClick={() => loadData()} disabled={loading}>
-                            <RefreshCw className={loading ? 'animate-spin' : ''} />
-                        </IconButton>
-                        <input ref={fileInputRef} hidden multiple type="file" onChange={uploadFiles} />
-                    </div>
-                </header>
-
+            <main className="flex h-screen min-h-0 flex-col bg-background px-3 pb-3 font-sans text-sm text-foreground max-sm:px-2">
+                {activeKnowledgebase || error ? (
+                    <KnowledgebaseHeader
+                        knowledgebases={knowledgebases}
+                        current={activeKnowledgebase}
+                        loading={loading || graphLoading || saving}
+                        saving={saving}
+                        onChange={changeKnowledgebase}
+                        onManage={() => void openKnowledgebaseDocuments()}
+                        onRefresh={() => void (viewMode === 'graph' ? loadGraphData() : loadData())}
+                        onUpload={() => fileInputRef.current?.click()}
+                    />
+                ) : null}
+                <input ref={fileInputRef} hidden multiple type="file" onChange={uploadFiles} />
                 {error ? (
-                    <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive">
+                    <div
+                        role="alert"
+                        className="my-2 max-h-24 overflow-auto break-words rounded-md border border-destructive/30 bg-destructive/10 p-2 text-destructive"
+                    >
                         {error}
                     </div>
                 ) : null}
-                {!knowledgebases.length ? (
-                    <div className="grid min-h-24 place-items-center rounded-lg border border-dashed text-muted-foreground">
-                        {t('noKnowledgebase')}
+                {!activeKnowledgebase ? (
+                    <div role="status" className="grid flex-1 place-items-center text-muted-foreground">
+                        {!ready || loading ? (
+                            t('loading')
+                        ) : error ? null : (
+                            <KnowledgebaseEmptyState onRefresh={() => changeKnowledgebase('')} />
+                        )}
                     </div>
-                ) : null}
-
-                <section
-                    ref={layoutRef}
-                    className="grid min-h-0 flex-1 grid-cols-[minmax(320px,0.54fr)_10px_minmax(320px,0.46fr)] gap-0 max-[760px]:grid-cols-1 max-[760px]:grid-rows-[minmax(280px,1fr)_minmax(260px,0.8fr)] max-[760px]:gap-3"
-                    style={layoutStyle}
-                >
-                    <section className="flex min-h-0 flex-col overflow-hidden rounded-xl bg-background">
-                        <KnowledgebaseOverview
-                            knowledgebase={activeKnowledgebase}
-                            breadcrumb={breadcrumb}
-                            onRoot={openRoot}
-                            onNavigate={(item) => {
-                                setParentId(item.id)
-                                setPage(1)
-                                setHighlightedChunkId(null)
-                                void loadData({ nextParentId: item.id, nextPage: 1 })
-                            }}
-                            onManage={() => {
-                                void openKnowledgebaseDocuments()
-                            }}
-                        />
-                        <div className="flex min-h-12 items-center justify-between gap-2 border-b px-4 py-2 max-[900px]:px-3">
-                            <div className="flex min-w-0 items-center gap-2">
-                                <h2 className="truncate font-semibold">
-                                    {viewMode === 'graph' ? t('graph') : `${t('content')}(${total})`}
-                                </h2>
-                                {graphSupported ? (
-                                    <Tabs
-                                        value={viewMode}
-                                        onValueChange={(value) =>
-                                            setViewMode(value === 'graph' ? 'graph' : 'documents')
-                                        }
+                ) : (
+                    <section
+                        ref={layoutRef}
+                        className={cn(
+                            'grid min-h-0 flex-1 grid-cols-1 gap-0 pt-3 max-[760px]:gap-3',
+                            viewMode === 'graph' || preview
+                                ? 'max-[760px]:grid-rows-[minmax(0,0.92fr)_minmax(0,1.08fr)]'
+                                : 'max-[760px]:grid-rows-1'
+                        )}
+                        style={layoutStyle}
+                    >
+                        <section className="flex min-h-0 min-w-0 flex-col overflow-hidden pr-2 max-[760px]:pr-0">
+                            <DocumentToolbar
+                                graphSupported={graphSupported}
+                                viewMode={viewMode}
+                                onModeChange={setViewMode}
+                                search={search}
+                                onSearch={searchDocuments}
+                                sortMode={sortMode}
+                                onSort={() => setSortMode((value) => (value === 'updated' ? 'name' : 'updated'))}
+                                onNewFolder={() => setCreateFolderDialogOpen(true)}
+                                loading={saving || loading}
+                                breadcrumb={breadcrumb}
+                                onNavigate={openFolder}
+                                selectedCount={Object.keys(selected).length}
+                                page={page}
+                                pageCount={pageCount}
+                                onPageChange={(nextPage) => {
+                                    setPage(nextPage)
+                                    void loadData({ nextPage })
+                                }}
+                            />
+                            {viewMode === 'graph' ? (
+                                <div className="flex flex-wrap items-center gap-1 py-2">
+                                    <InputGroup className="min-w-28 flex-1">
+                                        <InputGroupAddon>
+                                            <Search aria-hidden />
+                                        </InputGroupAddon>
+                                        <InputGroupInput
+                                            value={graphSearch}
+                                            aria-label={t('searchEntities')}
+                                            placeholder={t('searchEntities')}
+                                            onChange={(event) => {
+                                                setFocusedGraphNodeId(null)
+                                                setFocusedGraphNodeDetail(null)
+                                                setGraphSearch(event.target.value)
+                                            }}
+                                        />
+                                    </InputGroup>
+                                    <Select
+                                        value={graphEntityType || '__all'}
+                                        onValueChange={(value) => {
+                                            setFocusedGraphNodeId(null)
+                                            setFocusedGraphNodeDetail(null)
+                                            setGraphEntityType(value === '__all' ? '' : value)
+                                        }}
+                                        disabled={!graph?.entityTypes?.length}
                                     >
-                                        <TabsList variant="line">
-                                            <TabsTrigger value="documents">{t('documentsView')}</TabsTrigger>
-                                            <TabsTrigger value="graph">{t('graphView')}</TabsTrigger>
-                                        </TabsList>
-                                    </Tabs>
-                                ) : null}
-                                {viewMode === 'documents' && selectedRows.length ? (
-                                    <Badge variant="secondary">
-                                        {selectedRows.length} {t('selected')}
-                                    </Badge>
-                                ) : null}
-                            </div>
-                            <div className="flex min-w-0 items-center gap-1">
-                                {viewMode === 'graph' ? (
-                                    <>
-                                        <InputGroup className="w-[180px] max-[900px]:w-[136px]">
-                                            <InputGroupAddon>
-                                                <Search aria-hidden />
-                                            </InputGroupAddon>
-                                            <InputGroupInput
-                                                value={graphSearch}
-                                                placeholder={t('search')}
-                                                onChange={(event) => {
-                                                    setFocusedGraphNodeId(null)
-                                                    setFocusedGraphNodeDetail(null)
-                                                    setGraphSearch(event.target.value)
-                                                }}
-                                            />
-                                        </InputGroup>
-                                        <Select
-                                            value={graphEntityType || '__all'}
-                                            onValueChange={(value) => {
-                                                setFocusedGraphNodeId(null)
-                                                setFocusedGraphNodeDetail(null)
-                                                setGraphEntityType(value === '__all' ? '' : value)
-                                            }}
-                                            disabled={!graph?.entityTypes?.length}
-                                        >
-                                            <SelectTrigger className="w-[136px]">
-                                                <SelectValue placeholder={t('entityType')} />
-                                            </SelectTrigger>
-                                            <SelectContent position="popper">
-                                                <SelectItem value="__all">{t('allTypes')}</SelectItem>
-                                                {(graph?.entityTypes ?? []).map((type) => (
-                                                    <SelectItem key={type} value={type}>
-                                                        {type}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        <Select
-                                            value={graphRelationType || '__all'}
-                                            onValueChange={(value) => {
-                                                setFocusedGraphNodeId(null)
-                                                setFocusedGraphNodeDetail(null)
-                                                setGraphRelationType(value === '__all' ? '' : value)
-                                            }}
-                                            disabled={!graph?.relationTypes?.length}
-                                        >
-                                            <SelectTrigger className="w-[136px]">
-                                                <SelectValue placeholder={t('relationType')} />
-                                            </SelectTrigger>
-                                            <SelectContent position="popper">
-                                                <SelectItem value="__all">{t('allRelations')}</SelectItem>
-                                                {(graph?.relationTypes ?? []).map((type) => (
-                                                    <SelectItem key={type} value={type}>
-                                                        {type}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        {focusedGraphNodeId ? (
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => {
-                                                    setFocusedGraphNodeId(null)
-                                                    setFocusedGraphNodeDetail(null)
-                                                }}
-                                            >
-                                                {t('clearFocus')}
-                                            </Button>
-                                        ) : null}
-                                        <IconButton
-                                            title={t('refresh')}
-                                            variant="ghost"
-                                            size="icon-xs"
-                                            onClick={() => loadGraphData()}
-                                            disabled={graphLoading}
-                                        >
-                                            <RefreshCw className={cn('size-3.5', graphLoading ? 'animate-spin' : '')} />
-                                        </IconButton>
-                                    </>
-                                ) : (
-                                    <>
-                                        {searchOpen ? (
-                                            <InputGroup className="w-[170px] max-[900px]:w-[136px]">
-                                                <InputGroupAddon>
-                                                    <Search aria-hidden />
-                                                </InputGroupAddon>
-                                                <InputGroupInput
-                                                    autoFocus
-                                                    value={search}
-                                                    placeholder={t('search')}
-                                                    onChange={(event) => setSearch(event.target.value)}
-                                                />
-                                            </InputGroup>
-                                        ) : null}
-                                        <IconButton
-                                            title={t('search')}
-                                            variant={searchOpen ? 'secondary' : 'ghost'}
-                                            size="icon-xs"
-                                            aria-expanded={searchOpen}
-                                            onClick={() => setSearchOpen((value) => !value)}
-                                        >
-                                            <Search className="size-3.5" />
-                                        </IconButton>
+                                        <SelectTrigger aria-label={t('entityType')} className="min-w-24 flex-1">
+                                            <SelectValue placeholder={t('entityType')} />
+                                        </SelectTrigger>
+                                        <SelectContent position="popper">
+                                            <SelectItem value="__all">{t('allTypes')}</SelectItem>
+                                            {(graph?.entityTypes ?? []).map((type) => (
+                                                <SelectItem key={type} value={type}>
+                                                    {type}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <Select
+                                        value={graphRelationType || '__all'}
+                                        onValueChange={(value) => {
+                                            setFocusedGraphNodeId(null)
+                                            setFocusedGraphNodeDetail(null)
+                                            setGraphRelationType(value === '__all' ? '' : value)
+                                        }}
+                                        disabled={!graph?.relationTypes?.length}
+                                    >
+                                        <SelectTrigger className="min-w-24 flex-1">
+                                            <SelectValue placeholder={t('relationType')} />
+                                        </SelectTrigger>
+                                        <SelectContent position="popper">
+                                            <SelectItem value="__all">{t('allRelations')}</SelectItem>
+                                            {(graph?.relationTypes ?? []).map((type) => (
+                                                <SelectItem key={type} value={type}>
+                                                    {type}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {focusedGraphNodeId ? (
                                         <Button
                                             variant="ghost"
                                             size="sm"
-                                            onClick={() =>
-                                                setSortMode((value) => (value === 'updated' ? 'name' : 'updated'))
-                                            }
-                                            title={sortMode === 'updated' ? t('sortByUpdated') : t('sortByName')}
+                                            onClick={() => {
+                                                setFocusedGraphNodeId(null)
+                                                setFocusedGraphNodeDetail(null)
+                                            }}
                                         >
-                                            <ArrowDownUp className="size-3.5" />
-                                            {t('sort')}
+                                            {t('clearFocus')}
                                         </Button>
-                                        <IconButton
-                                            title={t('newFolder')}
-                                            variant="ghost"
-                                            size="icon-xs"
-                                            onClick={() => setCreateFolderDialogOpen(true)}
-                                            disabled={!activeKnowledgebaseId || loading}
-                                        >
-                                            <FolderPlus className="size-3.5" />
-                                        </IconButton>
-                                        <IconButton
-                                            title={t('upload')}
-                                            variant="ghost"
-                                            size="icon-xs"
-                                            onClick={() => fileInputRef.current?.click()}
-                                            disabled={!activeKnowledgebaseId || loading}
-                                        >
-                                            <FilePlus2 className="size-3.5" />
-                                        </IconButton>
-                                    </>
-                                )}
-                            </div>
+                                    ) : null}
+                                </div>
+                            ) : null}
+                            {viewMode === 'graph' ? (
+                                <KnowledgeGraphPanel
+                                    graph={graph}
+                                    loading={graphLoading}
+                                    searchTerm={graphSearch}
+                                    focusedNodeId={focusedGraphNodeId}
+                                    onFocusNode={(nodeId) => {
+                                        setFocusedGraphNodeId(nodeId)
+                                        setFocusedGraphNodeDetail(null)
+                                    }}
+                                    onClearFocus={() => {
+                                        setFocusedGraphNodeId(null)
+                                        setFocusedGraphNodeDetail(null)
+                                    }}
+                                />
+                            ) : (
+                                <div className="flex min-h-0 flex-1 flex-col">
+                                    <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:!block">
+                                        <div className="pb-16 max-[760px]:pb-2">
+                                            <div className="space-y-1">
+                                                {visibleItems.map((row) => (
+                                                    <DocumentListRow
+                                                        key={row.id}
+                                                        row={row}
+                                                        active={preview?.document.id === row.id}
+                                                        selected={Boolean(selected[row.id])}
+                                                        onOpen={() =>
+                                                            row.isFolder ? openFolder(row.id) : previewDocument(row)
+                                                        }
+                                                        onToggle={
+                                                            canSelectForChat ? () => toggleDocument(row) : undefined
+                                                        }
+                                                    />
+                                                ))}
+                                            </div>
+                                            {!visibleItems.length ? (
+                                                <div
+                                                    role="status"
+                                                    className="grid min-h-24 place-items-center text-muted-foreground"
+                                                >
+                                                    {loading
+                                                        ? t('loading')
+                                                        : search
+                                                          ? t('noResults')
+                                                          : t('noDocuments')}
+                                                </div>
+                                            ) : null}
+                                        </div>
+                                    </ScrollArea>
+                                </div>
+                            )}
+                        </section>
+
+                        <div
+                            role="separator"
+                            aria-label={t('resizePreview')}
+                            aria-orientation="vertical"
+                            aria-valuenow={Math.round(100 - previewWidth)}
+                            aria-valuemin={100 - MAX_PREVIEW_WIDTH_PERCENT}
+                            aria-valuemax={100 - MIN_PREVIEW_WIDTH_PERCENT}
+                            tabIndex={0}
+                            className="group relative flex touch-none cursor-col-resize items-stretch justify-center outline-none max-[760px]:hidden"
+                            onPointerDown={handlePreviewResizeStart}
+                            onKeyDown={handlePreviewResizeKeyDown}
+                            onDoubleClick={resetPreviewWidth}
+                        >
+                            <span className="w-px bg-border transition-colors group-hover:bg-primary group-focus-visible:bg-primary" />
+                            <span className="absolute top-1/2 h-4 w-1 rounded-full border-x border-muted-foreground/60 bg-background" />
                         </div>
-                        {viewMode === 'graph' ? (
-                            <KnowledgeGraphPanel
+
+                        <div
+                            className={cn(
+                                'grid min-h-0 min-w-0 grid-rows-1 pl-2 max-[760px]:pl-0',
+                                !preview && viewMode === 'documents' && 'max-[760px]:hidden'
+                            )}
+                        >
+                            <WorkbenchPreviewPanel
+                                loading={loading}
+                                viewMode={viewMode}
                                 graph={graph}
-                                loading={graphLoading}
-                                searchTerm={graphSearch}
-                                focusedNodeId={focusedGraphNodeId}
-                                onFocusNode={(nodeId) => {
+                                focusedGraphNode={focusedGraphNode}
+                                focusedGraphNodeDetail={focusedGraphNodeDetail}
+                                focusedGraphEdges={focusedGraphEdges}
+                                graphLoading={graphLoading}
+                                graphDetailLoading={graphDetailLoading}
+                                preview={preview}
+                                previewMode={previewMode}
+                                selected={selected}
+                                highlightedChunkId={highlightedChunkId}
+                                onFocusGraphNode={(nodeId) => {
                                     setFocusedGraphNodeId(nodeId)
                                     setFocusedGraphNodeDetail(null)
                                 }}
-                                onClearFocus={() => {
+                                onFilterGraphEntityType={(type) => {
                                     setFocusedGraphNodeId(null)
                                     setFocusedGraphNodeDetail(null)
+                                    setGraphEntityType(type)
                                 }}
+                                onFilterGraphRelationType={(type) => {
+                                    setFocusedGraphNodeId(null)
+                                    setFocusedGraphNodeDetail(null)
+                                    setGraphRelationType(type)
+                                }}
+                                onOpenGraphEvidence={openGraphEvidence}
+                                onPreviewModeChange={setPreviewMode}
+                                onOpenOriginal={(row) => {
+                                    void openOriginal(row)
+                                }}
+                                onToggleDocument={canSelectForChat ? toggleDocument : undefined}
                             />
-                        ) : (
-                            <div className="flex min-h-0 flex-1 flex-col">
-                                <ScrollArea className="min-h-0 flex-1">
-                                    <div className="py-2">
-                                        <div className="space-y-1">
-                                            {visibleItems.map((row) => (
-                                                <DocumentListRow
-                                                    key={row.id}
-                                                    row={row}
-                                                    active={preview?.document.id === row.id}
-                                                    selected={Boolean(selected[row.id])}
-                                                    onOpen={() =>
-                                                        row.isFolder ? openFolder(row) : previewDocument(row)
-                                                    }
-                                                    onToggle={() => toggleDocument(row)}
-                                                />
-                                            ))}
-                                        </div>
-                                        {!visibleItems.length && !loading ? (
-                                            <div className="grid min-h-28 place-items-center text-muted-foreground">
-                                                {t('noDocuments')}
-                                            </div>
-                                        ) : null}
-                                        {visibleItems.length ? (
-                                            <div className="pt-4 text-center text-muted-foreground/55">
-                                                {t('noMore')}
-                                            </div>
-                                        ) : null}
-                                    </div>
-                                </ScrollArea>
-                                <div
-                                    className={cn(
-                                        'flex min-h-10 items-center justify-end gap-2 border-t px-5 text-muted-foreground',
-                                        pageCount <= 1 ? 'hidden' : ''
-                                    )}
-                                >
-                                    <Button
-                                        variant="outline"
-                                        size="icon-xs"
-                                        disabled={page <= 1 || loading}
-                                        onClick={() => {
-                                            const next = Math.max(1, page - 1)
-                                            setPage(next)
-                                            void loadData({ nextPage: next })
-                                        }}
-                                    >
-                                        <ChevronLeft />
-                                    </Button>
-                                    <span>
-                                        {page} / {pageCount}
-                                    </span>
-                                    <Button
-                                        variant="outline"
-                                        size="icon-xs"
-                                        disabled={page >= pageCount || loading}
-                                        onClick={() => {
-                                            const next = Math.min(pageCount, page + 1)
-                                            setPage(next)
-                                            void loadData({ nextPage: next })
-                                        }}
-                                    >
-                                        <ChevronRight />
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
+                        </div>
                     </section>
-
-                    <div
-                        role="separator"
-                        aria-label={t('resizePreview')}
-                        aria-orientation="vertical"
-                        tabIndex={0}
-                        className="group flex cursor-col-resize items-stretch justify-center px-1 outline-none max-[760px]:hidden"
-                        onPointerDown={handlePreviewResizeStart}
-                        onKeyDown={handlePreviewResizeKeyDown}
-                        onDoubleClick={resetPreviewWidth}
-                    >
-                        <span className="my-1 w-px rounded-full bg-border transition-colors group-hover:bg-primary group-focus-visible:bg-primary" />
-                    </div>
-
-                    <WorkbenchPreviewPanel
-                        viewMode={viewMode}
-                        graph={graph}
-                        focusedGraphNode={focusedGraphNode}
-                        focusedGraphNodeDetail={focusedGraphNodeDetail}
-                        focusedGraphEdges={focusedGraphEdges}
-                        graphLoading={graphLoading}
-                        graphDetailLoading={graphDetailLoading}
-                        preview={preview}
-                        previewMode={previewMode}
-                        selected={selected}
-                        highlightedChunkId={highlightedChunkId}
-                        onFocusGraphNode={(nodeId) => {
-                            setFocusedGraphNodeId(nodeId)
-                            setFocusedGraphNodeDetail(null)
-                        }}
-                        onFilterGraphEntityType={(type) => {
-                            setFocusedGraphNodeId(null)
-                            setFocusedGraphNodeDetail(null)
-                            setGraphEntityType(type)
-                        }}
-                        onFilterGraphRelationType={(type) => {
-                            setFocusedGraphNodeId(null)
-                            setFocusedGraphNodeDetail(null)
-                            setGraphRelationType(type)
-                        }}
-                        onOpenGraphEvidence={openGraphEvidence}
-                        onPreviewModeChange={setPreviewMode}
-                        onOpenOriginal={(row) => {
-                            void openOriginal(row)
-                        }}
-                        onToggleDocument={toggleDocument}
-                    />
-                </section>
+                )}
 
                 <FolderDialog
                     open={createFolderDialogOpen}
                     onOpenChange={setCreateFolderDialogOpen}
                     name={folderNameInput}
                     onNameChange={setFolderNameInput}
-                    loading={loading}
+                    loading={saving}
                     onCreate={createFolder}
                 />
             </main>

@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { Injectable } from '@nestjs/common'
 import { ChatConversationThread } from '../chat-conversation/conversation-thread.entity'
+import { prepareInlineRecovery } from '../agent-invocation/inline-orphan'
 import { readRunLease } from '../chat-conversation/thread-run-lease'
 import { TExecutionControlIntent, TExecutionOwnership, TExecutionWorkReceipt } from '@xpert-ai/contracts'
 import { DataSource, EntityManager, In, IsNull } from 'typeorm'
@@ -88,7 +89,8 @@ export class ExecutionControlStore {
         executionId: string,
         desired: TExecutionControlIntent,
         updateTask = true,
-        reopenInput = false
+        reopenInput = false,
+        terminationCause: 'owner_lost' | 'stopped' = 'stopped'
     ) {
         const record = await this.lock(manager, executionId)
         const task = updateTask ? await this.tasks.execution(executionId, manager) : null
@@ -96,9 +98,16 @@ export class ExecutionControlStore {
         if (!record) return // Legacy rows are fenced by the thread until registered by the host.
         if (record.target.desired === 'terminated') {
             if (desired !== 'terminated') this.reject(executionId)
+            // A later explicit stop wins even when the expiry scan is still draining children.
+            if (terminationCause === 'stopped' && record.target.terminationCause === 'owner_lost') {
+                record.target.terminationCause = 'stopped'
+                record.target.revision++
+                await manager.save(record.target)
+            }
             return
         }
         if (record.target.desired !== desired || ((desired === 'running' || reopenInput) && record.target.graphEnded)) {
+            if (desired === 'terminated') record.target.terminationCause = terminationCause
             record.target.desired = desired
             record.target.revision++
             if (desired === 'running' || reopenInput) record.target.graphEnded = false
@@ -269,8 +278,13 @@ export class ExecutionControlStore {
         return !record || (record.target.graphEnded && this.drained(record.root))
     }
 
-    /** The caller holds the thread lock and has verified its matching expired ownership lease. */
-    async settleOrphan(manager: EntityManager, scope: ExecutionControlScope, executionId: string): Promise<boolean> {
+    /** The thread lock protects an expired lease or a confirmed force request for this exact stopping run. */
+    async settleOrphan(
+        manager: EntityManager,
+        scope: ExecutionControlScope,
+        executionId: string,
+        options: { force?: boolean; interrupted?: Set<string> } = {}
+    ): Promise<boolean> {
         const record = await this.lock(manager, executionId)
         if (
             !scope.tenantId ||
@@ -292,7 +306,14 @@ export class ExecutionControlStore {
         )
             this.reject(executionId)
 
-        await this.intent(manager, executionId, 'terminated')
+        // Record provenance in the same transaction as the first barrier, even if settlement
+        // needs another scan. Never infer owner loss from a pre-existing termination or pause.
+        const lost =
+            !options.force &&
+            (record.target.desired === 'terminated'
+                ? record.target.terminationCause === 'owner_lost'
+                : record.target.desired === 'running' && (await this.tasks.desired(task.id, manager)) === 'running')
+        await this.intent(manager, executionId, 'terminated', true, false, lost ? 'owner_lost' : 'stopped')
         if ((await this.tasks.read(task.id, manager)).currentExecutionId !== executionId) this.reject(executionId)
         const family = await this.tasks.descendants(task.id, manager)
         if (
@@ -305,6 +326,7 @@ export class ExecutionControlStore {
                     (child.kind === 'execution' &&
                         (!child.currentExecutionId || !child.attempts.includes(child.currentExecutionId))) ||
                     (child.id !== task.id &&
+                        child.kind !== 'invocation' &&
                         !this.isInProcessAttachedChildTask(child, task.id, scope) &&
                         child.state !== 'completed')
             )
@@ -357,6 +379,23 @@ export class ExecutionControlStore {
         )
             return false
 
+        const invocations = family
+            .filter((child) => child.kind === 'invocation' && child.state !== 'completed')
+            .sort((a, b) => a.id.localeCompare(b.id))
+        const prepared = []
+        for (const child of invocations) {
+            const commit = await prepareInlineRecovery(
+                manager,
+                child,
+                family,
+                controlsByExecutionId,
+                inProcessExecutionIds,
+                !!options.force
+            )
+            if (!commit) return false
+            prepared.push({ child, commit })
+        }
+
         const rootControl = controlsByExecutionId.get(executionId)
         if (!rootControl) return false
         if (rootControl.work.some((work) => !work.settled && inProcessExecutionIds.has(work.executionId))) {
@@ -399,8 +438,13 @@ export class ExecutionControlStore {
             await this.tasks.receipt(childTask.id, 'completed', undefined, manager)
         }
 
+        for (const { child, commit } of prepared) {
+            if (!(await commit())) this.reject(executionId)
+            await this.tasks.receipt(child.id, 'completed', child.claim, manager)
+        }
         await this.end(manager, executionId)
         await this.tasks.receipt(task.id, 'completed', undefined, manager)
+        for (const id of inProcessExecutionIds) options.interrupted?.add(id)
         return true
     }
 

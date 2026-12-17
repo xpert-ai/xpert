@@ -9,6 +9,7 @@ import {
   PluginApplicationScope,
   getPluginApplicationScopes,
   PluginApplicationCatalogItem,
+  PluginMarketplaceResponse,
   PluginApplicationDetail,
   PluginApplicationInitializeInput,
   PluginApplicationSetupInput,
@@ -20,6 +21,17 @@ import { API_PREFIX } from '@cloud/app/@core/state'
 import { forkJoin, map, tap } from 'rxjs'
 import { XpertWorkspaceService } from './xpert-workspace.service'
 import { XpertAPIService } from './xpert.service'
+
+type Definition = PluginApplicationCatalogItem['application']
+export type ApplicationCard = Pick<PluginApplicationCatalogItem, 'marketplace' | 'status'> & {
+  hasCardImages?: boolean
+  imageRevision?: string
+  application: Pick<Definition, 'id' | 'pluginName' | 'appName' | 'displayName' | 'description' | 'scope' | 'icon'> & {
+    config: Pick<Definition['config'], 'scope' | 'presentation'>
+  }
+}
+
+export const MARKETPLACE_APPLICATIONS_API = `${API_PREFIX}/plugin/marketplace/applications`
 
 export const PLUGIN_APPLICATION_API = new InjectionToken<string>('Plugin application API', {
   providedIn: 'root',
@@ -33,6 +45,20 @@ export class PluginApplicationService {
   readonly #baseUrl = inject(PLUGIN_APPLICATION_API)
   readonly #workspaces = inject(XpertWorkspaceService)
   readonly #xperts = inject(XpertAPIService)
+
+  getCards() {
+    return this.#http.get<ApplicationCard[]>(`${this.#baseUrl}/catalog/cards`)
+  }
+
+  getCardImages(pluginName: string, appName: string) {
+    return this.#http.get<{ cover: string | null; icon: string | null }>(`${this.#baseUrl}/catalog/images`, {
+      params: { pluginName, appName }
+    })
+  }
+
+  getMarketplaceApplications() {
+    return this.#http.get<PluginMarketplaceResponse>(`${MARKETPLACE_APPLICATIONS_API}/catalog`)
+  }
 
   getStatuses(installationScope?: PluginApplicationScope) {
     return this.#http.get<PluginApplicationStatusSummary[]>(`${this.#baseUrl}/status`, {

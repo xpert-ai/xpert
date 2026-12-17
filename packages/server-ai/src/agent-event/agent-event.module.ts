@@ -1,3 +1,4 @@
+import { OutboxCatalog } from '../user-notification/agent-outbox/outbox-catalog'
 import { NotificationChannelsModule } from '../user-notification/channels/notification-channels.module'
 import { ActionNotificationModule } from '../user-notification/actions/action-notification.module'
 import { OutputStore } from '../user-notification/output/output-store'
@@ -43,9 +44,17 @@ import { UserInboxHostDefinition } from './views/user-inbox-host.definition'
         AssistantSharingModule,
         XpertProjectAccessModule
     ],
-    exports: [OutputPreferences, FollowUpTimerSource, AgentEventSources, EventBindingAccessService],
+    exports: [
+        OutboxCatalog,
+        OutputStore,
+        OutputPreferences,
+        FollowUpTimerSource,
+        AgentEventSources,
+        EventBindingAccessService
+    ],
     controllers: [AgentEventController],
     providers: [
+        OutboxCatalog,
         OutputStore,
         OutputPreferences,
         PrivateDecisionRouter,

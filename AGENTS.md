@@ -35,6 +35,7 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 
 ## Agent autonomy and middleware boundaries
 
+- **Avoid Exceptions for Control Flow.** Represent expected states such as no project, pending confirmation or work not yet started explicitly in runtime context and read results. Return a stable status and applicable next action without side effects. Keep authorization failures, inconsistent bindings and infrastructure errors visible. Test both the empty state and a genuine failure.
 - By default, provide the Agent model with sufficient, accurate and bounded context so the Agent loop can decide whether to continue calling tools, correct a call, request human assistance, or finish and reply. Improve tool descriptions, observations and error results before adding flow interception that replaces model judgment.
 - Minimize restrictions, checks and business branches in `wrapModelCall` and `wrapToolCall`. Prefer these hooks for context injection, call adaptation and tracing. Avoid hard-coded tool sequences, site-specific decisions or retry policies, and do not terminate the Agent loop by throwing on a tool error it can handle.
 - Return recoverable tool errors to the model as structured tool results. Preserve the original cause, whether the operation was applied or its outcome is unknown, available evidence and possible next steps. The model may use this information to resolve the issue or explain the cause and unfinished work; never replace the original error with a generic failure message.

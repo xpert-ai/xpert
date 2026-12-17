@@ -135,7 +135,14 @@ export class PrivateDecisionRouter {
                         userId: d.userId,
                         kind: d.kind
                     })
-                    if (!message || message.reference.key !== message.outputKey) return denied
+                    if (
+                        !message?.bindingId ||
+                        !message.bindingRevision ||
+                        message.route ||
+                        message.assistant ||
+                        message.reference.key !== message.outputKey
+                    )
+                        return denied
                     const source = await tx.findOne(AgentEventBinding, {
                         where: {
                             id: message.bindingId,

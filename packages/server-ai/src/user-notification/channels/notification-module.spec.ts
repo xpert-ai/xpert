@@ -1,4 +1,7 @@
 import 'reflect-metadata'
+import { init } from 'i18next'
+import en from '../../i18n/en-US.json'
+import zh from '../../i18n/zh-Hans.json'
 import { Global, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { DataSource } from 'typeorm'
@@ -22,6 +25,8 @@ class IntegrationsFixture {}
 class DatabaseFixture {}
 
 it('loads the real action notification module and exposes its host API across capability key copies', async () => {
+    // The real SMTP provider resolves its localized labels during strategy discovery.
+    await init({ lng: 'en-US', resources: { 'en-US': { 'server-ai': en }, 'zh-Hans': { 'server-ai': zh } } })
     const module = await Test.createTestingModule({
         imports: [DatabaseFixture, RuntimeCapabilityModule, ActionNotificationModule]
     })

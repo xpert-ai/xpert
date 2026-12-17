@@ -3,6 +3,7 @@ import { createRequire } from 'module'
 import { dirname, join } from 'path'
 import {
     AGENT_WORKBENCH_SLOT,
+    AIPermissionsEnum,
     ASSISTANT_CONTEXT_SET_COMMAND,
     ASSISTANT_CITATION_OPEN_EVENT,
     I18nObject,
@@ -27,6 +28,7 @@ import {
     ViewExtensionProvider,
     XpertViewFileActionFile
 } from '@xpert-ai/plugin-sdk'
+import { ASSISTANT_AUTHORING_FEATURE } from '../../../view-extension/hosts/agent-view-features'
 import {
     KNOWLEDGE_WORKBENCH_FEATURE,
     KNOWLEDGE_WORKBENCH_ICON,
@@ -107,6 +109,24 @@ const documentIdsInputSchema = {
     required: ['documentIds']
 } satisfies JsonSchemaObjectType
 
+const editorPermissions = [AIPermissionsEnum.XPERT_EDIT, AIPermissionsEnum.KNOWLEDGEBASE_EDIT]
+
+// The host narrows XPERT_EDIT to the resolved assistant. A role alone is insufficient.
+function isEditorOnly(context: XpertResolvedViewHostContext): boolean {
+    const features = context.capabilities?.features ?? []
+    return (
+        !features.includes(KNOWLEDGE_WORKBENCH_FEATURE) &&
+        features.includes(ASSISTANT_AUTHORING_FEATURE) &&
+        !context.runtimeScope?.projectId &&
+        !!context.tenantId &&
+        !!context.userId &&
+        !!context.workspaceId?.trim() &&
+        !!context.organizationId &&
+        context.assistant?.organizationId === context.organizationId &&
+        editorPermissions.every((permission) => context.permissions?.includes(permission))
+    )
+}
+
 @ViewExtensionProvider(KNOWLEDGE_WORKBENCH_PROVIDER_KEY)
 export class KnowledgeWorkbenchViewProvider implements IXpertViewExtensionProvider {
     constructor(private readonly workbenchService: KnowledgeWorkbenchService) {}
@@ -120,25 +140,32 @@ export class KnowledgeWorkbenchViewProvider implements IXpertViewExtensionProvid
             return []
         }
 
+        const editorOnly = isEditorOnly(context)
         return [
             {
                 key: KNOWLEDGE_WORKBENCH_VIEW_KEY,
+                ...(editorOnly ? { permissions: [...editorPermissions] } : {}),
                 access: { publicVisitor: 'deny' },
-                title: text('Knowledgebase Workbench', '知识库 Workbench'),
-                description: text(
-                    'Browse, preview, upload, select, and cite knowledgebase documents from the assistant workbench.',
-                    '在 Assistant Workbench 中浏览、预览、上传、选择并引用知识库文档。'
-                ),
+                title: text('Knowledgebase', '知识库'),
+                description: editorOnly
+                    ? text(
+                          'Manage documents in this assistant’s linked knowledgebases.',
+                          '管理当前助手已关联的知识库文档。'
+                      )
+                    : text(
+                          'Browse, preview, upload, select, and cite knowledgebase documents from the assistant workbench.',
+                          '在 Assistant Workbench 中浏览、预览、上传、选择并引用知识库文档。'
+                      ),
                 icon: KNOWLEDGE_WORKBENCH_VIEW_ICON,
                 hostType: 'agent',
                 slot,
                 order: 30,
                 refreshable: true,
                 activation: {
-                    requiredFeatures: [KNOWLEDGE_WORKBENCH_FEATURE]
+                    requiredFeatures: [editorOnly ? ASSISTANT_AUTHORING_FEATURE : KNOWLEDGE_WORKBENCH_FEATURE]
                 },
                 workbench: {
-                    openMode: 'auto',
+                    openMode: editorOnly ? 'on-demand' : 'auto',
                     menu: {
                         enabled: true,
                         label: text('Knowledgebase', '知识库'),
@@ -187,10 +214,14 @@ export class KnowledgeWorkbenchViewProvider implements IXpertViewExtensionProvid
                     }
                 },
                 clientCommands: [
-                    {
-                        key: ASSISTANT_CONTEXT_SET_COMMAND,
-                        label: text('Set Assistant Context', '设置 Assistant 上下文')
-                    },
+                    ...(editorOnly
+                        ? []
+                        : [
+                              {
+                                  key: ASSISTANT_CONTEXT_SET_COMMAND,
+                                  label: text('Set Assistant Context', '设置 Assistant 上下文')
+                              }
+                          ]),
                     {
                         key: WORKBENCH_FILE_OPEN_COMMAND,
                         label: text('Open File', '打开文件')
