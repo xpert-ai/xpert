@@ -168,8 +168,8 @@ flowchart LR
 | xpert         | `packages/server-ai/src/artifacts/migrations/20261015-content-resource-policy.sql`            |
 | xpert         | `packages/server-ai/src/knowledgebase/runtime/migrations/20261020-resource-policy.sql`        |
 | xpert         | `packages/server-ai/src/content-resource/documents/migrations/20261021_content_documents.sql` |
-| xpert-plugins | `xpertai/apps/spaces/migrations/20261023-subpages.sql`                                        |
-| xpert-plugins | `xpertai/apps/spaces/migrations/20261023-document-import-origin.sql`                          |
+| xpert-plugins | `xpertai/artifacts/spaces/migrations/20261023-subpages.sql`                                   |
+| xpert-plugins | `xpertai/artifacts/spaces/migrations/20261023-document-import-origin.sql`                     |
 
 这些是升级入口，不是一套适用于任意旧数据库的自动迁移脚本；初次安装还需正常初始化插件实体。当前代码不提供旧 Assistant 独立空间到 Project 空间的通用转换流程。
 
@@ -182,7 +182,7 @@ flowchart LR
 | xpert         | `packages/server-ai/src/content-resource/`、`packages/server-ai/src/connector/`、`packages/server-ai/src/xpert-project/` |
 | xpert-sdk     | `packages/core/src/tests/content.test.ts` 及 `Client.content` 实现                                                       |
 | chatkit-js    | `WorkbenchShell.content.test.tsx`、`editor-lifecycle.test.ts`、`RemoteViewFrame.test.tsx`、`ParentMessenger.test.tsx`    |
-| xpert-plugins | `xpertai/apps/spaces/`、`xpertai/apps/markdown-editor/`、`packages/shadcn-ui/`                                           |
+| xpert-plugins | `xpertai/artifacts/spaces/`、`xpertai/artifacts/markdown-editor/`、`packages/shadcn-ui/`                                 |
 
 2026-12-12 使用正常安装流程、独立数据库和真实浏览器验证了项目资料库与 Markdown 主流程。平台/Pro 针对性测试、插件构建/类型检查与生命周期检查通过。完整 ChatKit 模型执行、原生 Dashboard/Office 和正式发布组合未在本轮验证。
 
@@ -198,10 +198,10 @@ flowchart LR
 | 人工资料库与保存保护                                     | xpert：`apps/cloud/src/app/features/project/project-content.component.ts`                                                                 |
 | Project 内容解析与 slot                                  | xpert：`packages/server-ai/src/xpert-project/project-content-files.controller.ts`、`view-extension/hosts/project-view-host.definition.ts` |
 | 项目成员、角色、归档与文件访问                           | xpert：`packages/server-ai/src/xpert-project/services/project-access-runtime.service.ts`、`project-workspace-files.service.ts`            |
-| 一个 Project 至多一个 Space、`projectId` 必填            | xpert-plugins：`xpertai/apps/spaces/src/entities.ts`、`spaces.ts`                                                                         |
-| Assistant 能力入口与资源授权分离                         | xpert-plugins：`xpertai/apps/spaces/src/access.ts`                                                                                        |
-| `catalog: projects`、`scopeId: projectId`、版本/哈希校验 | xpert-plugins：`xpertai/apps/spaces/src/files.ts`、`documents.ts`                                                                         |
-| 项目知识绑定、版本与权限重验                             | xpert-plugins：`xpertai/apps/spaces/src/knowledge.ts`、`content-knowledge.ts`                                                             |
+| 一个 Project 至多一个 Space、`projectId` 必填            | xpert-plugins：`xpertai/artifacts/spaces/src/entities.ts`、`spaces.ts`                                                                    |
+| Assistant 能力入口与资源授权分离                         | xpert-plugins：`xpertai/artifacts/spaces/src/access.ts`                                                                                   |
+| `catalog: projects`、`scopeId: projectId`、版本/哈希校验 | xpert-plugins：`xpertai/artifacts/spaces/src/files.ts`、`documents.ts`                                                                    |
+| 项目知识绑定、版本与权限重验                             | xpert-plugins：`xpertai/artifacts/spaces/src/knowledge.ts`、`content-knowledge.ts`                                                        |
 
 插件中的 `tests/project-storage.test.ts`、`tests/capability-entry.test.ts` 和 `tests/content-knowledge.test.ts` 提供相应回归入口。`scripts/project-live-acceptance.mjs` 与 `scripts/project-restart-acceptance.mjs` 是真实环境验收入口，不应在没有目标环境与授权上下文时当作普通单元测试执行。
 

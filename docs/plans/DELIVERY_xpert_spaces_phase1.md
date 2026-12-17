@@ -58,13 +58,13 @@ Office Provider 的 36 项测试及格式限制沿用上一轮已验证实现，
 # 在 xpert-plugins/xpertai 中执行；实例路径由调用者提供。
 SPACES_TEST_IDENTITY=/absolute/path/identity.json \
 SPACES_ASSISTANT_FIXTURE=/absolute/path/assistant-fixture.json \
-node apps/spaces/scripts/assistant-fixture.mjs
+node artifacts/spaces/scripts/assistant-fixture.mjs
 
 SPACES_TEST_IDENTITY=/absolute/path/identity.json \
 SPACES_ASSISTANT_FIXTURE=/absolute/path/assistant-fixture.json \
 SPACES_TEST_REPORT=/absolute/path/acceptance.json \
 SPACES_TEST_MODEL=1 \
-node apps/spaces/scripts/live-acceptance.mjs
+node artifacts/spaces/scripts/live-acceptance.mjs
 ```
 
 ## 交付边界
