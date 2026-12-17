@@ -28,4 +28,6 @@ export class OrganizationApplicationsContextController {
 @UseGuards(OrganizationApplicationsGuard)
 @UseInterceptors(TransformInterceptor)
 @Permissions(AIPermissionsEnum.APPLICATION_INSTALL)
-export class OrganizationApplicationsController extends ApplicationSetupController {}
+export class OrganizationApplicationsController extends ApplicationSetupController {
+    protected override readonly readOptions = { setup: true }
+}

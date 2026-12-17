@@ -7,6 +7,7 @@ import { BosiFacade } from './bosi.facade'
 import { BosiConversationEntryStore } from './bosi-conversation-entry.store'
 import {
   BOSI_CONVERSATION_SCOPE,
+  BosiActiveThread,
   bosiConversationPath,
   bosiConversationScope,
   bosiScopedThreadId
@@ -53,6 +54,34 @@ export class BosiScopedConversationFacade implements WorkbenchChatFacade, OnDest
   })
 
   constructor() {
+    const activeThread = inject(BosiActiveThread)
+    const scope = computed(
+      () => {
+        const conversation = this.activeConversation()
+        const assistantId = this.xpertId()
+        const threadId = this.threadId()
+        if (
+          !this.active() ||
+          !assistantId ||
+          !threadId ||
+          conversation?.threadId !== threadId ||
+          !this.ownsCurrentBinding()
+        )
+          return null
+        return { assistantId, threadId, projectId: conversation.projectId ?? null }
+      },
+      {
+        equal: (a, b) =>
+          a?.assistantId === b?.assistantId && a?.threadId === b?.threadId && a?.projectId === b?.projectId
+      }
+    )
+    effect((onCleanup) => {
+      const entry = scope()
+      if (!entry) return
+      activeThread.current.set(entry)
+      onCleanup(() => activeThread.current.update((value) => (value === entry ? null : value)))
+    })
+
     effect(() => {
       const url = this.shared.currentUrl()
       const scope = this.scope()

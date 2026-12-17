@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing'
 import {
     USER_NOTIFICATION_ACCEPT_V1,
     USER_NOTIFICATION_ACCEPT_V2,
+    USER_NOTIFICATION_ACCEPT_V4,
     type ActionNotificationPresentation,
     type ActionNotificationSource,
     PermissionsEnum,
@@ -42,6 +43,7 @@ import { ActionNotificationSources } from './actions/action-notification.sources
 import { PublishActionNotificationCommand } from './actions/commands/publish-action-notification.command'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { AssertChatConversationAccessQuery } from '../chat-conversation/queries/conversation-assert-access.query'
+import { ReadPipelineNotificationQuery } from '../xpert-project/queries/read-pipeline-notification.query'
 import { XpertTask } from '../xpert-task/xpert-task.entity'
 import { ScheduledTaskExecution, ScheduledTaskExecutionStatus } from '../xpert-task/scheduled-task-execution.entity'
 import { TypeOrmScheduledTaskExecutionStore } from '../xpert-task/scheduled-task-execution.coordinator'
@@ -90,6 +92,8 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
         key: randomUUID(),
         version: '1'
     }
+    const otherOrganization = randomUUID()
+    const foreignProject = randomUUID()
     const actionTarget = {
         target: 'project.pipelines' as const,
         organizationId: organization,
@@ -198,6 +202,13 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
         await db.query(migration)
         await db.query(migration)
         await db.query(readFileSync(join(__dirname, 'migrations/20261125010000-action-notifications.sql'), 'utf8'))
+        for (const migration of [
+            '20261116090000-agent-output',
+            '20261216010000-agent-outbox',
+            '20261216020000-agent-outbox-rules'
+        ]) {
+            await db.query(readFileSync(join(__dirname, 'migrations', migration + '.sql'), 'utf8'))
+        }
         for (let i = 0; i < 2; i++) {
             const redis = createClient({ url: process.env.NOTIFICATIONS_REDIS_URL })
             await redis.connect()
@@ -236,6 +247,8 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
                     res.sendStatus(401)
                     return
                 }
+                if (!req.headers['organization-id'] && !req.headers['x-scope-level'])
+                    req.headers['organization-id'] = organization
                 const isOther = token === 'other'
                 Object.assign(req, {
                     user: {
@@ -257,7 +270,23 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
             const context = new RequestContextMiddleware()
             app.use(context.use.bind(context))
             jest.spyOn(module.get(QueryBus), 'execute').mockImplementation(
-                async (query: AssertChatConversationAccessQuery) => {
+                async (query: AssertChatConversationAccessQuery | ReadPipelineNotificationQuery) => {
+                    if (query instanceof ReadPipelineNotificationQuery) {
+                        const { projectId } = query.source
+                        return {
+                            presentation: {
+                                title: 'Pipeline completed',
+                                eventKind: 'pipeline.ended',
+                                runTerminal: true,
+                                workbench: {
+                                    ...actionTarget,
+                                    projectId,
+                                    organizationId: projectId === foreignProject ? otherOrganization : organization
+                                }
+                            },
+                            action: null
+                        }
+                    }
                     const row = await db.getRepository(ChatConversation).findOneBy(query.where)
                     if (denied || !row) throw new ForbiddenException()
                     return row
@@ -337,6 +366,68 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
         expect((await actionSnapshot()).notifications[0]).toMatchObject({ presentation: { state: 'handled' } })
         expect(await db.getRepository(UserNotificationEntity).count()).toBe(1)
     })
+    it('isolates the same account across organizations on list, sync, count, and read', async () => {
+        const task = await completion()
+        await apps[0].get(NotificationWorker).tick()
+        await publishAction()
+        const own = await actionSnapshot()
+        expect(own.notifications).toHaveLength(2)
+        expect(own.notifications).toContainEqual(
+            expect.objectContaining({ source: expect.objectContaining({ conversationId: task.conversationId }) })
+        )
+        for (const headers of [{ 'organization-id': randomUUID() }, { 'x-scope-level': 'tenant' }]) {
+            const call = (path: string, method = 'GET') =>
+                fetch(origins[1] + '/api/user-notifications' + path, {
+                    method,
+                    headers: { authorization: 'Bearer member', accept: USER_NOTIFICATION_ACCEPT_V2, ...headers }
+                })
+            expect(await (await call('?limit=1')).json()).toMatchObject({ items: [], nextOffset: 0, hasMore: false })
+            expect(await (await call('/sync?client=desktop')).json()).toMatchObject({
+                notifications: [],
+                pendingCount: 0,
+                hasMoreNotifications: false
+            })
+            for (const row of own.notifications) expect((await call('/' + row.id + '/read', 'PUT')).status).toBe(404)
+        }
+        const current = await actionSnapshot()
+        expect(current.notifications.every((n) => !n.readAt)).toBe(true)
+        expect(current.pendingCount).toBe(1)
+    })
+    it('paginates only authorized pipeline events even when another organization fills the first batch', async () => {
+        const events = Array.from({ length: 53 }, (_, i) => ({
+            id: randomUUID(),
+            tenantId: tenant,
+            userId: user,
+            kind: 'pipeline.event' as const,
+            eventKey: 'pipeline:' + randomUUID(),
+            createdAt: new Date(Date.now() - i * 1000),
+            source: {
+                type: 'project_pipeline' as const,
+                projectId: i < 51 ? foreignProject : actionTarget.projectId,
+                auditId: randomUUID(),
+                eventId: randomUUID()
+            }
+        }))
+        await db.getRepository(UserNotificationEntity).insert(events)
+        const call = (path: string, method = 'GET') =>
+            fetch(origins[0] + '/api/user-notifications' + path, {
+                method,
+                headers: { authorization: 'Bearer member', accept: USER_NOTIFICATION_ACCEPT_V4 }
+            })
+        expect(await (await call('?offset=0&limit=1')).json()).toMatchObject({
+            items: [{ id: events[51].id }],
+            hasMore: true,
+            nextOffset: 1
+        })
+        expect(await (await call('?offset=1&limit=1')).json()).toMatchObject({
+            items: [{ id: events[52].id }],
+            hasMore: false,
+            nextOffset: 2
+        })
+        expect((await call('/' + events[0].id + '/read', 'PUT')).status).toBe(404)
+        expect((await call('/' + events[51].id + '/read', 'PUT')).status).toBe(200)
+    })
+
     it('retains old pending actions, counts beyond pagination, and negotiates legacy clients', async () => {
         for (let i = 0; i < 31; i++) await publishAction({ ...actionSource, key: randomUUID() })
         await db

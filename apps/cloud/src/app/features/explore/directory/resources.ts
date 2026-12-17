@@ -20,6 +20,15 @@ export interface ResourceRow {
   details?: () => void
 }
 
+export interface ExpertRow extends ResourceRow {
+  kind: 'experts'
+  accessLabel?: string
+  tags: string[]
+  area?: string
+  updatedAt?: Date | string
+  agentCount?: number
+}
+
 // Give each resource type a place in the first screen, preserving rank within each source.
 export function interleave<T>(groups: readonly (readonly T[])[]): T[] {
   const rows: T[] = []
@@ -32,7 +41,7 @@ export function interleave<T>(groups: readonly (readonly T[])[]): T[] {
   return rows
 }
 
-export function catalogGroups(catalog: ExploreAgentSquareComponent): ResourceRow[][] {
+export function catalogGroups(catalog: ExploreAgentSquareComponent): [ExpertRow[], ResourceRow[], ResourceRow[]] {
   const mixed = catalog.directory()
   const applications = mixed
     ? [...catalog.filteredApplications()].sort(
@@ -41,14 +50,19 @@ export function catalogGroups(catalog: ExploreAgentSquareComponent): ResourceRow
     : catalog.filteredApplications()
   return [
     catalog.experts().map(
-      (item, index): ResourceRow => ({
+      (item, index): ExpertRow => ({
         key: 'expert-' + item.xpert.id,
         kind: 'experts',
         title: catalog.expertTitle(item),
         avatar: item.xpert.avatar,
-        subtitle: mixed ? undefined : catalog.expertSubtitle(item),
+        subtitle: mixed ? undefined : catalog.expertCreator(item),
+        accessLabel: mixed || catalog.canUseExpert(item) ? undefined : catalog.expertAccessLabel(item),
+        area: mixed ? undefined : catalog.expertArea(item),
+        tags: mixed ? [] : [...new Set(catalog.expertTags(item))],
+        updatedAt: item.xpert.updatedAt,
+        agentCount: item.marketplace.technical?.agentCount,
         featured: !mixed && catalog.isFeatured(item, index),
-        description: catalog.expertSummary(item) || catalog.expertTags(item).join(' · '),
+        description: catalog.expertSummary(item) || (mixed ? catalog.expertTags(item).join(' · ') : ''),
         action: catalog.canUseExpert(item) ? 'XP.Explore.Directory.Start' : catalog.expertActionLabel(item),
         disabled: item.accessStatus === 'requested',
         run: () => void catalog.handleExpertAction(item)

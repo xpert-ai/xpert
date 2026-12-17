@@ -19,6 +19,9 @@ import {
     NotificationOutbox,
     UserNotificationEntity
 } from '../notification.entities'
+import { AgentOutboxService } from '../agent-outbox/agent-outbox.service'
+import { OUTBOX_KIND_PREFIX } from '../agent-outbox/rules.schema'
+import { agentReminder } from '../agent-outbox/agent-outbox.schema'
 import { OutputPreferences } from './output-preferences'
 import { lockRecipient } from './output-store'
 import { digest, quietUntil } from '../notification-delivery.utils'
@@ -34,7 +37,8 @@ export class OutputDispatch {
         private readonly sources: AgentEventSources,
         private readonly access: EventBindingAccessService,
         private readonly actors: RuntimeMessageAccessService,
-        private readonly preferences: OutputPreferences
+        private readonly preferences: OutputPreferences,
+        private readonly outbox: AgentOutboxService
     ) {}
 
     private async items(
@@ -54,17 +58,29 @@ export class OutputDispatch {
                 organizationId: delivery.organizationId,
                 userId: delivery.userId
             })
-            const binding = await this.db.manager.findOneBy(AgentEventBinding, {
-                id: message.bindingId,
-                revision: message.bindingRevision,
-                plugin: message.plugin,
-                state: 'enabled',
-                tenantId: message.tenantId,
-                organizationId: message.organizationId,
-                userId: message.userId
-            })
-            if (!binding) continue
+            if (message.kind !== delivery.kind) continue
             try {
+                if (message.route || message.kind.startsWith(OUTBOX_KIND_PREFIX)) {
+                    const item = await this.outbox.presentRouted(message, member.id, delivery.channel)
+                    if (item) items.push(item)
+                    continue
+                }
+                if (message.assistant || message.kind === agentReminder.key) {
+                    const item = await this.outbox.present(message, member.id)
+                    if (item) items.push(item)
+                    continue
+                }
+                if (!message.bindingId || !message.bindingRevision) continue
+                const binding = await this.db.manager.findOneBy(AgentEventBinding, {
+                    id: message.bindingId,
+                    revision: message.bindingRevision,
+                    plugin: message.plugin,
+                    state: 'enabled',
+                    tenantId: message.tenantId,
+                    organizationId: message.organizationId,
+                    userId: message.userId
+                })
+                if (!binding) continue
                 await this.access.assertAccessible(binding)
                 const source = this.sources.resolve(binding).outputs
                 if (!source) continue
@@ -130,11 +146,18 @@ export class OutputDispatch {
         return items
     }
 
-    async view(id: string, tenantId: string, userId: string, includeDetails = false) {
+    async view(
+        id: string,
+        scope: { tenantId: string; userId: string; organizationId: string | null },
+        includeDetails = false
+    ) {
+        const { tenantId, userId, organizationId } = scope
+        if (!organizationId) return []
         const delivery = await this.db.manager.findOneBy(AgentOutputDelivery, {
             id,
             tenantId,
             userId,
+            organizationId,
             state: 'delivered',
             channel: 'in_app'
         })

@@ -33,7 +33,7 @@ import { ExecutionCancelService } from '../execution-control/execution-cancel.se
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { ChatMessage } from '../chat-message/chat-message.entity'
 import { ChatConversation } from './conversation.entity'
-import { RUN_LEASE_KEY, RUN_LEASE_MS, readRunLease, clearRunLease } from './thread-run-lease'
+import { RUN_LEASE_KEY, RUN_LEASE_MS, readRunLease, clearRunLease, stopRecoveryAction } from './thread-run-lease'
 import { ChatConversationThread } from './conversation-thread.entity'
 import { clearThreadDisplayPause, readThreadDisplayPause } from './thread-display-pause'
 import { recoveryConflict } from './recovery/recovery-error'
@@ -172,22 +172,35 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
-    async recoverExpiredRun(threadId: string): Promise<boolean> {
+    async forceStop(threadId: string, runId: string) {
+        if (!runId || !(await this.recoverExpiredRun(threadId, runId))) {
+            throw threadControlConflict('RunNotActive', 'This run is no longer active.')
+        }
+        return { canceledExecutionIds: [runId] }
+    }
+
+    async recoverExpiredRun(threadId: string, forceRunId?: string): Promise<boolean> {
         const executionId = await this.locked(threadId, async (thread, manager) => {
             const lease = readRunLease(thread.metadata)
-            if (
-                !lease ||
-                Date.parse(lease.expiresAt) > Date.now() ||
-                lease.executionId !== thread.runControl?.executionId ||
-                !['busy', 'pausing'].includes(thread.status)
-            )
-                return null
+            const current = thread.runControl?.executionId
+            if (!current || !['busy', 'pausing'].includes(thread.status)) return null
+            if (forceRunId) {
+                if (forceRunId !== current || !stopRecoveryAction(thread)) return null
+                const task = await this.controls.tasks.execution(current, manager)
+                if (!task || (await this.controls.tasks.desired(task.id, manager)) !== 'terminated') return null
+            } else if (!lease || Date.parse(lease.expiresAt) > Date.now() || lease.executionId !== current) return null
             if (['settling', 'input_wait'].includes(thread.runControl?.state)) return null
-            if (!(await this.controls.settleOrphan(manager, thread, lease.executionId))) {
+            const interrupted = new Set([current])
+            if (!(await this.controls.settleOrphan(manager, thread, current, { force: !!forceRunId, interrupted }))) {
+                if (forceRunId)
+                    throw threadControlConflict(
+                        'RunRecoveryUnconfirmed',
+                        'Attached work has not confirmed termination.'
+                    )
                 if (
                     thread.runControl.state === 'terminating' &&
                     thread.status === 'busy' &&
-                    thread.encryptedRunContext === null &&
+                    thread.encryptedRunContext == null &&
                     Boolean(thread.runtimeContinuationBlockedAt)
                 )
                     return null
@@ -196,14 +209,18 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                 thread.encryptedRunContext = null
                 thread.runtimeContinuationBlockedAt = new Date()
                 await manager.save(thread)
-                return lease.executionId
+                return current
             }
-            const error = t('server-ai:Error.RunOwnerLost', {
-                defaultValue:
-                    'Execution was interrupted before its progress could be finalized. Completed actions were not undone.'
-            })
+            const error = forceRunId
+                ? t('server-ai:Error.RunForcedStop', {
+                      defaultValue: 'Execution ended by user. Completed actions were preserved.'
+                  })
+                : t('server-ai:Error.RunOwnerLost', {
+                      defaultValue:
+                          'Execution was interrupted before its progress could be finalized. Completed actions were not undone.'
+                  })
             // Even a staged checkpoint may precede message persistence. Only finish() can confirm paused.
-            thread.status = 'error'
+            thread.status = forceRunId ? 'interrupted' : 'error'
             thread.error = error
             thread.operation = null
             thread.runControl = null
@@ -217,7 +234,8 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                 XpertAgentExecution,
                 {
                     ...scope,
-                    id: lease.executionId,
+                    id: In([...interrupted]),
+                    threadId,
                     status: In([XpertAgentExecutionStatusEnum.RUNNING, XpertAgentExecutionStatusEnum.PENDING])
                 },
                 {
@@ -226,10 +244,10 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                     completedAt: new Date()
                 }
             )
-            await finalizeInterruptedToolMessages(manager, thread, lease.executionId)
+            await finalizeInterruptedToolMessages(manager, thread, current)
             await manager.update(
                 ChatMessage,
-                { ...scope, executionId: lease.executionId, status: In(['thinking', 'reasoning', 'answering']) },
+                { ...scope, executionId: current, status: In(['thinking', 'reasoning', 'answering']) },
                 { status: 'aborted', error }
             )
             await manager.update(
@@ -246,16 +264,16 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                 ChatConversation,
                 { ...scope, id: thread.conversationId, threadId },
                 {
-                    status: 'error',
+                    status: thread.status,
                     error,
                     operation: null
                 }
             )
-            return lease.executionId
+            return current
         })
         if (!executionId) return false
         if (this.owned.get(threadId) === executionId) this.owned.delete(threadId)
-        await this.cancellations?.cancelExecutions([executionId], 'Run owner lost')
+        await this.cancellations?.cancelExecutions([executionId], forceRunId ? 'Canceled by user' : 'Run owner lost')
         return true
     }
 
@@ -652,11 +670,12 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                 await this.controls.intent(manager, control.executionId, 'terminated')
             }
             const wasPaused = control.state === 'paused'
+            if (control.state !== 'terminating' || !thread.runtimeContinuationBlockedAt)
+                thread.runtimeContinuationBlockedAt = new Date()
             control.state = 'terminating'
             delete control.resumeClaimed
             if (wasPaused) await this.controls.end(manager, control.executionId)
             clearThreadDisplayPause(thread)
-            thread.runtimeContinuationBlockedAt = new Date()
             thread.encryptedRunContext = null
             thread.status = 'busy'
             thread.operation = null
@@ -703,7 +722,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
             if (task && control && (await this.controls.tasks.desired(task.id, manager)) === 'terminated') {
                 control.state = 'terminating'
                 thread.status = 'busy'
-                thread.runtimeContinuationBlockedAt = new Date()
+                thread.runtimeContinuationBlockedAt ??= new Date()
                 await manager.save(thread)
             }
             const familyDrained =

@@ -1,7 +1,9 @@
 import { applicationSetupTarget } from '../../@core/routing/application-setup-target'
-import { NgTemplateOutlet } from '@angular/common'
+import { NgClass, NgTemplateOutlet } from '@angular/common'
 import {
+  afterNextRender,
   Component,
+  ElementRef,
   DestroyRef,
   Injector,
   OnInit,
@@ -10,18 +12,30 @@ import {
   inject,
   input,
   signal,
-  untracked
+  untracked,
+  viewChild
 } from '@angular/core'
 import { FormControl, ReactiveFormsModule } from '@angular/forms'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { firstValueFrom } from 'rxjs'
-import { XpI18nPipe, ZardButtonComponent, ZardInputDirective, ZardIconComponent } from '@xpert-ai/headless-ui'
+import {
+  XpI18nPipe,
+  ZardAlertComponent,
+  ZardBadgeComponent,
+  ZardButtonComponent,
+  ZardInputDirective,
+  ZardIconComponent,
+  ZardLoaderComponent,
+  ZardMenuImports,
+  ZardSearchInputComponent
+} from '@xpert-ai/headless-ui'
 import {
   AiFeatureEnum,
   AIPermissionsEnum,
   RequestScopeLevel,
+  type IconDefinition,
   type SetupApplicationCatalogItem,
   type PluginApplicationStatusSummary,
   type IOrganization,
@@ -38,6 +52,15 @@ import { APPLICATION_SETUP_CONTEXT, type ApplicationSetupContext } from './app-s
 import { SetupApplicationFlowService } from '@cloud/app/@core/services/setup-application-flow.service'
 import { APPLICATION_SETUP_NAVIGATION } from './application-setup-navigation'
 
+const filterLabels = {
+  all: 'XP.EntryOnboarding.AllStatuses',
+  pending: 'XP.Onboarding.ApplicationNotInitialized',
+  ready: 'XP.Onboarding.ApplicationInitialized',
+  unavailable: 'XP.EntryOnboarding.Unavailable',
+  installable: 'XP.EntryOnboarding.NotInstalled'
+} as const
+type DirectoryFilter = keyof typeof filterLabels
+
 type CatalogLoadMode = 'resume' | 'recheck'
 
 @Component({
@@ -49,7 +72,13 @@ type CatalogLoadMode = 'resume' | 'recheck'
   },
   providers: [SetupApplicationCoordinator],
   imports: [
+    NgClass,
     NgTemplateOutlet,
+    ZardAlertComponent,
+    ZardBadgeComponent,
+    ZardLoaderComponent,
+    ...ZardMenuImports,
+    ZardSearchInputComponent,
     ReactiveFormsModule,
     RouterLink,
     TranslateModule,
@@ -75,6 +104,8 @@ export class SetupApplicationsComponent implements OnInit {
   readonly #injector = inject(Injector)
   readonly #flows = inject(SetupApplicationFlowService)
   #loadVersion = 0
+  #selectionSave: Promise<void> | null = null
+  #pendingSelectionKey: string | null = null
   protected lastLoadMode: CatalogLoadMode = 'resume'
   readonly fixedLayout = input(false)
   readonly showIntroduction = input(true)
@@ -124,25 +155,60 @@ export class SetupApplicationsComponent implements OnInit {
   readonly panels = signal<Array<{ key: string; injector: Injector }>>([])
   readonly selected = computed(() => this.items().find((item) => this.itemKey(item) === this.selectedKey()))
   readonly error = signal<string | null>(null)
+  readonly selectionError = signal<string | null>(null)
   readonly readyApplications = computed(() => this.items().filter((item) => this.isReady(item)))
   readonly readyCount = computed(() => this.readyApplications().length)
+  readonly showDetail = signal(false)
+  readonly catalogFailed = signal(false)
+  readonly fallbackIcon: IconDefinition = { type: 'font', value: 'huge-apps' }
+  readonly filterLabels = filterLabels
+  readonly filterKeys = Object.keys(filterLabels) as DirectoryFilter[]
+  readonly statusFilter = signal<DirectoryFilter>('all')
+  readonly statusColors = {
+    ready: 'text-text-success',
+    unavailable: 'text-text-warning',
+    pending: 'text-muted-foreground',
+    installable: 'text-muted-foreground'
+  }
+  readonly badgeColors = {
+    ready: 'bg-success/10 text-text-success',
+    unavailable: 'bg-warning/10 text-text-warning',
+    pending: 'bg-primary/10 text-primary',
+    installable: 'bg-muted text-muted-foreground'
+  }
+  private readonly directory = viewChild<ElementRef<HTMLElement>>('directoryPane')
+  private readonly directoryList = viewChild<ElementRef<HTMLElement>>('directoryList')
+  private readonly detail = viewChild<ElementRef<HTMLElement>>('detailPane')
+  private readonly back = viewChild('backToList', { read: ElementRef<HTMLElement> })
+  #listScroll = 0
+
   readonly filtered = computed(() => {
     const search = this.searchText().trim().toLowerCase()
-    return this.items().filter((item) =>
-      [item.appName, ...localizedValues(item.displayName), ...localizedValues(item.description)]
-        .join(' ')
-        .toLowerCase()
-        .includes(search)
-    )
+    const filter = this.statusFilter()
+    return this.items().filter((item) => {
+      if (filter !== 'all' && this.filterState(item) !== filter) return false
+      if (!search) return true
+      const fields = [item.appName, ...localizedValues(item.displayName), ...localizedValues(item.description)]
+      if (this.navigation) {
+        for (const feature of item.application?.application.config.presentation?.features ?? []) {
+          fields.push(...localizedValues(feature.title), ...localizedValues(feature.description))
+        }
+      }
+      return fields.join(' ').toLowerCase().includes(search)
+    })
   })
   readonly installed = computed(() => this.filtered().filter((item) => this.isInstalled(item)))
   readonly uninstalled = computed(() => this.filtered().filter((item) => !this.isInstalled(item)))
+  readonly directoryGroups = computed(() => [
+    { label: 'XP.EntryOnboarding.Installed', items: this.installed() },
+    { label: 'XP.EntryOnboarding.NotInstalled', items: this.uninstalled() }
+  ])
   readonly canFinish = computed(
     () =>
       !this.navigation ||
-      this.navigation.completed() ||
-      this.readyCount() > 0 ||
-      (!this.items().length && !this.error())
+      (!this.loading() &&
+        !this.catalogFailed() &&
+        (this.navigation.completed() || this.readyCount() > 0 || (!this.items().length && !this.error())))
   )
 
   constructor() {
@@ -169,8 +235,12 @@ export class SetupApplicationsComponent implements OnInit {
         if (this.requiresOrganizationSwitch()) return
       }
       await this.loadCatalog(version, mode)
+      if (!this.#destroy.destroyed && version === this.#loadVersion) this.catalogFailed.set(false)
     } catch (error) {
-      if (!this.#destroy.destroyed && version === this.#loadVersion) this.error.set(getErrorMessage(error))
+      if (!this.#destroy.destroyed && version === this.#loadVersion) {
+        this.catalogFailed.set(true)
+        this.error.set(getErrorMessage(error))
+      }
     } finally {
       if (!this.#destroy.destroyed && version === this.#loadVersion) this.loading.set(false)
     }
@@ -196,12 +266,18 @@ export class SetupApplicationsComponent implements OnInit {
         items.filter((item) => item.availability === 'available').map((item) => this.itemKey(item))
       )
       this.panels.update((panels) => panels.filter((panel) => available.has(panel.key)))
+      if (!this.selected()) {
+        // A fallback after a catalog change is not a new browsing request.
+        this.#pendingSelectionKey = null
+        this.selectionError.set(null)
+      }
       const current = this.navigation?.current()
       const selected =
         this.selected() ??
         items.find((item) => item.pluginName === current?.pluginName && item.appName === current?.appName) ??
         items.find((item) => item.availability === 'available') ??
         items[0]
+      if (!selected) this.showDetail.set(false)
       if (selected) {
         this.selectedKey.set(this.itemKey(selected))
         this.ensurePanel(selected)
@@ -238,23 +314,104 @@ export class SetupApplicationsComponent implements OnInit {
     )
   }
 
+  filterState(item: SetupApplicationCatalogItem): Exclude<DirectoryFilter, 'all'> {
+    if (item.availability === 'unavailable') return 'unavailable'
+    if (!this.isInstalled(item)) return 'installable'
+    return this.isReady(item) ? 'ready' : 'pending'
+  }
+
+  directoryStatus(item: SetupApplicationCatalogItem) {
+    const progress = this.progress(item)
+    if (!progress?.busy && progress?.stage !== 'failed') {
+      if (item.availability === 'unavailable') return filterLabels.unavailable
+      if (item.availability === 'installable') return filterLabels.installable
+    }
+    return this.progressLabel(item)
+  }
+
+  clearFilters() {
+    this.statusFilter.set('all')
+    this.search.setValue('')
+    this.directory()?.nativeElement.querySelector('input')?.focus()
+  }
+
+  showDirectory() {
+    this.showDetail.set(false)
+    afterNextRender(
+      () => {
+        const list = this.directoryList()?.nativeElement
+        if (!list) return
+        list.scrollTop = this.#listScroll
+        const current = list.querySelector<HTMLElement>('[aria-pressed=true]')
+        const target = current ?? this.directory()?.nativeElement.querySelector('input')
+        target?.focus({ preventScroll: true })
+      },
+      { injector: this.#injector }
+    )
+  }
+
+  private revealDetail() {
+    this.#listScroll = this.directoryList()?.nativeElement.scrollTop ?? 0
+    this.showDetail.set(true)
+    afterNextRender(
+      () => {
+        const pane = this.detail()?.nativeElement
+        if (pane) pane.scrollTop = 0
+        // The back action is only rendered visibly when the directory is hidden.
+        this.back()?.nativeElement.focus({ preventScroll: true })
+      },
+      { injector: this.#injector }
+    )
+  }
+
   async selectApplication(item: SetupApplicationCatalogItem) {
-    if (this.disabled() || this.hasActiveSetup() || this.navigation?.busy()) return
+    if (this.disabled() || this.finishing() || this.hasActiveSetup() || this.navigation?.busy()) return
+    if (this.navigation) this.revealDetail()
+    const key = this.itemKey(item)
+    if (key === this.selectedKey() && !this.selectionError()) return
+    this.selectedKey.set(key)
+    this.ensurePanel(item)
+    if (!this.navigation) return
+    this.selectionError.set(null)
+    this.#pendingSelectionKey = key
+    this.#selectionSave ??= this.saveSelection(item)
+    await this.#selectionSave
+  }
+
+  /** Mount details immediately. Only the latest selection needs a write after the in-flight one. */
+  private async saveSelection(item: SetupApplicationCatalogItem) {
     try {
-      if (this.navigation) await this.navigation.select({ pluginName: item.pluginName, appName: item.appName })
-      if (this.#destroy.destroyed) return
-      this.selectedKey.set(this.itemKey(item))
-      this.ensurePanel(item)
+      while (!this.#destroy.destroyed) {
+        await this.navigation.select({ pluginName: item.pluginName, appName: item.appName })
+        const latest = this.selected()
+        if (!latest || !this.#pendingSelectionKey || this.#pendingSelectionKey === this.itemKey(item)) break
+        item = latest
+      }
     } catch (error) {
-      if (!this.#destroy.destroyed) this.error.set(getErrorMessage(error))
+      // A conflict refreshes the authoritative revision. Never replay the next selection automatically.
+      if (!this.#destroy.destroyed && this.#pendingSelectionKey) this.selectionError.set(getErrorMessage(error))
+    } finally {
+      this.#pendingSelectionKey = null
+      this.#selectionSave = null
     }
   }
 
+  retryReadOrSelection() {
+    const item = this.selected()
+    if (!this.error() && this.selectionError() && item) return this.selectApplication(item)
+    return this.load(this.lastLoadMode)
+  }
+
   async deferApplications() {
+    if (this.finishing()) return
+    this.finishing.set(true)
     try {
-      await this.navigation?.defer()
+      if (this.#selectionSave) await this.#selectionSave
+      if (!this.#destroy.destroyed) await this.navigation?.defer()
     } catch (error) {
       if (!this.#destroy.destroyed) this.error.set(getErrorMessage(error))
+    } finally {
+      this.finishing.set(false)
     }
   }
 
@@ -288,7 +445,7 @@ export class SetupApplicationsComponent implements OnInit {
   }
 
   prepareApplication(item: SetupApplicationCatalogItem) {
-    if (this.disabled() || this.hasActiveSetup() || item.availability === 'unavailable') return
+    if (this.disabled() || this.finishing() || this.hasActiveSetup() || item.availability === 'unavailable') return
     return this.setup.prepare(item)
   }
 
@@ -304,9 +461,11 @@ export class SetupApplicationsComponent implements OnInit {
 
   async enterOrganization() {
     if (this.navigation) {
-      if (this.finishing() || this.hasActiveSetup() || !this.canFinish()) return false
+      if (this.finishing() || this.hasActiveSetup() || this.loading() || !this.canFinish()) return false
       this.finishing.set(true)
       try {
+        if (this.#selectionSave) await this.#selectionSave
+        if (this.#destroy.destroyed || this.selectionError() || !this.canFinish() || this.hasActiveSetup()) return false
         await this.navigation.finish(
           this.readyApplications().map(({ pluginName, appName }) => ({ pluginName, appName }))
         )

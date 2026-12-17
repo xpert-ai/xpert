@@ -105,6 +105,7 @@ import { AssistantBindingService } from '../../../assistant-binding/assistant-bi
 import { RedisSseStreamService } from '../../../shared/stream'
 import { applicationMetrics } from '../../../metrics'
 import { applicationTracing } from '../../../tracing'
+import { PROJECT_CONTEXT, projectContext } from '../../../shared/agent/project-context'
 import { XpertProjectService } from '../../../xpert-project/project.service'
 import { XpertProjectContentService } from '../../../xpert-project/services/project-content.service'
 import {
@@ -210,9 +211,10 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                   new GetChatConversationQuery({ id: request.conversationId }, messageRelations())
               )
             : null
-        if (existingConversation) {
-            await this.assertExistingConversationMutationAccess(existingConversation, xpertId, request, options)
-        }
+        // Resume reuses this access check and skips the new-message project lookup.
+        let runtimeProject = existingConversation
+            ? await this.assertExistingConversationMutationAccess(existingConversation, xpertId, request, options)
+            : undefined
 
         let rawSendInput = request.action === 'send' ? sendInput : null
         const isGoalRun = isInternalGoalRunInput(rawSendInput)
@@ -628,7 +630,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                 )
             }
             if (conversation.projectId && this.projectService) {
-                await this.projectService.assertRuntimeAccess(conversation.projectId, xpert.id)
+                runtimeProject = await this.projectService.assertRuntimeAccess(conversation.projectId, xpert.id)
                 if (this.projectContentService) {
                     projectInstruction = await this.projectContentService.readRuntimeInstructions(
                         conversation.projectId
@@ -1140,6 +1142,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                             : {}),
                         thread_id: activeThreadId,
                         projectId: sandboxProjectId,
+                        [PROJECT_CONTEXT]: projectContext(conversation, xpert.options?.workspaceScope, runtimeProject),
                         sandboxEnvironmentId,
                         store: memoryStore,
                         conversationId: conversation.id,

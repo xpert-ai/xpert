@@ -1,0 +1,308 @@
+@let view = directory();
+@let selectedCategory = category();
+@let selectedState = state();
+
+@if (cards.error() || partialFailure()) {
+  <div role="alert" class="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-muted px-4 py-3 text-sm">
+    <z-icon zType="huge-alert" class="text-text-warning" />
+    {{ (cards.error() ? 'XP.Explore.AppDirectory.LoadFailed' : 'XP.Explore.AppDirectory.Partial') | translate }}
+    <button z-button type="button" zType="outline" (click)="cards.error() ? cards.reload() : market.reload()">
+      {{ 'XP.Explore.AgentSquare.TryAgain' | translate }}
+    </button>
+  </div>
+}
+@for (entry of progress(); track entry.row.item.id) {
+  <div role="status" class="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-4 py-3 text-sm">
+    <span>{{ entry.row.title }}</span>
+    @if (entry.pending.error) {
+      <span class="break-words text-destructive">{{ entry.pending.error }}</span>
+    } @else {
+      <z-icon zType="huge-loader" class="animate-spin" />
+      {{ 'XP.Explore.AppDirectory.Stage.' + entry.pending.stage | translate }}
+    }
+    @if (entry.pending.stage === 'waiting_restart' && setup.runtime.canRestart()) {
+      <button type="button" z-button zType="outline" (click)="setup.restart()">
+        {{ 'XP.Onboarding.ApplicationRestartContinue' | translate }}
+      </button>
+    }
+  </div>
+}
+
+@if (view.featured.length) {
+  <section aria-labelledby="featured-applications" class="mb-11">
+    <h2 id="featured-applications" class="mb-5 text-lg font-medium @4xl/explore:mb-6">
+      {{ 'XP.Explore.AppDirectory.Featured' | translate }}
+    </h2>
+    <div class="grid grid-cols-1 gap-5 @xl/explore:grid-cols-2 @4xl/explore:grid-cols-3">
+      @for (row of view.featured; track row.item.id) {
+        <z-card
+          class="relative gap-0 overflow-hidden rounded-xl border-border py-0 shadow-none transition-colors hover:border-primary/40"
+        >
+          <div class="aspect-video overflow-hidden border-b border-border bg-muted/40">
+            @if (coverFor(row) | async; as cover) {
+              <img
+                [src]="cover"
+                [alt]="'XP.Explore.Application.ScreenshotAlt' | translate: { app: row.title }"
+                class="size-full object-contain"
+                decoding="async"
+                (error)="coverUnavailable(row.item.id)"
+              />
+            }
+          </div>
+          <div class="flex flex-1 flex-col gap-3 p-4 @5xl/explore:p-5">
+            <div class="flex min-w-0 items-center gap-3">
+              <ng-container
+                [ngTemplateOutlet]="identity"
+                [ngTemplateOutletContext]="{ $implicit: row, featured: true }"
+              />
+              <ng-container
+                [ngTemplateOutlet]="actionButton"
+                [ngTemplateOutletContext]="{ $implicit: row, featured: true }"
+              />
+            </div>
+            <p class="line-clamp-2 text-sm leading-relaxed text-text-secondary" [title]="row.description">
+              {{ row.description }}
+            </p>
+          </div>
+        </z-card>
+      }
+    </div>
+  </section>
+}
+
+@if (view.groups.length || !view.featured.length || busy()) {
+  <section aria-labelledby="more-applications" [attr.aria-busy]="busy()">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3 @4xl/explore:mb-7">
+      <h2 id="more-applications" class="text-lg font-medium">
+        {{
+          (view.featured.length
+            ? 'XP.Explore.AppDirectory.More'
+            : view.filtering
+              ? 'XP.Explore.AppDirectory.Results'
+              : 'XP.Explore.AppDirectory.All'
+          ) | translate
+        }}
+      </h2>
+      <div class="flex min-w-0 flex-wrap items-center gap-3">
+        <button
+          type="button"
+          z-button
+          zType="outline"
+          zSize="lg"
+          z-menu
+          zPlacement="bottomRight"
+          [zMenuTriggerFor]="sceneMenu"
+          class="cursor-pointer gap-2 text-sm font-normal"
+          [class.text-primary]="!!selectedCategory"
+        >
+          <z-icon zType="huge-layers" />
+          {{
+            (selectedCategory ? 'XP.Plugin.MarketplaceCategory_' + selectedCategory : 'XP.Explore.Directory.AllScenes')
+              | translate
+          }}
+          <z-icon zType="huge-chevron-down" zSize="sm" />
+        </button>
+        <button
+          type="button"
+          z-button
+          zType="outline"
+          zSize="lg"
+          z-menu
+          zPlacement="bottomRight"
+          [zMenuTriggerFor]="stateMenu"
+          class="cursor-pointer gap-2 text-sm font-normal"
+          [class.text-primary]="!!selectedState"
+        >
+          <z-icon zType="huge-filter" />
+          {{ (selectedState ? statusKeys[selectedState] : 'XP.EntryOnboarding.AllStatuses') | translate }}
+          <z-icon zType="huge-chevron-down" zSize="sm" />
+        </button>
+      </div>
+    </div>
+    @if (!cards.error() && cards.hasValue()) {
+      @for (group of view.groups; track group.key) {
+        @let expandable =
+          !view.filtering &&
+          group.key === 'official' &&
+          view.groups.length > 1 &&
+          group.rows.length > officialPreviewSize;
+        @let visibleRows = expandable && !showAllOfficial() ? group.rows.slice(0, officialPreviewSize) : group.rows;
+        <h3 class="mb-2 flex items-center gap-3 text-base font-normal @4xl/explore:gap-4" [class.mt-7]="!$first">
+          <z-icon [zType]="groupIcons[group.key]" class="size-6" />
+          {{
+            (group.key === 'installed' && view.groups.length === 1
+              ? 'XP.Onboarding.InstalledApplications'
+              : 'XP.Explore.AppDirectory.Group.' + group.key
+            ) | translate
+          }}
+          <span class="h-px flex-1 bg-border" aria-hidden="true"></span>
+          @if (expandable) {
+            <button
+              type="button"
+              z-button
+              zType="ghost"
+              zSize="sm"
+              class="cursor-pointer text-sm font-normal text-muted-foreground hover:text-primary"
+              [attr.aria-expanded]="showAllOfficial()"
+              aria-controls="application-list-official"
+              (click)="showAllOfficial.set(!showAllOfficial())"
+            >
+              {{
+                (showAllOfficial() ? 'XP.Explore.AppDirectory.Collapse' : 'XP.Explore.AppDirectory.ShowAll')
+                  | translate: { count: group.rows.length }
+              }}
+              <z-icon [zType]="showAllOfficial() ? 'huge-chevron-up' : 'huge-chevron-down'" zSize="sm" />
+            </button>
+          }
+        </h3>
+        <ul [id]="'application-list-' + group.key" class="divide-y divide-border border-b border-border">
+          @for (row of visibleRows; track row.item.id) {
+            <li
+              class="group/app grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-1 py-3 transition-colors hover:bg-muted/40 @xl/explore:px-3 @3xl/explore:grid-cols-[26%_minmax(0,1fr)_8rem_minmax(7rem,auto)] @5xl/explore:grid-cols-[26%_minmax(0,1fr)_10rem_minmax(10rem,auto)] @3xl/explore:py-2.5"
+            >
+              <div class="flex min-w-0 items-center gap-3">
+                <ng-container
+                  [ngTemplateOutlet]="identity"
+                  [ngTemplateOutletContext]="{ $implicit: row, featured: false }"
+                />
+              </div>
+              <span
+                class="col-span-full row-start-2 line-clamp-2 min-w-0 break-words text-sm leading-relaxed text-text-secondary @3xl/explore:col-auto @3xl/explore:row-auto @3xl/explore:line-clamp-1"
+                [title]="row.description"
+                >{{ row.description }}</span
+              >
+              <span
+                class="col-start-1 inline-flex items-center gap-2 text-sm @3xl/explore:col-auto"
+                [ngClass]="statusClasses[row.state]"
+              >
+                <span
+                  aria-hidden="true"
+                  class="size-2 shrink-0 rounded-full bg-current"
+                  [class.opacity-50]="row.state === 'installable'"
+                ></span>
+                {{ statusKeys[row.state] | translate }}
+              </span>
+              <div
+                class="col-start-2 row-start-1 justify-self-end @3xl/explore:col-auto @3xl/explore:row-auto [&>button]:min-w-22"
+              >
+                <ng-container
+                  [ngTemplateOutlet]="actionButton"
+                  [ngTemplateOutletContext]="{ $implicit: row, featured: false }"
+                />
+              </div>
+            </li>
+          }
+        </ul>
+      } @empty {
+        @if (!busy() && !partialFailure() && (!view.featured.length || view.filtering)) {
+          <div
+            role="status"
+            class="flex min-h-52 flex-col items-center justify-center gap-4 text-sm text-muted-foreground"
+          >
+            <z-icon zType="huge-apps" class="size-8" />
+            {{
+              (view.filtering ? 'XP.Explore.AppDirectory.NoMatches' : 'XP.Explore.AgentSquare.EmptyApplications')
+                | translate
+            }}
+            @if (view.filtering) {
+              <button type="button" z-button zType="outline" (click)="reset()">
+                {{ 'XP.Explore.AppDirectory.Reset' | translate }}
+              </button>
+            }
+          </div>
+        }
+      }
+    }
+    @if (busy()) {
+      <div role="status" class="flex min-h-24 items-center justify-center gap-2 text-sm text-muted-foreground">
+        <z-icon zType="huge-loader" class="animate-spin" />
+        {{ 'XP.Explore.AppDirectory.Loading' | translate }}
+      </div>
+    }
+  </section>
+}
+
+<ng-template #identity let-row let-featured="featured">
+  @if (row.item.icon) {
+    <xp-icon
+      [icon]="row.item.icon"
+      [size]="featured ? 40 : 36"
+      class="inline-flex shrink-0 rounded-lg"
+      [class]="row.item.icon.type === 'image' ? 'dark:bg-foreground/95' : ''"
+      aria-hidden="true"
+    />
+  } @else {
+    <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+      <z-icon zType="huge-layers" class="size-6" />
+    </span>
+  }
+  @if (row.card) {
+    <button
+      type="button"
+      z-button
+      zType="link"
+      (click)="details(row)"
+      [title]="row.title"
+      class="h-auto min-w-0 flex-1 shrink cursor-pointer justify-start border-0 p-0 text-left text-base font-normal text-foreground hover:text-primary"
+      [class]="featured ? 'after:absolute after:inset-0' : ''"
+    >
+      <span class="truncate">{{ row.title }}</span>
+    </button>
+  } @else {
+    <span class="truncate text-base font-normal" [title]="row.title">{{ row.title }}</span>
+  }
+</ng-template>
+
+<ng-template #actionButton let-row let-featured="featured">
+  @let working = setup.progress()[row.item.id]?.busy;
+  <button
+    type="button"
+    z-button
+    zType="outline"
+    [zSize]="featured ? 'default' : 'lg'"
+    [zLoading]="working"
+    [zDisabled]="working || row.state === 'initializing' || (!row.card && !!confirming())"
+    class="relative z-[1] cursor-pointer text-sm font-normal pointer-coarse:min-h-11"
+    [class]="
+      !row.card && !working
+        ? 'pointer-events-none opacity-0 group-hover/app:pointer-events-auto group-hover/app:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100'
+        : ''
+    "
+    [attr.aria-label]="(action(row) | translate) + ' ' + row.title"
+    (click)="run(row)"
+  >
+    @if (!row.card && !working) {
+      <z-icon zType="huge-add" />
+    }
+    {{ action(row) | translate }}
+  </button>
+</ng-template>
+<ng-template #sceneMenu>
+  <div z-menu-content class="max-h-[60dvh] w-52 overflow-y-auto">
+    @for (value of categoryOptions(); track value) {
+      <button
+        z-menu-item
+        type="button"
+        (menuItemTriggered)="category.set(value)"
+        [attr.aria-pressed]="category() === value"
+      >
+        {{ (value ? 'XP.Plugin.MarketplaceCategory_' + value : 'XP.Explore.Directory.AllScenes') | translate }}
+        @if (value === category()) {
+          <z-icon class="ml-auto text-primary" zType="huge-check" zSize="sm" />
+        }
+      </button>
+    }
+  </div>
+</ng-template>
+<ng-template #stateMenu>
+  <div z-menu-content class="w-48">
+    @for (value of stateOptions(); track value) {
+      <button z-menu-item type="button" (menuItemTriggered)="state.set(value)" [attr.aria-pressed]="state() === value">
+        {{ (value ? statusKeys[value] : 'XP.EntryOnboarding.AllStatuses') | translate }}
+        @if (value === state()) {
+          <z-icon class="ml-auto text-primary" zType="huge-check" zSize="sm" />
+        }
+      </button>
+    }
+  </div>
+</ng-template>

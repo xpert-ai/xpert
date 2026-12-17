@@ -16,3 +16,18 @@ export function clearRunLease(thread: { metadata?: Record<string, unknown> }) {
     const { [RUN_LEASE_KEY]: _lease, ...metadata } = thread.metadata ?? {}
     thread.metadata = metadata
 }
+
+/** Only after durable cancellation, and never across a replacement execution. */
+export function stopRecoveryAction(thread: {
+    runControl?: { state: string; executionId: string } | null
+    metadata?: Record<string, unknown>
+    runtimeContinuationBlockedAt?: Date | null
+}): 'recover' | 'force' | undefined {
+    if (thread.runControl?.state !== 'terminating') return
+    const lease = readRunLease(thread.metadata)
+    if (lease && lease.executionId !== thread.runControl.executionId) return
+    if (lease && Date.parse(lease.expiresAt) <= Date.now()) return 'recover'
+    if (thread.runtimeContinuationBlockedAt && Date.now() - thread.runtimeContinuationBlockedAt.getTime() >= 10_000) {
+        return 'force'
+    }
+}

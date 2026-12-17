@@ -1,3 +1,5 @@
+import { MarketplaceApplicationsController } from './marketplace/applications/marketplace-applications.controller'
+import { MarketplaceApplicationsService } from './marketplace/applications/marketplace-applications.service'
 import { ApplicationPluginInstaller } from './application-dependencies/application-plugin-installer.service'
 import { ApplicationPluginSource } from './application-dependencies/application-plugin-source.service'
 import { PluginPublicationRecovery } from './installation/plugin-publication-recovery.service'
@@ -64,7 +66,12 @@ import { PluginConfigurationReader } from './configuration/plugin-configuration-
 		TypeOrmModule.forFeature([PluginInstance, PluginMarketplaceSource, PluginMarketplaceRegistryItem, Integration]),
 		CqrsModule
 	],
-	controllers: [PluginController, PluginMarketplacePublicController, PluginMarketplaceController],
+	controllers: [
+		MarketplaceApplicationsController,
+		PluginController,
+		PluginMarketplacePublicController,
+		PluginMarketplaceController
+	],
 	exports: [
 		StrategyBus,
 		XpertToolProviderRegistry,
@@ -77,6 +84,7 @@ import { PluginConfigurationReader } from './configuration/plugin-configuration-
 	providers: [
 		SetupApplicationCatalog,
 		SetupApplicationMarketplace,
+		MarketplaceApplicationsService,
 		ApplicationPluginInstaller,
 		ApplicationPluginSource,
 		PluginPublicationRecovery,

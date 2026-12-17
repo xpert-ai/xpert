@@ -1,5 +1,5 @@
 import { SetupApplicationFlowService } from '@cloud/app/@core/services/setup-application-flow.service'
-import { NO_ERRORS_SCHEMA, Pipe, getDebugNode, signal } from '@angular/core'
+import { NO_ERRORS_SCHEMA, Pipe, PipeTransform, getDebugNode, signal } from '@angular/core'
 import { DIALOG_DEFAULT_OPTIONS } from '@angular/cdk/dialog'
 import { OverlayContainer } from '@angular/cdk/overlay'
 import { TestBed } from '@angular/core/testing'
@@ -35,6 +35,8 @@ jest.mock('@xpert-ai/headless-ui', () => ({
   ZardAccordionImports: [],
   ZardAlertDialogService: class ZardAlertDialogService {},
   ZardButtonComponent: class ZardButtonComponent {},
+  ZardBadgeComponent: class ZardBadgeComponent {},
+  ZardFormImports: [],
   ZardIconComponent: class ZardIconComponent {},
   ZardInputDirective: class ZardInputDirective {},
   ZardSelectImports: [],
@@ -62,14 +64,14 @@ import { ApplicationSetupFormComponent } from '@cloud/app/@shared/applications/a
 import { AppOrganizationSettingsComponent } from '@cloud/app/@shared/applications/app-organization-settings.component'
 
 @Pipe({ name: 'translate', standalone: true })
-class TestTranslatePipe {
+class TestTranslatePipe implements PipeTransform {
   transform(value: string) {
     return value
   }
 }
 
 @Pipe({ name: 'i18n', standalone: true })
-class TestI18nPipe {
+class TestI18nPipe implements PipeTransform {
   transform(value: unknown) {
     return typeof value === 'string' ? value : ''
   }

@@ -2,6 +2,7 @@ import { flushRemoteEntry, readBlobText } from './remote-component-test-utils'
 import { registerLocalDraftTests } from './remote-component-local-draft.cases'
 import { registerViewStateTests } from './remote-view-state.cases'
 import { registerFileAccessTests } from './remote-component-file-access.cases'
+import { registerRemoteErrorTests } from './remote-component-error.cases'
 import { registerContextTests } from './remote-component-context.cases'
 import { registerEditorCloseTests } from './remote-editor-close.cases'
 jest.mock('@cloud/app/@core', () => {
@@ -626,9 +627,8 @@ describe('RemoteComponentRendererComponent', () => {
   })
 
   registerFileAccessTests(() => ({ api, manifest }), flushRemoteEntry)
-
+  registerRemoteErrorTests(() => ({ api, manifest }))
   registerLocalDraftTests(() => ({ api, manifest }))
-
   registerContextTests(() => ({ api, manifest }), flushRemoteEntry)
   registerEditorCloseTests(() => manifest)
 

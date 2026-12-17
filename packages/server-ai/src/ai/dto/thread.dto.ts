@@ -71,7 +71,7 @@ export class ThreadDTO {
         Object.assign(this, conversation)
         if (thread) {
             this.operation = thread.operation ?? null
-            this.runControl = publicRunControl(thread.runControl)
+            this.runControl = publicRunControl(thread.runControl, thread)
             this.threadId = thread.threadId
             this.status = thread.status
             this.createdAt = thread.createdAt

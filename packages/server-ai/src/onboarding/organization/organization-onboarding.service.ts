@@ -107,7 +107,7 @@ export class OrganizationOnboardingService {
 
     async saveApplications(input: SaveOrganizationOnboardingProgress) {
         const scope = await this.scope.context(true)
-        const catalog = await this.catalog.catalog()
+        const catalog = await this.catalog.identities()
         const visible = (pluginName: string, appName: string) =>
             catalog.some((app) => app.pluginName === pluginName && app.appName === appName)
         for (const app of [
@@ -147,12 +147,13 @@ export class OrganizationOnboardingService {
             })
             this.assertRevision(record.progress.revision, revision)
             if (record.progress.status === 'completed') return record.progress
-            const catalog = await this.catalog.catalog()
-            if (!record.progress.selectedApplications.length && catalog.length)
+            if (!record.progress.selectedApplications.length && (await this.catalog.identities()).length)
                 throw new BadRequestException(t('server-ai:Error.EntryOnboardingApplicationsRequired'))
             for (const app of record.progress.selectedApplications) {
                 await this.catalog.assertPluginsReady(app.pluginName, app.appName)
-                const detail = await this.applications.getDetail(app.pluginName, app.appName, 'organization')
+                const detail = await this.applications.getDetail(app.pluginName, app.appName, 'organization', {
+                    setup: true
+                })
                 if (detail.status.status !== 'ready')
                     throw new ConflictException(t('server-ai:Error.EntryOnboardingApplicationsPending'))
             }

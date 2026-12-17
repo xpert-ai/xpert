@@ -1,0 +1,236 @@
+import { AsyncPipe, NgClass, NgTemplateOutlet } from '@angular/common'
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core'
+import { rxResource, toSignal } from '@angular/core/rxjs-interop'
+import { Router } from '@angular/router'
+import { TranslateModule, TranslateService } from '@ngx-translate/core'
+import { AIPermissionsEnum, PermissionsEnum, type PluginMarketplaceCategory } from '@xpert-ai/contracts'
+import {
+  ZardAlertDialogService,
+  ZardButtonComponent,
+  ZardCardImports,
+  ZardIconComponent,
+  ZardMenuImports
+} from '@xpert-ai/headless-ui'
+import { catchError, firstValueFrom, map, type Observable, of, shareReplay, tap } from 'rxjs'
+import { injectLanguage } from '@cloud/app/@core/providers/translate'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
+import {
+  MARKETPLACE_APPLICATIONS_API,
+  PluginApplicationService
+} from '@cloud/app/@core/services/plugin-application.service'
+import { SetupApplicationCoordinator } from '@cloud/app/@core/services/setup-application-coordinator.service'
+import { SETUP_APPLICATIONS_API, SetupApplicationsService } from '@cloud/app/@core/services/setup-applications.service'
+import { Store } from '@cloud/app/@core/state'
+import { IconComponent } from '@cloud/app/@shared/avatar'
+import {
+  applicationStatusKeys,
+  directoryApplications,
+  partitionApplications,
+  type DirectoryApplication,
+  type ApplicationState
+} from './application-directory'
+
+@Component({
+  standalone: true,
+  selector: 'xp-explore-applications',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    AsyncPipe,
+    NgClass,
+    NgTemplateOutlet,
+    TranslateModule,
+    IconComponent,
+    ZardButtonComponent,
+    ZardIconComponent,
+    ...ZardMenuImports,
+    ...ZardCardImports
+  ],
+  providers: [
+    SetupApplicationsService,
+    SetupApplicationCoordinator,
+    { provide: SETUP_APPLICATIONS_API, useValue: MARKETPLACE_APPLICATIONS_API }
+  ],
+  templateUrl: './explore-applications.component.html',
+  host: { class: 'block min-w-0 pt-3 @4xl/explore:pt-6' }
+})
+export class ExploreApplicationsComponent {
+  readonly search = input('')
+  readonly clearSearch = output<void>()
+  private readonly api = inject(PluginApplicationService)
+  private readonly store = inject(Store)
+  private readonly scope = inject(ApplicationScopeService)
+  private readonly router = inject(Router)
+  private readonly dialog = inject(ZardAlertDialogService)
+  private readonly i18n = inject(TranslateService)
+  private readonly destroy = inject(DestroyRef)
+  private readonly language = injectLanguage()
+  private readonly permissions = toSignal(this.store.userRolePermissions$)
+  readonly setup = inject(SetupApplicationCoordinator)
+  private readonly canInitialize = computed(() => {
+    this.permissions()
+    return this.store.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL)
+  })
+  readonly canInstall = computed(() => {
+    this.permissions()
+    return (
+      !this.scope.isTenant() &&
+      this.canInitialize() &&
+      (this.store.hasPermission(AIPermissionsEnum.XPERT_EDIT) ||
+        this.store.hasPermission(PermissionsEnum.SUPER_ADMIN_EDIT))
+    )
+  })
+  readonly cards = rxResource({
+    params: () => this.scope.key(),
+    stream: () => this.api.getCards()
+  })
+  readonly market = rxResource({
+    params: () => (this.canInstall() ? this.scope.key() : undefined),
+    stream: () => this.api.getMarketplaceApplications()
+  })
+  readonly rows = computed(() =>
+    directoryApplications(
+      this.cards.hasValue()
+        ? this.cards.value().filter((card) => card.status.status === 'ready' || this.canInitialize())
+        : [],
+      this.cards.hasValue() && this.canInstall() && this.market.hasValue() ? this.market.value() : undefined,
+      this.language() ?? this.i18n.currentLang
+    )
+  )
+  readonly category = signal<PluginMarketplaceCategory | null>(null)
+  readonly state = signal<ApplicationState | null>(null)
+  readonly categoryOptions = computed(() => [null, ...this.categories()])
+  readonly stateOptions = computed(() => [null, ...this.states()])
+  readonly statusKeys = applicationStatusKeys
+  readonly categories = computed(() => [...new Set(this.rows().flatMap((row) => (row.category ? [row.category] : [])))])
+  readonly states = computed(() => [...new Set(this.rows().map((row) => row.state))])
+  private readonly missingCovers = signal(new Set<string>())
+  private readonly covers = new Map<string, Observable<string | null>>()
+  readonly directory = computed(() =>
+    partitionApplications(this.rows(), this.search(), this.category(), this.state(), this.missingCovers())
+  )
+  readonly officialPreviewSize = 4
+  readonly showAllOfficial = signal(false)
+  readonly groupIcons = { official: 'huge-badge-check', community: 'huge-users', installed: 'huge-layers' } as const
+  readonly statusClasses: Record<ApplicationState, string> = {
+    ready: 'text-text-success',
+    installable: 'text-muted-foreground',
+    not_installed: 'text-text-warning',
+    configuring: 'text-text-warning',
+    initializing: 'text-primary',
+    degraded: 'text-text-warning',
+    failed: 'text-destructive'
+  }
+  readonly confirming = signal<string | null>(null)
+  readonly partialFailure = computed(
+    () =>
+      this.canInstall() && (!!this.market.error() || (this.market.hasValue() && !!this.market.value().errors?.length))
+  )
+  readonly busy = computed(() => this.cards.isLoading() || (this.canInstall() && this.market.isLoading()))
+  readonly progress = computed(() =>
+    this.rows().flatMap((row) => {
+      const pending = this.setup.progress()[row.item.id]
+      return pending && (pending.busy || pending.error) ? [{ row, pending }] : []
+    })
+  )
+
+  // Cache only the thumbnails requested by visible featured cards, for the lifetime of this scoped page.
+  coverFor(row: DirectoryApplication) {
+    const { id, pluginName, appName } = row.item
+    const key = JSON.stringify([id, row.card?.imageRevision])
+    let cover = this.covers.get(key)
+    if (!cover) {
+      cover = this.api.getCardImages(pluginName, appName).pipe(
+        map((images) => images.cover),
+        catchError(() => of(null)),
+        tap((url) => {
+          if (!url) this.coverUnavailable(id)
+        }),
+        shareReplay({ bufferSize: 1, refCount: true })
+      )
+      this.covers.set(key, cover)
+    }
+    return cover
+  }
+
+  coverUnavailable(id: string) {
+    this.missingCovers.update((missing) => new Set(missing).add(id))
+  }
+
+  reset() {
+    this.category.set(null)
+    this.state.set(null)
+    this.clearSearch.emit()
+  }
+
+  details(row: DirectoryApplication, setup = false) {
+    void this.router.navigate(['/explore/apps', row.item.appName], {
+      queryParams: { plugin: row.item.pluginName, ...(setup ? { setup: 1 } : {}) }
+    })
+  }
+
+  action(row: DirectoryApplication) {
+    if (!row.card) return 'XP.Explore.AppDirectory.Install'
+    if (row.state === 'ready') return 'XP.Explore.AppDirectory.Open'
+    const access = row.card.status.initializationAccess
+    if (access === 'organization_required') return 'XP.Explore.Application.Action.SwitchOrganization'
+    if (access !== 'allowed') return 'XP.Explore.AppDirectory.Details'
+    switch (row.state) {
+      case 'configuring':
+        return 'XP.Explore.Application.Action.ContinueConfiguration'
+      case 'initializing':
+        return 'XP.Explore.Application.Action.Initializing'
+      case 'failed':
+      case 'degraded':
+        return 'XP.Explore.Application.Action.Repair'
+      default:
+        return 'XP.Explore.AppDirectory.Initialize'
+    }
+  }
+
+  async run(row: DirectoryApplication) {
+    if (!row.card) return this.install(row)
+    const { status } = row.card
+    if (status.status === 'ready' && status.assistantSlug) {
+      await this.router.navigate(['/chat/x', status.assistantSlug, 'c'])
+      return
+    }
+    if (status.status !== 'ready' && status.initializationAccess === 'organization_required') {
+      if (await this.scope.choose(true)) this.details(row, true)
+      return
+    }
+    this.details(row, status.status !== 'ready' && status.initializationAccess === 'allowed')
+  }
+
+  private async install(row: DirectoryApplication) {
+    const item = row.item
+    if (!this.canInstall() || this.confirming() || this.setup.progress()[item.id]?.busy) return
+    const key = this.scope.key()
+    const active = () => !this.destroy.destroyed && this.canInstall() && this.scope.key() === key
+    this.confirming.set(item.id)
+    try {
+      const accepted = await firstValueFrom(
+        this.dialog.confirm({
+          layout: 'standard',
+          title: this.i18n.instant('XP.Explore.AppDirectory.Confirm', { name: row.title }),
+          description: this.i18n.instant('XP.Explore.AppDirectory.InstallScope.' + row.level, {
+            plugin: item.pluginName,
+            organization: this.scope.organizationName()
+          }),
+          actionText: this.i18n.instant('XP.Explore.AppDirectory.Install'),
+          cancelText: this.i18n.instant('XP.ACTIONS.Cancel')
+        }),
+        { defaultValue: false }
+      )
+      if (!accepted || !active()) return
+    } finally {
+      this.confirming.set(null)
+    }
+    await this.setup.prepare(item)
+    if (!active()) return
+    const stage = this.setup.progress()[item.id]?.stage
+    if (stage === 'configuring') await this.setup.configure(item)
+    if (!active() || stage === 'failed') return
+    this.cards.reload()
+    this.market.reload()
+  }
+}

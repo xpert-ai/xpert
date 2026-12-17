@@ -13,7 +13,7 @@ import { MODULE_METADATA } from '@nestjs/common/constants'
 import { Reflector, RouterModule } from '@nestjs/core'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
-import { AIPermissionsEnum, AiModelTypeEnum, FetchFrom, IUser } from '@xpert-ai/contracts'
+import { AIPermissionsEnum, AiModelTypeEnum, DefaultModelRole, FetchFrom, IUser } from '@xpert-ai/contracts'
 import { RequestContextMiddleware } from '@xpert-ai/plugin-sdk'
 import { ConfigService } from '@xpert-ai/server-config'
 import { I18nService } from 'nestjs-i18n'
@@ -33,7 +33,9 @@ import { CopilotModule } from '../copilot.module'
 import { CopilotService } from '../copilot.service'
 import { PrimaryModelSmokeService } from '../primary-model-smoke.service'
 import { CopilotModelCatalogMode, FindCopilotModelsQuery } from '../queries/copilot-model-find.query'
+import { ResolveDefaultModelQuery } from '../queries/resolve-default-model.query'
 import { FindCopilotModelsHandler } from '../queries/handlers/copilot-model-find.handler'
+import { CopilotOneByRoleHandler } from '../queries/handlers/get-one-by-role.handler'
 import { CopilotRoleDefaultService } from '../role-defaults/role-default.service'
 import { CopilotModelCatalogService } from './model-catalog.service'
 
@@ -83,6 +85,7 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
     let origin: string
     let providerOrigin: string
     let handler: FindCopilotModelsHandler
+    let defaultModelHandler: CopilotOneByRoleHandler
     let parameterHandler: CopilotProviderModelParameterRulesHandler
     const headers = {
         authorization: 'ordinary',
@@ -110,6 +113,7 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
         findOneByIdString: jest.fn().mockResolvedValue({ id }),
         upsert: jest.fn().mockResolvedValue({ id }),
         update: jest.fn().mockResolvedValue({ id }),
+        enableRole: jest.fn().mockResolvedValue({ id }),
         delete: jest.fn().mockResolvedValue({ id }),
         softRemove: jest.fn().mockResolvedValue({ id }),
         softRecover: jest.fn().mockResolvedValue({ id })
@@ -118,7 +122,10 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
     const commands = { execute: jest.fn() }
     const queries = { execute: jest.fn() }
     const membership = { isMembershipPlanEnabled: jest.fn().mockResolvedValue(true) }
-    const defaults = { resolve: jest.fn().mockResolvedValue({ configured: false, binding: null }) }
+    const defaults = {
+        resolve: jest.fn().mockResolvedValue({ configured: false, binding: null }),
+        setupConnection: jest.fn().mockResolvedValue(null)
+    }
     const providers = {
         getProvider: () => ({
             getModelManager: () => ({ getParameterRules }),
@@ -147,6 +154,7 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
             providers: [
                 Identity,
                 FindCopilotModelsHandler,
+                CopilotOneByRoleHandler,
                 CopilotModelCatalogService,
                 CopilotProviderModelParameterRulesHandler,
                 { provide: CopilotProviderService, useValue: providerService },
@@ -187,6 +195,7 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
             ]
         }).compile()
         handler = module.get(FindCopilotModelsHandler)
+        defaultModelHandler = module.get(CopilotOneByRoleHandler)
         parameterHandler = module.get(CopilotProviderModelParameterRulesHandler)
         app = module.createNestApplication({ logger: false })
         app.setGlobalPrefix('api')
@@ -210,6 +219,7 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
                 organizationId: 'org',
                 enabled: true,
                 apiKey: 'copilot-secret-fixture',
+                secretKey: 'copilot-secret-key-fixture',
                 modelProvider: {
                     id: providerId,
                     providerName: 'fixture',
@@ -217,6 +227,8 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
                 }
             }
         ])
+        defaults.resolve.mockResolvedValue({ configured: false, binding: null })
+        defaults.setupConnection.mockResolvedValue(null)
         commands.execute.mockImplementation(async (command: unknown) => {
             if (!(command instanceof ResolveUserOrganizationAccessCommand)) throw new Error('Unexpected command')
             return command.input.organizationId === 'org' ? { id: 'user' } : null
@@ -225,6 +237,7 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
             if (query instanceof ListModelProvidersQuery) return []
 
             if (query instanceof FindCopilotModelsQuery) return handler.execute(query)
+            if (query instanceof ResolveDefaultModelQuery) return defaultModelHandler.execute(query)
             if (query instanceof GetCopilotProviderModelQuery) return []
             if (query instanceof CopilotProviderModelParameterRulesQuery) return parameterHandler.execute(query)
             throw new Error('Unexpected query')
@@ -480,7 +493,99 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
         )
     })
 
+    it.each(['default-models/primary', 'availables/primary'])(
+        'resolves an authorized default model at %s for ordinary members without leaking credentials',
+        async (path) => {
+            const binding = { copilotId: id, model: 'allowed', modelType: AiModelTypeEnum.LLM }
+            defaults.resolve.mockResolvedValue({ configured: true, binding })
+            const response = await fetch(`${origin}/${path}`, { headers })
+            expect(response.status).toBe(200)
+            const body = await response.text()
+            for (const secret of [
+                'copilot-secret-fixture',
+                'copilot-secret-key-fixture',
+                'provider-secret-fixture',
+                'schema-fixture',
+                'model-schema-fixture'
+            ]) {
+                expect(body).not.toContain(secret)
+            }
+            expect(JSON.parse(body)).toEqual({
+                id,
+                organizationId: 'org',
+                enabled: true,
+                copilotModel: binding,
+                modelProvider: { id: providerId, providerName: 'fixture' }
+            })
+            expect(defaults.resolve).toHaveBeenCalledWith('tenant', 'org', DefaultModelRole.Primary)
+            expect(canUseCatalogModels).toHaveBeenCalledWith(
+                expect.objectContaining({ tenantId: 'tenant', organizationId: 'org', userId: 'user' })
+            )
+        }
+    )
+
     it.each([
+        [
+            'denied by catalog',
+            { configured: true, binding: { copilotId: id, model: 'denied', modelType: AiModelTypeEnum.LLM } }
+        ],
+        ['unconfigured', { configured: false, binding: null }]
+    ])('returns 200 empty/null default model when %s', async (_reason, resolved) => {
+        defaults.resolve.mockResolvedValue(resolved)
+        for (const path of ['default-models/primary', 'availables/primary']) {
+            const response = await fetch(`${origin}/${path}`, { headers })
+            expect(response.status).toBe(200)
+            const body = await response.text()
+            expect(body === '' || JSON.parse(body) === null).toBe(true)
+        }
+    })
+
+    it('supports default model reads in tenant scope and observes organization membership revocation', async () => {
+        const binding = { copilotId: id, model: 'allowed', modelType: AiModelTypeEnum.LLM }
+        defaults.resolve.mockResolvedValue({ configured: true, binding })
+        for (const path of ['default-models/primary', 'availables/primary']) {
+            const response = await fetch(`${origin}/${path}`, {
+                headers: { authorization: 'ordinary', 'x-scope-level': 'tenant' }
+            })
+            expect(response.status).toBe(200)
+            expect(await response.json()).toMatchObject({ id, copilotModel: binding })
+        }
+        expect(commands.execute).not.toHaveBeenCalled()
+        expect(defaults.resolve).toHaveBeenCalledWith('tenant', null, DefaultModelRole.Primary)
+        expect(canUseCatalogModels).toHaveBeenCalledWith(
+            expect.objectContaining({ tenantId: 'tenant', organizationId: null, userId: 'user' })
+        )
+        commands.execute.mockResolvedValueOnce(null)
+        expect((await fetch(`${origin}/default-models/primary`, { headers })).status).toBe(403)
+        commands.execute.mockResolvedValueOnce(null)
+        expect((await fetch(`${origin}/availables/primary`, { headers })).status).toBe(403)
+    })
+
+    it.each([
+        ['anonymous', {}, 401],
+        ['disabled identity', { ...headers, authorization: 'inactive' }, 403],
+        ['foreign tenant', { ...headers, 'tenant-id': 'other' }, 403],
+        ['foreign organization', { ...headers, 'organization-id': 'other' }, 403],
+        ['missing organization', { authorization: 'ordinary', 'x-scope-level': 'organization' }, 400],
+        ['conflicting scope', { ...headers, 'x-scope-level': 'tenant' }, 400]
+    ])('rejects default model reads for %s before resolution', async (_name, requestHeaders, status) => {
+        for (const path of ['default-models/primary', 'availables/primary']) {
+            expect((await fetch(`${origin}/${path}`, { headers: requestHeaders })).status).toBe(status)
+        }
+        expect(queries.execute).not.toHaveBeenCalled()
+        expect(canUseCatalogModels).not.toHaveBeenCalled()
+    })
+
+    it.each(['llm', 'text-embedding', 'unknown'])('rejects invalid default model role %s with 400', async (role) => {
+        for (const prefix of ['default-models', 'availables']) {
+            expect((await fetch(`${origin}/${prefix}/${role}`, { headers })).status).toBe(400)
+        }
+        expect(queries.execute).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['GET', '/default-models/primary/setup'],
+        ['POST', '/default-models/primary/setup'],
         ['GET', '/management-models?type=llm'],
         ['GET', '/membership-models?type=llm'],
         ['GET', '/providers'],
@@ -496,9 +601,38 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
         const response = await fetch(`${origin}${path}`, { method, headers })
         expect(response.status).toBe(403)
         expect(queries.execute).not.toHaveBeenCalled()
-        for (const operation of ['upsert', 'update', 'delete', 'softRemove', 'softRecover'] as const) {
+        expect(defaults.setupConnection).not.toHaveBeenCalled()
+        for (const operation of ['upsert', 'update', 'enableRole', 'delete', 'softRemove', 'softRecover'] as const) {
             expect(service[operation]).not.toHaveBeenCalled()
         }
+    })
+
+    it('preserves default setup route precedence and edit permission for managers', async () => {
+        const providerHeaders = { ...headers, authorization: 'provider-manager' }
+        defaults.setupConnection.mockResolvedValue({
+            id,
+            enabled: true,
+            apiKey: 'copilot-secret-fixture',
+            modelProvider: {
+                id: providerId,
+                providerName: 'fixture',
+                credentials: { api_key: 'provider-secret-fixture' }
+            }
+        })
+        const getResponse = await fetch(`${origin}/default-models/primary/setup`, { headers: providerHeaders })
+        expect(getResponse.status).toBe(200)
+        expect(await getResponse.json()).toEqual({
+            id,
+            enabled: true,
+            modelProvider: { id: providerId, providerName: 'fixture' }
+        })
+        const postResponse = await fetch(`${origin}/default-models/primary/setup`, {
+            method: 'POST',
+            headers: providerHeaders
+        })
+        expect(postResponse.status).toBe(201)
+        expect(defaults.setupConnection).toHaveBeenCalledWith(DefaultModelRole.Primary)
+        expect(queries.execute).not.toHaveBeenCalled()
     })
 
     it('retains distinct provider and membership management permissions', async () => {

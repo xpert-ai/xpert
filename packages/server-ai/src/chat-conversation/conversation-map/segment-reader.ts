@@ -1,7 +1,7 @@
 import { In, IsNull, type Repository } from 'typeorm'
 import { ChatMessage } from '../../chat-message/chat-message.entity'
 import { messageAncestorPath } from '../message-path'
-import { humanMessageSummary } from './presentation'
+import { humanMessageSummary, replyTarget } from './presentation'
 import { messageSegments, replySummary, type SegmentPath } from './segments'
 import type { MapSourceNode as MapNode } from './schema'
 
@@ -45,13 +45,23 @@ export async function readSegments(
     const summaries = ids.length
         ? await repository.find({
               where: { ...where, id: In(ids) },
-              select: { id: true, role: true, content: true, createdInThreadId: true, createdAt: true, updatedAt: true }
+              select: {
+                  id: true,
+                  role: true,
+                  status: true,
+                  executionId: true,
+                  content: true,
+                  createdInThreadId: true,
+                  createdAt: true,
+                  updatedAt: true
+              }
           })
         : []
     const byId = new Map(summaries.map((message) => [message.id, message]))
     return plans.map(({ node, questionId, replyId }) => ({
         ...node,
         lastHumanMessage: humanMessageSummary(byId.get(questionId), node.threadId!),
+        reply: replyId ? replyTarget(byId.get(replyId)) : undefined,
         answer: replyId ? replySummary(byId.get(replyId)?.content) : ''
     }))
 }

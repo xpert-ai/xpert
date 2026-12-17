@@ -9,7 +9,7 @@ export async function enqueueNotification(
     userId: string | null,
     eventKey: string,
     payload: NotificationOutboxPayload,
-    availableAt = new Date()
+    availableAt?: Date
 ) {
     await manager
         .createQueryBuilder()
@@ -20,7 +20,8 @@ export async function enqueueNotification(
             userId,
             eventKey,
             payload,
-            availableAt,
+            // Use the same clock as the worker's due query for immediate deliveries.
+            availableAt: availableAt ?? (() => 'CURRENT_TIMESTAMP'),
             state: 'pending',
             attempts: 0
         })

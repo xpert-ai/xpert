@@ -1,4 +1,5 @@
 import { createConversationTurn, isPrimaryAgentRun } from '../../conversation-turn'
+import { PROJECT_CONTEXT, projectContextPrompt } from '../../../shared/agent/project-context'
 import { EVENT_RUN_ORIGIN, eventOriginForRun } from '../../../agent-event/agent-event-run-context'
 import { TemplateSubagentRuntimeService } from '../../template-subagents/template-subagent-runtime.service'
 import { createTemplateSubagentsMiddleware } from '../../template-subagents/template-subagents.middleware'
@@ -569,6 +570,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                         xpert: runtimeXpert,
                         options: {
                             [EVENT_RUN_ORIGIN]: eventOrigin,
+                            [PROJECT_CONTEXT]: options[PROJECT_CONTEXT],
                             leaderKey: agent.key,
                             isDraft: command.options.isDraft,
                             conversationId: options.conversationId,
@@ -662,6 +664,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                         xpert: runtimeXpert,
                         options: {
                             [EVENT_RUN_ORIGIN]: eventOrigin,
+                            [PROJECT_CONTEXT]: options[PROJECT_CONTEXT],
                             leaderKey: parentKey,
                             isDraft: command.options.isDraft,
                             conversationId: options.conversationId,
@@ -1358,6 +1361,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             const systemMessage = await SystemMessagePromptTemplate.fromTemplate(systemTemplate, {
                 templateFormat: 'mustache'
             }).format(parameters)
+            systemMessage.content += projectContextPrompt(options)
 
             this.#logger.verbose(`SystemMessage of ${agentLabel(agent)}:`, systemMessage.content)
 

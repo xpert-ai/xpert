@@ -14,6 +14,7 @@ export const BOSI_WORKBENCH_VIEW_PARAMETERS_QUERY_PARAM = 'viewParameters'
 export const BOSI_WORKBENCH_VIEW_PROJECT_QUERY_PARAM = 'viewProject'
 export const BOSI_WORKBENCH_ROUTE_ACTIVE = new InjectionToken<() => boolean>('Bosi workbench route active')
 export const WORKBENCH_VIEW_MENU_CLICK = Symbol('Workbench view menu click')
+export const WORKBENCH_PROJECT_RETURN = 'workbenchProjectReturn'
 
 @Injectable({ providedIn: 'root' })
 export class BosiWorkbenchViewUrlState {
@@ -87,6 +88,19 @@ export class BosiWorkbenchViewUrlState {
     const normalizedQuery = normalizedViewKey ? normalizeWorkbenchViewQuery(query) : null
     const currentTree = this.#router.parseUrl(this.#router.url)
     const currentViewKey = normalizeQueryParamValue(currentTree.queryParams[BOSI_WORKBENCH_VIEW_QUERY_PARAM])
+    // A project cannot host assistant settings. Only an explicit menu transition
+    // may return to its original task when the last settings tab is dismissed.
+    if (options.closed && !normalizedViewKey && currentViewKey) {
+      const navigation = this.#router.lastSuccessfulNavigation?.()
+      const previous = navigation?.previousNavigation?.finalUrl
+      if (
+        previous &&
+        navigation.extras.info === WORKBENCH_VIEW_MENU_CLICK &&
+        navigation.extras.state?.[WORKBENCH_PROJECT_RETURN] === currentViewKey
+      ) {
+        return this.#router.navigateByUrl(previous, { replaceUrl: true })
+      }
+    }
     const currentQuery = readWorkbenchViewQueryFromTree(currentTree)
     const layout = normalizedViewKey ? (options.layout ?? this.#viewLayout()) : null
     const currentLayout = readWorkbenchViewLayout(this.#router, this.#router.url)

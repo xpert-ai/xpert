@@ -62,7 +62,17 @@ it('reads public group messages through the owning CQRS handler without querying
     expect(f.map.read).not.toHaveBeenCalled()
     expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, ChatGroupModule)).toContain(ReadGroupMapHandler)
 })
-it.each(['trail', 'options', 'projects'])('rejects private-map operation %s in group context', async (operation) => {
+it.each([
+    'trail',
+    'options',
+    'projects',
+    'traceSnapshot',
+    'traceChanges',
+    'traceDetail',
+    'traceStateDiff',
+    'trailTarget',
+    'runningThreads'
+])('rejects private-map operation %s in group context', async (operation) => {
     const f = fixture()
     await expect(f.provider.getViewData(context, 'topics', { parameters: { operation } })).rejects.toThrow()
     expect(f.map.trail).not.toHaveBeenCalled()

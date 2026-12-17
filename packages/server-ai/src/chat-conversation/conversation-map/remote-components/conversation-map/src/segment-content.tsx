@@ -5,6 +5,7 @@ import type { MapNode } from '../../../schema'
 import type { Labels } from './i18n'
 import type { NodeAction } from './graph'
 import { ChoiceSelect } from './view-controls'
+import { ReplyActions } from './reply-actions'
 import { segmentConversationTarget } from './tree-mode'
 
 export function SegmentContent({
@@ -78,6 +79,7 @@ export function SegmentContent({
             ) : (
                 <p className="text-sm text-muted-foreground">{l.emptyBranch}</p>
             )}
+            <ReplyActions node={target} />
             <Button
                 variant="ghost"
                 size="sm"

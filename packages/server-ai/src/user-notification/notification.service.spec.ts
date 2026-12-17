@@ -58,7 +58,7 @@ it.each([
         addOrderBy: jest.fn().mockReturnThis(),
         skip: jest.fn().mockReturnThis(),
         take: jest.fn().mockReturnThis(),
-        getManyAndCount: jest.fn(async () => [[row], 1])
+        getMany: jest.fn(async () => [row])
     }
     const module = await Test.createTestingModule({
         providers: [
@@ -119,7 +119,7 @@ it('isolates failed action presentations across list, snapshot, count and click 
         addOrderBy: jest.fn().mockReturnThis(),
         skip: jest.fn().mockReturnThis(),
         take: jest.fn().mockReturnThis(),
-        getManyAndCount: jest.fn(async () => [rows, rows.length])
+        getMany: jest.fn(async () => rows)
     }
     const transaction = jest.fn()
     const module = await Test.createTestingModule({
@@ -157,7 +157,7 @@ it('isolates failed action presentations across list, snapshot, count and click 
     try {
         const result = await service.list(0, 30, true, false, true)
         expect(result.items.map((item) => item.id)).toEqual([rows[1].id])
-        expect(result).toMatchObject({ nextOffset: 2, hasMore: false })
+        expect(result).toMatchObject({ nextOffset: 1, hasMore: false })
         expect(await service.snapshot('desktop', true, true)).toMatchObject({
             pendingCount: 1,
             notifications: [{ id: rows[1].id }]

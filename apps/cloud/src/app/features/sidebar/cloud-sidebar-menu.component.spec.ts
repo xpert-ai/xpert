@@ -202,7 +202,11 @@ describe('buildCloudSidebarMenuGroups', () => {
     ])
 
     const updated = addWorkspaceMoreMenuItem(
-      addWorkspaceSkillMenuItem(addWorkspaceConnectorMenuItem(groups, 'workspace/1'), 'workspace/1')
+      addWorkspaceSkillMenuItem(addWorkspaceConnectorMenuItem(groups, 'workspace/1'), 'workspace/1'),
+      [
+        { viewKey: 'platform.assistant-settings__settings' },
+        { viewKey: 'knowledgebase_workbench__knowledgebase_workbench' }
+      ]
     )
     const work = updated.find((group) => group.key === 'work')
     const more = work?.items.find((item) => item.data?.translationKey === 'More')
@@ -216,11 +220,13 @@ describe('buildCloudSidebarMenuGroups', () => {
     ])
     expect(more?.children).toMatchObject([
       {
-        title: 'My knowledgebases',
-        link: '/xpert/knowledges',
-        data: { translationKey: 'My knowledgebases' }
+        title: 'Knowledgebase',
+        data: { translationKey: 'Knowledgebase', viewKey: 'knowledgebase_workbench__knowledgebase_workbench' }
       },
-      { title: 'Assistant settings', data: { translationKey: 'Assistant settings', action: 'openAssistantSettings' } }
+      {
+        title: 'Assistant settings',
+        data: { translationKey: 'Assistant settings', viewKey: 'platform.assistant-settings__settings' }
+      }
     ])
   })
 
