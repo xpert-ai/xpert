@@ -84,6 +84,7 @@ function createHarness(initialControls: ExecutionControl[], initialTasks: FakeTa
         )
     }
     const tasks = {
+        desired: jest.fn(async () => 'running'),
         execution: jest.fn(
             async (executionId: string) =>
                 initialTasks.find((t) => t.kind === 'execution' && t.currentExecutionId === executionId) ?? null
@@ -98,6 +99,13 @@ function createHarness(initialControls: ExecutionControl[], initialTasks: FakeTa
 }
 
 describe('ExecutionControlStore.settleOrphan', () => {
+    it('does not attribute inherited termination to a lost owner', async () => {
+        const { store, manager, controls, tasks } = createHarness([makeControl()], [makeTask('exec-root')])
+        tasks.desired.mockResolvedValue('terminated')
+        await store.settleOrphan(manager, scope, 'exec-root')
+        expect(controls.get('exec-root')).toMatchObject({ desired: 'terminated', terminationCause: 'stopped' })
+    })
+
     it('closes unsettled root-owned work as owner_lost without fabricating settledAt or clobbering intent', async () => {
         const root = makeControl({
             work: [

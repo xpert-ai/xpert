@@ -82,13 +82,17 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         })
     }
 
-    async function expectFinalized(expectedContent: ChatMessage['content'] = content) {
+    async function expectFinalized(
+        expectedContent: ChatMessage['content'] = content,
+        cause: 'owner_lost' | 'stopped' = 'owner_lost'
+    ) {
         const thread = await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId })
         expect(thread).toMatchObject({ status: 'error', runControl: null, operation: null })
         expect(thread.runtimeContinuationBlockedAt).toBeInstanceOf(Date)
         expect(readRunLease(thread.metadata)).toBeNull()
         expect(await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).toMatchObject({
             desired: 'terminated',
+            terminationCause: cause,
             graphEnded: true
         })
         expect(await f.tasks.execution(f.executionId)).toMatchObject({ desired: 'terminated', state: 'completed' })
@@ -128,7 +132,7 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
             await expire()
             f.control.onModuleDestroy()
             await replacement.maintainLeases()
-            await expectFinalized()
+            await expectFinalized(content, state === 'running' ? 'owner_lost' : 'stopped')
             const ended = await f.db.manager.findOneByOrFail(XpertAgentExecution, { id: f.executionId })
             await replacement.maintainLeases()
             expect(await replacement.recoverExpiredRun(f.threadId)).toBe(false)
@@ -226,7 +230,7 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         await f.control.cancel(f.threadId, [f.executionId])
         await expire()
         await replacement.maintainLeases()
-        await expectFinalized()
+        await expectFinalized(content, 'stopped')
         expect((await f.tasks.read(task.id)).state).toBe('completed')
         expect((await f.tasks.execution(id)).state).toBe('completed')
         expect((await f.db.manager.findOneByOrFail(XpertAgentExecution, { id })).status).toBe('interrupted')
@@ -236,6 +240,21 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         })
         await replacement.maintainLeases()
         expect(await f.db.manager.countBy(AgentInvocationEventEntity, { invocationId: id })).toBe(1)
+    })
+
+    it('retains owner loss across scans until a real cancellation supersedes it', async () => {
+        await delegate('remote')
+        await expire()
+        const cause = async () =>
+            (await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).terminationCause
+        await replacement.maintainLeases()
+        await expectWaiting()
+        expect(await cause()).toBe('owner_lost')
+        await replacement.maintainLeases()
+        expect(await cause()).toBe('owner_lost')
+        await f.control.cancel(f.threadId, [f.executionId])
+        await replacement.maintainLeases()
+        expect(await cause()).toBe('stopped')
     })
 
     it('never claims that an external provider stopped, even when forced', async () => {
@@ -265,6 +284,9 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         })
         await expect(f.control.forceStop(f.threadId, randomUUID())).rejects.toMatchObject({ status: 409 })
         await f.control.forceStop(f.threadId, f.executionId)
+        expect(await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).toMatchObject({
+            terminationCause: 'stopped'
+        })
         expect((await f.makeView().read(f.threadId)).controlView).toMatchObject({
             state: 'stopped',
             actions: { canSend: true }
