@@ -59,8 +59,11 @@ async function verifyExecutionReviewUpgrade(source, bundle, migrate) {
 }
 
 async function main() {
-  await fs.mkdir(path.join(root, '.nx'), { recursive: true })
-  const temporary = await fs.mkdtemp(path.join(root, '.nx/schema-migration-test-'))
+  const workspaceData = process.env.NX_WORKSPACE_DATA_DIRECTORY || path.join(root, '.nx')
+  await fs.mkdir(workspaceData, { recursive: true })
+  const temporary = await fs.mkdtemp(path.join(workspaceData, 'schema-migration-test-'))
+  // The emitted fixture must resolve the same dependencies even when Nx data lives outside the checkout.
+  await fs.symlink(path.join(root, 'node_modules'), path.join(temporary, 'node_modules'), 'junction')
   const program = ts.createProgram(
     [
       path.join(root, 'packages/server/src/database/schema-migration.ts'),
@@ -104,11 +107,10 @@ async function main() {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, POSTGRES_PASSWORD: password }
     }).trim()
-  let admin,
-    started = false
+  let admin, containerId
   const sources = []
   try {
-    docker(
+    containerId = docker(
       'run',
       '--rm',
       '-d',
@@ -122,11 +124,10 @@ async function main() {
       '/var/lib/postgresql/data',
       'pgvector/pgvector:pg15'
     )
-    started = true
     const options = {
       type: 'postgres',
       host: '127.0.0.1',
-      port: Number(docker('port', container, '5432/tcp').split(':').at(-1)),
+      port: Number(docker('port', containerId, '5432/tcp').split(':').at(-1)),
       username: 'postgres',
       password,
       database: 'postgres',
@@ -146,6 +147,26 @@ async function main() {
       }
     }
     assert.ok(admin.isInitialized, 'PostgreSQL must start')
+    // The outbox suite otherwise skips PostgreSQL cases when run without a database URL.
+    execFileSync(
+      process.execPath,
+      [
+        require.resolve('jest/bin/jest'),
+        '--config',
+        'apps/api/jest.config.ts',
+        '--runInBand',
+        '--runTestsByPath',
+        'apps/api/src/schema-sync-outbox.postgres.spec.ts'
+      ],
+      {
+        cwd: root,
+        stdio: 'inherit',
+        env: {
+          ...process.env,
+          NOTIFICATIONS_PG_URL: `postgres://postgres:${password}@127.0.0.1:${options.port}/postgres`
+        }
+      }
+    )
     await admin.query('CREATE DATABASE fixture')
     const entity = (extra = false) => [
       new EntitySchema({
@@ -577,7 +598,7 @@ async function main() {
   } finally {
     for (const source of sources) if (source.isInitialized) await source.destroy()
     if (admin?.isInitialized) await admin.destroy()
-    if (started) docker('rm', '-f', container)
+    if (containerId) docker('rm', '-f', containerId)
     await fs.rm(temporary, { recursive: true, force: true })
   }
 }
