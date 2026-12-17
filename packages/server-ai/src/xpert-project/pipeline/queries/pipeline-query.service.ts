@@ -55,6 +55,7 @@ import { ProjectPipelineProjectionService } from '../projection/pipeline-project
 import { pipelineDigest } from '../persistence/pipeline-identity'
 import { providerHistoryTasks, observeHistoricalPipelineTasks } from './pipeline-history'
 import { pipelineInputs } from '../runtime/pipeline-inputs'
+import { pipelineRecoveryAccess } from '../runtime/pipeline-owner-loss'
 import { pipelineRetryReason } from '../runtime/pipeline-retry'
 import { readPipelineModelUsage } from './pipeline-model-usage'
 import { providerActionAttentions } from './pipeline-provider-attentions'
@@ -216,7 +217,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
                 instance.authority === 'platform'
                     ? await manager.find(ProjectPipelineOperationEntity, { where: { ...scope, roundId: round.id } })
                     : []
-            const retryable =
+            const candidates =
                 dispatchEnabled && canEdit && ['active', 'waiting'].includes(run.state) && round.state === 'active'
                     ? operations.filter((operation) => {
                           const node = nodes.find((node) => node.id === operation.nodeInstanceId)
@@ -235,6 +236,9 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
                           )
                       })
                     : []
+            const retryable = []
+            for (const operation of candidates)
+                if ((await pipelineRecoveryAccess(manager, context, operation)) === 'ready') retryable.push(operation)
             const budgetDenials =
                 !historical && ['active', 'waiting'].includes(run.state)
                     ? await pipelineModelBudgetDenials(

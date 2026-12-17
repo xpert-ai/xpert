@@ -59,6 +59,19 @@ it('allows only a live human manager and validates original execution identity b
         )
     )
     const executor = { kind: 'assistant' }
+    const catalog = jest.fn(() => [
+        {
+            descriptors: [
+                {
+                    kind: 'operation',
+                    ref: operation.handlerRef,
+                    effects: 'isolated_write',
+                    idempotency: 'keyed_receipt',
+                    retry: 'after_confirmed_failure'
+                }
+            ]
+        }
+    ])
     const module = await Test.createTestingModule({
         providers: [
             ProjectPipelineRecoveryService,
@@ -70,6 +83,7 @@ it('allows only a live human manager and validates original execution identity b
                     release,
                     operation: async () => operation,
                     current: async () => ({
+                        canReplay: true,
                         run: { bindingSnapshot: { executorBindings: { worker: executor } } },
                         spec: { executorSlot: 'worker' }
                     })
@@ -85,7 +99,7 @@ it('allows only a live human manager and validates original execution identity b
                             : { evaluate: async () => ({ status: 'accepted', evidence: [] }) }
                 }
             },
-            { provide: ProjectPipelineContributionRegistry, useValue: { listForActor: () => [] } },
+            { provide: ProjectPipelineContributionRegistry, useValue: { listForActor: catalog } },
             {
                 provide: ProjectPipelineEvidenceService,
                 useValue: { inputs: jest.fn(), outputs: verifyOutputs, verify: jest.fn() }
@@ -132,6 +146,10 @@ it('allows only a live human manager and validates original execution identity b
         expect(assertEdit).toHaveBeenCalledWith(
             expect.objectContaining({ actor: { ...actor, userId: originalUserId } })
         )
+        operation.receipt = { status: 'failed', code: 'ASSISTANT_OWNER_LOST_UNCONFIRMED', receiptKey: operation.id }
+        const previousRequests = request.mock.calls.length
+        await expect(service.submit(context, operation, { ...input, key: 'retry-once' })).rejects.toThrow()
+        expect(request).toHaveBeenCalledTimes(previousRequests)
         expect(await service.describe(context, operation)).toMatchObject({
             recoveryState: 'available',
             items: [{ key: 'reconcile-result' }]

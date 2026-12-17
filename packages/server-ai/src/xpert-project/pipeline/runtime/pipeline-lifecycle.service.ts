@@ -28,6 +28,7 @@ import { pipelineProjectionConflict } from '../projection/pipeline-projection.er
 import { ProjectPipelineCoordinatorService } from './pipeline-coordinator.service'
 import { finishPipelineCancellation } from './pipeline-cancellation'
 import { lockManagedProject, managedAudit } from './pipeline-transaction'
+import { pipelineRecoveryAccess } from './pipeline-owner-loss'
 import { pipelineRetryReason } from './pipeline-retry'
 import { sealPipelineHumanWaitSnapshot } from '../persistence/pipeline-human-wait-snapshot'
 
@@ -161,6 +162,8 @@ export class ProjectPipelineLifecycleService {
             const now = ((await manager.query('SELECT clock_timestamp() AS now')) as Array<{ now: Date }>)[0].now
             const reason = pipelineRetryReason(operation, node, run, descriptor, attempts, now)
             if (reason) throw pipelineProjectionConflict(reason)
+            if ((await pipelineRecoveryAccess(manager, context, operation)) !== 'ready')
+                throw pipelineProjectionConflict('OPERATION_RETRY_UNSAFE')
             node.projection = {
                 ...node.projection,
                 state: { ...node.projection.state, lifecycle: 'pending', readiness: 'ready', runtime: 'none' }
