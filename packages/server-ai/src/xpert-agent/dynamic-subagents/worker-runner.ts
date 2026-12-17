@@ -1,3 +1,4 @@
+import { PROJECT_CONTEXT } from '../../shared/agent/project-context'
 import { Injectable } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import type { RunnableConfig } from '@langchain/core/runnables'
@@ -127,6 +128,7 @@ export class WorkerRunner {
                     rootController: controller,
                     signal,
                     thread_id: options.thread_id,
+                    [PROJECT_CONTEXT]: options[PROJECT_CONTEXT],
                     conversationId: scope.conversationId,
                     projectId: scope.projectId,
                     isDraft: options.isDraft,
