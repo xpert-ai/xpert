@@ -1,3 +1,4 @@
+import { PROJECT_CONTEXT } from '../shared/agent/project-context'
 // Invariants: keep native checkpoint configuration and stable tool/node names.
 // Authorization runs outside the child graph, including on checkpoint resume.
 import { Runnable } from '@langchain/core/runnables'
@@ -101,6 +102,7 @@ export class AgentInvocationGraphService {
                         isDraft: false,
                         subscriber: options.subscriber,
                         conversationId: options.conversationId,
+                        [PROJECT_CONTEXT]: options[PROJECT_CONTEXT],
                         projectId: options.projectId,
                         workspaceRoot: options.workspaceRoot,
                         workspacePath: options.workspacePath

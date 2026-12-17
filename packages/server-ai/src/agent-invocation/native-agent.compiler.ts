@@ -1,3 +1,4 @@
+import { PROJECT_CONTEXT } from '../shared/agent/project-context'
 import { executionOutcome } from '../shared/agent/execution-outcome'
 import { externalAssistantState } from '../shared/agent/external-assistant-state'
 // Native compatibility compiler: preserves existing state projections and graph edges.
@@ -47,7 +48,12 @@ export class NativeAgentCompiler {
             xpert: Partial<IXpert>
             options: Pick<
                 XpertAgentSubgraphCommand['options'],
-                'conversationId' | 'projectId' | 'workspaceRoot' | 'workspacePath' | typeof EVENT_RUN_ORIGIN
+                | typeof PROJECT_CONTEXT
+                | 'conversationId'
+                | 'projectId'
+                | 'workspaceRoot'
+                | 'workspacePath'
+                | typeof EVENT_RUN_ORIGIN
             > & {
                 leaderKey: string
                 isDraft: boolean
@@ -77,6 +83,7 @@ export class NativeAgentCompiler {
             TAgentSubgraphResult
         >(
             new XpertAgentSubgraphCommand(agent.key, xpert, {
+                [PROJECT_CONTEXT]: options[PROJECT_CONTEXT],
                 [EVENT_RUN_ORIGIN]: options[EVENT_RUN_ORIGIN],
                 executionDefinition: config.executionDefinition,
                 planMode: config.planMode,
