@@ -1,4 +1,4 @@
-import { ZardIconComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
 import {
   ChangeDetectionStrategy,
@@ -17,14 +17,16 @@ import { TranslateModule } from '@ngx-translate/core'
 import type { ChatGroupSummary } from '@xpert-ai/contracts'
 import { combineLatest, distinctUntilChanged, filter, firstValueFrom, map } from 'rxjs'
 import { RequestScopeLevel, ScopeService, Store } from '../../@core'
+import { EmojiAvatarComponent } from '../../@shared/avatar/emoji-avatar/avatar.component'
 import { ChatGroupService } from '../../@core/services/chat-group.service'
 
+const GROUP_PREVIEW_SIZE = 3
 let nextGroupSectionId = 0
 
 @Component({
   standalone: true,
   selector: 'xp-sidebar-groups',
-  imports: [ZardIconComponent, TranslateModule],
+  imports: [ZardIconComponent, TranslateModule, EmojiAvatarComponent, ...ZardTooltipImports],
   templateUrl: './cloud-sidebar-groups.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' }
@@ -34,6 +36,8 @@ export class CloudSidebarGroupsComponent {
   readonly sectionId = `sidebar-groups-${nextGroupSectionId++}`
   readonly expanded = signal(true)
   readonly archived = signal(false)
+  readonly showAll = signal(false)
+  readonly hasArchived = computed(() => this.groups().some((group) => group.archived))
   readonly optionsId = signal<string | null>(null)
   readonly groups = signal<ChatGroupSummary[]>([])
   readonly loading = signal(false)
@@ -73,6 +77,15 @@ export class CloudSidebarGroupsComponent {
       )
       .sort((a, b) => Number(b.pinned) - Number(a.pinned))
   )
+  readonly canExpandList = computed(() => !this.query().trim() && this.visibleGroups().length > GROUP_PREVIEW_SIZE)
+  readonly rows = computed(() => {
+    const groups = this.visibleGroups()
+    if (this.showAll() || !this.canExpandList()) return groups
+    const active = groups.find((group) => this.isActive(group))
+    const preview = groups.slice(0, GROUP_PREVIEW_SIZE)
+    if (active && !preview.includes(active)) preview[GROUP_PREVIEW_SIZE - 1] = active
+    return preview
+  })
   #request = 0
   #createDialog: DialogRef<string> | null = null
 
@@ -83,6 +96,7 @@ export class CloudSidebarGroupsComponent {
         this.#createDialog?.close()
         this.expanded.set(true)
         this.archived.set(false)
+        this.showAll.set(false)
         this.optionsId.set(null)
         this.busy.set(false)
         this.actionFailed.set(false)
@@ -100,6 +114,8 @@ export class CloudSidebarGroupsComponent {
 
   toggleArchived() {
     this.archived.update((value) => !value)
+    this.expanded.set(true)
+    this.showAll.set(false)
     this.optionsId.set(null)
   }
 
@@ -172,6 +188,8 @@ export class CloudSidebarGroupsComponent {
       this.#createDialog = null
       this.busy.set(false)
       if (id) {
+        this.archived.set(false)
+        this.expanded.set(true)
         await this.reload()
         if (context === this.#context()) await this.selectGroup(id)
       }

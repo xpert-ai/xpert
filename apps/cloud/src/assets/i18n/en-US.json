@@ -7642,6 +7642,20 @@
       }
     },
     "Sidebar": {
+      "AllAssistants": "All assistants",
+      "SearchWorkspaces": "Search workspaces",
+      "ReadOnly": "Read only",
+      "WorkspaceLoadFailed": "Couldn’t load workspaces",
+      "EmptyWorkspaceAssistants": "No assistants in this workspace.",
+      "SearchAssistantsAndGroups": "Search assistants and groups",
+      "UnreadGroup": "Unread",
+      "ChooseWorkspace": "Choose workspace",
+      "LoadingWorkspaces": "Loading workspaces…",
+      "NoWorkspaces": "No workspaces available",
+      "Search": {
+        "Empty": "No matching results"
+      },
+      "SearchAssistants": "Search assistants",
       "NewConversation": "New conversation"
     },
     "Messages": {

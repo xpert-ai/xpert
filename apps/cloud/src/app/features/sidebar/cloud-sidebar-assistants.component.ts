@@ -18,6 +18,7 @@ import { CommonModule } from '@angular/common'
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop'
 import {
   DestroyRef,
+  ElementRef,
   ChangeDetectionStrategy,
   Component,
   ViewContainerRef,
@@ -26,13 +27,14 @@ import {
   inject,
   input,
   signal,
-  untracked
+  untracked,
+  viewChild
 } from '@angular/core'
 import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { ZardIconComponent, ZardMenuImports, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { AGENT_WORKBENCH_SLOT } from '@xpert-ai/contracts'
 import { combineLatest, debounceTime, forkJoin, merge, of } from 'rxjs'
 import { catchError, distinctUntilChanged, filter, map, startWith, switchMap } from 'rxjs/operators'
@@ -47,7 +49,6 @@ import {
   IChatConversationUnreadXpertSummary,
   IAssistantBinding,
   IXpert,
-  OrderTypeEnum,
   RequestScopeLevel,
   ScopeService,
   Store,
@@ -59,15 +60,16 @@ import { IconComponent } from '../../@shared/avatar/icon/icon.component'
 import { groupConversations } from '../../xpert/types'
 import { getAssistantRegistryItem } from '../assistant/assistant.registry'
 import {
+  ALL_ASSISTANT_CATEGORY,
   filterAssistantXperts,
   getAssistantBusinessArea,
   getAssistantBusinessAreaInitial,
   getAssistantBusinessAreaName,
+  getAssistantCategories,
   getAssistantDescription,
   getAssistantLabel,
   getAssistantName,
   getAssistantRouteId,
-  getAssistantTagNames,
   isAssistantRouteActive,
   normalizeAssistantXperts,
   normalizeChatPath,
@@ -82,7 +84,10 @@ import {
 
 import { SidebarConversationArchiveButtonComponent } from './conversation-archive.component'
 import { CloudSidebarConversationComponent } from './cloud-sidebar-conversation.component'
-import { WorkbenchAssistantMenuComponent } from '../chat/workbench-chat/workbench-assistant-menu.component'
+import {
+  CloudSidebarAssistantWorkspaceComponent,
+  SidebarAssistantWorkspaces
+} from './cloud-sidebar-assistant-workspace.component'
 
 export { formatConversationUpdatedAt } from './cloud-sidebar-assistants.utils'
 
@@ -101,7 +106,6 @@ const EMPTY_ASSISTANT_STATE: CloudSidebarAssistantState = {
 }
 
 const DEFAULT_VISIBLE_ASSISTANT_COUNT = 5
-const ALL_ASSISTANT_CATEGORY = 'all'
 const ASSISTANT_ORDER_STORAGE_KEY = 'xpert.cloud-sidebar.assistant-order'
 const SYSTEM_ASSISTANT_SCOPE_CODE = AssistantCode.CHAT_COMMON
 const BOSI_SETUP_URL = '/chat/bosi'
@@ -112,6 +116,7 @@ const ASSISTANT_CONVERSATION_PAGE_SIZE = 10
   selector: 'xp-cloud-sidebar-assistants',
   templateUrl: './cloud-sidebar-assistants.component.html',
   styleUrl: './cloud-sidebar-assistants.component.scss',
+  providers: [SidebarAssistantWorkspaces],
   imports: [
     SidebarSearchResultsComponent,
     CloudSidebarGroupsComponent,
@@ -125,8 +130,7 @@ const ASSISTANT_CONVERSATION_PAGE_SIZE = 10
     ZardIconComponent,
     CloudSidebarConversationComponent,
     SidebarConversationArchiveButtonComponent,
-    WorkbenchAssistantMenuComponent,
-    ...ZardMenuImports,
+    CloudSidebarAssistantWorkspaceComponent,
     ...ZardTooltipImports
   ],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -142,6 +146,9 @@ export class CloudSidebarAssistantsComponent {
   readonly expandedAssistantId = signal<string | null>(null)
   readonly assistantMenus = signal<Record<string, AssistantMenuState>>({})
   readonly assistantConversations = signal<Record<string, AssistantConversationState>>({})
+  readonly workspaces = inject(SidebarAssistantWorkspaces)
+  readonly searchOpen = signal(false)
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('assistantSearch')
   readonly query = signal('')
   readonly searchQuery = toSignal(toObservable(this.query).pipe(debounceTime(300)), { initialValue: '' })
   readonly category = signal(ALL_ASSISTANT_CATEGORY)
@@ -319,27 +326,12 @@ export class CloudSidebarAssistantsComponent {
 
     return orderAssistantXperts(items, this.#assistantOrder())
   })
-  readonly categories = computed(() => {
-    const categories: Array<{ value: string; labelKey?: string; labelDefault: string }> = [
-      { value: ALL_ASSISTANT_CATEGORY, labelKey: 'XP.Assistant.CategoryAll', labelDefault: 'All' }
-    ]
-    const seen = new Set<string>([ALL_ASSISTANT_CATEGORY])
-
-    for (const xpert of this.listXperts()) {
-      for (const tag of getAssistantTagNames(xpert)) {
-        const label = tag.trim()
-        const value = label.toLowerCase()
-        if (!label || seen.has(value)) {
-          continue
-        }
-
-        seen.add(value)
-        categories.push({ value, labelDefault: label })
-      }
-    }
-
-    return categories
+  private readonly workspaceId = computed(() => this.workspaces.selected()?.id)
+  readonly workspaceXperts = computed(() => {
+    const id = this.workspaceId()
+    return id ? this.listXperts().filter((item) => item.workspaceId === id) : this.listXperts()
   })
+  readonly categories = computed(() => getAssistantCategories(this.workspaceXperts()))
   readonly showCategoryFilters = computed(() => this.categories().length > 2)
   readonly activeCategory = computed(() => {
     if (!this.showCategoryFilters()) {
@@ -355,7 +347,7 @@ export class CloudSidebarAssistantsComponent {
       return null
     }
 
-    for (const xpert of this.listXperts()) {
+    for (const xpert of this.workspaceXperts()) {
       const businessArea = getAssistantBusinessArea(xpert)
       if (businessArea?.id === filter.id) {
         return businessArea
@@ -365,7 +357,7 @@ export class CloudSidebarAssistantsComponent {
     return null
   })
   readonly filteredXperts = computed(() => {
-    const items = filterAssistantXperts(this.listXperts(), this.searchQuery(), this.activeCategory())
+    const items = filterAssistantXperts(this.workspaceXperts(), this.searchQuery(), this.activeCategory())
     const businessAreaId = this.activeBusinessAreaFilter()?.id
 
     return businessAreaId ? items.filter((xpert) => getAssistantBusinessArea(xpert)?.id === businessAreaId) : items
@@ -376,21 +368,22 @@ export class CloudSidebarAssistantsComponent {
       this.activeCategory() !== ALL_ASSISTANT_CATEGORY ||
       !!this.activeBusinessAreaFilter()
   )
-  readonly defaultVisibleXpertCount = computed(() => DEFAULT_VISIBLE_ASSISTANT_COUNT)
+  readonly showGroups = computed(
+    () =>
+      this.request().scopeLevel === RequestScopeLevel.ORGANIZATION &&
+      !this.workspaceId() &&
+      !this.activeBusinessAreaFilter()
+  )
   readonly visibleXperts = computed(() => {
     const items = this.filteredXperts()
-    if (this.hasAssistantFilter() || this.moreExpanded()) {
-      return items
-    }
-
-    return items.slice(0, this.defaultVisibleXpertCount())
+    return this.hasAssistantFilter() || this.moreExpanded() ? items : items.slice(0, DEFAULT_VISIBLE_ASSISTANT_COUNT)
   })
   readonly hiddenAssistantCount = computed(() => {
     if (this.hasAssistantFilter()) {
       return 0
     }
 
-    return Math.max(this.filteredXperts().length - this.defaultVisibleXpertCount(), 0)
+    return Math.max(this.filteredXperts().length - DEFAULT_VISIBLE_ASSISTANT_COUNT, 0)
   })
   readonly unreadXpertIdsRequest = computed(() => {
     if (this.isCurrentCardMode()) {
@@ -437,10 +430,22 @@ export class CloudSidebarAssistantsComponent {
 
     return new Map<string, IChatConversationUnreadXpertSummary>(entries)
   })
-  readonly assistantCount = computed(() => this.listXperts().length)
   readonly shouldRender = computed(() => this.request().enabled)
 
   constructor() {
+    effect(() => this.searchInput()?.nativeElement.focus())
+    effect(() => {
+      this.workspaceId()
+      this.businessAreaFilter.set(null)
+      this.category.set(ALL_ASSISTANT_CATEGORY)
+      this.moreExpanded.set(false)
+    })
+    effect(() => {
+      if (this.collapsed()) {
+        this.query.set('')
+        this.searchOpen.set(false)
+      }
+    })
     effect(() => {
       this.request()
       this.assistantMenus.set({})
@@ -660,7 +665,8 @@ export class CloudSidebarAssistantsComponent {
 
   openCreateDigitalExpert(event: Event) {
     event.stopPropagation()
-    const workspaceId = this.selectedWorkspace()?.id?.trim()
+    if (!this.canCreateDigitalExpert()) return
+    const workspaceId = (this.workspaces.selected() ?? this.selectedWorkspace())?.id?.trim()
 
     void this.#router.navigate(workspaceId ? ['/xpert/w', workspaceId, 'xperts'] : ['/xpert/w'])
   }
@@ -701,7 +707,8 @@ export class CloudSidebarAssistantsComponent {
   }
 
   canCreateDigitalExpert() {
-    return this.hasXpertEditPermission()
+    const workspace = this.workspaces.selected()
+    return this.hasXpertEditPermission() && (!workspace || workspace.capabilities?.canWrite === true)
   }
 
   bosiLabel() {
@@ -793,12 +800,14 @@ export class CloudSidebarAssistantsComponent {
     this.businessAreaFilter.set(null)
   }
 
-  assistantHeaderCount() {
-    return this.activeBusinessAreaFilter() ? this.filteredXperts().length : this.assistantCount()
-  }
-
   assistantDescription(xpert: IXpert) {
     return this.getLatestConversationTitle(xpert.id) || getAssistantDescription(xpert)
+  }
+
+  toggleSearch(trigger: HTMLButtonElement) {
+    this.searchOpen.update((open) => !open)
+    this.query.set('')
+    if (!this.searchOpen()) trigger.focus()
   }
 
   updateQuery(event: Event) {
@@ -941,19 +950,11 @@ export class CloudSidebarAssistantsComponent {
     const reorderedVisibleItems = [...visibleItems]
     moveItemInArray(reorderedVisibleItems, previousIndex, currentIndex)
 
-    const visibleIds = new Set(
-      reorderedVisibleItems.map((xpert) => xpert.id).filter((id): id is string => typeof id === 'string' && !!id.trim())
-    )
-    let reorderedVisibleIndex = 0
-    const reorderedItems = this.listXperts().map((xpert) => {
-      if (typeof xpert.id !== 'string' || !visibleIds.has(xpert.id)) {
-        return xpert
-      }
-
-      return reorderedVisibleItems[reorderedVisibleIndex++] ?? xpert
-    })
-    const orderedIds = reorderedItems
-      .map((xpert) => xpert.id)
+    const visibleIds = new Set(reorderedVisibleItems.map((item) => item.id))
+    let index = 0
+    // A filtered drag changes only the positions occupied by the visible assistants.
+    const orderedIds = this.listXperts()
+      .map((item) => (visibleIds.has(item.id) ? reorderedVisibleItems[index++].id : item.id))
       .filter((id): id is string => typeof id === 'string' && !!id.trim())
 
     this.#assistantOrder.set(orderedIds)

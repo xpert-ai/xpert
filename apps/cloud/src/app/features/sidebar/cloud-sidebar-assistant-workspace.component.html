@@ -1,0 +1,93 @@
+@let selected = workspaces.selected();
+@let all = 'XP.Sidebar.AllAssistants' | translate;
+@let label = selected?.name || all;
+@let choose = 'XP.Sidebar.ChooseWorkspace' | translate;
+<button
+  type="button"
+  data-assistant-workspace
+  class="flex min-h-8 w-full cursor-pointer items-center gap-1 rounded-md px-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-hover-bg hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-hover-bg aria-expanded:text-foreground motion-reduce:transition-none pointer-coarse:min-h-[44px]"
+  zPopover
+  [zContent]="workspaceMenu"
+  zAlign="start"
+  [zVisible]="open()"
+  (zVisibleChange)="visibilityChanged($event)"
+  aria-haspopup="dialog"
+  [attr.aria-expanded]="open()"
+  [attr.aria-label]="choose + ' · ' + label"
+  [title]="label"
+>
+  <span class="min-w-0 truncate">{{ label }}</span>
+  <z-icon zType="huge-chevron-down" class="size-4 shrink-0" aria-hidden="true" />
+</button>
+<ng-template #workspaceMenu>
+  <z-popover
+    role="dialog"
+    [attr.aria-label]="choose"
+    class="flex max-h-[min(26rem,calc(100dvh-2rem))] w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl p-1"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+  >
+    <div #panel class="flex min-h-0 flex-col" (keydown)="navigate($event, panel)">
+      <z-search-input
+        class="shrink-0 p-1"
+        [value]="query()"
+        (valueChange)="query.set($event)"
+        [placeholder]="'XP.Sidebar.SearchWorkspaces' | translate"
+        [clearLabel]="'XP.ACTIONS.Clear' | translate"
+      />
+      <button
+        type="button"
+        data-workspace-option
+        class="flex min-h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none pointer-coarse:min-h-[44px]"
+        [attr.aria-pressed]="!selected"
+        (click)="select(null)"
+      >
+        <span class="flex-1 text-left">{{ all }}</span>
+        @if (!selected) {
+          <z-icon zType="huge-check" class="size-4" aria-hidden="true" />
+        }
+      </button>
+      @let list = workspaces.list();
+      <div
+        class="mt-1 min-h-0 overflow-y-auto overscroll-contain border-t border-border pt-1"
+        [attr.aria-busy]="list.status === 'loading'"
+      >
+        @if (list.status === 'error') {
+          <button
+            type="button"
+            class="w-full cursor-pointer rounded-lg px-2.5 py-2 text-left text-sm hover:bg-accent"
+            (click)="workspaces.load()"
+          >
+            {{ 'XP.Sidebar.WorkspaceLoadFailed' | translate }} · {{ 'XP.KEY_WORDS.Retry' | translate }}
+          </button>
+        } @else if (list.status !== 'ready') {
+          <p role="status" class="px-2.5 py-2 text-sm text-muted-foreground">
+            {{ 'XP.Sidebar.LoadingWorkspaces' | translate }}
+          </p>
+        } @else {
+          @for (workspace of matches(); track workspace.id) {
+            <button
+              type="button"
+              data-workspace-option
+              class="flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none pointer-coarse:min-h-[44px]"
+              [attr.aria-pressed]="selected?.id === workspace.id"
+              (click)="select(workspace)"
+            >
+              <span class="min-w-0 flex-1 truncate text-left" [title]="workspace.name">{{ workspace.name }}</span>
+              @if (!workspace.capabilities?.canWrite) {
+                <span class="shrink-0 text-xs text-muted-foreground">{{ 'XP.Sidebar.ReadOnly' | translate }}</span>
+              }
+              @if (selected?.id === workspace.id) {
+                <z-icon zType="huge-check" class="size-4 shrink-0" aria-hidden="true" />
+              }
+            </button>
+          } @empty {
+            <p role="status" class="px-2.5 py-2 text-sm text-muted-foreground">
+              {{ (query().trim() ? 'XP.Sidebar.Search.Empty' : 'XP.Sidebar.NoWorkspaces') | translate }}
+            </p>
+          }
+        }
+      </div>
+    </div>
+  </z-popover>
+</ng-template>

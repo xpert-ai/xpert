@@ -107,72 +107,59 @@
       }
     } @else {
       @if (!collapsed()) {
-        <div class="cloud-sidebar-assistants__header group/assistants bg-transparent!" [class.is-open]="expanded()">
-          <button
-            type="button"
-            [class]="
-              embedded() ? 'cloud-sidebar-assistants__header-main flex-none!' : 'cloud-sidebar-assistants__header-main'
-            "
-            [disabled]="embedded()"
-            [attr.aria-expanded]="expanded()"
-            (click)="toggleExpanded()"
-          >
-            <span class="cloud-sidebar-assistants__header-icon">
-              <z-icon class="size-5" zType="huge-bot" aria-hidden="true" />
-            </span>
-            <span class="cloud-sidebar-assistants__header-copy">
-              <span class="cloud-sidebar-assistants__title">
-                {{ 'XP.MENU.Assistants' | translate: { Default: 'Assistants' } }}
+        @let searchLabel =
+          (showGroups() ? 'XP.Sidebar.SearchAssistantsAndGroups' : 'XP.Sidebar.SearchAssistants') | translate;
+        <div class="cloud-sidebar-assistants__header bg-transparent!" [class.is-open]="expanded()">
+          @if (!embedded()) {
+            <button
+              type="button"
+              class="cloud-sidebar-assistants__header-main"
+              [attr.aria-expanded]="expanded()"
+              (click)="toggleExpanded()"
+            >
+              <span class="cloud-sidebar-assistants__header-icon">
+                <z-icon class="size-5" zType="huge-bot" aria-hidden="true" />
               </span>
-            </span>
+              <span class="cloud-sidebar-assistants__title">{{ 'XP.MENU.Assistants' | translate }}</span>
+            </button>
+          } @else if (searchOpen()) {
+            <input
+              #assistantSearch
+              type="search"
+              class="ml-1 h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring pointer-coarse:min-h-[44px]"
+              [value]="query()"
+              [attr.aria-label]="searchLabel"
+              [placeholder]="searchLabel"
+              (input)="updateQuery($event)"
+              (keydown.escape)="toggleSearch(searchToggle); $event.stopPropagation()"
+            />
+          } @else if (workspaces.context()) {
+            <xp-sidebar-assistant-workspace />
+          } @else {
+            <span class="min-w-0 flex-1 truncate pl-2.5 text-sm font-medium">{{
+              'XP.MENU.Assistants' | translate
+            }}</span>
+          }
+
+          <span class="cloud-sidebar-assistants__subtitle shrink-0 tabular-nums">{{ filteredXperts().length }}</span>
+
+          <button
+            #searchToggle
+            type="button"
+            class="size-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-hover-bg hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none pointer-coarse:size-[44px]"
+            [class]="embedded() ? 'flex' : 'hidden'"
+            [attr.aria-expanded]="searchOpen()"
+            [attr.aria-label]="searchOpen() ? ('XP.ACTIONS.Close' | translate) : searchLabel"
+            [zTooltip]="searchOpen() ? ('XP.ACTIONS.Close' | translate) : searchLabel"
+            (click)="toggleSearch(searchToggle)"
+          >
+            <z-icon class="size-5" [zType]="searchOpen() ? 'huge-close' : 'huge-search'" aria-hidden="true" />
           </button>
 
-          @if (embedded()) {
-            <label
-              class="mx-2 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-divider-regular bg-components-input-bg-normal px-2 text-text-secondary focus-within:border-ring"
-              [class]="
-                query()
-                  ? 'opacity-100'
-                  : 'opacity-0 group-hover/assistants:opacity-100 group-focus-within/assistants:opacity-100 [@media(hover:none)]:opacity-100'
-              "
-            >
-              <z-icon class="shrink-0 size-3.5" aria-hidden="true" zType="huge-search" />
-              <input
-                type="search"
-                class="w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-text-primary outline-none placeholder:text-muted-foreground"
-                [value]="query()"
-                [attr.aria-label]="'XP.Assistant.SearchAll' | translate: { Default: 'Search all assistants' }"
-                [placeholder]="'XP.Assistant.SearchAll' | translate: { Default: 'Search all assistants' }"
-                (input)="updateQuery($event)"
-                (keydown.escape)="query.set(''); $event.stopPropagation()"
-              />
-            </label>
-          }
-
-          @if (activeBusinessAreaFilter(); as businessArea) {
+          @if (canCreateDigitalExpert() && !searchOpen()) {
             <button
               type="button"
-              class="cloud-sidebar-assistants__business-area-filter"
-              [attr.aria-label]="
-                'XP.Sidebar.ClearBusinessAreaFilter'
-                  | translate: { Default: 'Clear business area filter: ' + businessArea.name }
-              "
-              [attr.title]="businessArea.name"
-              (click)="clearBusinessAreaFilter($event)"
-            >
-              <span>{{ businessArea.name }}</span>
-              <z-icon class="size-5" aria-hidden="true" zType="huge-close" />
-            </button>
-          }
-
-          <span class="cloud-sidebar-assistants__subtitle">{{
-            hasAssistantFilter() ? filteredXperts().length : assistantHeaderCount()
-          }}</span>
-
-          @if (canCreateDigitalExpert()) {
-            <button
-              type="button"
-              class="cloud-sidebar-assistants__create"
+              class="cloud-sidebar-assistants__create focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-[44px]! pointer-coarse:basis-[44px]!"
               [attr.aria-label]="'XP.Xpert.CreateDigitalExpert' | translate: { Default: 'Create digital expert' }"
               [zTooltip]="'XP.Xpert.CreateDigitalExpert' | translate: { Default: 'Create digital expert' }"
               zPosition="right"
@@ -182,38 +169,39 @@
             </button>
           }
 
-          @if (canCreateDigitalExpert()) {
+          @if (!embedded()) {
             <button
               type="button"
-              class="flex size-7 shrink-0 items-center justify-center rounded-md text-text-secondary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg hover:text-text-primary focus-visible:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              z-menu
-              #conversationMenuTrigger="zMenuTrigger"
-              [zMenuTriggerFor]="conversationMenu"
-              [attr.aria-label]="'XP.Groups.Menu' | translate"
-              [zTooltip]="'XP.Groups.Menu' | translate"
+              class="cloud-sidebar-assistants__header-toggle"
+              [attr.aria-label]="'XP.MENU.Assistants' | translate"
+              [attr.aria-expanded]="expanded()"
+              (click)="toggleExpanded()"
             >
-              <z-icon class="size-5" zType="huge-users" aria-hidden="true" />
+              <z-icon
+                class="cloud-sidebar-assistants__chevron size-4"
+                [class.is-open]="expanded()"
+                zType="huge-chevron-down"
+                aria-hidden="true"
+              />
             </button>
-            <ng-template #conversationMenu
-              ><xp-workbench-assistant-menu (selected)="conversationMenuTrigger.close()"
-            /></ng-template>
           }
+        </div>
 
+        @if (activeBusinessAreaFilter(); as businessArea) {
           <button
             type="button"
-            class="cloud-sidebar-assistants__header-toggle"
-            [attr.aria-label]="'XP.MENU.Assistants' | translate: { Default: 'Assistants' }"
-            [attr.aria-expanded]="expanded()"
-            (click)="toggleExpanded()"
+            class="cloud-sidebar-assistants__business-area-filter ml-2.5 my-1 self-start"
+            [attr.aria-label]="
+              'XP.Sidebar.ClearBusinessAreaFilter'
+                | translate: { Default: 'Clear business area filter: ' + businessArea.name }
+            "
+            [attr.title]="businessArea.name"
+            (click)="clearBusinessAreaFilter($event)"
           >
-            <z-icon
-              class="cloud-sidebar-assistants__chevron size-4"
-              [class.is-open]="expanded()"
-              zType="huge-chevron-down"
-              aria-hidden="true"
-            />
+            <span>{{ businessArea.name }}</span>
+            <z-icon class="size-5" aria-hidden="true" zType="huge-close" />
           </button>
-        </div>
+        }
 
         @if (expanded()) {
           @if (!embedded()) {
@@ -413,9 +401,12 @@
               </div>
             </li>
           } @empty {
-            @if (!collapsed() && hasAssistantFilter()) {
+            @if (!collapsed() && (hasAssistantFilter() || workspaces.selected())) {
               <li class="cloud-sidebar-assistants__empty">
-                {{ 'XP.Assistant.EmptySearch' | translate: { Default: 'No matching assistants.' } }}
+                {{
+                  (hasAssistantFilter() ? 'XP.Assistant.EmptySearch' : 'XP.Sidebar.EmptyWorkspaceAssistants')
+                    | translate
+                }}
               </li>
             }
           }
@@ -441,12 +432,18 @@
             </li>
           }
         </ul>
+        @if (embedded() && !collapsed() && showGroups()) {
+          <xp-sidebar-groups class="mt-2" [query]="searchQuery()" />
+        }
       }
     }
   </section>
 }
 
-<ng-template #directoryPanel let-query>
+<ng-template #directoryPanel let-query let-holdOpen="holdOpen">
+  @if (workspaces.context()) {
+    <xp-sidebar-assistant-workspace (openChange)="holdOpen($event)" />
+  }
   @if (canCreateDigitalExpert()) {
     <button
       type="button"
@@ -456,9 +453,6 @@
       <span class="sidebar-panel-icon"><z-icon aria-hidden="true" zType="huge-add" /></span>
       {{ 'XP.Xpert.CreateDigitalExpert' | translate }}
     </button>
-  }
-  @if (!activeBusinessAreaFilter()) {
-    <xp-sidebar-groups [query]="query" />
   }
   <h3 class="sidebar-panel-heading text-muted-foreground">{{ 'XP.MENU.Assistants' | translate }}</h3>
   @if (showCategoryFilters()) {
@@ -532,6 +526,9 @@
     </div>
   } @empty {
     <p class="px-3 py-4 text-base text-muted-foreground">{{ 'XP.Assistant.EmptySearch' | translate }}</p>
+  }
+  @if (showGroups()) {
+    <xp-sidebar-groups class="mt-2" [query]="query" />
   }
 </ng-template>
 

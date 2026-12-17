@@ -4427,6 +4427,14 @@
       "Management": "管理"
     },
     "Sidebar": {
+      "AllAssistants": "全部助手",
+      "SearchWorkspaces": "搜索工作空间",
+      "ReadOnly": "只读",
+      "WorkspaceLoadFailed": "工作空间加载失败",
+      "EmptyWorkspaceAssistants": "此工作空间暂无助手",
+      "SearchAssistantsAndGroups": "搜索助手和群组",
+      "UnreadGroup": "未读",
+      "SearchAssistants": "搜索助手",
       "Membership": {
         "Label": "套餐与用量",
         "Loading": "正在加载用量…",

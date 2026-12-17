@@ -1,6 +1,6 @@
 <button
   type="button"
-  class="header-user-trigger inline-flex items-center rounded-lg p-1.5 text-sm text-text-primary cursor-pointer hover:rounded-lg hover:bg-hover-bg"
+  class="header-user-trigger inline-flex items-center rounded-lg p-1.5 text-sm text-text-primary cursor-pointer hover:rounded-lg hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
   [class.is-sidebar]="sidebar() && !compact()"
   [class.w-full]="fullWidth()"
   [cdkMenuTriggerFor]="menu"
@@ -9,14 +9,9 @@
   [cdkMenuPosition]="
     menuPlacement() === 'header'
       ? [{ originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 }]
-      : [
-          {
-            originX: 'end',
-            originY: 'bottom',
-            overlayX: 'start',
-            overlayY: 'bottom'
-          }
-        ]
+      : sidebar() && !compact()
+        ? [{ originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -8 }]
+        : [{ originX: 'end', originY: 'bottom', overlayX: 'start', overlayY: 'bottom' }]
   "
 >
   @if (user().imageUrl && !avatarImageFailed()) {
@@ -43,7 +38,8 @@
       </div>
     } @else {
       <div
-        class="hidden sm:flex shrink-0 items-center rounded-full bg-primary-600 sm:mr-2 mr-0"
+        class="shrink-0 items-center rounded-full bg-primary-600 sm:mr-2 mr-0"
+        [class]="sidebar() ? 'flex' : 'hidden sm:flex'"
         style="width: 24px; height: 24px; font-size: 24px; line-height: 24px"
       >
         <div
@@ -63,7 +59,6 @@
           <span class="header-user-trigger__email">{{ user().email }}</span>
         }
       </span>
-      <z-icon class="header-user-trigger__chevron size-4" zType="huge-chevrons-up-down" aria-hidden="true" />
     } @else {
       {{ user() | user }}
       <z-icon class="size-5" zType="huge-chevron-down" aria-hidden="true" />
@@ -72,7 +67,12 @@
 </button>
 
 <ng-template #menu>
-  <div cdkMenu class="header-user-menu header-user-menu__items p-1.5 text-popover-foreground" @overlayAnimation1>
+  <div
+    cdkMenu
+    class="header-user-menu header-user-menu__items p-1.5 text-popover-foreground"
+    [class]="sidebar() && !compact() ? 'max-h-[calc(100dvh-5rem)]! overflow-y-auto' : ''"
+    @overlayAnimation1
+  >
     <div class="flex min-w-0 shrink-0 items-center px-3 py-2" [attr.title]="user()?.email">
       <xp-user-profile-inline
         class="min-w-0 max-w-full [&_.title>div:first-child]:truncate [&_.title>div:first-child]:text-[14px] [&_.title>div:first-child]:text-foreground [&_.title>div:last-child]:text-[12px]"

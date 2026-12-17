@@ -21,7 +21,8 @@ import {
   ScopeService,
   Store,
   ViewExtensionApiService,
-  XpertAPIService
+  XpertAPIService,
+  XpertWorkspaceService
 } from '../../@core'
 import { CloudSidebarAssistantsComponent, formatConversationUpdatedAt } from './cloud-sidebar-assistants.component'
 import type { IChatConversationUnreadXpertSummary } from '@xpert-ai/contracts'
@@ -55,62 +56,15 @@ jest.mock('../../@shared/xpert/assistant-profile/assistant-profile.directive', (
 })
 
 jest.mock('@xpert-ai/headless-ui', () => jest.requireActual('./cloud-sidebar-assistants.test-support').headlessUi)
-jest.mock('../chat/workbench-chat/workbench-assistant-menu.component', () => ({
-  WorkbenchAssistantMenuComponent: jest.requireActual('./cloud-sidebar-assistants.test-support').AssistantMenuStub
-}))
-
-jest.mock('./cloud-sidebar-groups.component', () => {
-  const { Component, Input } = jest.requireActual('@angular/core')
-  @Component({ standalone: true, selector: 'xp-sidebar-groups', template: '<span data-inline-groups></span>' })
-  class Groups {
-    @Input() query = ''
-  }
-  return { CloudSidebarGroupsComponent: Groups }
-})
+jest.mock(
+  './cloud-sidebar-groups.component',
+  () => jest.requireActual('./cloud-sidebar-assistants.test-support').groups
+)
 
 jest.mock('../../@core/services/xpert-settings.service', () => ({ XpertSettingsService: class {} }))
 jest.mock('../../@core/services/plugin-application.service', () => ({ PluginApplicationService: class {} }))
 
-jest.mock('../../@core', () => {
-  class AssistantBindingService {}
-  class ChatConversationService {}
-  class Store {}
-  class XpertAPIService {}
-  class ViewExtensionApiService {}
-
-  return {
-    AiFeatureEnum: {
-      FEATURE_XPERT: 'FEATURE_XPERT',
-      FEATURE_XPERT_BOSI: 'FEATURE_XPERT_BOSI'
-    },
-    AIPermissionsEnum: {
-      XPERT_EDIT: 'XPERT_EDIT'
-    },
-    AssistantBindingScope: {
-      TENANT: 'tenant',
-      ORGANIZATION: 'organization',
-      USER: 'user'
-    },
-    AssistantCode: {
-      CHAT_COMMON: 'chat_common',
-      XPERT_SHARED: 'xpert_shared',
-      BOSI: 'bosi'
-    },
-    RequestScopeLevel: {
-      TENANT: 'tenant',
-      ORGANIZATION: 'organization'
-    },
-    OrderTypeEnum: {
-      DESC: 'DESC'
-    },
-    AssistantBindingService,
-    ChatConversationService,
-    ScopeService: class ScopeService {},
-    Store,
-    XpertAPIService,
-    ViewExtensionApiService
-  }
-})
+jest.mock('../../@core', () => jest.requireActual('./cloud-sidebar-assistants.test-support').core)
 
 jest.mock('../../@shared/avatar/emoji-avatar/avatar.component', () => {
   const { Component, Input } = jest.requireActual('@angular/core')
@@ -163,6 +117,7 @@ describe('CloudSidebarAssistantsComponent', () => {
   }
   let store: {
     user: { id: string }
+    user$: Observable<{ id: string }>
     userId: string
     organizationId: string | null
     selectOrganizationId: jest.Mock
@@ -261,6 +216,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     }
     store = {
       user: { id: 'user-1' },
+      user$: of({ id: 'user-1' }),
       userId: 'user-1',
       organizationId: 'org-1',
       selectOrganizationId: jest.fn(() => of('org-1')),
@@ -280,6 +236,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     await TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot(), CloudSidebarAssistantsComponent],
       providers: [
+        { provide: XpertWorkspaceService, useValue: { getAllMy: jest.fn() } },
         { provide: XpertSettingsService, useValue: { open: jest.fn() } },
         provideRouter([{ path: '**', component: DummyComponent }]),
         {

@@ -72,24 +72,3 @@
 .cloud-sidebar__scroll:hover::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--color-text-tertiary) 36%, transparent);
 }
-
-.cloud-sidebar__footer {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  flex: 0 0 auto;
-  background: var(--sidebar);
-  padding: 0.5rem;
-}
-
-.cloud-sidebar.is-collapsed .cloud-sidebar__footer {
-  align-items: center;
-}
-
-.cloud-sidebar__user {
-  display: block;
-}
-
-.cloud-sidebar:not(.is-collapsed) .cloud-sidebar__user {
-  width: 100%;
-}

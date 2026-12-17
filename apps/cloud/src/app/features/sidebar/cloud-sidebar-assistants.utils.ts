@@ -36,11 +36,39 @@ export function normalizeAssistantXperts<T extends AssistantXpertLike>(
   })
 }
 
-export function filterAssistantXperts<T extends AssistantXpertLike>(items: T[], query: string, category = 'all') {
+export const ALL_ASSISTANT_CATEGORY = 'all'
+
+export function getAssistantCategories(items: AssistantXpertLike[]) {
+  const categories: Array<{ value: string; labelKey?: string; labelDefault: string }> = [
+    { value: ALL_ASSISTANT_CATEGORY, labelKey: 'XP.Assistant.CategoryAll', labelDefault: 'All' }
+  ]
+  const seen = new Set<string>([ALL_ASSISTANT_CATEGORY])
+
+  for (const xpert of items) {
+    for (const tag of getAssistantTagNames(xpert)) {
+      const label = tag.trim()
+      const value = label.toLowerCase()
+      if (!label || seen.has(value)) {
+        continue
+      }
+
+      seen.add(value)
+      categories.push({ value, labelDefault: label })
+    }
+  }
+
+  return categories
+}
+
+export function filterAssistantXperts<T extends AssistantXpertLike>(
+  items: T[],
+  query: string,
+  category = ALL_ASSISTANT_CATEGORY
+) {
   const keyword = query.trim().toLowerCase()
 
   return items.filter((xpert) => {
-    const matchesCategory = category === 'all' || assistantMatchesTag(xpert, category)
+    const matchesCategory = category === ALL_ASSISTANT_CATEGORY || assistantMatchesTag(xpert, category)
     const matchesKeyword = !keyword || getAssistantSearchText(xpert).toLowerCase().includes(keyword)
 
     return matchesCategory && matchesKeyword

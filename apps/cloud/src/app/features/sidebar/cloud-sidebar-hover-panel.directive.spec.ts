@@ -130,6 +130,16 @@ describe('CloudSidebarHoverPanelDirective', () => {
     expect(container.querySelector('.cdk-overlay-backdrop')).toBeNull()
   }))
 
+  it('does not preview a row uncovered by dismissing a workspace popover', fakeAsync(() => {
+    const option = document.createElement('button')
+    container.append(option)
+    option.remove()
+    pointer(tasks, 'pointerover', option)
+    tick(150)
+    expect(panel()).toBeNull()
+    expect(open().getAttribute('aria-hidden')).toBe('false')
+  }))
+
   it('cancels brief flyovers and does not restart on child icon transitions', fakeAsync(() => {
     pointer(tasks, 'pointerover')
     tick(50)

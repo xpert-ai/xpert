@@ -294,6 +294,22 @@
       "UsageHint": "在 Authorization: Bearer 或 x-api-key 请求头中传入密钥，接口仍执行原有的资源权限检查。",
       "OrganizationHint": "访问组织范围的接口时，还需传入 organization-id 和 x-scope-level: organization，且你必须具有该组织的访问权限。"
     },
+    "Sidebar": {
+      "AllAssistants": "全部助手",
+      "SearchWorkspaces": "搜索工作空间",
+      "ReadOnly": "只读",
+      "WorkspaceLoadFailed": "工作空间加载失败",
+      "EmptyWorkspaceAssistants": "此工作空间暂无助手",
+      "SearchAssistantsAndGroups": "搜索助手和群组",
+      "UnreadGroup": "未读",
+      "ChooseWorkspace": "选择工作空间",
+      "LoadingWorkspaces": "正在加载工作空间…",
+      "NoWorkspaces": "暂无可用工作空间",
+      "Search": {
+        "Empty": "没有匹配的结果"
+      },
+      "SearchAssistants": "搜索助手"
+    },
     "Groups": {
       "Pin": "置顶",
       "Unpin": "取消置顶",

@@ -23,17 +23,18 @@
     />
   </div>
 
-  <footer class="cloud-sidebar__footer">
+  <footer class="flex shrink-0 items-center bg-sidebar p-2" [class]="collapsed() ? 'flex-col-reverse' : ''">
     @if (user(); as currentUser) {
-      <xp-cloud-sidebar-membership [collapsed]="collapsed()" />
       <xp-header-user
-        class="cloud-sidebar__user"
+        class="block min-w-0"
+        [class]="collapsed() ? '' : 'flex-1'"
         [user]="currentUser"
         [compact]="collapsed()"
         [fullWidth]="!collapsed()"
         [sidebar]="true"
         (entryGuideClick)="entryGuideClick.emit()"
       />
+      <xp-cloud-sidebar-membership [collapsed]="collapsed()" />
     }
   </footer>
 </nav>

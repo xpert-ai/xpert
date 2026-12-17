@@ -6731,6 +6731,14 @@
       "Search": "Search"
     },
     "Sidebar": {
+      "AllAssistants": "All assistants",
+      "SearchWorkspaces": "Search workspaces",
+      "ReadOnly": "Read only",
+      "WorkspaceLoadFailed": "Couldn’t load workspaces",
+      "EmptyWorkspaceAssistants": "No assistants in this workspace.",
+      "SearchAssistantsAndGroups": "Search assistants and groups",
+      "UnreadGroup": "Unread",
+      "SearchAssistants": "Search assistants",
       "Membership": {
         "Label": "Plan & usage",
         "Loading": "Loading usage…",
