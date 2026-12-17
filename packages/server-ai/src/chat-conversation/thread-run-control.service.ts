@@ -273,7 +273,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
         })
         if (!executionId) return false
         if (this.owned.get(threadId) === executionId) this.owned.delete(threadId)
-        await this.cancellations?.cancelExecutions([executionId], forceRunId ? 'Canceled by user' : 'Run owner lost')
+        await this.cancellations?.notifyTermination([executionId], forceRunId ? 'Canceled by user' : 'Run owner lost')
         return true
     }
 
@@ -664,11 +664,9 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
             const control = thread.runControl
             if (!control || !executionIds.includes(control.executionId)) return false
             // Persist the scheduling barrier and tombstone before any best-effort notification.
-            if (control.state !== 'terminating') {
-                if (!(await this.controls.tasks.execution(control.executionId, manager)))
-                    await this.controls.root(manager, thread, control.executionId)
-                await this.controls.intent(manager, control.executionId, 'terminated')
-            }
+            if (control.state !== 'terminating' && !(await this.controls.tasks.execution(control.executionId, manager)))
+                await this.controls.root(manager, thread, control.executionId)
+            await this.controls.intent(manager, control.executionId, 'terminated')
             const wasPaused = control.state === 'paused'
             if (control.state !== 'terminating' || !thread.runtimeContinuationBlockedAt)
                 thread.runtimeContinuationBlockedAt = new Date()

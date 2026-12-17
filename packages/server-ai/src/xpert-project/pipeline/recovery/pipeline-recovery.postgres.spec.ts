@@ -1,8 +1,12 @@
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { Table } from 'typeorm'
 import { randomUUID } from 'node:crypto'
+import { AgentInvocationEntity } from '../../../agent-invocation/invocation.entity'
+import { ExecutionControl } from '../../../execution-control/execution-control.entity'
 import { ChatConversationThread } from '../../../chat-conversation/conversation-thread.entity'
-import { assertRecoveryQuiescent } from './pipeline-recovery-runtime'
+import { pipelineRecoveryAccess } from '../runtime/pipeline-owner-loss'
+import { controlLedger } from '../runtime/testing/control-evidence.fixture'
+import { XpertProjectTaskExecution } from '../../entities/project-task-execution.entity'
 import { managedPipelineFixture } from '../runtime/testing/pipeline-managed.fixture'
 import { ProjectPipelineRecoveryStore } from './pipeline-recovery.store'
 import { recoveryVersion, hasManualRetry } from './pipeline-recovery-record'
@@ -43,6 +47,231 @@ integration('manual pipeline recovery transactions', () => {
         key
     })
     const authorize = async () => undefined
+    async function interruptAssistant(mode: 'clean' | 'tool' | 'stop' | 'dispatch' | 'legacy') {
+        const started = await f.launchAssistant()
+        const [op] = await f.operations()
+        await f.request(() => f.runner.run(f.context, op.id))
+        const row = await store.operation(f.context, op.id)
+        const ledger = await controlLedger(f.db)
+        const task = await ledger.seed(op.id, f.context.actor)
+        const conversationId = row.assistantIntent.conversationId
+        await f.db.manager.save(ChatConversationThread, {
+            ...f.context.actor,
+            conversationId,
+            threadId: task.threadId,
+            status: 'error',
+            metadata: {}
+        })
+        if (mode === 'stop') await ledger.controls.terminate([op.id])
+        if (mode === 'tool' || mode === 'clean') {
+            await ledger.controls.admit(op.id, 'read')
+            if (mode === 'clean') await ledger.controls.settle(op.id, 'read')
+        }
+        if (mode === 'dispatch')
+            await f.db.manager.update(
+                XpertProjectTaskExecution,
+                { sourceKey: op.id },
+                { conversationId, dispatchState: 'pending' }
+            )
+        await f.db.transaction(async (manager) => {
+            expect(
+                await ledger.controls.settleOrphan(manager, { ...f.context.actor, threadId: task.threadId }, op.id)
+            ).toBe(true)
+        })
+        if (mode === 'legacy')
+            await f.db.manager.update(ExecutionControl, { executionId: op.id }, { terminationCause: null })
+        f.nativeStatus.mockImplementation(async () => ({
+            status: 'interrupted',
+            executionId: op.id,
+            conversationId,
+            control: await ledger.evidence.read(op.id, f.context.actor)
+        }))
+        await f.readyAgain(op.id)
+        await f.request(() => f.runner.run(f.context, op.id))
+        const current = await store.operation(f.context, op.id)
+        const retry = async () =>
+            f.lifecycle.retry(f.context, {
+                ...(await f.commandInput(started.instanceId)),
+                operationId: op.id,
+                inputDigest: row.context.work.inputDigest,
+                generation: row.context.work.generation
+            })
+        return { current, retry, ledger }
+    }
+
+    it('opens exactly one same-round retry after confirmed owner loss and preserves the failed attempt', async () => {
+        const { current, retry } = await interruptAssistant('clean')
+        expect(current).toMatchObject({ state: 'failed', receipt: { status: 'failed', code: 'ASSISTANT_OWNER_LOST' } })
+        const results = await Promise.allSettled([retry(), retry()])
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+        const attempts = (await f.operations()).filter((r) => r.nodeInstanceId === current.nodeInstanceId)
+        expect(attempts).toHaveLength(2)
+        expect(attempts.find((r) => r.attempt === 2)).toMatchObject({
+            instanceId: current.instanceId,
+            runId: current.runId,
+            roundId: current.roundId,
+            context: { work: { inputDigest: current.context.work.inputDigest } }
+        })
+        expect((await store.operation(f.context, current.id)).receipt).toEqual(current.receipt)
+        expect(f.nativeStart).toHaveBeenCalledTimes(1)
+    })
+
+    it('blocks every recovery path while another thread in the operation conversation is active', async () => {
+        const { current, retry } = await interruptAssistant('clean')
+        // Ordinary queries and retry commands do not select the private assistant intent.
+        const visible = await f.db.manager.findOneByOrFail(ProjectPipelineOperationEntity, { id: current.id })
+        expect(visible.assistantIntent).toBeUndefined()
+        const access = () => pipelineRecoveryAccess(f.db.manager, f.context, visible)
+        expect(await access()).toBe('ready')
+        const branch = await f.db.manager.save(ChatConversationThread, {
+            ...f.context.actor,
+            conversationId: current.assistantIntent.conversationId,
+            threadId: randomUUID(),
+            status: 'busy',
+            runControl: { executionId: randomUUID(), state: 'running' },
+            metadata: {}
+        })
+        const blocked = { response: { code: 'RECOVERY_EXECUTION_NOT_SETTLED' } }
+        await expect(
+            store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize)
+        ).rejects.toMatchObject(blocked)
+        await expect(store.request(f.context, action(current), 'reconcile-result', authorize)).rejects.toMatchObject(
+            blocked
+        )
+        await expect(retry()).rejects.toMatchObject({ response: { code: 'OPERATION_RETRY_UNSAFE' } })
+        expect(await access()).toBe('unavailable')
+        await f.db.manager.update(ChatConversationThread, branch.id, { status: 'idle' })
+        expect(await access()).toBe('unavailable')
+        await f.db.manager.update(ChatConversationThread, branch.id, { status: 'busy', runControl: null })
+        expect(await access()).toBe('unavailable')
+        const attempts = async () =>
+            (await f.operations()).filter((row) => row.nodeInstanceId === current.nodeInstanceId)
+        expect(await attempts()).toHaveLength(1)
+        await f.db.manager.update(ChatConversationThread, branch.id, { status: 'idle' })
+        expect(await access()).toBe('ready')
+        expect((await store.current(f.context, current)).canReplay).toBe(true)
+        await retry()
+        expect(await attempts()).toHaveLength(2)
+    })
+
+    it('holds the other idle branch stable through the recovery transaction', async () => {
+        const { current } = await interruptAssistant('clean')
+        const branch = await f.db.manager.save(ChatConversationThread, {
+            ...f.context.actor,
+            conversationId: current.assistantIntent.conversationId,
+            threadId: randomUUID(),
+            status: 'idle',
+            metadata: {}
+        })
+        const lockBranch = () =>
+            f.db.transaction((tx) =>
+                tx.findOneOrFail(ChatConversationThread, {
+                    where: { id: branch.id },
+                    lock: { mode: 'pessimistic_write', onLocked: 'nowait' }
+                })
+            )
+        await f.db.transaction(async (tx) => {
+            expect(await pipelineRecoveryAccess(tx, f.context, current)).toBe('ready')
+            await expect(lockBranch()).rejects.toMatchObject({ driverError: { code: '55P03' } })
+        })
+        await expect(lockBranch()).resolves.toMatchObject({ id: branch.id })
+    })
+
+    it('does not accept an idle replacement thread as proof for the original interrupted thread', async () => {
+        const { current, retry } = await interruptAssistant('clean')
+        await f.db.manager.update(
+            ChatConversationThread,
+            { conversationId: current.assistantIntent.conversationId },
+            {
+                threadId: randomUUID(),
+                status: 'idle'
+            }
+        )
+        expect(await pipelineRecoveryAccess(f.db.manager, f.context, current)).toBe('unavailable')
+        await expect(retry()).rejects.toMatchObject({ response: { code: 'OPERATION_RETRY_UNSAFE' } })
+        await expect(store.current(f.context, current)).rejects.toMatchObject({
+            response: { code: 'RECOVERY_EXECUTION_NOT_SETTLED' }
+        })
+    })
+
+    it('blocks both replay paths when an external invocation appears after the initial observation', async () => {
+        const { current, retry } = await interruptAssistant('clean')
+        const calls = f.db.getRepository(AgentInvocationEntity)
+        const id = randomUUID()
+        const row: AgentInvocationEntity = await calls.save({
+            id,
+            ...f.context.actor,
+            ownerId: f.context.actor.userId,
+            providerSource: { kind: 'builtin' },
+            invocation: {
+                id,
+                status: 'unknown',
+                scope: {
+                    ...f.context.actor,
+                    parentExecutionId: current.id,
+                    conversationId: current.assistantIntent.conversationId
+                }
+            }
+        })
+        await expect(retry()).rejects.toThrow()
+        await expect(store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize)).rejects.toThrow()
+        await expect(store.request(f.context, action(current), 'reconcile-result', authorize)).rejects.toThrow()
+        row.invocation.status = 'failed'
+        await calls.save(row)
+        expect((await store.current(f.context, current)).canReplay).toBe(false)
+        await expect(retry()).rejects.toThrow()
+        expect(f.nativeStart).toHaveBeenCalledTimes(1)
+    })
+
+    it('blocks stale regular and manual retries if a stop wins after observation', async () => {
+        const { current, retry, ledger } = await interruptAssistant('clean')
+        await ledger.controls.terminate([current.id])
+        await expect(retry()).rejects.toThrow()
+        await expect(store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize)).rejects.toThrow()
+        await expect(store.request(f.context, action(current), 'reconcile-result', authorize)).rejects.toThrow()
+    })
+
+    it.each(['stop', 'legacy'] as const)(
+        'keeps %s cancellation terminal without retry or result recovery',
+        async (mode) => {
+            const { current, retry } = await interruptAssistant(mode)
+            expect(current.state).toBe('cancelled')
+            await expect(retry()).rejects.toThrow()
+            await expect(store.request(f.context, action(current), 'reconcile-result', authorize)).rejects.toThrow()
+        }
+    )
+
+    it('allows passive evidence recovery but no replay for a lost tool callback', async () => {
+        const { current, retry } = await interruptAssistant('tool')
+        expect(current.receipt).toMatchObject({ status: 'failed', code: 'ASSISTANT_OWNER_LOST_UNCONFIRMED' })
+        await expect(retry()).rejects.toThrow()
+        await expect(store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize)).rejects.toThrow()
+        const claim = await store.request(f.context, action(current), 'reconcile-result', authorize)
+        expect(claim).toBeTruthy()
+        await store.complete(
+            f.context,
+            claim,
+            {
+                status: 'succeeded',
+                receiptKey: current.id,
+                outputs: {},
+                execution: current.receipt.execution,
+                control: current.receipt.control
+            },
+            { status: 'accepted', evidence: [] },
+            authorize
+        )
+        expect((await store.operation(f.context, current.id)).state).toBe('accepted')
+        expect(f.nativeStart).toHaveBeenCalledTimes(1)
+    })
+
+    it('observes an unregistered project dispatch without treating termination as failure', async () => {
+        const { current, retry } = await interruptAssistant('dispatch')
+        expect(current).toMatchObject({ state: 'pending', receipt: { code: 'ASSISTANT_OWNER_LOST_PENDING' } })
+        await expect(retry()).rejects.toThrow()
+        expect(f.nativeStart).toHaveBeenCalledTimes(1)
+    })
+
     it('fences concurrent checks, preserves immutable failure history and replays completion', async () => {
         const { row } = await failed()
         const claims = await Promise.allSettled(
@@ -166,7 +395,9 @@ integration('manual pipeline recovery transactions', () => {
             conversationId: randomUUID(),
             input: { prompt: 'Work', context: {} }
         }
-        await expect(assertRecoveryQuiescent(f.db.manager, f.context, row)).rejects.toThrow()
+        await expect(store.current(f.context, row)).rejects.toMatchObject({
+            response: { code: 'RECOVERY_EXECUTION_NOT_SETTLED' }
+        })
         const thread = await f.db.manager.save(ChatConversationThread, {
             ...f.context.actor,
             threadId: randomUUID(),
@@ -174,8 +405,10 @@ integration('manual pipeline recovery transactions', () => {
             status: 'busy',
             metadata: {}
         })
-        await expect(assertRecoveryQuiescent(f.db.manager, f.context, row)).rejects.toThrow()
+        await expect(store.current(f.context, row)).rejects.toMatchObject({
+            response: { code: 'RECOVERY_EXECUTION_NOT_SETTLED' }
+        })
         await f.db.manager.update(ChatConversationThread, thread.id, { status: 'idle' })
-        await expect(assertRecoveryQuiescent(f.db.manager, f.context, row)).resolves.toBeUndefined()
+        await expect(store.current(f.context, row)).resolves.toMatchObject({ canReplay: true })
     })
 })

@@ -17,6 +17,7 @@ import {
 } from '@xpert-ai/contracts'
 import { ProjectAccessRuntimeService } from '../../services/project-access-runtime.service'
 import type { ProjectPipelineOperationEntity } from '../persistence/pipeline.entity'
+import { permitsPipelineReplay } from '../runtime/pipeline-retry'
 import { ProjectPipelineEvidenceService } from '../runtime/pipeline-evidence.service'
 import { ProjectPipelineAssistantBridgeService } from '../runtime/pipeline-assistant-bridge.service'
 import { pipelineAssistantIntentSchema } from '../runtime/pipeline-assistant-intent.schema'
@@ -84,7 +85,7 @@ export class ProjectPipelineRecoveryService {
         try {
             await this.authorize(c)
             const row = await this.store.operation(c, operation.id)
-            const { run, spec } = await this.store.current(c, row)
+            const { run, spec, canReplay } = await this.store.current(c, row)
             result.messages.push(
                 label(
                     'This node failed. Recovery preserves completed upstream work and the failure history.',
@@ -96,6 +97,13 @@ export class ProjectPipelineRecoveryService {
                 result.messages.push(label('A recovery check is in progress.', '正在核验恢复结果，请稍候。'))
                 return result
             }
+            if (!canReplay)
+                result.messages.push(
+                    label(
+                        'The execution owner was lost. Existing work may be recovered, but replay is unsafe.',
+                        '执行进程失联，已有工具或子任务的影响尚不能排除。仅可核验原结果，禁止重新派发。'
+                    )
+                )
             const executor = run.bindingSnapshot.executorBindings?.[spec.executorSlot]
             if (
                 executor?.kind === 'assistant' &&
@@ -112,7 +120,7 @@ export class ProjectPipelineRecoveryService {
                     )
                 })
             }
-            if (row.attempt < 20 && this.retrySupported(c, row))
+            if (canReplay && row.attempt < 20 && this.retrySupported(c, row))
                 result.items.push({
                     key: 'retry-once',
                     version: recoveryVersion(row),
@@ -135,9 +143,7 @@ export class ProjectPipelineRecoveryService {
             .some((entry) =>
                 entry.descriptors.some(
                     (item) =>
-                        item.kind === 'operation' &&
-                        item.ref === row.handlerRef &&
-                        item.retry === 'after_confirmed_failure'
+                        item.kind === 'operation' && item.ref === row.handlerRef && permitsPipelineReplay(row, item)
                 )
             )
     }
