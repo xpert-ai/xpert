@@ -222,3 +222,42 @@ describe('Artifact type extension protocol', () => {
     expect(r.requireBinding(r.bind(type, scope), scope)).toBe(p)
   })
 })
+
+it('restricts public Project snapshots to immutable static files', () => {
+  const sharing = {
+    projectAccess: 'public-snapshot',
+    shareKey: 'snapshot',
+    accessModes: ['public_link'],
+    versionModes: ['version'],
+    allowDownload: false,
+    mutableLinks: false,
+    descriptor: false
+  }
+  const definition = {
+    kinds: ['image'],
+    presentation: { mode: 'file' },
+    content: { mimeTypes: ['image/png'], maxBytes: 1024 },
+    collection: { allowCopy: false },
+    sharing
+  }
+  expect(artifactTypeDefinitionSchema.safeParse(definition).success).toBe(true)
+  for (const patch of [
+    { shareKey: undefined },
+    { accessModes: ['public_link', 'signed_preview'] },
+    { versionModes: ['latest'] },
+    { allowDownload: true },
+    { mutableLinks: true },
+    { descriptor: true }
+  ]) {
+    expect(artifactTypeDefinitionSchema.safeParse({ ...definition, sharing: { ...sharing, ...patch } }).success).toBe(
+      false
+    )
+  }
+  for (const patch of [
+    { presentation: { mode: 'authenticated' } },
+    { collection: { allowCopy: true } },
+    { content: { ...definition.content, mimeTypes: ['image/svg+xml'] } }
+  ]) {
+    expect(artifactTypeDefinitionSchema.safeParse({ ...definition, ...patch }).success).toBe(false)
+  }
+})

@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common'
 import { ArtifactLinkRecord } from '@xpert-ai/plugin-sdk'
 import path from 'node:path'
 import { serializeArtifact, serializeArtifactVersion } from './artifact-records'
@@ -10,7 +11,7 @@ import { artifactPresentationUrl } from './presentation/artifact-presentation-ur
 export class ArtifactLinkPresentation {
     constructor(
         private readonly sourcePolicies: ArtifactTypesService,
-        private readonly publicBaseUrl: () => string
+        private readonly publicBaseUrl: (publicSnapshot?: boolean) => string
     ) {}
 
     /**
@@ -22,7 +23,17 @@ export class ArtifactLinkPresentation {
     buildPublicUrl(slug: string, previewToken?: string, artifact?: Artifact) {
         const sourceUrl = this.sourcePolicies.publicUrl(artifact, slug)
         if (sourceUrl) return sourceUrl
-        const parsed = new URL(this.publicBaseUrl())
+        // Plain snapshot links are served by the API directly, without a frontend route.
+        const snapshot = !!artifact && !!this.sourcePolicies.publicSnapshot(artifact)
+        const parsed = new URL(this.publicBaseUrl(snapshot))
+        if (
+            snapshot &&
+            (parsed.username ||
+                parsed.password ||
+                (parsed.protocol !== 'https:' &&
+                    !(parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname))))
+        )
+            throw new BadRequestException('ARTIFACT_PUBLIC_ORIGIN_REQUIRED')
         const normalizedPathname = parsed.pathname.replace(/\/+$/, '')
         const basePath = normalizedPathname.endsWith('/api') ? normalizedPathname.slice(0, -4) : normalizedPathname
         parsed.pathname = path.posix.join(basePath || '/', 'artifacts', 'share', encodeURIComponent(slug))

@@ -38,7 +38,7 @@ export const artifactTypeDefinitionSchema = z
       .optional(),
     sharing: z
       .object({
-        projectAccess: z.literal('link-audience').optional(),
+        projectAccess: z.enum(['link-audience', 'public-snapshot']).optional(),
         accessModes: z
           .array(
             z.enum([
@@ -84,4 +84,19 @@ export const artifactTypeDefinitionSchema = z
           ['organization_all', 'workspace_all', 'custom_principals'].includes(mode)
         )),
     'Project link audiences require authenticated organization, workspace or explicit-principal sharing'
+  )
+  .refine(
+    ({ sharing, presentation, content, collection, kinds }) =>
+      sharing?.projectAccess !== 'public-snapshot' ||
+      (presentation.mode === 'file' &&
+        kinds.every((kind) => kind === 'image') &&
+        content?.mimeTypes.every((mime) => mime === 'image/png') &&
+        collection?.allowCopy === false &&
+        Boolean(sharing.shareKey) &&
+        sharing.accessModes.every((mode) => mode === 'public_link') &&
+        sharing.versionModes.every((mode) => mode === 'version') &&
+        !sharing.allowDownload &&
+        !sharing.mutableLinks &&
+        !sharing.descriptor),
+    'Public Project snapshots require a fixed, immutable, inline PNG share without copy or descriptor access'
   )

@@ -1,3 +1,4 @@
+import { assertSnapshotAudience, assertSnapshotContent } from './public-snapshots/policy'
 import { createArtifactLinkSlug } from './artifact-utils'
 import {
     ForbiddenException,
@@ -84,6 +85,19 @@ export class ArtifactPersistence {
         const authorizationProviderKey = normalizeOptionalString(input.authorizationProviderKey)
         const typeBinding = this.dependencies.policies.bind({ ...scope, ...source }, input.type, input.kind ?? 'file')
         const policy = { ...scope, ...source, authorizationProviderKey, typeBinding }
+        if (this.dependencies.policies.publicSnapshot(policy)) {
+            const current = this.resolveCurrentScope(defaults)
+            if (
+                !scope.projectId ||
+                scope.userId ||
+                !authorizationProviderKey ||
+                !current.userId ||
+                current.tenantId !== actor.tenantId ||
+                current.organizationId !== actor.organizationId ||
+                current.userId !== actor.userId
+            )
+                throw new ForbiddenException('ARTIFACT_SNAPSHOT_SCOPE')
+        }
         await this.assertAccess(policy, actor, 'write')
         const existing = await this.findExistingArtifact(source, scope)
         if (existing) {
@@ -158,6 +172,11 @@ export class ArtifactPersistence {
             throw new GoneException('Artifact was deleted')
         }
         const versionInput = this.normalizeArtifactVersionInput(input)
+        const snapshot = this.dependencies.policies.publicSnapshot(artifact)
+        if (snapshot) {
+            if (versionInput.setCurrent !== false) throw new ForbiddenException('ARTIFACT_SNAPSHOT_FIXED_VERSION')
+            assertSnapshotContent(artifact, versionInput.workspaceFileRef)
+        }
         const protectedContent = artifactContentIdentity(versionInput.workspaceFileRef.filePath)
         if (
             protectedContent &&
@@ -172,6 +191,7 @@ export class ArtifactPersistence {
         const file = await this.readWorkspaceArtifact(versionInput.workspaceFileRef)
         await this.dependencies.policies.validateContent(artifact, file.buffer, versionInput.mimeType)
         const sha256 = digestBuffer(file.buffer)
+        if (snapshot) assertSnapshotContent(artifact, versionInput.workspaceFileRef, sha256)
         const size = file.buffer.length
         if (versionInput.sha256 && !safeEqualString(versionInput.sha256, sha256)) {
             throw new BadRequestException('Artifact version checksum does not match the workspace file')
@@ -247,6 +267,11 @@ export class ArtifactPersistence {
         const artifact = await this.resolveScopedArtifact(input.artifactId, defaults)
         this.dependencies.policies.assertVersionCreation(artifact)
         const versionInput = this.normalizeArtifactVersionInput(input)
+        const snapshot = this.dependencies.policies.publicSnapshot(artifact)
+        if (snapshot) {
+            if (versionInput.setCurrent !== false) throw new ForbiddenException('ARTIFACT_SNAPSHOT_FIXED_VERSION')
+            assertSnapshotContent(artifact, versionInput.workspaceFileRef)
+        }
         const protectedContent = artifactContentIdentity(versionInput.workspaceFileRef.filePath)
         if (
             protectedContent &&
@@ -261,6 +286,7 @@ export class ArtifactPersistence {
         const file = await this.readWorkspaceArtifact(versionInput.workspaceFileRef)
         await this.dependencies.policies.validateContent(artifact, file.buffer, versionInput.mimeType)
         const sha256 = digestBuffer(file.buffer)
+        if (snapshot) assertSnapshotContent(artifact, versionInput.workspaceFileRef, sha256)
         const size = file.buffer.length
         if (versionInput.sha256 && !safeEqualString(versionInput.sha256, sha256)) {
             throw new BadRequestException('Artifact version checksum does not match the workspace file')
@@ -396,6 +422,8 @@ export class ArtifactPersistence {
 
     async archiveArtifactWithDefaults(idOrSlug: string, defaults: ArtifactsRuntimeScope): Promise<ArtifactRecord> {
         const artifact = await this.resolveScopedArtifact(idOrSlug, defaults)
+        if (this.dependencies.policies.publicSnapshot(artifact))
+            return this.retireSnapshot(artifact, 'archived', this.resolveCurrentScope(defaults).userId)
         artifact.status = 'archived'
         const saved = await this.dependencies.artifact.save(artifact)
         await this.recordArtifactAccessLog(saved, 'archived', { statusCode: 200 })
@@ -404,6 +432,8 @@ export class ArtifactPersistence {
 
     async deleteArtifactWithDefaults(idOrSlug: string, defaults: ArtifactsRuntimeScope): Promise<ArtifactRecord> {
         const artifact = await this.resolveScopedArtifact(idOrSlug, defaults, true)
+        if (this.dependencies.policies.publicSnapshot(artifact))
+            return this.retireSnapshot(artifact, 'deleted', this.resolveCurrentScope(defaults).userId)
         artifact.status = 'deleted'
         const saved = await this.dependencies.artifact.save(artifact)
         const links = await this.dependencies.link.find({
@@ -420,11 +450,30 @@ export class ArtifactPersistence {
         return serializeArtifact(saved)
     }
 
+    private async retireSnapshot(artifact: Artifact, status: 'archived' | 'deleted', actorId: string) {
+        if (artifact.status === 'deleted') return serializeArtifact(artifact)
+        const { saved, link } = await this.withLockedArtifact(artifact, async (locked, repositories) => {
+            const link = await repositories.link.findOne({ where: { artifactId: locked.id, status: 'active' } })
+            if (link) {
+                link.status = 'revoked'
+                link.revokedAt = new Date()
+                await repositories.link.save(link)
+            }
+            locked.status = status
+            return { saved: await repositories.artifact.save(locked), link }
+        })
+        if (link) await this.recordAccessLog(link, 'revoked', { statusCode: 200, principalUserId: actorId })
+        await this.recordArtifactAccessLog(saved, status, { statusCode: 200 })
+        return serializeArtifact(saved)
+    }
+
     async assertSharedAccess(
-        artifact: Parameters<typeof assertArtifactAccess>[1],
+        artifact: Artifact,
         actor: Parameters<typeof assertArtifactAccess>[2],
-        link: import('@xpert-ai/plugin-sdk').ArtifactTypeLink
+        link: ArtifactLink
     ) {
+        const policy = this.dependencies.policies.publicSnapshot(artifact)
+        if (policy) return assertSnapshotAudience(this.dependencies.data, artifact, link, policy.shareKey)
         if (this.dependencies.access) return this.dependencies.access.assertSharedRead(artifact, actor, link)
         return this.assertAccess(artifact, actor, 'read', false)
     }
@@ -732,7 +781,10 @@ export class ArtifactPersistence {
                     organizationId: link.organizationId,
                     linkId: link.id,
                     artifactId: link.artifactId,
-                    slug: link.slug,
+                    slug:
+                        link.accessMode === 'public_link' && link.projectId && !link.userId
+                            ? `link:${link.id}`
+                            : link.slug,
                     event,
                     accessMode: link.accessMode,
                     principalUserId: normalizeOptionalString(options.principalUserId),
@@ -752,9 +804,9 @@ export class ArtifactPersistence {
      * Collisions are unlikely but still checked against the repository so the
      * unique database index does not become normal control flow.
      */
-    async createUniqueSlug() {
+    async createUniqueSlug(length?: number) {
         for (let index = 0; index < 8; index += 1) {
-            const slug = createArtifactLinkSlug()
+            const slug = createArtifactLinkSlug(length)
             const existing = await this.dependencies.link.findOne({ where: { slug } })
             if (!existing) {
                 return slug

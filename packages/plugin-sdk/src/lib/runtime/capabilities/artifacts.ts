@@ -116,6 +116,8 @@ export type CreateArtifactLinkInput = {
 /** Stable plugin-owned slot for one active durable share policy. */
 export type ArtifactShareInput = CreateArtifactLinkInput & {
   shareKey: string
+  /** Active link required for replacement. Null requires an empty slot. Omission leaves the slot unconstrained. */
+  expectedActiveLinkId?: string | null
 }
 
 /** Creates a short-lived signed preview link; never use this as a durable share URL. */

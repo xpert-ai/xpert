@@ -533,7 +533,13 @@ describe('ArtifactsService', () => {
                 safeHtmlProfile: 'interactive' as const
             }
         }
-        const fixed = await api.ensureArtifactShare(fixedInput)
+        const fixed = await api.ensureArtifactShare({ ...fixedInput, expectedActiveLinkId: null })
+        await expect(api.ensureArtifactShare({ ...fixedInput, expectedActiveLinkId: null })).rejects.toThrow(
+            'ARTIFACT_SHARE_CHANGED'
+        )
+        await expect(api.ensureArtifactShare({ ...fixedInput, expectedActiveLinkId: 'another' })).rejects.toThrow(
+            'ARTIFACT_SHARE_CHANGED'
+        )
         const fixedRetry = await api.ensureArtifactShare(fixedInput)
         expect(fixed.outcome).toBe('created')
         expect(fixedRetry.outcome).toBe('reused')
@@ -541,6 +547,7 @@ describe('ArtifactsService', () => {
 
         const latest = await api.ensureArtifactShare({
             ...fixedInput,
+            expectedActiveLinkId: fixed.link.id,
             artifactVersionId: null,
             versionMode: 'latest'
         })
