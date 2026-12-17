@@ -217,8 +217,8 @@ export function createSignedPreviewToken() {
     return randomBytes(24).toString('base64url')
 }
 
-export function createArtifactLinkSlug() {
-    const bytes = randomBytes(ARTIFACT_LINK_SLUG_LENGTH)
+export function createArtifactLinkSlug(length = ARTIFACT_LINK_SLUG_LENGTH) {
+    const bytes = randomBytes(length)
     let slug = ''
     for (const byte of bytes) {
         slug += ARTIFACT_LINK_SLUG_ALPHABET[byte % ARTIFACT_LINK_SLUG_ALPHABET.length]

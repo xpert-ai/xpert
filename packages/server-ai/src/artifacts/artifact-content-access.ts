@@ -43,6 +43,16 @@ export class ArtifactContentAccess {
         operation: ContentOperation,
         surface?: 'draft'
     ) {
+        // Management, version and draft endpoints must never inherit anonymous audience access.
+        if (!artifact.userId && artifact.projectId && this.sourcePolicies.publicSnapshot(artifact)) {
+            if (
+                !artifact.authorizationProviderKey ||
+                !artifact.organizationId ||
+                scope.organizationId !== artifact.organizationId
+            )
+                throw denied()
+            operation = 'manage'
+        }
         await this.sourcePolicies.authorize(artifact, scope, operation, surface)
         await this.assertSourceConstraints(artifact, scope, operation, true)
     }

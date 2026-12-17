@@ -129,7 +129,15 @@ export class ArtifactsManagementController {
 
     @Post()
     async createArtifact(@Body() input: CreateArtifactInput) {
-        return this.service.createArtifact(input)
+        return this.service.createArtifact({
+            ...input,
+            scope: {
+                ...input.scope,
+                tenantId: undefined,
+                organizationId: undefined,
+                userId: input.scope?.userId === null ? null : undefined
+            }
+        })
     }
 
     @Get()
@@ -205,6 +213,7 @@ export class ArtifactsManagementController {
         @Param('artifactId') artifactId: string,
         @Body() input: Omit<CreateArtifactVersionInput, 'artifactId'>
     ) {
+        await this.service.assertGenericMutation(artifactId)
         return this.service.createArtifactVersion({ ...input, artifactId })
     }
 
@@ -222,6 +231,7 @@ export class ArtifactsManagementController {
         @Param('artifactId') artifactId: string,
         @Body() input: Omit<EnsureArtifactVersionInput, 'artifactId'>
     ) {
+        await this.service.assertGenericMutation(artifactId)
         return this.service.ensureArtifactVersion({ ...input, artifactId })
     }
 
@@ -254,6 +264,7 @@ export class ArtifactsManagementController {
         @Param('shareKey') shareKey: string,
         @Body() input: Omit<ArtifactShareInput, 'artifactId' | 'shareKey'>
     ) {
+        await this.service.assertGenericMutation(artifactId)
         return this.service.ensureArtifactShare({ ...input, artifactId, shareKey })
     }
 
