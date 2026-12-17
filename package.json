@@ -45,6 +45,7 @@
     "plugin:deploy:archive": "node tools/scripts/deploy-archive-plugin.mjs",
     "test:plugin:deploy:local": "node --test tools/scripts/deploy-local-plugin.test.mjs",
     "test:plugin:deploy:archive": "node --test tools/scripts/deploy-archive-plugin.test.mjs",
+    "assistant:suite:group": "node tools/scripts/init-assistant-group.mjs",
     "assistant:suite:init": "node tools/scripts/init-assistant-suite.mjs",
     "test:assistant:suite:init": "node --test tools/scripts/init-assistant-suite.test.mjs",
     "remote-view:preview": "node tools/remote-view-preview/cli.mjs",
