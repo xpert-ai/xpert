@@ -4,8 +4,10 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { DEFAULT_MODEL_DEFINITIONS } from '@xpert-ai/contracts'
 import { ConfigService } from '@xpert-ai/server-config'
 import { ProviderManagementGuard } from './provider-management.guard'
-import { PermissionGuard } from '@xpert-ai/server-core'
+import { PermissionGuard, TenantScopeGuard } from '@xpert-ai/server-core'
 import { CopilotController } from './copilot.controller'
+import { CopilotModelCatalogController } from './model-catalog/model-catalog.controller'
+import { CopilotModelCatalogService } from './model-catalog/model-catalog.service'
 import { CopilotService } from './copilot.service'
 import { CopilotRoleDefaultService } from './role-defaults/role-default.service'
 import { PrimaryModelSmokeService } from './primary-model-smoke.service'
@@ -21,8 +23,9 @@ describe('default model routing and setup boundary', () => {
     const connections = { enableRole: jest.fn(), update: jest.fn(), delete: jest.fn(), deletionImpact: jest.fn() }
     beforeAll(async () => {
         const module = await Test.createTestingModule({
-            controllers: [CopilotController],
+            controllers: [CopilotModelCatalogController, CopilotController],
             providers: [
+                CopilotModelCatalogService,
                 { provide: QueryBus, useValue: queries },
                 { provide: CommandBus, useValue: {} },
                 { provide: CopilotService, useValue: connections },
@@ -32,6 +35,8 @@ describe('default model routing and setup boundary', () => {
                 { provide: ConfigService, useValue: { get: () => 'http://localhost' } }
             ]
         })
+            .overrideGuard(TenantScopeGuard)
+            .useValue({ canActivate: () => true })
             .overrideGuard(ProviderManagementGuard)
             .useValue({ canActivate: () => allowed })
             .overrideGuard(PermissionGuard)
@@ -63,6 +68,7 @@ describe('default model routing and setup boundary', () => {
     it('rejects model types and unknown roles at the HTTP boundary', async () => {
         for (const role of ['llm', 'text-embedding', 'unknown']) {
             expect((await fetch(`${url}/default-models/${role}`)).status).toBe(400)
+            expect((await fetch(`${url}/availables/${role}`)).status).toBe(400)
             expect((await fetch(`${url}/default-models/${role}/setup`, { method: 'POST' })).status).toBe(400)
         }
         expect(queries.execute).not.toHaveBeenCalled()
@@ -74,8 +80,10 @@ describe('default model routing and setup boundary', () => {
         expect(connections.enableRole).not.toHaveBeenCalled()
         expect(connections.update).not.toHaveBeenCalled()
     })
-    it('protects credential setup with edit permission', async () => {
+    it('protects credential setup with edit permission while keeping default reads open to scoped members', async () => {
         allowed = false
+        expect((await fetch(`${url}/default-models/primary`)).status).toBe(200)
+        expect((await fetch(`${url}/availables/primary`)).status).toBe(200)
         expect((await fetch(`${url}/default-models/primary/setup`)).status).toBe(403)
         expect((await fetch(`${url}/default-models/primary/setup`, { method: 'POST' })).status).toBe(403)
         expect(defaults.setupConnection).not.toHaveBeenCalled()
