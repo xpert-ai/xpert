@@ -22,6 +22,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 import { LoadedPluginRecord, normalizePluginName } from '../types'
 
@@ -77,17 +78,33 @@ export class PluginMarketplaceMetadata {
 		)
 	}
 
-	normalizeCatalog(raw: unknown, source: MarketplaceSourceRecord): NormalizedMarketplaceCatalog {
+	normalizeCatalog(raw: unknown, source: MarketplaceSourceRecord, audience?: 'public'): NormalizedMarketplaceCatalog {
 		const record = readRecord(raw)
-		const plugins = this.extractRegistryItems(raw)
-			.map((item, index) => this.normalizeRegistryPlugin(item, source, index))
+		const { items, wrappers } = this.extractRegistryItems(raw, audience)
+		const entries = items.filter(isRecord)
+		const plugins = entries
+			.map((item, index) =>
+				audience === 'public' && !this.validPublicTargets(item)
+					? null
+					: this.normalizeRegistryPlugin(item, source, index)
+			)
 			.filter((item): item is MarketplaceRegistryPlugin => !!item)
+		const partial = audience === 'public' && plugins.length !== items.length
+		// Strict equality with both array lengths also rejects strings, null and non-integer totals.
+		if (
+			audience === 'public' &&
+			wrappers.some(
+				(wrapper) => 'total' in wrapper && (wrapper.total !== items.length || wrapper.total !== plugins.length)
+			)
+		)
+			return { updatedAt: null, total: 0, plugins: [] }
 		const updatedAt = this.normalizeOptionalString(record?.updatedAt) ?? new Date().toISOString()
 
 		return {
 			updatedAt,
 			total: plugins.length,
 			plugins,
+			...(partial ? { partial: true as const } : {}),
 			official: this.readStringArray(record?.official),
 			partner: this.readStringArray(record?.partner),
 			community: this.readStringArray(record?.community)
@@ -113,44 +130,57 @@ export class PluginMarketplaceMetadata {
 		return null
 	}
 
-	private extractRegistryItems(raw: unknown): JsonRecord[] {
+	private extractRegistryItems(raw: unknown, audience?: 'public'): { items: unknown[]; wrappers: JsonRecord[] } {
 		if (Array.isArray(raw)) {
-			return raw.filter(isRecord)
+			return { items: raw, wrappers: [] }
 		}
 		const record = readRecord(raw)
 		if (!record) {
-			return []
+			return { items: [], wrappers: [] }
 		}
 
-		for (const key of ['plugins', 'items']) {
-			if (Array.isArray(record[key])) {
-				return record[key].filter(isRecord)
+		// Array validation and single-plugin fallback must use the same finite set of candidates.
+		const candidates = (entry: JsonRecord) => ({
+			entry,
+			marketplace: readRecord(entry.marketplace),
+			meta: readRecord(entry.meta)
+		})
+		const root = { ...candidates(record), plugin: readRecord(record.plugin) }
+		const extensions = [record.xpertPlugin, record.xpertAiPlugin].filter(isRecord).map(candidates)
+		const wrappers = [root, ...extensions].flatMap((group) => Object.values(group).filter(isRecord))
+		const extension = extensions[0]
+		const marketplace = root.marketplace ?? extension?.marketplace
+		if (audience === 'public') {
+			let items: unknown[] | undefined
+			for (const wrapper of wrappers) {
+				for (const key of ['plugins', 'items']) {
+					if (!(key in wrapper)) continue
+					const candidate: unknown = wrapper[key]
+					if (!Array.isArray(candidate) || (items && !isDeepStrictEqual(items, candidate)))
+						return { items: [], wrappers }
+					items = candidate
+				}
 			}
+			if (items) return { items, wrappers }
+		} else {
+			const items = [record.plugins, record.items, marketplace?.plugins].find(Array.isArray)
+			if (items) return { items, wrappers }
 		}
 
-		const xpertPlugin = readRecord(record.xpertPlugin) ?? readRecord(record.xpertAiPlugin)
-		const marketplace = readRecord(record.marketplace) ?? readRecord(xpertPlugin?.marketplace)
-		if (Array.isArray(marketplace?.plugins)) {
-			return marketplace.plugins.filter(isRecord)
-		}
 		if (marketplace && this.looksLikePlugin(marketplace)) {
-			return [this.mergePackageJsonPlugin(record, marketplace)]
+			return { items: [this.mergePackageJsonPlugin(record, marketplace)], wrappers }
 		}
 
-		const meta =
-			readRecord(record.plugin) ??
-			readRecord(record.meta) ??
-			readRecord(xpertPlugin?.meta) ??
-			(xpertPlugin && this.looksLikePlugin(xpertPlugin) ? xpertPlugin : null)
+		const meta = root.plugin ?? root.meta ?? extension?.meta ?? extension?.entry
 		if (meta && this.looksLikePlugin(meta)) {
-			return [this.mergePackageJsonPlugin(record, meta)]
+			return { items: [this.mergePackageJsonPlugin(record, meta)], wrappers }
 		}
 
 		if (this.looksLikePlugin(record)) {
-			return [record]
+			return { items: [record], wrappers }
 		}
 
-		return []
+		return { items: [], wrappers }
 	}
 
 	private mergePackageJsonPlugin(packageJson: JsonRecord, plugin: JsonRecord): JsonRecord {
@@ -460,6 +490,43 @@ export class PluginMarketplaceMetadata {
 
 	toPublicMarketplaceItem(item: PluginMarketplaceItem): PluginMarketplaceItem {
 		return {
+			...this.publicCatalogPlugin(item),
+			installed: false,
+			contributions: item.contributions,
+			trialShortcuts: item.trialShortcuts,
+			operationSummary: item.operationSummary
+		}
+	}
+
+	/** Validate before normalization can discard malformed targets or a cached operation can break projection. */
+	validPublicTargets(plugin: JsonRecord) {
+		const targets: unknown = plugin.targetApps
+		if (targets != null && (!Array.isArray(targets) || targets.some((value) => typeof value !== 'string')))
+			return false
+		if (plugin.targetAppMeta == null) return true
+		if (!isRecord(plugin.targetAppMeta)) return false
+		return Object.values(plugin.targetAppMeta).every((target) => {
+			if (target == null) return true
+			if (!isRecord(target)) return false
+			const contents: unknown = readRecord(target.marketplace)?.contents
+			return (
+				contents == null ||
+				(Array.isArray(contents) &&
+					contents.every(
+						(item) =>
+							isRecord(item) &&
+							(item.operations == null ||
+								(Array.isArray(item.operations) && item.operations.every(isRecord)))
+					))
+			)
+		})
+	}
+
+	/** Keep only public fields that are independent of the request's target application. */
+	publicCatalogPlugin(item: Omit<PluginMarketplaceItem, 'source'>) {
+		// Both cross-app merges consume key order. JSONB does not preserve the upstream order.
+		const targets = item.targetAppMeta
+		return {
 			name: item.name,
 			packageName: item.packageName,
 			displayName: item.displayName,
@@ -475,13 +542,15 @@ export class PluginMarketplaceMetadata {
 			keywords: item.keywords,
 			screenshots: item.screenshots,
 			downloads: item.downloads,
-			installed: false,
-			contributions: item.contributions,
 			defaultPrompt: item.defaultPrompt,
-			trialShortcuts: item.trialShortcuts,
-			operationSummary: item.operationSummary,
 			targetApps: item.targetApps,
-			targetAppMeta: item.targetAppMeta,
+			targetAppMeta:
+				targets &&
+				Object.fromEntries(
+					Object.keys(targets)
+						.sort()
+						.map((key) => [key, targets[key]])
+				),
 			section: item.section
 		}
 	}

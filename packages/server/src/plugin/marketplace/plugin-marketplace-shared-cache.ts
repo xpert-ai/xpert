@@ -16,10 +16,25 @@ export interface MarketplaceRedis {
 export interface MarketplaceLease {
 	assertOwned(): Promise<void>
 }
-export type MarketplaceLoader<T> = (lease: MarketplaceLease) => Promise<T>
+export interface MarketplacePublication {
+	readonly hasSnapshot: boolean
+	skip?: boolean
+	afterPublish?: (lease?: MarketplaceLease) => Promise<unknown>
+}
+export type MarketplaceLoader<T> = (lease: MarketplaceLease, publication: MarketplacePublication) => Promise<T>
+interface SnapshotRecovery<T> {
+	read(): Promise<{ value: T; fetchedAt: number } | undefined>
+	offline: MarketplaceJobs<T>
+}
 export interface MarketplaceValueCache<T> {
 	load(key: string, loader: MarketplaceLoader<T>, force?: boolean): Promise<T>
-	read(key: string, fallback: T, loader: MarketplaceLoader<T>, onError: (error: unknown) => void): T | Promise<T>
+	read(
+		key: string,
+		fallback: T,
+		loader: MarketplaceLoader<T>,
+		onError: (error: unknown) => void,
+		recovery?: SnapshotRecovery<T>
+	): T | Promise<T>
 }
 export type MarketplaceDecoder<T> = (value: unknown) => T | undefined
 export interface SharedCacheOptions {
@@ -49,10 +64,21 @@ return 1`
 const RETAIN = `
 if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end
 return redis.call('persist', KEYS[1])`
+const RESTORE = `
+local current = redis.call('get', KEYS[1])
+if current and current ~= ARGV[1] then return 0 end
+redis.call('set', KEYS[1], ARGV[2])
+return 1`
 const FAIL = `
 if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end
 redis.call('set', KEYS[2], '1', 'PX', ARGV[2])
 return 1`
+
+export function marketplaceCacheDigest(namespace: string, identity: string) {
+	return createHash('sha256')
+		.update(JSON.stringify([namespace, identity]))
+		.digest('hex')
+}
 
 export function marketplaceCacheUnavailable() {
 	return new ServiceUnavailableException(
@@ -80,10 +106,7 @@ export class PluginMarketplaceSharedCache {
 	}
 
 	key(namespace: string, identity: string) {
-		const digest = createHash('sha256')
-			.update(JSON.stringify([namespace, identity]))
-			.digest('hex')
-		return `xpert:marketplace:v2:{${digest}}`
+		return `xpert:marketplace:v2:{${marketplaceCacheDigest(namespace, identity)}}`
 	}
 
 	async io<T>(operation: () => Promise<T>): Promise<T> {
@@ -161,6 +184,10 @@ export class PluginMarketplaceSharedCache {
 	async retain(key: string, value: string) {
 		await this.io(() => this.redis.eval(RETAIN, { keys: [`${key}:data`], arguments: [value] }))
 	}
+	async restore(key: string, previous: string | null, value: string) {
+		// Replace only the miss or invalid envelope we saw. Keep any active refresh backoff.
+		return this.io(() => this.redis.eval(RESTORE, { keys: [`${key}:data`], arguments: [previous ?? '', value] }))
+	}
 	async fail(key: string, token: string, ttl: number) {
 		await this.io(() =>
 			this.redis.eval(FAIL, {
@@ -195,8 +222,10 @@ class SharedMarketplaceValueCache<T> implements MarketplaceValueCache<T> {
 		this.jobs = new MarketplaceJobs(0)
 	}
 
-	private async entry(key: string): Promise<CacheEntry<T> | undefined> {
-		const raw = await this.shared.get(`${key}:data`)
+	private async entry(key: string) {
+		return this.decodeEntry(key, await this.shared.get(`${key}:data`))
+	}
+	private async decodeEntry(key: string, raw: string | null): Promise<CacheEntry<T> | undefined> {
 		if (!raw) return undefined
 		try {
 			const value: unknown = JSON.parse(raw)
@@ -240,13 +269,72 @@ class SharedMarketplaceValueCache<T> implements MarketplaceValueCache<T> {
 		return entry && (this.retains(entry.value) || entry.expiresAt > Date.now()) ? entry : undefined
 	}
 
-	async read(identity: string, fallback: T, loader: MarketplaceLoader<T>, onError: (error: unknown) => void) {
+	private async snapshot(recovery: SnapshotRecovery<T>): Promise<CacheEntry<T> | undefined> {
+		const snapshot = await recovery.read()
+		if (!snapshot) return undefined
+		return {
+			value: snapshot.value,
+			version: String(snapshot.fetchedAt),
+			freshUntil: snapshot.fetchedAt + this.ttl,
+			expiresAt: snapshot.fetchedAt + this.retention
+		}
+	}
+
+	private readOffline(key: string, recovery: SnapshotRecovery<T>, loader: MarketplaceLoader<T>) {
+		const local = this.fallback(key)
+		if (local?.value != null && local.freshUntil > Date.now()) return local.value
+		const job = recovery.offline.run(key, async () => {
+			const snapshot = await this.snapshot(recovery)
+			const current = this.fallback(key)
+			if (current?.value != null && (!snapshot || current.freshUntil >= snapshot.freshUntil)) return current.value
+			if (snapshot) {
+				this.remember(key, snapshot)
+				return snapshot.value
+			}
+			const publication: MarketplacePublication = { hasSnapshot: false }
+			const value = await loader({ assertOwned: async () => undefined }, publication)
+			if (!publication.skip) {
+				this.remember(key, {
+					value,
+					version: 'local',
+					freshUntil: Date.now() + this.ttl,
+					expiresAt: Date.now() + this.retention
+				})
+				await publication.afterPublish?.()
+			}
+			return value
+		})
+		// Stale local data remains available even while the database is blocked.
+		if (local?.value != null) {
+			void job.catch(() => undefined)
+			return local.value
+		}
+		return job
+	}
+
+	async read(
+		identity: string,
+		fallback: T,
+		loader: MarketplaceLoader<T>,
+		onError: (error: unknown) => void,
+		recovery?: SnapshotRecovery<T>
+	) {
 		const key = this.shared.key(this.namespace, identity)
-		let entry: CacheEntry<T> | undefined
+		let raw: string | null
 		try {
-			entry = await this.entry(key)
+			raw = await this.shared.get(`${key}:data`)
 		} catch {
-			return this.fallback(key)?.value ?? fallback
+			return recovery ? this.readOffline(key, recovery, loader) : (this.fallback(key)?.value ?? fallback)
+		}
+		let entry = await this.decodeEntry(key, raw)
+		if (recovery && (!entry || entry.value === null)) {
+			const restored = await this.snapshot(recovery)
+			if (restored) {
+				const written = await this.shared.restore(key, raw, JSON.stringify(restored)).catch(() => undefined)
+				const winner = written === 0 ? await this.entry(key).catch(() => undefined) : undefined
+				entry = winner?.value != null ? winner : restored
+				this.remember(key, entry)
+			}
 		}
 		if (!entry || entry.freshUntil <= Date.now()) {
 			this.jobs.schedule(key, () => this.refresh(key, loader), onError)
@@ -290,9 +378,13 @@ class SharedMarketplaceValueCache<T> implements MarketplaceValueCache<T> {
 						throw marketplaceCacheUnavailable()
 					}
 					try {
-						const value = this.decode(await loader(lease))
+						const publication: MarketplacePublication = {
+							hasSnapshot: (latest ?? current ?? initial ?? this.fallback(key))?.value != null
+						}
+						const value = this.decode(await loader(lease, publication))
 						if (value === undefined) throw marketplaceCacheUnavailable()
 						await lease.assertOwned()
+						if (publication.skip) return value
 						const entry = {
 							value,
 							version: token,
@@ -307,6 +399,7 @@ class SharedMarketplaceValueCache<T> implements MarketplaceValueCache<T> {
 							this.retains(value) ? null : entry.expiresAt - Date.now()
 						)
 						this.remember(key, entry)
+						await publication.afterPublish?.(lease)
 						return value
 					} catch (error) {
 						await this.shared.fail(key, token, this.failureTtl).catch(() => undefined)

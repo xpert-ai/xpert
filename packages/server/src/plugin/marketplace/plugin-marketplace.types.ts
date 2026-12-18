@@ -69,6 +69,8 @@ export interface NormalizedMarketplaceCatalog {
 	updatedAt: string | null
 	total: number
 	plugins: MarketplaceRegistryPlugin[]
+	/** A filtered public response may serve a cold caller but must never become a snapshot. */
+	partial?: true
 	official?: string[]
 	partner?: string[]
 	community?: string[]
