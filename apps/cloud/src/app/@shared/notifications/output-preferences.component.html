@@ -1,0 +1,102 @@
+@if (saveFailed()) {
+  <z-alert zType="destructive" [zDescription]="'XP.Notifications.PreferenceSaveError' | translate" />
+}
+@if (open()) {
+  <section class="grid gap-3 rounded-lg border border-border bg-muted/40 p-3" [attr.aria-busy]="loading() || busy()">
+    @if (loading()) {
+      <p role="status" class="flex items-center gap-2 text-sm text-muted-foreground">
+        <z-icon zType="huge-loader" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        {{ 'XP.Notifications.Loading' | translate }}
+      </p>
+    } @else if (data(); as state) {
+      @for (kind of state.kinds; track kind.key) {
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="wrap-anywhere text-sm font-medium">{{ kind.label | i18n }}</h3>
+          <div xpDialogActionGroup="inline" class="flex flex-wrap gap-2">
+            @for (channel of kind.channels ?? ['in_app'].concat(state.channels.map(channelKey)); track channel) {
+              @let active = selected()?.kind === kind.key && selected()?.channel === channel;
+              @let on = enabled(kind.key, channel);
+              <button
+                z-button
+                zType="outline"
+                [zDisabled]="busy()"
+                [attr.aria-expanded]="active"
+                (click)="active ? cancel() : select(kind.key, channel)"
+              >
+                <span
+                  class="size-2 rounded-full"
+                  [class]="on ? 'bg-success' : 'bg-muted-foreground/50'"
+                  aria-hidden="true"
+                ></span>
+                {{ channelLabel(channel) | i18n }}
+                <span class="text-muted-foreground"
+                  >· {{ (on ? 'XP.Notifications.On' : 'XP.Notifications.Off') | translate }}</span
+                >
+              </button>
+            }
+          </div>
+        </div>
+        @if (selected(); as current) {
+          @if (current.kind === kind.key) {
+            <fieldset class="grid min-w-0 gap-3 border-t border-border pt-3" [disabled]="busy()">
+              <legend class="sr-only">{{ kind.label | i18n }} · {{ channelLabel(current.channel) | i18n }}</legend>
+              @if (kind.applicationManaged) {
+                <p class="text-sm text-muted-foreground">{{ 'XP.Notifications.ManagedDelivery' | translate }}</p>
+              } @else if (descriptor(current.channel); as channel) {
+                @if (!channel.available) {
+                  <z-alert zType="destructive" [zDescription]="'XP.Notifications.ChannelUnavailable' | translate" />
+                }
+                @for (field of channel.fields; track field.key) {
+                  <label class="grid min-w-0 gap-1 text-sm">
+                    {{ field.label | i18n }}
+                    <z-select
+                      [zDisabled]="busy() || !channel.available"
+                      [zValue]="configuration()[field.key] ?? channel.defaults[field.key]"
+                      (zSelectionChange)="configure(field.key, $event)"
+                    >
+                      @for (option of field.options; track option.value) {
+                        <z-select-item [zValue]="option.value">{{ option.label | i18n }}</z-select-item>
+                      }
+                    </z-select>
+                  </label>
+                }
+              }
+              <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <label class="col-span-2 grid min-w-0 gap-1 text-sm sm:col-span-1"
+                  >{{ 'XP.Notifications.Timezone' | translate }}<input z-input [formControl]="zone"
+                /></label>
+                <label class="grid min-w-0 gap-1 text-sm"
+                  >{{ 'XP.Notifications.QuietStart' | translate }}<input z-input type="time" [formControl]="start"
+                /></label>
+                <label class="grid min-w-0 gap-1 text-sm"
+                  >{{ 'XP.Notifications.QuietEnd' | translate }}<input z-input type="time" [formControl]="end"
+                /></label>
+              </div>
+              <div xpDialogActionGroup="inline" class="flex flex-wrap items-center justify-end gap-2">
+                <button z-button zType="ghost" class="me-auto" [zDisabled]="busy()" (click)="cancel()">
+                  {{ 'XP.ACTIONS.Cancel' | translate }}
+                </button>
+                <button z-button zType="outline" [zDisabled]="busy()" (click)="save(false)">
+                  {{ 'XP.Notifications.Disable' | translate }}
+                </button>
+                <button
+                  z-button
+                  [zDisabled]="busy() || (!kind.applicationManaged && descriptor(current.channel)?.available === false)"
+                  (click)="save(true)"
+                >
+                  {{ 'XP.Notifications.Enable' | translate }}
+                </button>
+              </div>
+            </fieldset>
+          }
+        }
+      }
+    }
+    @if (loadFailed()) {
+      <z-alert zType="destructive" [zDescription]="'XP.Notifications.PreferenceError' | translate" />
+      <button z-button zType="outline" class="justify-self-start" (click)="load()">
+        {{ 'XP.Notifications.Retry' | translate }}
+      </button>
+    }
+  </section>
+}

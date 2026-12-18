@@ -2,8 +2,16 @@ import { HttpClient } from '@angular/common/http'
 import { Component, inject, signal } from '@angular/core'
 import { FormControl, ReactiveFormsModule } from '@angular/forms'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { OutputPreference, type OutputPreferenceForm, type NotificationConfiguration } from '@xpert-ai/contracts'
-import { XpI18nPipe, ZardButtonComponent, ZardInputDirective, ZardSelectImports } from '@xpert-ai/headless-ui'
+import type { OutputPreference, OutputPreferenceForm, NotificationConfiguration } from '@xpert-ai/contracts'
+import {
+  XpDialogActionGroupDirective,
+  XpI18nPipe,
+  ZardAlertComponent,
+  ZardButtonComponent,
+  ZardIconComponent,
+  ZardInputDirective,
+  ZardSelectImports
+} from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { API_PREFIX } from '../../@core/state/constants'
 
@@ -11,67 +19,17 @@ import { API_PREFIX } from '../../@core/state/constants'
   selector: 'xp-output-preferences',
   standalone: true,
   imports: [
+    XpDialogActionGroupDirective,
     XpI18nPipe,
+    ZardAlertComponent,
+    ZardIconComponent,
     TranslateModule,
     ReactiveFormsModule,
     ZardButtonComponent,
     ZardInputDirective,
     ...ZardSelectImports
   ],
-  template: `
-    <button z-button zType="outline" (click)="toggle()">{{ 'XP.Notifications.DeliverySettings' | translate }}</button>
-    @if (open() && data(); as state) {
-      <div class="grid gap-3">
-        @for (kind of state.kinds; track kind.key) {
-          <section>
-            <h4>{{ kind.label | i18n }}</h4>
-            @for (channel of kind.channels ?? ['in_app'].concat(state.channels.map(channelKey)); track channel) {
-              <button z-button zType="ghost" [disabled]="busy()" (click)="select(kind.key, channel)">
-                {{ channelLabel(channel) | i18n }}
-                · {{ (enabled(kind.key, channel) ? 'XP.Notifications.On' : 'XP.Notifications.Off') | translate }}
-              </button>
-            }
-          </section>
-        }
-        @if (selected(); as current) {
-          @if (!managed(current.kind) && descriptor(current.channel); as channel) {
-            @for (field of channel.fields; track field.key) {
-              <label>{{ field.label | i18n }}</label>
-              <z-select
-                [zDisabled]="busy() || !channel.available"
-                [zValue]="configuration()[field.key] ?? channel.defaults[field.key]"
-                (zSelectionChange)="configure(field.key, $event)"
-              >
-                @for (option of field.options; track option.value) {
-                  <z-select-item [zValue]="option.value">{{ option.label | i18n }}</z-select-item>
-                }
-              </z-select>
-            }
-          }
-          <label>{{ 'XP.Notifications.Timezone' | translate }}<input z-input [formControl]="zone" /></label>
-          <div class="flex gap-2">
-            <label
-              >{{ 'XP.Notifications.QuietStart' | translate }}<input z-input type="time" [formControl]="start"
-            /></label>
-            <label
-              >{{ 'XP.Notifications.QuietEnd' | translate }}<input z-input type="time" [formControl]="end"
-            /></label>
-          </div>
-          <div class="flex gap-2">
-            <button z-button [disabled]="busy()" (click)="save(true)">
-              {{ 'XP.Notifications.Enable' | translate }}
-            </button>
-            <button z-button zType="outline" [disabled]="busy()" (click)="save(false)">
-              {{ 'XP.Notifications.Disable' | translate }}
-            </button>
-          </div>
-        }
-      </div>
-    }
-    @if (failed()) {
-      <p role="alert">{{ 'XP.Notifications.PreferenceError' | translate }}</p>
-    }
-  `
+  templateUrl: './output-preferences.component.html'
 })
 export class OutputPreferencesComponent {
   private readonly http = inject(HttpClient)
@@ -81,9 +39,11 @@ export class OutputPreferencesComponent {
   readonly configuration = signal<NotificationConfiguration>({})
   readonly data = signal<OutputPreferenceForm | null>(null)
   readonly selected = signal<OutputPreference | null>(null)
+  readonly loading = signal(false)
   readonly busy = signal(false)
   readonly open = signal(false)
-  readonly failed = signal(false)
+  readonly loadFailed = signal(false)
+  readonly saveFailed = signal(false)
   readonly zone = new FormControl('', { nonNullable: true })
   readonly start = new FormControl('', { nonNullable: true })
   readonly end = new FormControl('', { nonNullable: true })
@@ -116,15 +76,27 @@ export class OutputPreferencesComponent {
   }
   async toggle() {
     this.open.update((v) => !v)
-    if (!this.open()) return
+    if (this.open()) await this.load()
+  }
+  async load() {
+    if (this.loading() || this.busy()) return
+    this.loading.set(true)
+    this.loadFailed.set(false)
     try {
-      this.failed.set(false)
       this.data.set(await firstValueFrom(this.http.get<OutputPreferenceForm>(this.url)))
     } catch {
-      this.failed.set(true)
+      this.data.set(null)
+      this.loadFailed.set(true)
+    } finally {
+      this.loading.set(false)
     }
   }
+  cancel() {
+    this.selected.set(null)
+    this.saveFailed.set(false)
+  }
   select(kind: string, channel: OutputPreference['channel']) {
+    this.saveFailed.set(false)
     const p = this.data().preferences.find((row) => row.kind === kind && row.channel === channel) ?? {
       kind,
       channel,
@@ -142,7 +114,7 @@ export class OutputPreferencesComponent {
     const p = this.selected()
     if (!p || this.busy()) return
     this.busy.set(true)
-    this.failed.set(false)
+    this.saveFailed.set(false)
     const quiet =
       enabled && (this.start.value || this.end.value)
         ? { zone: this.zone.value, start: this.start.value, end: this.end.value }
@@ -168,7 +140,7 @@ export class OutputPreferencesComponent {
       }))
       this.selected.set(null)
     } catch {
-      this.failed.set(true)
+      this.saveFailed.set(true)
     } finally {
       this.busy.set(false)
     }
