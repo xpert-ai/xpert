@@ -1,3 +1,4 @@
+import { PROJECT_CONTEXT, projectContextPrompt } from '../../../shared/agent/project-context'
 import { threadGraphRevision } from '../../../chat-conversation/thread-graph-revision'
 jest.mock('../../../chat-conversation/thread-run-control.service', () => ({
     ThreadRunControlService: class {},
@@ -1944,6 +1945,11 @@ describe('XpertChatHandler', () => {
     })
 
     it('forwards project scope to the agent sandbox options for project conversations', async () => {
+        projectService.assertRuntimeAccess.mockResolvedValue({
+            id: 'project-1',
+            name: 'Scoped project',
+            description: 'private'
+        })
         const commands: any[] = []
         commandBus.execute.mockImplementation(async (command) => {
             commands.push(command)
@@ -2027,6 +2033,7 @@ describe('XpertChatHandler', () => {
         ) as XpertAgentChatCommand
 
         expect(agentCommand.options.projectId).toBe('project-1')
+        expect(agentCommand.options[PROJECT_CONTEXT]?.project).toEqual({ id: 'project-1', name: 'Scoped project' })
         expect(agentCommand.options.sandboxEnvironmentId).toBeUndefined()
         expect(projectService.assertRuntimeAccess).toHaveBeenCalledWith('project-1', 'xpert-1')
     })
@@ -3269,125 +3276,135 @@ describe('XpertChatHandler', () => {
         expect(agentCommand.state.skillSelectionMode).toBeUndefined()
     })
 
-    it('reuses the interrupted ai message and execution for resume', async () => {
-        const commands: any[] = []
-        queryBus.execute.mockImplementation(async (query) => {
-            if (query instanceof XpertAgentExecutionOneQuery) {
-                return {
-                    id: 'execution-1',
-                    threadId: 'thread-1'
+    it.each([undefined, 'project-1'])(
+        'resumes the interrupted message and execution (project=%s)',
+        async (projectId) => {
+            projectService.assertRuntimeAccess.mockResolvedValue({ id: 'project-1', name: 'Scoped project' })
+            const commands: any[] = []
+            queryBus.execute.mockImplementation(async (query) => {
+                if (query instanceof XpertAgentExecutionOneQuery) {
+                    return {
+                        id: 'execution-1',
+                        threadId: 'thread-1'
+                    }
                 }
-            }
-            if ('conditions' in query || 'params' in query) {
-                return {
-                    id: 'conversation-1',
-                    xpertId: 'xpert-1',
-                    createdById: 'user-1',
-                    threadId: 'thread-1',
-                    messages: [
-                        {
-                            id: 'ai-1',
-                            role: 'ai',
-                            content: 'Pending',
-                            executionId: 'execution-1',
-                            status: XpertAgentExecutionStatusEnum.INTERRUPTED
-                        }
-                    ],
-                    status: 'interrupted'
+                if ('conditions' in query || 'params' in query) {
+                    return {
+                        id: 'conversation-1',
+                        projectId,
+                        xpertId: 'xpert-1',
+                        createdById: 'user-1',
+                        threadId: 'thread-1',
+                        messages: [
+                            {
+                                id: 'ai-1',
+                                role: 'ai',
+                                content: 'Pending',
+                                executionId: 'execution-1',
+                                status: XpertAgentExecutionStatusEnum.INTERRUPTED
+                            }
+                        ],
+                        status: 'interrupted'
+                    }
                 }
-            }
-            return null
-        })
-        commandBus.execute.mockImplementation(async (command) => {
-            commands.push(command)
-
-            if (command instanceof CreateMemoryStoreCommand) {
                 return null
-            }
-            if (command instanceof XpertAgentChatCommand) {
-                return of({
-                    data: {
-                        type: ChatMessageTypeEnum.EVENT,
-                        event: ChatMessageEventTypeEnum.ON_AGENT_END,
-                        data: {
-                            id: 'execution-1',
-                            status: XpertAgentExecutionStatusEnum.SUCCESS
-                        }
-                    }
-                } as MessageEvent)
-            }
-            if (command instanceof XpertAgentExecutionUpsertCommand) {
-                return command.execution
-            }
-            if (command instanceof ChatMessageUpsertCommand) {
-                return command.entity
-            }
-            if (command instanceof ChatConversationUpsertCommand) {
-                return {
-                    id: 'conversation-1',
-                    threadId: 'thread-1',
-                    status: command.entity.status,
-                    title: command.entity.title,
-                    error: command.entity.error,
-                    operation: command.entity.operation,
-                    options: command.entity.options
+            })
+            commandBus.execute.mockImplementation(async (command) => {
+                commands.push(command)
+
+                if (command instanceof CreateMemoryStoreCommand) {
+                    return null
                 }
-            }
-            return null
-        })
-
-        const stream = await handler.execute(
-            new XpertChatCommand(
-                {
-                    action: 'resume',
-                    conversationId: 'conversation-1',
-                    target: {
-                        aiMessageId: 'ai-1',
-                        executionId: 'execution-1'
-                    },
-                    decision: {
-                        type: 'confirm'
+                if (command instanceof XpertAgentChatCommand) {
+                    return of({
+                        data: {
+                            type: ChatMessageTypeEnum.EVENT,
+                            event: ChatMessageEventTypeEnum.ON_AGENT_END,
+                            data: {
+                                id: 'execution-1',
+                                status: XpertAgentExecutionStatusEnum.SUCCESS
+                            }
+                        }
+                    } as MessageEvent)
+                }
+                if (command instanceof XpertAgentExecutionUpsertCommand) {
+                    return command.execution
+                }
+                if (command instanceof ChatMessageUpsertCommand) {
+                    return command.entity
+                }
+                if (command instanceof ChatConversationUpsertCommand) {
+                    return {
+                        id: 'conversation-1',
+                        threadId: 'thread-1',
+                        status: command.entity.status,
+                        title: command.entity.title,
+                        error: command.entity.error,
+                        operation: command.entity.operation,
+                        options: command.entity.options
                     }
+                }
+                return null
+            })
+
+            const stream = await handler.execute(
+                new XpertChatCommand(
+                    {
+                        action: 'resume',
+                        conversationId: 'conversation-1',
+                        target: {
+                            aiMessageId: 'ai-1',
+                            executionId: 'execution-1'
+                        },
+                        decision: {
+                            type: 'confirm'
+                        }
+                    },
+                    {
+                        xpertId: 'xpert-1'
+                    } as any
+                )
+            )
+
+            await lastValueFrom(stream.pipe(toArray()))
+
+            expect(
+                commands.some(
+                    (command) =>
+                        command instanceof XpertAgentExecutionUpsertCommand &&
+                        command.execution.status === XpertAgentExecutionStatusEnum.RUNNING
+                )
+            ).toBe(false)
+            expect(
+                commands.some(
+                    (command) =>
+                        command instanceof ChatMessageUpsertCommand &&
+                        command.entity.role === 'ai' &&
+                        command.entity.status === 'thinking' &&
+                        !command.entity.id
+                )
+            ).toBe(false)
+
+            const agentCommand = commands.find(
+                (command) => command instanceof XpertAgentChatCommand
+            ) as XpertAgentChatCommand
+            expect(projectService.assertRuntimeAccess).toHaveBeenCalledTimes(projectId ? 1 : 0)
+            expect(agentCommand.options.projectId).toBe(projectId)
+            expect(projectContextPrompt(agentCommand.options)).toContain(
+                projectId ? '"projectName":"Scoped project"' : '"projectName":null'
+            )
+            expect(agentCommand.options.execution).toEqual({
+                id: 'execution-1',
+                category: 'agent'
+            })
+            expect(agentCommand.options.resume).toEqual({
+                decision: {
+                    type: 'confirm'
                 },
-                {
-                    xpertId: 'xpert-1'
-                } as any
-            )
-        )
-
-        await lastValueFrom(stream.pipe(toArray()))
-
-        expect(
-            commands.some(
-                (command) =>
-                    command instanceof XpertAgentExecutionUpsertCommand &&
-                    command.execution.status === XpertAgentExecutionStatusEnum.RUNNING
-            )
-        ).toBe(false)
-        expect(
-            commands.some(
-                (command) =>
-                    command instanceof ChatMessageUpsertCommand &&
-                    command.entity.role === 'ai' &&
-                    command.entity.status === 'thinking' &&
-                    !command.entity.id
-            )
-        ).toBe(false)
-
-        const agentCommand = commands.find(
-            (command) => command instanceof XpertAgentChatCommand
-        ) as XpertAgentChatCommand
-        expect(agentCommand.options.execution).toEqual({
-            id: 'execution-1',
-            category: 'agent'
-        })
-        expect(agentCommand.options.resume).toEqual({
-            decision: {
-                type: 'confirm'
-            },
-            patch: undefined
-        })
-    })
+                patch: undefined
+            })
+        }
+    )
 
     it('inherits plan mode from interrupted execution inputs on resume', async () => {
         const commands: any[] = []

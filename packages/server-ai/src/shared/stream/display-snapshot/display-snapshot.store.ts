@@ -1,10 +1,13 @@
 // The DB commit grants permission to trim. A segment token fences delayed saves from earlier producers.
+import { z } from 'zod'
 import { Injectable } from '@nestjs/common'
 import type { TRunDisplaySnapshot } from '@xpert-ai/contracts'
 import { DataSource } from 'typeorm'
 import { randomUUID } from 'crypto'
 import { runDisplaySnapshotSchema } from './display-snapshot.schema'
 import type { FrozenDisplay } from './display-snapshot.capture'
+
+const replyText = z.object({ type: z.literal('text'), text: z.string(), executionId: z.string() })
 
 export interface DisplaySnapshotScope {
     tenantId: string
@@ -95,6 +98,26 @@ export class RunDisplaySnapshotStore {
             ]
         )
         return rows.length ? snapshot : null
+    }
+
+    /** An interrupted message can be empty even though the user already saw part of the reply. */
+    async interruptedText(
+        scope: DisplaySnapshotScope & { id: string },
+        threadId: string,
+        runId: string,
+        messageId: string
+    ) {
+        const snapshot = await this.read(scope, threadId, runId)
+        if (snapshot?.activeMessageId !== messageId) return
+        const message = snapshot.messages.find((item) => item.id === messageId && item.conversationId === scope.id)
+        if (!message) return
+        if (typeof message.content === 'string') return message.content
+        return message.content
+            .flatMap((part) => {
+                const text = replyText.safeParse(part)
+                return text.success && text.data.executionId === runId ? [text.data.text] : []
+            })
+            .join('')
     }
 
     /** Scope comes from the run authorized by the controller, never from the SSE cursor. */

@@ -290,7 +290,7 @@ export class ProjectPipelineOperationStore implements OnModuleInit {
         apply: (manager: EntityManager, operation: ProjectPipelineOperationEntity) => Promise<void>,
         applyHistorical?: (manager: EntityManager, operation: ProjectPipelineOperationEntity) => Promise<void>
     ) {
-        const receipt = projectPipelineOperationReceiptSchema.parse(input.receipt)
+        let receipt = projectPipelineOperationReceiptSchema.parse(input.receipt)
         const completion = input.completion ? projectPipelineCompletionReceiptSchema.parse(input.completion) : null
         if (completion && receipt.status !== 'succeeded')
             throw pipelineProjectionConflict('COMPLETION_REQUIRES_SUCCESSFUL_RECEIPT')
@@ -306,6 +306,23 @@ export class ProjectPipelineOperationStore implements OnModuleInit {
                 terminal.has(operation.state)
             )
                 return { status: 'stale' as const }
+            // A cancellation can arrive during status inspection. Do not publish a stale retryable failure.
+            if (
+                operation.cancelRequestedAt &&
+                receipt.status === 'failed' &&
+                receipt.execution?.kind === 'assistant_task' &&
+                receipt.control?.source === 'platform' &&
+                receipt.control.desired === 'terminated' &&
+                receipt.control.state === 'settled' &&
+                ['ASSISTANT_OWNER_LOST', 'ASSISTANT_OWNER_LOST_UNCONFIRMED'].includes(receipt.code)
+            ) {
+                receipt = {
+                    status: 'cancelled',
+                    receiptKey: receipt.receiptKey,
+                    control: receipt.control,
+                    execution: { ...receipt.execution, status: 'cancelled' }
+                }
+            }
             if (receipt.execution?.kind === 'assistant_task') {
                 const intent = operation.assistantIntent
                 if (

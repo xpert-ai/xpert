@@ -70,6 +70,16 @@ export class AgentEventBindingService {
         if (!affected) throw new ConflictException('event_revision_changed')
     }
 
+    findSource(actor: Actor, xpertId: string, source: Pick<BindingChange, 'adapter' | 'plugin' | 'sourceBindingRef'>) {
+        return this.bindings.findOneBy({
+            ...actor,
+            xpertId,
+            plugin: source.plugin,
+            adapter: source.adapter,
+            sourceBindingRef: source.sourceBindingRef
+        })
+    }
+
     findOwned(id: string, actor: Actor) {
         return this.bindings.findOneBy({ id, ...actor })
     }

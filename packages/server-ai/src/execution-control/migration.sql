@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS execution_control (
 -- Preserve existing control facts when upgrading the initial executionId-primary-key schema.
 -- New audit timestamps record migration time; historical actors remain unknown (NULL).
 ALTER TABLE execution_control
+  ADD COLUMN IF NOT EXISTS "terminationCause" varchar,
   ADD COLUMN IF NOT EXISTS id uuid NOT NULL DEFAULT gen_random_uuid(),
   ADD COLUMN IF NOT EXISTS "createdAt" timestamptz NOT NULL DEFAULT now(),
   ADD COLUMN IF NOT EXISTS "updatedAt" timestamptz NOT NULL DEFAULT now(),

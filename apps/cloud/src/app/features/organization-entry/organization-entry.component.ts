@@ -65,10 +65,9 @@ export class OrganizationEntryComponent {
     current: () => this.entry.context()?.applications?.currentApplication ?? null,
     busy: () => this.busy(),
     completed: () => this.entry.context()?.applications?.status === 'completed',
-    select: (app) =>
-      this.act(async () => {
-        await this.entry.saveApplications(this.entry.context()?.applications?.selectedApplications ?? [], app)
-      }),
+    select: async (app) => {
+      await this.entry.saveApplications(this.entry.context()?.applications?.selectedApplications ?? [], app)
+    },
     finish: (applications) =>
       this.act(async () => {
         if (!this.applicationNavigation.completed()) {

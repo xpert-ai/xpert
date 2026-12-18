@@ -1,3 +1,7 @@
+import { isDeepStrictEqual } from 'node:util'
+import { OutboxCatalog } from '../agent-outbox/outbox-catalog'
+import { OUTBOX_KIND_PREFIX } from '../agent-outbox/rules.schema'
+import { agentReminder } from '../agent-outbox/agent-outbox.schema'
 import { ActionNotificationSources } from '../actions/action-notification.sources'
 import { NotificationChannels } from '../channels/notification-channels.service'
 import { AgentEventSources } from '../../agent-event/agent-event-sources'
@@ -18,7 +22,7 @@ import { notificationScope } from '../notification.scope'
 import { notificationError } from '../notification.errors'
 import { RuntimeMessageAccessService } from '../../handoff/runtime-messaging/runtime-message-access.service'
 import { lockRecipient, outputBatchSize, outputGroupKey } from './output-store'
-import { digest, quietUntil, type Recipient } from '../notification-delivery.utils'
+import { quietUntil, type Recipient } from '../notification-delivery.utils'
 
 @Injectable()
 export class OutputPreferences {
@@ -28,7 +32,8 @@ export class OutputPreferences {
         private readonly actors: RuntimeMessageAccessService,
         private readonly sources: AgentEventSources,
         private readonly access: EventBindingAccessService,
-        private readonly actions: ActionNotificationSources
+        private readonly actions: ActionNotificationSources,
+        private readonly catalog: OutboxCatalog
     ) {}
 
     private scope(): Recipient {
@@ -70,7 +75,19 @@ export class OutputPreferences {
                         channels: (await this.channels.forms(scope)).map((c) => c.channel)
                     })
             }
+        // Users can choose their channels before any Assistant has sent its first reminder.
+        for (const key of kinds.keys()) if (key.startsWith(OUTBOX_KIND_PREFIX)) kinds.delete(key)
+        for (const kind of await this.catalog.kinds(scope)) kinds.set(kind.key, kind)
+        kinds.set(agentReminder.key, agentReminder)
         return Array.from(kinds.values())
+    }
+
+    // Workbench rules need only channel names and availability. Never return personal forms or options.
+    async channelOptions({ tenantId, organizationId, userId }: Recipient) {
+        const scope = { tenantId, organizationId, userId }
+        return this.actors.withControlActor(scope, async () =>
+            (await this.channels.forms(scope)).map(({ channel, label, available }) => ({ channel, label, available }))
+        )
     }
 
     async list(): Promise<OutputPreferenceForm> {
@@ -101,7 +118,12 @@ export class OutputPreferences {
     async save(input: OutputPreference) {
         const scope = this.scope()
         return this.actors.withControlActor(scope, async () => {
-            if (input.enabled && !(await this.kinds(scope)).some((k) => k.key === input.kind))
+            if (
+                input.enabled &&
+                !(await this.kinds(scope)).some(
+                    (k) => k.key === input.kind && (!k.channels || k.channels.includes(input.channel))
+                )
+            )
                 throw notificationError('denied')
             const managed = this.actions.supportsDelivery(input.kind)
             if (managed || input.channel === 'in_app') input = { ...input, delivery: null }
@@ -125,7 +147,8 @@ export class OutputPreferences {
                 const changed =
                     input.enabled !== (old?.enabled ?? input.channel === 'in_app') ||
                     fingerprint !== (old?.targetDigest ?? null) ||
-                    JSON.stringify(input.delivery) !== JSON.stringify(old?.delivery ?? null)
+                    // JSONB can reorder keys without changing the receiver. A quiet-hours edit must not invalidate that target.
+                    !isDeepStrictEqual(input.delivery, old?.delivery ?? null)
                 const preference = await tx.save(AgentOutputPreference, {
                     ...old,
                     ...key,

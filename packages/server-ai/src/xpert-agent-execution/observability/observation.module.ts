@@ -21,6 +21,6 @@ import { ObservationUsageService } from './observation-usage.service'
         ])
     ],
     providers: [ExecutionObservationService, ObservationAccessService, ObservationUsageService],
-    exports: [ExecutionObservationService]
+    exports: [ExecutionObservationService, ObservationAccessService]
 })
 export class ExecutionObservationModule {}

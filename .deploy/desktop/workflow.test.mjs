@@ -9,35 +9,49 @@ const { load } = parseRequire('js-yaml')
 const workflow = load(readFileSync(new URL('../../.github/workflows/desktop-release.yml', import.meta.url), 'utf8'))
 const mirrorWorkflow = load(readFileSync(new URL('../../.github/workflows/desktop-oss.yml', import.meta.url), 'utf8'))
 
-test('Desktop planning pins main from the fetched repository history', () => {
+test('Desktop releases only start for merged PRs into main, including when develop is the source', () => {
+  assert.deepEqual(Object.keys(workflow.on), ['pull_request'])
+  assert.deepEqual(workflow.on.pull_request.branches, ['main'])
+  assert.deepEqual(workflow.on.pull_request.types, ['closed'])
+  assert.equal(
+    workflow.jobs.prepare.if,
+    "github.repository == 'xpert-ai/xpert' && github.event.pull_request.merged == true && github.ref == 'refs/heads/main'"
+  )
+  for (const file of ['.changeset/**', 'apps/desktop/package.json', '.github/workflows/desktop-release.yml']) {
+    assert.ok(workflow.on.pull_request.paths.includes(file))
+  }
+})
+
+test('planning, packaging and publishing use the landed revision from main', () => {
+  const merged = '${{ github.event.pull_request.merge_commit_sha }}'
+  for (const job of [workflow.jobs.prepare, workflow.jobs.build, workflow.jobs.release]) {
+    assert.equal(job.steps.find((step) => step.uses === 'actions/checkout@v4').with.ref, merged)
+  }
   const checkout = workflow.jobs.prepare.steps.find((step) => step.uses === 'actions/checkout@v4')
   assert.equal(checkout.with['fetch-depth'], 0)
   const plan = workflow.jobs.prepare.steps.find((step) => step.id === 'plan')
+  assert.equal(plan.env.DESKTOP_RELEASE_BEFORE, '${{ github.event.pull_request.base.sha }}')
+  assert.equal(plan.env.DESKTOP_RELEASE_AFTER, merged)
+  assert.equal(plan.env.DESKTOP_RELEASE_EVENT, 'push')
+  assert.equal(plan.env.DESKTOP_RELEASE_REF, '${{ github.ref }}')
   assert.match(plan.run, /git rev-parse refs\/remotes\/origin\/main/)
+  assert.ok(plan.run.includes('git merge-base --is-ancestor "$DESKTOP_RELEASE_AFTER" "$desktop_release_main_sha"'))
   assert.match(plan.run, /DESKTOP_RELEASE_MAIN="\$desktop_release_main_sha" node \.deploy\/desktop\/build-plan\.mjs/)
 })
 
-test('release tooling repairs run checks while installer builds and publication retain their gates', () => {
-  assert.deepEqual(workflow.on.pull_request.branches, ['develop', 'main'])
-  assert.ok(workflow.on.pull_request.paths.includes('libs/template-installation/**'))
-  assert.ok(workflow.on.pull_request.paths.includes('libs/utils/**'))
-  assert.ok(workflow.on.pull_request.paths.includes('packages/plugin-sdk/src/lib/agent/runtime/process-supervisor.ts'))
-  assert.deepEqual(workflow.on.push.branches, ['develop', 'main'])
-  for (const file of ['.changeset/**', '.deploy/desktop/**', '.github/workflows/desktop-release.yml']) {
-    assert.ok(workflow.on.push.paths.includes(file))
-  }
-  assert.equal(workflow.jobs.build.if, "needs.prepare.outputs.build == 'true'")
+test('only a stable Changesets plan can package, sign and publish installers', () => {
+  assert.equal(workflow.jobs.build.needs, 'prepare')
   assert.equal(
-    workflow.jobs.release.if,
-    "github.event_name == 'push' && needs.prepare.outputs.stable == 'true' && needs.build.result == 'success'"
+    workflow.jobs.build.if,
+    "needs.prepare.outputs.build == 'true' && needs.prepare.outputs.stable == 'true'"
   )
+  assert.deepEqual(workflow.jobs.release.needs, ['prepare', 'build'])
+  assert.equal(workflow.jobs.release.if, "needs.prepare.outputs.stable == 'true' && needs.build.result == 'success'")
+  const packaging = workflow.jobs.build.steps.filter((step) => step.run === 'node .deploy/desktop/package.mjs')
+  assert.equal(packaging.length, 1)
+  assert.equal(packaging[0].env.CSC_FOR_PULL_REQUEST, 'true')
+  assert.doesNotMatch(JSON.stringify(workflow.jobs.prepare), /secrets\./)
   assert.ok(workflow.jobs.release.steps.some((step) => step.run === 'node .deploy/desktop/release.mjs'))
-  assert.ok(Object.hasOwn(workflow.on, 'workflow_dispatch'))
-  const unsigned = workflow.jobs.build.steps.find(
-    (step) => step.name === 'Package unsigned validation or manual artifacts'
-  )
-  assert.equal(unsigned.if, "github.event_name != 'push'")
-  assert.doesNotMatch(JSON.stringify(unsigned), /secrets\./)
 })
 
 test('packaging dependency tests run in the installed Desktop workspace before the build', () => {
@@ -142,7 +156,7 @@ test('the index waits for every upload, permits empty matrices, and never runs a
   }
 })
 
-test('OSS behavior tests run in pull request planning before any release decision', () => {
+test('OSS behavior tests run after the merge and before any release decision', () => {
   const steps = workflow.jobs.prepare.steps
   const testIndex = steps.findIndex((step) => step.run?.includes('python -m unittest discover -s .deploy/desktop/oss'))
   const planIndex = steps.findIndex((step) => step.id === 'plan')

@@ -1,4 +1,3 @@
-import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
 import { Component, signal, type WritableSignal } from '@angular/core'
 import { discardPeriodicTasks, fakeAsync, TestBed, tick } from '@angular/core/testing'
 import { provideRouter, Router } from '@angular/router'
@@ -12,25 +11,12 @@ import {
   ScopeService,
   Store,
   ViewExtensionApiService,
-  XpertAPIService
+  XpertAPIService,
+  XpertWorkspaceService
 } from '../../@core'
-import { CloudSidebarAssistantsComponent, formatConversationUpdatedAt } from './cloud-sidebar-assistants.component'
-import {
-  type AssistantXpertLike,
-  filterAssistantXperts,
-  getAssistantBusinessArea,
-  getAssistantBusinessAreaInitial,
-  getAssistantDescription,
-  getAssistantLabel,
-  getAssistantName,
-  getAssistantRouteId,
-  isAssistantRouteActive,
-  normalizeAssistantXperts,
-  orderAssistantXperts
-} from './cloud-sidebar-assistants.utils'
-
+import { CloudSidebarAssistantsComponent } from './cloud-sidebar-assistants.component'
 jest.mock('../../@shared/xpert/assistant-profile/assistant-profile.directive', () => {
-  const { Directive, Input, Output, EventEmitter } = jest.requireActual('@angular/core')
+  const { Directive, Input, Output, EventEmitter } = jest.requireActual<typeof import('@angular/core')>('@angular/core')
 
   @Directive({
     standalone: true,
@@ -50,52 +36,14 @@ jest.mock('../../@shared/xpert/assistant-profile/assistant-profile.directive', (
 })
 
 jest.mock('@xpert-ai/headless-ui', () => jest.requireActual('./cloud-sidebar-assistants.test-support').headlessUi)
-jest.mock('../chat/workbench-chat/workbench-assistant-menu.component', () => ({
-  WorkbenchAssistantMenuComponent: jest.requireActual('./cloud-sidebar-assistants.test-support').AssistantMenuStub
-}))
+jest.mock(
+  './cloud-sidebar-groups.component',
+  () => jest.requireActual('./cloud-sidebar-assistants.test-support').groups
+)
 
-jest.mock('../../@core/services/xpert-settings.service', () => ({ XpertSettingsService: class {} }))
+jest.mock('../../@core/services/plugin-application.service', () => ({ PluginApplicationService: class {} }))
 
-jest.mock('../../@core', () => {
-  class AssistantBindingService {}
-  class ChatConversationService {}
-  class Store {}
-  class XpertAPIService {}
-  class ViewExtensionApiService {}
-
-  return {
-    AiFeatureEnum: {
-      FEATURE_XPERT: 'FEATURE_XPERT',
-      FEATURE_XPERT_BOSI: 'FEATURE_XPERT_BOSI'
-    },
-    AIPermissionsEnum: {
-      XPERT_EDIT: 'XPERT_EDIT'
-    },
-    AssistantBindingScope: {
-      TENANT: 'tenant',
-      ORGANIZATION: 'organization',
-      USER: 'user'
-    },
-    AssistantCode: {
-      CHAT_COMMON: 'chat_common',
-      XPERT_SHARED: 'xpert_shared',
-      BOSI: 'bosi'
-    },
-    RequestScopeLevel: {
-      TENANT: 'tenant',
-      ORGANIZATION: 'organization'
-    },
-    OrderTypeEnum: {
-      DESC: 'DESC'
-    },
-    AssistantBindingService,
-    ChatConversationService,
-    ScopeService: class ScopeService {},
-    Store,
-    XpertAPIService,
-    ViewExtensionApiService
-  }
-})
+jest.mock('../../@core', () => jest.requireActual('./cloud-sidebar-assistants.test-support').core)
 
 jest.mock('../../@shared/avatar/emoji-avatar/avatar.component', () => {
   const { Component, Input } = jest.requireActual('@angular/core')
@@ -148,11 +96,12 @@ describe('CloudSidebarAssistantsComponent', () => {
   }
   let store: {
     user: { id: string }
+    user$: Observable<{ id: string }>
     userId: string
     organizationId: string | null
     selectOrganizationId: jest.Mock
     selectedWorkspace$: Observable<{ id: string } | null>
-    featureContextHydrated$: ReturnType<typeof of<boolean>>
+    featureContextHydrated$: Observable<boolean>
     featureContextHydrated: boolean
     hasFeatureEnabled: jest.Mock
     userRolePermissions$: BehaviorSubject<unknown[]>
@@ -230,7 +179,7 @@ describe('CloudSidebarAssistantsComponent', () => {
             hostType: 'agent',
             slot: 'agent.workbench',
             source: { type: 'builtin' },
-            view: {},
+            view: { type: 'remote_component', component: { isolation: 'iframe' } },
             dataSource: {},
             workbench: {
               fixed: true,
@@ -246,6 +195,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     }
     store = {
       user: { id: 'user-1' },
+      user$: of({ id: 'user-1' }),
       userId: 'user-1',
       organizationId: 'org-1',
       selectOrganizationId: jest.fn(() => of('org-1')),
@@ -265,7 +215,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     await TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot(), CloudSidebarAssistantsComponent],
       providers: [
-        { provide: XpertSettingsService, useValue: { open: jest.fn() } },
+        { provide: XpertWorkspaceService, useValue: { getAllMy: jest.fn() } },
         provideRouter([{ path: '**', component: DummyComponent }]),
         {
           provide: AssistantBindingService,
@@ -302,19 +252,76 @@ describe('CloudSidebarAssistantsComponent', () => {
     jest.restoreAllMocks()
   })
 
-  it('opens editable Assistant settings in the Dialog without navigating to Studio', () => {
-    const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
-    const settings = TestBed.inject(XpertSettingsService)
-    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate')
-    const event = new Event('click')
-    const stop = jest.spyOn(event, 'stopPropagation')
-    fixture.componentInstance.openAssistantSettings(event, { id: 'editable' })
-    expect(settings.open).toHaveBeenCalledWith(expect.anything(), 'editable')
-    expect(navigate).not.toHaveBeenCalled()
-    expect(stop).toHaveBeenCalled()
+  it('resolves the current user binding even without workspace editing permission', async () => {
     store.hasPermission.mockReturnValue(false)
-    fixture.componentInstance.openAssistantSettings(event, { id: 'blocked' })
-    expect(settings.open).toHaveBeenCalledTimes(1)
+    const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    expect(fixture.componentInstance.boundXpert()?.id).toBe('bound-xpert')
+    expect(fixture.componentInstance.canCreateDigitalExpert()).toBe(false)
+  })
+
+  it('filters the sidebar and creation destination without replacing the authoring workspace or Bosi', async () => {
+    store.hasPermission.mockReturnValue(true)
+    assistantBindingService.getAvailableXperts.mockReturnValue(
+      of([
+        { id: 'bound-xpert', workspaceId: 'workspace-1' },
+        { id: 'one', workspaceId: 'workspace-1' },
+        { id: 'two', workspaceId: 'workspace-2' },
+        { id: 'shared' }
+      ])
+    )
+    const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
+    fixture.componentRef.setInput('embedded', true)
+    const component = fixture.componentInstance
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
+    const host: HTMLElement = fixture.nativeElement
+    fixture.detectChanges()
+    await fixture.whenStable()
+    fixture.detectChanges()
+    expect(host.querySelector('[data-inline-groups]')).not.toBeNull()
+    expect(component.filteredXperts().map((item) => item.id)).toEqual(['one', 'two', 'shared'])
+
+    const workspace = { id: 'workspace-2', name: 'Sales', status: 'active' as const, ownerId: 'owner' }
+    const capabilities = { canRead: true, canRun: true, canWrite: false, canManage: false }
+    component.workspaces.selected.set({ ...workspace, capabilities })
+    fixture.detectChanges()
+    expect(host.querySelector('[data-assistant-workspace]')?.textContent).toContain('Sales')
+    expect(host.querySelector('.cloud-sidebar-assistants__subtitle')?.textContent).toContain('1')
+    expect(host.querySelector('[data-inline-groups]')).toBeNull()
+    expect(host.querySelector('.cloud-sidebar-assistants__create')).toBeNull()
+    expect(component.directoryAssistants('').map((item) => item.id)).toEqual(['two'])
+    expect(component.boundXpert()?.id).toBe('bound-xpert')
+    expect(component.selectedWorkspace()?.id).toBe('workspace-1')
+    component.workspaces.selected.set({ ...workspace, capabilities: { ...capabilities, canWrite: true } })
+    fixture.detectChanges()
+    host.querySelector<HTMLButtonElement>('.cloud-sidebar-assistants__create')!.click()
+    expect(navigate).toHaveBeenCalledWith(['/xpert/w', 'workspace-2', 'xperts'])
+    component.workspaces.selected.set(null)
+    fixture.detectChanges()
+    expect(host.querySelector('[data-inline-groups]')).not.toBeNull()
+    expect(component.filteredXperts()).toHaveLength(3)
+  })
+
+  it('keeps hidden workspaces in place when reordering filtered assistants', async () => {
+    store.hasPermission.mockReturnValue(true)
+    assistantBindingService.getAvailableXperts.mockReturnValue(
+      of([
+        { id: 'first', workspaceId: 'sales' },
+        { id: 'hidden', workspaceId: 'other' },
+        { id: 'last', workspaceId: 'sales' }
+      ])
+    )
+    const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
+    fixture.componentRef.setInput('embedded', true)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const component = fixture.componentInstance
+    component.workspaces.selected.set({ id: 'sales', name: 'Sales', ownerId: 'owner', status: 'active' })
+    component.reorderAssistants(0, 1)
+    expect(component.visibleXperts().map((item) => item.id)).toEqual(['last', 'first'])
+    component.workspaces.selected.set(null)
+    expect(component.visibleXperts().map((item) => item.id)).toEqual(['last', 'hidden', 'first'])
   })
 
   it('hides the current Bosi assistant from the normal assistant list', async () => {
@@ -324,10 +331,10 @@ describe('CloudSidebarAssistantsComponent', () => {
     await fixture.whenStable()
     fixture.detectChanges()
 
-    const names = Array.from(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
-      item.textContent.trim()
+    const names = Array.from<Element>(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map(
+      (item) => item.textContent.trim()
     )
-    const descriptions = Array.from(
+    const descriptions = Array.from<Element>(
       fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__description')
     ).map((item) => item.textContent.trim())
 
@@ -383,8 +390,8 @@ describe('CloudSidebarAssistantsComponent', () => {
     await fixture.whenStable()
     fixture.detectChanges()
 
-    const names = Array.from(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
-      item.textContent.trim()
+    const names = Array.from<Element>(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map(
+      (item) => item.textContent.trim()
     )
 
     expect(names).toEqual(['Operations / Published Assistant'])
@@ -426,7 +433,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     fixture.detectChanges()
 
     const names = () =>
-      Array.from(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
+      Array.from<Element>(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
         item.textContent.replace(/\s+/g, ' ').trim()
       )
 
@@ -512,8 +519,8 @@ describe('CloudSidebarAssistantsComponent', () => {
     await fixture.whenStable()
     fixture.detectChanges()
 
-    const names = Array.from(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
-      item.textContent.trim()
+    const names = Array.from<Element>(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map(
+      (item) => item.textContent.trim()
     )
 
     expect(fixture.componentInstance.shouldRender()).toBe(true)
@@ -664,42 +671,12 @@ describe('CloudSidebarAssistantsComponent', () => {
   it('shows only five assistants by default and expands the remaining assistants on demand', async () => {
     assistantBindingService.getAvailableXperts.mockReturnValue(
       of([
-        {
-          id: 'assistant-1',
-          slug: 'assistant-1',
-          title: 'Assistant 1',
+        ...Array.from({ length: 6 }, (_, index) => ({
+          id: `assistant-${index + 1}`,
+          slug: `assistant-${index + 1}`,
+          title: `Assistant ${index + 1}`,
           latest: true
-        },
-        {
-          id: 'assistant-2',
-          slug: 'assistant-2',
-          title: 'Assistant 2',
-          latest: true
-        },
-        {
-          id: 'assistant-3',
-          slug: 'assistant-3',
-          title: 'Assistant 3',
-          latest: true
-        },
-        {
-          id: 'assistant-4',
-          slug: 'assistant-4',
-          title: 'Assistant 4',
-          latest: true
-        },
-        {
-          id: 'assistant-5',
-          slug: 'assistant-5',
-          title: 'Assistant 5',
-          latest: true
-        },
-        {
-          id: 'assistant-6',
-          slug: 'assistant-6',
-          title: 'Assistant 6',
-          latest: true
-        },
+        })),
         {
           id: 'bound-xpert',
           slug: 'personal-assistant',
@@ -715,7 +692,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     fixture.detectChanges()
 
     const names = () =>
-      Array.from(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
+      Array.from<Element>(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
         item.textContent.trim()
       )
 
@@ -800,7 +777,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     fixture.detectChanges()
 
     const names = () =>
-      Array.from(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
+      Array.from<Element>(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
         item.textContent.trim()
       )
 
@@ -817,8 +794,8 @@ describe('CloudSidebarAssistantsComponent', () => {
     restoredFixture.detectChanges()
 
     expect(
-      Array.from(restoredFixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
-        item.textContent.trim()
+      Array.from<Element>(restoredFixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map(
+        (item) => item.textContent.trim()
       )
     ).toEqual(['Assistant 2', 'Assistant 3', 'Assistant 1'])
   })
@@ -872,7 +849,7 @@ describe('CloudSidebarAssistantsComponent', () => {
       'support'
     ])
     expect(
-      Array.from(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__filter')).map((item) =>
+      Array.from<Element>(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__filter')).map((item) =>
         item.textContent.trim()
       )
     ).toEqual(['XP.Assistant.CategoryAll', 'Finance', 'Support'])
@@ -942,8 +919,8 @@ describe('CloudSidebarAssistantsComponent', () => {
     fixture.componentInstance.selectCategory('team')
     fixture.detectChanges()
 
-    const names = Array.from(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
-      item.textContent.trim()
+    const names = Array.from<Element>(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map(
+      (item) => item.textContent.trim()
     )
 
     expect(fixture.componentInstance.activeCategory()).toBe('all')
@@ -981,8 +958,8 @@ describe('CloudSidebarAssistantsComponent', () => {
     await fixture.whenStable()
     fixture.detectChanges()
 
-    const names = Array.from(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map((item) =>
-      item.textContent.trim()
+    const names = Array.from<Element>(fixture.nativeElement.querySelectorAll('.cloud-sidebar-assistants__name')).map(
+      (item) => item.textContent.trim()
     )
 
     expect(names).toEqual(['Other Assistant', 'Bosi'])

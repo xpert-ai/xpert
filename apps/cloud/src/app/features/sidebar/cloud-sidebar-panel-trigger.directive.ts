@@ -15,6 +15,7 @@ import { CloudSidebarHoverPanelDirective } from './cloud-sidebar-hover-panel.dir
 export interface SidebarPanelContext {
   /** The current panel's search text. Business templates retain their own typed resource context. */
   $implicit: string
+  holdOpen: (held: boolean) => void
   assistant?: IXpert
 }
 

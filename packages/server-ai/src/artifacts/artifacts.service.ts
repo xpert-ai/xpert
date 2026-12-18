@@ -1,3 +1,5 @@
+import { replaceShare, revokeSnapshot } from './artifact-share-slot'
+import { assertSnapshotRequest, assertSnapshotVersion } from './public-snapshots/policy'
 import { listArtifactShareRecipients, hasArtifactOrganizationAccess } from './artifact-share-recipients'
 import type { ArtifactShareRecipientsInput } from '@xpert-ai/plugin-sdk'
 import { readArtifactVersion } from './artifact-version-reader'
@@ -80,7 +82,6 @@ import {
     getRequestIp,
     hashString,
     isExpired,
-    linkMatchesShare,
     matchesCustomPrincipal,
     normalizeAccessInput,
     normalizeOptionalString,
@@ -427,6 +428,7 @@ export class ArtifactsService implements ArtifactsApi {
         }
 
         const version = await this.persistence.resolveLinkVersion(link, artifact)
+        if (this.sourcePolicies.publicSnapshot(artifact)) assertSnapshotVersion(artifact, version)
         return { link, artifact, version }
     }
 
@@ -590,7 +592,9 @@ export class ArtifactsService implements ArtifactsApi {
             expiresAt,
             allowDownload: input.presentation?.allowDownload ?? true
         })
-        const slug = await this.persistence.createUniqueSlug()
+        const slug = await this.persistence.createUniqueSlug(
+            this.sourcePolicies.publicSnapshot(artifact) ? 32 : undefined
+        )
         const link = repositories.link.create({
             ...scope,
             createdById: this.persistence.resolveCurrentScope(defaults).userId ?? undefined,
@@ -657,50 +661,23 @@ export class ArtifactsService implements ArtifactsApi {
             userId: this.persistence.resolveCurrentScope(defaults).userId
         })
 
-        return this.persistence.withLockedArtifact(artifact, async (lockedArtifact, repositories) => {
-            const artifactId = normalizeRequiredString(lockedArtifact.id, 'artifact.id')
-            const versionMode = normalizeVersionMode(input.versionMode, input.artifactVersionId)
-            const version = await this.persistence.resolveRequestedVersionFromRepository(
-                lockedArtifact,
-                versionMode,
-                input.artifactVersionId,
-                repositories.version
-            )
-            const current = await repositories.link.findOne({
-                where: { artifactId, shareKey, status: 'active' },
-                relations: ['artifact']
-            })
-            if (current && isExpired(current)) {
-                current.status = 'expired'
-                await repositories.link.save(current)
-            }
-            const active = current && current.status === 'active' ? current : null
-            if (active && linkMatchesShare(active, input, versionMode, version)) {
-                const canonicalUrl = this.presentation.buildPublicUrl(active.slug, undefined, lockedArtifact)
-                if (active.publicUrl !== canonicalUrl) {
-                    active.publicUrl = canonicalUrl
-                    await repositories.link.save(active)
-                }
-                return {
-                    link: this.presentation.serializeLink(active, undefined, lockedArtifact, version),
-                    outcome: 'reused'
-                }
-            }
+        const snapshot = this.sourcePolicies.publicSnapshot(artifact)
+        if (snapshot) assertSnapshotRequest(input)
+        return replaceShare(
+            this.persistence,
+            this.presentation,
+            artifact,
+            input,
+            !!snapshot,
+            this.persistence.resolveCurrentScope(defaults).userId,
+            (locked, repositories) => this.createArtifactLinkRecord(locked, input, defaults, repositories, shareKey)
+        )
+    }
 
-            const replacedLinkId = active?.id ?? null
-            if (active) {
-                active.status = 'revoked'
-                active.revokedAt = new Date()
-                await repositories.link.save(active)
-                await this.persistence.recordAccessLog(active, 'revoked', { statusCode: 200 })
-            }
-            const link = await this.createArtifactLinkRecord(lockedArtifact, input, defaults, repositories, shareKey)
-            return {
-                link,
-                outcome: replacedLinkId ? 'replaced' : 'created',
-                ...(replacedLinkId ? { replacedLinkId } : {})
-            }
-        })
+    /** Registered snapshot publishers own their payload and confirmation flow. */
+    async assertGenericMutation(artifactId: string) {
+        const artifact = await this.persistence.resolveScopedArtifact(artifactId, {})
+        if (this.sourcePolicies.publicSnapshot(artifact)) throw new ForbiddenException('ARTIFACT_SNAPSHOT_MANAGED')
     }
 
     private async revokeArtifactShareWithDefaults(
@@ -708,6 +685,8 @@ export class ArtifactsService implements ArtifactsApi {
         defaults: ArtifactsRuntimeScope
     ): Promise<ArtifactLinkRecord | null> {
         const artifact = await this.persistence.resolveScopedArtifact(input.artifactId, defaults, true)
+        if (this.sourcePolicies.publicSnapshot(artifact))
+            throw new ForbiddenException('ARTIFACT_SNAPSHOT_LINK_REQUIRED')
         const shareKey = normalizeRequiredString(input.shareKey, 'shareKey')
         const link = await this.linkRepository.findOne({
             where: {
@@ -777,6 +756,10 @@ export class ArtifactsService implements ArtifactsApi {
         defaults: ArtifactsRuntimeScope
     ): Promise<ArtifactLinkRecord> {
         const link = await this.persistence.resolveScopedLink(idOrSlug, defaults)
+        if (!link.artifact.userId && link.artifact.projectId && this.sourcePolicies.publicSnapshot(link.artifact)) {
+            const actor = this.persistence.resolveCurrentScope(defaults)
+            return this.presentation.serializeLink(await revokeSnapshot(this.persistence, link, actor.userId))
+        }
         if (link.status !== 'revoked') {
             link.status = 'revoked'
             link.revokedAt = new Date()
@@ -987,10 +970,11 @@ export class ArtifactsService implements ArtifactsApi {
 }
 
 /** Resolves the host used in copied Artifact links, preferring the frontend origin. */
-function resolveArtifactsPublicBaseUrl() {
+function resolveArtifactsPublicBaseUrl(publicSnapshot = false) {
     return (
         normalizeOptionalString(process.env.PUBLIC_BASE_URL) ??
         normalizeOptionalString(process.env.ARTIFACTS_PUBLIC_BASE_URL) ??
+        (publicSnapshot ? normalizeOptionalString(environment.baseUrl) : undefined) ??
         normalizeOptionalString(environment.clientBaseUrl) ??
         normalizeOptionalString(environment.baseUrl) ??
         'http://localhost:3000'

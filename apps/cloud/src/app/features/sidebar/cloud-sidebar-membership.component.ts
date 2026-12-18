@@ -28,7 +28,7 @@ let nextMembershipPanelId = 0
   ],
   templateUrl: './cloud-sidebar-membership.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block w-full' }
+  host: { class: 'block shrink-0 empty:hidden' }
 })
 export class CloudSidebarMembershipComponent {
   readonly collapsed = input(false)

@@ -1,3 +1,4 @@
+import { executionViewLink } from '../../../../../../tools/remote-components/execution-views'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { z } from 'zod/v3'
@@ -69,6 +70,17 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
   const [search, setSearch] = useState(initial.search ?? ''),
     [source, setSource] = useState(initial.source ?? '')
   const [recordedBy, setRecordedBy] = useState(initial.recordedById ?? '')
+  const [activity, setActivity] = useState(false)
+  useEffect(() => {
+    if (synthetic) return
+    let active = true
+    void executionViewLink(request, 'available').then((value) => {
+      if (active) setActivity(value === true)
+    })
+    return () => {
+      active = false
+    }
+  }, [synthetic, reload])
   const generation = useRef(0)
   const persist = (patch: Partial<ViewState>) => {
     const state: ViewState = {
@@ -219,6 +231,17 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-baseline gap-3">
             <h1 className="text-xl font-semibold tracking-tight">{t('title')}</h1>
+            {activity && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={async () => {
+                  if (!(await executionViewLink(request, 'open'))) setError(t('actionFailed'))
+                }}
+              >
+                {t('activityCenter')}
+              </Button>
+            )}
             {synthetic && <span className="text-xs text-muted-foreground">{t('sample')}</span>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -516,6 +539,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
         )}
       </div>
       <ExecutionDetail
+        activity={activity}
         locate={range}
         timeZone={query.timeZone}
         id={id}

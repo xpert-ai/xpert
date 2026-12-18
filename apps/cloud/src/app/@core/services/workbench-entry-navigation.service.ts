@@ -13,6 +13,7 @@ import { API_PREFIX } from '../state/constants'
 import { Store } from '../state'
 import { OrganizationsService } from './organizations.service'
 import { ScopeService } from './scope.service'
+import { WorkbenchViewNavigation } from './workbench-view-navigation.service'
 
 /** Cross-surface entry; notification read state and source business decisions stay with their owners. */
 @Injectable({ providedIn: 'root' })
@@ -22,10 +23,12 @@ export class WorkbenchEntryNavigation {
   private readonly store = inject(Store)
   private readonly organizations = inject(OrganizationsService)
   private readonly scope = inject(ScopeService)
+  private readonly views = inject(WorkbenchViewNavigation)
   private revision = 0
 
   async open(value: WorkbenchEntryTarget) {
     const target = parseWorkbenchEntryTarget(value)
+    const sameScope = (this.store.organizationId ?? null) === target.organizationId
     const current = await this.activateScope(target.organizationId)
     if (!current?.()) return false
     if (target.target === 'project.pipelines') {
@@ -37,7 +40,7 @@ export class WorkbenchEntryNavigation {
         }
       })
     }
-    return this.openView(target, current)
+    return this.openView(target, current, sameScope)
   }
 
   async openConversation(action: OpenConversationAction, scope: { organizationId: string | null; projectId: string }) {
@@ -60,7 +63,11 @@ export class WorkbenchEntryNavigation {
     return () => current() && (this.store.organizationId ?? null) === organizationId
   }
 
-  private async openView(target: Extract<WorkbenchEntryTarget, { target: 'workbench.view' }>, current: () => boolean) {
+  private async openView(
+    target: Extract<WorkbenchEntryTarget, { target: 'workbench.view' }>,
+    current: () => boolean,
+    sameScope: boolean
+  ) {
     const { projectId, viewKey, selectionId, parameters } = target
     const entry = parseWorkbenchEntry(
       await firstValueFrom(
@@ -81,6 +88,10 @@ export class WorkbenchEntryNavigation {
       JSON.stringify(entry.view.parameters) !== JSON.stringify(parameters)
     )
       return false
+    if (sameScope) {
+      const local = this.views.openHere(entry.assistant.id, entry.view, { projectId })
+      if (local) return local
+    }
     return this.router.navigate(['/chat/x', entry.assistant.id, ...(projectId ? ['p', projectId] : []), 'c'], {
       queryParams: {
         view: viewKey,

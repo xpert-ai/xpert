@@ -54,6 +54,27 @@ describe('PluginApplicationService initialization refresh', () => {
     jest.restoreAllMocks()
   })
 
+  it('loads lightweight directory cards and the separate marketplace projection without fetching full catalogs', () => {
+    service.getCards().subscribe()
+    service.getMarketplaceApplications().subscribe()
+    http.expectOne({ method: 'GET', url: '/api/plugin-applications/catalog/cards' }).flush([])
+    http.expectOne({ method: 'GET', url: '/api/plugin/marketplace/applications/catalog' }).flush({ items: [] })
+    expect(workspaceRefresh).not.toHaveBeenCalled()
+  })
+
+  it('fetches the cover for one contribution using both its package and app name', () => {
+    const images = jest.fn()
+    service.getCardImages(input.pluginName, input.appName).subscribe(images)
+    const req = http.expectOne(
+      (request) => request.method === 'GET' && request.url === '/api/plugin-applications/catalog/images'
+    )
+    expect(req.request.params.get('pluginName')).toBe(input.pluginName)
+    expect(req.request.params.get('appName')).toBe(input.appName)
+    const result = { cover: '/screenshots/first.webp', icon: null }
+    req.flush(result)
+    expect(images).toHaveBeenCalledWith(result)
+  })
+
   function listRequest() {
     return http.expectOne((request) => request.url === '/api/xpert-workspace/my')
   }

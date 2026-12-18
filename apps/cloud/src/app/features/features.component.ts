@@ -14,6 +14,7 @@ import {
   OnInit,
   Renderer2,
   inject,
+  linkedSignal,
   signal,
   viewChild
 } from '@angular/core'
@@ -153,12 +154,21 @@ export class FeaturesComponent implements OnInit {
   )
   readonly renderedSidebarCollapsed = computed(() =>
     shouldExpandSidebarForEntryOnboarding(
-      this.sidebarCollapsed(),
+      this.compactChat() ? !this.chatDrawerOpen() : this.sidebarCollapsed(),
       this.entryOnboardingSidebarExpanded() || this.entryOnboardingVisible()
     )
   )
   readonly activeRouteUrl = signal(this.#router.url)
   readonly pendingRouteUrl = signal<string | null>(null)
+  readonly compactChat = computed(() => !!this.isMobile() && /^\/chat(?:[/?#]|$)/.test(this.activeRouteUrl()))
+  // A narrow chat keeps its full workspace when opening navigation. Preserve the desktop preference.
+  readonly chatDrawerOpen = linkedSignal({
+    source: () => (this.compactChat() ? this.activeRouteUrl() : null),
+    computation: () => false
+  })
+  readonly chatDrawerVisible = computed(
+    () => this.compactChat() && !this.platformSidebarHidden() && !this.renderedSidebarCollapsed()
+  )
   readonly settingsLayout = computed(() => /^\/settings(?:\/|$)/.test(this.activeRouteUrl().split(/[?#]/)[0]))
   readonly hostProvidesProjectDirectory = computed(() => {
     if (window.parent === window) return false
@@ -421,11 +431,12 @@ export class FeaturesComponent implements OnInit {
   }
 
   toggleSidebar() {
-    this.sidebarCollapsed.update((collapsed) => !collapsed)
+    this.onCollapsedChange(!this.renderedSidebarCollapsed())
   }
 
   onCollapsedChange(collapsed: boolean) {
-    this.sidebarCollapsed.set(collapsed)
+    if (this.compactChat()) this.chatDrawerOpen.set(!collapsed)
+    else this.sidebarCollapsed.set(collapsed)
   }
 
   private applySidebarDefault(organization: IOrganization | null | undefined, scope: ActiveScope) {

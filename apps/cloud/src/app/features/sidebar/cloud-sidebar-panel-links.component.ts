@@ -14,6 +14,8 @@ export interface SidebarPanelLink {
   icon?: string
   queryParams?: { [key: string]: string | null }
   queryParamDefaults?: { [key: string]: string }
+  /** Some sections have multiple canonical and legacy routes for a single destination. */
+  active?: boolean
   exact?: boolean
   preserveQueryParams?: boolean
 }
@@ -73,6 +75,7 @@ export class CloudSidebarPanelLinksComponent {
   })
 
   isActive(item: SidebarPanelLink) {
+    if (item.active !== undefined) return item.active
     this.url()
     const target = this.router.createUrlTree([item.path], { queryParams: item.queryParams })
     const current = this.router.parseUrl(this.router.url)

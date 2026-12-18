@@ -1,38 +1,37 @@
+import { ACTIVITY_VIEW_KEY, ActivityCenterService } from '../../@core/services/activity-center.service'
 import { SidebarSearchResultsComponent } from './search/sidebar-search-results.component'
-import { WORKBENCH_VIEW_MENU_CLICK } from '../chat/bosi/bosi-workbench-view-url-state.service'
+import { WorkbenchViewNavigation } from '../../@core/services/workbench-view-navigation.service'
+import { injectWorkbenchMenu, openAssistantView, workbenchTarget } from './cloud-sidebar-workbench'
 import { CloudSidebarGroupsComponent } from './cloud-sidebar-groups.component'
 import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
 import {
-  ASSISTANT_LIBRARY_VIEW,
-  openAssistantLibrary,
+  ASSISTANT_SETTINGS_VIEW,
+  assistantMenuItems,
+  isLibraryView,
   AssistantMenuItem,
-  AssistantMenuState,
   AssistantConversationState,
   EMPTY_ASSISTANT_MENU_STATE,
-  EMPTY_ASSISTANT_CONVERSATION_STATE,
-  shouldShowAssistantMenuItem,
-  toAssistantMenuItem
+  EMPTY_ASSISTANT_CONVERSATION_STATE
 } from './cloud-sidebar-assistant-content'
 import { AssistantProfileDirective } from '@cloud/app/@shared/xpert/assistant-profile/assistant-profile.directive'
 import { CommonModule } from '@angular/common'
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop'
 import {
   DestroyRef,
+  ElementRef,
   ChangeDetectionStrategy,
   Component,
-  ViewContainerRef,
   computed,
   effect,
   inject,
   input,
   signal,
-  untracked
+  viewChild
 } from '@angular/core'
-import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { ZardIconComponent, ZardMenuImports, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { AGENT_WORKBENCH_SLOT } from '@xpert-ai/contracts'
 import { combineLatest, debounceTime, forkJoin, merge, of } from 'rxjs'
 import { catchError, distinctUntilChanged, filter, map, startWith, switchMap } from 'rxjs/operators'
@@ -47,7 +46,6 @@ import {
   IChatConversationUnreadXpertSummary,
   IAssistantBinding,
   IXpert,
-  OrderTypeEnum,
   RequestScopeLevel,
   ScopeService,
   Store,
@@ -59,15 +57,16 @@ import { IconComponent } from '../../@shared/avatar/icon/icon.component'
 import { groupConversations } from '../../xpert/types'
 import { getAssistantRegistryItem } from '../assistant/assistant.registry'
 import {
+  ALL_ASSISTANT_CATEGORY,
   filterAssistantXperts,
   getAssistantBusinessArea,
   getAssistantBusinessAreaInitial,
   getAssistantBusinessAreaName,
+  getAssistantCategories,
   getAssistantDescription,
   getAssistantLabel,
   getAssistantName,
   getAssistantRouteId,
-  getAssistantTagNames,
   isAssistantRouteActive,
   normalizeAssistantXperts,
   normalizeChatPath,
@@ -82,7 +81,10 @@ import {
 
 import { SidebarConversationArchiveButtonComponent } from './conversation-archive.component'
 import { CloudSidebarConversationComponent } from './cloud-sidebar-conversation.component'
-import { WorkbenchAssistantMenuComponent } from '../chat/workbench-chat/workbench-assistant-menu.component'
+import {
+  CloudSidebarAssistantWorkspaceComponent,
+  SidebarAssistantWorkspaces
+} from './cloud-sidebar-assistant-workspace.component'
 
 export { formatConversationUpdatedAt } from './cloud-sidebar-assistants.utils'
 
@@ -101,7 +103,6 @@ const EMPTY_ASSISTANT_STATE: CloudSidebarAssistantState = {
 }
 
 const DEFAULT_VISIBLE_ASSISTANT_COUNT = 5
-const ALL_ASSISTANT_CATEGORY = 'all'
 const ASSISTANT_ORDER_STORAGE_KEY = 'xpert.cloud-sidebar.assistant-order'
 const SYSTEM_ASSISTANT_SCOPE_CODE = AssistantCode.CHAT_COMMON
 const BOSI_SETUP_URL = '/chat/bosi'
@@ -112,6 +113,7 @@ const ASSISTANT_CONVERSATION_PAGE_SIZE = 10
   selector: 'xp-cloud-sidebar-assistants',
   templateUrl: './cloud-sidebar-assistants.component.html',
   styleUrl: './cloud-sidebar-assistants.component.scss',
+  providers: [SidebarAssistantWorkspaces],
   imports: [
     SidebarSearchResultsComponent,
     CloudSidebarGroupsComponent,
@@ -125,8 +127,7 @@ const ASSISTANT_CONVERSATION_PAGE_SIZE = 10
     ZardIconComponent,
     CloudSidebarConversationComponent,
     SidebarConversationArchiveButtonComponent,
-    WorkbenchAssistantMenuComponent,
-    ...ZardMenuImports,
+    CloudSidebarAssistantWorkspaceComponent,
     ...ZardTooltipImports
   ],
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -136,12 +137,16 @@ export class CloudSidebarAssistantsComponent {
   readonly enabled = input(true)
   readonly mode = input<CloudSidebarAssistantsMode>('list')
   readonly embedded = input(false)
+  readonly recentProjects = input<readonly { id?: string; name: string }[]>([])
 
   readonly expanded = signal(true)
   readonly moreExpanded = signal(false)
   readonly expandedAssistantId = signal<string | null>(null)
-  readonly assistantMenus = signal<Record<string, AssistantMenuState>>({})
+  readonly #menuAssistantId = signal<string | null>(null)
   readonly assistantConversations = signal<Record<string, AssistantConversationState>>({})
+  readonly workspaces = inject(SidebarAssistantWorkspaces)
+  readonly searchOpen = signal(false)
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('assistantSearch')
   readonly query = signal('')
   readonly searchQuery = toSignal(toObservable(this.query).pipe(debounceTime(300)), { initialValue: '' })
   readonly category = signal(ALL_ASSISTANT_CATEGORY)
@@ -151,12 +156,12 @@ export class CloudSidebarAssistantsComponent {
   readonly #conversationService = inject(ChatConversationService)
   readonly #destroyRef = inject(DestroyRef)
   readonly #router = inject(Router)
+  readonly #views = inject(WorkbenchViewNavigation)
   readonly #scopeService = inject(ScopeService)
   readonly #store = inject(Store)
   readonly #viewExtensionApi = inject(ViewExtensionApiService, { optional: true })
   readonly #xpertAPI = inject(XpertAPIService)
-  readonly #settings = inject(XpertSettingsService)
-  readonly #viewContainerRef = inject(ViewContainerRef)
+  private readonly rolePermissions = toSignal(this.#store.userRolePermissions$)
   readonly #bosiDefinition = getAssistantRegistryItem(AssistantCode.BOSI)
   readonly organizationId = toSignal(this.#store.selectOrganizationId(), {
     initialValue: this.#store.organizationId ?? null
@@ -248,12 +253,11 @@ export class CloudSidebarAssistantsComponent {
           )
         ).pipe(
           switchMap(() => {
-            const binding$ =
-              isTenantListScope || !this.hasXpertEditPermission()
-                ? of(null)
-                : this.#assistantBindingService
-                    .get(AssistantCode.BOSI, AssistantBindingScope.USER)
-                    .pipe(catchError(() => of(null)))
+            const binding$ = isTenantListScope
+              ? of(null)
+              : this.#assistantBindingService
+                  .get(AssistantCode.BOSI, AssistantBindingScope.USER)
+                  .pipe(catchError(() => of(null)))
 
             const items$ = isTenantListScope
               ? this.#assistantBindingService
@@ -301,16 +305,44 @@ export class CloudSidebarAssistantsComponent {
     return this.xperts().find((xpert) => xpert.id === assistantId) ?? null
   })
   readonly isBosiConfigured = computed(() => !!this.boundXpert())
-  readonly #bosiPanelRequest = signal(0)
-  activateBosiPanel() {
-    this.#bosiPanelRequest.update((count) => count + 1)
-  }
-  readonly bosiLibrary = computed(() => {
-    const bosi = this.boundXpert()
-    return bosi
-      ? this.assistantMenuState(bosi).items.find((item) => item.viewKey === ASSISTANT_LIBRARY_VIEW)
-      : undefined
+  readonly #bosiPanelRequested = signal(false)
+  readonly #bosiMenu = injectWorkbenchMenu({
+    assistant: () => (this.#bosiPanelRequested() ? this.boundXpert() : null),
+    bosi: true,
+    url: this.currentUrl,
+    permissions: this.rolePermissions
   })
+  readonly #assistantMenu = injectWorkbenchMenu({
+    assistant: () => this.listXperts().find((item) => item.id === this.#menuAssistantId()) ?? null,
+    bosi: false,
+    url: this.currentUrl,
+    permissions: this.rolePermissions
+  })
+  readonly bosiViews = this.#bosiMenu.state
+
+  activateBosiPanel() {
+    this.#bosiPanelRequested.set(true)
+    if (this.bosiViews().error) this.#bosiMenu.retry()
+  }
+
+  openBosiView(key: string) {
+    const bosi = this.boundXpert()
+    const target = this.#bosiMenu.target()
+    if (!bosi || !target || !this.bosiViews().items.some((item) => item.viewKey === key)) return
+    return openAssistantView(this.#router, bosi, true, key, target.projectId)
+  }
+
+  readonly #projectTitle = toSignal(inject(TranslateService).stream('XP.MENU.Project'))
+  libraryProjectLabel(viewKey: string | undefined, bosi = false) {
+    if (!isLibraryView(viewKey)) return null
+    const id = (bosi ? this.#bosiMenu : this.#assistantMenu).target()?.projectId
+    if (!id) return null
+    const label = this.#projectTitle()
+    return (
+      this.recentProjects().find((project) => project.id === id)?.name || (typeof label === 'string' ? label : null)
+    )
+  }
+
   readonly #libraryTitle = toSignal(inject(TranslateService).stream('XP.WorkspaceFiles.Title'))
   readonly listXperts = computed(() => {
     const boundId = this.boundXpert()?.id
@@ -318,27 +350,12 @@ export class CloudSidebarAssistantsComponent {
 
     return orderAssistantXperts(items, this.#assistantOrder())
   })
-  readonly categories = computed(() => {
-    const categories: Array<{ value: string; labelKey?: string; labelDefault: string }> = [
-      { value: ALL_ASSISTANT_CATEGORY, labelKey: 'XP.Assistant.CategoryAll', labelDefault: 'All' }
-    ]
-    const seen = new Set<string>([ALL_ASSISTANT_CATEGORY])
-
-    for (const xpert of this.listXperts()) {
-      for (const tag of getAssistantTagNames(xpert)) {
-        const label = tag.trim()
-        const value = label.toLowerCase()
-        if (!label || seen.has(value)) {
-          continue
-        }
-
-        seen.add(value)
-        categories.push({ value, labelDefault: label })
-      }
-    }
-
-    return categories
+  private readonly workspaceId = computed(() => this.workspaces.selected()?.id)
+  readonly workspaceXperts = computed(() => {
+    const id = this.workspaceId()
+    return id ? this.listXperts().filter((item) => item.workspaceId === id) : this.listXperts()
   })
+  readonly categories = computed(() => getAssistantCategories(this.workspaceXperts()))
   readonly showCategoryFilters = computed(() => this.categories().length > 2)
   readonly activeCategory = computed(() => {
     if (!this.showCategoryFilters()) {
@@ -354,7 +371,7 @@ export class CloudSidebarAssistantsComponent {
       return null
     }
 
-    for (const xpert of this.listXperts()) {
+    for (const xpert of this.workspaceXperts()) {
       const businessArea = getAssistantBusinessArea(xpert)
       if (businessArea?.id === filter.id) {
         return businessArea
@@ -364,7 +381,7 @@ export class CloudSidebarAssistantsComponent {
     return null
   })
   readonly filteredXperts = computed(() => {
-    const items = filterAssistantXperts(this.listXperts(), this.searchQuery(), this.activeCategory())
+    const items = filterAssistantXperts(this.workspaceXperts(), this.searchQuery(), this.activeCategory())
     const businessAreaId = this.activeBusinessAreaFilter()?.id
 
     return businessAreaId ? items.filter((xpert) => getAssistantBusinessArea(xpert)?.id === businessAreaId) : items
@@ -375,21 +392,22 @@ export class CloudSidebarAssistantsComponent {
       this.activeCategory() !== ALL_ASSISTANT_CATEGORY ||
       !!this.activeBusinessAreaFilter()
   )
-  readonly defaultVisibleXpertCount = computed(() => DEFAULT_VISIBLE_ASSISTANT_COUNT)
+  readonly showGroups = computed(
+    () =>
+      this.request().scopeLevel === RequestScopeLevel.ORGANIZATION &&
+      !this.workspaceId() &&
+      !this.activeBusinessAreaFilter()
+  )
   readonly visibleXperts = computed(() => {
     const items = this.filteredXperts()
-    if (this.hasAssistantFilter() || this.moreExpanded()) {
-      return items
-    }
-
-    return items.slice(0, this.defaultVisibleXpertCount())
+    return this.hasAssistantFilter() || this.moreExpanded() ? items : items.slice(0, DEFAULT_VISIBLE_ASSISTANT_COUNT)
   })
   readonly hiddenAssistantCount = computed(() => {
     if (this.hasAssistantFilter()) {
       return 0
     }
 
-    return Math.max(this.filteredXperts().length - this.defaultVisibleXpertCount(), 0)
+    return Math.max(this.filteredXperts().length - DEFAULT_VISIBLE_ASSISTANT_COUNT, 0)
   })
   readonly unreadXpertIdsRequest = computed(() => {
     if (this.isCurrentCardMode()) {
@@ -436,19 +454,31 @@ export class CloudSidebarAssistantsComponent {
 
     return new Map<string, IChatConversationUnreadXpertSummary>(entries)
   })
-  readonly assistantCount = computed(() => this.listXperts().length)
   readonly shouldRender = computed(() => this.request().enabled)
 
   constructor() {
+    effect(() => this.searchInput()?.nativeElement.focus())
+    effect(() => {
+      this.workspaceId()
+      this.businessAreaFilter.set(null)
+      this.category.set(ALL_ASSISTANT_CATEGORY)
+      this.moreExpanded.set(false)
+    })
+    effect(() => {
+      if (this.collapsed()) {
+        this.query.set('')
+        this.searchOpen.set(false)
+      }
+    })
     effect(() => {
       this.request()
-      this.assistantMenus.set({})
+      this.#menuAssistantId.set(null)
       this.assistantConversations.set({})
       this.expandedAssistantId.set(null)
     })
-    effect(() => {
-      const bosi = this.boundXpert()
-      if (bosi && this.#bosiPanelRequest()) untracked(() => this.loadAssistantMenu(bosi))
+    effect((cleanup) => {
+      const host = this.boundXpert()?.id
+      if (host) cleanup(this.activity.bindPortraits(host, this.xperts()))
     })
     this.#conversationService.sidebarRefresh$.pipe(takeUntilDestroyed()).subscribe(({ xpertId }) => {
       const xpert = this.listXperts().find((item) => item.id === xpertId)
@@ -523,7 +553,7 @@ export class CloudSidebarAssistantsComponent {
     const title = this.#libraryTitle()
     return this.assistantMenuState(xpert)
       .items.map((item) =>
-        item.viewKey === ASSISTANT_LIBRARY_VIEW && typeof title === 'string' && title !== 'XP.WorkspaceFiles.Title'
+        isLibraryView(item.viewKey) && typeof title === 'string' && title !== 'XP.WorkspaceFiles.Title'
           ? { ...item, title }
           : item
       )
@@ -565,11 +595,14 @@ export class CloudSidebarAssistantsComponent {
     return `cloud-sidebar-assistant-menu-${xpert.id || 'unknown'}`
   }
 
-  assistantMenuState(xpert: IXpert) {
-    return xpert.id ? (this.assistantMenus()[xpert.id] ?? EMPTY_ASSISTANT_MENU_STATE) : EMPTY_ASSISTANT_MENU_STATE
+  assistantMenuState(xpert: Pick<IXpert, 'id'>) {
+    if (xpert.id && xpert.id === this.boundXpert()?.id) return this.bosiViews()
+    return xpert.id && xpert.id === this.#assistantMenu.target()?.assistantId
+      ? this.#assistantMenu.state()
+      : EMPTY_ASSISTANT_MENU_STATE
   }
 
-  assistantConversationState(xpert: IXpert) {
+  assistantConversationState(xpert: Pick<IXpert, 'id'>) {
     return xpert.id
       ? (this.assistantConversations()[xpert.id] ?? EMPTY_ASSISTANT_CONVERSATION_STATE)
       : EMPTY_ASSISTANT_CONVERSATION_STATE
@@ -625,45 +658,44 @@ export class CloudSidebarAssistantsComponent {
 
   openAssistantMenuItem(event: Event, xpert: IXpert, item: AssistantMenuItem) {
     event.stopPropagation()
-    const routeId = getAssistantRouteId(xpert)
-    if (!routeId) {
+    const menu = this.#assistantMenu
+    const target = menu.target()
+    if (!target || xpert.id !== target.assistantId || !menu.state().items.some((view) => view.viewKey === item.viewKey))
       return
-    }
-
-    if (item.viewKey === ASSISTANT_LIBRARY_VIEW) {
-      void openAssistantLibrary(this.#router, routeId)
-      return
-    }
-    const queryParams = { view: item.viewKey, viewLayout: 'maximized' }
-    if (this.isActive(xpert)) {
-      void this.#router.navigate([], {
-        info: WORKBENCH_VIEW_MENU_CLICK,
-        onSameUrlNavigation: 'reload',
-        queryParamsHandling: 'merge',
-        queryParams: { ...queryParams, viewProject: null, viewSelection: null, viewParameters: null }
-      })
-    } else {
-      void this.#router.navigate(['/chat/x', routeId, 'c'], { queryParams })
-    }
+    void openAssistantView(this.#router, xpert, false, item.viewKey, target.projectId)
   }
 
   openAssistantSettings(event: Event, xpert: IXpert) {
     event.stopPropagation()
-    if (!this.canEditAssistant(xpert)) {
-      return
-    }
-
-    const xpertId = xpert.id?.trim()
-    if (!xpertId) {
-      return
-    }
-
-    void this.#settings.open(this.#viewContainerRef, xpertId)
+    const api = this.#viewExtensionApi
+    const assistantId = xpert.id
+    if (!api || !assistantId || !this.canEditAssistant(xpert)) return
+    const request = this.request()
+    const url = this.#router.url
+    api
+      .getSlotViews('agent', assistantId, AGENT_WORKBENCH_SLOT)
+      .pipe(
+        takeUntilDestroyed(this.#destroyRef),
+        catchError(() => of([]))
+      )
+      .subscribe((views) => {
+        if (request !== this.request() || url !== this.#router.url || !this.availableAssistant(xpert)) return
+        const settings = assistantMenuItems(views, null, 'en').find((item) => item.viewKey === ASSISTANT_SETTINGS_VIEW)
+        if (settings)
+          void openAssistantView(
+            this.#router,
+            xpert,
+            false,
+            settings.viewKey,
+            workbenchTarget(url, xpert, false, null)?.projectId ?? null
+          )
+      })
   }
 
   openCreateDigitalExpert(event: Event) {
     event.stopPropagation()
-    const workspaceId = this.selectedWorkspace()?.id?.trim()
+    if (!this.canCreateDigitalExpert()) return
+    const workspaceId = (this.workspaces.selected() ?? this.selectedWorkspace())?.id?.trim()
 
     void this.#router.navigate(workspaceId ? ['/xpert/w', workspaceId, 'xperts'] : ['/xpert/w'])
   }
@@ -673,11 +705,9 @@ export class CloudSidebarAssistantsComponent {
   }
 
   isAssistantMenuItemActive(xpert: IXpert, item: AssistantMenuItem) {
-    if (!this.isActive(xpert) || !viewKeysMatch(item.viewKey, this.currentViewKey())) return false
-    if (item.viewKey !== ASSISTANT_LIBRARY_VIEW) return true
+    const key = this.currentViewKey()
     return (
-      !/^\/chat\/x\/[^/]+\/p\//.test(this.currentUrl()) &&
-      !this.#router.parseUrl(this.#router.url).queryParamMap.get('viewProject')
+      this.isActive(xpert) && (viewKeysMatch(item.viewKey, key) || (isLibraryView(item.viewKey) && isLibraryView(key)))
     )
   }
 
@@ -704,7 +734,8 @@ export class CloudSidebarAssistantsComponent {
   }
 
   canCreateDigitalExpert() {
-    return this.hasXpertEditPermission()
+    const workspace = this.workspaces.selected()
+    return this.hasXpertEditPermission() && (!workspace || workspace.capabilities?.canWrite === true)
   }
 
   bosiLabel() {
@@ -735,6 +766,14 @@ export class CloudSidebarAssistantsComponent {
 
   assistantLabel(xpert: IXpert) {
     return getAssistantLabel(xpert)
+  }
+
+  readonly activity = inject(ActivityCenterService)
+  openAssistantActivity(event: Event, xpert: IXpert) {
+    event.stopPropagation()
+    const routeId = getAssistantRouteId(xpert)
+    if (!routeId || !this.availableAssistant(xpert) || !this.activity.badges()?.counts?.[xpert.id]) return
+    void this.#views.openMenu(xpert.id, { viewKey: ACTIVITY_VIEW_KEY }, ['/chat/x', routeId, 'c'])
   }
 
   hasAssistantRunning(xpert: IXpert) {
@@ -793,12 +832,14 @@ export class CloudSidebarAssistantsComponent {
     this.businessAreaFilter.set(null)
   }
 
-  assistantHeaderCount() {
-    return this.activeBusinessAreaFilter() ? this.filteredXperts().length : this.assistantCount()
-  }
-
   assistantDescription(xpert: IXpert) {
     return this.getLatestConversationTitle(xpert.id) || getAssistantDescription(xpert)
+  }
+
+  toggleSearch(trigger: HTMLButtonElement) {
+    this.searchOpen.update((open) => !open)
+    this.query.set('')
+    if (!this.searchOpen()) trigger.focus()
   }
 
   updateQuery(event: Event) {
@@ -809,51 +850,9 @@ export class CloudSidebarAssistantsComponent {
     this.expanded.update((expanded) => !expanded)
   }
 
-  private loadAssistantMenu(xpert: IXpert) {
-    const assistantId = xpert.id?.trim()
-    if (!assistantId || !this.#viewExtensionApi) {
-      return
-    }
-
-    const current = this.assistantMenus()[assistantId]
-    if (current?.loading || current?.items.length) {
-      return
-    }
-
-    this.updateAssistantMenu(assistantId, {
-      loading: true,
-      items: current?.items ?? [],
-      error: false
-    })
-
-    const request = this.request()
-    this.#viewExtensionApi
-      .getSlotViews('agent', assistantId, AGENT_WORKBENCH_SLOT)
-      .pipe(
-        map((manifests) =>
-          manifests
-            .filter(shouldShowAssistantMenuItem)
-            .map((manifest) => toAssistantMenuItem(manifest))
-            .sort((left, right) => left.order - right.order)
-        ),
-        takeUntilDestroyed(this.#destroyRef),
-        catchError(() => of(null as AssistantMenuItem[] | null))
-      )
-      .subscribe((items) => {
-        if (this.request() !== request) return
-        this.updateAssistantMenu(assistantId, {
-          loading: false,
-          items: items ?? [],
-          error: items === null
-        })
-      })
-  }
-
-  private updateAssistantMenu(assistantId: string, state: AssistantMenuState) {
-    this.assistantMenus.update((menus) => ({
-      ...menus,
-      [assistantId]: state
-    }))
+  loadAssistantMenu(xpert: IXpert) {
+    this.#menuAssistantId.set(xpert.id ?? null)
+    if (this.#assistantMenu.state().error) this.#assistantMenu.retry()
   }
 
   private loadAssistantConversations(xpert: IXpert, append = false) {
@@ -941,19 +940,11 @@ export class CloudSidebarAssistantsComponent {
     const reorderedVisibleItems = [...visibleItems]
     moveItemInArray(reorderedVisibleItems, previousIndex, currentIndex)
 
-    const visibleIds = new Set(
-      reorderedVisibleItems.map((xpert) => xpert.id).filter((id): id is string => typeof id === 'string' && !!id.trim())
-    )
-    let reorderedVisibleIndex = 0
-    const reorderedItems = this.listXperts().map((xpert) => {
-      if (typeof xpert.id !== 'string' || !visibleIds.has(xpert.id)) {
-        return xpert
-      }
-
-      return reorderedVisibleItems[reorderedVisibleIndex++] ?? xpert
-    })
-    const orderedIds = reorderedItems
-      .map((xpert) => xpert.id)
+    const visibleIds = new Set(reorderedVisibleItems.map((item) => item.id))
+    let index = 0
+    // A filtered drag changes only the positions occupied by the visible assistants.
+    const orderedIds = this.listXperts()
+      .map((item) => (visibleIds.has(item.id) ? reorderedVisibleItems[index++].id : item.id))
       .filter((id): id is string => typeof id === 'string' && !!id.trim())
 
     this.#assistantOrder.set(orderedIds)
@@ -987,7 +978,6 @@ export class CloudSidebarAssistantsComponent {
     return title || null
   }
 
-  private readonly rolePermissions = toSignal(this.#store.userRolePermissions$)
   private hasXpertEditPermission() {
     this.rolePermissions()
     return this.#store.hasPermission(AIPermissionsEnum.XPERT_EDIT)

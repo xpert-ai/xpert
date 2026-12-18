@@ -95,6 +95,24 @@ describe('group outbox shared transport', () => {
         jest.useRealTimers()
     })
 
+    it('defers a reply while the target drains its own group delivery and then starts it when idle', async () => {
+        const { service, row, threads, queue, receipts } = await fixture()
+        threads.findOneBy.mockResolvedValueOnce({ status: 'busy', runControl: { state: 'settling' } })
+        await expect(service.route(row.id, row.tenantId)).resolves.toEqual({ status: 'ok' })
+        expect(queue.enqueue).not.toHaveBeenCalled()
+        expect(receipts.update).toHaveBeenCalledWith(
+            { id: row.id, tenantId: row.tenantId, status: 'pending' },
+            { nextAttemptAt: expect.any(Date) }
+        )
+        await service.route(row.id, row.tenantId)
+        expect(queue.enqueue).toHaveBeenCalledTimes(1)
+        expect(queue.enqueue).toHaveBeenCalledWith(
+            expect.objectContaining({
+                headers: expect.objectContaining({ handoffQueue: 'handoff' })
+            })
+        )
+    })
+
     it.each(['idle', 'busy'])(
         'routes a %s runtime through common chat dispatch with a stable receipt identity',
         async (status) => {

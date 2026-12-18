@@ -12,6 +12,8 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
     RequestContext: {
         isTenantScope: () => false,
         hasRole: () => false,
+        hasRoles: () => true,
+        currentApiPrincipal: () => null,
         currentTenantId: () => 'tenant',
         getOrganizationId: () => 'org',
         getLanguageCode: () => 'en-US'
@@ -21,12 +23,19 @@ jest.mock('../../sandbox/sandbox.service', () => ({ SandboxService: class {} }))
 jest.mock('../xpert.service', () => ({ XpertService: class {} }))
 jest.mock('../../xpert-workspace', () => ({ XpertWorkspaceAccessService: class {} }))
 jest.mock('../../xpert-template/xpert-template.service', () => ({ XpertTemplateService: class {} }))
-import { AiModelTypeEnum, LanguagesEnum, ModelFeature, TXpertTeamDraft } from '@xpert-ai/contracts'
+import {
+    AiModelTypeEnum,
+    LanguagesEnum,
+    ModelFeature,
+    SecretTokenBindingType,
+    TXpertTeamDraft
+} from '@xpert-ai/contracts'
 import { ForbiddenException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import {
     AssistantCapabilityProviderRegistry,
     IAssistantCapabilityProvider,
+    RequestContext,
     hasAssistantMiddleware
 } from '@xpert-ai/plugin-sdk'
 import { AssistantConfigurationService } from './assistant-configuration.service'
@@ -47,6 +56,8 @@ import { SandboxService } from '../../sandbox/sandbox.service'
 import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../shared/agent/user-input'
 import { PROJECT_CAPABILITY, ProjectCapabilityProvider } from '../../xpert-project/plugins/project/project.capability'
 import { ProjectTasksCapabilityProvider } from '../../xpert-project/plugins/project-tasks/project-tasks.capability'
+import { ExecutionOverviewCapability } from '../../../../plugins/execution-observability/src/assistant.capability'
+import { FEATURE as OVERVIEW, PROVIDER as ANALYTICS } from '../../../../plugins/execution-observability/src/constants'
 
 function fixture(
     providers: IAssistantCapabilityProvider[] | ((catalog: RealtimeModelCatalog) => IAssistantCapabilityProvider[]) = []
@@ -108,6 +119,120 @@ function fixture(
 const language = LanguagesEnum.English
 const settings = { prompt: 'Answer concisely.', modelId: 'provider/llm', capabilities: [] }
 describe('Assistant configuration authoring', () => {
+    it('enables and removes execution overview through the settings draft without changing other tools or publishing', async () => {
+        const { service, entity, xperts } = fixture([new ExecutionOverviewCapability()])
+        const agent = primaryAgent(entity.draft).entity
+        agent.prompt = 'Assistant instructions'
+        agent.options = { parallelToolCalls: true }
+        applyAssistantMiddleware(entity.draft, {
+            provider: 'existing',
+            key: 'Existing',
+            title: 'Existing',
+            instructions: '',
+            preserveToolConcurrency: true
+        })
+        const original = structuredClone(entity.draft)
+        const locale = jest.spyOn(RequestContext, 'getLanguageCode').mockReturnValue(LanguagesEnum.SimplifiedChinese)
+        try {
+            for (const selection of [[OVERVIEW], [OVERVIEW], []]) {
+                const info = await service.getCapabilities('expert', LanguagesEnum.SimplifiedChinese)
+                expect(info.options).toContainEqual(
+                    expect.objectContaining({
+                        key: OVERVIEW,
+                        label: '执行总览',
+                        required: false,
+                        available: true,
+                        guide: expect.objectContaining({ category: 'development' })
+                    })
+                )
+                entity.draft = await service.previewCapabilities('expert', LanguagesEnum.SimplifiedChinese, {
+                    revision: info.revision,
+                    capabilities: selection
+                })
+                expect((await service.getCapabilities('expert', language)).selected).toEqual(selection)
+                expect(hasAssistantMiddleware(entity.draft, ANALYTICS)).toBe(!!selection.length)
+                expect(entity.draft.connections).toHaveLength(1 + selection.length)
+                expect(primaryAgent(entity.draft).entity.options?.parallelToolCalls).toBe(true)
+                if (selection.length) {
+                    expect(entity.draft.nodes).toContainEqual(
+                        expect.objectContaining({
+                            entity: expect.objectContaining({ provider: ANALYTICS, required: true })
+                        })
+                    )
+                }
+            }
+            expect(entity.draft.nodes).toEqual(original.nodes)
+            expect(entity.draft.connections).toEqual(original.connections)
+            expect(xperts.publish).not.toHaveBeenCalled()
+        } finally {
+            locale.mockRestore()
+        }
+    })
+
+    it('accepts a ChatKit administrator session only for the assistant it is bound to', async () => {
+        const { service } = fixture([new ExecutionOverviewCapability()])
+        const session = jest.spyOn(RequestContext, 'currentApiPrincipal')
+        try {
+            for (const xpertId of ['other', 'expert']) {
+                session.mockReturnValue({
+                    id: 'administrator',
+                    tenantId: 'tenant',
+                    principalType: 'client_secret',
+                    clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
+                    clientSecretId: 'session',
+                    resourceScope: { kind: 'assistant', xpertId }
+                })
+                const info = await service.getCapabilities('expert', language)
+                expect(info.options).toContainEqual(
+                    expect.objectContaining({ key: OVERVIEW, available: xpertId === 'expert' })
+                )
+                const preview = service.previewCapabilities('expert', language, {
+                    revision: info.revision,
+                    capabilities: [OVERVIEW]
+                })
+                if (xpertId === 'expert') expect(hasAssistantMiddleware(await preview, ANALYTICS)).toBe(true)
+                else await expect(preview).rejects.toThrow(/administrator/)
+            }
+        } finally {
+            session.mockRestore()
+        }
+    })
+
+    it('retains a manually connected execution analysis provider when editing capabilities', async () => {
+        const { service, entity } = fixture([new ExecutionOverviewCapability()])
+        applyAssistantMiddleware(entity.draft, {
+            provider: ANALYTICS,
+            key: 'Manual',
+            title: 'Manual',
+            instructions: ''
+        })
+        const setup = await service.getCapabilities('expert', language)
+        expect(setup.options).toContainEqual(expect.objectContaining({ key: OVERVIEW, required: true }))
+        const edited = await service.previewCapabilities('expert', language, {
+            revision: setup.revision,
+            capabilities: []
+        })
+        expect(edited.nodes).toEqual(entity.draft.nodes)
+        expect(edited.connections).toEqual(entity.draft.connections)
+    })
+
+    it('rejects unauthorized execution overview selection even when submitted directly', async () => {
+        const { service } = fixture([new ExecutionOverviewCapability()])
+        const roles = jest.spyOn(RequestContext, 'hasRoles').mockReturnValue(false)
+        try {
+            const info = await service.getCapabilities('expert', language)
+            expect(info.options).toContainEqual(expect.objectContaining({ key: OVERVIEW, available: false }))
+            await expect(
+                service.previewCapabilities('expert', language, {
+                    revision: info.revision,
+                    capabilities: [OVERVIEW]
+                })
+            ).rejects.toThrow(/administrator/)
+        } finally {
+            roles.mockRestore()
+        }
+    })
+
     it('toggles project management independently while retaining the shared selector for project tasks', async () => {
         const { service, entity } = fixture([new ProjectCapabilityProvider(), new ProjectTasksCapabilityProvider()])
         primaryAgent(entity.draft).entity.prompt = 'User instructions'

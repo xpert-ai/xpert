@@ -71,8 +71,7 @@ export async function assertConversationMutationAccess(
                 })
             )
         }
-        await projectService.assertRuntimeAccess(persistedProjectId, persistedXpertId)
-        return
+        return projectService.assertRuntimeAccess(persistedProjectId, persistedXpertId)
     }
 
     if (conversation.purpose === 'group_assistant_runtime' && isGroupRuntime(conversation.id)) return

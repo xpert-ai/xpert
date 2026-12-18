@@ -104,7 +104,11 @@ function fixture() {
 describe('Artifact ownership and resource authorization', () => {
     it('expands only an explicitly opted-in authenticated share, retaining source ACL and draft protection', async () => {
         let allowed = false
-        const policies = { authorize: jest.fn(async () => {}), allowsProjectLinkAudience: jest.fn(() => allowed) }
+        const policies = {
+            publicSnapshot: () => undefined,
+            authorize: jest.fn(async () => {}),
+            allowsProjectLinkAudience: jest.fn(() => allowed)
+        }
         const projects = {
             listReadable: jest.fn(async () => []),
             assertEdit: jest.fn(async () => {

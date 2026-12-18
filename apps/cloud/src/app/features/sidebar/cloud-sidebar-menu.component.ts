@@ -1,31 +1,24 @@
+import { isAssistantRouteActive, viewKeysMatch } from './cloud-sidebar-assistants.utils'
 import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
 import { CloudSidebarModulePanelComponent } from './cloud-sidebar-module-panel.component'
 import { CommonModule } from '@angular/common'
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  output,
-  ViewContainerRef,
-  viewChild
-} from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, viewChild } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router, RouterModule } from '@angular/router'
 import { injectWorkspace, injectWorkspaceId } from '@cloud/app/@core/state'
-import { ZardIconComponent, ZardMenuImports, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { AIPermissionsEnum, isNil } from '@xpert-ai/contracts'
 import { Store } from '../../@core/state'
 import { TranslateService, TranslateModule } from '@ngx-translate/core'
 import { distinctUntilChanged, filter, map, startWith } from 'rxjs'
+import { ActivityCenterService } from '../../@core/services/activity-center.service'
+import { ActivityLauncherComponent } from '../chat/activity/activity-launcher.component'
 import { CloudSidebarAssistantsComponent } from './cloud-sidebar-assistants.component'
 import { CloudSidebarRecentTasksComponent } from './cloud-sidebar-recent-tasks.component'
 import { CloudSidebarProjectsComponent } from './cloud-sidebar-projects.component'
 import { CloudSidebarWorkspacesComponent } from './cloud-sidebar-workspaces.component'
 import { BosiConversationStartIntentService } from '../chat/bosi/bosi-conversation-start-intent.service'
-import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
-import { ASSISTANT_LIBRARY_VIEW, openAssistantLibrary } from './cloud-sidebar-assistant-content'
+import { ASSISTANT_SETTINGS_VIEW, isLibraryView } from './cloud-sidebar-assistant-content'
 import { CloudMenuItem } from './cloud-sidebar-menu.types'
 import { modulePanelLinks } from './cloud-sidebar-module-navigation'
 import { SettingsNavigationService } from '../setting/settings-navigation.service'
@@ -59,12 +52,11 @@ import {
     RouterModule,
     TranslateModule,
     ZardIconComponent,
+    ActivityLauncherComponent,
     CloudSidebarAssistantsComponent,
     CloudSidebarRecentTasksComponent,
     CloudSidebarProjectsComponent,
-    CloudSidebarWorkspacesComponent,
-    ...ZardMenuImports,
-    ...ZardTooltipImports
+    CloudSidebarWorkspacesComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -74,15 +66,21 @@ export class CloudSidebarMenuComponent {
   readonly menus = input.required<CloudMenuItem[]>()
   readonly clicked = output<void>()
 
-  private readonly settings = inject(XpertSettingsService)
   private readonly settingsNavigation = inject(SettingsNavigationService)
-  private readonly viewContainerRef = inject(ViewContainerRef)
   readonly #router = inject(Router)
   readonly #selectedWorkspace = injectWorkspace()
   readonly #workspaceId = injectWorkspaceId()
   readonly #conversationStartIntent = inject(BosiConversationStartIntentService)
-  private readonly assistants = viewChild(CloudSidebarAssistantsComponent)
+  readonly assistants = viewChild(CloudSidebarAssistantsComponent)
+  readonly projects = viewChild(CloudSidebarProjectsComponent)
 
+  readonly activity = inject(ActivityCenterService)
+  readonly activityLauncher = viewChild(ActivityLauncherComponent)
+  readonly activityHost = computed(() => (this.canViewChat() ? this.assistants()?.boundXpert()?.id : null))
+  openActivity(event: Event) {
+    event.stopPropagation()
+    void this.activity.open()
+  }
   readonly currentUrl = toSignal(
     this.#router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -101,26 +99,32 @@ export class CloudSidebarMenuComponent {
   readonly groups = computed(() => {
     this.rolePermissions()
     const groups = buildCloudSidebarMenuGroups(this.menus(), this.canViewChat())
-    return this.store.hasPermission(AIPermissionsEnum.XPERT_EDIT) && this.assistants()?.isBosiConfigured()
-      ? addWorkspaceMoreMenuItem(groups, !!this.assistants()?.bosiLibrary())
-      : groups
+    const assistants = this.assistants()
+    if (!this.canViewChat() || !assistants?.isBosiConfigured()) return groups
+    return addWorkspaceMoreMenuItem(groups, assistants.bosiViews().items)
   })
-
+  readonly bosiViews = computed(() => this.assistants()?.bosiViews())
   private readonly translate = inject(TranslateService)
-  readonly libraryActive = computed(() => {
+  readonly activeBosiView = computed(() => {
     const url = this.currentUrl()
-    if (isCloudResourceLibraryRoute(url)) return true
-    if (!/^\/chat\/bosi\/(?:c|assistant)(?:[/?#]|$)/.test(url)) return false
+    const bosi = this.assistants()?.boundXpert()
+    const dedicated = /^\/chat\/bosi\/(?:c|assistant)(?:[/?#]|$)/.test(url)
+    const generic = bosi && isAssistantRouteActive(url, bosi) && !/^\/chat\/x\/[^/]+\/p\//.test(url)
+    if (!dedicated && !generic) return null
     const params = new URLSearchParams(url.split('#')[0].split('?')[1])
-    return params.get('view') === ASSISTANT_LIBRARY_VIEW && !params.get('viewProject')
+    if (!dedicated && (params.get('viewProject') || !isLibraryView(params.get('view')))) return null
+    return params.get('view') || null
   })
+  readonly libraryActive = computed(
+    () => isCloudResourceLibraryRoute(this.currentUrl()) || isLibraryView(this.activeBosiView())
+  )
 
   activateBosiPanel() {
     this.assistants()?.activateBosiPanel()
   }
 
   bosiActive() {
-    if (this.libraryActive()) return true
+    if (this.libraryActive() || this.activeBosiView()) return true
     return (
       this.groups()
         .find((group) => group.key === 'work')
@@ -149,15 +153,16 @@ export class CloudSidebarMenuComponent {
   }
 
   isMenuItemActive(item: CloudMenuItem, exact = true) {
-    if (item.data?.action === 'openBosiLibrary') return this.libraryActive()
+    if (isLibraryView(item.data?.viewKey)) return this.libraryActive()
+    if (item.data?.viewKey) return viewKeysMatch(item.data.viewKey, this.activeBosiView())
     const link = item.link
-    if (!link || item.data?.action === 'openAssistantSettings' || this.isExternalLink(item)) {
+    if (!link || this.isExternalLink(item)) {
       return false
     }
 
     const currentUrl = normalizeMenuPath(this.currentUrl())
     if (isNewBosiTaskMenuItem(item)) {
-      return !this.libraryActive() && (currentUrl === '/chat/bosi/c' || currentUrl.startsWith('/chat/bosi/c/'))
+      return !this.activeBosiView() && (currentUrl === '/chat/bosi/c' || currentUrl.startsWith('/chat/bosi/c/'))
     }
     if (item.data?.sidebarSection === 'explore') {
       return isCloudMarketplaceHubRoute(this.currentUrl())
@@ -213,7 +218,7 @@ export class CloudSidebarMenuComponent {
 
   routerLinkFor(item: CloudMenuItem) {
     if (
-      item.data?.action === 'openAssistantSettings' ||
+      item.data?.viewKey ||
       item.children?.length ||
       this.isExternalLink(item) ||
       getWorkspaceModuleSection(item) ||
@@ -234,10 +239,12 @@ export class CloudSidebarMenuComponent {
 
   openPrimaryMenu(event: Event, item: CloudMenuItem) {
     if (item.hidden) return
-    if (isNewBosiTaskMenuItem(item) || getWorkspaceModuleSection(item) || item.data?.action) {
+    if (isNewBosiTaskMenuItem(item) || getWorkspaceModuleSection(item) || item.data?.action || item.data?.viewKey) {
       this.onMenuClick(event, item)
       return
     }
+    // Let the panel select a section without resetting an open catalog or dismissing the phone overlay.
+    if (item.data?.panel === 'explore' && (this.isMobile() || this.isActive(item))) return
     // Each module's first entry is available whenever its primary menu is authorized.
     const destination = modulePanelLinks(item.data?.panel, {
       resourceAdmin: false,
@@ -261,16 +268,9 @@ export class CloudSidebarMenuComponent {
   }
 
   onMenuClick(event: Event, item: CloudMenuItem) {
-    if (item.data?.action === 'openBosiLibrary') {
+    if (item.data?.viewKey) {
       event.preventDefault()
-      if (this.assistants()?.bosiLibrary()) {
-        void openAssistantLibrary(this.#router).then(() => this.clicked.emit())
-      }
-      return
-    }
-    if (item.data?.action === 'openAssistantSettings') {
-      event.preventDefault()
-      this.openSettings()
+      this.openBosiView(item.data.viewKey)
       return
     }
     if (isNewBosiTaskMenuItem(item)) {
@@ -306,14 +306,17 @@ export class CloudSidebarMenuComponent {
     this.clicked.emit()
   }
 
-  private openSettings() {
-    this.clicked.emit()
-    void this.settings.openBoundAssistant(this.viewContainerRef)
+  private openBosiView(key: string) {
+    void this.assistants()
+      ?.openBosiView(key)
+      ?.then((navigated) => {
+        if (navigated) this.clicked.emit()
+      })
   }
 
   navigateToWorkspaceModule(section: CloudWorkspaceModuleSection) {
     if (section === 'settings') {
-      this.openSettings()
+      this.openBosiView(ASSISTANT_SETTINGS_VIEW)
       return
     }
     const workspaceId = this.#selectedWorkspace()?.id ?? this.#workspaceId()
@@ -327,9 +330,8 @@ export class CloudSidebarMenuComponent {
   }
 
   onChildClick(event: MouseEvent, item: CloudMenuItem) {
-    if (item.data?.action === 'openAssistantSettings') {
-      event.preventDefault()
-      this.openSettings()
+    if (item.data?.viewKey) {
+      this.onMenuClick(event, item)
       return
     }
     const workspaceSection = getWorkspaceModuleSection(item)
@@ -367,7 +369,7 @@ export class CloudSidebarMenuComponent {
   }
 
   menuTitleKey(item: CloudMenuItem) {
-    if (item.data?.action === 'openBosiLibrary') return 'XP.WorkspaceFiles.Title'
+    if (isLibraryView(item.data?.viewKey)) return 'XP.WorkspaceFiles.Title'
     return item.data?.translationKey ? `XP.MENU.${item.data.translationKey}` : ''
   }
 

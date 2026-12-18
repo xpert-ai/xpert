@@ -130,6 +130,10 @@ export class ArtifactTypesService {
         await provider.assertPublication?.(source, access)
         if (this.provider(source) !== provider) throw unavailable()
     }
+    publicSnapshot(source: TypedArtifactSource) {
+        const sharing = this.provider(source).definition.sharing
+        return sharing?.projectAccess === 'public-snapshot' ? sharing : undefined
+    }
     allowsProjectLinkAudience(source: TypedArtifactSource, link: ArtifactTypeLink) {
         const definition = this.provider(source).definition
         return (

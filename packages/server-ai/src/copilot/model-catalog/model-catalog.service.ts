@@ -1,18 +1,33 @@
 import { ForbiddenException, Injectable } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
-import { AiModelTypeEnum, ParameterRule } from '@xpert-ai/contracts'
+import { AiModelTypeEnum, DefaultModelRole, ICopilot, ParameterRule } from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { ConfigService } from '@xpert-ai/server-config'
 import { t } from 'i18next'
 import { CopilotProviderModelParameterRulesQuery } from '../../copilot-provider/queries/model-parameter-rules.query'
-import { CopilotWithProviderDto } from '../dto'
+import { CopilotDto, CopilotWithProviderDto } from '../dto'
 import { CopilotModelCatalogMode, FindCopilotModelsQuery } from '../queries/copilot-model-find.query'
+import { ResolveDefaultModelQuery } from '../queries/resolve-default-model.query'
 import { ModelParameterRulesInput } from './model-parameter-rules.schema'
 
 @Injectable()
 export class CopilotModelCatalogService {
-    constructor(private readonly queryBus: QueryBus) {}
+    constructor(
+        private readonly queryBus: QueryBus,
+        private readonly configService: ConfigService
+    ) {}
 
     getModels(type: AiModelTypeEnum): Promise<CopilotWithProviderDto[]> {
         return this.queryBus.execute(new FindCopilotModelsQuery(type, CopilotModelCatalogMode.Available))
+    }
+
+    async getDefaultModel(role: DefaultModelRole): Promise<CopilotDto | null> {
+        const copilot = await this.queryBus.execute<ResolveDefaultModelQuery, ICopilot | null>(
+            new ResolveDefaultModelQuery(RequestContext.currentTenantId(), RequestContext.getOrganizationId(), role, [
+                'copilotModel'
+            ])
+        )
+        return copilot ? new CopilotDto(copilot, this.configService.get('baseUrl') as string) : null
     }
 
     async getParameterRules(copilotId: string, input: ModelParameterRulesInput): Promise<ParameterRule[]> {

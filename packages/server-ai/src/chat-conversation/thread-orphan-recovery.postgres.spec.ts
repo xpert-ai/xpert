@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { lastValueFrom, of } from 'rxjs'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { ExecutionTaskControl } from '@xpert-ai/server-core'
+import { ExecutionTaskControl, withTaskControl } from '@xpert-ai/server-core'
 import { XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
 import { viewFixture } from './control-view/testing/view.test-fixture'
 import { ThreadRunControlService } from './thread-run-control.service'
@@ -13,7 +13,11 @@ import { RUN_LEASE_KEY, readRunLease } from './thread-run-lease'
 import { ExecutionControl } from '../execution-control/execution-control.entity'
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { ChatMessage } from '../chat-message/chat-message.entity'
-import { AgentInvocationWaitEntity } from '../agent-invocation/invocation.entity'
+import {
+    AgentInvocationWaitEntity,
+    AgentInvocationEntity,
+    AgentInvocationEventEntity
+} from '../agent-invocation/invocation.entity'
 import { seedExecutionControlScope } from '../execution-control/testing/scope.fixture'
 
 jest.mock('i18next', () => ({ t: (_key: string, options: { defaultValue: string }) => options.defaultValue }))
@@ -26,7 +30,7 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
     const content = 'Saved work and artifact references must survive recovery.'
 
     beforeEach(async () => {
-        f = await viewFixture(url)
+        f = await viewFixture(url, [AgentInvocationEntity, AgentInvocationEventEntity])
         replacement = new ThreadRunControlService(f.db.getRepository(ChatConversationThread), f.db, f.execution)
         await f.db.manager.insert(ChatMessage, {
             ...f.tenant,
@@ -78,13 +82,17 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         })
     }
 
-    async function expectFinalized(expectedContent: ChatMessage['content'] = content) {
+    async function expectFinalized(
+        expectedContent: ChatMessage['content'] = content,
+        cause: 'owner_lost' | 'stopped' = 'owner_lost'
+    ) {
         const thread = await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId })
         expect(thread).toMatchObject({ status: 'error', runControl: null, operation: null })
         expect(thread.runtimeContinuationBlockedAt).toBeInstanceOf(Date)
         expect(readRunLease(thread.metadata)).toBeNull()
         expect(await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).toMatchObject({
             desired: 'terminated',
+            terminationCause: cause,
             graphEnded: true
         })
         expect(await f.tasks.execution(f.executionId)).toMatchObject({ desired: 'terminated', state: 'completed' })
@@ -124,7 +132,7 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
             await expire()
             f.control.onModuleDestroy()
             await replacement.maintainLeases()
-            await expectFinalized()
+            await expectFinalized(content, state === 'running' ? 'owner_lost' : 'stopped')
             const ended = await f.db.manager.findOneByOrFail(XpertAgentExecution, { id: f.executionId })
             await replacement.maintainLeases()
             expect(await replacement.recoverExpiredRun(f.threadId)).toBe(false)
@@ -171,6 +179,123 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
             })
         ])
         expect(control.work[0].settledAt).toBeUndefined()
+    })
+
+    async function delegate(provider = 'xpert') {
+        const root = await f.tasks.execution(f.executionId)
+        const id = randomUUID()
+        const userId = randomUUID()
+        const task = await f.tasks.register({
+            ...f.tenant,
+            kind: 'invocation',
+            resourceId: id,
+            parent: { version: 2, targetId: root.id },
+            policy: 'attached',
+            drainOnPause: true
+        })
+        await f.tasks.claim(task.id)
+        await withTaskControl({ version: 2, targetId: task.id }, () =>
+            f.execution.attach(id, f.executionId, 'attached')
+        )
+        const child = await f.tasks.execution(id)
+        if (!child.claim) await f.tasks.claim(child.id)
+        await f.db.manager.insert(XpertAgentExecution, {
+            ...f.tenant,
+            id,
+            parentId: f.executionId,
+            threadId: f.threadId,
+            status: XpertAgentExecutionStatusEnum.RUNNING
+        })
+        const invocation = {
+            id,
+            scope: { ...f.tenant, userId, parentExecutionId: f.executionId },
+            status: 'running',
+            revision: 1,
+            request: { target: { provider } },
+            controlAdapter: 'native-graph',
+            startPendingId: randomUUID(),
+            startPendingUntil: new Date(0).toISOString()
+        }
+        await f.db.query(
+            `INSERT INTO agent_invocation(id, "tenantId", "organizationId", "ownerId", revision, invocation, "providerSource")
+            VALUES ($1, $2, $3, $4, 1, $5, $6)`,
+            [id, f.tenant.tenantId, f.tenant.organizationId, userId, invocation, { kind: 'builtin' }]
+        )
+        return { id, task }
+    }
+
+    it('closes a lost inline delegate, preserving output and recording one cancellation', async () => {
+        await f.execution.admit(f.executionId, 'delegate')
+        const { id, task } = await delegate()
+        await f.control.cancel(f.threadId, [f.executionId])
+        await expire()
+        await replacement.maintainLeases()
+        await expectFinalized(content, 'stopped')
+        expect((await f.tasks.read(task.id)).state).toBe('completed')
+        expect((await f.tasks.execution(id)).state).toBe('completed')
+        expect((await f.db.manager.findOneByOrFail(XpertAgentExecution, { id })).status).toBe('interrupted')
+        expect(await f.db.manager.findOneByOrFail(AgentInvocationEntity, { id })).toMatchObject({
+            revision: 2,
+            invocation: { status: 'cancelled', controlEvidence: { source: 'native_graph', state: 'settled' } }
+        })
+        await replacement.maintainLeases()
+        expect(await f.db.manager.countBy(AgentInvocationEventEntity, { invocationId: id })).toBe(1)
+    })
+
+    it('retains owner loss across scans until a real cancellation supersedes it', async () => {
+        await delegate('remote')
+        await expire()
+        const cause = async () =>
+            (await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).terminationCause
+        await replacement.maintainLeases()
+        await expectWaiting()
+        expect(await cause()).toBe('owner_lost')
+        await replacement.maintainLeases()
+        expect(await cause()).toBe('owner_lost')
+        await f.control.cancel(f.threadId, [f.executionId])
+        await replacement.maintainLeases()
+        expect(await cause()).toBe('stopped')
+    })
+
+    it('never claims that an external provider stopped, even when forced', async () => {
+        const { id } = await delegate('remote')
+        await f.control.cancel(f.threadId, [f.executionId])
+        await expire()
+        await replacement.maintainLeases()
+        await expectWaiting()
+        expect((await f.makeView().read(f.threadId)).runControl.recovery).toBe('recover')
+        await expect(replacement.forceStop(f.threadId, f.executionId)).rejects.toMatchObject({ status: 409 })
+        expect((await f.db.manager.findOneByOrFail(AgentInvocationEntity, { id })).revision).toBe(1)
+        await expectWaiting()
+    })
+
+    it('requires the same stopping run and a grace period before forcing, and rejects late writes', async () => {
+        await expect(f.control.forceStop(f.threadId, f.executionId)).rejects.toMatchObject({ status: 409 })
+        await f.control.cancel(f.threadId, [f.executionId])
+        await expect(f.control.forceStop(f.threadId, f.executionId)).rejects.toMatchObject({ status: 409 })
+        await f.db.manager.update(
+            ChatConversationThread,
+            { threadId: f.threadId },
+            { runtimeContinuationBlockedAt: new Date(Date.now() - 11000) }
+        )
+        expect(await f.makeView().read(f.threadId)).toMatchObject({
+            runControl: { recovery: 'force' },
+            controlView: { state: 'stopping', actions: { canTerminate: true } }
+        })
+        await expect(f.control.forceStop(f.threadId, randomUUID())).rejects.toMatchObject({ status: 409 })
+        await f.control.forceStop(f.threadId, f.executionId)
+        expect(await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).toMatchObject({
+            terminationCause: 'stopped'
+        })
+        expect((await f.makeView().read(f.threadId)).controlView).toMatchObject({
+            state: 'stopped',
+            actions: { canSend: true }
+        })
+        const next = randomUUID()
+        await replacement.start(f.threadId, next)
+        await f.control.finish(f.threadId, f.executionId, 'idle')
+        await expect(f.control.forceStop(f.threadId, f.executionId)).rejects.toMatchObject({ status: 409 })
+        expect((await f.makeView().read(f.threadId)).controlView.runId).toBe(next)
     })
 
     it.each(['queued', 'running', 'paused', 'unknown'] as const)('preserves a %s attached child', async (state) => {

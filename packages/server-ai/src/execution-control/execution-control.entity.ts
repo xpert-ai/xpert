@@ -31,6 +31,10 @@ export class ExecutionControl extends TenantOrganizationBaseEntity implements IE
     @Column({ type: 'varchar', default: 'running' })
     desired: TExecutionControlIntent
 
+    /** Internal provenance for this attempt. A legacy terminal row with no cause proves no owner loss. */
+    @Column({ type: 'varchar', nullable: true })
+    terminationCause?: 'owner_lost' | 'stopped' | null
+
     @Column({ type: 'int', default: 1 })
     revision: number
 

@@ -1,0 +1,94 @@
+---
+title: 'Assistant Activity center'
+description: 'Find runs across projects in Bosi, then inspect a pipeline, conversation thread, or delegated call in an assistant’s workbench.'
+---
+
+If you cannot remember which conversation started a task, select the **activity count or icon inside the Bosi menu item**. Search for the project in the drawer and select a record to open its details. For completed work, open the full view and select **History**.
+
+## Choose an entry point
+
+| Entry                                                                         | What you can do                                                                                                                                                                          |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Counts or icon inside the **Bosi** menu item                                  | Check current activity in the quick drawer. Select the orange alert count to focus on work that needs attention. Dismiss the drawer to return to the page you were on.                   |
+| **Open activity center** in the drawer, or **Activity center** in Bosi’s menu | Search, group, and filter work across projects. Selecting a record in the drawer opens the Bosi tab with the search and selected record.                                                 |
+| **Activity center** in another assistant’s menu                               | Find related work. Switch between **Initiated here** and **Executed here** to distinguish the assistant that started a job from the one that performed it. Select a node to see details. |
+
+When the sidebar is collapsed, a dot on Bosi indicates activity. An orange dot means something needs attention. Open the Bosi menu to find both counts in the **Activity center** row. Hover over **999+** to see the full count.
+
+Activity center is a built-in Remote View that opens on demand in the same workbench as [Conversation Map](/en/guides/conversation-map) and [Assistant settings](/en/guides/assistant-settings-workbench). Sign in and select your organization. The global entry uses your Bosi binding. If several assistants have the same name, open the one that participated in the run.
+
+## Trace a software delivery
+
+Suppose you remember the name of a bookkeeping assistant project and the runner it used.
+
+1. Search for the project in the drawer. Use **Waiting** or **Needs attention** to find blocked pipelines.
+2. Select **Open activity center**, then **History**. Group by project and filter by **Pipelines**. Check the version, end time, and outcome. One project can have several delivery attempts.
+3. Expand the delivery and click **Inspect**. Check independent installation and testing, correctness and security reviews, review reconciliation, and export. Parallel steps have separate outcomes. An unused rework branch may still show a pending state.
+4. In the execution tree, select the provider call under the implementation task. You can also search **My runs** for `codex`. Check the status, timeline, tool output, and file changes. A runner that recorded no events can still have a known execution outcome.
+5. Use **Open conversation** when a source link is available. To verify the delivered package or installation result, check the receipts described in [Pipeline events and delivery](/en/guides/project-pipelines/events-and-delivery).
+
+### Verify a participating assistant’s work
+
+In the assistant’s **Activity center**, select **Executed here**, open **History**, and search for the project. If the current list is empty, select **View history**. Choose a task in the tree to inspect the attempt and its linked thread.
+
+- **Initiated here** includes pipelines the assistant started and recorded dispatches it requested. **Executed here** shows the branches the assistant performed. One assistant may initiate a Codex call that another assistant executes.
+- Attribution uses the published assistant identity, task attempts and invocation records. A matching display name in another workspace or a role listed only in a template does not establish participation.
+- A task and its thread appear together when execution, project and conversation identifiers match. If the thread later runs again, earlier tasks keep their original execution records.
+
+## Interpret the counts
+
+- The **activity count** includes work in progress and waiting. A pipeline and its explicitly linked tasks and calls count as one root. Several participants can show the same work, so assistant counts cannot be added together. The unfiltered total also includes unconfirmed records. For example, 12 active and 3 unconfirmed records give 15 results. **Needs attention** can overlap other states.
+- **In progress** includes ongoing work. Native runs also require recent evidence. **Waiting** includes queued or paused work and pipelines awaiting action. **Unconfirmed** covers lost connections, insufficient evidence of progress, and unconfirmed cancellations. These records are excluded from the activity count.
+- **History** shows finished executions. When an older task still says queued, Activity center checks its linked provider outcome and native execution end record. Separate attempts stay distinct.
+- The last refresh time tells you when the page read the data. When a runner has reported progress and then goes quiet for over five minutes, its invocation gets a separate progress warning. A runner observation, evidence of progress, and a process heartbeat are different signals. A missing heartbeat alone cannot tell you whether a process has exited.
+
+## Switch between Activity center and Execution Analytics
+
+| Question                                                                                    | View                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which assistant, thread or runner is working on my task, and what can I do next?            | **Activity center** shows projects and execution trees with authorized controls.                                                                     |
+| Which executions in my organization need investigation, and how do duration and usage vary? | **Execution Analytics** (formerly Execution overview) shows a timeline, usage and trends. The Execution administrator can analyze a selected period. |
+
+In Cloud, organization administrators can open **Execution Analytics** from the full Activity center. The current organization must have an accessible published assistant with the analysis middleware and a visible timeline. Cloud prefers the current assistant, then the most recently created eligible assistant. If no assistant is eligible and the App is uninitialized, authorized administrators can select **Set up Execution Analytics** to open App details. This does not start setup automatically.
+
+- Under **My runs**, select a thread or task with a verified personal native execution. Choose **View in Execution Analytics** to open the same execution. A standalone Codex invocation, service or pipeline node without its own native execution keeps its own details.
+- In Execution Analytics, select **Activity center** to open the current assistant’s view when available. Switching views within an assistant keeps the conversation, project and split or maximized layout. Browser Back and Forward also switch views.
+- In a detail dialog, **Locate in my activity** matches the exact execution ID against your history and current activity. If the assistant lacks Activity center or the execution is outside its scope, Cloud checks your personal activity in Bosi. The dialog stays open if no match is available. Organization analytics access does not grant access to another user's conversations, projects or controls.
+
+Both Views assess native runs using the same evidence. **Stored status** comes from the execution record. **Observed status** uses starts, tool receipts, replies, child executions and checkpoints. A running record with no new activity for 15 minutes shows **No recent activity**. Missing evidence yields **Status unverified**. Neither counts the execution as active or terminates it. **Observed until** marks the end of the known observation interval. Projects and threads keep their own lifecycle states. Activity center counts root activities, while analytics counts executions in the selected time range at the selected granularity.
+
+## Enable organization analytics in Bosi
+
+Enable **Execution overview** on Bosi or another existing assistant without initializing the App or creating another assistant. You need organization administrator privileges, assistant editing rights and workspace write access.
+
+1. Make sure the primary agent is visible, structured output is off and the primary model supports tool calls.
+2. In Bosi’s workbench, open **Assistant settings → Capabilities → Development** and turn on **Execution overview**. Expand the description to see a sample question.
+3. Select **Save draft**, review the entire draft, then select **Publish**. Publishing also applies any other unpublished edits to the assistant.
+4. Open **Execution Analytics** in Bosi’s workbench to see the timeline, or start a new conversation and ask “Which executions failed or ran unusually long in the last hour? Include execution IDs and supporting evidence.”
+
+The capability connects the analysis middleware to the primary agent. Its five read-only tools list, summarize, inspect and compare executions and find possible anomalies. The View and tools check administrator access on every read. Turning the capability off and republishing removes only the configuration added by the capability.
+
+If a template or manual configuration already connects the middleware to the primary agent, the capability appears as required. Manage that connection under **Assistant settings → Middleware**. On older versions without the switch, use this section to add `execution_observability.analytics` to the primary agent, mark it **Required**, save and publish.
+
+## Updates and filters
+
+- Bosi loads **My runs** and **My projects** separately on first use. The view keeps the latest list for each tab in memory for up to 30 seconds. Switch back to the same query and page to see the list immediately. The visible list updates in the background when the next check is due.
+- The current list and drawer update while visible. With active work, the next check is in about 10 seconds. If the list stays unchanged, the interval grows to 20 and then 30 seconds. With no active work the interval is 30 seconds. Returning to the view triggers a read only if an update is due.
+- **Pause automatic updates** lets you inspect the list while jobs continue to run. **Refresh** keeps the current content visible until the response arrives. If the read fails, old records disappear and **Reload** retries with the same filters. History loads when you open it, change the query, or refresh manually.
+- Search runs after you pause typing. Grouping, expanding and collapsing groups happen locally. Select a count for items that need attention or verification to filter the list. Select it again to clear the filter. Icons beside titles indicate task types. Each status has an icon and a text label.
+- When you group **My runs** by assistant in Bosi, the group headers use the assistant avatars available in your sidebar. If an image is unavailable, the header shows the configured emoji or the first character of the name. A checklist marks project tasks and a terminal marks executor invocations.
+- Sidebar counts update about every 30 seconds while the browser tab is visible. The sidebar reuses current personal totals returned by Bosi’s **My runs** and the drawer. Search and filters leave the scope of these totals unchanged.
+
+## Scope and limits
+
+**My runs** includes accessible personal threads, project tasks, pipelines, invocations, and managed services. **My projects** summarizes authorized project work and includes the former **Organization** tab. Open the personal scope for private details. The Bosi personal tab in Cloud and the drawer use the same signed-in user permissions. Other assistants show their own branches and may omit inaccessible assistant names and conversation links. A delegated project call must match an owned task in the same authorized project.
+
+A page shows 30 records and can also include a directly selected record. The assistant view matches published versions and linked tasks, calls and pipelines before applying the limit of 500 recent records per source. Bosi applies that limit across its global scope. Search runs on visible records.
+
+When a source reaches its limit, check [Project tasks](/en/guides/project-tasks) or [Conversation Map](/en/guides/conversation-map) for older records. If a source is temporarily unavailable, try refreshing later. Only executions and services connected to the platform are visible.
+
+## Control a specific run
+
+For a thread owned by another assistant, Bosi shows the details and analysis. Open the original conversation in the owning assistant to use its thread controls.
+
+Select an authorized thread in the current list. Available actions depend on the selected execution and your permissions. Check the target before confirming a pause, resume, or termination. Termination can affect dependent work. Wait for the run status to update. If the outcome is unclear, check the original conversation. A request with an unknown outcome is never replayed automatically. Closing or refreshing the view leaves the job alone. The controls do not stop shared runners or terminate an external CLI separately.

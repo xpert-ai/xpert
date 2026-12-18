@@ -37,4 +37,5 @@ export class ApplicationSetupFormComponent {
   readonly state = input.required<ApplicationSetupState>()
   readonly compact = input(false)
   readonly inline = input(false)
+  readonly organizationPage = input(false)
 }

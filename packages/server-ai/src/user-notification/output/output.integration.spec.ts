@@ -1,10 +1,16 @@
-import { NotificationChannels } from '../channels/notification-channels.service'
 import 'reflect-metadata'
+import { OutboxCatalog } from '../agent-outbox/outbox-catalog'
+import { RoutedOutbox } from '../agent-outbox/routed-outbox'
+import { AgentOutboxMiddleware } from '../agent-outbox/agent-outbox.middleware'
+import { agentReminder } from '../agent-outbox/agent-outbox.schema'
+import { AgentOutboxService } from '../agent-outbox/agent-outbox.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
+import { NotificationChannels } from '../channels/notification-channels.service'
 import { IncomingMessage, ServerResponse } from 'node:http'
 import { Socket } from 'node:net'
 import { ForbiddenException } from '@nestjs/common'
-import { QueryBus } from '@nestjs/cqrs'
-import { parseOpenConversationAction } from '@xpert-ai/contracts'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import { parseOpenConversationAction, UserType } from '@xpert-ai/contracts'
 import {
     RequestContextMiddleware,
     type RuntimeCapabilityRegistry,
@@ -55,6 +61,14 @@ const integration = process.env.NOTIFICATIONS_PG_URL ? describe : describe.skip
 integration('agent output with separate PostgreSQL transactions and worker leases', () => {
     const schema = 'agent_output_test_' + randomUUID().replace(/-/g, '')
     const scope = { tenantId: randomUUID(), userId: randomUUID(), organizationId: randomUUID() }
+    const chat = {
+        ...scope,
+        xpertId: randomUUID(),
+        conversationId: randomUUID(),
+        threadId: randomUUID(),
+        executionId: randomUUID()
+    }
+    const canRead = jest.fn(async () => ({ xpertId: chat.xpertId }))
     let mod: TestingModule
     let db: DataSource, dispatch: OutputDispatch, binding: AgentEventBinding, store: OutputStore
     const kind = 'fixture.output',
@@ -77,8 +91,8 @@ integration('agent output with separate PostgreSQL transactions and worker lease
     const source: AgentOutputSource = {
         kinds: [kind, quietKind].map((key) => ({ key, label: { en_US: 'Output', zh_Hans: '输出' } })),
         listPending: async () => pending,
-        acknowledge: async () => {},
-        defer: async () => {},
+        acknowledge: async () => undefined,
+        defer: async () => undefined,
         resolveForRecipient: async (_, ref) =>
             denied.has(ref.key) ? { status: 'forbidden' } : { status: 'visible', title: ref.key }
     }
@@ -143,15 +157,19 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         await db.query(
             'CREATE TABLE external_identity_binding (id uuid PRIMARY KEY,"tenantId" uuid,"userId" uuid,provider varchar,"subjectId" varchar,"updatedAt" timestamptz default now())'
         )
+        await db.query('CREATE TABLE plugin_application_installation (id uuid PRIMARY KEY, "tenantId" uuid)')
         for (const migration of [
             '20261031010000-user-notifications',
             '20261116090000-agent-output',
             '20261117090000-private-decisions',
-            '20261125010000-action-notifications'
+            '20261125010000-action-notifications',
+            '20261206010000-external-actions',
+            '20261207010000-notification-channel-providers',
+            '20261216010000-agent-outbox',
+            '20261216020000-agent-outbox-rules'
         ]) {
             await db.query(readFileSync(join(__dirname, '../migrations', migration + '.sql'), 'utf8'))
         }
-        await db.query('ALTER TABLE agent_output_preference ADD COLUMN delivery jsonb')
         await db.query('INSERT INTO tenant VALUES ($1)', [scope.tenantId])
         await db.query('INSERT INTO "user" VALUES ($1)', [scope.userId])
         binding = await db.manager.save(AgentEventBinding, {
@@ -169,6 +187,18 @@ integration('agent output with separate PostgreSQL transactions and worker lease
             imports: [RuntimeCapabilityModule],
             providers: [
                 OutputDispatch,
+                OutboxCatalog,
+                RoutedOutbox,
+                AgentOutboxService,
+                AgentOutboxMiddleware,
+                {
+                    provide: PublishedXpertAccessService,
+                    useValue: {
+                        getAccessiblePublishedXpert: async () => ({ id: chat.xpertId, title: 'Orders' }),
+                        isPublishedXpertInFamily: async (id: string) => id === chat.xpertId
+                    }
+                },
+                { provide: CommandBus, useValue: {} },
                 PrivateDecisionRouter,
                 WorkbenchDecisionService,
                 OutputStore,
@@ -179,7 +209,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
                     provide: AnnouncementService,
                     useValue: { list: async () => ({ items: [{ title: 'Maintenance' }], total: 1 }) }
                 },
-                { provide: QueryBus, useValue: {} },
+                { provide: QueryBus, useValue: { execute: canRead } },
                 {
                     provide: NotificationChannels,
                     useValue: {
@@ -192,7 +222,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
                 { provide: AgentEventSources, useValue: { resolve: () => ({ outputs: source }) } },
                 {
                     provide: EventBindingAccessService,
-                    useValue: { assertAccessible: async () => {}, conversationAction }
+                    useValue: { assertAccessible: async () => undefined, conversationAction }
                 },
                 {
                     provide: RuntimeMessageAccessService,
@@ -222,11 +252,11 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         notifications = mod.get(UserNotificationService)
         preferences = mod.get('preferenceEditor')
     })
-    function asRecipient<T>(work: () => Promise<T>) {
+    function asRecipient<T>(work: () => Promise<T>, organizationId: string | null = scope.organizationId) {
         const req = Object.assign(new IncomingMessage(new Socket()), {
-            user: { id: scope.userId, tenantId: scope.tenantId }
+            user: { id: scope.userId, tenantId: scope.tenantId, type: UserType.USER }
         })
-        req.headers['organization-id'] = scope.organizationId
+        if (organizationId) req.headers['organization-id'] = organizationId
         return new Promise<T>((resolve, reject) =>
             new RequestContextMiddleware().use(req, new ServerResponse(req), () => work().then(resolve, reject))
         )
@@ -302,19 +332,19 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         expect(
             await db.manager.countBy(UserNotificationEntity, { tenantId: scope.tenantId, userId: scope.userId })
         ).toBe(1)
-        expect((await dispatch.view(d.id, scope.tenantId, scope.userId)).map((i) => i.title).sort()).toEqual(
+        expect((await dispatch.view(d.id, scope)).map((i) => i.title).sort()).toEqual(
             pending
                 .slice(1)
                 .map((r) => r.key)
                 .sort()
         )
-        expect(await dispatch.view(d.id, scope.tenantId, randomUUID())).toEqual([])
+        expect(await dispatch.view(d.id, { ...scope, userId: randomUUID() })).toEqual([])
         denied.add(pending[1].key)
-        expect(await dispatch.view(d.id, scope.tenantId, scope.userId)).toHaveLength(1)
+        expect(await dispatch.view(d.id, scope)).toHaveLength(1)
     })
     it('rolls back a partial handoff, recovers one message and rejects changed facts or audience', async () => {
         const ref = { ...reference(), kind: 'fixture.atomic' }
-        const acknowledge = jest.fn(async () => {})
+        const acknowledge = jest.fn(async () => undefined)
         const collector: AgentOutputSource = {
             ...source,
             kinds: [{ key: ref.kind, label: { en_US: 'Atomic handoff', zh_Hans: '原子交接' } }],
@@ -402,7 +432,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         expect(held.size).toBe(31)
         expect(acknowledged).toEqual(new Set([refs[2].key]))
         expect(held.get(refs[1].key)).toBeNull()
-        expect(Date.parse(held.get(refs[0].key)!)).toBeGreaterThan(Date.now())
+        expect(Date.parse(held.get(refs[0].key) ?? '')).toBeGreaterThan(Date.now())
         await expect(scan()).rejects.toThrow('temporary')
         expect(acknowledged).toEqual(new Set([refs[2].key, ...refs.slice(33).map((r) => r.key)]))
         recovered = true
@@ -478,10 +508,11 @@ integration('agent output with separate PostgreSQL transactions and worker lease
                 (await list()).items.find((n) => n.kind === 'agent.output' && n.source.deliveryId === deliveryId)
             const notice = await find()
             expect(notice).toMatchObject({ items: [{ workbench: { state: 'pending', assistantId: binding.xpertId } }] })
-            const read = () => asRecipient(() => notifications.read(notice!.id))
+            if (!notice) throw new Error('Missing Workbench notice')
+            const read = () => asRecipient(() => notifications.read(notice.id))
             expect(await read()).toMatchObject({ items: [{ workbench: { state: 'pending' } }] })
             state = 'handled'
-            expect(await find()).toMatchObject({ id: notice!.id, items: [{ workbench: { state: 'handled' } }] })
+            expect(await find()).toMatchObject({ id: notice.id, items: [{ workbench: { state: 'handled' } }] })
             allowed = false
             await expect(read()).rejects.toThrow()
             expect(await find()).toBeUndefined()
@@ -509,7 +540,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         })
         try {
             await dispatch.dispatch(await lease(deliveryId), deliveryId)
-            const view = () => dispatch.view(deliveryId, scope.tenantId, scope.userId)
+            const view = () => dispatch.view(deliveryId, scope)
             expect((await view())[0].action?.threadId).toBe('branch-thread')
             conversationAction.mockRejectedValueOnce(new Error('navigation unavailable'))
             expect((await view())[0]).toMatchObject({ title: ref.key, action: null })
@@ -558,7 +589,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         expect(await dispatch.dispatch(await lease(ids[0]), ids[0])).toBe('deferred')
         await edit(null)
         await dispatch.dispatch(await lease(ids[0]), ids[0])
-        const titles = (await dispatch.view(ids[0], scope.tenantId, scope.userId)).map((i) => i.title)
+        const titles = (await dispatch.view(ids[0], scope)).map((i) => i.title)
         expect(titles.sort()).toEqual([first.key, second.key].sort())
         expect(await db.manager.countBy(AgentOutputMember, { deliveryId: frozenMember.deliveryId })).toBe(1)
         expect(await db.manager.findOneByOrFail(AgentOutputDelivery, { id: frozenMember.deliveryId })).toMatchObject({
@@ -659,7 +690,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
             decisionId
         }))
         const patchError = new ForbiddenException('provider refused the patch')
-        const updateDecision = jest.fn(async () => {}).mockRejectedValueOnce(patchError)
+        const updateDecision = jest.fn(async () => undefined).mockRejectedValueOnce(patchError)
         source.submitDecision = submit
         target.mockReset().mockImplementation(async () => ({
             fingerprint: 'verified',
@@ -780,5 +811,138 @@ integration('agent output with separate PostgreSQL transactions and worker lease
             delete source.submitDecision
             await db.manager.update(AgentEventBinding, binding.id, { state: 'enabled' })
         }
+    })
+
+    it('can apply the outbox migration again and rejects records without exactly one source', async () => {
+        const migration = '20261216010000-agent-outbox.sql'
+        const ref = reference()
+        pending = [ref]
+        await collect()
+        const row = await db.manager.findOneByOrFail(AgentOutputMessage, { outputKey: ref.key })
+        await db.query(readFileSync(join(__dirname, '../migrations', migration), 'utf8'))
+        expect(await db.query(readFileSync(join(__dirname, '../migrations/checks', migration), 'utf8'))).toEqual([])
+        expect(await db.manager.findOneByOrFail(AgentOutputMessage, { id: row.id })).toEqual(row)
+        await expect(db.manager.update(AgentOutputMessage, row.id, { bindingId: null })).rejects.toThrow(
+            'ck_agent_output_origin'
+        )
+        await expect(db.manager.update(AgentOutputMessage, row.id, { assistant: {} })).rejects.toThrow(
+            'ck_agent_output_origin'
+        )
+    })
+
+    it('keeps the platform reminder kind separate from plugin outputs', async () => {
+        const ref = { ...reference(), kind: agentReminder.key }
+        await expect(
+            store.collect(binding, sourceContext(binding, new AbortController().signal), {
+                ...source,
+                kinds: [agentReminder],
+                listPending: async () => [ref]
+            })
+        ).rejects.toMatchObject({ status: 403 })
+        expect(await db.manager.countBy(AgentOutputMessage, { outputKey: ref.key })).toBe(0)
+    })
+
+    it('queues an Assistant tool call once without an event binding, opens the original thread and honors access revocation', async () => {
+        const {
+            tools: [notify]
+        } = await mod.get(AgentOutboxMiddleware).createMiddleware({}, chat)
+        const input = { title: 'Delayed orders', message: 'Two orders require attention.' }
+        const config = { metadata: { tool_call_id: 'call-1' } }
+        const invoke = (content = input) => asRecipient(() => notify.invoke(content, config))
+        const records = (await Promise.all([invoke(), invoke()])).map((value) => JSON.parse(value))
+        expect(records.map((r) => r.status).sort()).toEqual(['duplicate', 'queued'])
+        expect(records[0].messageId).toEqual(records[1].messageId)
+        expect(JSON.parse(await invoke({ ...input, title: 'Different' })).status).toBe('conflict')
+        const messageId = records[0].messageId
+        const key = { ...scope, kind: agentReminder.key }
+        expect(await db.manager.countBy(AgentOutputMessage, key)).toBe(1)
+        expect(await db.manager.findOneByOrFail(AgentOutputMessage, { id: messageId })).toMatchObject({
+            ...key,
+            bindingId: null,
+            bindingRevision: null,
+            assistant: { ...input, assistantId: chat.xpertId }
+        })
+        const members = await db.manager.findBy(AgentOutputMember, { messageId })
+        expect(members.map((m) => m.channel)).toEqual(['in_app'])
+        const id = members[0].deliveryId
+        await asRecipient(async () => dispatch.dispatch(await lease(id), id))
+        const snapshot = await asRecipient(() => notifications.snapshot('desktop', true))
+        const item = snapshot.notifications.find((n) => n.kind === 'agent.output' && n.source.deliveryId === id)
+        expect(item).toMatchObject({
+            titles: ['Orders · Delayed orders · Two orders require attention.'],
+            action: {
+                type: 'open_conversation',
+                assistantId: chat.xpertId,
+                conversationId: chat.conversationId,
+                threadId: chat.threadId
+            }
+        })
+        if (!item || item.kind !== 'agent.output') throw new Error('Missing Assistant reminder')
+        for (const organizationId of [randomUUID(), null]) {
+            const foreign = await asRecipient(() => notifications.snapshot('web', true), organizationId)
+            expect(foreign.notifications).toEqual([])
+            expect(foreign.hasMoreNotifications).toBe(false)
+            await expect(asRecipient(() => notifications.read(item.id), organizationId)).rejects.toMatchObject({
+                status: 404
+            })
+            expect((await db.manager.findOneByOrFail(UserNotificationEntity, { id: item.id })).readAt).toBeNull()
+        }
+        expect(await asRecipient(() => notifications.read(item.id))).toMatchObject({
+            read: true,
+            items: [{ action: item.action }]
+        })
+        canRead.mockRejectedValueOnce(new ForbiddenException())
+        await expect(asRecipient(() => notifications.read(item.id))).rejects.toMatchObject({ status: 404 })
+        expect(await dispatch.view(id, { ...scope, userId: randomUUID() })).toEqual([])
+    })
+
+    it('honors opt-out and quiet hours, rechecks before external sends and never repeats an attempt', async () => {
+        const key = { ...scope, kind: agentReminder.key }
+        const input = { title: 'Check complete', message: 'Review the result.' }
+        const notify = (request: string) => asRecipient(() => mod.get(AgentOutboxService).send(chat, input, request))
+        const save = (channel: string, enabled: boolean, quiet: AgentOutputPreference['quiet'] = null) =>
+            asRecipient(() =>
+                preferences.save({
+                    kind: key.kind,
+                    channel,
+                    enabled,
+                    quiet,
+                    delivery: channel === 'in_app' ? null : { enabled, configVersion: 1, config: {} }
+                })
+            )
+        expect((await asRecipient(() => preferences.list())).kinds).toContainEqual(agentReminder)
+        await save('in_app', false)
+        const muted = await notify('muted')
+        expect(muted.status).toBe('muted')
+        expect(await db.manager.countBy(AgentOutputMember, { messageId: muted.messageId })).toBe(0)
+        const time = (minutes: number) => new Date(Date.now() + minutes * 60000).toISOString().slice(11, 16)
+        const channel = 'fixture.push'
+        await save(channel, true, { zone: 'UTC', start: time(-10), end: time(10) })
+        const first = await notify('first')
+        const second = await notify('second')
+        const idFor = async (messageId: string) =>
+            (await db.manager.findOneByOrFail(AgentOutputMember, { messageId, channel })).deliveryId
+        const id = await idFor(first.messageId)
+        expect(await idFor(second.messageId)).toBe(id)
+        const deliver = (delivery: string) =>
+            asRecipient(async () => dispatch.dispatch(await lease(delivery), delivery))
+        send.mockClear()
+        expect(await deliver(id)).toBe('deferred')
+        expect(send).not.toHaveBeenCalled()
+        await save(channel, true)
+        const preference = await db.manager.findOneByOrFail(AgentOutputPreference, { ...key, channel })
+        expect((await db.manager.findOneByOrFail(AgentOutputDelivery, { id })).preferenceRevision).toBe(
+            preference.revision
+        )
+        canRead.mockRejectedValueOnce(new ForbiddenException())
+        await deliver(id)
+        await deliver(id)
+        expect(send).toHaveBeenCalledTimes(1)
+        expect(send).toHaveBeenCalledWith({ title: 'Orders · Check complete · Review the result.' }, expect.any(String))
+        const revoked = await idFor((await notify('revoked')).messageId)
+        canRead.mockRejectedValueOnce(new ForbiddenException())
+        await deliver(revoked)
+        expect((await db.manager.findOneByOrFail(AgentOutputDelivery, { id: revoked })).state).toBe('cancelled')
+        expect(send).toHaveBeenCalledTimes(1)
     })
 })

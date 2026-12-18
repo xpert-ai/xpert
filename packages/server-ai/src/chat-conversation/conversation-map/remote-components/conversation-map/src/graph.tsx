@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useMemo, useEffect, useState, useCallback } from 'react'
+import { traceLabels } from './trace-labels'
+import React, { createContext, useContext, useMemo, useEffect } from 'react'
 import {
     ReactFlow,
     ReactFlowProvider,
@@ -11,8 +12,7 @@ import {
     MiniMap,
     Handle,
     Position,
-    type NodeProps,
-    type NodeChange
+    type NodeProps
 } from '@xyflow/react'
 import {
     Folder,
@@ -38,8 +38,10 @@ import {
 import type { MapNode, MapEdge } from '../../../schema'
 import type { Prefs } from './bridge'
 import type { Labels } from './i18n'
-import { layout, type TopicNode, type NodeSize } from './layout'
+import { layout, type TopicNode } from './layout'
+import { useNodeSizes } from './use-node-sizes'
 import { NodeDetails, NodeUpdatedAt } from './node-details'
+import { ReplyActions } from './reply-actions'
 import { SegmentContent } from './segment-content'
 export type NodeAction = 'locate' | 'rename' | 'side-chat' | 'branch' | 'copy'
 type GraphActions = {
@@ -52,6 +54,8 @@ type GraphActions = {
     selected?: string
     pending: boolean
     segmented?: boolean
+    running?: { conversationId: string; threadId: string }[]
+    inspectRun?: (conversationId: string, threadId: string) => void
 }
 const Actions = createContext<GraphActions | null>(null)
 export const icons = {
@@ -67,6 +71,10 @@ function Topic({ data }: NodeProps<TopicNode>) {
     const { topic, expanded, summary } = data
     const Icon = icons[topic.kind]
     const selected = ctx.selected === topic.id
+    const running =
+        topic.kind === 'conversation'
+            ? ctx.running?.filter((t) => t.conversationId === topic.conversationId)
+            : undefined
     const title =
         topic.kind === 'segment'
             ? (topic.segmentThreads?.find((thread) => thread.current)?.title ??
@@ -107,10 +115,46 @@ function Topic({ data }: NodeProps<TopicNode>) {
                     </TooltipTrigger>
                     <TooltipContent className="max-w-sm break-words">{title}</TooltipContent>
                 </Tooltip>
+                {running?.length === 1 && (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        title={traceLabels(ctx.locale).runLink}
+                        aria-label={traceLabels(ctx.locale).runLink}
+                        className="nodrag mt-0.5 shrink-0 gap-1 px-1 text-xs text-primary"
+                        onClick={(e) => {
+                            e.stopPropagation()
+                            ctx.inspectRun?.(running[0].conversationId, running[0].threadId)
+                        }}
+                    >
+                        <span className="size-2 rounded-full bg-current motion-safe:animate-pulse" />
+                        {traceLabels(ctx.locale).collaboration}
+                    </Button>
+                )}
                 {topic.conversationId && topic.kind !== 'segment' && (
                     <NodeMenu node={topic} labels={ctx.labels} action={ctx.action} />
                 )}
             </div>
+            {running && running.length > 1 && (
+                <div className="nodrag mx-3 mb-2 flex gap-1 overflow-x-auto">
+                    {running.map((t, i) => (
+                        <Button
+                            key={t.threadId}
+                            title={t.threadId}
+                            variant="ghost"
+                            size="sm"
+                            className="text-primary"
+                            onClick={(e) => {
+                                e.stopPropagation()
+                                ctx.inspectRun?.(t.conversationId, t.threadId)
+                            }}
+                        >
+                            <span className="size-2 rounded-full bg-current motion-safe:animate-pulse" />
+                            {traceLabels(ctx.locale).collaboration} · {i + 1}
+                        </Button>
+                    ))}
+                </div>
+            )}
             {topic.kind === 'segment' && (
                 <SegmentContent node={topic} labels={ctx.labels} pending={ctx.pending} action={ctx.action} />
             )}
@@ -119,6 +163,7 @@ function Topic({ data }: NodeProps<TopicNode>) {
                 !(ctx.segmented && topic.kind === 'conversation') && (
                     <div className="px-3 pb-3">
                         <NodeDetails node={topic} labels={ctx.labels} compact={!summary} />
+                        <ReplyActions node={topic} />
                     </div>
                 )}
             {(topic.updatedAt || (topic.conversationId && topic.kind !== 'segment')) && (
@@ -287,23 +332,7 @@ const nodeTypes = { topic: Topic }
 export function TopicGraph(
     props: GraphActions & { items: MapNode[]; edges: MapEdge[]; expanded: Set<string>; prefs: Prefs }
 ) {
-    const [sizes, setSizes] = useState<ReadonlyMap<string, NodeSize>>(() => new Map())
-    const onNodesChange = useCallback((changes: NodeChange<TopicNode>[]) => {
-        setSizes((previous) => {
-            const next = new Map(previous)
-            let changed = false
-            for (const change of changes) {
-                if (change.type !== 'dimensions' || !change.dimensions) continue
-                const { width, height } = change.dimensions
-                const before = previous.get(change.id)
-                if (width > 0 && height > 0 && (before?.width !== width || before?.height !== height)) {
-                    next.set(change.id, { width, height })
-                    changed = true
-                }
-            }
-            return changed ? next : previous
-        })
-    }, [])
+    const { sizes, onNodesChange } = useNodeSizes<TopicNode>()
     const graph = useMemo(
         () => layout(props.items, props.expanded, props.prefs, sizes, props.edges),
         [props.items, props.expanded, props.prefs, sizes, props.edges]

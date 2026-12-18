@@ -1,3 +1,5 @@
+import type { UrlTree } from '@angular/router'
+import { exploreLinks, exploreSection, type ExploreSection } from '../explore/explore-navigation'
 import type { SidebarPanelLink } from './cloud-sidebar-panel-links.component'
 import type { CloudMenuData } from './cloud-sidebar-menu.types'
 
@@ -82,4 +84,40 @@ export function modulePanelLinks(kind: CloudMenuData['panel'], access: SidebarMo
     default:
       return []
   }
+}
+
+/** Resolve deep links separately from the URL we generate for a new selection. */
+export function explorePanelLinks(url: UrlTree, marketplace: boolean): SidebarPanelLink[] {
+  const parts = url.root.children['primary']?.segments.map((segment) => segment.path) ?? []
+  const params = url.queryParamMap
+  const directory = parts[0] === 'explore' && parts.length === 1
+  let section: ExploreSection | undefined
+  if (directory) {
+    section = exploreSection(params.get('tab'), params.get('catalog'), marketplace)
+  } else if (parts[0] === 'explore') {
+    if (parts[1] === 'apps') section = 'applications'
+    if (parts[1] === 'templates') section = 'templates'
+  } else if (parts[0] === 'xpert' && parts[1] === 'w') {
+    const requested = parts.length === 2 ? params.get('section') : null
+    if (requested === 'skills' || parts[3] === 'bosi-skills') section = 'skills'
+    if (requested === 'connectors' || parts[3] === 'bosi-connectors') section = 'connectors'
+  }
+
+  const search = directory && params.get('search')
+  const workspaceId = directory && section === 'connectors' && params.get('workspaceId')
+  const { all, experts, applications, templates, skills, connectors } = exploreLinks
+  const visible = marketplace ? [all, experts, applications, templates, skills, connectors] : [skills, connectors]
+  return visible.map((link) => ({
+    id: link.id,
+    path: '/explore',
+    label: link.fallback,
+    translationKey: link.label,
+    icon: link.icon,
+    active: section === link.id,
+    queryParams: {
+      ...link.params,
+      ...(search ? { search } : {}),
+      ...(link.id === 'connectors' && workspaceId ? { workspaceId } : {})
+    }
+  }))
 }

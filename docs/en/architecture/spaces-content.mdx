@@ -166,8 +166,8 @@ Relevant migration entry points:
 | xpert         | `packages/server-ai/src/artifacts/migrations/20261015-content-resource-policy.sql`            |
 | xpert         | `packages/server-ai/src/knowledgebase/runtime/migrations/20261020-resource-policy.sql`        |
 | xpert         | `packages/server-ai/src/content-resource/documents/migrations/20261021_content_documents.sql` |
-| xpert-plugins | `xpertai/apps/spaces/migrations/20261023-subpages.sql`                                        |
-| xpert-plugins | `xpertai/apps/spaces/migrations/20261023-document-import-origin.sql`                          |
+| xpert-plugins | `xpertai/artifacts/spaces/migrations/20261023-subpages.sql`                                   |
+| xpert-plugins | `xpertai/artifacts/spaces/migrations/20261023-document-import-origin.sql`                     |
 
 These are upgrade entry points, not a universal automatic migration for arbitrary historical databases. Fresh installation also requires normal plugin entity initialization. Current code does not provide a general conversion from old Assistant-owned standalone Spaces to Project Spaces.
 
@@ -180,7 +180,7 @@ Use these source locations to find implementations and adjacent tests:
 | xpert         | `packages/server-ai/src/content-resource/`, `packages/server-ai/src/connector/`, `packages/server-ai/src/xpert-project/` |
 | xpert-sdk     | `packages/core/src/tests/content.test.ts` and the `Client.content` implementation                                        |
 | chatkit-js    | `WorkbenchShell.content.test.tsx`, `editor-lifecycle.test.ts`, `RemoteViewFrame.test.tsx`, `ParentMessenger.test.tsx`    |
-| xpert-plugins | `xpertai/apps/spaces/`, `xpertai/apps/markdown-editor/`, `packages/shadcn-ui/`                                           |
+| xpert-plugins | `xpertai/artifacts/spaces/`, `xpertai/artifacts/markdown-editor/`, `packages/shadcn-ui/`                                 |
 
 The 2026-12-12 run used normal plugin installation, an isolated database, and a real browser for Project library and Markdown acceptance. Targeted platform/Pro tests and plugin build, typecheck, and lifecycle checks passed. Full ChatKit model execution, native Dashboard/Office, and released production combinations were not verified in this run.
 
@@ -196,10 +196,10 @@ The project library plan is now maintained as this architecture page and the use
 | Human library and save protection                               | xpert: `apps/cloud/src/app/features/project/project-content.component.ts`                                                                 |
 | Project resolution and slot                                     | xpert: `packages/server-ai/src/xpert-project/project-content-files.controller.ts`, `view-extension/hosts/project-view-host.definition.ts` |
 | Project membership, roles, archive and file access              | xpert: `packages/server-ai/src/xpert-project/services/project-access-runtime.service.ts`, `project-workspace-files.service.ts`            |
-| At most one Space per Project; required `projectId`             | xpert-plugins: `xpertai/apps/spaces/src/entities.ts`, `spaces.ts`                                                                         |
-| Assistant capability entry separate from resource authorization | xpert-plugins: `xpertai/apps/spaces/src/access.ts`                                                                                        |
-| `catalog: projects`, `scopeId: projectId`, revision/hash checks | xpert-plugins: `xpertai/apps/spaces/src/files.ts`, `documents.ts`                                                                         |
-| Project knowledge binding with revision/access revalidation     | xpert-plugins: `xpertai/apps/spaces/src/knowledge.ts`, `content-knowledge.ts`                                                             |
+| At most one Space per Project; required `projectId`             | xpert-plugins: `xpertai/artifacts/spaces/src/entities.ts`, `spaces.ts`                                                                    |
+| Assistant capability entry separate from resource authorization | xpert-plugins: `xpertai/artifacts/spaces/src/access.ts`                                                                                   |
+| `catalog: projects`, `scopeId: projectId`, revision/hash checks | xpert-plugins: `xpertai/artifacts/spaces/src/files.ts`, `documents.ts`                                                                    |
+| Project knowledge binding with revision/access revalidation     | xpert-plugins: `xpertai/artifacts/spaces/src/knowledge.ts`, `content-knowledge.ts`                                                        |
 
 Plugin tests `tests/project-storage.test.ts`, `tests/capability-entry.test.ts` and `tests/content-knowledge.test.ts` provide regression entry points. `scripts/project-live-acceptance.mjs` and `scripts/project-restart-acceptance.mjs` target live acceptance; they are not ordinary unit tests to run without a specified environment and authorized scope.
 

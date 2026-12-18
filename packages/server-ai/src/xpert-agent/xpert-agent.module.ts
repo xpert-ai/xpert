@@ -1,3 +1,4 @@
+import { ExecutionTraceStore } from '../xpert-agent-execution/trace/trace.store'
 import { WorkerAdmission } from './dynamic-subagents/worker-admission'
 import { BackgroundWorkerStrategy } from './dynamic-subagents/background-strategy'
 import { WorkerRunner } from './dynamic-subagents/worker-runner'
@@ -62,6 +63,7 @@ import { McpAppBundleService } from '../mcp-publication/mcp-app-bundle.service'
     ],
     controllers: [XpertAgentController],
     providers: [
+        ExecutionTraceStore,
         WorkerAdmission,
         BackgroundWorkerStrategy,
         WorkerRunner,

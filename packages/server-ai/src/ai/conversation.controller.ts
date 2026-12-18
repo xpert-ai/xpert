@@ -1,3 +1,4 @@
+import { RunDisplaySnapshotStore } from '../shared/stream/display-snapshot/display-snapshot.store'
 import { AssistantOperations } from '../authorization/assistant-operations'
 import { appendMessageWidgets, usesRuntimePresentation } from './runtime-presentation'
 import { MessageWidgets } from '../chat-message/widgets/message-widgets'
@@ -144,7 +145,8 @@ export class ConversationsController {
         @Optional() private readonly projectService?: XpertProjectService,
         @Optional() private readonly conversationThreadService?: ChatConversationThreadService,
         @Optional() private readonly agentRunsService?: ConversationAgentRunsService,
-        @Optional() private readonly widgets?: MessageWidgets
+        @Optional() private readonly widgets?: MessageWidgets,
+        @Optional() private readonly snapshots?: RunDisplaySnapshotStore
     ) {}
 
     @Post()
@@ -739,7 +741,36 @@ export class ConversationsController {
         const threadIds = [conversation.threadId, ...branches.map((branch) => branch.threadId)].filter(Boolean)
         const runs = await this.agentRunsService.forMessages(items, threadIds)
         for (const item of items) {
-            if (runs.has(item.id)) item.agentRuns = runs.get(item.id)
+            if (!runs.has(item.id)) continue
+            item.agentRuns = runs.get(item.id)
+            if (
+                this.snapshots &&
+                conversation.tenantId &&
+                !item.historical &&
+                item.role === 'ai' &&
+                item.status === 'aborted' &&
+                item.createdInThreadId &&
+                item.conversationId === conversation.id &&
+                item.executionId &&
+                (!item.content || (Array.isArray(item.content) && !item.content.length)) &&
+                item.agentRuns.some(
+                    (run) => run.isRoot && run.id === item.executionId && run.status === 'interrupted'
+                ) &&
+                !usesRuntimePresentation()
+            ) {
+                // Display only. Never promote a stream fragment into the transcript, a checkpoint or a tool call.
+                const text = await this.snapshots.interruptedText(
+                    {
+                        id: conversation.id,
+                        tenantId: conversation.tenantId,
+                        organizationId: conversation.organizationId
+                    },
+                    item.createdInThreadId,
+                    item.executionId,
+                    item.id
+                )
+                if (text) item.content = text
+            }
         }
         return items
     }

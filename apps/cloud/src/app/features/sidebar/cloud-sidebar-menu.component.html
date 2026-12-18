@@ -4,24 +4,58 @@
       @if (group.key === 'work') {
         @if (group.items.length) {
           @let homeActive = bosiActive();
-          <button
-            type="button"
-            class="cloud-sidebar-menu__item"
+          <div
+            class="cloud-sidebar-menu__item relative gap-0! p-0!"
             [class.is-active]="homeActive"
-            [attr.aria-current]="homeActive ? 'page' : null"
+            role="group"
             aria-label="Bosi"
-            data-sidebar-panel-title="Bosi"
-            [xpSidebarPanelTrigger]="bosiPanel"
-            xpSidebarPanelKey="bosi"
-            (panelActivated)="activateBosiPanel()"
-            (panelSelected)="openBosi($event)"
           >
-            <span class="cloud-sidebar-menu__icon"><z-icon zType="huge-home" /></span>
-            @if (!collapsed()) {
-              <span class="cloud-sidebar-menu__title">Bosi</span>
+            <!-- The panel adds bg-hover-bg to its trigger. Only the full row should paint the expanded state. -->
+            <button
+              type="button"
+              class="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-[inherit] bg-transparent! text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              [class]="collapsed() ? 'justify-center' : 'px-2.5'"
+              [attr.aria-current]="homeActive ? 'page' : null"
+              aria-label="Bosi"
+              data-sidebar-panel-title="Bosi"
+              [xpSidebarPanelTrigger]="bosiPanel"
+              xpSidebarPanelKey="bosi"
+              (panelActivated)="activateBosiPanel()"
+              (panelSelected)="openBosi($event)"
+            >
+              <span class="cloud-sidebar-menu__icon"><z-icon zType="huge-home" /></span>
+              @if (!collapsed()) {
+                <span class="cloud-sidebar-menu__title">Bosi</span>
+              } @else if (activity.badges(); as counts) {
+                @if (counts.active || counts.attention) {
+                  <span
+                    class="pointer-events-none absolute top-1 right-1 size-1.5 rounded-full"
+                    [class]="counts.attention ? 'bg-text-warning' : 'bg-primary'"
+                    aria-hidden="true"
+                  ></span>
+                }
+              }
+            </button>
+            @if (activityHost(); as host) {
+              <xp-activity-launcher class="shrink-0" [bosi]="host" [collapsed]="collapsed()" data-sidebar-direct />
             }
-          </button>
+          </div>
           <ng-template #bosiPanel let-query>
+            @if (activityHost() && activity.badges() && (!query || ('Activity.Title' | translate).includes(query))) {
+              <div class="flex w-full items-center rounded-lg hover:bg-hover-bg">
+                <button
+                  type="button"
+                  class="sidebar-panel-row min-w-0 flex-1 rounded-lg text-left"
+                  (click)="openActivity($event)"
+                >
+                  <span class="sidebar-panel-icon"><z-icon zType="huge-activity" /></span>
+                  <span class="truncate">{{ 'Activity.Title' | translate }}</span>
+                </button>
+                @if (collapsed()) {
+                  <ng-container [ngTemplateOutlet]="activityLauncher()?.actions() ?? null" />
+                }
+              </div>
+            }
             @for (item of group.items; track trackMenuItem($index, item)) {
               @if (visibleChildren(item).length) {
                 <h3 class="sidebar-panel-heading text-muted-foreground">
@@ -36,35 +70,31 @@
                 <ng-container [ngTemplateOutlet]="bosiItem" [ngTemplateOutletContext]="{ $implicit: item }" />
               }
             }
+            @if (bosiViews()?.error) {
+              <button
+                type="button"
+                class="sidebar-panel-row w-full text-muted-foreground hover:bg-hover-bg"
+                (click)="activateBosiPanel()"
+              >
+                {{ 'XP.ViewExtension.LoadFailed' | translate }} · {{ 'XP.Common.ErrorState.Retry' | translate }}
+              </button>
+            } @else if (bosiViews()?.loading) {
+              <span class="sidebar-panel-row text-muted-foreground" role="status">{{
+                'XP.Sidebar.LoadingAssistantViews' | translate
+              }}</span>
+            }
             <xp-cloud-sidebar-recent-tasks [panelMode]="true" [query]="query" />
           </ng-template>
         }
         @for (item of group.primaryItems; track item.link) {
-          @let label = menuTitleKey(item) | translate: { Default: item.title };
-          @let active = isActive(item);
-          <button
-            type="button"
-            class="cloud-sidebar-menu__item"
-            [class.is-active]="active"
-            [attr.aria-current]="active ? 'page' : null"
-            [attr.aria-label]="label"
-            [zTooltip]="label"
-            zPosition="right"
-            [zDisabled]="!collapsed()"
-            data-sidebar-direct
-            (click)="openPrimaryMenu($event, item)"
-          >
-            <span class="cloud-sidebar-menu__icon" aria-hidden="true"><z-icon [zType]="item.icon" /></span>
-            @if (!collapsed()) {
-              <span class="cloud-sidebar-menu__title">{{ label }}</span>
-            }
-          </button>
+          <ng-container [ngTemplateOutlet]="moduleEntry" [ngTemplateOutletContext]="{ $implicit: item }" />
         }
         <xp-cloud-sidebar-assistants
           class="cloud-sidebar-menu__assistant-list"
           [collapsed]="collapsed()"
           [enabled]="canViewChat()"
           [embedded]="true"
+          [recentProjects]="projects()?.state()?.items ?? []"
         />
       } @else {
         @if (!collapsed()) {
@@ -105,27 +135,7 @@
                   }
                 </button>
               } @else {
-                <button
-                  type="button"
-                  class="cloud-sidebar-menu__item"
-                  [class.is-active]="isActive(item)"
-                  [attr.aria-label]="menuTitleKey(item) | translate: { Default: item.title }"
-                  [attr.data-sidebar-panel-title]="menuTitleKey(item) | translate: { Default: item.title }"
-                  [attr.data-onboarding-target]="item.data.onboardingTarget || null"
-                  [xpSidebarPanelTrigger]="modulePanel"
-                  [xpSidebarPanelKey]="item.data.panel || item.link"
-                  (panelSelected)="openPrimaryMenu($event, item)"
-                >
-                  <span class="cloud-sidebar-menu__icon"><z-icon [zType]="item.icon" /></span>
-                  @if (!collapsed()) {
-                    <span class="cloud-sidebar-menu__title">{{
-                      menuTitleKey(item) | translate: { Default: item.title }
-                    }}</span>
-                  }
-                </button>
-                <ng-template #modulePanel let-query>
-                  <xp-sidebar-module-panel [menu]="item" [query]="query" />
-                </ng-template>
+                <ng-container [ngTemplateOutlet]="moduleEntry" [ngTemplateOutletContext]="{ $implicit: item }" />
               }
             </li>
           }
@@ -134,6 +144,31 @@
     </section>
   }
 </div>
+
+<ng-template #moduleEntry let-item>
+  @let label = menuTitleKey(item) | translate: { Default: item.title };
+  @let active = isActive(item);
+  <button
+    type="button"
+    class="cloud-sidebar-menu__item"
+    [class.is-active]="active"
+    [attr.aria-current]="active ? 'page' : null"
+    [attr.aria-label]="label"
+    [attr.data-sidebar-panel-title]="label"
+    [attr.data-onboarding-target]="item.data.onboardingTarget || null"
+    [xpSidebarPanelTrigger]="modulePanel"
+    [xpSidebarPanelKey]="item.data.panel || item.link"
+    (panelSelected)="openPrimaryMenu($event, item)"
+  >
+    <span class="cloud-sidebar-menu__icon"><z-icon [zType]="item.icon" /></span>
+    @if (!collapsed()) {
+      <span class="cloud-sidebar-menu__title">{{ label }}</span>
+    }
+  </button>
+  <ng-template #modulePanel let-query>
+    <xp-sidebar-module-panel [menu]="item" [query]="query" />
+  </ng-template>
+</ng-template>
 
 <ng-template #bosiItem let-item>
   <button
@@ -152,5 +187,8 @@
       </span>
     }
     <span class="truncate">{{ menuTitleKey(item) | translate: { Default: item.title } }}</span>
+    @if (assistants()?.libraryProjectLabel(item.data.viewKey, true); as project) {
+      <span class="ml-auto max-w-[45%] truncate text-xs text-muted-foreground" [title]="project">{{ project }}</span>
+    }
   </button>
 </ng-template>

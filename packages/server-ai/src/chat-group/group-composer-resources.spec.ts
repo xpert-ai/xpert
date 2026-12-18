@@ -2,7 +2,7 @@ jest.mock('../agent-plugin/installations/agent-plugin-installations.service', ()
     AgentPluginInstallationsService: class {}
 }))
 
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, CqrsModule } from '@nestjs/cqrs'
 import { CACHE_MANAGER } from '@nestjs/cache-manager'
 import { Test, TestingModule } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
@@ -125,6 +125,7 @@ describe('group Composer with real credential and resource policies', () => {
             })
         )
         module = await Test.createTestingModule({
+            imports: [CqrsModule],
             providers: [
                 GroupComposerService,
                 GroupAccessService,

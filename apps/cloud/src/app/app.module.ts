@@ -31,6 +31,7 @@ import { environment } from '../environments/environment'
 import { createUiI18nAdapter, I18nService, initI18n } from './@shared/i18n'
 import { CustomElementsService, initializeCustomElements, provideChatMarkdown } from './@shared/chat'
 import { BrowserAudioCaptureService } from './@shared/browser-audio-capture'
+import { provideEventSubscriptionCommand } from './features/chat/event-subscription-command'
 import { provideInboxConversationCommand } from './features/chat/event-inbox-conversation-command'
 import { provideArtifactPresentationCommands } from './artifacts/presentation/presentation.providers'
 
@@ -66,6 +67,7 @@ function detectSubjectType(subject) {
   providers: [
     provideArtifactPresentationCommands(),
     provideInboxConversationCommand(),
+    provideEventSubscriptionCommand(),
     {
       provide: APP_INITIALIZER,
       useFactory: (capture: BrowserAudioCaptureService) => () => capture.register(),

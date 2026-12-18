@@ -1,4 +1,5 @@
 import type { ConversationContinuation } from '../../chat-conversation/continuation'
+import type { ProjectContextOptions } from './project-context'
 import type { EventRunOptions } from '../../agent-event/agent-event-run-context'
 import {
     BaseMessage,
@@ -72,17 +73,18 @@ export type TStateChannel = {
     annotation: BaseChannel
 }
 
-export type TXpertAgentRuntimeOptions = EventRunOptions & {
-    continuation?: ConversationContinuation
-    executionDefinition?: import('./execution-definition').AgentExecutionDefinition
-    runtimeResources?: import('../../agent-plugin/runtime/runtime-resource.service').ResolvedRuntimeResources
-    shouldPause?: (nodeKey?: string) => Promise<boolean>
-    toolPreferences?: IAssistantBindingToolPreferences | null
-    planMode?: boolean
-    runtimeCapabilities?: TRuntimeCapabilitiesSelectionWithRecommended | null
-    workspacePath?: string | null
-    workspaceRoot?: string | null
-}
+export type TXpertAgentRuntimeOptions = EventRunOptions &
+    ProjectContextOptions & {
+        continuation?: ConversationContinuation
+        executionDefinition?: import('./execution-definition').AgentExecutionDefinition
+        runtimeResources?: import('../../agent-plugin/runtime/runtime-resource.service').ResolvedRuntimeResources
+        shouldPause?: (nodeKey?: string) => Promise<boolean>
+        toolPreferences?: IAssistantBindingToolPreferences | null
+        planMode?: boolean
+        runtimeCapabilities?: TRuntimeCapabilitiesSelectionWithRecommended | null
+        workspacePath?: string | null
+        workspaceRoot?: string | null
+    }
 
 export const AgentStateAnnotation = Annotation.Root({
     // Set only by fresh invocation admission; Resume/Retry retain the saved identity.

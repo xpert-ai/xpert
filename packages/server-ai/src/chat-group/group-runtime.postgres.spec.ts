@@ -1,6 +1,7 @@
 import { ThreadControlProjection } from '../chat-conversation/control-view/thread-control-projection.entity'
 import { TaskControlStore, ExecutionTaskControl, TaskControlPublication } from '@xpert-ai/server-core'
 import { executionControlTestEntities, seedExecutionControlScope } from '../execution-control/testing/scope.fixture'
+import { groupPublicationCases } from './testing/group-publication.postgres.cases'
 import { groupDisplayCases } from './testing/group-display.postgres.cases'
 import { GroupResourceToolsService } from './group-resource-tools.service'
 import { groupResultSchemas, groupTaskResultCases } from './group-project/testing/group-task-result.postgres.cases'
@@ -303,6 +304,7 @@ postgres('group runtime admission and recovery with PostgreSQL', () => {
         e,
         prepare: (receipt, queue) => runtime.prepare(job(receipt, queue))
     }))
+    groupPublicationCases(() => ({ db, messages, group, a, b, c, e }))
     groupDisplayCases(() => ({
         db,
         messages,

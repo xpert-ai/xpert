@@ -1,4 +1,8 @@
 {
+    "ActivityCenter": {
+        "Denied": "没有访问此运行范围的权限",
+        "Invalid": "运行中心查询参数无效"
+    },
     "McpAccess": {
         "Retry": "重新配置并重试",
         "MissingEndpoint": "请填写服务的 HTTPS 远程地址，或请管理员安装对应的连接器。",
@@ -52,6 +56,13 @@
     "AssistantSettingsReleaseNotes": "已从工作台更新专家设置",
     "AssistantSettingsInvalid": "请检查设置及所选资源是否有效。",
     "Notification": {
+        "OutboxTest": "发件箱测试通知，仅发送给你本人。",
+        "OutboxConflict": "本次调用已记录另一条提醒，请勿重复发送。",
+        "OutboxInvalid": "请检查提醒标题和正文，两者都需要是简短的单行文字。",
+        "OutboxDenied": "未获准发送，请检查会话权限或联系管理员核对通知规则。",
+        "OutboxTypeUnavailable": "未发送。该通知类型可能已停用、已变更或未向你开放。请刷新发件箱，确认类型已启用且你有触发权限。",
+        "OutboxUnavailable": "通知类型或会话不可用，请刷新类型并检查执行权限。",
+        "OutboxUnconfirmed": "发件箱暂时无法确认结果，请先核对通知记录，避免自动重试。",
         "Email": "邮件",
         "OrganizationEmailService": "使用组织邮件服务"
     },
@@ -139,6 +150,7 @@
         "CallSummary": "工具调用 {{toolCallId}}（{{toolName}}）。摘要：\n{{summary}}"
     },
     "ResourceCard": {
+        "Record": "记录",
         "Refresh": {
             "refresh_failed": "暂时无法更新资源状态",
             "forbidden": "无权访问此资源",
@@ -196,6 +208,12 @@
         "source_unavailable": "无法核实本轮原句，请将此案例标记为证据不足。",
         "invalid_review_evidence": "学习事件与本次复核不匹配。",
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
+    },
+    "GroupEvent": {
+        "AutoFollowUp": "【自动跟进】{{title}}。{{question}}"
+    },
+    "GroupCard": {
+        "ReviewRequest": "请独立复核群内第 {{sequence}} 条消息的 {{quote}}。仅依据当前有权访问的资料独立核实，说明依据和不确定项。不要代替他人执行操作。"
     },
     "Error": {
         "ModelQueryEmbeddingOnly": "本次模型调用仅允许生成检索向量。",
@@ -496,6 +514,8 @@
         "RealtimeUnavailable": "实时语音暂不可用，请稍后重试。",
         "RealtimeCallAlreadyActive": "当前已有语音通话，请先挂断。",
         "RealtimeForbidden": "无法访问此语音会话。",
+        "RunForcedStop": "用户已结束本次执行，已完成的操作会保留。",
+        "RunRecoveryUnconfirmed": "关联任务尚未确认结束，请稍后重试或新建对话。",
         "RunOwnerLost": "执行连接已中断，进度未能完成保存。已完成的操作不会撤销。",
         "BosiOrganizationAccessDenied": "你无权访问当前组织。",
         "BosiWelcomeReconcileFailed": "暂时无法更新 Bosi 欢迎会话的状态。",
@@ -1671,6 +1691,7 @@
         "application_skill_sync_conflict": "工作区文件在同步期间持续变化，项目技能同步未完成。请在文件写入结束后重试。",
         "application_temporary_storage_limit": "本操作所需的临时空间超过账号上限，请联系运营人员。",
         "Notification_busy": "通知连接过多，请稍后重试。",
+        "Notification_limit": "通知超出发送频率限制，请稍后再试。",
         "Notification_invalid": "通知请求无效。",
         "Notification_denied": "你没有执行此通知操作的权限。",
         "Notification_conflict": "公告已发生变化，请刷新后重试。",

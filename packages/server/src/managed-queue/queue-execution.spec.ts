@@ -5,7 +5,8 @@ import { ManagedQueueIdentityAdapter } from './managed-queue-identity.adapter'
 import { AssertUserXpertGrantQuery } from '../secret-token/assert-user-xpert-grant.query'
 import { withTaskControl } from '../task-control/task-control.context'
 import { ManagedQueueProcessor } from './managed-queue.processor'
-import { ManagedQueueService, parseControlledEnvelope } from './managed-queue.service'
+import { ManagedQueueService } from './managed-queue.service'
+import { parseControlledEnvelope } from './managed-queue-envelope'
 import type { ManagedQueueEnvelope } from './constants'
 
 afterEach(() => {
@@ -34,16 +35,7 @@ async function fixture(
 	} as never)
 	const add = jest.fn().mockResolvedValue({ id: 'job' })
 	const queue = { add } as never
-	const service = new ManagedQueueService(
-		queue,
-		queue,
-		queue,
-		queue,
-		undefined as never,
-		queue,
-		queue,
-		undefined as never
-	)
+	const service = new ManagedQueueService(queue, queue, undefined as never, queue, queue, undefined as never)
 	const enqueue = () =>
 		service.enqueue({
 			tenantId: user.tenantId,
@@ -129,6 +121,8 @@ it('preserves the authorization source in controlled deliveries', async () => {
 	const f = await fixture(true, SecretTokenBindingType.USER_XPERT, { kind: 'project', projectId: 'project' })
 	const parsed = parseControlledEnvelope({
 		...f.data,
+		controlProtocol: 3,
+		controlContract: 'test/operation',
 		control: { version: 2, targetId: '682ac6cf-c558-4f13-951f-a5eee71fdc02' }
 	})
 	expect(parsed.delegation?.executionGrant).toEqual({ kind: 'project', projectId: 'project' })

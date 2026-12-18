@@ -1,8 +1,10 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
+import { Router } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { ChatKit } from '@xpert-ai/chatkit-angular'
+import { openConversation } from '../../@shared/notifications/open-conversation'
 import { SharedTranscriptFrameComponent } from '../../shared-conversation/shared-transcript-frame.component'
 import { catchError, exhaustMap, of, timer, type Observable } from 'rxjs'
 import type { ConversationShareSnapshot, IChatConversation, IXpertProject } from '@xpert-ai/contracts'
@@ -49,6 +51,11 @@ export type XpertProjectConversationDialogData = {
             <span class="max-w-[18rem] truncate font-mono" [title]="conversation.threadId || ''"
               >{{ 'XP.XProject.Thread' | translate }}: {{ shortId(conversation.threadId) }}</span
             >
+            @if (identity() && projectId && initialThread()) {
+              <button z-button zType="outline" type="button" (click)="openWorkbench()">
+                {{ 'XP.XProject.OpenInWorkbench' | translate }}
+              </button>
+            }
             @if (executionId()) {
               <span class="max-w-[18rem] truncate font-mono" [title]="executionId() || ''"
                 >{{ 'XP.XProject.ExecutionId' | translate }}: {{ shortId(executionId()) }}</span
@@ -113,6 +120,7 @@ export type XpertProjectConversationDialogData = {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertProjectConversationDialogComponent {
+  readonly #router = inject(Router)
   readonly data = inject<XpertProjectConversationDialogData>(DIALOG_DATA)
   readonly #dialogRef = inject<DialogRef<void>>(DialogRef)
   readonly conversation = this.data.conversation
@@ -167,6 +175,19 @@ export class XpertProjectConversationDialogComponent {
         titleKey: 'XP.XProject.ConversationDetail',
         titleDefault: 'Conversation detail'
       })
+
+  async openWorkbench() {
+    const assistantId = this.assistantId()
+    const threadId = this.initialThread()
+    const conversationId = this.conversation.id.trim()
+    if (this.transcript || !assistantId || !threadId || !conversationId || !this.projectId) return
+    const opened = await openConversation(
+      this.#router,
+      { type: 'open_conversation', assistantId, threadId, conversationId },
+      this.projectId
+    )
+    if (opened) this.close()
+  }
 
   close() {
     this.#dialogRef.close()

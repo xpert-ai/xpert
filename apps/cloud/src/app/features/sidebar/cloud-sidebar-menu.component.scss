@@ -156,6 +156,7 @@
 .cloud-sidebar-menu__item:hover,
 .cloud-sidebar-menu__item:focus-visible,
 .cloud-sidebar-menu__item[aria-expanded='true'],
+.cloud-sidebar-menu__item:has(> button[aria-expanded='true']),
 .cloud-sidebar-menu__subitem:hover,
 .cloud-sidebar-menu__subitem:focus-visible,
 .cloud-sidebar-menu__flyout-item:hover {

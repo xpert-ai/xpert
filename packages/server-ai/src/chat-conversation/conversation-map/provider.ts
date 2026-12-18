@@ -1,3 +1,5 @@
+import { checkpointQuerySchema } from './checkpoint.schema'
+import { traceQuerySchema, targetSchema, captureSchema } from '../../xpert-agent-execution/trace/trace.schema'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -21,7 +23,7 @@ import { ConversationMapService } from './service'
 import { mapActionSchema, mapOptionsQuerySchema, mapQuerySchema } from './schema'
 import { CONVERSATION_MAP_ICON } from './icon'
 import { assistantMapPage, groupMapPage } from './read-model'
-import { trailQuerySchema } from './trail.schema'
+import { trailQuerySchema, runningThreadsSchema } from './trail.schema'
 import { ReadGroupMapCommand } from '../../chat-group/commands/read-group-map.command'
 import { groupMapQuerySchema } from '../../chat-group/group-map.schema'
 const text = (en_US: string, zh_Hans: string) => ({ en_US, zh_Hans })
@@ -118,6 +120,26 @@ export class ConversationMapViewProvider implements IXpertViewExtensionProvider 
             if (!parsed.success) throw new BadRequestException(t('server-ai:ConversationMap.InvalidQuery'))
             return { item: await this.map.options(context, parsed.data) }
         }
+        if (query.parameters?.operation === 'runningThreads') {
+            const result = runningThreadsSchema.safeParse(query.parameters)
+            if (!result.success) throw new BadRequestException(t('server-ai:ConversationMap.InvalidQuery'))
+            return { item: await this.map.runningThreads(context, result.data.conversationIds, result.data.projectId) }
+        }
+        if (query.parameters?.operation === 'trailTarget') {
+            const result = targetSchema.safeParse(query.parameters)
+            if (!result.success) throw new BadRequestException(t('server-ai:ConversationMap.InvalidQuery'))
+            return { item: await this.map.trailTarget(context, result.data) }
+        }
+        if (query.parameters?.operation === 'traceCheckpoints') {
+            const result = checkpointQuerySchema.safeParse(query.parameters)
+            if (!result.success) throw new BadRequestException(t('server-ai:ConversationMap.InvalidQuery'))
+            return { item: await this.map.checkpoints(context, result.data) }
+        }
+        if (typeof query.parameters?.operation === 'string' && query.parameters.operation.startsWith('trace')) {
+            const result = traceQuerySchema.safeParse(query.parameters)
+            if (!result.success) throw new BadRequestException(t('server-ai:ConversationMap.InvalidQuery'))
+            return { item: await this.map.trace(context, result.data) }
+        }
         if (query.parameters?.operation === 'trail') {
             const parsed = trailQuerySchema.safeParse(query.parameters)
             if (!parsed.success) throw new BadRequestException(t('server-ai:ConversationMap.InvalidQuery'))
@@ -144,6 +166,10 @@ export class ConversationMapViewProvider implements IXpertViewExtensionProvider 
     ) {
         if (await this.group(context, { limit: 1 }))
             throw new ForbiddenException(t('server-ai:Error.ConversationAccessDenied'))
+        const capture = captureSchema.safeParse(request.input)
+        if (_key === 'topics' && key === 'act' && capture.success) {
+            return { success: true, data: await this.map.armTrace(context, capture.data) }
+        }
         const parsed = mapActionSchema.safeParse(request.input)
         if (_key !== 'topics' || key !== 'act' || !parsed.success)
             throw new BadRequestException(t('server-ai:ConversationMap.InvalidAction'))

@@ -1,4 +1,5 @@
 import { signal } from '@angular/core'
+import { provideHttpClient } from '@angular/common/http'
 import { Dialog } from '@angular/cdk/dialog'
 import { TestBed } from '@angular/core/testing'
 import { Router } from '@angular/router'
@@ -55,6 +56,7 @@ describe('inline sidebar group conversations', () => {
     TestBed.configureTestingModule({
       imports: [CloudSidebarGroupsComponent, TranslateModule.forRoot()],
       providers: [
+        provideHttpClient(),
         { provide: Store, useValue: { user$: user, selectOrganizationId: () => organization } },
         { provide: ScopeService, useValue: { activeScope: scope } },
         { provide: ChatGroupService, useValue: api },
@@ -83,6 +85,33 @@ describe('inline sidebar group conversations', () => {
     fixture.detectChanges()
     expect(fixture.nativeElement.querySelector('[data-group-option]')).toBeNull()
     expect(fixture.componentInstance.expanded()).toBe(false)
+  })
+
+  it('keeps a short preview, surfaces unread member avatars and searches beyond the preview', async () => {
+    api.list.mockReturnValue(
+      of([
+        group('Design', {
+          unread: true,
+          memberCount: 2,
+          members: [
+            { id: 'a', name: 'Alice', kind: 'user' },
+            { id: 'b', name: 'Ben', kind: 'user' }
+          ]
+        }),
+        group('Support'),
+        group('Sales'),
+        group('Finance')
+      ])
+    )
+    const fixture = await render()
+    const host: HTMLElement = fixture.nativeElement
+    expect(host.querySelectorAll('[data-group-option]')).toHaveLength(3)
+    expect(host.querySelectorAll('[data-group-option="Design"] emoji-avatar')).toHaveLength(2)
+    expect(host.querySelector('[data-group-option="Design"]')?.textContent).toContain('XP.Sidebar.UnreadGroup')
+    expect(host.querySelector('[data-toggle-archived]')).toBeNull()
+    fixture.componentRef.setInput('query', 'fin')
+    fixture.detectChanges()
+    expect(host.querySelector('[data-group-option="Finance"]')).not.toBeNull()
   })
 
   it('opens the shared group route once when repeatedly clicked', async () => {

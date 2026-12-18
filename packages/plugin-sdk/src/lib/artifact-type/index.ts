@@ -80,8 +80,10 @@ export interface ArtifactTypeDefinition {
    * Omission forbids token shares; ordinary presentation remains viewer-scoped. */
   tokenSharing?: { queryOperations: readonly string[] }
   sharing?: {
-    /** Opt in to authenticated Project shares beyond membership; source ACL and data policy still apply. */
-    projectAccess?: 'link-audience'
+    projectAccess?: /** Authenticated sharing beyond Project membership remains subject to source ACLs and data policy. */
+      | 'link-audience'
+      /** Public access is limited to one fixed static snapshot and grants no source or Project access. */
+      | 'public-snapshot'
     accessModes: readonly ArtifactAccessMode[]
     versionModes: readonly ArtifactLinkVersionMode[]
     maxTtlSeconds?: number

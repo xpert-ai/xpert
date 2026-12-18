@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { createHash, randomUUID } from 'node:crypto'
-import { DataSource } from 'typeorm'
+import { DataSource, type EntityManager } from 'typeorm'
 import {
     agentEventDecisionSchema,
     pluginAgentEventSchema,
@@ -19,6 +19,8 @@ export interface EventClaim {
     fence: string
     receiptId: string
     event: PluginAgentEvent
+    /** Durable source result for resuming the pending group step on this receipt. */
+    handledDecision?: EventDecision
 }
 
 @Injectable()
@@ -109,8 +111,8 @@ export class AgentEventStore {
                 WHERE partition=$1 AND state='processing' AND attempt >= $2`,
                 [partition.id, maxAttempts]
             )
-            const [row] = await tx.query<{ id: string; event: PluginAgentEvent }[]>(
-                `SELECT id,event FROM (SELECT id,event,due FROM agent_event_inbox WHERE partition=$1
+            const [row] = await tx.query<{ id: string; event: PluginAgentEvent; decision: unknown }[]>(
+                `SELECT id,event,decision FROM (SELECT id,event,decision,due FROM agent_event_inbox WHERE partition=$1
                     AND state IN ('pending','processing','retry_wait') ORDER BY seq LIMIT 1) head WHERE due<=now()`,
                 [partition.id]
             )
@@ -132,24 +134,51 @@ export class AgentEventStore {
                 'UPDATE agent_event_inbox SET state=\'processing\',attempt=attempt+1,"updatedAt"=now(),"updatedById"=NULL WHERE id=$1',
                 [row.id]
             )
-            return { receiptId: row.id, partition: partition.id, owner, fence: String(lease.fence), event: row.event }
+            const handledDecision = row.decision == null ? undefined : agentEventDecisionSchema.parse(row.decision)
+            return {
+                receiptId: row.id,
+                partition: partition.id,
+                owner,
+                fence: String(lease.fence),
+                event: row.event,
+                ...(handledDecision ? { handledDecision } : {})
+            }
+        })
+    }
+
+    private async lockLease(tx: EntityManager, claim: EventClaim) {
+        const [valid] = await tx.query(
+            `SELECT id FROM agent_event_partition
+                WHERE id=$1 AND owner=$2 AND fence=$3 AND expires>now() FOR UPDATE`,
+            [claim.partition, claim.owner, claim.fence]
+        )
+        return !!valid
+    }
+
+    /** Persist the source outcome before planning without releasing the partition. */
+    async checkpoint(claim: EventClaim, decision: EventDecision) {
+        const result = agentEventDecisionSchema.parse(decision)
+        if (result.status !== 'handled') return false
+        return this.db.transaction(async (tx) => {
+            if (!(await this.lockLease(tx, claim))) return false
+            const [, updated] = await tx.query(
+                `UPDATE agent_event_inbox SET decision=$3,"updatedAt"=now(),"updatedById"=NULL
+                 WHERE id=$1 AND partition=$2 AND state='processing' AND decision IS NULL`,
+                [claim.receiptId, claim.partition, result]
+            )
+            return updated === 1
         })
     }
 
     async complete(claim: EventClaim, decision?: EventDecision, waitForThread = false) {
         const result = decision ? agentEventDecisionSchema.parse(decision) : null
         return this.db.transaction(async (tx) => {
-            const [valid] = await tx.query(
-                `SELECT id FROM agent_event_partition
-                WHERE id=$1 AND owner=$2 AND fence=$3 AND expires>now() FOR UPDATE`,
-                [claim.partition, claim.owner, claim.fence]
-            )
-            if (!valid) return false
+            if (!(await this.lockLease(tx, claim))) return false
             const [, updated] = await tx.query(
                 `UPDATE agent_event_inbox SET state=COALESCE($2,CASE WHEN NOT $7 AND attempt>=$6 THEN 'isolated' ELSE 'retry_wait' END),
                 attempt=CASE WHEN $7 THEN greatest(0,attempt-1) ELSE attempt END,
                 due=now()+(CASE WHEN $7 THEN 30 ELSE least(300,power(2,least(attempt,8))) END) * interval '1 second',
-                decision=$3,error=$4,"updatedAt"=now(),"updatedById"=NULL WHERE id=$1 AND partition=$5 AND state='processing'`,
+                decision=COALESCE($3::jsonb,decision),error=$4,"updatedAt"=now(),"updatedById"=NULL WHERE id=$1 AND partition=$5 AND state='processing'`,
                 [
                     claim.receiptId,
                     result?.status ?? null,

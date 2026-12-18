@@ -138,6 +138,7 @@ integration.each(['fresh', 'legacy'] as const)('ExecutionControl %s SQL / Postgr
         if (mode === 'fresh') await repository.save(new ExecutionControl(facts))
         const before = await repository.findOneByOrFail({ executionId })
         expect(before).toMatchObject(facts)
+        expect(before.terminationCause).toBeNull()
         expect(before.id).toEqual(expect.any(String))
         expect(before.createdAt).toBeInstanceOf(Date)
         expect(before.updatedAt).toBeInstanceOf(Date)

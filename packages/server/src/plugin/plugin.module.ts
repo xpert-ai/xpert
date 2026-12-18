@@ -1,3 +1,5 @@
+import { MarketplaceApplicationsController } from './marketplace/applications/marketplace-applications.controller'
+import { MarketplaceApplicationsService } from './marketplace/applications/marketplace-applications.service'
 import { ApplicationPluginInstaller } from './application-dependencies/application-plugin-installer.service'
 import { ApplicationPluginSource } from './application-dependencies/application-plugin-source.service'
 import { PluginPublicationRecovery } from './installation/plugin-publication-recovery.service'
@@ -32,6 +34,7 @@ import { QueryHandlers } from './queries/handlers'
 import { LOADED_PLUGINS } from './types'
 import { PluginInstance } from './plugin-instance.entity'
 import { PluginInstanceService } from './plugin-instance.service'
+import { PluginMarketplacePublicSnapshot } from './marketplace/plugin-marketplace-public-snapshot.entity'
 import { PluginMarketplaceRegistryItem } from './marketplace/plugin-marketplace-registry-item.entity'
 import { PluginMarketplaceSource } from './marketplace/plugin-marketplace-source.entity'
 import { PluginMarketplaceService } from './marketplace/plugin-marketplace.service'
@@ -61,10 +64,21 @@ import { PluginConfigurationReader } from './configuration/plugin-configuration-
 		RedisModule,
 		DiscoveryModule,
 		RuntimeControlModule,
-		TypeOrmModule.forFeature([PluginInstance, PluginMarketplaceSource, PluginMarketplaceRegistryItem, Integration]),
+		TypeOrmModule.forFeature([
+			PluginInstance,
+			PluginMarketplaceSource,
+			PluginMarketplacePublicSnapshot,
+			PluginMarketplaceRegistryItem,
+			Integration
+		]),
 		CqrsModule
 	],
-	controllers: [PluginController, PluginMarketplacePublicController, PluginMarketplaceController],
+	controllers: [
+		MarketplaceApplicationsController,
+		PluginController,
+		PluginMarketplacePublicController,
+		PluginMarketplaceController
+	],
 	exports: [
 		StrategyBus,
 		XpertToolProviderRegistry,
@@ -77,6 +91,7 @@ import { PluginConfigurationReader } from './configuration/plugin-configuration-
 	providers: [
 		SetupApplicationCatalog,
 		SetupApplicationMarketplace,
+		MarketplaceApplicationsService,
 		ApplicationPluginInstaller,
 		ApplicationPluginSource,
 		PluginPublicationRecovery,

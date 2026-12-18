@@ -1,11 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository, type SelectQueryBuilder } from 'typeorm'
+import { Repository } from 'typeorm'
 import { t } from 'i18next'
 import { z } from 'zod/v3'
 import {
     executionObservationQuerySchema,
-    assessExecutionActivity,
     executionObservationDetailQuerySchema,
     executionObservationCompareSchema,
     executionObservationAvatarSchema,
@@ -27,7 +26,8 @@ import {
     selectObservations,
     toObservationRow,
     toPreparedObservationRow,
-    observationRowSchema,
+    readObservationFacts,
+    MAX_FACTS,
     type ObservationScope
 } from './observation-query'
 import { selectObservationActivity } from './observation-activity'
@@ -38,18 +38,6 @@ import {
     observationMatchesWindow,
     type ObservationFact
 } from './observation-metrics'
-
-const MAX_FACTS = 20000
-const factSchema = observationRowSchema.pick({
-    id: true,
-    assistantId: true,
-    conversationId: true,
-    status: true,
-    createdAt: true,
-    completedAt: true,
-    elapsedTimeMs: true,
-    activity: true
-})
 
 @Injectable()
 export class ExecutionObservationService {
@@ -109,7 +97,7 @@ export class ExecutionObservationService {
             throw new BadRequestException(t('server-ai:ExecutionObservability.InvalidQuery'))
         const query = { ...parsed.data, asOf: asOf.toISOString() }
         const qb = filterObservations(observationBase(this.executions, scope), query, asOf)
-        const facts = (await this.facts(qb, observedAt.toISOString())).filter((fact) =>
+        const facts = (await readObservationFacts(qb, observedAt.getTime())).filter((fact) =>
             observationMatchesWindow(fact, Date.parse(query.from), Date.parse(query.to), asOf.getTime())
         )
         // Resolve activity before any count/group/page so every surface uses the same population.
@@ -122,26 +110,6 @@ export class ExecutionObservationService {
             facts,
             factsById: new Map(facts.map((fact) => [fact.id, fact]))
         }
-    }
-
-    private async facts(qb: SelectQueryBuilder<XpertAgentExecution>, observedAt: string): Promise<ObservationFact[]> {
-        const rows = await selectObservationActivity(
-            qb
-                .clone()
-                .select('e.id', 'id')
-                .addSelect('e.xpertId', 'assistantId')
-                .addSelect('conversation.id', 'conversationId')
-                .addSelect('e.status', 'status')
-                .addSelect('e.createdAt', 'createdAt')
-                .addSelect('e.completedAt', 'completedAt')
-                .addSelect('e.elapsedTime', 'elapsedTimeMs')
-                .limit(MAX_FACTS + 1)
-        ).getRawMany<object>()
-        if (rows.length > MAX_FACTS) throw new BadRequestException(t('server-ai:ExecutionObservability.NarrowRange'))
-        return rows.map((row) => {
-            const fact = factSchema.parse(row)
-            return { ...fact, assessment: assessExecutionActivity(fact, Date.parse(observedAt)) }
-        })
     }
 
     private async query(scope: ObservationScope, input: Parameters<ExecutionObservabilityApi['query']>[0]) {

@@ -1,3 +1,4 @@
+import { executionViewLink, observationTimes } from '../../../../../../tools/remote-components/execution-views'
 import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod/v3'
 import {
@@ -22,12 +23,14 @@ import { RecordedStatus } from './unverified-status'
 import { useI18n } from './i18n'
 
 export function ExecutionDetail({
+  activity,
   id,
   close,
   open,
   timeZone,
   locate
 }: {
+  activity: boolean
   id: string | null
   close: () => void
   open: (id: string) => void
@@ -40,6 +43,7 @@ export function ExecutionDetail({
     [error, setError] = useState(false),
     [busy, setBusy] = useState(false)
   const [canOpenConversation, setCanOpenConversation] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
   const generation = useRef(0)
   useEffect(() => {
     setPage(1)
@@ -48,6 +52,7 @@ export function ExecutionDetail({
     const version = ++generation.current
     setError(false)
     setDetail(null)
+    setUnavailable(false)
     setCanOpenConversation(false)
     if (!id) return
     request('requestData', {
@@ -112,39 +117,40 @@ export function ExecutionDetail({
         {!detail && !error && <p role="status">{t('loading')}</p>}
         {detail && (
           <>
-            <RecordedStatus record={detail.item} />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <RecordedStatus record={detail.item} />
+              {activity && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={async () => {
+                    const version = generation.current
+                    setBusy(true)
+                    const opened = await executionViewLink(request, 'open', detail.item.id)
+                    if (version === generation.current) setUnavailable(!opened)
+                    setBusy(false)
+                  }}
+                >
+                  {t('activityRun')} <ExternalLink />
+                </Button>
+              )}
+              {unavailable && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t('activityUnavailable')}
+                </p>
+              )}
+            </div>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 text-sm">
               {[
                 [t('observationTime'), date(detail.observedAt, timeZone)],
                 [t('id'), detail.item.id],
                 [t('assistantColumn'), detail.item.assistantName ?? t('unknownAssistant')],
-                [
-                  t('lastEvent'),
-                  detail.item.activity.lastEventAt ? date(detail.item.activity.lastEventAt, timeZone) : t('missing')
-                ],
                 [t('recordedStatus'), t(detail.item.status)],
-                [
-                  t('lastActivity'),
-                  detail.item.activity.lastActivityAt
-                    ? date(detail.item.activity.lastActivityAt, timeZone)
-                    : t('missing')
-                ],
-                [
-                  t('lastToolStarted'),
-                  detail.item.activity.lastToolStartedAt
-                    ? date(detail.item.activity.lastToolStartedAt, timeZone)
-                    : t('missing')
-                ],
-                [
-                  t('lastToolCompleted'),
-                  detail.item.activity.lastToolCompletedAt
-                    ? date(detail.item.activity.lastToolCompletedAt, timeZone)
-                    : t('missing')
-                ],
-                [
-                  t('observedUntil'),
-                  detail.item.assessment?.endAt ? date(detail.item.assessment.endAt, timeZone) : t('unknownEnd')
-                ],
+                ...observationTimes(detail.item).map(([key, value]) => [
+                  t(key),
+                  value ? date(value, timeZone) : t(key === 'observedUntil' ? 'unknownEnd' : 'missing')
+                ]),
                 [t('created'), date(detail.item.createdAt, timeZone)],
                 [t('completed'), detail.item.completedAt ? date(detail.item.completedAt, timeZone) : t('unknownEnd')],
                 [

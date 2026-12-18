@@ -1,3 +1,6 @@
+import { ExecutionTraceStore } from '../../xpert-agent-execution/trace/trace.store'
+import { XpertService } from '../../xpert/xpert.service'
+import { AIPermissionsEnum, type IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { ForbiddenException } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { DataSource } from 'typeorm'
@@ -80,7 +83,19 @@ function fixture() {
     const navigation = Object.assign(Object.create(WorkbenchAssistantConversationNavigationService.prototype), {
         resolve: jest.fn().mockResolvedValue({ conversationId, threadId: 'main', xpertId: 'assistant', projectId })
     })
-    const messages = { find: jest.fn() }
+    const traces = Object.assign(Object.create(ExecutionTraceStore.prototype), {
+        read: jest.fn(),
+        armed: jest.fn().mockResolvedValue(true),
+        arm: jest.fn()
+    })
+    Object.defineProperty(traces, 'ready', { value: true })
+    const authors = Object.assign(Object.create(XpertService.prototype), {
+        assertCanAuthorById: jest.fn(),
+        findOneByIdWithinTenant: jest
+            .fn()
+            .mockResolvedValue({ active: true, workspaceId: 'workspace', organizationId: 'org', tenantId: 'tenant' })
+    })
+    const messages = { find: jest.fn(), findOne: jest.fn() }
     const db = Object.assign(Object.create(DataSource.prototype), {
         getRepository: jest.fn().mockReturnValue(messages)
     })
@@ -92,9 +107,24 @@ function fixture() {
         published,
         navigation,
         commands,
-        db
+        db,
+        traces,
+        authors
     )
-    return { service, conversations, repository, threads, commands, access, projects, navigation, messages, db }
+    return {
+        service,
+        traces,
+        authors,
+        conversations,
+        repository,
+        threads,
+        commands,
+        access,
+        projects,
+        navigation,
+        messages,
+        db
+    }
 }
 beforeEach(() => {
     jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user')
@@ -103,6 +133,57 @@ beforeEach(() => {
 })
 afterEach(() => jest.restoreAllMocks())
 describe('ConversationMapService', () => {
+    it('requires owner, author access, original branch and authorized run ancestry for checkpoints', async () => {
+        const f = fixture()
+        const q = {
+            conversationId,
+            threadId: 'main',
+            operation: 'traceCheckpoints' as const,
+            projectId,
+            messageId: 'a',
+            executionId: 'remote'
+        }
+        const host = {
+            ...context,
+            workspaceId: 'workspace',
+            permissions: [AIPermissionsEnum.XPERT_EDIT],
+            assistant: {
+                instanceId: 'assistant',
+                currentId: 'assistant',
+                versionIds: ['assistant'],
+                organizationId: 'org'
+            }
+        }
+        const denied = () => expect(f.service.checkpoints(host, q)).rejects.toBeInstanceOf(ForbiddenException)
+        await denied()
+        f.conversations.assertAccess.mockResolvedValue({
+            id: conversationId,
+            xpertId: 'assistant-old',
+            createdById: 'user',
+            projectId
+        })
+        jest.spyOn(RequestContext, 'currentUser').mockReturnValue({
+            type: UserType.USER,
+            id: 'user',
+            tenantId: 'tenant'
+        })
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(undefined)
+        const permission = jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
+        const message = { id: 'a', role: 'ai', executionId: 'root', createdInThreadId: 'main' }
+        f.threads.findVisibleMessages.mockResolvedValue({ items: [message] })
+        await denied()
+        permission.mockReturnValue(true)
+        f.threads.findVisibleMessages.mockResolvedValue({ items: [{ ...message, createdInThreadId: 'elsewhere' }] })
+        await denied()
+        f.threads.findVisibleMessages.mockResolvedValue({ items: [{ ...message, historicalAgentRuns: [] }] })
+        await denied()
+        expect(f.db.getRepository).not.toHaveBeenCalled()
+        f.threads.findVisibleMessages.mockResolvedValue({ items: [message] })
+        f.messages.findOne.mockResolvedValue({ id: 'root' })
+        f.messages.find.mockResolvedValue([])
+        await denied()
+        expect(f.messages.findOne).toHaveBeenCalledTimes(1)
+    })
     it('searches authorized project options with bounded pagination', async () => {
         const f = fixture()
         f.projects.findAvailableForXpert.mockResolvedValue({ items: [{ id: projectId, name: 'Project' }], total: 22 })
@@ -202,6 +283,181 @@ describe('ConversationMapService', () => {
             })
         ).rejects.toBeInstanceOf(ForbiddenException)
         expect(f.db.getRepository).not.toHaveBeenCalled()
+    })
+    it('accepts an editor in the current Assistant ChatKit session and rejects unrelated grants', async () => {
+        const f = fixture()
+        const host = {
+            ...context,
+            workspaceId: 'workspace',
+            permissions: [AIPermissionsEnum.XPERT_EDIT],
+            assistant: {
+                instanceId: 'assistant',
+                currentId: 'assistant',
+                versionIds: ['assistant'],
+                organizationId: 'org'
+            }
+        }
+        const session: IApiPrincipal = {
+            id: 'user',
+            tenantId: 'tenant',
+            type: UserType.USER,
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
+            resourceScope: { kind: 'assistant', xpertId: host.hostId },
+            grantSource: { kind: 'assistant' }
+        }
+        const user = jest.spyOn(RequestContext, 'currentUser').mockReturnValue(session)
+        const principal = jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(session)
+        const permission = jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
+        const scope = { conversationId, threadId: 'main', projectId }
+        const capture = { ...scope, type: 'traceCapture' as const, enabled: true }
+        const target = () => f.service.trailTarget(host, { ...scope, operation: 'trailTarget' })
+        await expect(target()).resolves.toMatchObject({ access: true })
+        await expect(f.service.armTrace(host, capture)).resolves.toEqual({ armed: true })
+        permission.mockReturnValue(false)
+        await expect(target()).resolves.toMatchObject({ access: false })
+        permission.mockReturnValue(true)
+        const denied: Partial<IApiPrincipal>[] = [
+            { principalType: 'api_key' },
+            { clientSecretBindingType: SecretTokenBindingType.API_KEY },
+            { clientSecretBindingType: SecretTokenBindingType.USER_CONVERSATION },
+            { resourceScope: { kind: 'assistant', xpertId: 'other' } },
+            { grantSource: { kind: 'project', projectId } },
+            { grantSource: { kind: 'conversation', conversationId, requesterXpertId: 'other' } },
+            { grantSource: undefined },
+            { id: 'other' },
+            { tenantId: 'other' }
+        ]
+        for (const patch of denied) {
+            const actor = { ...session, ...patch }
+            user.mockReturnValue(actor)
+            principal.mockReturnValue(actor)
+            await expect(target()).resolves.toMatchObject({ access: false, armed: false })
+            await expect(f.service.armTrace(host, capture)).rejects.toBeInstanceOf(ForbiddenException)
+        }
+        expect(f.traces.arm).toHaveBeenCalledTimes(1)
+        expect(f.traces.armed).toHaveBeenCalledTimes(1)
+    })
+    it('rechecks author access on every private read and masks events outside the verified execution tree', async () => {
+        const f = fixture()
+        const host = {
+            ...context,
+            workspaceId: 'workspace',
+            permissions: [AIPermissionsEnum.XPERT_EDIT],
+            assistant: {
+                instanceId: 'assistant',
+                currentId: 'assistant',
+                versionIds: ['assistant'],
+                organizationId: 'org'
+            }
+        }
+        jest.spyOn(RequestContext, 'currentUser').mockReturnValue({
+            id: 'user',
+            tenantId: 'tenant',
+            type: UserType.USER
+        })
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
+        f.threads.findVisibleMessages.mockResolvedValue({
+            items: [{ role: 'ai', id: 'a', executionId: 'root', createdInThreadId: 'main' }]
+        })
+        f.messages.findOne.mockResolvedValue({ id: 'root', createdAt: new Date(1000) })
+        f.messages.find.mockResolvedValue([])
+        const capture = { type: 'traceCapture' as const, enabled: true, conversationId, threadId: 'main', projectId }
+        await f.service.armTrace(host, capture)
+        expect(f.traces.arm).toHaveBeenCalledWith(
+            { conversationId, threadId: 'main', tenantId: 'tenant', organizationId: 'org', userId: 'user' },
+            true
+        )
+        const q = {
+            operation: 'traceDetail' as const,
+            conversationId,
+            threadId: 'main',
+            projectId,
+            messageId: 'a',
+            cursor: 0,
+            indices: [0, 1]
+        }
+        const event = {
+            id: 'allowed',
+            executionId: 'root',
+            phase: 'start',
+            name: 'node',
+            segment: 's',
+            at: 1001,
+            kind: 'node',
+            facts: { count: 4 }
+        }
+        f.traces.read.mockResolvedValue({
+            events: [event, { ...event, id: 'private-id', executionId: 'foreign', facts: { count: 999 } }],
+            cursor: 2,
+            more: false,
+            gap: false
+        })
+        const page = await f.service.trace(host, q)
+        expect(page).toMatchObject({ access: true, gap: true, events: [event, { executionId: '', at: 0 }] })
+        expect(JSON.stringify(page)).not.toMatch(/private-id|foreign|999/)
+        f.authors.assertCanAuthorById.mockRejectedValue(new ForbiddenException())
+        await expect(f.service.trace(host, q)).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(f.service.trace(host, { ...q, operation: 'traceChanges' })).resolves.toMatchObject({
+            access: false,
+            events: []
+        })
+        expect(f.traces.read).toHaveBeenCalledTimes(1)
+    })
+    it('denies trace queries across projects, identities, branches and copied messages', async () => {
+        const f = fixture()
+        const q = {
+            operation: 'traceDetail' as const,
+            conversationId,
+            threadId: 'main',
+            projectId,
+            messageId: 'a',
+            cursor: 0,
+            indices: [0]
+        }
+        await expect(f.service.trace({ ...context, userId: 'other' }, q)).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(f.service.trace({ ...context, tenantId: 'other' }, q)).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(f.service.trace(context, { ...q, projectId: null })).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(f.service.trace(context, { ...q, messageId: 'not-visible' })).rejects.toBeInstanceOf(
+            ForbiddenException
+        )
+        for (const patch of [{ createdInThreadId: 'parent' }, { historicalAgentRuns: [] }]) {
+            f.threads.findVisibleMessages.mockResolvedValue({
+                items: [{ role: 'ai', id: 'a', executionId: 'root', ...patch }]
+            })
+            await expect(f.service.trace(context, q)).rejects.toBeInstanceOf(ForbiddenException)
+            await expect(f.service.trace(context, { ...q, operation: 'traceSnapshot' })).resolves.toMatchObject({
+                access: false,
+                events: []
+            })
+        }
+        expect(f.db.getRepository).not.toHaveBeenCalled()
+    })
+    it('only follows the linked active execution, refusing ambiguous AI messages and unauthorized capture', async () => {
+        const f = fixture()
+        const q = { operation: 'trailTarget' as const, conversationId, threadId: 'main', projectId }
+        f.threads.requireByThreadId.mockResolvedValue({
+            conversationId,
+            headMessageId: 'old',
+            runControl: { executionId: 'live' }
+        })
+        const items = [{ id: 'old', role: 'ai', executionId: 'done' }]
+        f.threads.findVisibleMessages.mockResolvedValue({ items })
+        await expect(f.service.trailTarget(context, q)).resolves.toMatchObject({ waiting: true, access: false })
+        items.push({ id: 'active', role: 'ai', executionId: 'live' })
+        await expect(f.service.trailTarget(context, q)).resolves.toMatchObject({ waiting: false, messageId: 'active' })
+        items.push({ id: 'other', role: 'ai', executionId: 'live' })
+        await expect(f.service.trailTarget(context, q)).resolves.toMatchObject({ waiting: true })
+        await expect(
+            f.service.armTrace(context, {
+                type: 'traceCapture',
+                conversationId,
+                threadId: 'main',
+                projectId,
+                enabled: true
+            })
+        ).rejects.toBeInstanceOf(ForbiddenException)
     })
     it('reads a copied execution only from its owned snapshot and never invokes a live reader', async () => {
         const f = fixture()

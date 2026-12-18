@@ -233,7 +233,9 @@ integration('phase 2 stable ownership / PostgreSQL', () => {
         const first = await store.publish(input, { z: 2, a: 1 })
         const second = await new TaskControlStore(database).publish(input, { a: 1, z: 2 })
         expect(second.id).toBe(first.id)
-        expect((await store.publications('managed-queue')).filter((item) => item.targetId === first.id)).toHaveLength(1)
+        expect(
+            (await store.publications('managed-queue-v3')).filter((item) => item.targetId === first.id)
+        ).toHaveLength(1)
         await expect(store.publish(input, { a: 2 })).rejects.toMatchObject({ reason: 'scope' })
         await store.receipt(first.id, 'completed')
         await store.receipt(parent.id, 'completed')

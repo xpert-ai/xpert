@@ -31,7 +31,7 @@ export class ExecutionObservationMiddleware implements IAgentMiddlewareStrategy<
   }
   readonly meta: TAgentMiddlewareMeta = {
     name: PROVIDER,
-    label: label('Execution observability', '执行运行分析'),
+    label: label('Execution Analytics', '组织执行分析'),
     description: label('Read-only organization administrator execution analytics.', '组织管理员专用的只读执行分析。'),
     features: [FEATURE],
     icon: ICON,

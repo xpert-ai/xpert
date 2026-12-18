@@ -1,3 +1,4 @@
+import { ResourceCardActionReceipt } from '../../ai/resource-card-actions/action-receipt.entity'
 import { shareMessageQuery } from '../../ai/conversation-sharing/share-projection'
 import { coreEntities } from '@xpert-ai/server-core'
 import { DataSource } from 'typeorm'
@@ -35,6 +36,7 @@ describe('ALL_AI_ENTITIES', () => {
         ['model usage delivery', [ModelUsageDeliveryReceipt]],
         ['agent plugins', [AgentPluginPackage, AgentResourceBinding]],
         ['event inbox', AGENT_EVENT_ENTITIES],
+        ['resource card actions', [ResourceCardActionReceipt]],
         ['group chat', GROUP_ENTITIES],
         ['sandbox runtime', [SandboxJobEntity, SandboxManagedServiceEntity]],
         ['agent evolution', AGENT_EVOLUTION_ENTITIES],
@@ -153,11 +155,20 @@ describe('ALL_AI_ENTITIES', () => {
             entities: [...coreEntities, ...ALL_AI_ENTITIES]
         })
         await dataSource.buildMetadata()
-        const [sql, parameters] = shareMessageQuery(
-            dataSource.getTreeRepository(ChatMessage),
-            'conversation-id',
-            'head-message-id'
-        ).getQueryAndParameters()
+        const messages = dataSource.getTreeRepository(ChatMessage)
+        const ancestry = jest
+            .spyOn(messages, 'query')
+            .mockResolvedValueOnce([{ id: 'head-message-id', parentId: null }])
+        const scope = { tenantId: 'tenant-id', organizationId: 'organization-id', conversationId: 'conversation-id' }
+        const query = await shareMessageQuery(messages, scope, 'head-message-id')
+        expect(ancestry).toHaveBeenCalledWith(expect.any(String), [
+            scope.tenantId,
+            scope.organizationId,
+            scope.conversationId,
+            'head-message-id',
+            false
+        ])
+        const [sql, parameters] = query.getQueryAndParameters()
         expect(parameters).toContain('head-message-id')
         expect(parameters).toContain('conversation-id')
         expect(sql).not.toContain('"reasoning"')

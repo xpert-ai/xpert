@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { affectsDesktop, validationRequired } from './validation.mjs'
 import { platforms } from './release-plan.mjs'
 
@@ -105,9 +106,106 @@ test('all isolated source and dependency inputs trigger validation without a Des
   ])
     assert.equal(affectsDesktop([file]), true, file)
   assert.equal(
-    affectsDesktop(['docs/guide.mdx', '.changeset/server-only.md', 'packages/server-ai/src/example.ts']),
+    affectsDesktop([
+      'docs/guide.mdx',
+      '.changeset/server-only.md',
+      'packages/server-ai/src/example.ts',
+      'apps/desktop/docs/desktop-shell.md',
+      'apps/desktop/README.md',
+      '.deploy/desktop/README.md',
+      'packages/contracts/CHANGELOG.md'
+    ]),
     false
   )
+  assert.equal(affectsDesktop(['apps/desktop/src/instructions.md']), true)
+})
+
+test('a Changesets release skips the matrix even with unrelated root lock churn, but mixed source changes run it', (t) => {
+  const f = fixture(t)
+  const version = (value) => {
+    for (const path of ['apps/desktop', 'packages/contracts', 'packages/desktop-protocol', 'packages/shadcn-ui']) {
+      f.write(
+        `${path}/package.json`,
+        JSON.stringify({ name: path, version: value, dependencies: { shared: 'workspace:*' } })
+      )
+      f.write(`${path}/CHANGELOG.md`, value)
+    }
+  }
+  version('1.0.0')
+  f.write('.deploy/desktop/pnpm-lock.yaml', 'isolated')
+  f.write('pnpm-lock.yaml', 'old')
+  f.write('.changeset/desktop.md')
+  const base = f.commit()
+  version('1.0.1')
+  f.git('rm', '.changeset/desktop.md')
+  f.write('pnpm-lock.yaml', 'new')
+  f.write('apps/api/package.json', '{"version":"2.0.0"}')
+  const release = f.commit()
+  assert.equal(validationRequired({ ...f, base, head: release }), false)
+  f.write('packages/shadcn-ui/src/button.tsx')
+  const mixed = f.commit()
+  assert.equal(validationRequired({ ...f, base, head: mixed }), true)
+
+  const output = join(f.cwd, 'github-output')
+  const detect = (head) =>
+    execFileSync(process.execPath, [fileURLToPath(new URL('./validation.mjs', import.meta.url))], {
+      cwd: f.cwd,
+      env: { ...process.env, DESKTOP_VALIDATION_BASE: base, DESKTOP_VALIDATION_HEAD: head, GITHUB_OUTPUT: output },
+      encoding: 'utf8'
+    })
+  detect(release)
+  assert.match(detect(mixed), /packages\/shadcn-ui\/src\/button\.tsx/)
+  assert.equal(readFileSync(output, 'utf8'), 'required=false\nrequired=true\n')
+})
+
+test('version changes cannot hide dependencies, build settings, entry points or invalid versions', (t) => {
+  const f = fixture(t)
+  const file = 'apps/desktop/package.json'
+  const write = (version, extra = {}) => f.write(file, JSON.stringify({ name: 'desktop', version, ...extra }))
+  write('1.0.0')
+  const base = f.commit()
+  assert.equal(validationRequired({ ...f, head: base }), true, 'added manifest')
+  for (const extra of [
+    { dependencies: { electron: '44.4.5' } },
+    { build: { asar: true } },
+    { main: 'other.cjs' },
+    { version: 'invalid' },
+    { version: '0.9.0' },
+    { version: undefined }
+  ]) {
+    write('1.0.1', extra)
+    assert.equal(validationRequired({ ...f, base, head: f.commit() }), true, JSON.stringify(extra))
+  }
+  f.write(file, '{')
+  assert.throws(() => validationRequired({ ...f, base, head: f.commit() }), SyntaxError)
+  f.git('rm', file)
+  assert.equal(validationRequired({ ...f, base, head: f.commit() }), true, 'deleted manifest')
+})
+
+test('the root lock only matters as a fallback and the isolated lock always matters', (t) => {
+  const f = fixture(t)
+  f.write('pnpm-lock.yaml', 'first')
+  const fallback = f.commit()
+  assert.equal(validationRequired({ ...f, head: fallback }), true)
+  f.write('.deploy/desktop/pnpm-lock.yaml', 'isolated')
+  const base = f.commit()
+  f.write('pnpm-lock.yaml', 'second')
+  const rootOnly = f.commit()
+  assert.equal(validationRequired({ ...f, base, head: rootOnly }), false)
+  f.write('.deploy/desktop/pnpm-lock.yaml', 'changed')
+  assert.equal(validationRequired({ ...f, base, head: f.commit() }), true)
+  f.git('rm', '.deploy/desktop/pnpm-lock.yaml')
+  assert.equal(validationRequired({ ...f, base, head: f.commit() }), true)
+})
+
+test('repository scripts and dependencies are isolated, while pnpm setup changes still run the matrix', (t) => {
+  const f = fixture(t)
+  f.write('package.json', '{"packageManager":"pnpm@10.24.0"}')
+  const base = f.commit()
+  f.write('package.json', '{"packageManager":"pnpm@10.24.0","scripts":{"api":"build"},"devDependencies":{"foo":"1"}}')
+  assert.equal(validationRequired({ ...f, base, head: f.commit() }), false)
+  f.write('package.json', '{"packageManager":"pnpm@10.25.0"}')
+  assert.equal(validationRequired({ ...f, base, head: f.commit() }), true)
 })
 
 test('complete Git diffs detect Desktop changes beyond API file limits and renamed or deleted inputs', (t) => {

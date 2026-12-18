@@ -61,6 +61,7 @@ describe('notification entry dispatch', () => {
       }
     })
     read.mockResolvedValue({ notification: item })
+    center.notifications.set([item])
     await center.open(item)
     expect(openConversation).toHaveBeenCalledWith(item.action, { projectId: id, organizationId: null })
     expect(open).not.toHaveBeenCalled()
@@ -80,6 +81,7 @@ describe('notification entry dispatch', () => {
     read.mockResolvedValue({
       notification: { ...item, presentation: { title: 'Review', state: 'pending', workbench: current } }
     })
+    center.notifications.set([item])
     await center.open(item)
     expect(open).toHaveBeenCalledWith(current)
     expect(close).toHaveBeenCalledTimes(1)
@@ -111,6 +113,7 @@ describe('notification entry dispatch', () => {
         }
       ]
     })
+    center.notifications.set([item])
     await center.open(item)
     expect(open).not.toHaveBeenCalled()
     expect(center.expanded()?.items).toHaveLength(2)
@@ -130,6 +133,7 @@ describe('notification entry dispatch', () => {
     })
     read.mockResolvedValue({ notification: item })
     open.mockRejectedValue(new Error('revoked'))
+    center.notifications.set([item])
     await center.open(item)
     expect(close).not.toHaveBeenCalled()
     expect(center.failed()).toBe(true)

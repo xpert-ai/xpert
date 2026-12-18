@@ -1,0 +1,143 @@
+<section xpDialogLayout="standard" xpDialogPurpose="workflow" data-testid="event-consent">
+  <header xpDialogHeader>
+    <h2 xpDialogHeading>{{ 'EventConsent.Title' | translate }}</h2>
+    <button
+      type="button"
+      xpDialogCloseButton
+      z-button
+      zType="ghost"
+      zSize="icon"
+      [zDisabled]="saving()"
+      (click)="close()"
+      [attr.aria-label]="'EventConsent.Close' | translate"
+    >
+      <z-icon zType="huge-close" />
+    </button>
+    <p xpDialogDescription class="break-words">{{ target.label }}</p>
+    <p class="mt-1 text-xs text-muted-foreground">{{ target.plugin }} · {{ target.adapter }}</p>
+  </header>
+  <div xpDialogBody class="space-y-4 text-sm">
+    @if (warning()) {
+      <p role="alert" class="text-text-warning">{{ 'EventConsent.Warning' | translate }}</p>
+    }
+    @if (done()) {
+      <strong role="status">{{ (active ? 'EventConsent.Enabled' : 'EventConsent.Paused') | translate }}</strong>
+    } @else if (current(); as status) {
+      @if (active) {
+        <p>
+          {{ 'EventConsent.Enabled' | translate }} · {{ 'EventConsent.Received' | translate }}
+          {{ status.received || 0 }}
+        </p>
+        @if (
+          target.group &&
+          !loading() &&
+          (!status.capture ||
+            !team() ||
+            status.group?.revision !== status.revision ||
+            status.group?.groupId !== group.value ||
+            status.group?.audience !== team()?.audience)
+        ) {
+          <p class="text-text-warning" role="alert">{{ 'EventConsent.Incomplete' | translate }}</p>
+        }
+      }
+      <fieldset [disabled]="saving()" class="min-w-0 space-y-4">
+        @if (target.group) {
+          <label class="block space-y-1">
+            <span>{{ 'EventConsent.Group' | translate }}</span>
+            <select class="block w-full rounded-lg border border-input bg-background p-2" [formControl]="group">
+              <option value="">{{ 'EventConsent.Select' | translate }}</option>
+              @for (item of teams(); track item.id) {
+                <option [value]="item.id">{{ item.title }}</option>
+              }
+            </select>
+          </label>
+          @if (!teams().length && !loading() && !warning()) {
+            <p>{{ 'EventConsent.Empty' | translate }}</p>
+          }
+          @if (team()) {
+            <p class="text-xs text-muted-foreground">{{ 'EventConsent.People' | translate }} · {{ people }}</p>
+            <div class="space-y-2">
+              <strong>{{ 'EventConsent.Roles' | translate }}</strong>
+              @if (active) {
+                @for (id of status.group?.recipients; track id) {
+                  <p>{{ member(id) || '—' }}</p>
+                }
+              } @else {
+                @for (role of roles(); track role.id) {
+                  <z-checkbox [formControl]="role.selected" (checkChange)="consent.reset()">{{ role.name }}</z-checkbox>
+                }
+              }
+            </div>
+            <label class="block space-y-2">
+              <span>{{ 'EventConsent.Focus' | translate }}</span>
+              <textarea
+                z-input
+                class="w-full"
+                rows="3"
+                maxlength="400"
+                [formControl]="objective"
+                [readOnly]="active"
+              ></textarea>
+            </label>
+          }
+          @if (status.group?.history?.length) {
+            <div class="space-y-3">
+              <strong>{{ 'EventConsent.Log' | translate }}</strong>
+              @for (h of status.group?.history; track $index) {
+                <div class="rounded-lg border border-border p-3">
+                  <p class="text-xs text-muted-foreground">
+                    {{ h.at | date: 'MM-dd HH:mm' }} · {{ 'EventConsent.' + h.action | translate }}
+                    {{ member(h.recipient) }}
+                  </p>
+                  <p class="mt-1 break-words">{{ h.reason }}</p>
+                </div>
+              }
+            </div>
+          }
+        }
+        <z-checkbox
+          class="rounded-lg bg-background-section p-3"
+          data-testid="consent-grant"
+          [formControl]="consent"
+          [zDisabled]="loading() || (!active && target.group && !team())"
+        >
+          {{
+            (active
+              ? 'EventConsent.PauseHint'
+              : target.group
+                ? 'EventConsent.Disclosure'
+                : 'EventConsent.ApproveSource'
+            ) | translate
+          }}
+        </z-checkbox>
+      </fieldset>
+    }
+    @if (loading() || saving()) {
+      <p role="status">{{ 'EventConsent.Wait' | translate }}</p>
+    }
+  </div>
+  <footer xpDialogFooter>
+    <button data-testid="consent-close" type="button" z-button zType="outline" [zDisabled]="saving()" (click)="close()">
+      {{ (done() ? 'EventConsent.Done' : 'EventConsent.Close') | translate }}
+    </button>
+    @if (!done()) {
+      @if (warning() || !current()) {
+        <button type="button" z-button zType="outline" [zDisabled]="loading() || saving()" (click)="load()">
+          {{ 'EventConsent.Refresh' | translate }}
+        </button>
+      }
+      @if (current()) {
+        <button
+          data-testid="consent-submit"
+          type="button"
+          z-button
+          [zDisabled]="invalid"
+          [zLoading]="saving()"
+          (click)="save()"
+        >
+          {{ (active ? 'EventConsent.Pause' : 'EventConsent.Enable') | translate }}
+        </button>
+      }
+    }
+  </footer>
+</section>

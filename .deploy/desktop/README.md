@@ -37,8 +37,8 @@ Shared UI, contracts or protocol changes intended for a Bosi release must includ
 Desktop changeset too.
 
 Release tooling and workflow edits still run their existing tests. The standalone
-`Desktop validation` check retains all six native platforms on PRs targeting
-`develop` and `main`, independently of Changesets and installer decisions.
+`Desktop validation` check runs on every PR targeting `develop` or `main` and
+selects all six native platforms when Desktop inputs change.
 
 Validation and packaging share download caches for the pnpm store and Electron,
 keyed by OS, architecture, Node/pnpm version, isolated lockfile and patches. Packaging
@@ -47,35 +47,26 @@ Cache hits never skip frozen dependency installation, installed-dependency check
 source tests or builds. No workspace `node_modules`, compiled outputs, installers or
 signing credentials are cached.
 
-- Routine PRs, develop pushes and non-versioning main pushes do not build installers,
-  even when they add a Desktop Changeset. A version-only PR also skips installers.
-- PRs changing packaging inputs (builder configuration, dependencies, native helpers,
-  resources or packaging tooling) still build and smoke-test all six targets without
-  signing secrets, even with no Changeset. New PR revisions cancel obsolete builds.
-- For an explicit candidate, manually run **Build Bosi Desktop apps** on `develop`
-  or `main`. This builds unsigned/ad-hoc candidate artifacts for the selected commit,
-  without publishing a release or enabling stable updates.
+- **Build Bosi Desktop apps** runs its jobs only after a PR affecting release inputs
+  merges into `main`. Pushing to `develop`, updating an open PR, closing a PR without
+  merging, and pushing directly to `main` do not run these jobs. There is no manual
+  installer trigger. Standalone Desktop validation continues to run before merge.
+- Planning, packaging and publication use the merged commit. The planner checks the
+  landed change against the previous `main` revision. A new Desktop Changeset alone
+  leaves all six installer jobs idle.
 - First merge the pending note into `main`, then merge the Changesets version PR
   (or run `corepack pnpm changeset:version` on a branch from that `main`). The matching
   version increase and consumed note authorize the stable build. Keep these as separate
-  pushes so the previous revision contains the pending release evidence.
+  merges so the previous revision contains the pending release evidence.
 - After **all six** stable jobs pass, the production job publishes a GitHub Release
   named `Bosi <version>` with tag `desktop-v<version>` pinned to the source
   commit. It attaches all twelve installers, architecture-specific update feeds,
   `SHA256SUMS.txt` and `release-manifest.json`. No manual draft publication is needed.
   Publication makes its update feeds available to stable installed Desktop apps.
 
-When `main` is merged back into `develop`, its Desktop version becomes the
-candidate baseline. The workflow passes the fetched main SHA as
-`DESKTOP_RELEASE_MAIN` (`mainSha` for API callers). The planner accepts only a
-matching version increase from a main ancestor newly included in the source SHA.
-New Desktop notes still declare the next release, while all pending notes determine
-its next version. Unmerged main versions, mismatched versions and main pushes keep
-the normal consumption checks; synchronization never authorizes a stable release.
-
-Manual dispatch cannot authorize a stable release. A partial upload left as a draft can be rerun
-and published automatically: existing assets must have the same source commit and
-SHA-256 digests. Published releases, conflicting tags or assets are never overwritten.
+To recover a partial upload left as a draft, rerun the original merged release.
+Existing assets must have the same source commit and SHA-256 digests. Published
+releases, conflicting tags and assets with different content are never overwritten.
 
 ## In-app updates
 
@@ -169,16 +160,24 @@ Changesets versioning. CI does not rely on developer-built `dist` directories.
 
 `desktop-validation.yml` validates every PR targeting `develop` or `main`, and
 merge-queue groups. It checks the proposed merge commit and always reports the
-fixed `Desktop validation` check. The workflow has no path filter: a local Git
-diff selects the six-platform source-validation matrix when Desktop or its shared
-inputs change. Unrelated PRs pass the gate after workflow-contract tests, without
-waiting for a skipped workflow. Detection failures, failed/cancelled matrix jobs,
-and unexpectedly skipped validation fail the gate.
+fixed `Desktop validation` check. The workflow has no path filter. Every PR runs the
+workflow tests and compares the target commit with the proposed merge using a
+local Git diff. Unrelated changes and release metadata alone skip the six native
+jobs. Detection failures, failed or cancelled jobs and unexpected skips fail the gate.
 
-This workflow does not consult Changesets or release versions. Installer builds
-and publication remain controlled by `desktop-release.yml`; its release decision
-cannot suppress the standalone source check. Configure `Desktop validation`, from
-the GitHub Actions app, as a required status check on both target branches.
+- For Desktop and its isolated workspace packages, a valid version bump and
+  changelog updates alone skip the matrix. A change to dependencies, scripts,
+  exports or build settings in the same PR still runs it, as do source and test changes.
+- The isolated install uses `.deploy/desktop/package.json` and
+  `.deploy/desktop/pnpm-lock.yaml`. Repository scripts and dependencies do not
+  enter that install. Root toolchain settings still matter, and the root lockfile
+  is a fallback only when the isolated lockfile is absent.
+- README, AGENTS, changelog and Desktop documentation edits alone skip the matrix.
+
+Branch names, bot identity and Changeset notes do not exempt a PR from validation.
+Installer builds and publication remain controlled by `desktop-release.yml`.
+Configure `Desktop validation` from the GitHub Actions app as a required status
+check on both target branches.
 
 Use Node 24 and Corepack with the committed pnpm version. From the repository root,
 prepare a fresh workspace and run the same validation entry point as CI:
@@ -232,7 +231,7 @@ at packaging time does not alter the already built defaults.
 
 ## Optional signing and notarization
 
-Configure the following **repository secrets** for branch builds (not PR builds):
+Configure the following **repository secrets** for stable builds after merge.
 
 | Platform                                   | Secrets                                                                            |
 | ------------------------------------------ | ---------------------------------------------------------------------------------- |
@@ -243,9 +242,9 @@ Configure the following **repository secrets** for branch builds (not PR builds)
 `CSC_LINK` values use electron-builder's supported certificate URL/base64 format.
 When certificates are configured, signing failures fail the job. Partial Apple
 notarization credentials also fail instead of silently producing a different build.
-The PR packaging step enables `CSC_FOR_PULL_REQUEST` with certificate secrets absent
-and identity discovery disabled, so ad-hoc macOS apps and Electron helpers retain
-their audio entitlements.
+GitHub still sets the base branch in the merged PR event. The packaging step
+enables `CSC_FOR_PULL_REQUEST` only for a stable release after verifying that the
+merged commit belongs to `main`. Open PRs have no signing step.
 
 Without credentials macOS builds use ad-hoc signing and Windows builds are unsigned;
 the release manifest and release notes explicitly identify these as test downloads requiring

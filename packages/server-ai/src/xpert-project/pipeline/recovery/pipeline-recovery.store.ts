@@ -33,7 +33,7 @@ import {
     recoveryVersion,
     type PipelineRecoveryRecord
 } from './pipeline-recovery-record'
-import { assertRecoveryQuiescent } from './pipeline-recovery-runtime'
+import { pipelineRecoveryAccess } from '../runtime/pipeline-owner-loss'
 import { capturePipelineHumanWaitSnapshot } from '../persistence/pipeline-human-wait-snapshot'
 
 @Injectable()
@@ -88,7 +88,8 @@ export class ProjectPipelineRecoveryStore {
             pipelineRunTimedOut(run.createdAt, new Date(), run.bindingSnapshot.limits.runTimeoutMinutes)
         )
             throw pipelineProjectionConflict('RUN_TIME_LIMIT_EXCEEDED')
-        await assertRecoveryQuiescent(manager, c, row)
+        const access = await pipelineRecoveryAccess(manager, c, row)
+        if (access === 'unavailable') throw pipelineProjectionConflict('RECOVERY_EXECUTION_NOT_SETTLED')
         const definition = await manager.findOneByOrFail(ProjectPipelineDefinitionEntity, {
             ...scope,
             id: run.definitionId
@@ -98,7 +99,7 @@ export class ProjectPipelineRecoveryStore {
         const spec = definition.definition.nodes.find((item) => item.key === node.nodeKey)
         if (spec?.kind !== 'work' || spec.operationRef !== row.handlerRef || spec.completionRef !== row.completionRef)
             throw pipelineProjectionConflict('RECOVERY_STATE_CONFLICT')
-        return { instance, run, round, node, spec }
+        return { instance, run, round, node, spec, canReplay: access === 'ready' }
     }
 
     async request(
@@ -118,6 +119,7 @@ export class ProjectPipelineRecoveryStore {
                 return null
             assertPipelineDispatchEnabled()
             const current = await this.current(c, row, manager)
+            if (mode === 'retry-once' && !current.canReplay) throw pipelineProjectionConflict('OPERATION_RETRY_UNSAFE')
             const now = ((await manager.query('SELECT clock_timestamp() AS now')) as Array<{ now: Date }>)[0].now
             if (row.leaseExpiresAt && row.leaseExpiresAt > now) throw pipelineProjectionConflict('RECOVERY_IN_PROGRESS')
             const record = recoveryRecordSchema.parse({

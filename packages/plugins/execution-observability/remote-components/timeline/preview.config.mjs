@@ -234,7 +234,7 @@ function overview(query) {
   })
 }
 const config = {
-  title: '执行总览 · 合成数据预览',
+  title: '组织执行分析 · 合成数据预览',
   workspaceRoot,
   instanceId: 'execution-observation-preview',
   component: { root, runtime: 'react' },

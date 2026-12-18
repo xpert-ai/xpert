@@ -139,6 +139,7 @@ not imply package publication or production deployment.
 | -------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | API identity and scope     | [Identity and scope](./en/architecture/api-identity-and-scope.mdx)      | [调用身份与请求范围](./zh-Hans/architecture/api-identity-and-scope.mdx) |
 | Assistant profiles         | [Profiles](./en/guides/assistant-profile.mdx)                           | [助手资料](./zh-Hans/guides/assistant-profile.mdx)                      |
+| Assistant activity         | [Activity center](./en/guides/assistant-activity-center.mdx)            | [运行中心](./zh-Hans/guides/assistant-activity-center.mdx)              |
 | Delegation and coding runs | [Agent invocation](./en/guides/agent-invocation.mdx)                    | [委派任务与查看编程执行](./zh-Hans/guides/agent-invocation.mdx)         |
 | Follow-up messages         | [Queue and steer](./en/guides/follow-up-architecture.mdx)               | [后续跟进](./zh-Hans/guides/follow-up-architecture.mdx)                 |
 | Studio history             | [Checkpoints](./en/guides/studio-checkpoints.mdx)                       | [检查点与重跑](./zh-Hans/guides/studio-checkpoints.mdx)                 |
@@ -199,6 +200,10 @@ ownership, durable control, local pause/resume and termination behavior. Append
 completed stages there and update its capability and compatibility boundaries.
 Keep future adapters and rollout proposals in the linked upgrade plan; implementation
 status does not imply deployment acceptance.
+
+The [Sandbox Job restart recovery proposal](./proposal/sandbox-job-restart-recovery.md)
+describes the capacity incident, how to verify exit after a host restart, and
+the rollout and acceptance plan.
 
 ## Event Inbox
 

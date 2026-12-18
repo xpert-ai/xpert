@@ -1,3 +1,5 @@
+import { ActivityCenterService } from '../../../@core/services/activity-center.service'
+import { injectWorkbenchViewHost } from '../../../@core/services/workbench-view-navigation.service'
 import { injectAssistantSettingsCommands } from '../../assistant/assistant-settings-commands'
 import type { LoadedChatkitConversation } from './conversation-detail/chatkit/conversation'
 import { Dialog } from '@angular/cdk/dialog'
@@ -105,6 +107,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
   readonly #threadService = inject(AiThreadService)
   readonly #conversationService = inject(ChatConversationService)
   readonly #viewExtensionApi = inject(ViewExtensionApiService)
+  readonly #activity = inject(ActivityCenterService)
   readonly #groupWorkbenchApi = inject(GroupWorkbenchApiService)
   readonly #translate = inject(TranslateService)
   readonly #toastr = injectToastr()
@@ -116,7 +119,10 @@ export class BosiConversationDetailComponent implements OnDestroy {
 
   private readonly registerChatkitLifecycle = effect((onCleanup) => {
     const host = this.chatkitHost()?.nativeElement
-    if (host) onCleanup(this.#chatkitLifecycle.register(host))
+    if (host) {
+      onCleanup(this.#chatkitLifecycle.register(host))
+      onCleanup(this.#chatkitNavigation.observeHost(host))
+    }
   })
 
   readonly #dialog = inject(Dialog)
@@ -133,12 +139,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
   )
 
   readonly #responseActive = signal(false)
-  #unregisterComposerCommand: (() => void) | null = null
-  #unregisterAssistantCommand: (() => void) | null = null
-  #unregisterAssistantContextCommand: (() => void) | null = null
-  #unregisterFileOpenCommand: (() => void) | null = null
-  #unregisterConversationMapLinks: (() => void) | null = null
-  #unregisterNavigationOpenCommand: (() => void) | null = null
+  readonly #unregisterHostBindings: (() => void)[]
   #assistantWorkbenchContextScopeKey: string | null = null
   #markReadRequestVersion = 0
   #activeChatkitControl: ChatKitControl | null = null
@@ -283,15 +284,19 @@ export class BosiConversationDetailComponent implements OnDestroy {
       })(),
       onClientCommand: createChatkitWorkbenchClientCommandHandler({
         conversations: this.#conversationService,
+        openView: this.#chatkitNavigation.openView,
         getScope: () => ({
           assistantId: this.chatkitAssistantId(),
+          assistantSlug: this.facade.currentXpert?.()?.slug,
           runtimeScope: {
+            groupId: this.chatkitGroup()?.id,
             projectId: this.chatkitProjectId(),
             conversationId: this.#workbenchConversationScope()?.conversationId ?? this.resolvedConversationId()
           }
         }),
         views: this.#viewExtensionApi,
         commands: this.#clientCommands,
+        activity: this.chatkitGroup() || this.#workbenchConversationScope() ? undefined : this.#activity,
         settings: this.#settingsCommands
       }),
       sideChat: {
@@ -439,6 +444,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
   readonly chatkitHost = viewChild('chatkitHost', { read: ElementRef<HTMLElement> })
 
   constructor() {
+    injectWorkbenchViewHost(this.facade, this.runtimeProjectId)
     injectWorkspaceConnectorClientCommand(this.chatkitAssistantId)
     effect((onCleanup) => {
       const hostId = this.fixedViewHostId()
@@ -461,42 +467,39 @@ export class BosiConversationDetailComponent implements OnDestroy {
       })
     })
 
-    this.#unregisterComposerCommand = registerAssistantComposerAppendReferencesCommand(this.#clientCommands, {
-      getControl: () => this.control(),
-      isReady: () => !this.facade.loading() && this.facade.viewState() === 'ready'
-    })
-
-    this.#unregisterAssistantCommand = registerAssistantChatSendMessageCommand(this.#clientCommands, {
-      getControl: () => this.control(),
-      isReady: () => !this.facade.loading() && this.facade.viewState() === 'ready',
-      unavailableMessage: 'Current Assistant ChatKit is not ready.'
-    })
-
-    this.#unregisterAssistantContextCommand = registerAssistantContextSetCommand(this.#clientCommands, {
-      setContext: (key, context) => {
-        this.setAssistantWorkbenchContext(key, context)
-      }
-    })
-
-    this.#unregisterFileOpenCommand = registerWorkbenchFileOpenCommand(this.#clientCommands, {
-      openFile: (file) => {
-        openWorkbenchFilePreviewDialog(this.#dialog, file)
-      }
-    })
-
-    this.#unregisterConversationMapLinks = installConversationMapLinks({
-      ready: () => this.facade.viewState() === 'ready' && Boolean(this.control()),
-      assistantId: () => this.facade.assistantId() ?? null,
-      open: (request) => this.openWorkbenchAssistantConversation(request),
-      onError: (error) => this.#toastr.error(getErrorMessage(error))
-    })
-
-    this.#unregisterNavigationOpenCommand = registerWorkbenchNavigationOpenCommand(this.#clientCommands, {
-      navigate: (commands, options) => this.#router.navigate(commands, options),
-      openAssistantConversation: (request, view) => this.openWorkbenchAssistantConversation(request, view),
-      openAssistantProject: (request) => this.#chatkitNavigation.openProject(request),
-      openWorkbenchView: (request) => this.openWorkbenchView(request)
-    })
+    this.#unregisterHostBindings = [
+      registerAssistantComposerAppendReferencesCommand(this.#clientCommands, {
+        getControl: () => this.control(),
+        isReady: () => !this.facade.loading() && this.facade.viewState() === 'ready'
+      }),
+      registerAssistantChatSendMessageCommand(this.#clientCommands, {
+        getControl: () => this.control(),
+        isReady: () => !this.facade.loading() && this.facade.viewState() === 'ready',
+        unavailableMessage: 'Current Assistant ChatKit is not ready.'
+      }),
+      registerAssistantContextSetCommand(this.#clientCommands, {
+        setContext: (key, context) => {
+          this.setAssistantWorkbenchContext(key, context)
+        }
+      }),
+      registerWorkbenchFileOpenCommand(this.#clientCommands, {
+        openFile: (file) => {
+          openWorkbenchFilePreviewDialog(this.#dialog, file)
+        }
+      }),
+      installConversationMapLinks({
+        ready: () => this.facade.viewState() === 'ready' && Boolean(this.control()),
+        assistantId: () => this.facade.assistantId() ?? null,
+        open: (request) => this.openWorkbenchAssistantConversation(request),
+        onError: (error) => this.#toastr.error(getErrorMessage(error))
+      }),
+      registerWorkbenchNavigationOpenCommand(this.#clientCommands, {
+        navigate: (commands, options) => this.#router.navigate(commands, options),
+        openAssistantConversation: (request, view) => this.openWorkbenchAssistantConversation(request, view),
+        openAssistantProject: (request) => this.#chatkitNavigation.openProject(request),
+        openWorkbenchView: (request) => this.openWorkbenchView(request)
+      })
+    ]
 
     effect(() => {
       const scope = this.#workbenchConversationScope()
@@ -980,12 +983,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
   }
 
   ngOnDestroy() {
-    this.#unregisterComposerCommand?.()
-    this.#unregisterAssistantCommand?.()
-    this.#unregisterAssistantContextCommand?.()
-    this.#unregisterFileOpenCommand?.()
-    this.#unregisterConversationMapLinks?.()
-    this.#unregisterNavigationOpenCommand?.()
+    for (const unregister of this.#unregisterHostBindings) unregister()
     this.#responseActive.set(false)
     this.facade.setActiveConversation(null)
   }

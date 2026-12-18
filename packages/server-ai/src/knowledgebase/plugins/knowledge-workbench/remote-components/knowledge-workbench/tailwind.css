@@ -1,3 +1,48 @@
 @import '@xpert-ai/shadcn-ui/styles.css';
 
 @source "./src/**/*.{ts,tsx}";
+
+@theme inline {
+    --text-xs: var(--xui-font-size-xs);
+    --text-sm: var(--xui-font-size-md);
+    --text-base: var(--xui-font-size-lg);
+}
+
+/* The SDK supplies light defaults. Inline host tokens still win when the host provides a dark palette. */
+:root.dark {
+    --xui-color-background: initial;
+    --xui-color-foreground: initial;
+    --xui-color-card: initial;
+    --xui-color-card-foreground: initial;
+    --xui-color-muted: initial;
+    --xui-color-muted-foreground: initial;
+    --xui-color-secondary: initial;
+    --xui-color-secondary-foreground: initial;
+    --xui-color-accent: initial;
+    --xui-color-accent-foreground: initial;
+    --xui-color-popover: initial;
+    --xui-color-popover-foreground: initial;
+    --xui-color-border: initial;
+    --xui-color-input: initial;
+    --xui-color-warning: initial;
+    --xui-color-success: initial;
+    --xui-color-info: initial;
+    --xui-color-destructive: initial;
+    --xui-color-primary: var(--foreground);
+    --xui-color-primary-foreground: var(--background);
+}
+
+[data-slot='button'][data-size='sm'],
+[data-slot='button'][data-size='icon-sm'] {
+    height: var(--xui-button-height-sm);
+    font-size: var(--xui-font-size-button);
+}
+[data-slot='button'][data-size='icon-sm'] {
+    width: var(--xui-button-height-sm);
+}
+[data-slot='input-group'] {
+    height: var(--xui-control-height);
+}
+[data-slot='input-group-control'] {
+    font-size: var(--xui-font-size-control);
+}

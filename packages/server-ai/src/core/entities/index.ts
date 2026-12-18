@@ -1,3 +1,4 @@
+import { ResourceCardActionReceipt } from '../../ai/resource-card-actions/action-receipt.entity'
 import {
     OrganizationOnboarding,
     UserOrganizationOnboarding
@@ -212,6 +213,7 @@ export const ALL_AI_ENTITIES = [
     TemplateInstallationEntity,
     McpAppHistory,
     ...AGENT_EVENT_ENTITIES,
+    ResourceCardActionReceipt,
     FollowUpTimer,
     ...GROUP_ENTITIES,
     RealtimeVoiceSession,

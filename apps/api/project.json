@@ -35,6 +35,11 @@
           },
           {
             "glob": "**/app.{js,css}",
+            "input": "packages/server-ai/src/user-notification/remote-components",
+            "output": "remote-components"
+          },
+          {
+            "glob": "**/app.{js,css}",
             "input": "packages/server-ai/src/agent-event/remote-components",
             "output": "remote-components"
           },
@@ -71,6 +76,11 @@
           {
             "glob": "**/app.{js,css}",
             "input": "packages/server-ai/src/xpert-task/remote-components",
+            "output": "remote-components"
+          },
+          {
+            "glob": "**/app.{js,css}",
+            "input": "packages/server-ai/src/assistant-binding/activity/remote-components",
             "output": "remote-components"
           },
           {

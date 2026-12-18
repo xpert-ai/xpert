@@ -218,9 +218,7 @@ export function observationQueryCases(context: () => { runner: QueryRunner; api:
                     selectObservations(
                         observationBase(runner.manager.getRepository(XpertAgentExecution), {
                             tenantId: tenant,
-                            organizationId: organization,
-                            userId: uuid(3),
-                            restricted: false
+                            organizationId: organization
                         })
                     ).andWhere('e.id >= :first AND e.id <= :last AND e.parentId IS NULL', {
                         first: uuid(20000),

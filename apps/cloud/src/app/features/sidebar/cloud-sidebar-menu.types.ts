@@ -18,9 +18,10 @@ export interface CloudMenuData {
   badge?: string | number
   onboardingTarget?: string
   workspaceSection?: 'skills' | 'connectors' | 'files' | 'knowledges' | 'settings'
-  action?: 'newBosiConversation' | 'openAssistantSettings' | 'openBosiLibrary'
+  action?: 'newBosiConversation'
+  viewKey?: string
   sidebarSection?: 'explore' | 'projects' | 'workspaces'
-  panel?: 'evolution' | 'plugins' | 'mcp' | 'models' | 'approvals' | 'settings'
+  panel?: 'explore' | 'evolution' | 'plugins' | 'mcp' | 'models' | 'approvals' | 'settings'
   [key: string]: unknown
 }
 

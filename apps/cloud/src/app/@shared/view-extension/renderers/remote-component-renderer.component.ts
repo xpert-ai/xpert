@@ -1,4 +1,5 @@
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
+import { remoteComponentError } from './remote-component-error'
 import {
   REMOTE_COMPONENT_CHANNEL,
   REMOTE_COMPONENT_PROTOCOL_VERSION,
@@ -109,7 +110,7 @@ import {
             [style.height.px]="fillAvailableHeight() ? null : height()"
             [attr.title]="manifest().title.en_US"
             [src]="entryUrl() | safe: 'resourceUrl'"
-            allow="autoplay"
+            allow="autoplay; fullscreen"
             sandbox="allow-downloads allow-forms allow-popups allow-popups-to-escape-sandbox allow-scripts"
             (load)="handleFrameLoad()"
           ></iframe>
@@ -125,7 +126,7 @@ import {
             [style.height.px]="fillAvailableHeight() ? null : height()"
             [attr.title]="manifest().title.en_US"
             [src]="entryUrl() | safe: 'resourceUrl'"
-            allow="autoplay"
+            allow="autoplay; fullscreen"
             sandbox="allow-downloads allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"
             (load)="handleFrameLoad()"
           ></iframe>
@@ -532,10 +533,7 @@ export class RemoteComponentRendererComponent {
       })
     } catch (error) {
       if (this.#destroyRef.destroyed || instanceId !== this.instanceId() || revision !== this.#entryRequestId) return
-      this.sendToFrame('error', {
-        requestId,
-        message: getErrorMessage(error)
-      })
+      this.sendToFrame('error', { requestId, ...remoteComponentError(error) })
     } finally {
       if (action && !this.#destroyRef.destroyed) this.actionPending.emit(false)
     }

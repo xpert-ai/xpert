@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronDown, ChevronRight, Crosshair, GitBranch, X } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import type { TrailGraph, TrailStep } from '@xpert-ai/contracts'
-import type { TrailLabels } from './trail-i18n'
+import { TurnActions, useVisibleTurns, type TurnControls } from './turn-actions'
 
 /** Non-modal: the canvas stays interactive and keeps its full width behind this card. */
 export function TrailInspector({
@@ -11,7 +11,7 @@ export function TrailInspector({
     selected,
     collapsed,
     panelRef,
-    labels: l,
+    controls,
     locale,
     locateLabel,
     close,
@@ -19,7 +19,6 @@ export function TrailInspector({
     select,
     fold,
     focusTree,
-    inspect,
     locate
 }: {
     graph: TrailGraph
@@ -27,7 +26,7 @@ export function TrailInspector({
     selected?: string
     collapsed: ReadonlySet<string>
     panelRef: React.RefObject<HTMLElement>
-    labels: TrailLabels
+    controls: TurnControls
     locale: string
     locateLabel: string
     close: () => void
@@ -35,15 +34,16 @@ export function TrailInspector({
     select: (step: TrailStep) => void
     fold: (laneId: string) => void
     focusTree: (step: TrailStep) => void
-    inspect: (step: TrailStep) => void
     locate: (step: TrailStep) => void
 }) {
+    const l = controls.labels
     const listRef = useRef<HTMLDivElement>(null)
     const detailRef = useRef<HTMLElement>(null)
     const [closedLanes, setClosedLanes] = useState(new Set<string>())
     const [openEpisodes, setOpenEpisodes] = useState(
         () => new Set(graph.layer === 'conversation' ? graph.episodes.map((episode) => episode.id) : [])
     )
+    const visible = useVisibleTurns(open, listRef, closedLanes, openEpisodes, graph)
     const step = graph.steps.find((item) => item.id === selected)
     const laneId = step?.laneId
     const episodeId = graph.episodes.find((episode) => episode.stepIds.includes(selected ?? ''))?.id
@@ -170,23 +170,31 @@ export function TrailInspector({
                                                     const item = byId.get(id)
                                                     return (
                                                         item && (
-                                                            <Button
+                                                            <div
                                                                 key={id}
-                                                                variant={id === selected ? 'secondary' : 'ghost'}
-                                                                aria-pressed={id === selected}
+                                                                data-turn={id}
                                                                 data-selected={id === selected}
-                                                                className="flex h-auto min-h-10 w-full justify-start gap-2 whitespace-normal rounded-md px-3 py-2 text-left"
-                                                                onClick={() => select(item)}
+                                                                className={`mb-1 rounded-md px-2 py-1.5 ${id === selected ? 'bg-secondary' : 'hover:bg-muted/60'}`}
                                                             >
-                                                                <span
-                                                                    className={`shrink-0 text-xs ${item.status === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
+                                                                <Button
+                                                                    variant={id === selected ? 'secondary' : 'ghost'}
+                                                                    aria-pressed={id === selected}
+                                                                    className="mb-1 flex h-auto min-h-6 w-full justify-start whitespace-normal px-0 py-0.5 text-left"
+                                                                    onClick={() => select(item)}
                                                                 >
-                                                                    {l[item.status]}
-                                                                </span>
-                                                                <span className="line-clamp-2 min-w-0 flex-1 break-words">
-                                                                    {item.title || l.noTitle}
-                                                                </span>
-                                                            </Button>
+                                                                    <span className="line-clamp-2 min-w-0 flex-1 break-words">
+                                                                        {item.title || l.noTitle}
+                                                                    </span>
+                                                                </Button>
+                                                                {open && (
+                                                                    <TurnActions
+                                                                        step={item}
+                                                                        controls={controls}
+                                                                        compact
+                                                                        visible={visible.has(id)}
+                                                                    />
+                                                                )}
+                                                            </div>
                                                         )
                                                     )
                                                 })}
@@ -219,19 +227,14 @@ export function TrailInspector({
                             <p className="mb-1 truncate text-xs text-muted-foreground">
                                 {graph.lanes.find((lane) => lane.id === step.laneId)?.title} / {l[step.activity]}
                             </p>
-                            <h4 className="break-words text-sm font-semibold">{step.title || l.noTitle}</h4>
                         </div>
                         <Button size="icon-sm" variant="ghost" aria-label={l.close} title={l.close} onClick={clear}>
                             <X aria-hidden />
                         </Button>
                     </div>
-                    <p
-                        className={`mt-2 text-xs ${step.status === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
-                    >
-                        {l[step.status]}
-                    </p>
+                    {open && <TurnActions key={step.id} step={step} controls={controls} />}
                     {step.startedAt && (
-                        <p className="mt-1 text-xs text-muted-foreground">
+                        <p className="mt-2 text-xs text-muted-foreground">
                             {new Date(step.startedAt).toLocaleString(locale.replaceAll('_', '-'))}
                         </p>
                     )}
@@ -240,11 +243,6 @@ export function TrailInspector({
                             <Crosshair aria-hidden />
                             {l.focusTree}
                         </Button>
-                        {graph.layer === 'conversation' && step.answer !== undefined && (
-                            <Button size="sm" onClick={() => inspect(step)}>
-                                {l.inspect}
-                            </Button>
-                        )}
                         {step.messageId && (
                             <Button size="sm" variant="outline" onClick={() => locate(step)}>
                                 {locateLabel}

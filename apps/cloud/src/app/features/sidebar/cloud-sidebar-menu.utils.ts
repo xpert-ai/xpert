@@ -1,3 +1,5 @@
+import { KNOWLEDGEBASE_WORKBENCH_VIEW_KEY } from '../chat/bosi/conversation-detail/citations/knowledgebase'
+import { ASSISTANT_SETTINGS_VIEW, isLibraryView, type AssistantMenuItem } from './cloud-sidebar-assistant-content'
 import { CloudMenuItem } from './cloud-sidebar-menu.types'
 
 export type CloudSidebarMenuGroupKey = 'work' | 'modules' | 'management'
@@ -126,38 +128,39 @@ export function addWorkspaceSkillMenuItem(groups: CloudSidebarMenuGroup[], works
   })
 }
 
-export function addWorkspaceMoreMenuItem(groups: CloudSidebarMenuGroup[], showLibrary = false) {
+export function addWorkspaceMoreMenuItem(groups: CloudSidebarMenuGroup[], views: Pick<AssistantMenuItem, 'viewKey'>[]) {
+  const library = views.find((view) => isLibraryView(view.viewKey))
+  const knowledge = views.find(
+    ({ viewKey }) =>
+      viewKey === KNOWLEDGEBASE_WORKBENCH_VIEW_KEY ||
+      viewKey === `${KNOWLEDGEBASE_WORKBENCH_VIEW_KEY}__${KNOWLEDGEBASE_WORKBENCH_VIEW_KEY}`
+  )
+  const settings = views.find((view) => view.viewKey === ASSISTANT_SETTINGS_VIEW)
+  const children: CloudMenuItem[] = []
+  if (library)
+    children.push({
+      title: 'Resource library',
+      icon: 'huge-folder',
+      data: { viewKey: library.viewKey }
+    })
+  if (knowledge)
+    children.push({
+      title: 'Knowledgebase',
+      icon: 'huge-book',
+      data: { translationKey: 'Knowledgebase', viewKey: knowledge.viewKey }
+    })
+  if (settings)
+    children.push({
+      title: 'Assistant settings',
+      icon: 'huge-sliders',
+      data: { translationKey: 'Assistant settings', viewKey: settings.viewKey }
+    })
+  if (!children.length) return groups
   const more: CloudMenuItem = {
     title: 'More',
     icon: 'huge-apps',
-    data: {
-      translationKey: 'More'
-    },
-    children: [
-      ...(showLibrary
-        ? [
-            {
-              title: 'Resource library',
-              icon: 'huge-folder',
-              data: { action: 'openBosiLibrary' as const }
-            }
-          ]
-        : []),
-      {
-        title: 'My knowledgebases',
-        icon: 'huge-book',
-        link: '/xpert/knowledges',
-        pathMatch: 'prefix',
-        data: {
-          translationKey: 'My knowledgebases'
-        }
-      },
-      {
-        title: 'Assistant settings',
-        icon: 'huge-sliders',
-        data: { translationKey: 'Assistant settings', action: 'openAssistantSettings' }
-      }
-    ]
+    data: { translationKey: 'More' },
+    children
   }
 
   return ensureWorkMenuGroup(groups).map((group) => {

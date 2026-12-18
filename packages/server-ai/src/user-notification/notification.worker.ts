@@ -1,3 +1,4 @@
+import { expireOutbox } from './agent-outbox/outbox-history'
 import { ActionDecisionService } from './channels/action-decision.service'
 import { ActionDeliveryService } from './channels/action-delivery.service'
 // Claim, projection and broadcast acknowledgement are separate recoverable steps; no business action is replayed.
@@ -59,6 +60,7 @@ export class NotificationWorker implements OnModuleInit, OnModuleDestroy {
             await Promise.all(claimed.map((row) => this.deliver(row)))
             if (Date.now() - this.lastCleanup > 3600000) {
                 this.lastCleanup = Date.now()
+                await expireOutbox(this.database.manager)
                 await this.database
                     .getRepository(NotificationOutbox)
                     .delete({ state: 'sent', sentAt: LessThan(new Date(Date.now() - 7 * 86400000)) })

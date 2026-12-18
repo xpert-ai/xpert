@@ -1,0 +1,6 @@
+{
+    "refresh": { "en_US": "Refresh", "zh_Hans": "刷新", "zh_Hant": "重新整理" },
+    "quote": { "en_US": "Quote in chat", "zh_Hans": "引用到对话", "zh_Hant": "引用到對話" },
+    "review": { "en_US": "Request review", "zh_Hans": "请同事复核", "zh_Hant": "請同事複核" },
+    "confirm": { "en_US": "Send request", "zh_Hans": "确认发送", "zh_Hant": "確認傳送" }
+}

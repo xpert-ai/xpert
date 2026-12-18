@@ -1,4 +1,39 @@
 {
+  "EventConsent": {
+    "Title": "Event subscription",
+    "Warning": "Change not confirmed. Check access, membership and subscription status.",
+    "Enabled": "Subscription enabled",
+    "Paused": "Subscription paused",
+    "Received": "Events received",
+    "Incomplete": "Group delivery is unconfirmed. Refresh and check membership. To reconfigure, pause manually before granting access again.",
+    "Group": "Group",
+    "Select": "Select a group",
+    "Empty": "Create a group led by this assistant and invite a colleague first.",
+    "People": "Human audience",
+    "Roles": "Teammates the lead can consult",
+    "Focus": "What should the lead watch for?",
+    "Log": "Recent decisions",
+    "consult": "Consulted",
+    "observe": "Recorded only",
+    "ask": "Asked for input",
+    "PauseHint": "Pause this subscription and keep prior messages and decisions.",
+    "Disclosure": "Share relevant event summaries and collaboration messages with this group. Future members may read its history. Membership changes require a new grant.",
+    "ApproveSource": "Allow this assistant to receive the selected events.",
+    "Wait": "Checking access…",
+    "Done": "Done",
+    "Close": "Close",
+    "Refresh": "Refresh",
+    "Pause": "Confirm pause",
+    "Enable": "Enable subscription",
+    "Goal": "Consult the most relevant colleague only if there is a risk or a need to verify. Record routine changes quietly."
+  },
+  "Activity": {
+    "Title": "Activity center",
+    "ActiveCount": "Activity center · Running or waiting ({{count}})",
+    "AttnFilter": "Show items needing attention ({{count}})",
+    "Close": "Close",
+    "Loading": "Loading activity…"
+  },
   "BrowserCapture": {
     "Title": "Choose audio sources",
     "Help": "Let everyone know before recording. Your browser will ask for the required permissions.",
@@ -163,7 +198,16 @@
       "Previous": "Previous",
       "Next": "Next",
       "More": "Load more",
-      "Results": "Scheduled task results",
+      "Results": "Recent notifications",
+      "Page": "Page {{page}}",
+      "Unread": "Unread",
+      "EmptyAnnouncements": "No announcements yet",
+      "ManagedDelivery": "Delivery is configured by the application.",
+      "PendingActions": "Pending actions",
+      "AwaitingDecision": "Awaiting decision",
+      "ViewAndAct": "View and act",
+      "Handled": "Handled",
+      "Closed": "Closed",
       "DeliverySettings": "Delivery preferences",
       "PrivateLark": "Feishu private chat",
       "InApp": "In-app",
@@ -175,7 +219,8 @@
       "QuietEnd": "Quiet hours end",
       "Enable": "Enable and save",
       "Disable": "Turn off",
-      "PreferenceError": "Could not save or load preferences. Check the time range and account binding.",
+      "PreferenceError": "Could not load delivery preferences.",
+      "PreferenceSaveError": "Could not save delivery preferences. Review your changes and try again.",
       "TaskCompleted": "Your scheduled task has completed",
       "Dismiss": "Dismiss announcement",
       "Empty": "No notifications yet",
@@ -1137,6 +1182,51 @@
       "RemoteComponentLoadFailedHint": "The remote component did not start. Try again or review the technical details."
     },
     "Explore": {
+      "ExpertDirectory": {
+        "Recommended": "Recommended experts",
+        "Next": "Show another set",
+        "More": "More experts",
+        "All": "All experts",
+        "Results": "Results",
+        "AllCapabilities": "All capabilities",
+        "Agents": "{{count}} agents",
+        "Updated": "Updated"
+      },
+      "AppDirectory": {
+        "ShowAll": "Show all ({{count}})",
+        "Collapse": "Collapse",
+        "Featured": "Featured apps",
+        "More": "More apps",
+        "Results": "Results",
+        "All": "All apps",
+        "Open": "Open",
+        "Install": "Install",
+        "Initialize": "Set up",
+        "Details": "Details",
+        "Confirm": "Install {{name}}?",
+        "Group": {
+          "official": "Official apps",
+          "community": "Community apps",
+          "installed": "Other installed apps"
+        },
+        "InstallScope": {
+          "system": "This installs the system plugin {{plugin}} and its dependencies for this deployment. Configure the app separately for {{organization}}.",
+          "tenant": "This installs {{plugin}} and its dependencies for your tenant. Configure the app separately for {{organization}}.",
+          "organization": "This installs {{plugin}} and its dependencies for {{organization}}. You can then review the app settings."
+        },
+        "Stage": {
+          "installing": "Installing…",
+          "activating": "Activating…",
+          "initializing": "Setting up…",
+          "waiting_restart": "Waiting for restart",
+          "restarting": "Restarting…"
+        },
+        "Loading": "Loading apps…",
+        "LoadFailed": "Could not load installed apps.",
+        "Partial": "Some marketplace apps could not be loaded.",
+        "Reset": "Clear search and filters",
+        "NoMatches": "No apps match this search and these filters."
+      },
       "Directory": {
         "Title": "Explore",
         "AllScenes": "All scenarios",
@@ -1187,6 +1277,25 @@
         "BrowseTemplates": "Browse templates"
       },
       "AgentSquare": {
+        "Technical": {
+          "knowledge-retrieval": "Knowledge retrieval",
+          "tool-calling": "Tool calling",
+          "workflow": "Workflow",
+          "external-xpert": "External agents",
+          "file-understanding": "File understanding",
+          "sandbox": "Sandbox",
+          "trigger": "Trigger",
+          "http": "HTTP",
+          "code": "Code",
+          "database": "Database",
+          "structured-output": "Structured output"
+        },
+        "Access": {
+          "Available": "Available",
+          "Pending": "Pending",
+          "Rejected": "Request rejected",
+          "Protected": "Access required"
+        },
         "UseExpert": "Use Expert",
         "BusinessDomains": "Business domains",
         "MarketplaceCategories": "Marketplace categories",
@@ -5130,6 +5239,7 @@
       "FilterConversations": "Search conversations or thread IDs",
       "ConversationFilter": "Conversation status filter",
       "RetryLoadingConversations": "Retry loading conversations",
+      "OpenInWorkbench": "Open in Workbench",
       "ConversationDetail": "Conversation detail",
       "ConversationId": "Conversation",
       "ExecutionId": "Execution",
@@ -7635,6 +7745,20 @@
       }
     },
     "Sidebar": {
+      "AllAssistants": "All assistants",
+      "SearchWorkspaces": "Search workspaces",
+      "ReadOnly": "Read only",
+      "WorkspaceLoadFailed": "Couldn’t load workspaces",
+      "EmptyWorkspaceAssistants": "No assistants in this workspace.",
+      "SearchAssistantsAndGroups": "Search assistants and groups",
+      "UnreadGroup": "Unread",
+      "ChooseWorkspace": "Choose workspace",
+      "LoadingWorkspaces": "Loading workspaces…",
+      "NoWorkspaces": "No workspaces available",
+      "Search": {
+        "Empty": "No matching results"
+      },
+      "SearchAssistants": "Search assistants",
       "NewConversation": "New conversation"
     },
     "Messages": {
@@ -7729,6 +7853,32 @@
       }
     },
     "EntryOnboarding": {
+      "Directory": "App directory",
+      "SharedConfiguration": "Shared with the organization",
+      "Installed": "Installed",
+      "NotInstalled": "Not installed",
+      "Unavailable": "Unavailable",
+      "AllStatuses": "All statuses",
+      "FilterStatus": "Filter by status",
+      "OutsideResults": "The current app, {{name}}, is outside these results.",
+      "ShowAll": "Show all apps",
+      "ClearFilters": "Clear search and filters",
+      "LoadDirectory": "Loading app directory…",
+      "DirectoryFailed": "Unable to load the app directory",
+      "EmptyDirectory": "No apps to configure for this organization",
+      "LoadStatus": "Checking app status…",
+      "UnknownStatus": "App status unavailable",
+      "CanFinish": "You can finish setup now",
+      "NeedOne": "Initialize at least one app to finish",
+      "Required": "Required",
+      "PlannedSteps": "What initialization will do",
+      "InitializeNamed": "Initialize {{name}}",
+      "Features": "App features",
+      "ReadyTitle": "App initialized",
+      "ReadyDescription": "Existing resources and settings are preserved. Configure another app or finish organization setup.",
+      "InstallRequired": "Plugin installation required",
+      "CheckDependencies": "Check the plugin and its dependencies, then try again. You can still configure other apps.",
+      "SelectionNotSaved": "Your place in the application list was not saved.",
       "FinishApplications": "Finish organization setup",
       "ManagePlugins": "Manage plugins in a new tab",
       "ContactPluginAdmin": "Ask an administrator to check the plugins, then recheck here.",

@@ -1,28 +1,10 @@
-# Invariants: ordinary changes run standalone source validation, without installers.
-# Package all six targets for stable releases, packaging PRs, or explicit manual candidates.
+# Desktop validation handles open PRs. Only a merged main revision may reach signing.
 name: Build Bosi Desktop apps
 
 on:
   pull_request:
-    branches: [develop, main]
-    paths:
-      - '.changeset/**'
-      - '.deploy/desktop/**'
-      - '.github/workflows/desktop-release.yml'
-      - '.github/workflows/desktop-oss.yml'
-      - 'apps/desktop/**'
-      - 'libs/template-installation/**'
-      - 'libs/utils/**'
-      - 'packages/desktop-protocol/**'
-      - 'packages/plugin-sdk/src/lib/agent/runtime/process-supervisor.ts'
-      - 'packages/contracts/**'
-      - 'packages/shadcn-ui/**'
-      - 'pnpm-workspace.yaml'
-      - '.npmrc'
-      - 'patches/**'
-  workflow_dispatch:
-  push:
-    branches: [develop, main]
+    branches: [main]
+    types: [closed]
     paths:
       - '.changeset/**'
       - 'apps/desktop/package.json'
@@ -34,12 +16,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-release-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: desktop-release-${{ github.ref }}
+  queue: max
 
 jobs:
   prepare:
-    if: github.repository == 'xpert-ai/xpert'
+    if: github.repository == 'xpert-ai/xpert' && github.event.pull_request.merged == true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     outputs:
       build: ${{ steps.plan.outputs.build }}
@@ -51,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -69,18 +51,24 @@ jobs:
       - name: Select Desktop release
         id: plan
         env:
-          DESKTOP_RELEASE_BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          DESKTOP_RELEASE_AFTER: ${{ github.event.pull_request.head.sha || github.sha }}
-          DESKTOP_RELEASE_EVENT: ${{ github.event_name }}
+          DESKTOP_RELEASE_BEFORE: ${{ github.event.pull_request.base.sha }}
+          DESKTOP_RELEASE_AFTER: ${{ github.event.pull_request.merge_commit_sha }}
+          # The planner's push mode checks the landed main range and Changeset consumption.
+          DESKTOP_RELEASE_EVENT: push
           DESKTOP_RELEASE_REF: ${{ github.ref }}
         run: |
+          set -euo pipefail
           desktop_release_main_sha="$(git rev-parse refs/remotes/origin/main)"
+          git merge-base --is-ancestor "$DESKTOP_RELEASE_AFTER" "$desktop_release_main_sha"
+          if [[ "$DESKTOP_RELEASE_BEFORE" == "$DESKTOP_RELEASE_AFTER" ]]; then
+            DESKTOP_RELEASE_BEFORE="$(git rev-parse "$DESKTOP_RELEASE_AFTER^1")"
+          fi
           DESKTOP_RELEASE_MAIN="$desktop_release_main_sha" node .deploy/desktop/build-plan.mjs
 
   build:
     name: Package ${{ matrix.id }}
     needs: prepare
-    if: needs.prepare.outputs.build == 'true'
+    if: needs.prepare.outputs.build == 'true' && needs.prepare.outputs.stable == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     strategy:
@@ -99,7 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -149,18 +137,11 @@ jobs:
       - name: Typecheck, test and build renderer from source
         working-directory: .local/desktop-ci
         run: node .deploy/desktop/build.mjs
-      - name: Package unsigned validation or manual artifacts
-        if: github.event_name != 'push'
+      - name: Package merged release with optional signing
         working-directory: .local/desktop-ci
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          # No certificate secrets reach this step; allow the explicit ad-hoc macOS identity.
+          # electron-builder detects GITHUB_BASE_REF even after the PR has merged.
           CSC_FOR_PULL_REQUEST: 'true'
-        run: node .deploy/desktop/package.mjs
-      - name: Package branch artifacts with optional signing
-        if: github.event_name == 'push'
-        working-directory: .local/desktop-ci
-        env:
           CSC_LINK: ${{ matrix.platform == 'mac' && secrets.DESKTOP_MAC_CSC_LINK || matrix.platform == 'win' && secrets.DESKTOP_WIN_CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.DESKTOP_MAC_CSC_KEY_PASSWORD || matrix.platform == 'win' && secrets.DESKTOP_WIN_CSC_KEY_PASSWORD || '' }}
           APPLE_ID: ${{ matrix.platform == 'mac' && secrets.DESKTOP_APPLE_ID || '' }}
@@ -178,13 +159,15 @@ jobs:
   release:
     name: Publish verified release
     needs: [prepare, build]
-    if: github.event_name == 'push' && needs.prepare.outputs.stable == 'true' && needs.build.result == 'success'
+    if: needs.prepare.outputs.stable == 'true' && needs.build.result == 'success'
     runs-on: ubuntu-24.04
     environment: production
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

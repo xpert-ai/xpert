@@ -11,6 +11,7 @@ jest.mock('@cloud/app/@core', () => {
   class XpertTemplateService {}
 
   return {
+    getPluginApplicationScopes: jest.requireActual('@xpert-ai/contracts').getPluginApplicationScopes,
     getErrorMessage: (error: unknown) => (error instanceof Error ? error.message : `${error}`),
     injectToastr: () => ({ error: jest.fn(), success: jest.fn() }),
     resolveI18nText: (value: unknown) => {
@@ -49,6 +50,7 @@ jest.mock('@xpert-ai/headless-ui', () => ({
     return state
   },
   ZardMenuImports: [],
+  ZardCardImports: [],
   ZardButtonComponent: class ZardButtonComponent {},
   ZardIconComponent: class ZardIconComponent {}
 }))
@@ -428,6 +430,45 @@ describe('ExploreAgentSquareComponent', () => {
     fixture.componentInstance.resetExpertFilters()
     expect(fixture.componentInstance.selectedBusinessAreaIds()).toEqual([])
     expect(fixture.componentInstance.activeExpertFilterCount()).toBe(0)
+  })
+
+  it('combines capabilities and scenes but clears each independently', async () => {
+    const page = fixture.componentInstance
+    page.toggleBusinessArea('area-sales')
+    page.selectedCapability.set('workflow')
+    await page.loadExperts()
+
+    expect(marketplaceService.findMarketplace).toHaveBeenCalledWith(
+      expect.objectContaining({ businessAreaIds: ['area-sales'], technicalCategories: ['workflow'] })
+    )
+    expect(page.activeExpertFilterCount()).toBe(2)
+    page.resetExpertScenes()
+    expect(page.selectedBusinessAreaIds()).toEqual([])
+    expect(page.selectedCapability()).toBe('workflow')
+    expect(page.showRecommendations()).toBe(false)
+    page.resetExpertFilters()
+    expect(page.selectedCapability()).toBeNull()
+    expect(page.showRecommendations()).toBe(true)
+  })
+
+  it('keeps the visible page during pagination and ignores duplicate load-more clicks', async () => {
+    const page = fixture.componentInstance
+    const response = new Subject<IXpertMarketplaceListResponse>()
+    const first = createPublished('first', 'accessible')
+    const second = createPublished('second', 'requested')
+    page.experts.set([first])
+    page.expertTotal.set(2)
+    marketplaceService.findMarketplace.mockReturnValueOnce(response)
+    const loading = page.loadExperts(undefined, true)
+    await page.loadExperts(undefined, true)
+    expect(marketplaceService.findMarketplace).toHaveBeenCalledTimes(1)
+    expect(page.catalogLoading()).toBe(false)
+    expect(page.loadingMoreExperts()).toBe(true)
+    expect(page.catalogRows().map((row) => row.key)).toEqual(['expert-first'])
+    response.next({ ...EMPTY_RESPONSE, items: [second], total: 2 })
+    await loading
+    expect(page.loadingMoreExperts()).toBe(false)
+    expect(page.groups()[0][1]).toMatchObject({ accessLabel: 'Pending', disabled: true })
   })
 
   it('opens a ready App directly and routes an uninitialized App to setup', () => {

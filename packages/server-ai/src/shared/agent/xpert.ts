@@ -1,3 +1,4 @@
+import { PROJECT_CONTEXT } from './project-context'
 import { randomUUID } from 'crypto'
 import { ExecutionCancelService } from '../../execution-control/execution-cancel.service'
 import { executionAbortScope } from '../../execution-control/execution-abort-scope'
@@ -62,7 +63,7 @@ export class XpertCollaborator implements IXpertSubAgent {
         config: TAgentSubgraphParams & {
             options: Pick<
                 XpertAgentSubgraphCommand['options'],
-                'conversationId' | 'projectId' | 'workspaceRoot' | 'workspacePath'
+                typeof PROJECT_CONTEXT | 'conversationId' | 'projectId' | 'workspaceRoot' | 'workspacePath'
             > & {
                 leaderKey: string
                 isDraft: boolean
@@ -105,6 +106,7 @@ export class XpertCollaborator implements IXpertSubAgent {
             partners,
             environment: config.environment,
             conversationId: options.conversationId,
+            [PROJECT_CONTEXT]: options[PROJECT_CONTEXT],
             projectId: options.projectId,
             workspaceRoot: options.workspaceRoot,
             workspacePath: options.workspacePath

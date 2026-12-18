@@ -1,14 +1,58 @@
 ---
 title: 'Agent Outbox'
-description: 'Receive business results, choose installed notification channels, and configure quiet hours and digests.'
+description: 'Send reminders from any Assistant, receive business results, choose installed notification channels, and configure quiet hours and digests.'
 ---
+
+## Let any Assistant send a reminder
+
+Select **Agent Outbox** when creating an Assistant. For an existing Assistant, choose **Plugin → Agent Outbox** in Studio, connect it to the Agent that should send reminders and publish. Use a model with tool calling. This capability works without a business plugin or event binding.
+
+For example, ask the Assistant to check an order spreadsheet and notify you if any orders are overdue. It can call the following tool during the run.
+
+```js
+send_notification({ title: 'Late orders', message: 'Two orders are overdue. Open the conversation for details.' })
+```
+
+- Use a single line for each field, up to 60 characters for the title and 140 for the message. The platform binds the recipient and conversation to the run. Tool arguments cannot choose another user, channel or link. Use a scheduled task for future runs and human decisions for approvals.
+- With no `type` or with `type: "self"`, only the user running the Assistant receives the reminder. Personal conversations and authorized project conversations are supported. The platform rechecks Assistant, conversation and project access at delivery and on read. Open an in-app reminder to return to the original conversation branch.
+- Under **Notifications → Delivery preferences → Assistant reminders**, choose channels for all Assistants in the current organization. Only in-app delivery is enabled by default. Enabling available channels such as Feishu or email also sends the Assistant name, title and message to them. Keep sensitive details in the conversation.
+- `queued` confirms the handoff. Delivery and reading need separate confirmation. `muted` means all channels were off. Replaying the same tool call returns `duplicate`, or `conflict` if the content changed. Separate calls can send separate reminders. `rejected` means the request was denied. For `unknown`, check notifications before considering another attempt.
+
+## Send to organization members by type
+
+Open **Agent Outbox → Notification types** in the published Assistant workbench outside a project. Members who can edit this Assistant and view organization users can manage types. Other members can review their own activity in **My send history**.
+
+1. Select **New type**. Enter a name, a stable key such as `order_overdue`, and when to send it. Keep identities and credentials out of the name and instructions shown to the model.
+2. Add users or groups under **Allowed senders**. Administration does not grant permission to send. Project conversations require explicit opt-in.
+3. Under **Recipients**, select the current user, organization members or groups. Each row can follow personal preferences or limit channels. Each type starts with in-app notifications only. Recipients can opt into installed channels such as email or Feishu direct messages, set quiet hours or turn delivery off under **Delivery preferences**.
+
+   Choose **Outside projects**, **Organization and projects** or **Projects only** under **Scope**. Platform roles resolve to active members of the current organization. **Projects only** adds everyone in the current project or its owner, manager, editor and member roles. A project rule needs a sample project that you can access and that is bound to this Assistant when you preview or publish it. The sample is used only for the estimate and is never saved in the rule. Each send resolves the real execution project again and checks membership before delivery.
+
+4. Write a **Safe notice** that everyone in the audience may read. Other members receive this text by default. Generated text requires both an explicit rule setting and access to the source. Conversation access is checked separately. Keep safe notices enabled for mixed confidential sources.
+5. **Save draft**, reopen the type and choose **Preview and publish**. Review overlaps, channels, the estimated audience and pending deliveries to cancel, then publish. Preview sends nothing. **Test on myself** sends a single in-app sample to the administrator.
+
+```js
+send_notification({
+  type: 'order_overdue',
+  title: 'Order overdue',
+  message: 'Review orders past the promised delivery date.'
+})
+```
+
+The Assistant sees only the allowed keys, names and conditions. It cannot supply addresses, channels or links. Empty, disabled, unauthorized or stale types are rejected without falling back to a personal reminder. If you see a version conflict, copy your edits, refresh the list and review the latest settings before editing again. The next execution picks up published changes without republishing the Assistant.
+
+Each send freezes the deduplicated audience. Members who leave their only matching group lose pending deliveries. New members do not receive earlier messages. Saving a draft leaves the published rule active. Republishing, disabling or archiving cancels unstarted deliveries for the old version.
+
+Filter **Send history** by time, type name or status for the last 90 days. Administrators can inspect individual channels and in-app read times. Retry only confirmed failures for the current version. Reconcile uncertain results using the attempt ID.
+
+## Receive results from business plugins
 
 When the procurement assistant finds a delivery risk that needs checking, it can notify the buyer after the background run. Two follow-ups on the same risk, quote series and revision produce one in-app reminder. A new quote revision can produce another reminder.
 
 ## Choose how to receive results
 
 1. Open **Notifications → Delivery preferences** in Web or Bosi Desktop.
-2. Choose a result type, such as **Delivery check** or **Code review result**. The available types come from assistant sources you can access in the current organization.
+2. Choose a result type, such as **Delivery check** or **Code review result**. Business types depend on the sources you can access in the current organization.
 3. Configure **In-app** and available external channels separately for each type. Installed channel providers supply their fields and choices; in-app delivery is on by default. For example, Feishu requires your own linked identity and a bot integration you can invoke in the organization. Application-managed channels use the application's sender configuration; personal preferences control whether and when you receive them.
 4. To defer a channel, set its time zone and quiet hours. For example, 22:00 to 08:00 in Asia/Shanghai ends the following morning. Other channels keep their own schedules.
 

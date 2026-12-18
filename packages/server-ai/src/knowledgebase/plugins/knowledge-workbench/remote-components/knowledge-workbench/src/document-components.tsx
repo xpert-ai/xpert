@@ -19,29 +19,47 @@ import {
     TablerFileTypeTxtIcon,
     TablerFileTypeXlsIcon,
     TablerFileTypeZipIcon,
-    TablerFolderOpenFilledIcon,
     TablerVideoIcon,
     cn
 } from '@xpert-ai/shadcn-ui'
-import { AlertCircle, Ban, Check, CheckCircle2, Clock, FileText, Info, Loader2, TriangleAlert } from '@/icons/hugeicons'
+import {
+    AlertCircle,
+    Ban,
+    Check,
+    CheckCircle2,
+    Clock,
+    FileText,
+    Folder,
+    Info,
+    Loader2,
+    TriangleAlert
+} from '@/icons/hugeicons'
 import { getLocale, t } from './i18n'
 import type { DocumentRow, DocumentStatus } from './types'
-import { dateValue, formatItemCount, formatListTime, isCompletedStatus } from './utils'
+import { dateValue, formatFileSize, formatItemCount, formatListTime, isCompletedStatus } from './utils'
 
 export function MarkdownPreview({ value }: { value: string }) {
     if (!value.trim()) {
         return null
     }
     return (
-        <div className="space-y-3 break-words">
+        <div className="space-y-2 leading-relaxed [overflow-wrap:anywhere]">
             <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 skipHtml
                 components={{
-                    h1: ({ className, ...props }) => <h1 className={cn('font-semibold', className)} {...props} />,
-                    h2: ({ className, ...props }) => <h2 className={cn('font-semibold', className)} {...props} />,
-                    h3: ({ className, ...props }) => <h3 className={cn('font-semibold', className)} {...props} />,
-                    h4: ({ className, ...props }) => <h4 className={cn('font-semibold', className)} {...props} />,
+                    h1: ({ className, ...props }) => (
+                        <h1 className={cn('text-base font-semibold', className)} {...props} />
+                    ),
+                    h2: ({ className, ...props }) => (
+                        <h2 className={cn('text-base font-semibold', className)} {...props} />
+                    ),
+                    h3: ({ className, ...props }) => (
+                        <h3 className={cn('text-base font-semibold', className)} {...props} />
+                    ),
+                    h4: ({ className, ...props }) => (
+                        <h4 className={cn('text-base font-semibold', className)} {...props} />
+                    ),
                     p: ({ className, ...props }) => <p className={cn('break-words', className)} {...props} />,
                     a: ({ className, ...props }) => (
                         <a
@@ -62,7 +80,7 @@ export function MarkdownPreview({ value }: { value: string }) {
                     ),
                     pre: ({ className, ...props }) => (
                         <pre
-                            className={cn('overflow-x-auto rounded-md bg-muted p-3 font-mono', className)}
+                            className={cn('max-w-full overflow-x-auto rounded-md bg-muted p-3 font-mono', className)}
                             {...props}
                         />
                     ),
@@ -108,30 +126,31 @@ export function DocumentListRow({
     active: boolean
     selected: boolean
     onOpen: () => void
-    onToggle: () => void
+    onToggle?: () => void
 }) {
     const kind = getDocumentKind(row)
     const meta = getDocumentMeta(row, kind)
     return (
         <div
             className={cn(
-                'group grid min-h-[52px] grid-cols-[minmax(0,1fr)_2rem] items-center gap-1 rounded-lg px-1 py-0.5 transition-colors',
-                active || selected ? 'bg-primary/10' : 'hover:bg-muted/40'
+                'group grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-lg px-2 py-1 transition-colors',
+                active ? 'bg-muted' : 'hover:bg-muted/60'
             )}
-            onDoubleClick={onOpen}
         >
             <button
-                className="grid min-h-[48px] min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-2 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-[900px]:grid-cols-[2.5rem_minmax(0,1fr)]"
+                className="grid min-h-12 min-w-0 grid-cols-[2rem_minmax(0,1fr)] items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                aria-current={active ? 'true' : undefined}
+                title={row.name}
                 onClick={onOpen}
             >
                 <DocumentVisual row={row} kind={kind} />
-                <span className="grid min-w-0 gap-1">
-                    <strong className="truncate font-semibold text-foreground">{row.name || row.id}</strong>
-                    <span className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground/65">
+                <span className="grid min-w-0 gap-0.5">
+                    <strong className="truncate font-medium text-foreground">{row.name || row.id}</strong>
+                    <span className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
                         <span className="truncate">{meta.primary}</span>
                         {meta.secondary ? (
                             <>
-                                <span className="text-border/80">|</span>
+                                <span aria-hidden>·</span>
                                 <span className="truncate">{meta.secondary}</span>
                             </>
                         ) : null}
@@ -140,15 +159,19 @@ export function DocumentListRow({
                     </span>
                 </span>
             </button>
-            {!row.isFolder ? (
+            {!row.isFolder && onToggle ? (
                 <Button
-                    variant={selected ? 'secondary' : 'ghost'}
+                    variant="ghost"
                     size="icon-sm"
                     className={cn(
                         'justify-self-end transition-opacity',
-                        selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                        selected
+                            ? 'text-primary'
+                            : 'text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
                     )}
-                    aria-label={t('selected')}
+                    aria-pressed={selected}
+                    title={selected ? t('removeFromChat') : t('selectForChat')}
+                    aria-label={`${t('selectForChat')} · ${row.name || row.id}`}
                     onClick={onToggle}
                 >
                     {selected ? <Check className="size-4" /> : <FileText className="size-4" />}
@@ -223,7 +246,7 @@ function DocumentStatusBadge({ status }: { status?: DocumentStatus | null }) {
         return null
     }
 
-    const statusInfo = DOCUMENT_STATUS_INFO[status]
+    const statusInfo: DocumentStatusInfo = DOCUMENT_STATUS_INFO[status]
     const StatusIcon = statusInfo.icon
     return (
         <Badge variant="outline" className={cn('shrink-0', statusInfo.className)}>
@@ -267,57 +290,57 @@ function getImageUnderstandingWarning(metadata?: unknown) {
     return first ? { message } : null
 }
 
-function DocumentVisual({ row, kind }: { row: DocumentRow; kind: DocumentKind }) {
+export function DocumentVisual({ row, kind = getDocumentKind(row) }: { row: DocumentRow; kind?: DocumentKind }) {
     if (row.isFolder) {
-        return <TablerFolderOpenFilledIcon className="h-8 w-8 text-emerald-400" />
+        return <Folder className="size-7 text-warning" />
     }
     if (kind.key === 'word') {
-        return <TablerFileTypeDocxIcon className="h-9 w-9 text-blue-600" strokeWidth={1.8} />
+        return <TablerFileTypeDocxIcon className="size-7 text-info" strokeWidth={1.8} />
     }
     if (kind.key === 'pdf') {
-        return <TablerFileTypePdfIcon className="h-9 w-9 text-red-500" strokeWidth={1.8} />
+        return <TablerFileTypePdfIcon className="size-7 text-destructive" strokeWidth={1.8} />
     }
     if (kind.key === 'sheet') {
-        return <TablerFileTypeXlsIcon className="h-9 w-9 text-emerald-600" strokeWidth={1.8} />
+        return <TablerFileTypeXlsIcon className="size-7 text-success" strokeWidth={1.8} />
     }
     if (kind.key === 'csv') {
-        return <TablerFileTypeCsvIcon className="h-9 w-9 text-emerald-600" strokeWidth={1.8} />
+        return <TablerFileTypeCsvIcon className="size-7 text-success" strokeWidth={1.8} />
     }
     if (kind.key === 'slide') {
-        return <TablerFileTypePptIcon className="h-9 w-9 text-orange-500" strokeWidth={1.8} />
+        return <TablerFileTypePptIcon className="size-7 text-warning" strokeWidth={1.8} />
     }
     if (kind.key === 'image') {
-        return <TablerFileTypeJpgIcon className="h-9 w-9 text-violet-500" strokeWidth={1.8} />
+        return <TablerFileTypeJpgIcon className="size-7 text-info" strokeWidth={1.8} />
     }
     if (kind.key === 'png') {
-        return <TablerFileTypePngIcon className="h-9 w-9 text-violet-500" strokeWidth={1.8} />
+        return <TablerFileTypePngIcon className="size-7 text-info" strokeWidth={1.8} />
     }
     if (kind.key === 'svg') {
-        return <TablerFileTypeSvgIcon className="h-9 w-9 text-violet-500" strokeWidth={1.8} />
+        return <TablerFileTypeSvgIcon className="size-7 text-info" strokeWidth={1.8} />
     }
     if (kind.key === 'html') {
-        return <TablerFileTypeHtmlIcon className="h-9 w-9 text-orange-500" strokeWidth={1.8} />
+        return <TablerFileTypeHtmlIcon className="size-7 text-warning" strokeWidth={1.8} />
     }
     if (kind.key === 'markdown') {
-        return <TablerFileDescriptionIcon className="h-9 w-9 text-slate-500" strokeWidth={1.8} />
+        return <TablerFileDescriptionIcon className="size-7 text-muted-foreground" strokeWidth={1.8} />
     }
     if (kind.key === 'text') {
-        return <TablerFileTypeTxtIcon className="h-9 w-9 text-slate-500" strokeWidth={1.8} />
+        return <TablerFileTypeTxtIcon className="size-7 text-muted-foreground" strokeWidth={1.8} />
     }
     if (kind.key === 'code') {
-        return <TablerFileCodeIcon className="h-9 w-9 text-slate-500" strokeWidth={1.8} />
+        return <TablerFileCodeIcon className="size-7 text-muted-foreground" strokeWidth={1.8} />
     }
     if (kind.key === 'audio') {
-        return <TablerFileMusicIcon className="h-9 w-9 text-violet-500" strokeWidth={1.8} />
+        return <TablerFileMusicIcon className="size-7 text-info" strokeWidth={1.8} />
     }
     if (kind.key === 'video') {
-        return <TablerVideoIcon className="h-9 w-9 text-violet-500" strokeWidth={1.8} />
+        return <TablerVideoIcon className="size-7 text-info" strokeWidth={1.8} />
     }
     if (kind.key === 'archive') {
-        return <TablerFileTypeZipIcon className="h-9 w-9 text-muted-foreground" strokeWidth={1.8} />
+        return <TablerFileTypeZipIcon className="size-7 text-muted-foreground" strokeWidth={1.8} />
     }
 
-    return <TablerFileIcon className="h-9 w-9 text-muted-foreground" strokeWidth={1.8} />
+    return <TablerFileIcon className="size-7 text-muted-foreground" strokeWidth={1.8} />
 }
 
 type DocumentKind = {
@@ -360,14 +383,11 @@ function getDocumentKind(row: DocumentRow): DocumentKind {
 function getDocumentMeta(row: DocumentRow, kind: DocumentKind) {
     if (row.isFolder) {
         const count = row.chunkNum ?? row.tokenNum
-        return {
-            primary: typeof count === 'number' && count > 0 ? formatItemCount(count) : t('folder'),
-            secondary: `${formatListTime(row.updatedAt)}${getLocale().startsWith('zh') ? '更新' : ' updated'}`
-        }
+        return { primary: typeof count === 'number' && count > 0 ? formatItemCount(count) : t('folder') }
     }
     return {
-        primary: kind.label,
-        secondary: formatListTime(row.updatedAt)
+        primary: formatFileSize(row.size) ?? kind.label,
+        secondary: formatListTime(row.updatedAt ?? row.createdAt)
     }
 }
 

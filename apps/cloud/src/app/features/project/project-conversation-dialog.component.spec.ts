@@ -1,6 +1,7 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { Component, input, signal } from '@angular/core'
 import { TestBed, fakeAsync, tick } from '@angular/core/testing'
+import { Router } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { of, throwError } from 'rxjs'
 import { SharedTranscriptFrameComponent } from '../../shared-conversation/shared-transcript-frame.component'
@@ -17,6 +18,7 @@ function open(transcript?: () => unknown) {
   TestBed.configureTestingModule({
     imports: [XpertProjectConversationDialogComponent, TranslateModule.forRoot()],
     providers: [
+      { provide: Router, useValue: { navigate: jest.fn().mockResolvedValue(true) } },
       { provide: DialogRef, useValue: { close: jest.fn() } },
       {
         provide: DIALOG_DATA,
@@ -62,4 +64,23 @@ it('renders only the passive transcript, clearing stale content when a subsequen
 it('keeps the hosted Assistant control for interactive conversations', () => {
   open()
   expect(chatkit.injectHostedAssistantChatkitControl).toHaveBeenCalledTimes(1)
+})
+
+it('opens the same authorized project thread in the full workbench', async () => {
+  const fixture = open()
+  const button = fixture.nativeElement.querySelector('button[zType="outline"]')
+  button.click()
+  await fixture.whenStable()
+  expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(
+    ['/chat/x', 'assistant', 'p', 'example', 'c', 'thread'],
+    expect.anything()
+  )
+  expect(TestBed.inject(DialogRef).close).toHaveBeenCalled()
+})
+
+it('never upgrades a shared transcript into an interactive workbench', async () => {
+  const fixture = open(() => of('unavailable'))
+  expect(fixture.nativeElement.querySelector('button[zType="outline"]')).toBeNull()
+  await fixture.componentInstance.openWorkbench()
+  expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled()
 })

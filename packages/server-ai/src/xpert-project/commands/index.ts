@@ -1,3 +1,4 @@
+export { AssertProjectAssistantAccessCommand } from './assert-project-assistant-access.command'
 export * from './ensure-project-pipeline-task.command'
 export * from './collect-project-pipeline-task.command'
 export * from './export.command'

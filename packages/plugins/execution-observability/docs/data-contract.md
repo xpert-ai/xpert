@@ -41,6 +41,10 @@ Only `ModelUsage` ledger entries whose `originExecutionId` directly matches sele
 
 This is cumulative usage of the matched executions up to the snapshot, not usage incurred within `[from, to)`: there is no ledger lower time bound at `from`. The View labels it accordingly and shows linked execution coverage against all matching records. Assistant counts are matching groups, including the deleted/unknown group, not the organization's entire Assistant catalog.
 
+## Assistant capability
+
+The optional `execution-observability` capability uses the existing Assistant settings draft lifecycle. Enabling it attaches `execution_observability.analytics` to the primary Agent as required middleware and preserves the Agent's tool concurrency. A pre-existing connection satisfies the capability without transferring ownership. The switch does not publish the draft or initialize the organization App. Each View and tool read still requires an authorized administrator session.
+
 ## Tools
 
 - `execution_query`: bounded filtered page, stable IDs.
@@ -68,3 +72,9 @@ The overall overlap trend stays visible in the timeline's sticky header, with it
 Mouse wheel zoom: vertical wheel input over the time plot zooms in (up) or out (down), anchored at the pointer timestamp. Line/page wheel deltas are normalized, small trackpad deltas accumulate, and scale changes are limited to one per 120 ms. Left identity-column scrolling, horizontal gestures and Shift-wheel remain native. Zoom is bounded by fit–64× and updates the existing public navigation state without changing query time bounds.
 
 Activity reads materialize the selected page or bounded fact set, expand each distinct scoped control root’s work receipts once, then aggregate timestamps through the scoped execution ancestry. Pagination and ordering are applied before receipt expansion. Groups with only an execution ID open that exact detail; they never fall back to an unscoped Assistant list.
+
+## Activity center integration
+
+The built-in Activity center and this plugin use the same batched native execution facts and `assessExecutionActivity` policy. The personal query starts with exact, authorized thread and native task IDs and restricts execution ownership again. The plugin retains administrator scope, usage aggregation and the full execution record. A workflow status, an invocation's own progress warning and the activity assessment of a native run can differ.
+
+In Cloud, the optional `activity_center_link` client command accepts an availability check or an open request with an optional execution UUID. The separate setup intent opens the App detail page only after checking administrator and initialization access. It never creates an installation. The verified source manifest determines the direction. The host resolves the target Assistant and View, checks current context and passes only the selection and presentation parameters. The analysis selection is an execution UUID. The Activity center selection uses `execution/<uuid>` scoped to the current user. Reopening a historical record never replaces the current control target.
