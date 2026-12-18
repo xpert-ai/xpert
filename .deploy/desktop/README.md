@@ -47,35 +47,26 @@ Cache hits never skip frozen dependency installation, installed-dependency check
 source tests or builds. No workspace `node_modules`, compiled outputs, installers or
 signing credentials are cached.
 
-- Routine PRs, develop pushes and non-versioning main pushes do not build installers,
-  even when they add a Desktop Changeset. A version-only PR also skips installers.
-- PRs changing packaging inputs (builder configuration, dependencies, native helpers,
-  resources or packaging tooling) still build and smoke-test all six targets without
-  signing secrets, even with no Changeset. New PR revisions cancel obsolete builds.
-- For an explicit candidate, manually run **Build Bosi Desktop apps** on `develop`
-  or `main`. This builds unsigned/ad-hoc candidate artifacts for the selected commit,
-  without publishing a release or enabling stable updates.
+- **Build Bosi Desktop apps** runs its jobs only after a PR affecting release inputs
+  merges into `main`. Pushing to `develop`, updating an open PR, closing a PR without
+  merging, and pushing directly to `main` do not run these jobs. There is no manual
+  installer trigger. Standalone Desktop validation continues to run before merge.
+- Planning, packaging and publication use the merged commit. The planner checks the
+  landed change against the previous `main` revision. A new Desktop Changeset alone
+  leaves all six installer jobs idle.
 - First merge the pending note into `main`, then merge the Changesets version PR
   (or run `corepack pnpm changeset:version` on a branch from that `main`). The matching
   version increase and consumed note authorize the stable build. Keep these as separate
-  pushes so the previous revision contains the pending release evidence.
+  merges so the previous revision contains the pending release evidence.
 - After **all six** stable jobs pass, the production job publishes a GitHub Release
   named `Bosi <version>` with tag `desktop-v<version>` pinned to the source
   commit. It attaches all twelve installers, architecture-specific update feeds,
   `SHA256SUMS.txt` and `release-manifest.json`. No manual draft publication is needed.
   Publication makes its update feeds available to stable installed Desktop apps.
 
-When `main` is merged back into `develop`, its Desktop version becomes the
-candidate baseline. The workflow passes the fetched main SHA as
-`DESKTOP_RELEASE_MAIN` (`mainSha` for API callers). The planner accepts only a
-matching version increase from a main ancestor newly included in the source SHA.
-New Desktop notes still declare the next release, while all pending notes determine
-its next version. Unmerged main versions, mismatched versions and main pushes keep
-the normal consumption checks; synchronization never authorizes a stable release.
-
-Manual dispatch cannot authorize a stable release. A partial upload left as a draft can be rerun
-and published automatically: existing assets must have the same source commit and
-SHA-256 digests. Published releases, conflicting tags or assets are never overwritten.
+To recover a partial upload left as a draft, rerun the original merged release.
+Existing assets must have the same source commit and SHA-256 digests. Published
+releases, conflicting tags and assets with different content are never overwritten.
 
 ## In-app updates
 
@@ -240,7 +231,7 @@ at packaging time does not alter the already built defaults.
 
 ## Optional signing and notarization
 
-Configure the following **repository secrets** for branch builds (not PR builds):
+Configure the following **repository secrets** for stable builds after merge.
 
 | Platform                                   | Secrets                                                                            |
 | ------------------------------------------ | ---------------------------------------------------------------------------------- |
@@ -251,9 +242,9 @@ Configure the following **repository secrets** for branch builds (not PR builds)
 `CSC_LINK` values use electron-builder's supported certificate URL/base64 format.
 When certificates are configured, signing failures fail the job. Partial Apple
 notarization credentials also fail instead of silently producing a different build.
-The PR packaging step enables `CSC_FOR_PULL_REQUEST` with certificate secrets absent
-and identity discovery disabled, so ad-hoc macOS apps and Electron helpers retain
-their audio entitlements.
+GitHub still sets the base branch in the merged PR event. The packaging step
+enables `CSC_FOR_PULL_REQUEST` only for a stable release after verifying that the
+merged commit belongs to `main`. Open PRs have no signing step.
 
 Without credentials macOS builds use ad-hoc signing and Windows builds are unsigned;
 the release manifest and release notes explicitly identify these as test downloads requiring
