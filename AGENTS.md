@@ -152,6 +152,12 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 - Prefer using the inject() function over constructor parameter injection.
 - Golden rule: use Angular CDK `Clipboard` for copy actions, especially after asynchronous work; do not rely on `navigator.clipboard` retaining user activation, and verify that the first click copies successfully.
 
+### Remote component i18n
+
+- Remote React components must keep user-facing text in their colocated locale resources, such as `src/locales/en.json` and `src/locales/zh-Hans.json`, and read it through a typed provider or hook.
+- Do not embed bilingual fallback pairs, localized text maps, or user-facing strings in component code. Pass dynamic values through translation parameters so sentence structure stays in the locale resource.
+- Keep machine keys, protocol values and server-provided localized labels separate from UI translations. Add matching keys to every supported locale when text changes.
+
 ### Class Binding Rule
 
 - For binary states (true/false), use inline `[class]` expressions to keep the template minimal.
