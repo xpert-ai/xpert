@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto'
 import { parseResourceCardContent } from '@xpert-ai/chatkit-types'
 import type { ChatGroupDisplay, ChatGroupDisplayValue } from '@xpert-ai/contracts'
 import { z } from 'zod'
+import { resourceCardRecordLabel } from '../chat-message/resource-cards/resource-card-i18n'
 
 const MAX_BLOCK_BYTES = 128 * 1024
 const MAX_TOTAL_BYTES = 256 * 1024
@@ -102,6 +104,31 @@ export function groupDisplayBlock(value: unknown): ChatGroupDisplay | null {
         if (!bounded(value) || Buffer.byteLength(JSON.stringify(value) ?? '') > MAX_BLOCK_BYTES) return null
         const card = parseResourceCardContent(value)
         if (card) {
+            // A group receives a non-authorizing locator only. Neither the source card nor its private selection travels.
+            if (card.data.resource.type === 'observation') {
+                const { namespace, type, id } = card.data.resource
+                if (card.data.open.target !== 'workbench.view') return null
+                const { viewKey, selectionId } = card.data.open
+                let alias: string
+                if (namespace === 'group-record') {
+                    // Rebuild the neutral projection even for persisted aliases. Never trust extra fields.
+                    if (viewKey !== 'platform.group__record' || selectionId || !/^[0-9a-f]{64}$/.test(id)) return null
+                    alias = id
+                } else {
+                    if (selectionId !== id) return null
+                    const locator = 'group-card/2:' + JSON.stringify([namespace, type, id, viewKey])
+                    alias = createHash('sha256').update(locator).digest('hex')
+                }
+                const shadow = parseResourceCardContent({
+                    type: 'resource_card',
+                    data: {
+                        title: resourceCardRecordLabel(),
+                        resource: { namespace: 'group-record', type: 'observation', id: alias },
+                        open: { target: 'workbench.view', viewKey: 'platform.group__record' }
+                    }
+                })
+                return shadow ? { type: 'resource_card', id: shadow.id, data: shadow.data } : null
+            }
             // Drop private message/execution anchors; use the neutral snapshot icon. Resource actions require a fresh viewer scope.
             const { icon: _icon, ...data } = card.data
             const clean = jsonObject.safeParse(data)

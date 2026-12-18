@@ -13,6 +13,7 @@ import { ContentFilesController } from './content-files.controller'
 import { ThreadReadDiagnosticsInterceptor } from './thread-activity/thread-read-diagnostics.interceptor'
 import { ThreadRecoveryController } from './thread-recovery/thread-recovery.controller'
 import { AssistantTemplateSetupRuntimeController } from './assistant-template-setup.controller'
+import { GroupCardsService } from './groups/cards/group-cards.service'
 import { GROUP_CONTROLLERS } from './groups'
 import { GroupWorkbenchGuard } from './groups/group-workbench.guard'
 import { GroupScopeGuard } from './groups/group-scope.guard'
@@ -174,6 +175,7 @@ import { AI_ROUTE_PATH } from './ai-route'
         ConversationArtifactShares,
         GroupScopeGuard,
         GroupWorkbenchGuard,
+        GroupCardsService,
         ThreadActivityService,
         ThreadReadDiagnosticsInterceptor,
         VoiceSessionService,

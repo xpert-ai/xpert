@@ -5,6 +5,8 @@ import { ResolveConversationResourceScopeHandler } from './commands/handlers/con
 import { ResolveGroupResourceNavigationToolsHandler } from './commands/handlers/resolve-group-resource-navigation-tools.handler'
 import { GroupResourceToolsService } from './group-resource-tools.service'
 import { ExecutionControlModule } from '../execution-control/execution-control.module'
+import { GroupEventPlanner } from './group-event-planner'
+import { GroupEventService, DeliverGroupEventHandler } from './group-event.service'
 import { forwardRef, Module } from '@nestjs/common'
 import { ResolveGroupRuntimeAccessHandler } from './group-runtime-access.handler'
 import { ResolveGroupProjectAccessHandler } from './commands/handlers/group-project-access.handler'
@@ -62,6 +64,9 @@ import { DeliverGroupRuntimeEventHandler } from './group-project/group-task-resu
         SseStreamModule
     ],
     providers: [
+        GroupEventService,
+        GroupEventPlanner,
+        DeliverGroupEventHandler,
         ReadGroupMapHandler,
         ResolveConversationResourceScopeHandler,
         ProjectGroupDisplayHandler,
@@ -96,6 +101,7 @@ import { DeliverGroupRuntimeEventHandler } from './group-project/group-task-resu
         GroupResourceToolsService
     ],
     exports: [
+        GroupEventService,
         GroupProjectService,
         GroupAccessService,
         GroupCatalogService,

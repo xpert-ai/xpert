@@ -24,6 +24,7 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { DataSource } from 'typeorm'
 import type { AgentChatDispatchPayload, HandoffMessage } from '@xpert-ai/plugin-sdk'
 import type { ChatGroupSnapshot } from '@xpert-ai/contracts'
+import { GroupCardsService } from '../ai/groups/cards/group-cards.service'
 import { GROUP_CONTROLLERS } from '../ai/groups'
 import { GroupWorkbenchGuard } from '../ai/groups/group-workbench.guard'
 import { WorkspaceFileAccessModule } from '../workspace-file-access/workspace-file-access.module'
@@ -165,6 +166,7 @@ class FileAccessStubModule {}
 @Module({
     imports: [
         ChatGroupModule,
+        CqrsModule,
         XpertProjectModule,
         ViewExtensionModule,
         WorkspaceFileAccessModule,
@@ -174,6 +176,7 @@ class FileAccessStubModule {}
     providers: [
         GroupScopeGuard,
         GroupWorkbenchGuard,
+        GroupCardsService,
         { provide: ArtifactGroupReferenceService, useValue: {} },
         { provide: ArtifactGroupViewService, useValue: {} }
     ]

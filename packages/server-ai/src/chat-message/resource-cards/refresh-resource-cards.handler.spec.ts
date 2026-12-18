@@ -2,7 +2,10 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
     RequestContext: { currentUserId: () => 'viewer' },
     ResourceCardProviderRegistry: class {}
 }))
-jest.mock('i18next', () => ({ t: (key: string) => key }))
+jest.mock('i18next', () => ({
+    t: (key: string) =>
+        key.endsWith('refresh_failed') ? 'refresh_failed' : key.endsWith('forbidden') ? 'forbidden' : 'not_found'
+}))
 import { createResourceCardContent } from '@xpert-ai/contracts'
 import { CommandBus, CqrsModule } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
@@ -37,6 +40,7 @@ function fixture() {
     }
     const b = { resolveMany: jest.fn().mockRejectedValue(new Error('Private backend failure')) }
     const registry = {
+        getSource: jest.fn().mockReturnValue({ kind: 'plugin', pluginName: 'stock' }),
         find: jest
             .fn()
             .mockImplementation(({ namespace }: { namespace: string }) =>
@@ -63,6 +67,28 @@ function fixture() {
 
 describe('generic resource card refresh', () => {
     afterEach(() => jest.useRealTimers())
+    it('requires the view owner to match before invoking a live resource provider', async () => {
+        const f = fixture()
+        const initial = card('a')
+        const item = {
+            ...initial,
+            ...createResourceCardContent({
+                ...initial.data,
+                resource: { ...initial.data.resource, type: 'observation' },
+                open: { ...initial.data.open, selectionId: 'resource' }
+            })
+        }
+        const refresh = (plugin: string) =>
+            f.handler.execute(
+                new RefreshConversationResourceCardsCommand(f.command.conversation, 'thread', [item], plugin)
+            )
+        const [denied] = await refresh('other')
+        expect(denied.data.open.selectionId).toBeUndefined()
+        expect(f.a.resolveMany).not.toHaveBeenCalled()
+        const [granted] = await refresh('stock')
+        expect(granted.data.open.selectionId).toBe('resource')
+        expect(f.a.resolveMany).toHaveBeenCalledTimes(1)
+    })
     it('batches by provider, preserves static receipts and isolates errors', async () => {
         const f = fixture()
         const cards = await f.handler.execute(f.command)
@@ -190,4 +216,18 @@ describe('generic resource card refresh', () => {
             await module.close()
         }
     })
+})
+it('fails closed for private observations when their provider is unavailable', async () => {
+    const f = fixture()
+    const old = card('inventory')
+    old.data.resource.type = 'observation'
+    old.data.title = 'private title'
+    old.data.open.selectionId = 'private selection'
+    old.data.content = [{ kind: 'fields', fields: [{ label: 'balance', value: 'private amount' }] }]
+    const [result] = await f.handler.execute(
+        new RefreshConversationResourceCardsCommand(f.command.conversation, 'thread', [old])
+    )
+    expect(result.data.resource).toEqual(old.data.resource)
+    expect(JSON.stringify(result.data)).not.toContain('private')
+    expect(result.data.description).toContain('not_found')
 })

@@ -150,6 +150,7 @@
         "CallSummary": "工具调用 {{toolCallId}}（{{toolName}}）。摘要：\n{{summary}}"
     },
     "ResourceCard": {
+        "Record": "记录",
         "Refresh": {
             "refresh_failed": "暂时无法更新资源状态",
             "forbidden": "无权访问此资源",
@@ -207,6 +208,12 @@
         "source_unavailable": "无法核实本轮原句，请将此案例标记为证据不足。",
         "invalid_review_evidence": "学习事件与本次复核不匹配。",
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
+    },
+    "GroupEvent": {
+        "AutoFollowUp": "【自动跟进】{{title}}。{{question}}"
+    },
+    "GroupCard": {
+        "ReviewRequest": "请独立复核群内第 {{sequence}} 条消息的 {{quote}}。仅依据当前有权访问的资料独立核实，说明依据和不确定项。不要代替他人执行操作。"
     },
     "Error": {
         "ModelQueryEmbeddingOnly": "本次模型调用仅允许生成检索向量。",

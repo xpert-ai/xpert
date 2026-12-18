@@ -121,9 +121,17 @@ describe('Artifact grant and group reference HTTP boundaries', () => {
             expect((await fetch(origin + route + '/references?' + query)).status).toBe(400)
         const attach = { grantId, expectedRevision: 1 }
         expect((await post(route + '/references', attach)).status).toBe(201)
-        expect(references.attach).toHaveBeenCalledWith(actor, groupId, { ...attach, acceptAnalysis: false })
+        expect(references.attach).toHaveBeenCalledWith(actor, groupId, {
+            ...attach,
+            acceptAnalysis: false,
+            acceptDelegatedResults: false
+        })
         expect((await post(route + '/references', { ...attach, acceptAnalysis: true })).status).toBe(201)
-        expect(references.attach).toHaveBeenCalledWith(actor, groupId, { ...attach, acceptAnalysis: true })
+        expect(references.attach).toHaveBeenCalledWith(actor, groupId, {
+            ...attach,
+            acceptAnalysis: true,
+            acceptDelegatedResults: false
+        })
         for (const override of [
             { expectedRevision: 0 },
             { grantId: 'bad' },

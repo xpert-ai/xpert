@@ -150,6 +150,7 @@
         "CallSummary": "Tool call {{toolCallId}} ({{toolName}}). Summary:\n{{summary}}"
     },
     "ResourceCard": {
+        "Record": "Record",
         "Refresh": {
             "refresh_failed": "Resource temporarily unavailable; status could not be refreshed",
             "forbidden": "You do not have access to this resource",
@@ -207,6 +208,12 @@
         "source_unavailable": "The original message could not be verified. Mark this case as insufficient evidence.",
         "invalid_review_evidence": "The learning event does not match this review.",
         "invalid_review_observation": "The runtime observation does not match this review."
+    },
+    "GroupEvent": {
+        "AutoFollowUp": "Automatic follow-up: {{title}}. {{question}}"
+    },
+    "GroupCard": {
+        "ReviewRequest": "Please independently review message {{sequence}} in this group concerning {{quote}}. Use only the currently authorized evidence, explain your basis and uncertainties, and do not act on behalf of another person."
     },
     "Error": {
         "ModelQueryEmbeddingOnly": "This model invocation only permits query embeddings.",

@@ -5,6 +5,7 @@ import type { ChatGroupCommunication, ChatGroupParticipant } from '@xpert-ai/con
  * Participant IDs identify authors; prompt guidance supplements, and never replaces, server-side authorization.
  */
 export function groupModelInput(input: {
+    eventFollowUp?: boolean
     self: ChatGroupParticipant
     members: ChatGroupParticipant[]
     background: { id: string; text: string; communication: ChatGroupCommunication }[]
@@ -27,6 +28,11 @@ export function groupModelInput(input: {
         "Keep all public group communication concise, including visible replies, progress updates, and text sent through send_group_message. Default to 1-3 short sentences or bullets in the user's language. Lead with the business result, blocker, or next step; avoid repeating the plan or narrating each action.",
         'Do not expose internal technical details such as tool names or arguments, internal IDs, routing metadata, API paths, runtime or queue mechanics, raw errors, or stack traces. Use member and task names when referring to work. Explain failures in plain language, including their impact and what is needed next.',
         'Include the requested deliverables and necessary evidence even when they need more detail. Brevity must not omit requirements, conceal blockers or uncertainty, or claim success before execution or acceptance is confirmed.',
+        ...(input.eventFollowUp
+            ? [
+                  'This event thread is a partial record. Other changes may have been recorded without any group message. A single change or a colleague’s item-level finding cannot establish a current total. Do not adjust a historical total by this change, even as an estimate. For a wider conclusion, use current authorized evidence covering the full scope and revision, or keep your answer to the verified item. State the scope and relevant revision of your findings.'
+              ]
+            : []),
         `Members: ${JSON.stringify(input.members.filter((member) => member.active))}`,
         `Background only (not new requests; never answer these again): ${JSON.stringify(input.background)}`,
         `Addressed input to handle now: ${JSON.stringify(input.addressed)}`

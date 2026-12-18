@@ -1,7 +1,6 @@
 // Providers may only refresh their supplied resources. The host retains message bindings.
 // A slow or broken provider must not prevent discovery of background conversation runs.
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs'
-import { t } from 'i18next'
 import { parseResourceCard, resourceCardId, type TMessageContentResourceCard } from '@xpert-ai/contracts'
 import {
     RequestContext,
@@ -14,6 +13,7 @@ import {
     RefreshConversationResourceCardsCommand,
     type BoundConversationResourceCard
 } from '../commands/refresh-resource-cards.command'
+import { resourceCardRecordLabel, resourceCardRefreshLabel } from './resource-card-i18n'
 
 export const RESOURCE_CARD_REFRESH_TIMEOUT_MS = 2000
 
@@ -41,7 +41,19 @@ function parseResolution(value: unknown): ResourceCardResolution | null {
 }
 
 function unavailable(card: BoundConversationResourceCard, reason: 'forbidden' | 'not_found' | 'refresh_failed') {
-    return { ...card, data: { ...card.data, description: t(`server-ai:ResourceCard.Refresh.${reason}`) } }
+    if (card.data.resource.type === 'observation') {
+        return {
+            ...card,
+            data: {
+                resource: card.data.resource,
+                title: resourceCardRecordLabel(),
+                description: resourceCardRefreshLabel(reason),
+                open: { target: 'workbench.view' as const, viewKey: card.data.open.viewKey }
+            }
+        }
+    }
+    const { presentation: _surface, content: _content, icon: _icon, ...shell } = card.data
+    return { ...card, data: { ...shell, description: resourceCardRefreshLabel(reason) } }
 }
 
 @CommandHandler(RefreshConversationResourceCardsCommand)
@@ -53,8 +65,13 @@ export class RefreshConversationResourceCardsHandler implements ICommandHandler<
         const result = new Map<BoundConversationResourceCard, TMessageContentResourceCard>()
         for (const card of command.cards) {
             const provider = this.registry.find(card.data.resource, command.conversation.organizationId ?? undefined)
+            const owner = provider && command.requiredPlugin ? this.registry.getSource(provider) : undefined
+            if (command.requiredPlugin && (owner?.kind !== 'plugin' || owner.pluginName !== command.requiredPlugin)) {
+                result.set(card, unavailable(card, 'forbidden'))
+                continue
+            }
             if (!provider) {
-                result.set(card, card)
+                result.set(card, card.data.resource.type === 'observation' ? unavailable(card, 'not_found') : card)
                 continue
             }
             const group = groups.get(provider) ?? []

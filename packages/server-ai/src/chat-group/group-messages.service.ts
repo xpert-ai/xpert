@@ -1,3 +1,4 @@
+import { checkGroupEvent } from './group-event-access'
 import { groupDisplayContent } from './group-display'
 import { chatMessageText } from '../shared/chat-message-text'
 import type { ChatGroupDisplay } from '@xpert-ai/contracts'
@@ -25,6 +26,7 @@ import { parseGroupCommunication, GroupSendInput } from './group.schema'
 import { groupConflict, groupDenied, groupExecutionError, groupProjectRequired } from './group.errors'
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
+import { currentRuntimeLinks } from './group-runtime-links'
 import { consumedGroupReceipts } from './group-delivery-status'
 
 /** Public message projection; runtime links expose participant IDs rather than private thread identifiers. */
@@ -133,7 +135,10 @@ export class GroupMessagesService {
             ChatGroupCommunication,
             'projectTask' | 'runtimeResult' | 'runtimeEvent' | 'resourceLinks' | 'resourceNavigation'
         >,
-        display?: ChatGroupDisplay[]
+        display?: ChatGroupDisplay[],
+        admission?: ({ kind: 'event'; owner: string } | { kind: 'review'; owner?: never }) & {
+            check: (manager: import('typeorm').EntityManager) => Promise<void>
+        }
     ) {
         const blocks = display ? groupDisplayContent(display) : []
         if (
@@ -193,6 +198,24 @@ export class GroupMessagesService {
             })
             const sender = await manager.findOneBy(GroupParticipant, { id: author.id, groupId: group.id, active: true })
             if (!locked || !sender) throw groupDenied()
+            if (admission) {
+                const expected = admission.kind === 'event' ? 'assistant' : 'user'
+                if (
+                    sender.kind !== expected ||
+                    !publicationId?.startsWith(admission.kind + ':') ||
+                    !(
+                        (input.intent === 'request' && input.recipientIds.length === 1) ||
+                        (admission.kind === 'event' && input.intent === 'message' && !input.recipientIds.length)
+                    ) ||
+                    root ||
+                    hostContext ||
+                    input.composer ||
+                    projection ||
+                    display
+                )
+                    throw groupDenied()
+                await admission.check(manager)
+            } else if (publicationId?.startsWith('event:') || publicationId?.startsWith('review:')) throw groupDenied()
             if (sender.kind === 'assistant' && publicationId?.startsWith('tool:')) {
                 const runtime = await manager.findOne(ChatConversationThread, {
                     where: { threadId: sender.runtimeThreadId },
@@ -276,7 +299,8 @@ export class GroupMessagesService {
             const members = targets.length
                 ? await manager.findBy(GroupParticipant, { groupId: group.id, id: In(targets), active: true })
                 : []
-            if (members.length !== targets.length) throw groupDenied()
+            if (members.length !== targets.length || (admission && members.some((m) => m.kind !== 'assistant')))
+                throw groupDenied()
             // The group lock serializes this check with project binding. Idempotent retries above
             // still return their original receipt; new invalid sends never reach persistence/outbox.
             const missingProject: string[] = []
@@ -295,7 +319,9 @@ export class GroupMessagesService {
             }
             if (missingProject.length) throw groupProjectRequired(group.id, missingProject)
             const rootUserId =
-                sender.kind === 'user' && input.intent !== 'reply' ? sender.subjectId : inherited?.rootUserId
+                sender.kind === 'user' && input.intent !== 'reply'
+                    ? sender.subjectId
+                    : (inherited?.rootUserId ?? admission?.owner)
             if (!rootUserId) throw groupDenied()
             if (
                 !(await manager.findOneBy(GroupParticipant, {
@@ -321,6 +347,19 @@ export class GroupMessagesService {
                 hop: inherited ? inherited.hop + 1 : 0
             }
             if (inherited) {
+                // A pending assistant cannot publish a private event result after the grant has been withdrawn.
+                const rootMessage = await manager.findOneBy(ChatMessage, {
+                    id: communication.rootMessageId,
+                    conversationId: group.id,
+                    tenantId: group.tenantId,
+                    organizationId: group.organizationId
+                })
+                if (!rootMessage) throw groupDenied()
+                if (rootMessage.groupPublicationId?.startsWith('event:')) {
+                    await this.access.withRootUser(locked, rootUserId, () =>
+                        checkGroupEvent(manager, this.access, locked, rootMessage.groupPublicationId, rootUserId)
+                    )
+                }
                 const chainSize = await manager
                     .getRepository(ChatMessage)
                     .createQueryBuilder('message')
@@ -412,7 +451,10 @@ export class GroupMessagesService {
                   .findBy({ messageId: In(messages.map((message) => message.id)) })
             : []
         const runtimes = members.filter((member) => member.active && member.runtimeThreadId)
-        const consumedReceipts = await consumedGroupReceipts(this.db, group, receipts)
+        const [consumedReceipts, projectLinks] = await Promise.all([
+            consumedGroupReceipts(this.db, group, receipts),
+            currentRuntimeLinks(this.db, group, members, messages, receipts)
+        ])
         // Include legacy finalized failures without mutating or retrying their receipts.
         const failureIds = receipts
             .filter(
@@ -452,7 +494,9 @@ export class GroupMessagesService {
                 status: item.status
             })),
             members: await publicMembers(this.db, group, members),
-            messages: messages.map((message) => publicMessage(message, receipts, failedExecutions, consumedReceipts)),
+            messages: messages.map((message) =>
+                projectLinks(publicMessage(message, receipts, failedExecutions, consumedReceipts))
+            ),
             hasMore: rows.length > limit,
             runs: threads
                 .filter((thread) => thread.runControl)

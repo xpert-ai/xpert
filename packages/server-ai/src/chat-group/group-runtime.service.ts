@@ -1,5 +1,6 @@
 import { groupDisplayContent } from './group-display'
 import { TaskControlStore } from '@xpert-ai/server-core'
+import { checkGroupEvent } from './group-event-access'
 import { admitGroupRuntimeEvent } from './group-project/group-runtime-event'
 import { GroupResourceToolsService } from './group-resource-tools.service'
 import { legacyThreadGraphRevision } from '../chat-conversation/thread-graph-revision'
@@ -73,9 +74,26 @@ export class GroupRuntimeService {
         ])
         const communication = parseGroupCommunication(source?.groupCommunication)
         const initiatorUserId = groupDeliveryUserId(source)
+        const rootMessage =
+            communication.rootMessageId === source.id
+                ? source
+                : await this.db.getRepository(ChatMessage).findOneBy({
+                      id: communication.rootMessageId,
+                      conversationId: receipt.groupId,
+                      tenantId: receipt.tenantId,
+                      organizationId: receipt.organizationId
+                  })
         try {
-            if (!member || !group) throw new Error('group_binding_revoked')
+            if (!member || !group || !rootMessage) throw new Error('group_binding_revoked')
             await this.access.withRootUser(group, communication.rootUserId, async () => {
+                if (rootMessage.groupPublicationId?.startsWith('event:'))
+                    await checkGroupEvent(
+                        this.db.manager,
+                        this.access,
+                        group,
+                        rootMessage.groupPublicationId,
+                        communication.rootUserId
+                    )
                 await this.access.assistant(member.subjectId)
                 const sender = await this.db
                     .getRepository(GroupParticipant)
@@ -110,9 +128,6 @@ export class GroupRuntimeService {
             await this.db.getRepository(ChatConversation).increment({ id: receipt.groupId }, 'revision', 1)
             return null
         }
-        const rootMessage = await this.db
-            .getRepository(ChatMessage)
-            .findOneByOrFail({ id: communication.rootMessageId, conversationId: group.id })
         const action = await this.db.transaction(async (manager) => {
             await manager.findOne(ChatConversation, { where: { id: group.id }, lock: { mode: 'pessimistic_write' } })
             const active = await manager.findBy(GroupParticipant, { groupId: group.id, active: true })
@@ -222,6 +237,8 @@ export class GroupRuntimeService {
                 runtimeAgentKey = admission.agentKey
             }
             const busy = !communication.runtimeEvent && thread.status === 'busy'
+            // The thread can start settling after the outbox routed this receipt.
+            if (busy && thread.runControl?.state === 'settling') return null
             // A task attempt owns a complete run and must never become a steer into another task.
             if (busy && (communication.projectTask || communication.runtimeResult)) return null
             const realtime =
@@ -283,6 +300,7 @@ export class GroupRuntimeService {
         })
         // Addressed inputs retain their own receipt: background visibility never consumes another request.
         const text = groupModelInput({
+            eventFollowUp: rootMessage.groupPublicationId?.startsWith('event:') === true,
             self: publicMember(member),
             members: members.map(publicMember),
             background: background

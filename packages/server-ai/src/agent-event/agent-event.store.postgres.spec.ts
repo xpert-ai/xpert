@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common'
+import { CommandBus } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
 import { PluginEventJournal } from '@xpert-ai/plugin-sdk'
 import { RuntimeMessageAccessService } from '../handoff/runtime-messaging/runtime-message-access.service'
@@ -9,6 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { DataSource, Entity, PrimaryColumn } from 'typeorm'
 import type { PluginAgentEvent, PluginAgentEventSource } from '@xpert-ai/plugin-sdk'
 import { AgentEventStore } from './agent-event.store'
+import { FollowUpTimer } from './follow-up-timer.entity'
 import { AGENT_EVENT_ENTITIES, AgentEventBinding, AgentEventInbox, AgentEventPartition } from './agent-event.entity'
 import { AgentEventBindingService } from './agent-event-binding.service'
 
@@ -45,7 +47,7 @@ integration('Event Inbox PostgreSQL', () => {
             url,
             schema,
             uuidExtension: 'pgcrypto',
-            entities: [User, Tenant, Organization, ...AGENT_EVENT_ENTITIES],
+            entities: [User, Tenant, Organization, FollowUpTimer, ...AGENT_EVENT_ENTITIES],
             extra: { options: '-c search_path=' + schema + ',public' }
         }).initialize()
     const source: PluginAgentEventSource = {
@@ -257,10 +259,17 @@ integration('Event Inbox PostgreSQL', () => {
             return result.receiptId
         }
         const actor = async (run: () => Promise<void>) => run()
-        const worker = async (database: DataSource, b: AgentEventBinding, adapter = source, authenticate = actor) => {
+        const worker = async (
+            database: DataSource,
+            b: AgentEventBinding,
+            adapter = source,
+            authenticate = actor,
+            execute = jest.fn()
+        ) => {
             const module = await Test.createTestingModule({
                 providers: [
                     AgentEventRuntime,
+                    { provide: CommandBus, useValue: { execute } },
                     { provide: AgentEventStore, useValue: new AgentEventStore(database) },
                     {
                         provide: AgentEventBindingService,
@@ -286,6 +295,61 @@ integration('Event Inbox PostgreSQL', () => {
                 .compile()
             return module.get(AgentEventRuntime)
         }
+
+        it('resumes the group step on another replica without replaying a handled source or scanning terminal receipts', async () => {
+            const b = await freshBinding()
+            b.groupTarget = {
+                groupId: randomUUID(),
+                sender: randomUUID(),
+                candidates: [],
+                audience: 'team',
+                objective: 'Assess impact',
+                revision: b.revision,
+                since: '2026-11-14T00:00:00Z'
+            }
+            await db.getRepository(AgentEventBinding).update(b.id, { groupTarget: b.groupTarget })
+            const bound = await peer.getRepository(AgentEventBinding).findOneByOrFail({ id: b.id })
+            expect(bound.groupTarget).toEqual(b.groupTarget)
+            const id = await accepted(b, 'group-step')
+            const decision = { status: 'handled' as const, operationKey: 'done', resultRef: { kind: 'case', key: 'a' } }
+            const handle = jest.fn().mockResolvedValue(decision)
+            const describe = jest.fn().mockResolvedValue({ title: 'Inspect' })
+            const adapter = { ...source, handle, describe }
+            const execute = jest
+                .fn()
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+                .mockResolvedValue(undefined)
+            const first = await worker(db, b, adapter, actor, execute)
+            const second = await worker(peer, bound, adapter, actor, execute)
+            const repo = db.getRepository(AgentEventInbox)
+            await first.process(b)
+            expect(await repo.findOneByOrFail({ id })).toMatchObject({ state: 'retry_wait', decision, attempt: 1 })
+            await repo.update(id, { due: new Date(0) })
+            await second.process(bound)
+            await first.process(b)
+            expect(await repo.findOneByOrFail({ id })).toMatchObject({ state: 'handled', decision, attempt: 2 })
+            expect(handle).toHaveBeenCalledTimes(1)
+            expect(describe).toHaveBeenCalledTimes(2)
+            expect(execute).toHaveBeenCalledTimes(2)
+            expect(execute.mock.calls[1][0].claim.receiptId).toBe(id)
+            expect(execute.mock.calls[1][0].claim.fence).not.toEqual(execute.mock.calls[0][0].claim.fence)
+        })
+
+        it('rejects stale checkpoints and never lets a second writer replace a saved outcome', async () => {
+            const b = await freshBinding()
+            await accepted(b, 'checkpoint')
+            const claim = (await store.claim(b))!
+            const result = { status: 'handled' as const, operationKey: 'first', resultRef: { kind: 'case', key: 'a' } }
+            expect(await store.checkpoint({ ...claim, owner: randomUUID() }, result)).toBe(false)
+            expect(await store.checkpoint({ ...claim, fence: '0' }, result)).toBe(false)
+            expect(await store.checkpoint(claim, result)).toBe(true)
+            expect(await store.checkpoint(claim, { ...result, operationKey: 'changed' })).toBe(false)
+            await db.getRepository(AgentEventPartition).update(claim.partition, { expires: new Date(0) })
+            const next = (await new AgentEventStore(peer).claim(b))!
+            expect(next.handledDecision).toEqual(result)
+            expect(await store.complete(claim, result)).toBe(false)
+            expect(await store.complete(next, result)).toBe(true)
+        })
 
         it('fences stale journal reads and rejection writes while a second instance advances the route', async () => {
             const old = await freshBinding()
