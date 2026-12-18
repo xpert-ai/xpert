@@ -2,6 +2,7 @@ import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { Permissions } from '@xpert-ai/server-core'
 import { SecretTokenBindingType } from '@xpert-ai/contracts'
 import { ApiKeyOrClientSecretAuthGuard, AllowClientSecretBindings } from '@xpert-ai/server-core'
+import { GroupEventService } from '../../chat-group/group-event.service'
 import { GroupRuntimeViewService } from '../../chat-group/group-runtime-view.service'
 import { GroupCatalogService } from '../../chat-group/group-catalog.service'
 import { GroupInteractionsService } from '../../chat-group/group-interactions.service'
@@ -41,12 +42,30 @@ export class GroupsController {
         private readonly controls: GroupControlService,
         private readonly interactions: GroupInteractionsService,
         private readonly catalog: GroupCatalogService,
-        private readonly runtimeView: GroupRuntimeViewService
+        private readonly runtimeView: GroupRuntimeViewService,
+        private readonly groupEvents: GroupEventService
     ) {}
     @Get()
     list() {
         return this.catalog.list()
     }
+    @Get('event-teams/:assistantId')
+    eventTeams(@Param('assistantId', UUIDValidationPipe) id: string) {
+        return this.groupEvents.teams(id)
+    }
+    @Get(':groupId/event-team')
+    eventTeam(@Param('groupId', UUIDValidationPipe) groupId: string) {
+        return this.groupEvents.preview(groupId)
+    }
+    @Post(':groupId/event-bindings/:bindingId')
+    bindEvent(
+        @Param('groupId', UUIDValidationPipe) groupId: string,
+        @Param('bindingId', UUIDValidationPipe) bindingId: string,
+        @Body() body: unknown
+    ) {
+        return this.groupEvents.configure(groupId, bindingId, body)
+    }
+
     @Get('candidates')
     candidates(
         @Query(new ZodValidationPipe(groupCandidatesSchema, groupInvalid)) input: z.output<typeof groupCandidatesSchema>

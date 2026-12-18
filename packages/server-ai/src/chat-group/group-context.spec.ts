@@ -65,6 +65,28 @@ describe('group public/private projections', () => {
         )
         expect(input).toContain('claim success before execution or acceptance is confirmed')
     })
+    it.each([true, false])('uses trusted event provenance for scope guidance (%s)', (eventFollowUp) => {
+        const input = groupModelInput({
+            eventFollowUp,
+            self: { id: 'a', name: 'A', kind: 'assistant', subjectId: 'assistant', role: 'member', active: true },
+            members: [],
+            background: [],
+            addressed: {
+                id: 'm',
+                text: '[Automatic follow-up] What changed?',
+                communication: {
+                    intent: 'request',
+                    senderId: 'b',
+                    recipientIds: ['a'],
+                    rootMessageId: 'root',
+                    rootUserId: 'owner',
+                    hop: 1
+                }
+            }
+        })
+        expect(input.includes('Other changes may have been recorded without any group message')).toBe(eventFollowUp)
+        expect(input.includes('full scope and revision')).toBe(eventFollowUp)
+    })
     it('publishes text deltas only, never tool/reasoning/state payloads', () => {
         expect(publicGroupDelta({ type: 'message', data: 'Hello' })).toBe('Hello')
         expect(publicGroupDelta({ type: 'message', data: { type: 'text', text: '@A hello' } })).toBe('@A hello')

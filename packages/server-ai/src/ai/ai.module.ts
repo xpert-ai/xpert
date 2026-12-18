@@ -13,8 +13,9 @@ import { ContentFilesController } from './content-files.controller'
 import { ThreadReadDiagnosticsInterceptor } from './thread-activity/thread-read-diagnostics.interceptor'
 import { ThreadRecoveryController } from './thread-recovery/thread-recovery.controller'
 import { AssistantTemplateSetupRuntimeController } from './assistant-template-setup.controller'
+import { ResourceCardActionsModule } from './resource-card-actions/resource-card-actions.module'
 import { GROUP_CONTROLLERS } from './groups'
-import { GroupWorkbenchGuard } from './groups/group-workbench.guard'
+import { GroupWorkbenchAccessModule } from './groups/group-workbench-access.module'
 import { GroupScopeGuard } from './groups/group-scope.guard'
 import { ChatGroupModule } from '../chat-group/chat-group.module'
 import { ThreadActivityService } from './thread-activity/thread-activity.service'
@@ -97,6 +98,7 @@ import { AI_ROUTE_PATH } from './ai-route'
         ArtifactsModule,
         WorkspaceFilesRuntimeModule,
         ChatGroupModule,
+        GroupWorkbenchAccessModule,
         WorkspaceFileAccessModule,
         TenantModule,
         TypeOrmModule.forFeature([
@@ -131,6 +133,7 @@ import { AI_ROUTE_PATH } from './ai-route'
         forwardRef(() => ChatConversationModule),
         forwardRef(() => ChatMessageModule),
         AIWidgetsModule,
+        ResourceCardActionsModule,
         forwardRef(() => ChatMessageFeedbackModule),
         forwardRef(() => FileUnderstandingModule),
         SseStreamModule,
@@ -173,7 +176,6 @@ import { AI_ROUTE_PATH } from './ai-route'
         ConversationSharingService,
         ConversationArtifactShares,
         GroupScopeGuard,
-        GroupWorkbenchGuard,
         ThreadActivityService,
         ThreadReadDiagnosticsInterceptor,
         VoiceSessionService,

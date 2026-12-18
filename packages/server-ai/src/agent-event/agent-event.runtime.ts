@@ -1,3 +1,5 @@
+import { continueGroupDelivery } from './group-continuation'
+import { InvalidGroupDecision } from '../chat-group/group-event.command'
 import { OutputStore } from '../user-notification/output/output-store'
 import { ForbiddenException, HttpException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
 import { AgentEventSources, sourceContext } from './agent-event-sources'
@@ -14,7 +16,7 @@ import type { AgentEventBinding } from './agent-event.entity'
 import { AgentEventBindingService } from './agent-event-binding.service'
 import { FollowUpThreadBusy } from './follow-up-timer.constants'
 import { AgentEventWakeService } from './agent-event-wake.service'
-import { AgentEventStore } from './agent-event.store'
+import { AgentEventStore, type EventClaim } from './agent-event.store'
 
 const queue = { pluginName: '@xpert-ai/platform', queueName: 'agent-event', jobName: 'consume' }
 
@@ -146,6 +148,36 @@ export class AgentEventRuntime implements OnModuleInit, OnModuleDestroy {
         }
     }
 
+    private async handleSource(
+        binding: AgentEventBinding,
+        claim: EventClaim,
+        source: PluginAgentEventSource,
+        context: AgentEventContext
+    ) {
+        const delivery = new AbortController()
+        const signal = AbortSignal.any([context.signal, delivery.signal])
+        const wake: AgentEventFollowUp | undefined = this.wakeService && {
+            ...(this.decisionRouter && binding.plugin === '@xpert-ai/plugin-lark' && binding.adapter === 'lark.inbound'
+                ? {
+                      submitPrivateDecision: (reply) => {
+                          signal.throwIfAborted()
+                          return this.decisionRouter.submit(binding, claim, reply, signal)
+                      }
+                  }
+                : {}),
+            wake: async (input) => {
+                if (signal.aborted) throw new Error('event_delivery_closed')
+                await this.wakeService.start(binding, claim, input, signal)
+            }
+        }
+        try {
+            const { receiptId, fence, event } = claim
+            return await source.handle(context, { receiptId, fence, event }, wake)
+        } finally {
+            delivery.abort()
+        }
+    }
+
     private async consume(
         binding: AgentEventBinding,
         source: PluginAgentEventSource,
@@ -162,40 +194,24 @@ export class AgentEventRuntime implements OnModuleInit, OnModuleDestroy {
             }
             await this.withAuthority(binding, context.signal, async () => {
                 try {
-                    const delivery = new AbortController()
-                    const signal = AbortSignal.any([context.signal, delivery.signal])
-                    const wake: AgentEventFollowUp | undefined = this.wakeService && {
-                        ...(this.decisionRouter &&
-                        binding.plugin === '@xpert-ai/plugin-lark' &&
-                        binding.adapter === 'lark.inbound'
-                            ? {
-                                  submitPrivateDecision: (reply) => {
-                                      signal.throwIfAborted()
-                                      return this.decisionRouter.submit(binding, claim, reply, signal)
-                                  }
-                              }
-                            : {}),
-                        wake: async (input) => {
-                            if (signal.aborted) throw new Error('event_delivery_closed')
-                            await this.wakeService.start(binding, claim, input, signal)
-                        }
-                    }
-                    const decision = await source
-                        .handle(
-                            context,
-                            {
-                                receiptId: claim.receiptId,
-                                fence: claim.fence,
-                                event: claim.event
-                            },
-                            wake
-                        )
-                        .finally(() => {
-                            delivery.abort()
-                        })
+                    const decision = claim.handledDecision ?? (await this.handleSource(binding, claim, source, context))
+                    if (context.signal.aborted) return
+                    await continueGroupDelivery({
+                        binding,
+                        claim,
+                        decision,
+                        context,
+                        source,
+                        store: this.store,
+                        commands: this.commands
+                    })
                     if (!context.signal.aborted) await this.store.complete(claim, decision)
                 } catch (error) {
                     if (context.signal.aborted) return
+                    if (error instanceof InvalidGroupDecision) {
+                        await this.store.complete(claim, { status: 'blocked', reasonCode: 'invalid_group_decision' })
+                        return
+                    }
                     if (error instanceof FollowUpThreadBusy) {
                         await this.store.complete(claim, undefined, true)
                     } else {

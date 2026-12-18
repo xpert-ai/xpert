@@ -146,6 +146,14 @@ export class GroupOutboxService implements OnModuleInit, OnModuleDestroy, Handof
         const thread = await this.db
             .getRepository(ChatConversationThread)
             .findOneBy({ threadId: member.runtimeThreadId })
+        // A settling graph has stopped accepting input. Keep this receipt for the scanner
+        // so an attached reply can finish its own delivery before the caller starts again.
+        if (thread?.status === 'busy' && thread.runControl?.state === 'settling' && !row.control) {
+            await this.db
+                .getRepository(GroupMessageRecipient)
+                .update({ id: row.id, tenantId, status: 'pending' }, { nextAttemptAt: new Date(Date.now() + 5000) })
+            return { status: 'ok' }
+        }
         // The common processor rechecks state after dequeue, under the runtime writer lock.
         const payload: AgentChatDispatchPayload = {
             request: {

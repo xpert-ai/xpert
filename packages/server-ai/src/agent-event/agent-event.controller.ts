@@ -46,6 +46,20 @@ export class AgentEventController {
         private readonly commands: CommandBus
     ) {}
 
+    @Post('assistants/:id/subscription')
+    async subscription(@Param('id', ParseUUIDPipe) id: string, @Body() raw: unknown) {
+        const input = changeSchema.pick({ plugin: true, adapter: true, sourceBindingRef: true }).strict().safeParse(raw)
+        if (!input.success || RequestContext.currentApiPrincipal())
+            throw new BadRequestException('invalid_event_binding')
+        const found = await this.bindings.findSource(this.actor(), id, {
+            plugin: input.data.plugin,
+            adapter: input.data.adapter,
+            sourceBindingRef: input.data.sourceBindingRef
+        })
+        if (!found) return { state: 'draft', revision: 0 }
+        return this.diagnostics(found.id)
+    }
+
     @Post('assistants/:id/bindings')
     async configure(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
         const parsed = changeSchema.safeParse(body)
@@ -121,6 +135,21 @@ export class AgentEventController {
             state: binding.state,
             capture: binding.capture,
             lastScanAt: binding.lastScanAt,
+            group: binding.groupTarget
+                ? {
+                      groupId: binding.groupTarget.groupId,
+                      revision: binding.groupTarget.revision,
+                      objective: binding.groupTarget.objective,
+                      audience: binding.groupTarget.audience,
+                      recipients: binding.groupTarget.candidates.map((m) => m.id),
+                      history: binding.groupTarget.history?.map(({ action, at, reason, recipient }) => ({
+                          action,
+                          at,
+                          reason,
+                          recipient
+                      }))
+                  }
+                : undefined,
             lastError: binding.lastError,
             ...(await this.bindings.diagnostics(id))
         }

@@ -310,6 +310,23 @@ corepack pnpm remote-view:preview --config packages/server-ai/src/xpert-task/rem
 
 The preview explicitly uses fixture data, not a live scheduler.
 
+## Declared resource actions
+
+Register a dedicated `@ResourceCardActionProvider(pluginName + ':resource-card')` with the owning plugin module. Implement `IResourceCardActionProvider` with explicit resource namespace/type pairs and a map of local operation names to handlers. Set each handler ID with `resourceCardActionId(pluginName, operation)`. Emit the same action declarations and a revision on the persisted card and the current authorized projection. Keep titles localized. An omitted or disabled offer cannot be activated by supplying its ID in a request.
+
+The message binding, sender, active installation, viewer, project, group audience and action scope are resolved by the host. Treat `context.card` as a scoped projection. Reload the authoritative record using `context.principal`, check its current version and domain invariants, and respect `context.signal`. Never derive a user or a tenant from input. A handler's optional input schema must describe an object. The host validates it against the declaration and filters the confirmation grant before dispatch.
+
+| Operation | Domain result                                                | Host responsibility                                                                |
+| --------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `refresh` | Confirm the current authorized revision                      | Return the fresh projection or a scoped group navigation target                    |
+| `quote`   | Provide a safe, shareable reference in `data.text`           | Insert the reference into the current draft only                                   |
+| `review`  | Check that the reference can be reviewed and return its text | Bind the recipient, text, audience, and revision to a short-lived preview          |
+| `confirm` | Recheck the same evidence and return the same reference      | Consume the grant once and publish the confirmed request to the selected Assistant |
+
+Return the original action ID and idempotency key, a structured outcome, a message key and the authoritative revision. An unknown outcome must have `retryable: false`. Never retry an uncertain write automatically. A review request carries no authority to sign the underlying business record.
+
+ChatKit submits the declaration through `Client.resourceCards.execute` to `POST /api/ai/resource-cards/actions`. Keep browser navigation and authorization dialogs in the host. Use Widget Action for a widget's own input and receipt lifecycle. No resource action can gain authority from a widget ID, free-form A2UI payload, client command, or previous group snapshot.
+
 ## Coordinated dependency rollout
 
 1. Build/release ChatKit types and Xpert SDK message contracts.

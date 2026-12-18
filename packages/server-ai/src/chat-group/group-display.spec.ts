@@ -55,6 +55,47 @@ const card = {
 }
 
 describe('group display projection allowlist', () => {
+    it('projects only neutral server operation labels and the revision, discarding private schemas and text', () => {
+        const action = {
+            id: 'inventory:resource-card.review',
+            title: { en_US: 'private label' },
+            execution: 'server',
+            target: 'resource-card',
+            confirmation: 'none',
+            enabled: false,
+            inputSchema: { type: 'object', description: 'private schema' }
+        }
+        const observation = {
+            ...card,
+            data: {
+                ...card.data,
+                revision: 7,
+                actions: [action],
+                resource: { namespace: 'inventory', type: 'observation', id: 'private-item' },
+                open: { target: 'workbench.view', viewKey: 'inventory__stock', selectionId: 'private-item' }
+            }
+        }
+        const projection = groupDisplayContent([observation])
+        expect(projection).toMatchObject([
+            {
+                data: {
+                    revision: 7,
+                    actions: [
+                        {
+                            id: action.id,
+                            enabled: false,
+                            title: { en_US: 'Request review', zh_Hans: expect.any(String), zh_Hant: expect.any(String) }
+                        }
+                    ]
+                }
+            }
+        ])
+        expect(JSON.stringify(projection)).not.toMatch(/private|inputSchema|selectionId|inventory__stock/)
+        expect(groupDisplayContent(projection)).toEqual(projection)
+        expect(
+            JSON.stringify(groupDisplayContent([{ ...card, data: { ...card.data, revision: 7, actions: [action] } }]))
+        ).not.toMatch(/actions|revision/)
+    })
     it('preserves bounded public presentation facts without carrying action or session fields', () => {
         const presentation = {
             summary: 'Complete result',
@@ -147,4 +188,85 @@ describe('group display projection allowlist', () => {
         expect(JSON.stringify(publish.mock.calls[1][1])).toContain('updated')
         expect(failed).toHaveBeenCalledTimes(1)
     })
+})
+it('omits private observations and keeps a validated public read-only surface without private anchors', () => {
+    const card = (namespace: string) => ({
+        type: 'resource_card',
+        executionId: 'private',
+        messageId: 'private',
+        data: {
+            resource: { namespace, type: namespace === 'public' ? 'report' : 'observation', id: 'snapshot' },
+            title: 'Public note',
+            open: { target: 'workbench.view', viewKey: 'public' },
+            presentation: {
+                kind: 'a2ui',
+                version: '0.8',
+                messages: [
+                    {
+                        surfaceUpdate: {
+                            surfaceId: 's',
+                            components: [{ id: 'label', component: { Text: { text: { literalString: 'Note' } } } }]
+                        }
+                    },
+                    { beginRendering: { surfaceId: 's', root: 'label' } }
+                ]
+            }
+        }
+    })
+    expect(groupDisplayContent([card('inventory')])).toEqual([])
+    const original = card('inventory')
+    original.data.resource.id = 'a'.repeat(64)
+    const view = {
+        target: 'workbench.view',
+        viewKey: 'stock__movement',
+        selectionId: original.data.resource.id
+    }
+    const source = { ...original, data: { ...original.data, open: view } }
+    const stockRecord = {
+        ...source,
+        data: {
+            ...source.data,
+            resource: { ...source.data.resource, id: 'batch-77' },
+            open: { ...view, selectionId: 'batch-77' }
+        }
+    }
+    const inventory = groupDisplayContent([stockRecord])
+    const dispatch = groupDisplayContent([
+        {
+            ...stockRecord,
+            data: { ...stockRecord.data, resource: { ...stockRecord.data.resource, namespace: 'dispatch' } }
+        }
+    ])
+    expect(inventory).toHaveLength(1)
+    expect(dispatch).toHaveLength(1)
+    expect(inventory[0].id).not.toBe(dispatch[0].id)
+    expect(JSON.stringify(inventory)).not.toMatch(/batch-77|stock__movement|inventory|selectionId/)
+    const snapshot = groupDisplayContent([source])
+    expect(snapshot).toHaveLength(1)
+    const alternate = (namespace: string, viewKey: string) =>
+        groupDisplayContent([
+            {
+                ...source,
+                data: {
+                    ...source.data,
+                    resource: { ...source.data.resource, namespace },
+                    open: { ...view, viewKey }
+                }
+            }
+        ])[0].id
+    expect(alternate('dispatch', view.viewKey)).not.toBe(snapshot[0].id)
+    expect(alternate(source.data.resource.namespace, 'stock__other')).not.toBe(snapshot[0].id)
+    expect(snapshot[0]).toMatchObject({ data: { resource: { namespace: 'group-record', type: 'observation' } } })
+    expect(groupDisplayContent(snapshot)).toEqual(snapshot)
+    const redecorated = { ...snapshot[0], data: { ...snapshot[0].data, title: 'private', description: 'private' } }
+    expect(groupDisplayContent([redecorated])).toEqual(snapshot)
+    for (const secret of ['private', 'Public note', 'selectionId', 'literalString', original.data.resource.id]) {
+        expect(JSON.stringify(snapshot)).not.toContain(secret)
+    }
+    expect(
+        groupDisplayContent([{ ...source, data: { ...source.data, open: { ...view, selectionId: 'other' } } }])
+    ).toEqual([])
+    const result = groupDisplayContent([card('public')])
+    expect(JSON.stringify(result)).toContain('literalString')
+    expect(JSON.stringify(result)).not.toContain('private')
 })

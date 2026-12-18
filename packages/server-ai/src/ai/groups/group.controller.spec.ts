@@ -2,6 +2,7 @@ import { ApiKeyOrClientSecretAuthGuard } from '@xpert-ai/server-core'
 import { GroupRuntimeViewService } from '../../chat-group/group-runtime-view.service'
 import { GroupCatalogService } from '../../chat-group/group-catalog.service'
 import { GroupInteractionsService } from '../../chat-group/group-interactions.service'
+import { GroupEventService } from '../../chat-group/group-event.service'
 import { GroupControlService } from '../../chat-group/group-control.service'
 import { INestApplication, ForbiddenException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
@@ -37,6 +38,7 @@ describe('group HTTP boundary', () => {
                 { provide: GroupMembersService, useValue: {} },
                 { provide: GroupOutboxService, useValue: outbox },
                 { provide: GroupStreamService, useValue: {} },
+                { provide: GroupEventService, useValue: {} },
                 { provide: GroupControlService, useValue: {} }
             ]
         })

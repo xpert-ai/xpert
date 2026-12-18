@@ -165,6 +165,7 @@ class FileAccessStubModule {}
 @Module({
     imports: [
         ChatGroupModule,
+        CqrsModule,
         XpertProjectModule,
         ViewExtensionModule,
         WorkspaceFileAccessModule,

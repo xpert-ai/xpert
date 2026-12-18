@@ -2,6 +2,15 @@ import type { IAgentEventBinding, IAgentEventPartition, IAgentEventInbox } from 
 import { TenantOrganizationBaseEntity } from '@xpert-ai/server-core'
 import { Check, Column, Entity, ForeignKey, Index, Unique } from 'typeorm'
 
+export type GroupEventPlan = {
+    receipt: string
+    at: string
+    action: 'observe' | 'consult' | 'ask'
+    recipient?: string
+    question?: string
+    reason: string
+}
+
 @Entity('agent_event_binding')
 @Unique('UQ_agent_event_binding_scope', ['id', 'tenantId', 'organizationId'])
 @Unique('agent_event_binding_tenantId_organizationId_plugin_adapter__key', [
@@ -33,6 +42,18 @@ export class AgentEventBinding extends TenantOrganizationBaseEntity implements I
     @Column({ type: 'varchar' }) state: IAgentEventBinding['state']
     @Column({ type: 'timestamptz', default: () => 'now()' }) nextScan: Date
     @Column({ type: 'boolean', default: true }) capture: boolean
+    // An owner can opt a single generation into one group. The plugin cannot choose the audience.
+    @Column({ type: 'jsonb', nullable: true })
+    groupTarget?: {
+        groupId: string
+        revision: number
+        sender: string
+        since: string
+        candidates: { id: string; assistant: string; published: string }[]
+        audience: string
+        objective: string
+        history?: GroupEventPlan[]
+    } | null
     @Column({ type: 'timestamptz', nullable: true }) lastScanAt: Date | null
     @Column({ type: 'varchar', length: 80, nullable: true }) lastError: string | null
 }

@@ -12,7 +12,9 @@ export class RefreshConversationResourceCardsCommand extends Command<TMessageCon
         public readonly conversation: Pick<IChatConversation, 'id' | 'tenantId' | 'organizationId' | 'projectId'>,
         public readonly threadId: string,
         /** Caller supplies cards and bindings read from authorized conversation messages. */
-        public readonly cards: readonly BoundConversationResourceCard[]
+        public readonly cards: readonly BoundConversationResourceCard[],
+        /** Require a fresh resolution from the same plugin that owns the target view. */
+        public readonly requiredPlugin?: string
     ) {
         super()
     }
