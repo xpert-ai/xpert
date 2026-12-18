@@ -25,6 +25,9 @@ Open **Agent Outbox → Notification types** in the published Assistant workbenc
 1. Select **New type**. Enter a name, a stable key such as `order_overdue`, and when to send it. Keep identities and credentials out of the name and instructions shown to the model.
 2. Add users or groups under **Allowed senders**. Administration does not grant permission to send. Project conversations require explicit opt-in.
 3. Under **Recipients**, select the current user, organization members or groups. Each row can follow personal preferences or limit channels. Each type starts with in-app notifications only. Recipients can opt into installed channels such as email or Feishu direct messages, set quiet hours or turn delivery off under **Delivery preferences**.
+
+   Choose **Outside projects**, **Organization and projects** or **Projects only** under **Scope**. Platform roles resolve to active members of the current organization. **Projects only** adds everyone in the current project or its owner, manager, editor and member roles. A project rule needs a sample project that you can access and that is bound to this Assistant when you preview or publish it. The sample is used only for the estimate and is never saved in the rule. Each send resolves the real execution project again and checks membership before delivery.
+
 4. Write a **Safe notice** that everyone in the audience may read. Other members receive this text by default. Generated text requires both an explicit rule setting and access to the source. Conversation access is checked separately. Keep safe notices enabled for mixed confidential sources.
 5. **Save draft**, reopen the type and choose **Preview and publish**. Review overlaps, channels, the estimated audience and pending deliveries to cancel, then publish. Preview sends nothing. **Test on myself** sends a single in-app sample to the administrator.
 

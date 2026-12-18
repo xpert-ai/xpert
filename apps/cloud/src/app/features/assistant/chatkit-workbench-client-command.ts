@@ -84,6 +84,8 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
       return { success: false, code: 'stale_context' }
     }
     const manifest = views.find((view) => view.key === viewKey && view.visible !== false)
+    // Only a verified persisted receipt can offer view-configuration guidance.
+    if (receipt && !manifest) return { success: false, code: 'view_unavailable' }
     if (
       !manifest ||
       (!request.resourceCard && !manifest.clientCommands?.some((command) => command.key === request.commandKey))

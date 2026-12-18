@@ -61,10 +61,10 @@ export class RoutedOutbox {
         if (!authorizedActor(scope, scope.assistantId, scope)) return []
         const active = await this.catalog.active(scope, scope.assistantId)
         if (!active.length) return []
-        const actor = await this.catalog.member(scope)
+        const actor = await this.catalog.member(scope, this.db.manager, scope.projectId)
         return active.flatMap((type) => {
             const rule = ruleSchema.parse(type.live)
-            if (!canTrigger(rule, actor) || (scope.projectId && !rule.allowProjects)) return []
+            if (!canTrigger(rule, actor, scope.projectId)) return []
             return [
                 { key: type.key, id: type.id, version: type.published, name: rule.name, description: rule.description }
             ]
@@ -79,7 +79,12 @@ export class RoutedOutbox {
         callKey: string,
         test = false
     ) {
-        if (!authorizedActor(scope, scope.assistantId, source) || (!test && !source)) throw notificationError('denied')
+        if (
+            !authorizedActor(scope, scope.assistantId, source) ||
+            (!test &&
+                (!source || source.assistantId !== scope.assistantId || source.projectId !== (scope.projectId ?? null)))
+        )
+            throw notificationError('denied')
         const identity = { ...assistantScope(scope, scope.assistantId), actorId: scope.userId, callKey }
         const fingerprint = digest([choice.key, source, test])
         return this.db.transaction(async (tx) => {
@@ -98,9 +103,8 @@ export class RoutedOutbox {
             })
             if (!type?.published || type.published !== choice.version) throw notificationError('unavailable')
             const rule = ruleSchema.parse(type.live)
-            const actor = await this.catalog.member(scope, tx)
-            if (!actor || (!test && (!canTrigger(rule, actor) || (scope.projectId && !rule.allowProjects))))
-                throw notificationError('denied')
+            const actor = await this.catalog.member(scope, tx, scope.projectId)
+            if (!actor || (!test && !canTrigger(rule, actor, scope.projectId))) throw notificationError('denied')
             const targets = test
                 ? [{ userId: scope.userId, rows: [], channels: ['in_app'] }]
                 : await this.catalog.resolve(tx, scope, rule)
@@ -169,19 +173,15 @@ export class RoutedOutbox {
             return send.actorId === message.userId && channel === 'in_app' && (await this.catalog.member(message))
                 ? { test: true as const, notice: rule.notice }
                 : null
+        const parsed = assistantOutputSchema.safeParse(send.source)
+        if (!parsed.success || parsed.data.assistantId !== send.assistantId) return null
+        const { projectId } = parsed.data
         const sender = { ...organization(send), userId: send.actorId }
-        const actor = await this.catalog.member(sender)
-        const recipient = await this.catalog.member(message)
-        if (!canTrigger(rule, actor) || !recipient) return null
+        const actor = await this.catalog.member(sender, this.db.manager, projectId)
+        const recipient = await this.catalog.member(message, this.db.manager, projectId)
+        if (!canTrigger(rule, actor, projectId) || !recipient) return null
         const match = targetFor(rule, recipient, send.actorId, route.data.rows)
         if (!match || (match.channels && !match.channels.includes(channel))) return null
-        const parsed = assistantOutputSchema.safeParse(send.source)
-        if (
-            !parsed.success ||
-            parsed.data.assistantId !== send.assistantId ||
-            (parsed.data.projectId && !rule.allowProjects)
-        )
-            return null
         return {
             test: false as const,
             sender,

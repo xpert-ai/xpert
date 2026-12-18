@@ -78,6 +78,7 @@ export * from './public-project-session.service'
 export * from './view-extension-api.service'
 export * from './view-extension-route.service'
 export * from './group-workbench-api.service'
+export * from './event-subscription.service'
 export * from './plugin-application.service'
 export * from './workbench-presentation.service'
 

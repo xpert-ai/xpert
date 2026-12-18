@@ -1,4 +1,3 @@
-import { getConfig } from '@xpert-ai/server-config'
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { timerSource } from './follow-up-timer.constants'
@@ -90,13 +89,10 @@ export class AgentEventBindingService {
     }
 
     async reserveDue() {
-        // A development preview shares storage with the regular API. Leave unrelated sources to that instance.
-        const preview = getConfig().pluginInstallationOptions?.preview
         const [bindings] = await this.bindings.query<[AgentEventBinding[], number]>(
             `
             UPDATE agent_event_binding SET "nextScan"=now()+interval '5 seconds', "updatedAt"=now(), "updatedById"=NULL
             WHERE id IN (SELECT b.id FROM agent_event_binding b WHERE b.state='enabled' AND b."nextScan"<=now()
-                AND ($3::text IS NULL OR b.plugin=$3)
                 AND ((b.plugin,b.adapter) <> ($1,$2) OR EXISTS (
                     SELECT 1 FROM agent_follow_up_timer t WHERE t.binding=b.id AND t.revision=b.revision
                     AND t.state='waiting' AND t."dueAt"<=now()
@@ -104,7 +100,7 @@ export class AgentEventBindingService {
                     SELECT 1 FROM agent_event_inbox i WHERE i.binding=b.id AND i.state IN ('pending','processing','retry_wait')
                 ))
                 ORDER BY b."nextScan",b.id LIMIT 16 FOR UPDATE SKIP LOCKED) RETURNING *`,
-            [timerSource.plugin, timerSource.adapter, preview?.name ?? null]
+            [timerSource.plugin, timerSource.adapter]
         )
         return bindings
     }

@@ -5,6 +5,7 @@ import { markImmutableArtifact } from './installation/immutable-artifact'
 import 'reflect-metadata'
 
 jest.mock('@xpert-ai/plugin-sdk', () => ({
+	readPluginProviderRegistrations: jest.requireActual('@xpert-ai/plugin-sdk').readPluginProviderRegistrations,
 	resolveStrategyMetadataTarget: jest.requireActual('@xpert-ai/plugin-sdk').resolveStrategyMetadataTarget,
 	isPluginArtifactNamespace: jest.requireActual('@xpert-ai/plugin-sdk').isPluginArtifactNamespace,
 	GLOBAL_ORGANIZATION_SCOPE: '__global__',

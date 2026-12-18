@@ -1,50 +1,6 @@
-import { createContext, useContext } from 'react'
 import { request } from '@xpert-ai/plugin-sdk/remote-component'
 import { z } from 'zod/v3'
 import { directoryEntry, ruleSchema, uuid, type OutboxAction } from '../../../agent-outbox/rules.schema'
-
-export const Locale = createContext('en-US')
-export function useCopy() {
-    const locale = useContext(Locale)
-    const zh = locale.startsWith('zh')
-    return {
-        t: (cn: string, en: string) => (zh ? cn : en),
-        date: (s: string) =>
-            new Date(s).toLocaleString(zh ? 'zh-CN' : 'en-US', {
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
-            }),
-        channel: (channels: Channels, key: string) => {
-            if (key === 'in_app') return zh ? '站内通知' : 'In-app'
-            const item = channels.find((c) => c.channel === key)
-            return (zh ? item?.label.zh_Hans : item?.label.en_US) ?? key
-        },
-        status: (key: string) => states[key]?.[zh ? 0 : 1] ?? key
-    }
-}
-const states: Record<string, [string, string]> = {
-    changes: ['有未发布修改', 'Unpublished changes'],
-    draft: ['草稿', 'Draft'],
-    active: ['已启用', 'Active'],
-    disabled: ['未启用', 'Inactive'],
-    archived: ['已归档', 'Archived'],
-    pending: ['待投递', 'Pending'],
-    success: ['全部成功', 'Successful'],
-    failed: ['失败', 'Failed'],
-    unknown: ['待核对', 'Unconfirmed'],
-    partial: ['部分成功', 'Partial'],
-    cancelled: ['未投递', 'Not sent'],
-    accepted: ['渠道已接收', 'Accepted'],
-    delivered: ['站内已送达', 'Delivered'],
-    blocked: ['已阻止', 'Blocked'],
-    save: ['保存草稿', 'Draft saved'],
-    publish: ['发布', 'Published'],
-    disable: ['停用', 'Disabled'],
-    archive: ['归档', 'Archived'],
-    retry: ['重试', 'Retry']
-}
 export const home = z.object({
     admin: z.boolean(),
     channels: z.array(
@@ -111,11 +67,15 @@ export const revision = z.object({
 })
 export const preview = z.object({
     recipients: z.number(),
+    projectName: z.string().optional(),
+    projectRecipients: z.number().optional(),
+    fixedRecipients: z.number().optional(),
     overlap: z.number().default(0),
     pending: z.number(),
     notice: z.string(),
     previous: ruleSchema.nullable()
 })
+export const projects = z.object({ items: z.array(z.object({ id: uuid, name: z.string() })) })
 export async function data<T extends z.ZodTypeAny>(
     schema: T,
     section: string,
