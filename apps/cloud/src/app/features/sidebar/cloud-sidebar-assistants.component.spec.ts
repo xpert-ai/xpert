@@ -11,7 +11,8 @@ import {
   ScopeService,
   Store,
   ViewExtensionApiService,
-  XpertAPIService
+  XpertAPIService,
+  XpertWorkspaceService
 } from '../../@core'
 import { CloudSidebarAssistantsComponent } from './cloud-sidebar-assistants.component'
 jest.mock('../../@shared/xpert/assistant-profile/assistant-profile.directive', () => {
@@ -35,50 +36,14 @@ jest.mock('../../@shared/xpert/assistant-profile/assistant-profile.directive', (
 })
 
 jest.mock('@xpert-ai/headless-ui', () => jest.requireActual('./cloud-sidebar-assistants.test-support').headlessUi)
-jest.mock('../chat/workbench-chat/workbench-assistant-menu.component', () => ({
-  WorkbenchAssistantMenuComponent: jest.requireActual('./cloud-sidebar-assistants.test-support').AssistantMenuStub
-}))
+jest.mock(
+  './cloud-sidebar-groups.component',
+  () => jest.requireActual('./cloud-sidebar-assistants.test-support').groups
+)
 
-jest.mock('../../@core', () => {
-  class AssistantBindingService {}
-  class ChatConversationService {}
-  class Store {}
-  class XpertAPIService {}
-  class ViewExtensionApiService {}
+jest.mock('../../@core/services/plugin-application.service', () => ({ PluginApplicationService: class {} }))
 
-  return {
-    AiFeatureEnum: {
-      FEATURE_XPERT: 'FEATURE_XPERT',
-      FEATURE_XPERT_BOSI: 'FEATURE_XPERT_BOSI'
-    },
-    AIPermissionsEnum: {
-      XPERT_EDIT: 'XPERT_EDIT'
-    },
-    AssistantBindingScope: {
-      TENANT: 'tenant',
-      ORGANIZATION: 'organization',
-      USER: 'user'
-    },
-    AssistantCode: {
-      CHAT_COMMON: 'chat_common',
-      XPERT_SHARED: 'xpert_shared',
-      BOSI: 'bosi'
-    },
-    RequestScopeLevel: {
-      TENANT: 'tenant',
-      ORGANIZATION: 'organization'
-    },
-    OrderTypeEnum: {
-      DESC: 'DESC'
-    },
-    AssistantBindingService,
-    ChatConversationService,
-    ScopeService: class ScopeService {},
-    Store,
-    XpertAPIService,
-    ViewExtensionApiService
-  }
-})
+jest.mock('../../@core', () => jest.requireActual('./cloud-sidebar-assistants.test-support').core)
 
 jest.mock('../../@shared/avatar/emoji-avatar/avatar.component', () => {
   const { Component, Input } = jest.requireActual('@angular/core')
@@ -131,6 +96,7 @@ describe('CloudSidebarAssistantsComponent', () => {
   }
   let store: {
     user: { id: string }
+    user$: Observable<{ id: string }>
     userId: string
     organizationId: string | null
     selectOrganizationId: jest.Mock
@@ -229,6 +195,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     }
     store = {
       user: { id: 'user-1' },
+      user$: of({ id: 'user-1' }),
       userId: 'user-1',
       organizationId: 'org-1',
       selectOrganizationId: jest.fn(() => of('org-1')),
@@ -248,6 +215,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     await TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot(), CloudSidebarAssistantsComponent],
       providers: [
+        { provide: XpertWorkspaceService, useValue: { getAllMy: jest.fn() } },
         provideRouter([{ path: '**', component: DummyComponent }]),
         {
           provide: AssistantBindingService,
@@ -291,6 +259,69 @@ describe('CloudSidebarAssistantsComponent', () => {
     await fixture.whenStable()
     expect(fixture.componentInstance.boundXpert()?.id).toBe('bound-xpert')
     expect(fixture.componentInstance.canCreateDigitalExpert()).toBe(false)
+  })
+
+  it('filters the sidebar and creation destination without replacing the authoring workspace or Bosi', async () => {
+    store.hasPermission.mockReturnValue(true)
+    assistantBindingService.getAvailableXperts.mockReturnValue(
+      of([
+        { id: 'bound-xpert', workspaceId: 'workspace-1' },
+        { id: 'one', workspaceId: 'workspace-1' },
+        { id: 'two', workspaceId: 'workspace-2' },
+        { id: 'shared' }
+      ])
+    )
+    const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
+    fixture.componentRef.setInput('embedded', true)
+    const component = fixture.componentInstance
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
+    const host: HTMLElement = fixture.nativeElement
+    fixture.detectChanges()
+    await fixture.whenStable()
+    fixture.detectChanges()
+    expect(host.querySelector('[data-inline-groups]')).not.toBeNull()
+    expect(component.filteredXperts().map((item) => item.id)).toEqual(['one', 'two', 'shared'])
+
+    const workspace = { id: 'workspace-2', name: 'Sales', status: 'active' as const, ownerId: 'owner' }
+    const capabilities = { canRead: true, canRun: true, canWrite: false, canManage: false }
+    component.workspaces.selected.set({ ...workspace, capabilities })
+    fixture.detectChanges()
+    expect(host.querySelector('[data-assistant-workspace]')?.textContent).toContain('Sales')
+    expect(host.querySelector('.cloud-sidebar-assistants__subtitle')?.textContent).toContain('1')
+    expect(host.querySelector('[data-inline-groups]')).toBeNull()
+    expect(host.querySelector('.cloud-sidebar-assistants__create')).toBeNull()
+    expect(component.directoryAssistants('').map((item) => item.id)).toEqual(['two'])
+    expect(component.boundXpert()?.id).toBe('bound-xpert')
+    expect(component.selectedWorkspace()?.id).toBe('workspace-1')
+    component.workspaces.selected.set({ ...workspace, capabilities: { ...capabilities, canWrite: true } })
+    fixture.detectChanges()
+    host.querySelector<HTMLButtonElement>('.cloud-sidebar-assistants__create')!.click()
+    expect(navigate).toHaveBeenCalledWith(['/xpert/w', 'workspace-2', 'xperts'])
+    component.workspaces.selected.set(null)
+    fixture.detectChanges()
+    expect(host.querySelector('[data-inline-groups]')).not.toBeNull()
+    expect(component.filteredXperts()).toHaveLength(3)
+  })
+
+  it('keeps hidden workspaces in place when reordering filtered assistants', async () => {
+    store.hasPermission.mockReturnValue(true)
+    assistantBindingService.getAvailableXperts.mockReturnValue(
+      of([
+        { id: 'first', workspaceId: 'sales' },
+        { id: 'hidden', workspaceId: 'other' },
+        { id: 'last', workspaceId: 'sales' }
+      ])
+    )
+    const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
+    fixture.componentRef.setInput('embedded', true)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const component = fixture.componentInstance
+    component.workspaces.selected.set({ id: 'sales', name: 'Sales', ownerId: 'owner', status: 'active' })
+    component.reorderAssistants(0, 1)
+    expect(component.visibleXperts().map((item) => item.id)).toEqual(['last', 'first'])
+    component.workspaces.selected.set(null)
+    expect(component.visibleXperts().map((item) => item.id)).toEqual(['last', 'hidden', 'first'])
   })
 
   it('hides the current Bosi assistant from the normal assistant list', async () => {
@@ -640,42 +671,12 @@ describe('CloudSidebarAssistantsComponent', () => {
   it('shows only five assistants by default and expands the remaining assistants on demand', async () => {
     assistantBindingService.getAvailableXperts.mockReturnValue(
       of([
-        {
-          id: 'assistant-1',
-          slug: 'assistant-1',
-          title: 'Assistant 1',
+        ...Array.from({ length: 6 }, (_, index) => ({
+          id: `assistant-${index + 1}`,
+          slug: `assistant-${index + 1}`,
+          title: `Assistant ${index + 1}`,
           latest: true
-        },
-        {
-          id: 'assistant-2',
-          slug: 'assistant-2',
-          title: 'Assistant 2',
-          latest: true
-        },
-        {
-          id: 'assistant-3',
-          slug: 'assistant-3',
-          title: 'Assistant 3',
-          latest: true
-        },
-        {
-          id: 'assistant-4',
-          slug: 'assistant-4',
-          title: 'Assistant 4',
-          latest: true
-        },
-        {
-          id: 'assistant-5',
-          slug: 'assistant-5',
-          title: 'Assistant 5',
-          latest: true
-        },
-        {
-          id: 'assistant-6',
-          slug: 'assistant-6',
-          title: 'Assistant 6',
-          latest: true
-        },
+        })),
         {
           id: 'bound-xpert',
           slug: 'personal-assistant',

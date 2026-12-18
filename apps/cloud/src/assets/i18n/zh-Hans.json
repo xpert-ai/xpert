@@ -1,4 +1,11 @@
 {
+  "Activity": {
+    "Title": "运行中心",
+    "ActiveCount": "运行中心 · {{count}} 项执行中或等待中",
+    "AttnFilter": "查看 {{count}} 项需关注的运行",
+    "Close": "关闭",
+    "Loading": "正在读取运行记录…"
+  },
   "BrowserCapture": {
     "Title": "选择录音来源",
     "Help": "录音前，请告知所有参会者。选择后，浏览器将请求相应权限。",
@@ -4465,6 +4472,14 @@
       "Management": "管理"
     },
     "Sidebar": {
+      "AllAssistants": "全部助手",
+      "SearchWorkspaces": "搜索工作空间",
+      "ReadOnly": "只读",
+      "WorkspaceLoadFailed": "工作空间加载失败",
+      "EmptyWorkspaceAssistants": "此工作空间暂无助手",
+      "SearchAssistantsAndGroups": "搜索助手和群组",
+      "UnreadGroup": "未读",
+      "SearchAssistants": "搜索助手",
       "Membership": {
         "Label": "套餐与用量",
         "Loading": "正在加载用量…",

@@ -75,7 +75,13 @@ export class BosiWorkbenchViewUrlState {
   setViewState(
     viewKey: string | null,
     query: XpertViewQuery | null,
-    options: { replaceUrl?: boolean; projectId?: string; closed?: boolean; layout?: WorkbenchViewLayout } = {}
+    options: {
+      replaceUrl?: boolean
+      projectId?: string
+      closed?: boolean
+      layout?: WorkbenchViewLayout
+      menu?: boolean
+    } = {}
   ) {
     if (!this.#routeActive()) return Promise.resolve(false)
     const normalizedViewKey = normalizeWorkbenchViewKey(viewKey)
@@ -102,6 +108,7 @@ export class BosiWorkbenchViewUrlState {
     const currentProjectId = normalizeQueryParamValue(currentTree.queryParams[BOSI_WORKBENCH_VIEW_PROJECT_QUERY_PARAM])
 
     if (
+      !options.menu &&
       this.#viewClosed() === Boolean(options.closed && !normalizedViewKey) &&
       this.#viewKey() === normalizedViewKey &&
       (currentViewKey === normalizedViewKey || this.#pendingViewKey === normalizedViewKey) &&
@@ -135,6 +142,11 @@ export class BosiWorkbenchViewUrlState {
       delete queryParams[BOSI_WORKBENCH_VIEW_PARAMETERS_QUERY_PARAM]
     }
 
+    const target = new UrlTree(currentTree.root, queryParams, currentTree.fragment)
+    if (options.menu) {
+      // A repeated menu click must focus its tab. Only publish it once the router accepts the change.
+      return this.#router.navigateByUrl(target, { info: WORKBENCH_VIEW_MENU_CLICK, onSameUrlNavigation: 'reload' })
+    }
     const navigationVersion = ++this.#navigationVersion
     this.#pendingViewKey = normalizedViewKey
     this.#viewClosed.set(Boolean(options.closed && !normalizedViewKey))
@@ -144,7 +156,7 @@ export class BosiWorkbenchViewUrlState {
     this.#projectId.set(projectId)
 
     return this.#router
-      .navigateByUrl(new UrlTree(currentTree.root, queryParams, currentTree.fragment), {
+      .navigateByUrl(target, {
         replaceUrl: options.replaceUrl ?? false
       })
       .finally(() => {

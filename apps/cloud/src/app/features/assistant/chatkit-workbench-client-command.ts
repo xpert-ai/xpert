@@ -1,12 +1,20 @@
 import type { ChatKitWorkbenchOptions, ChatKitWorkbenchClientCommandRequest } from '@xpert-ai/chatkit-types'
 import { AGENT_WORKBENCH_SLOT, parseResourceCardContent, type XpertViewRuntimeScopeInput } from '@xpert-ai/contracts'
+import {
+  ACTIVITY_VIEW_KEY,
+  ANALYTICS_PROVIDER,
+  ANALYTICS_VIEW_KEY,
+  type ActivityCenterService
+} from '../../@core/services/activity-center.service'
 import type { ChatConversationService } from '../../@core/services/chat-conversation.service'
 import { firstValueFrom } from 'rxjs'
 import type { ViewExtensionApiService } from '../../@core/services/view-extension-api.service'
 import type { ViewClientCommandRegistry } from '../../@shared/view-extension/view-client-command-registry.service'
+import type { createChatkitWorkbenchNavigation } from '../chat/bosi/chatkit-workbench-navigation'
 
 type ChatkitWorkbenchScope = {
   assistantId: string | null
+  assistantSlug?: string | null
   runtimeScope: XpertViewRuntimeScopeInput
 }
 
@@ -16,6 +24,8 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
   views: Pick<ViewExtensionApiService, 'getSlotViews'>
   commands: Pick<ViewClientCommandRegistry, 'execute'>
   conversations?: Pick<ChatConversationService, 'getMessages'>
+  activity?: Pick<ActivityCenterService, 'readPersonal' | 'link'>
+  openView?: ReturnType<typeof createChatkitWorkbenchNavigation>['openView']
   settings?: {
     target?: (payload: unknown) => Promise<unknown>
     published: (assistantId: string) => void
@@ -78,6 +88,66 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
       (!request.resourceCard && !manifest.clientCommands?.some((command) => command.key === request.commandKey))
     ) {
       return { success: false, code: 'forbidden' }
+    }
+    if (request.commandKey === 'activity_center_link') {
+      const center = views.find(
+        (v) =>
+          v.visible !== false &&
+          v.key === ACTIVITY_VIEW_KEY &&
+          v.source.provider === 'platform.activity-center' &&
+          !v.source.plugin
+      )
+      const analytics = views.find(
+        (v) =>
+          v.visible !== false &&
+          v.key === ANALYTICS_VIEW_KEY &&
+          v.source.provider === ANALYTICS_PROVIDER &&
+          v.source.plugin === '@xpert-ai/plugin-execution-observability'
+      )
+      if ((manifest !== center && manifest !== analytics) || receipt) return { success: false, code: 'forbidden' }
+      if (!options.activity) return { success: false, code: 'unsupported' }
+      const assistantId = scope.assistantId
+      const destination = manifest === center ? analytics : center
+      return options.activity.link(
+        manifest === center ? 'activity' : 'analytics',
+        assistantId,
+        scope.runtimeScope,
+        payload,
+        () => {
+          const active = options.getScope()
+          return (
+            active.assistantId === scope.assistantId &&
+            active.runtimeScope.projectId === scope.runtimeScope.projectId &&
+            active.runtimeScope.conversationId === scope.runtimeScope.conversationId
+          )
+        },
+        {
+          slug: scope.assistantSlug,
+          hasCenter: !!center,
+          openView: async (view) => {
+            if (!options.openView || destination?.key !== view.viewKey) return false
+            return options.openView(view, { assistantId, manifests: [destination] })
+          }
+        }
+      )
+    }
+    if (request.commandKey === 'activity_center_read') {
+      if (
+        manifest.key !== ACTIVITY_VIEW_KEY ||
+        manifest.source.provider !== 'platform.activity-center' ||
+        manifest.source.plugin
+      )
+        return { success: false, code: 'forbidden' }
+      if (!options.activity) return { success: false, code: 'unsupported' }
+      const result = await options.activity.readPersonal(scope.assistantId, scope.runtimeScope, payload)
+      const active = options.getScope()
+      if (
+        active.assistantId !== scope.assistantId ||
+        active.runtimeScope.projectId !== scope.runtimeScope.projectId ||
+        active.runtimeScope.conversationId !== scope.runtimeScope.conversationId
+      )
+        return { success: false, code: 'stale_context' }
+      return result
     }
     if (request.commandKey === 'assistant_settings_target') {
       if (

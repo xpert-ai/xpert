@@ -12,6 +12,8 @@ The host creates an `AgentInvocation` when an Assistant delegates work to anothe
 
 ## Inspect coding activity
 
+If you do not know which conversation started a task, search by project or runner in [Assistant Activity center](/en/guides/assistant-activity-center) and select the corresponding call.
+
 Open a linked execution from a project task. Runtimes with coding activity support provide messages, tool events and diagnostics. A visible view pages through updates using a cursor. Switching invocations clears the prior transcript. A temporary read error preserves loaded content. Background collection continues after closing the view.
 
 - The `platform.coding-execution__execution` view uses the invocation ID as `selectionId`. Access is checked against the current user, tenant, organization, project and binding.

@@ -384,8 +384,23 @@ export class VolumeHandle {
 
     async ensureRoot() {
         const openedRoot = await this.openOrCreateRoot()
-        await openedRoot.fileHandle.close()
-        return this
+        try {
+            // Provision the managed mount point with the API identity before handing
+            // a project to a sandbox. A privileged mount helper may otherwise create
+            // it as root, preventing the first draft from writing artifact_content.
+            if (this.scope.catalog === 'projects') {
+                const managed = await VolumeHandle.openOrCreateDirectory(
+                    openedRoot,
+                    '.apps',
+                    openedRoot.descriptorPath,
+                    true
+                )
+                await managed.fileHandle.close()
+            }
+            return this
+        } finally {
+            await openedRoot.fileHandle.close()
+        }
     }
 
     async writeFile(

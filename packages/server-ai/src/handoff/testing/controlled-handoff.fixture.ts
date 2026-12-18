@@ -1,3 +1,4 @@
+import { controlledJobIdentity } from '../../../../server/src/managed-queue/managed-queue-job-id'
 import { queueIdentityFixture } from '../../../../server/src/managed-queue/managed-queue-identity.test-fixture'
 import { randomUUID } from 'node:crypto'
 import { DataSource } from 'typeorm'
@@ -50,20 +51,11 @@ export async function controlledHandoffFixture(url: string, redisUrl: string) {
     admission.registerManagedQueue(['default'], () => registry.controlHandlers())
     const redisAddress = new URL(redisUrl)
     const connection = { host: redisAddress.hostname, port: Number(redisAddress.port) }
-    const queues = ['plain', 'browser', 'v2', 'v2-browser', 'v3', 'v3-browser'].map(
+    const queues = ['plain', 'browser', 'v3', 'v3-browser'].map(
         (suffix) => new Queue<ManagedQueueEnvelope>(`${schema}-${suffix}`, { connection })
     )
-    const [plain, browser, legacy, legacyBrowser, queue, admittedBrowser] = queues
-    const managed = new ManagedQueueService(
-        plain,
-        browser,
-        legacy,
-        legacyBrowser,
-        store,
-        queue,
-        admittedBrowser,
-        admission
-    )
+    const [plain, browser, queue, admittedBrowser] = queues
+    const managed = new ManagedQueueService(plain, browser, store, queue, admittedBrowser, admission)
     const workers: Worker[] = []
     const runners: TaskControlRunner[] = []
     const services: HandoffQueueService[] = []
@@ -103,7 +95,7 @@ export async function controlledHandoffFixture(url: string, redisUrl: string) {
         admission,
         managed,
         queue,
-        legacy,
+        delivery: (jobId: string) => queue.getJob(controlledJobIdentity(scope, 'default', jobId).transportId),
         ready,
         service,
         async parent(parentId?: string) {

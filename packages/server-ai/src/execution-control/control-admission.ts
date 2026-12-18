@@ -19,6 +19,7 @@ export const threadControlSchema: readonly ControlSchemaRequirement[] = [
             'ownership',
             'ancestors',
             'desired',
+            'terminationCause',
             'revision',
             'graphEnded',
             'work'

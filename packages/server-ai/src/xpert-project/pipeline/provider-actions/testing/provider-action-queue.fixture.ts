@@ -26,8 +26,6 @@ export function providerActionQueueFixture(
     const managed = new ManagedQueueService(
         queue,
         queue,
-        { getJob: jest.fn().mockResolvedValue(null) } as never,
-        { getJob: jest.fn().mockResolvedValue(null) } as never,
         { producer: jest.fn().mockResolvedValue(undefined) } as never,
         queue,
         queue,

@@ -5,18 +5,14 @@
     #origin="cdkOverlayOrigin"
     type="button"
     data-sidebar-membership
-    class="group flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-    [class]="
-      (collapsed() ? 'mx-auto size-10 justify-center p-0 pointer-coarse:size-11' : 'w-full px-2 py-1.5 text-left') +
-      (open() ? ' bg-hover-bg text-text-primary' : '')
-    "
+    class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-hover-bg aria-expanded:text-text-primary motion-reduce:transition-none pointer-coarse:size-[44px]"
     [attr.aria-label]="('XP.Sidebar.Membership.Label' | translate) + ': ' + summary()"
     aria-haspopup="dialog"
     [attr.aria-expanded]="open()"
     [attr.aria-controls]="open() ? id : null"
     [zTooltip]="usageTooltip"
-    zPosition="right"
-    [zDisabled]="open() || !collapsed()"
+    [zPosition]="collapsed() ? 'right' : 'top'"
+    [zDisabled]="open()"
     zTooltipClass="rounded-full px-4 py-2 text-sm font-medium shadow-lg [&>span]:hidden motion-reduce:animate-none"
     (mouseenter)="refresh()"
     (focus)="refresh()"
@@ -47,17 +43,13 @@
         class="opacity-40"
       />
     </svg>
-    @if (!collapsed()) {
-      <span class="min-w-0 flex-1">
-        <span class="block truncate text-sm font-medium">{{
-          state() === 'ready' ? planName() : ('XP.Sidebar.Membership.Label' | translate)
-        }}</span>
-        <span class="block truncate text-xs text-muted-foreground">{{ summary() }}</span>
-      </span>
-      <z-icon class="size-4" aria-hidden="true" zType="huge-chevron-right" />
-    }
   </button>
-  <ng-template #usageTooltip>{{ summary() }}</ng-template>
+  <ng-template #usageTooltip>
+    @if (state() === 'ready' && activePlan()) {
+      {{ planName() }} ·
+    }
+    {{ summary() }}
+  </ng-template>
 
   <ng-template
     cdkConnectedOverlay

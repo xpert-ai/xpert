@@ -26,7 +26,8 @@ export class ManagedQueueIdentityAdapter {
 	) {}
 
 	async run<T>(envelope: ManagedQueueEnvelope, task: (userId: string | null) => Promise<T>): Promise<T> {
-		const { actor, principal: legacy } = envelope
+		if ('principal' in envelope) throw new Error('Unsupported managed queue principal')
+		const { actor, delegation } = envelope
 		const tenantId = envelope.tenantId ?? undefined
 		const organizationId = envelope.organizationId ?? undefined
 		if (actor && (!tenantId || actor.tenantId !== tenantId))
@@ -40,11 +41,7 @@ export class ManagedQueueIdentityAdapter {
 		if (envelope.delegation?.executionGrant && actor?.type !== 'delegated_user')
 			throw new Error('Managed queue execution grant requires a delegated actor')
 
-		// Legacy principals have no trusted execution grant. Keep the original credential expiry.
-		const delegation = actor
-			? envelope.delegation
-			: legacy && { ...legacy, executionGrant: undefined, grantSource: undefined }
-		const userId = actor ? actor.userId : legacy ? legacy.id : envelope.userId
+		const userId = actor ? actor.userId : envelope.userId
 		if (actor && !userId) throw executionIdentityError()
 		const resolved = userId
 			? await this.resolveActor(userId, tenantId, organizationId, actor?.type === 'user')
@@ -88,7 +85,7 @@ export class ManagedQueueIdentityAdapter {
 	): Promise<{ user: IUser; identity?: ResolvedExecutionIdentity }> {
 		if (!tenantId) throw executionIdentityError()
 		await this.readiness.waitUntilReady()
-		// Older envelopes and technical credentials may represent either kind of account.
+		// Technical credentials may represent either kind of account.
 		if (!ordinaryUser) {
 			const loaded = await this.users.load(userId, tenantId)
 			if (!loaded || loaded.id !== userId || loaded.tenantId !== tenantId || loaded.isActive === false)

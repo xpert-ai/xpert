@@ -33,7 +33,7 @@ export function operationQueueFixture(
     const admission = {
         requireQueueWorker: jest.fn().mockRejectedValue(new Error('Unexpected controlled queue dispatch'))
     } as unknown as ControlRuntimeAdmissionService
-    const managed = new ManagedQueueService(queue, queue, queue, queue, controls, queue, queue, admission)
+    const managed = new ManagedQueueService(queue, queue, controls, queue, queue, admission)
     const service = () => new ProjectPipelineOperationWorkerService(store, runner, managed)
     const workers: Worker<ManagedQueueEnvelope>[] = []
     return {

@@ -42,6 +42,102 @@ function setup(views: XpertExtensionViewManifest[] = [manifest]) {
   }
 }
 describe('embedded ChatKit Workbench host bridge', () => {
+  it('restricts activity reads to the verified built-in manifest and the original scope', async () => {
+    const scope = { assistantId: 'assistant', runtimeScope: { projectId: 'original' } }
+    const key = 'platform.activity-center__runs'
+    const commandKey = 'activity_center_read'
+    const entry = {
+      ...manifest,
+      key,
+      source: { provider: 'platform.activity-center' },
+      clientCommands: [{ key: commandKey, label: { en_US: 'Read' } }]
+    }
+    const readPersonal = jest.fn(async () => {
+      scope.runtimeScope.projectId = 'switched'
+      return { success: true, data: { item: {} } }
+    })
+    const run = createChatkitWorkbenchClientCommandHandler({
+      getScope: () => ({ ...scope, runtimeScope: { ...scope.runtimeScope } }),
+      views: { getSlotViews: () => of([entry, { ...entry, key: 'foreign' }]) },
+      commands: { execute: jest.fn() },
+      activity: { readPersonal, link: jest.fn() }
+    })
+    expect(await run({ ...request, commandKey, viewKey: 'foreign' })).toMatchObject({
+      success: false,
+      code: 'forbidden'
+    })
+    expect(readPersonal).not.toHaveBeenCalled()
+    expect(await run({ ...request, commandKey, viewKey: key })).toEqual({ success: false, code: 'stale_context' })
+    expect(readPersonal).toHaveBeenCalledWith('assistant', { projectId: 'original' }, request.payload)
+  })
+  it('limits activity navigation to the two declared Views and binds the direction to the source', async () => {
+    const commandKey = 'activity_center_link'
+    const provider = 'execution_observability.analytics'
+    const admin = {
+      ...manifest,
+      key: provider + '__timeline',
+      source: { provider, plugin: '@xpert-ai/plugin-execution-observability' },
+      clientCommands: [{ key: commandKey, label: { en_US: 'Activity' } }]
+    }
+    const center = { ...admin, key: 'platform.activity-center__runs', source: { provider: 'platform.activity-center' } }
+    const link = jest.fn().mockResolvedValue({ success: true })
+    const run = (entry: XpertExtensionViewManifest) =>
+      createChatkitWorkbenchClientCommandHandler({
+        getScope: () => ({ assistantId: 'assistant', runtimeScope: {} }),
+        views: { getSlotViews: () => of([entry]) },
+        commands: { execute: jest.fn() },
+        activity: { readPersonal: jest.fn(), link }
+      })({ ...request, viewKey: entry.key, commandKey, payload: { action: 'available' } })
+    expect(await run({ ...admin, source: { provider } })).toMatchObject({ success: false })
+    expect(await run({ ...center, source: { ...center.source, plugin: 'foreign' } })).toMatchObject({ success: false })
+    expect(link).not.toHaveBeenCalled()
+    await run(admin)
+    await run(center)
+    expect(link.mock.calls.map((call) => call[0])).toEqual(['analytics', 'activity'])
+  })
+  it('binds an in-place link to the visible destination in the authorized slot', async () => {
+    const commandKey = 'activity_center_link'
+    const center = {
+      ...manifest,
+      key: 'platform.activity-center__runs',
+      source: { provider: 'platform.activity-center' },
+      clientCommands: [{ key: commandKey, label: { en_US: 'Analyze' } }]
+    }
+    const destination = {
+      ...manifest,
+      key: 'execution_observability.analytics__timeline',
+      source: { provider: 'execution_observability.analytics', plugin: '@xpert-ai/plugin-execution-observability' }
+    }
+    const openView = jest.fn().mockResolvedValue(true)
+    const getSlotViews = jest.fn(() => of([center, destination]))
+    const run = createChatkitWorkbenchClientCommandHandler({
+      getScope: () => ({ assistantId: 'assistant', assistantSlug: 'host-slug', runtimeScope: {} }),
+      views: { getSlotViews },
+      commands: { execute: jest.fn() },
+      openView,
+      activity: {
+        readPersonal: jest.fn(),
+        link: async (_from, _host, _scope, _payload, _current, workbench) => {
+          expect(workbench?.slug).toBe('host-slug')
+          expect(await workbench?.openView({ viewKey: manifest.key })).toBe(false)
+          return { success: await workbench.openView({ viewKey: destination.key }) }
+        }
+      }
+    })
+    const click = () => run({ ...request, viewKey: center.key, commandKey, payload: { action: 'open' } })
+    expect(await click()).toEqual({ success: true })
+    expect(openView).toHaveBeenCalledWith(
+      { viewKey: destination.key },
+      { assistantId: 'assistant', manifests: [destination] }
+    )
+    getSlotViews.mockReturnValueOnce(of([center, { ...destination, visible: false }]))
+    expect(await click()).toEqual({ success: false })
+    getSlotViews.mockReturnValueOnce(
+      of([center, { ...destination, source: { ...destination.source, plugin: 'another' } }])
+    )
+    expect(await click()).toEqual({ success: false })
+    expect(openView).toHaveBeenCalledTimes(1)
+  })
   it('uses current server declarations and dispatches the exact execution to existing host commands', async () => {
     const { run, getSlotViews, execute } = setup()
     expect(await run(request)).toEqual({ success: true, status: 'opened' })

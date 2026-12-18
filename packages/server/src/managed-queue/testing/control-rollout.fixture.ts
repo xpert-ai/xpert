@@ -1,8 +1,9 @@
+import { controlledJobIdentity } from '../managed-queue-job-id'
 import { taskControlTestEntities, seedTaskControlScope } from '../../task-control/testing/task-control.fixture'
 import { randomUUID } from 'node:crypto'
 import { DataSource } from 'typeorm'
 import { createClient } from 'redis'
-import { Queue, Worker } from 'bullmq'
+import { Queue, Worker, type Job } from 'bullmq'
 import { Test } from '@nestjs/testing'
 import { Global, Module } from '@nestjs/common'
 import { TaskControlModule } from '../../task-control/task-control.module'
@@ -12,7 +13,7 @@ import { InstanceRegistryService } from '../../managed-connection/instance-regis
 import { ManagedQueueHandlerRegistryService } from '../managed-queue-handler-registry.service'
 import { ManagedQueueService } from '../managed-queue.service'
 import { AdmittedManagedQueueProcessor } from '../admitted-queue.processor'
-import { UserService } from '../../user/user.service'
+import { ManagedQueueIdentityAdapter } from '../managed-queue-identity.adapter'
 import type { ManagedQueueEnvelope } from '../constants'
 
 /** Public test surface avoids emitting inferred Redis internals from an external dependency layout. */
@@ -26,17 +27,21 @@ export interface ControlRolloutFixture {
 	controls: TaskControlStore
 	runner: TaskControlRunner
 	queues: Queue<ManagedQueueEnvelope>[]
-	legacy: Queue<ManagedQueueEnvelope>
 	admitted: Queue<ManagedQueueEnvelope>
 	service: ManagedQueueService
 	scope: { tenantId: string; organizationId: string }
 	identity: { pluginName: string; queueName: string; jobName: string; controlContract: string }
+	delivery(jobId: string): Promise<Job<ManagedQueueEnvelope> | undefined>
 	ready(): Promise<void>
 	worker(): Promise<Worker>
 	close(): Promise<void>
 }
 
-export async function controlRolloutFixture(url: string, redisUrl: string): Promise<ControlRolloutFixture> {
+export async function controlRolloutFixture(
+	url: string,
+	redisUrl: string,
+	identities: ManagedQueueIdentityAdapter
+): Promise<ControlRolloutFixture> {
 	if (!new URL(url).pathname.endsWith('_test') || new URL(redisUrl).hostname !== '127.0.0.1')
 		throw new Error('Disposable local infrastructure required')
 	const schema = `control_worker_${randomUUID().replace(/-/g, '')}`
@@ -50,7 +55,6 @@ export async function controlRolloutFixture(url: string, redisUrl: string): Prom
 	}).initialize()
 	await database.query(`CREATE SCHEMA "${schema}"`)
 	await database.synchronize()
-	await database.query('CREATE TABLE phase2_tool_receipt (job varchar NOT NULL, event varchar NOT NULL)')
 	const redis = createClient({ url: redisUrl })
 	await redis.connect()
 	const instances = new InstanceRegistryService(redis)
@@ -58,10 +62,10 @@ export async function controlRolloutFixture(url: string, redisUrl: string): Prom
 	const handlers = new ManagedQueueHandlerRegistryService()
 	const parsed = new URL(redisUrl),
 		connection = { host: parsed.hostname, port: Number(parsed.port) }
-	const queues = ['plain', 'browser', 'v2', 'v2-browser', 'v3', 'v3-browser'].map(
+	const queues = ['plain', 'browser', 'v3', 'v3-browser'].map(
 		(suffix) => new Queue<ManagedQueueEnvelope>(`${schema}-${suffix}`, { connection })
 	)
-	const [plain, browser, legacy, legacyBrowser, admitted, admittedBrowser] = queues
+	const [plain, browser, admitted, admittedBrowser] = queues
 	@Global()
 	@Module({ providers: [{ provide: DataSource, useValue: database }], exports: [DataSource] })
 	class TestDatabaseModule {}
@@ -75,7 +79,7 @@ export async function controlRolloutFixture(url: string, redisUrl: string): Prom
 		providers: [
 			AdmittedManagedQueueProcessor,
 			{ provide: ManagedQueueHandlerRegistryService, useValue: handlers },
-			{ provide: UserService, useValue: {} }
+			{ provide: ManagedQueueIdentityAdapter, useValue: identities }
 		]
 	})
 		.overrideModule(ManagedConnectionModule)
@@ -85,16 +89,7 @@ export async function controlRolloutFixture(url: string, redisUrl: string): Prom
 		runner = module.get(TaskControlRunner),
 		admission = module.get(ControlRuntimeAdmissionService)
 	admission.registerManagedQueue(['default', 'sandbox-browser'], () => handlers.controlHandlers())
-	const service = new ManagedQueueService(
-		plain,
-		browser,
-		legacy,
-		legacyBrowser,
-		controls,
-		admitted,
-		admittedBrowser,
-		admission
-	)
+	const service = new ManagedQueueService(plain, browser, controls, admitted, admittedBrowser, admission)
 	const processor = module.get(AdmittedManagedQueueProcessor)
 	const workers: Worker[] = []
 	const scope = { tenantId: randomUUID(), organizationId: randomUUID() }
@@ -119,9 +114,9 @@ export async function controlRolloutFixture(url: string, redisUrl: string): Prom
 		controls,
 		runner,
 		queues,
-		legacy,
 		admitted,
 		service,
+		delivery: (jobId) => admitted.getJob(controlledJobIdentity(scope, 'default', jobId).transportId),
 		scope,
 		identity,
 		ready,

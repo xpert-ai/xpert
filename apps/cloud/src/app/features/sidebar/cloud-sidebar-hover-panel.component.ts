@@ -128,7 +128,7 @@ let nextPanelId = 0
       <div #body class="min-h-0 flex-1 overflow-y-auto px-2 pb-3" (click)="onContentClick($event)">
         <ng-container
           [ngTemplateOutlet]="content()"
-          [ngTemplateOutletContext]="{ $implicit: searchQuery(), assistant: assistantContext() }"
+          [ngTemplateOutletContext]="{ $implicit: searchQuery(), assistant: assistantContext(), holdOpen: holdOpen }"
         />
       </div>
       @if (pinned() && opened()) {

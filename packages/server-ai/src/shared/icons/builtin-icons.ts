@@ -1,4 +1,5 @@
 import type { IconDefinition } from '@xpert-ai/contracts'
+import Activity01Icon from '@hugeicons/core-free-icons/Activity01Icon'
 import SentIcon from '@hugeicons/core-free-icons/SentIcon'
 import Airplane01Icon from '@hugeicons/core-free-icons/Airplane01Icon'
 import AlertCircleIcon from '@hugeicons/core-free-icons/AlertCircleIcon'
@@ -63,6 +64,7 @@ import Wrench01Icon from '@hugeicons/core-free-icons/Wrench01Icon'
 
 // Trusted, bundled Hugeicons Free Stroke Rounded data; never serialize caller-provided SVG.
 const icons = {
+    activity: Activity01Icon,
     search: Search01Icon,
     image: Image01Icon,
     video: Video01Icon,

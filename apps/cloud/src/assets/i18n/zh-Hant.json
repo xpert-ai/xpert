@@ -1,4 +1,11 @@
 {
+  "Activity": {
+    "Title": "運行中心",
+    "ActiveCount": "運行中心 · {{count}} 項執行中或等待中",
+    "AttnFilter": "查看 {{count}} 項需關注的運行",
+    "Close": "關閉",
+    "Loading": "正在讀取運行記錄…"
+  },
   "Auth": {
     "McpConsent": {
       "Eyebrow": "授權請求",
@@ -189,6 +196,16 @@
       "ActionFailed": "操作失敗，請重試。"
     },
     "Sidebar": {
+      "AllAssistants": "全部助理",
+      "SearchWorkspaces": "搜尋工作空間",
+      "ReadOnly": "唯讀",
+      "WorkspaceLoadFailed": "無法載入工作空間",
+      "EmptyWorkspaceAssistants": "此工作空間暫無助理",
+      "SearchAssistantsAndGroups": "搜尋助理和群組",
+      "UnreadGroup": "未讀",
+      "LoadingWorkspaces": "正在載入工作空間…",
+      "NoWorkspaces": "暫無可用工作空間",
+      "SearchAssistants": "搜尋助理",
       "Membership": {
         "Label": "方案與用量",
         "Loading": "正在載入用量…",

@@ -2,7 +2,7 @@
 // An expired worker lease is not evidence that its handler exited; claims never time out into replay.
 // Only explicit paused receipts permit resumption. Detached/shared boundaries start new ancestry.
 import { Injectable } from '@nestjs/common'
-import { DataSource, EntityManager, In, IsNull, LessThanOrEqual, Raw } from 'typeorm'
+import { DataSource, EntityManager, In, IsNull, LessThanOrEqual } from 'typeorm'
 import type { HandoffTaskReceipt, TaskPublicationDiagnostic } from '@xpert-ai/contracts'
 import { readHandoffReceipt } from './handoff-receipt'
 import { handoffRecoveryEvidence, legacyHandoffOutcome } from './handoff-recovery'
@@ -19,6 +19,8 @@ import type {
 import { ExecutionTaskControl } from './task-control.entity'
 import { TaskControlPublication } from './task-control-publication.entity'
 import { currentTaskControl, currentTaskExecution } from './task-control.context'
+
+export const MANAGED_QUEUE_TRANSPORT = 'managed-queue-v3'
 
 export type TaskControlScope = { tenantId: string; organizationId?: string | null }
 export type RegisterControlledTask = TaskControlScope & {
@@ -125,14 +127,14 @@ export class TaskControlStore {
 		return this.read(taskControlId({ ...scope, kind, resourceId }), manager)
 	}
 
-	async publish(input: RegisterControlledTask, payload: unknown, transport?: 'managed-queue-v3') {
+	async publish(input: RegisterControlledTask, payload: unknown) {
 		return this.database.transaction(async (manager) => {
 			const task = await this.register(input, manager)
 			payload = JSON.parse(JSON.stringify(payload))
 			if (task.kind !== 'handoff' && task.kind !== 'managed-queue') throw new TaskControlRejected('scope')
 			const previous = await manager.findOneBy(TaskControlPublication, { targetId: task.id })
-			if (transport && task.kind !== 'managed-queue') throw new TaskControlRejected('scope')
-			if (previous && previous.transport !== (transport ?? task.kind)) throw new TaskControlRejected('scope')
+			const transport = task.kind === 'managed-queue' ? MANAGED_QUEUE_TRANSPORT : task.kind
+			if (previous && previous.transport !== transport) throw new TaskControlRejected('scope')
 			if (previous && (previous.tenantId !== task.tenantId || previous.organizationId !== task.organizationId))
 				throw new TaskControlRejected('scope')
 			if (previous && !isDeepStrictEqual(previous.payload, payload)) throw new TaskControlRejected('scope')
@@ -141,7 +143,7 @@ export class TaskControlStore {
 					tenantId: task.tenantId,
 					organizationId: task.organizationId,
 					targetId: task.id,
-					transport: transport ?? task.kind,
+					transport,
 					payload,
 					result: null,
 					nextAttemptAt: new Date(),
@@ -151,19 +153,22 @@ export class TaskControlStore {
 		})
 	}
 
-	async publications(transport: TaskControlPublication['transport']) {
-		return this.database.getRepository(TaskControlPublication).find({
-			where: {
-				transport,
-				publishedAt: IsNull(),
-				nextAttemptAt: LessThanOrEqual(new Date()),
-				diagnostic: Raw(
-					(alias) => `(${alias} IS NULL OR jsonb_extract_path_text(${alias}, 'retryable') = 'true')`
-				)
-			},
-			order: { nextAttemptAt: 'ASC' },
-			take: 50
-		})
+	async publications(transport: 'handoff' | typeof MANAGED_QUEUE_TRANSPORT) {
+		const due = this.database
+			.getRepository(TaskControlPublication)
+			.createQueryBuilder('publication')
+			.where('publication.transport = :transport', { transport })
+			.andWhere('publication.publishedAt IS NULL')
+			.andWhere('publication.nextAttemptAt <= :now', { now: new Date() })
+			.andWhere(
+				"(publication.diagnostic IS NULL OR jsonb_extract_path_text(publication.diagnostic, 'retryable') = 'true')"
+			)
+		// Keep cancelled deliveries out of the retry window without recording a fictitious successful send.
+		if (transport === MANAGED_QUEUE_TRANSPORT)
+			due.innerJoin(ExecutionTaskControl, 'task', 'task.id = publication.targetId').andWhere(
+				"task.desired <> 'terminated' AND task.state <> 'completed'"
+			)
+		return due.orderBy('publication.nextAttemptAt', 'ASC').limit(50).getMany()
 	}
 
 	publication(id: string) {

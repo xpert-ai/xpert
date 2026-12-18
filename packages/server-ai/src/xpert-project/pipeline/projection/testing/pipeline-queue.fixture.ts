@@ -46,7 +46,7 @@ export function pipelineQueueFixture(
     const admission = {
         requireQueueWorker: jest.fn().mockRejectedValue(new Error('Unexpected controlled projection dispatch'))
     } as unknown as ControlRuntimeAdmissionService
-    const managed = new ManagedQueueService(queue, queue, queue, queue, controls, queue, queue, admission)
+    const managed = new ManagedQueueService(queue, queue, controls, queue, queue, admission)
     const enqueue = managed.enqueue.bind(managed)
     jest.spyOn(managed, 'enqueue').mockImplementation((input) => enqueue({ ...input, backoffMs: 500 }))
     const registry = new ProjectPipelineProjectionProviderRegistry({} as DiscoveryService, new Reflector())

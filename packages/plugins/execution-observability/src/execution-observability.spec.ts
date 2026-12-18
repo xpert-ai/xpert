@@ -1,5 +1,6 @@
 import 'reflect-metadata'
 import { Test } from '@nestjs/testing'
+import { DiscoveryModule } from '@nestjs/core'
 import { Global, Module } from '@nestjs/common'
 import {
   AGENT_WORKBENCH_SLOT,
@@ -10,6 +11,8 @@ import {
   type XpertResolvedViewHostContext
 } from '@xpert-ai/contracts'
 import {
+  AssistantCapabilityProviderRegistry,
+  StrategyBus,
   DefaultRuntimeCapabilityRegistry,
   ExecutionObservabilityRuntimeCapability,
   ViewMiddlewareRuntimeCapability,
@@ -19,6 +22,7 @@ import {
   type IAgentMiddlewareContext
 } from '@xpert-ai/plugin-sdk'
 import { ExecutionObservationMiddleware } from './middleware'
+import { ExecutionOverviewCapability } from './assistant.capability'
 import { ExecutionObservationViewProvider } from './view.provider'
 import { ExecutionObservabilityPlugin } from './index'
 import { TOOL_NAMES, PROVIDER, FEATURE, VIEW_KEY } from './constants'
@@ -77,7 +81,12 @@ describe('execution observability plugin contract', () => {
       exports: [XPERT_RUNTIME_CAPABILITIES_TOKEN]
     })
     class RuntimeModule {}
-    const module = await Test.createTestingModule({ imports: [RuntimeModule, ExecutionObservabilityPlugin] }).compile()
+    const module = await Test.createTestingModule({
+      imports: [DiscoveryModule, RuntimeModule, ExecutionObservabilityPlugin],
+      providers: [StrategyBus, AssistantCapabilityProviderRegistry]
+    }).compile()
+    await module.init()
+    expect(module.get(AssistantCapabilityProviderRegistry).get(FEATURE)).toBe(module.get(ExecutionOverviewCapability))
     expect(module.get(ExecutionObservationMiddleware)).toBeInstanceOf(ExecutionObservationMiddleware)
     expect(module.get(ExecutionObservationViewProvider)).toBeInstanceOf(ExecutionObservationViewProvider)
     await module.close()
@@ -107,7 +116,11 @@ describe('execution observability plugin contract', () => {
     expect(provider.getViewManifests(host, AGENT_WORKBENCH_SLOT)).toEqual([])
     jest.spyOn(RequestContext, 'hasRoles').mockReturnValue(true)
     jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
-    expect(provider.getViewManifests(host, AGENT_WORKBENCH_SLOT)[0].activation?.requiredFeatures).toEqual([FEATURE])
+    const [manifest] = provider.getViewManifests(host, AGENT_WORKBENCH_SLOT)
+    expect(manifest.activation?.requiredFeatures).toEqual([FEATURE])
+    expect(manifest.title).toMatchObject({ zh_Hans: '组织执行分析' })
+    expect(manifest.source).toMatchObject({ provider: PROVIDER, plugin: '@xpert-ai/plugin-execution-observability' })
+    expect(manifest.clientCommands).toContainEqual(expect.objectContaining({ key: 'activity_center_link' }))
     await provider.getViewData(host, VIEW_KEY, { parameters: range })
     expect(resolver.resolve).toHaveBeenCalledWith({ context: host, provider: PROVIDER, requiredFeature: FEATURE })
     await expect(provider.getViewData(host, 'foreign-view', { parameters: range })).rejects.toThrow()
@@ -213,7 +226,7 @@ describe('execution observability plugin contract', () => {
     )
     const result = await provider.getRemoteComponentEntry(host, VIEW_KEY)
     expect(result.contentType).toBe('text/html; charset=utf-8')
-    expect(result.html).toContain('Execution overview')
+    expect(result.html).toContain('Execution Analytics')
     expect(result.html).toContain('<style>')
   })
   it('keeps organization observation separate from cross-Assistant conversation navigation', async () => {

@@ -83,8 +83,6 @@ function fixture(id = 'assistant') {
     const queue = new ManagedQueueService(
         storage as never,
         storage as never,
-        storage as never,
-        storage as never,
         {} as never,
         storage as never,
         storage as never,

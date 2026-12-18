@@ -44,12 +44,6 @@
   line-height: 1rem;
 }
 
-.header-user-trigger__chevron {
-  flex: 0 0 auto;
-  color: var(--color-text-primary);
-  font-size: 1.15rem;
-}
-
 .header-user-menu {
   width: max-content;
   min-width: min(260px, calc(100vw - 1rem));

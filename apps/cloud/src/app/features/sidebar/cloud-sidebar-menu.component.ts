@@ -1,4 +1,4 @@
-import { viewKeysMatch } from './cloud-sidebar-assistants.utils'
+import { isAssistantRouteActive, viewKeysMatch } from './cloud-sidebar-assistants.utils'
 import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
 import { CloudSidebarModulePanelComponent } from './cloud-sidebar-module-panel.component'
 import { CommonModule } from '@angular/common'
@@ -11,6 +11,8 @@ import { AIPermissionsEnum, isNil } from '@xpert-ai/contracts'
 import { Store } from '../../@core/state'
 import { TranslateService, TranslateModule } from '@ngx-translate/core'
 import { distinctUntilChanged, filter, map, startWith } from 'rxjs'
+import { ActivityCenterService } from '../../@core/services/activity-center.service'
+import { ActivityLauncherComponent } from '../chat/activity/activity-launcher.component'
 import { CloudSidebarAssistantsComponent } from './cloud-sidebar-assistants.component'
 import { CloudSidebarRecentTasksComponent } from './cloud-sidebar-recent-tasks.component'
 import { CloudSidebarProjectsComponent } from './cloud-sidebar-projects.component'
@@ -50,6 +52,7 @@ import {
     RouterModule,
     TranslateModule,
     ZardIconComponent,
+    ActivityLauncherComponent,
     CloudSidebarAssistantsComponent,
     CloudSidebarRecentTasksComponent,
     CloudSidebarProjectsComponent,
@@ -71,6 +74,13 @@ export class CloudSidebarMenuComponent {
   readonly assistants = viewChild(CloudSidebarAssistantsComponent)
   readonly projects = viewChild(CloudSidebarProjectsComponent)
 
+  readonly activity = inject(ActivityCenterService)
+  readonly activityLauncher = viewChild(ActivityLauncherComponent)
+  readonly activityHost = computed(() => (this.canViewChat() ? this.assistants()?.boundXpert()?.id : null))
+  openActivity(event: Event) {
+    event.stopPropagation()
+    void this.activity.open()
+  }
   readonly currentUrl = toSignal(
     this.#router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -97,8 +107,13 @@ export class CloudSidebarMenuComponent {
   private readonly translate = inject(TranslateService)
   readonly activeBosiView = computed(() => {
     const url = this.currentUrl()
-    if (!/^\/chat\/bosi\/(?:c|assistant)(?:[/?#]|$)/.test(url)) return null
-    return new URLSearchParams(url.split('#')[0].split('?')[1]).get('view') || null
+    const bosi = this.assistants()?.boundXpert()
+    const dedicated = /^\/chat\/bosi\/(?:c|assistant)(?:[/?#]|$)/.test(url)
+    const generic = bosi && isAssistantRouteActive(url, bosi) && !/^\/chat\/x\/[^/]+\/p\//.test(url)
+    if (!dedicated && !generic) return null
+    const params = new URLSearchParams(url.split('#')[0].split('?')[1])
+    if (!dedicated && (params.get('viewProject') || !isLibraryView(params.get('view')))) return null
+    return params.get('view') || null
   })
   readonly libraryActive = computed(
     () => isCloudResourceLibraryRoute(this.currentUrl()) || isLibraryView(this.activeBosiView())

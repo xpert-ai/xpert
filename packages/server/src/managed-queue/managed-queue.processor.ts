@@ -1,9 +1,8 @@
+import { managedJobFields } from './managed-queue-job-id'
 import { getConfig } from '@xpert-ai/server-config'
 import { TaskControlRunner, TaskControlStore } from '../task-control'
-import { runControlledJob } from './controlled-job'
-import { parseControlledEnvelope } from './managed-queue.service'
-import { MANAGED_QUEUE_CONTROLLED_NAME, MANAGED_QUEUE_CONTROLLED_BROWSER_NAME } from './constants'
-import { controlAdmissionUnavailable } from '../task-control/control-schema'
+import { runControlledJob, type AdmittedJob } from './controlled-job'
+import { assertOrdinaryEnvelope } from './managed-queue-envelope'
 import { Processor, WorkerHost } from '@nestjs/bullmq'
 import { Injectable, Logger } from '@nestjs/common'
 import type { ManagedQueueExecutionPool, ManagedQueueJob, ManagedQueueJobContext } from '@xpert-ai/plugin-sdk'
@@ -39,9 +38,11 @@ export class ManagedQueueProcessor extends WorkerHost {
 
 	protected async processForPool(
 		job: Job<ManagedQueueEnvelope>,
-		executionPool: ManagedQueueExecutionPool
+		executionPool: ManagedQueueExecutionPool,
+		admitted?: AdmittedJob
 	): Promise<void> {
 		const envelope = job.data
+		if (!admitted) assertOrdinaryEnvelope(envelope)
 		if ((envelope.executionPool ?? 'default') !== executionPool) {
 			throw new Error(`Managed queue job ${job.id} was delivered to the wrong execution pool`)
 		}
@@ -52,9 +53,7 @@ export class ManagedQueueProcessor extends WorkerHost {
 			scopeKey: envelope.scopeKey,
 			controlContract: envelope.controlContract
 		})
-		if (envelope.controlProtocol === 3 && (!envelope.control || !envelope.controlContract))
-			throw controlAdmissionUnavailable('protocol')
-		if (envelope.controlProtocol === 3 && !handler) {
+		if (admitted && !handler) {
 			await job.moveToDelayed(Date.now() + 5000, job.token)
 			throw new DelayedError()
 		}
@@ -65,11 +64,8 @@ export class ManagedQueueProcessor extends WorkerHost {
 		}
 
 		const managedJob: ManagedQueueJob = {
-			id: String(job.id),
-			name: envelope.jobName,
+			...managedJobFields(job, admitted?.identity.jobId),
 			data: envelope.payload,
-			attemptsMade: job.attemptsMade,
-			opts: job.opts as Record<string, unknown>,
 			updateData: async (payload) => {
 				await job.updateData({ ...job.data, payload })
 				managedJob.data = payload
@@ -89,8 +85,8 @@ export class ManagedQueueProcessor extends WorkerHost {
 			this.logger.debug(
 				`Processing managed queue job ${managedJob.id} ${envelope.pluginName}/${envelope.queueName}/${envelope.jobName}`
 			)
-			if (envelope.control) {
-				await runControlledJob(this.controls, this.controlRunner, job, executionPool, (control) =>
+			if (admitted) {
+				await runControlledJob(this.controls, this.controlRunner, job, admitted, (control) =>
 					Promise.resolve(handler(managedJob, { ...jobContext, control }))
 				)
 			} else await handler(managedJob, jobContext)
@@ -127,46 +123,4 @@ export function managedQueuePoolAutorun(
 	options = getConfig().managedQueueOptions
 ): boolean {
 	return options?.autorun ?? true
-}
-
-@Injectable()
-@Processor(MANAGED_QUEUE_CONTROLLED_NAME, {
-	concurrency: MANAGED_QUEUE_WORKER_CONCURRENCY,
-	autorun: managedQueuePoolAutorun('default')
-})
-export class ControlledManagedQueueProcessor extends ManagedQueueProcessor {
-	constructor(
-		registry: ManagedQueueHandlerRegistryService,
-		identities: ManagedQueueIdentityAdapter,
-		controls: TaskControlStore,
-		runner: TaskControlRunner
-	) {
-		super(registry, identities, controls, runner)
-	}
-	async process(job: Job<ManagedQueueEnvelope>) {
-		job.data = parseControlledEnvelope(job.data)
-		if (job.data.controlProtocol) throw controlAdmissionUnavailable('protocol')
-		return super.process(job)
-	}
-}
-
-@Injectable()
-@Processor(MANAGED_QUEUE_CONTROLLED_BROWSER_NAME, {
-	concurrency: SANDBOX_BROWSER_EXECUTOR_CONCURRENCY,
-	autorun: managedQueuePoolAutorun('sandbox-browser')
-})
-export class ControlledBrowserManagedQueueProcessor extends SandboxBrowserManagedQueueProcessor {
-	constructor(
-		registry: ManagedQueueHandlerRegistryService,
-		identities: ManagedQueueIdentityAdapter,
-		controls: TaskControlStore,
-		runner: TaskControlRunner
-	) {
-		super(registry, identities, controls, runner)
-	}
-	async process(job: Job<ManagedQueueEnvelope>) {
-		job.data = parseControlledEnvelope(job.data)
-		if (job.data.controlProtocol) throw controlAdmissionUnavailable('protocol')
-		return super.process(job)
-	}
 }

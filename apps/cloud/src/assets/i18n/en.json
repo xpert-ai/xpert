@@ -1,4 +1,11 @@
 {
+  "Activity": {
+    "Title": "Activity center",
+    "ActiveCount": "Activity center · Running or waiting ({{count}})",
+    "AttnFilter": "Show items needing attention ({{count}})",
+    "Close": "Close",
+    "Loading": "Loading activity…"
+  },
   "BrowserCapture": {
     "Title": "Choose audio sources",
     "Help": "Let everyone know before recording. Your browser will ask for the required permissions.",
@@ -6769,6 +6776,14 @@
       "Search": "Search"
     },
     "Sidebar": {
+      "AllAssistants": "All assistants",
+      "SearchWorkspaces": "Search workspaces",
+      "ReadOnly": "Read only",
+      "WorkspaceLoadFailed": "Couldn’t load workspaces",
+      "EmptyWorkspaceAssistants": "No assistants in this workspace.",
+      "SearchAssistantsAndGroups": "Search assistants and groups",
+      "UnreadGroup": "Unread",
+      "SearchAssistants": "Search assistants",
       "Membership": {
         "Label": "Plan & usage",
         "Loading": "Loading usage…",

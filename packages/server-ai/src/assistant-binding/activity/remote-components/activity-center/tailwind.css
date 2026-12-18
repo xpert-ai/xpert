@@ -1,0 +1,17 @@
+@import '@xpert-ai/shadcn-ui/styles.css';
+@source './src';
+@custom-variant dark (&:where(.dark, .dark *));
+:root {
+    color-scheme: light;
+}
+:root.dark {
+    color-scheme: dark;
+}
+html,
+body,
+#root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+}

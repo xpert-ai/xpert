@@ -1,25 +1,47 @@
 @if (enabled()) {
   <section class="min-w-0" [attr.aria-label]="'XP.Groups.Title' | translate">
-    <div class="flex items-center gap-1 pr-2">
-      <button
-        type="button"
-        class="sidebar-panel-row min-w-0 flex-1 rounded-lg font-medium text-muted-foreground hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        [attr.aria-expanded]="expanded()"
-        [attr.aria-controls]="sectionId"
-        (click)="expanded.set(!expanded())"
-      >
-        <span class="sidebar-panel-icon transition-transform motion-reduce:transition-none"
-          ><z-icon [class]="expanded() ? 'rotate-90' : ''" aria-hidden="true" zType="huge-chevron-right"
-        /></span>
-        <span>{{ 'XP.Groups.Title' | translate }}</span>
-      </button>
+    @let title = (archived() ? 'XP.Groups.Archived' : 'XP.Groups.Title') | translate;
+    <div class="flex min-h-9 items-center gap-0.5 pr-1 text-muted-foreground">
+      @if (groups().length || archived()) {
+        <button
+          type="button"
+          class="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-md px-2.5 text-sm font-medium hover:bg-hover-bg hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-[44px]"
+          [attr.aria-expanded]="expanded()"
+          [attr.aria-controls]="sectionId"
+          (click)="expanded.set(!expanded())"
+        >
+          <span class="truncate">{{ title }}</span>
+          <z-icon
+            class="size-4 shrink-0"
+            [class]="expanded() ? '' : '-rotate-90'"
+            zType="huge-chevron-down"
+            aria-hidden="true"
+          />
+        </button>
+      } @else {
+        <span class="min-w-0 flex-1 truncate pl-2.5 text-sm font-medium">{{ title }}</span>
+      }
+      @if (hasArchived() || archived()) {
+        @let toggleLabel = (archived() ? 'XP.Groups.Active' : 'XP.Groups.Archived') | translate;
+        <button
+          type="button"
+          data-toggle-archived
+          class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-hover-bg hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent aria-pressed:text-foreground pointer-coarse:size-[44px]"
+          [attr.aria-pressed]="archived()"
+          [attr.aria-label]="toggleLabel"
+          [zTooltip]="toggleLabel"
+          (click)="toggleArchived()"
+        >
+          <z-icon class="size-5" aria-hidden="true" [zType]="archived() ? 'huge-users' : 'huge-archive'" />
+        </button>
+      }
       <button
         type="button"
         data-create-group
-        class="flex size-8 shrink-0 items-center justify-center rounded-lg text-text-secondary hover:bg-hover-bg hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+        class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-hover-bg hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 pointer-coarse:size-[44px]"
         [disabled]="busy()"
         [attr.aria-label]="'XP.Groups.New' | translate"
-        [title]="'XP.Groups.New' | translate"
+        [zTooltip]="'XP.Groups.New' | translate"
         (click)="createGroup()"
       >
         <z-icon class="size-5" aria-hidden="true" zType="huge-add" />
@@ -39,9 +61,9 @@
             {{ 'XP.KEY_WORDS.Retry' | translate }}
           </button>
         } @else {
-          @for (group of visibleGroups(); track group.id) {
+          @for (group of rows(); track group.id) {
             <div
-              class="flex min-w-0 items-center rounded-lg text-text-secondary hover:bg-hover-bg hover:text-text-primary focus-within:bg-hover-bg focus-within:text-text-primary"
+              class="group/row flex min-w-0 items-center rounded-lg text-text-secondary hover:bg-hover-bg hover:text-text-primary focus-within:bg-hover-bg focus-within:text-text-primary"
               [class]="isActive(group) ? 'bg-components-list-option-active-bg text-text-primary!' : ''"
             >
               <button
@@ -49,12 +71,34 @@
                 [attr.data-group-option]="group.id"
                 [attr.aria-current]="isActive(group) ? 'page' : null"
                 [disabled]="busy()"
-                class="sidebar-panel-row min-w-0 flex-1 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                data-sidebar-direct
+                class="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg pl-2 text-left text-base pointer-coarse:min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 (click)="selectGroup(group.id)"
               >
-                <span class="sidebar-panel-icon rounded-lg bg-hover-bg" aria-hidden="true">
-                  <z-icon zType="huge-users" aria-hidden="true" />
+                <span class="relative flex size-7 shrink-0 items-center justify-center" aria-hidden="true">
+                  @if (group.members.length > 1) {
+                    @for (member of group.members.slice(0, 2); track member.id) {
+                      <emoji-avatar
+                        xs
+                        class="absolute size-[65%]! overflow-hidden rounded-full text-xs ring-1 ring-sidebar"
+                        [class]="$first ? 'left-0 top-0' : 'bottom-0 right-0'"
+                        [avatar]="member.avatar ?? undefined"
+                        [fallbackLabel]="member.name"
+                        [alt]="member.name"
+                      />
+                    }
+                  } @else {
+                    <z-icon zType="huge-users" class="size-5" />
+                  }
+                  @if (group.unread) {
+                    <span
+                      class="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-primary ring-1 ring-sidebar"
+                    ></span>
+                  }
                 </span>
+                @if (group.unread) {
+                  <span class="sr-only">{{ 'XP.Sidebar.UnreadGroup' | translate }}</span>
+                }
                 <span
                   class="min-w-0 flex-1 truncate"
                   [class]="group.unread ? 'font-medium text-text-primary' : ''"
@@ -67,7 +111,7 @@
               </button>
               <button
                 type="button"
-                class="mr-1 flex size-7 shrink-0 items-center justify-center rounded-lg hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+                class="mr-1 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-hover-bg pointer-fine:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 aria-expanded:opacity-100 pointer-coarse:size-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
                 [disabled]="busy()"
                 [attr.aria-label]="('XP.Groups.Options' | translate) + ': ' + group.title"
                 [attr.aria-expanded]="optionsId() === group.id"
@@ -98,28 +142,23 @@
               </div>
             }
           } @empty {
-            <p role="status" class="px-3 py-2 text-sm text-muted-foreground">
-              {{
-                (query().trim()
-                  ? 'XP.Groups.NoMatchingGroups'
-                  : archived()
-                    ? 'XP.Groups.NoArchivedGroups'
-                    : 'XP.Groups.NoGroups'
-                ) | translate
-              }}
-            </p>
+            @if (archived() || query().trim()) {
+              <p role="status" class="px-2.5 py-2 text-sm text-muted-foreground">
+                {{ (query().trim() ? 'XP.Groups.NoMatchingGroups' : 'XP.Groups.NoArchivedGroups') | translate }}
+              </p>
+            }
+          }
+          @if (canExpandList()) {
+            <button
+              type="button"
+              class="mx-auto flex min-h-9 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-text-secondary hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              [attr.aria-expanded]="showAll()"
+              (click)="showAll.set(!showAll())"
+            >
+              {{ (showAll() ? 'XP.Assistant.CollapseDigitalExperts' : 'XP.Assistant.MoreDigitalExperts') | translate }}
+            </button>
           }
         }
-        <button
-          type="button"
-          data-toggle-archived
-          class="sidebar-panel-row w-full rounded-lg text-text-secondary hover:bg-hover-bg hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          [attr.aria-pressed]="archived()"
-          (click)="toggleArchived()"
-        >
-          <span class="sidebar-panel-icon"><z-icon aria-hidden="true" zType="huge-archive" /></span
-          >{{ (archived() ? 'XP.Groups.Active' : 'XP.Groups.Archived') | translate }}
-        </button>
       </div>
     }
     @if (actionFailed()) {

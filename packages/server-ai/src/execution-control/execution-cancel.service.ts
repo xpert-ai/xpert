@@ -73,6 +73,11 @@ export class ExecutionCancelService implements OnModuleInit, OnModuleDestroy {
             return
         }
         await this.controls.terminate(uniqueIds)
+        await this.notifyTermination(uniqueIds, reason)
+    }
+
+    /** Signal a barrier already committed by the lease owner recovery transaction. */
+    async notifyTermination(uniqueIds: string[], reason?: string) {
         const payload: CancelPayload = { executionIds: uniqueIds, reason }
         try {
             await this.redis.publish(EXECUTION_CANCEL_CHANNEL, JSON.stringify(payload))

@@ -2,7 +2,7 @@ import { init } from 'i18next'
 import { createHash, randomUUID } from 'node:crypto'
 import { IncomingMessage } from 'node:http'
 import { Socket } from 'node:net'
-import { mkdtemp, rm, readFile, mkdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, mkdir, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { FileStorage } from '@xpert-ai/server-core'
@@ -61,6 +61,43 @@ describe('internal Artifact byte storage', () => {
             organizationId
         )
     const contentPath = (bytes: Buffer) => `${randomUUID()}/${createHash('sha256').update(bytes).digest('hex')}`
+    const projectVolume = () =>
+        new VolumeHandle(
+            { tenantId: 'tenant', userId: 'user', catalog: 'projects', projectId: 'hotel' },
+            path.join(root, 'project', 'hotel'),
+            '',
+            '',
+            root
+        )
+
+    it('prepares the managed directory before the first project sandbox and persists a local draft', async () => {
+        settings.fileStorageProvider = 'LOCAL'
+        const volume = projectVolume()
+        const managed = path.join(volume.serverRoot, '.apps')
+        await Promise.all([volume.ensureRoot(), projectVolume().ensureRoot()])
+        const first = await stat(managed)
+        expect(first.isDirectory()).toBe(true)
+        expect(first.uid).toBe((await stat(volume.serverRoot)).uid)
+        await expect(mkdir(managed)).rejects.toMatchObject({ code: 'EEXIST' })
+        const storage = artifactByteStorage(volume, 'org')
+        const bytes = Buffer.from('draft')
+        const relative = contentPath(bytes)
+        await storage.write(relative, bytes)
+        await projectVolume().ensureRoot()
+        expect((await stat(managed)).ino).toBe(first.ino)
+        expect(await storage.read(relative)).toEqual(bytes)
+        await expect(volume.writeFile(`.apps/artifact_content/${relative}`, 'tampered')).rejects.toThrow()
+        expect(await storage.read(relative)).toEqual(bytes)
+    })
+
+    it('rejects a substituted managed directory even if the symlink points inside the same project', async () => {
+        const volume = projectVolume()
+        const target = path.join(volume.serverRoot, 'public')
+        await mkdir(target, { recursive: true })
+        await symlink(target, path.join(volume.serverRoot, '.apps'), 'dir')
+        await expect(volume.ensureRoot()).rejects.toThrow()
+        await expect(stat(path.join(target, 'artifact_content'))).rejects.toMatchObject({ code: 'ENOENT' })
+    })
 
     beforeEach(async () => {
         root = await mkdtemp(path.join(tmpdir(), 'artifact-byte-storage-'))

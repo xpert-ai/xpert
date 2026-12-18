@@ -130,6 +130,8 @@ export class CloudSidebarHoverPanelDirective implements OnChanges, OnDestroy {
 
   @HostListener('pointerover', ['$event'])
   onPointerOver(event: PointerEvent) {
+    // Closing a popover can uncover a row beneath a stationary pointer.
+    if (event.relatedTarget instanceof Element && !event.relatedTarget.isConnected) return
     if (
       !this.xpSidebarHoverPanel() ||
       this.phoneLayout ||

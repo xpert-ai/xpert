@@ -68,25 +68,11 @@ it('isolates maintenance jobs from the enclosing user and restores it on return'
 	})
 })
 
-it('retains the expiry of pre-split principals even if a grant is copied into them', async () => {
-	const { adapter } = queueIdentityFixture()
+it('rejects pre-split credentials before resolving any user', async () => {
+	const { adapter, users } = queueIdentityFixture()
 	const task = jest.fn()
-	await expect(
-		adapter.run(
-			{
-				...job(),
-				actor: undefined,
-				principal: {
-					id: 'actor',
-					tenantId: 'tenant',
-					organizationId: 'org',
-					principalType: 'client_secret',
-					executionGrant: { kind: 'assistant' },
-					clientSecretExpiresAt: new Date(0).toISOString()
-				}
-			},
-			task
-		)
-	).rejects.toThrow('delegation expired')
+	const stale = { ...job(), actor: undefined, principal: { id: 'actor' } }
+	await expect(adapter.run(stale, task)).rejects.toThrow('Unsupported managed queue principal')
+	expect(users.load).not.toHaveBeenCalled()
 	expect(task).not.toHaveBeenCalled()
 })

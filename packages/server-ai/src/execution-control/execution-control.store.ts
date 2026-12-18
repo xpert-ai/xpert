@@ -89,7 +89,8 @@ export class ExecutionControlStore {
         executionId: string,
         desired: TExecutionControlIntent,
         updateTask = true,
-        reopenInput = false
+        reopenInput = false,
+        terminationCause: 'owner_lost' | 'stopped' = 'stopped'
     ) {
         const record = await this.lock(manager, executionId)
         const task = updateTask ? await this.tasks.execution(executionId, manager) : null
@@ -97,9 +98,16 @@ export class ExecutionControlStore {
         if (!record) return // Legacy rows are fenced by the thread until registered by the host.
         if (record.target.desired === 'terminated') {
             if (desired !== 'terminated') this.reject(executionId)
+            // A later explicit stop wins even when the expiry scan is still draining children.
+            if (terminationCause === 'stopped' && record.target.terminationCause === 'owner_lost') {
+                record.target.terminationCause = 'stopped'
+                record.target.revision++
+                await manager.save(record.target)
+            }
             return
         }
         if (record.target.desired !== desired || ((desired === 'running' || reopenInput) && record.target.graphEnded)) {
+            if (desired === 'terminated') record.target.terminationCause = terminationCause
             record.target.desired = desired
             record.target.revision++
             if (desired === 'running' || reopenInput) record.target.graphEnded = false
@@ -298,7 +306,14 @@ export class ExecutionControlStore {
         )
             this.reject(executionId)
 
-        await this.intent(manager, executionId, 'terminated')
+        // Record provenance in the same transaction as the first barrier, even if settlement
+        // needs another scan. Never infer owner loss from a pre-existing termination or pause.
+        const lost =
+            !options.force &&
+            (record.target.desired === 'terminated'
+                ? record.target.terminationCause === 'owner_lost'
+                : record.target.desired === 'running' && (await this.tasks.desired(task.id, manager)) === 'running')
+        await this.intent(manager, executionId, 'terminated', true, false, lost ? 'owner_lost' : 'stopped')
         if ((await this.tasks.read(task.id, manager)).currentExecutionId !== executionId) this.reject(executionId)
         const family = await this.tasks.descendants(task.id, manager)
         if (

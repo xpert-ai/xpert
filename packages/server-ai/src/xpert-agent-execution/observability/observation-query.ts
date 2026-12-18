@@ -1,5 +1,5 @@
 import { z } from 'zod/v3'
-import { NotFoundException } from '@nestjs/common'
+import { BadRequestException, NotFoundException } from '@nestjs/common'
 import { t } from 'i18next'
 import { Brackets, type Repository, type SelectQueryBuilder } from 'typeorm'
 import {
@@ -13,7 +13,7 @@ import { ChatConversationThread } from '../../chat-conversation/conversation-thr
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { Xpert } from '../../xpert/xpert.entity'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
-import { joinObservationActivity, observationActivity } from './observation-activity'
+import { joinObservationActivity, observationActivity, selectObservationActivity } from './observation-activity'
 import type { ObservationFact } from './observation-metrics'
 
 export type ObservationScope = Readonly<{
@@ -59,7 +59,10 @@ export const observationRowSchema = z.object({
     activity: z.unknown().transform(observationActivity)
 })
 
-export function observationBase(repository: Repository<XpertAgentExecution>, scope: ObservationScope) {
+export function observationBase(
+    repository: Repository<XpertAgentExecution>,
+    scope: Pick<ObservationScope, 'tenantId' | 'organizationId'>
+) {
     return joinObservationActivity(
         repository
             .createQueryBuilder('e')
@@ -85,6 +88,42 @@ export function observationBase(repository: Repository<XpertAgentExecution>, sco
             )
             .where('e.tenantId = :tenantId AND e.organizationId = :organizationId', scope)
     )
+}
+
+export const MAX_FACTS = 20000
+const factSchema = observationRowSchema.pick({
+    id: true,
+    assistantId: true,
+    conversationId: true,
+    status: true,
+    createdAt: true,
+    completedAt: true,
+    elapsedTimeMs: true,
+    activity: true
+})
+
+/** The caller scopes the query before any receipt is read. Both Views sample the same evidence. */
+export async function readObservationFacts(
+    qb: SelectQueryBuilder<XpertAgentExecution>,
+    observedAt: number
+): Promise<ObservationFact[]> {
+    const rows = await selectObservationActivity(
+        qb
+            .clone()
+            .select('e.id', 'id')
+            .addSelect('e.xpertId', 'assistantId')
+            .addSelect('conversation.id', 'conversationId')
+            .addSelect('e.status', 'status')
+            .addSelect('e.createdAt', 'createdAt')
+            .addSelect('e.completedAt', 'completedAt')
+            .addSelect('e.elapsedTime', 'elapsedTimeMs')
+            .limit(MAX_FACTS + 1)
+    ).getRawMany<object>()
+    if (rows.length > MAX_FACTS) throw new BadRequestException(t('server-ai:ExecutionObservability.NarrowRange'))
+    return rows.map((row) => {
+        const fact = factSchema.parse(row)
+        return { ...fact, assessment: assessExecutionActivity(fact, observedAt) }
+    })
 }
 
 export function filterObservations(
