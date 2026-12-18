@@ -349,7 +349,7 @@ describe('RemoteComponentRendererComponent', () => {
         'allow-scripts'
       ].sort()
     )
-    expect(frame.getAttribute('allow')).toBe('autoplay')
+    expect(frame.getAttribute('allow')).toBe('autoplay; fullscreen')
   })
 
   registerViewStateTests(manifest, flushRemoteEntry)
@@ -424,8 +424,8 @@ describe('RemoteComponentRendererComponent', () => {
     fixture.componentRef.setInput('manifest', manifest)
     fixture.componentRef.setInput('isolatedOrigin', true)
     await flushRemoteEntry(fixture)
-
     const frame = fixture.nativeElement.querySelector('iframe') as HTMLIFrameElement
+    expect(frame.getAttribute('allow')).toBe('autoplay; fullscreen')
     const frameWindow = frame.contentWindow as Window
     const postMessage = jest.spyOn(frameWindow, 'postMessage').mockImplementation(() => undefined)
     const component = fixture.componentInstance as unknown as {

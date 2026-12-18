@@ -5229,6 +5229,7 @@
       "FilterConversations": "Search conversations or thread IDs",
       "ConversationFilter": "Conversation status filter",
       "RetryLoadingConversations": "Retry loading conversations",
+      "OpenInWorkbench": "Open in Workbench",
       "ConversationDetail": "Conversation detail",
       "ConversationId": "Conversation",
       "ExecutionId": "Execution",

@@ -227,6 +227,13 @@ describe('persisted Resource Card navigation', () => {
     }
   )
 
+  it('identifies an unavailable view only after verifying the persisted card', async () => {
+    const { handler, execute, getSlotViews } = cards()
+    getSlotViews.mockReturnValueOnce(of([]))
+    expect(await handler(cardRequest)).toEqual({ success: false, code: 'view_unavailable' })
+    expect(execute).not.toHaveBeenCalled()
+  })
+
   it('rejects missing or inaccessible historical receipts', async () => {
     const { handler, execute } = cards(false)
     expect(await handler(cardRequest)).toEqual({

@@ -5770,6 +5770,7 @@
       "FilterConversations": "搜索会话或线程 ID",
       "ConversationFilter": "会话状态筛选",
       "RetryLoadingConversations": "重试加载会话",
+      "OpenInWorkbench": "在工作台打开",
       "ConversationDetail": "会话详情",
       "ConversationId": "会话",
       "ExecutionId": "执行",

@@ -3217,6 +3217,7 @@
       "FilterConversations": "搜尋會話或線程 ID",
       "ConversationFilter": "會話狀態篩選",
       "RetryLoadingConversations": "重試載入會話",
+      "OpenInWorkbench": "在工作台開啟",
       "ConversationDetail": "會話詳情",
       "ConversationId": "會話",
       "ExecutionId": "執行",
