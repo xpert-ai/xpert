@@ -1,9 +1,12 @@
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { environment } from '@xpert-ai/server-config'
 import { z } from 'zod'
 
-// Intent grants live for two minutes on the signing instance. Losing the key only invalidates unsent previews.
-const key = randomBytes(32)
-const sign = (data: string) => createHmac('sha256', key).update(data).digest('hex')
+// The grant also requires an issued receipt. A successful confirmation consumes it across replicas.
+const sign = (data: string) =>
+    createHmac('sha256', environment.secretsEncryptionKey)
+        .update('resource-card/review/v1/' + data)
+        .digest('hex')
 export function issueReviewGrant(scope: string, now = Date.now()) {
     const prefix = randomUUID() + '.' + (now + 120000)
     return prefix + '.' + sign(prefix + ':' + scope)

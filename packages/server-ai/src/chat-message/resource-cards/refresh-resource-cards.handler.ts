@@ -52,7 +52,14 @@ function unavailable(card: BoundConversationResourceCard, reason: 'forbidden' | 
             }
         }
     }
-    const { presentation: _surface, content: _content, icon: _icon, ...shell } = card.data
+    const {
+        presentation: _surface,
+        content: _content,
+        icon: _icon,
+        actions: _actions,
+        revision: _revision,
+        ...shell
+    } = card.data
     return { ...card, data: { ...shell, description: resourceCardRefreshLabel(reason) } }
 }
 

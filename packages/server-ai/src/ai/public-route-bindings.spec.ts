@@ -1,3 +1,4 @@
+import { ResourceCardActionsController } from './resource-card-actions/actions.controller'
 import { METHOD_METADATA } from '@nestjs/common/constants'
 import { Reflector } from '@nestjs/core'
 import { AIPermissionsEnum, SecretTokenBindingType } from '@xpert-ai/contracts'
@@ -91,6 +92,7 @@ describe('public routes preserve the explicitly approved audience', () => {
         { controller: ConnectorRuntimeController, methods: [] },
         { controller: McpAppsRuntimeController, methods: [] },
         { controller: MessageWidgetActionsController, methods: [] },
+        { controller: ResourceCardActionsController, methods: [] },
         { controller: SandboxRuntimeController, methods: [] },
         { controller: AssistantWorkspaceFilesController, methods: [] }
     ])('$controller.name exposes exactly its approved public methods', ({ controller, methods }) => {

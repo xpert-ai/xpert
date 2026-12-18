@@ -55,6 +55,47 @@ const card = {
 }
 
 describe('group display projection allowlist', () => {
+    it('projects only neutral server operation labels and the revision, discarding private schemas and text', () => {
+        const action = {
+            id: 'inventory:resource-card.review',
+            title: { en_US: 'private label' },
+            execution: 'server',
+            target: 'resource-card',
+            confirmation: 'none',
+            enabled: false,
+            inputSchema: { type: 'object', description: 'private schema' }
+        }
+        const observation = {
+            ...card,
+            data: {
+                ...card.data,
+                revision: 7,
+                actions: [action],
+                resource: { namespace: 'inventory', type: 'observation', id: 'private-item' },
+                open: { target: 'workbench.view', viewKey: 'inventory__stock', selectionId: 'private-item' }
+            }
+        }
+        const projection = groupDisplayContent([observation])
+        expect(projection).toMatchObject([
+            {
+                data: {
+                    revision: 7,
+                    actions: [
+                        {
+                            id: action.id,
+                            enabled: false,
+                            title: { en_US: 'Request review', zh_Hans: expect.any(String), zh_Hant: expect.any(String) }
+                        }
+                    ]
+                }
+            }
+        ])
+        expect(JSON.stringify(projection)).not.toMatch(/private|inputSchema|selectionId|inventory__stock/)
+        expect(groupDisplayContent(projection)).toEqual(projection)
+        expect(
+            JSON.stringify(groupDisplayContent([{ ...card, data: { ...card.data, revision: 7, actions: [action] } }]))
+        ).not.toMatch(/actions|revision/)
+    })
     it('preserves bounded public presentation facts without carrying action or session fields', () => {
         const presentation = {
             summary: 'Complete result',

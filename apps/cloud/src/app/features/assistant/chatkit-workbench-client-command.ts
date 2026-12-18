@@ -78,6 +78,7 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
     if (
       current.assistantId !== scope.assistantId ||
       current.runtimeScope.projectId !== scope.runtimeScope.projectId ||
+      current.runtimeScope.groupId !== scope.runtimeScope.groupId ||
       current.runtimeScope.conversationId !== scope.runtimeScope.conversationId
     ) {
       return { success: false, code: 'stale_context' }

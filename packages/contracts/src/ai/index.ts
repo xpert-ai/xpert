@@ -38,6 +38,7 @@ export type {
   ResourceCardScalar,
   TMessageContentResourceCard
 } from './resource-card'
+export * from './resource-card-action'
 export * from './thread-goal.model'
 export * from './chat.model'
 export type { IChatConversationUnreadXpertSummary } from './chat-activity.model'

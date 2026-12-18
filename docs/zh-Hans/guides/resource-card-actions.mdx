@@ -1,0 +1,204 @@
+---
+title: '资源卡片服务端动作'
+description: '使用 ResourceCard Action Gateway 为持久化资源卡片提供受授权的服务端动作。'
+---
+
+## 功能状态
+
+资源卡片服务端动作已经落地到 Contracts、Plugin SDK、server-ai、Cloud 和 ChatKit。当前实现提供以下操作。
+
+| 操作                    | 作用                         | 常见范围               |
+| ----------------------- | ---------------------------- | ---------------------- |
+| `resource-card.refresh` | 读取当前有权查看的资源投影   | 个人会话或群组         |
+| `resource-card.quote`   | 生成可授权引用并放入输入草稿 | 个人会话或群组         |
+| `resource-card.review`  | 为指定接收人准备复核请求     | 群组                   |
+| `resource-card.confirm` | 确认已准备的请求并发送到群组 | 群组，要求真人明确确认 |
+
+打开 Workbench View 和打开事件订阅授权对话框仍属于宿主导航职责。它们使用 client command，不执行 ResourceCard 领域动作。
+
+## ResourceCard Action 是什么
+
+ResourceCard 是业务资源在消息中的持久化投影。卡片包含稳定的资源身份、已注册的 View 目标、版本号和受限的服务端动作列表。卡片声明决定可以显示哪些交互，但卡片本身不授予访问权限。
+
+Gateway 每次收到请求都会重新读取原始持久化消息。它会检查认证主体、消息范围、Assistant、群成员、项目范围、资源提供方、动作声明和当前版本，然后才调用插件 Handler。
+
+## 用户交互流程
+
+在个人会话中，卡片声明了对应范围后，ChatKit 可以显示刷新和引用。在群组中，卡片还可以显示复核和确认。后两项要求卡片声明群组范围，并在复核流程中选择接收人。
+
+复核流程包含两个服务端动作。
+
+1. `review` 创建短期签名预览，并绑定来源消息、接收人、Assistant、群组和资源版本。
+2. `confirm` 再次验证签名并发送一条复核请求，要求真人明确确认。
+
+当前复核流程的含义是请求另一名 Assistant 检查资源。它不会审核财务分录、过账凭证、发送付款或申报税务。
+
+## 动作声明
+
+插件使用共享协议声明动作。
+
+```ts
+type ResourceCardActionDeclaration = {
+  id: string
+  title: LocalizedText
+  execution: 'server'
+  target: 'resource-card'
+  inputSchema?: JsonSchema
+  confirmation: 'none' | 'human'
+  enabled?: boolean
+  requiredScopes?: Array<'message' | 'group' | 'project'>
+}
+```
+
+动作 ID 必须包含提供方命名空间。`confirmation: 'human'` 表示该动作需要用户明确确认。平台根据声明校验动作，不根据按钮标题推断权限。
+
+## 请求协议
+
+ChatKit 通过 `Client.resourceCards.execute` 发送请求。
+
+```ts
+type ResourceCardActionRequest = {
+  protocolVersion: 1
+  actionId: string
+  cardId: string
+  messageId: string
+  groupId?: string
+  assistantId?: string
+  conversationId?: string
+  expectedRevision?: number
+  requestId: string
+  idempotencyKey: string
+  input: Record<string, unknown>
+  locale?: string
+}
+```
+
+每个请求必须包含一个消息范围，也就是 `groupId` 或 `conversationId`。租户、组织、工作空间、用户、当前 Assistant 和审计主体来自认证后的宿主上下文。客户端标识只用于限制查找范围，不会授予权限。
+
+输入对象有大小和 JSON 结构限制，并按 Handler schema 校验。协议会在 Gateway 调用 Handler 前拒绝未知外层字段和不安全的 JSON 结构。
+
+## 结果协议
+
+```ts
+type ResourceCardActionResult = {
+  protocolVersion: 1
+  actionId: string
+  outcome: 'success' | 'forbidden' | 'invalid' | 'stale' | 'unknown'
+  messageKey: string
+  messageParams?: Record<string, string | number | boolean>
+  data?: Record<string, unknown>
+  revision?: number
+  retryable: boolean
+  idempotencyKey: string
+}
+```
+
+| 结果        | 含义                                 |
+| ----------- | ------------------------------------ |
+| `success`   | 动作已完成，或已经得到明确的领域结果 |
+| `forbidden` | 当前主体或资源范围没有权限           |
+| `invalid`   | 动作声明或输入不符合协议             |
+| `stale`     | 资源版本或复核授权已经过期           |
+| `unknown`   | 服务端无法确认副作用是否完成         |
+
+`unknown` 结果不会自动重试。用户或 Assistant 需要先核对原始会话和当前资源，再决定下一步。用户界面文案通过 `messageKey` 和本地化参数生成。
+
+## Gateway 的平台职责
+
+平台 Gateway 负责通用执行边界。
+
+1. 校验协议版本、请求大小、动作 ID 和输入结构。
+2. 解析持久化 ResourceCard 和原始消息。
+3. 校验会话、群组、Assistant、项目和资源范围。
+4. 按安装 owner、组织范围和资源类型匹配提供方。
+5. 校验动作是否由卡片声明且当前可用。
+6. 对非刷新动作检查 `expectedRevision`。
+7. 为已完成的幂等请求复用原有回执。
+8. 在超时和取消信号约束下调用插件 Handler。
+9. 校验并保存结构化结果和审计摘要。
+10. 为标准复核流程处理复核票据和发布规则。
+
+平台不读取领域字段，不选择业务审批顺序，也不写 Finance 分支。授权和并发约束由程序保证。可处理的领域结果会结构化返回给 Agent，由 Agent 自主决定解释、求助或继续。
+
+## 插件 Handler 边界
+
+Plugin SDK 提供专用的注册装饰器、提供方注册器和 Handler 上下文。
+
+```ts
+interface ResourceCardActionContext {
+  readonly principal: Readonly<OrganizationRuntimeActor>
+  readonly card: ConversationResourceCard
+  readonly request: ResourceCardActionRequest
+  readonly signal: AbortSignal
+}
+
+interface IResourceCardActionHandler {
+  readonly id: string
+  readonly inputSchema?: Record<string, unknown>
+  execute(context: ResourceCardActionContext): Promise<ResourceCardActionResult>
+}
+```
+
+插件 Handler 负责本领域的数据读取和写入。执行写操作前，它仍需检查领域状态、版本和业务权限，并遵守 `AbortSignal`，返回结构化结果。
+
+Handler 不解析客户端身份，不读取浏览器凭据，不判断群成员，不执行原始 SQL，不调用其他插件私有接口，也不能绕过 Gateway。Handler 也不替 Assistant 决定是否邀请同事。
+
+### Finance 插件的使用方式
+
+Finance 插件注册自己的资源命名空间和 Handler。它负责读取经过授权的账簿证据，检查当前账簿版本并返回本地化引用。账簿、凭证和会计证据属于 Finance Handler 的领域知识。平台只识别资源命名空间、资源类型、动作 ID、版本和结果协议。
+
+当前 Finance 复核动作请求另一名 Assistant 核验证据。它不等同于记账审批或凭证过账。
+
+## 与 Widget Action 的职责分离
+
+Widget 和 ResourceCard 表达不同对象，也使用独立的来源证明。
+
+| 维度     | Widget Action                    | ResourceCard Action                 |
+| -------- | -------------------------------- | ----------------------------------- |
+| 来源     | 持久化 Widget 内容和 Widget 回执 | 消息中的持久化 ResourceCard         |
+| 身份     | Thread、message 和 widget        | Message、card、resource 和 revision |
+| 输入     | 表单值和临时选择                 | 已发布资源的动作参数                |
+| 共享     | 通常限于当前会话                 | 可以进入经过授权的群历史            |
+| 主要校验 | Widget 是否仍提供动作            | 来源、资源、范围和版本是否仍有效    |
+
+现有 Widget Controller、注册器和 Context 继续负责 Widget Action。两套系统可以复用身份解析、schema 校验、幂等、取消、超时、审计摘要和结果映射。来源证明和领域上下文保持各自独立。
+
+## A2UI、ChatKit 和 client command
+
+ResourceCard 的 A2UI 渲染器只显示卡片声明过的动作。ChatKit 解析声明后调用 `Client.resourceCards.execute`。宿主负责通用结果同步和本地化状态展示。
+
+Client command 只保留宿主界面职责。
+
+- `resource.open` 用于导航到经过授权的 Workbench View。
+- `event-subscription.open` 用于打开真人授权对话框。
+
+Client command 不读取账簿、不创建复核票据、不发布群消息，也不执行插件 Handler。
+
+## 群投影和安全边界
+
+群历史不是授权令牌。通用群投影会移除私有消息锚点、选择参数、输入 schema 和敏感正文，只保留非授权定位信息和有限的标准操作标签。
+
+`observation` 是通用公开观察类型。`group-record` 是不具备授权效力的派生标识。用户打开卡片或执行动作时，Gateway 会按照当前查看人的范围重新读取原始消息和资源。
+
+相同主体和幂等键的已完成回执会被复用。版本不匹配返回 `stale`。成员撤权、资源删除、消息撤回或 Assistant 发布版本变化，都可能使后续动作失效。复核票据具有短期有效期，并绑定接收人、来源消息、群组、Assistant 和资源版本。
+
+## 国际化
+
+动作声明和结果使用本地化标题、消息 key 和受限参数。ChatKit 根据当前 locale 生成最终用户文案。系统提示词和 Agent 内部指令保持英文。插件返回的领域数据不能包含凭据或私有诊断信息。
+
+## 实现位置
+
+| 层次         | 实现位置                                                                    | 职责                              |
+| ------------ | --------------------------------------------------------------------------- | --------------------------------- |
+| Contracts    | `packages/contracts/src/ai/resource-card-action*`                           | 请求、结果和声明 schema           |
+| Plugin SDK   | `packages/plugin-sdk/src/lib/resource-card-action`                          | 注册、注册器和 Handler 类型       |
+| server-ai    | `packages/server-ai/src/ai/resource-card-actions`                           | 来源解析、Gateway、回执和复核票据 |
+| Cloud        | `apps/cloud/src/app/features/assistant/chatkit-workbench-client-command.ts` | 通用宿主导航和授权对话框          |
+| ChatKit      | `chatkit-ui/src/resource-cards`                                             | 动作声明解析和分发                |
+| Finance 插件 | `enterprise-apps/finance/src/lib/platform/card-handler.ts`                  | Finance 资源校验和领域引用生成    |
+
+## 验收范围和限制
+
+已实现测试和本地验收覆盖协议校验、提供方隔离、权限拒绝、版本冲突、幂等、未知结果、复核票据篡改、个人动作、群动作和多语言反馈。Finance 流程使用模拟账簿数据，尚未连接真实银行、税务或付款系统。
+
+参阅[ResourceCard Action Gateway 最终架构与平台审计](../../plans/RESOURCE_CARD_ACTION_FINAL.md)、[实施方案](../../plans/PLAN_resource_card_action_gateway.md)和[本地验收记录](../../plans/RESOURCE_CARD_ACTION_ACCEPTANCE.md)。

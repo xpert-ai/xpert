@@ -1,4 +1,4 @@
-import { issueReviewGrant, verifyReviewGrant } from './group-card-grant'
+import { issueReviewGrant, verifyReviewGrant } from './review-grant'
 
 describe('Resource review grants', () => {
     const now = 1800000000000

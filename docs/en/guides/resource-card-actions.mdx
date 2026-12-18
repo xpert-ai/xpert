@@ -1,0 +1,204 @@
+---
+title: 'Resource Card Actions'
+description: 'Use the ResourceCard Action Gateway for authorized server actions on persisted resource cards.'
+---
+
+## Availability
+
+ResourceCard Actions are implemented across Contracts, Plugin SDK, server-ai, Cloud and ChatKit. The current implementation supports these operations.
+
+| Operation               | Purpose                                                  | Typical scope                          |
+| ----------------------- | -------------------------------------------------------- | -------------------------------------- |
+| `resource-card.refresh` | Resolve the current authorized projection                | Personal conversation or group         |
+| `resource-card.quote`   | Produce an authorized reference for the composer         | Personal conversation or group         |
+| `resource-card.review`  | Prepare a review request for a selected recipient        | Group                                  |
+| `resource-card.confirm` | Confirm the prepared request and publish it to the group | Group with explicit human confirmation |
+
+Opening a Workbench View and opening an event-subscription authorization dialog remain host navigation responsibilities. They use client commands and do not execute a ResourceCard domain action.
+
+## What a ResourceCard Action is
+
+A ResourceCard is a persisted message projection of a business resource. The card carries a stable resource identity, a registered View target, a revision and a bounded list of server actions. The card declaration controls which interaction can be shown. It does not grant access by itself.
+
+The Gateway resolves the original persisted message again for every request. It checks the authenticated actor, message scope, Assistant, group membership, project scope, resource provider, action declaration and current revision before invoking a plugin Handler.
+
+## User interaction
+
+In a personal conversation, ChatKit can show refresh and quote when the card declares them for the current scope. In a group, it can additionally show review and confirm when the card declares the required group scope and the recipient is selected through the review flow.
+
+The review flow has two server actions.
+
+1. `review` creates a short-lived signed preview bound to the source message, recipient, Assistant, group and resource revision.
+2. `confirm` validates the grant again and publishes one review request. It requires explicit human confirmation.
+
+The current review flow asks another Assistant to inspect the resource. It does not approve a financial entry, post a journal, send a payment or file a tax return.
+
+## Action declaration
+
+Plugins declare actions with the shared protocol.
+
+```ts
+type ResourceCardActionDeclaration = {
+  id: string
+  title: LocalizedText
+  execution: 'server'
+  target: 'resource-card'
+  inputSchema?: JsonSchema
+  confirmation: 'none' | 'human'
+  enabled?: boolean
+  requiredScopes?: Array<'message' | 'group' | 'project'>
+}
+```
+
+The action ID is provider-qualified. The `confirmation: 'human'` value is reserved for actions that require an explicit user confirmation. The platform validates the declaration and never infers authorization from the button title.
+
+## Request protocol
+
+ChatKit sends a request through `Client.resourceCards.execute`.
+
+```ts
+type ResourceCardActionRequest = {
+  protocolVersion: 1
+  actionId: string
+  cardId: string
+  messageId: string
+  groupId?: string
+  assistantId?: string
+  conversationId?: string
+  expectedRevision?: number
+  requestId: string
+  idempotencyKey: string
+  input: Record<string, unknown>
+  locale?: string
+}
+```
+
+Exactly one message scope is required. A request must contain a `groupId` or a `conversationId`. Tenant, organization, workspace, user, current Assistant and audit identity come from the authenticated host context. Client identifiers restrict lookup and never confer authority.
+
+The input object is bounded and validated against the Handler schema. The protocol rejects unknown envelope fields and unsafe JSON shapes before the Gateway runs a Handler.
+
+## Result protocol
+
+```ts
+type ResourceCardActionResult = {
+  protocolVersion: 1
+  actionId: string
+  outcome: 'success' | 'forbidden' | 'invalid' | 'stale' | 'unknown'
+  messageKey: string
+  messageParams?: Record<string, string | number | boolean>
+  data?: Record<string, unknown>
+  revision?: number
+  retryable: boolean
+  idempotencyKey: string
+}
+```
+
+| Outcome     | Meaning                                                     |
+| ----------- | ----------------------------------------------------------- |
+| `success`   | The action completed or returned an explicit domain result  |
+| `forbidden` | The current actor or resource scope is not authorized       |
+| `invalid`   | The declaration or input does not satisfy the protocol      |
+| `stale`     | The resource revision or review grant is no longer current  |
+| `unknown`   | The server cannot determine whether a side effect completed |
+
+An `unknown` result is never retryable automatically. The user or Assistant must inspect the source conversation and current resource before deciding what to do next. User-facing text is resolved from `messageKey` and localized parameters.
+
+## Gateway responsibilities
+
+The platform Gateway owns the reusable execution boundary.
+
+1. Validate protocol version, request size, action ID and input shape.
+2. Resolve the persisted ResourceCard and original message.
+3. Verify conversation, group, Assistant, project and resource scope.
+4. Match the provider by installation owner, organization scope and resource type.
+5. Verify that the action is declared and currently enabled.
+6. Check `expectedRevision` before non-refresh actions.
+7. Reuse an existing receipt for a completed idempotency key.
+8. Run the plugin Handler with an abort signal and a bounded timeout.
+9. Validate and persist the structured result and audit summary.
+10. Apply review-ticket and publication rules for the standard review flow.
+
+The platform does not read domain fields, choose business approval order or implement a Finance branch. Authorization and concurrency constraints remain programmatic. A recoverable domain result is returned to the Agent as structured data so the Agent can decide whether to explain, ask for help or continue.
+
+## Plugin Handler boundary
+
+The Plugin SDK provides a dedicated registration decorator, provider registry and Handler context.
+
+```ts
+interface ResourceCardActionContext {
+  readonly principal: Readonly<OrganizationRuntimeActor>
+  readonly card: ConversationResourceCard
+  readonly request: ResourceCardActionRequest
+  readonly signal: AbortSignal
+}
+
+interface IResourceCardActionHandler {
+  readonly id: string
+  readonly inputSchema?: Record<string, unknown>
+  execute(context: ResourceCardActionContext): Promise<ResourceCardActionResult>
+}
+```
+
+A plugin Handler owns its domain reads and writes. It must re-check domain state, revision and business permissions before changing state. It must honor `AbortSignal` and return a structured outcome.
+
+A Handler does not parse client identity, inspect browser credentials, decide group membership, execute raw SQL, call another plugin's private API or bypass the Gateway. It also does not decide whether an Assistant should invite a colleague.
+
+### Finance as a consumer
+
+The Finance plugin registers a resource namespace and its own Handler. It resolves authorized ledger evidence, checks the current ledger revision and returns a localized reference. The Finance Handler knows about ledgers, vouchers and accounting evidence. The platform only knows the resource namespace, resource type, action ID, revision and result protocol.
+
+The current Finance review action requests another Assistant to verify evidence. It is not a bookkeeping approval or posting operation.
+
+## Widget Action separation
+
+Widget and ResourceCard represent different objects and keep separate source proofs.
+
+| Dimension  | Widget Action                               | ResourceCard Action                               |
+| ---------- | ------------------------------------------- | ------------------------------------------------- |
+| Source     | Persisted Widget content and Widget receipt | Persisted ResourceCard in a message               |
+| Identity   | Thread, message and widget                  | Message, card, resource and revision              |
+| Input      | Form values and temporary choices           | Parameters for a published resource               |
+| Sharing    | Usually limited to the current conversation | May appear in an authorized group history         |
+| Main check | Widget still exposes the action             | Source, resource, scope and revision remain valid |
+
+The existing Widget Controller, registry and context remain responsible for Widget actions. Both systems may reuse identity resolution, schema validation, idempotency, cancellation, timeout, audit summaries and outcome mapping. Source proof and domain context stay specific to each action family.
+
+## A2UI, ChatKit and client commands
+
+The ResourceCard A2UI renderer shows only declared actions. ChatKit parses the declarations and calls `Client.resourceCards.execute`. The host performs generic result reconciliation and localized status rendering.
+
+Client commands are limited to host UI responsibilities.
+
+- `resource.open` navigates to an authorized Workbench View.
+- `event-subscription.open` opens a human authorization dialog.
+
+Client commands do not read a ledger, create a review grant, publish a group message or execute a plugin Handler.
+
+## Group projection and security
+
+Group history is not an authorization token. The generic group projection removes private message anchors, selection parameters, input schemas and sensitive text. It keeps a non-authorizing locator and a bounded set of standard operation labels.
+
+`observation` is a generic public observation type. `group-record` is a non-authorizing derived identifier. When a user opens a card or runs an action, the Gateway resolves the original message and resource again using the current viewer scope.
+
+Completed receipts are idempotent for the same actor and key. A revision mismatch returns `stale`. A revoked member, deleted resource, withdrawn message or changed Assistant publication can invalidate a later action. Review grants are short-lived and bound to their recipient, source message, group, Assistant and revision.
+
+## Internationalization
+
+Action declarations and results use localized titles, message keys and bounded parameters. ChatKit resolves the final user-facing text using the active locale. System prompts and internal Agent instructions remain in English. Domain data returned by a plugin must not contain credentials or private diagnostics.
+
+## Implementation map
+
+| Layer          | Implemented location                                                        | Responsibility                                              |
+| -------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Contracts      | `packages/contracts/src/ai/resource-card-action*`                           | Request, result and declaration schemas                     |
+| Plugin SDK     | `packages/plugin-sdk/src/lib/resource-card-action`                          | Registration, registry and Handler types                    |
+| server-ai      | `packages/server-ai/src/ai/resource-card-actions`                           | Source resolution, Gateway, receipts and review grants      |
+| Cloud          | `apps/cloud/src/app/features/assistant/chatkit-workbench-client-command.ts` | Generic host navigation and authorization dialogs           |
+| ChatKit        | `chatkit-ui/src/resource-cards`                                             | Action declaration parsing and dispatch                     |
+| Finance plugin | `enterprise-apps/finance/src/lib/platform/card-handler.ts`                  | Finance resource validation and domain reference generation |
+
+## Acceptance and limitations
+
+The implemented tests and local acceptance cover protocol validation, provider isolation, permission rejection, stale revisions, idempotency, unknown results, review-grant tampering, personal actions, group actions and localized UI feedback. The Finance workflow uses simulated ledger data. It does not connect to a real bank, tax service or payment system.
+
+See the [Gateway architecture and platform audit](../../plans/RESOURCE_CARD_ACTION_FINAL.md), [implementation plan](../../plans/PLAN_resource_card_action_gateway.md) and [local acceptance record](../../plans/RESOURCE_CARD_ACTION_ACCEPTANCE.md).

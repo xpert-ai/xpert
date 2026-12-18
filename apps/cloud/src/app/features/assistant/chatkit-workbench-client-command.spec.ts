@@ -294,3 +294,13 @@ describe('built-in Assistant settings host commands', () => {
     expect(settings.open).toHaveBeenCalledWith(['/chat/assistant-settings', 'expert'])
   })
 })
+
+it('never executes a server action through the resource navigation bridge', async () => {
+  const { run, execute, getSlotViews } = setup()
+  expect(await run({ ...cardRequest, commandKey: 'resource-card.confirm' })).toMatchObject({
+    success: false,
+    code: 'forbidden'
+  })
+  expect(execute).not.toHaveBeenCalled()
+  expect(getSlotViews).not.toHaveBeenCalled()
+})

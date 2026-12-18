@@ -1,6 +1,13 @@
+import groupCardTitles from './group-card-labels.json'
 import { createHash } from 'node:crypto'
 import { parseResourceCardContent } from '@xpert-ai/chatkit-types'
-import type { ChatGroupDisplay, ChatGroupDisplayValue } from '@xpert-ai/contracts'
+import {
+    resourceCardActionId,
+    type ChatGroupDisplay,
+    type ChatGroupDisplayValue,
+    type ResourceCardActionDeclaration,
+    type ResourceCardActionOperation
+} from '@xpert-ai/contracts'
 import { z } from 'zod'
 import { resourceCardRecordLabel } from '../chat-message/resource-cards/resource-card-i18n'
 
@@ -98,6 +105,27 @@ function bounded(value: unknown, depth = 0, budget = { nodes: 20000 }): boolean 
     return typeof value !== 'function'
 }
 
+// Publish only the four host-defined intents. Never copy private labels, payloads or input schemas.
+const operations: ResourceCardActionOperation[] = ['refresh', 'quote', 'review', 'confirm']
+function publicActions(actions: ResourceCardActionDeclaration[] | undefined) {
+    return actions?.flatMap(({ id, confirmation, enabled, requiredScopes }) => {
+        const owner = id.includes(':') ? id.slice(0, id.indexOf(':')) : undefined
+        const operation = operations.find((op) => resourceCardActionId(owner, op) === id)
+        if (!operation || (operation === 'confirm') !== (confirmation === 'human')) return []
+        return [
+            {
+                id,
+                execution: 'server',
+                target: 'resource-card',
+                title: groupCardTitles[operation],
+                confirmation,
+                enabled,
+                requiredScopes
+            }
+        ]
+    })
+}
+
 /** Central publication policy: explicit existing types only, never tool names or output-shape guesses. */
 export function groupDisplayBlock(value: unknown): ChatGroupDisplay | null {
     try {
@@ -119,10 +147,14 @@ export function groupDisplayBlock(value: unknown): ChatGroupDisplay | null {
                     const locator = 'group-card/2:' + JSON.stringify([namespace, type, id, viewKey])
                     alias = createHash('sha256').update(locator).digest('hex')
                 }
+                const actions = publicActions(card.data.actions)
                 const shadow = parseResourceCardContent({
                     type: 'resource_card',
                     data: {
                         title: resourceCardRecordLabel(),
+                        ...(actions?.length && card.data.revision !== undefined
+                            ? { actions, revision: card.data.revision }
+                            : {}),
                         resource: { namespace: 'group-record', type: 'observation', id: alias },
                         open: { target: 'workbench.view', viewKey: 'platform.group__record' }
                     }
@@ -130,7 +162,7 @@ export function groupDisplayBlock(value: unknown): ChatGroupDisplay | null {
                 return shadow ? { type: 'resource_card', id: shadow.id, data: shadow.data } : null
             }
             // Drop private message/execution anchors; use the neutral snapshot icon. Resource actions require a fresh viewer scope.
-            const { icon: _icon, ...data } = card.data
+            const { icon: _icon, actions: _actions, revision: _revision, ...data } = card.data
             const clean = jsonObject.safeParse(data)
             const safe = clean.success ? parseResourceCardContent({ type: 'resource_card', data: clean.data }) : null
             return safe ? { type: 'resource_card', id: safe.id, data: safe.data } : null
