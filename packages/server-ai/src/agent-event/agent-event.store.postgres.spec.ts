@@ -526,6 +526,24 @@ integration('Event Inbox PostgreSQL', () => {
             })
         })
 
+        it('reserves due subscriptions across plugins and leaves paused and future work untouched', async () => {
+            const repo = db.getRepository(AgentEventBinding)
+            const service = new AgentEventBindingService(repo)
+            const [first, second, paused, future] = await Promise.all(Array.from({ length: 4 }, freshBinding))
+            const due = new Date(0)
+            await repo.update(first.id, { nextScan: due })
+            await repo.update(second.id, { plugin: 'other-source', nextScan: due })
+            await repo.update(paused.id, { state: 'paused', nextScan: due })
+            await repo.update(future.id, { nextScan: new Date(Date.now() + 60_000) })
+            const ids = (await service.reserveDue()).map((entry) => entry.id)
+            expect(ids).toEqual(expect.arrayContaining([first.id, second.id]))
+            expect(ids).not.toContain(paused.id)
+            expect(ids).not.toContain(future.id)
+            expect((await service.reserveDue()).some((entry) => entry.id === first.id || entry.id === second.id)).toBe(
+                false
+            )
+        })
+
         it('revokes once on membership denial, fences in-flight work and ignores a late denial after reauthorization', async () => {
             const b = await freshBinding()
             const head = await accepted(b, 'in-flight', 'case'),
