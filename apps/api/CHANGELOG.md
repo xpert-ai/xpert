@@ -1,5 +1,24 @@
 # @xpert-ai/xpert-api
 
+## 3.44.0
+
+### Minor Changes
+
+- bfe33bc: Add a dedicated ResourceCard Action Gateway and plugin handler registry. Resolve persisted personal and group cards before executing declarations, protect human review confirmation with single-use grants, and persist encrypted, idempotent receipts. Remove the group-specific card routes. Widget actions and Workbench view actions keep separate boundaries.
+
+  Roll out the matching ChatKit types, UI and client SDK together. Run the schema gate before enabling the API. Deploy action providers only after the new host is active.
+
+### Patch Changes
+
+- edd5e08: Update the shared ChatKit packages to 0.32.0. Workbench now retains drafts and
+  selections when views reopen and offers recovery for stalled conversations.
+  Resource cards can use the server action gateway to refresh, quote, review and
+  confirm actions. Deploy the matching API with Cloud to enable these actions.
+- d776f81: Show featured applications and filterable official and community listings in Explore. Load lightweight application cards and let authorized organization administrators confirm plugin installation before configuring an application.
+- 3eedbd7: Reduce organization setup response sizes by omitting application screenshots. Validate saved progress against visible applications without loading marketplace data or checking plugin health. Completion still verifies plugin and application readiness.
+- 22505da: Support fixed, read-only project snapshots and conditional replacement of Artifact shares. Project managers control publication and revocation while visitors can only view the released PNG.
+- 6472f58: Restore the last successful public plugin catalog from PostgreSQL when Redis loses its snapshot or becomes unavailable. Run the normal API schema sync before rollout. The first successful public fetch populates the new table.
+
 ## 3.43.1
 
 ### Patch Changes

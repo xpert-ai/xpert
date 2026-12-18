@@ -1,5 +1,20 @@
 # @xpert-ai/server-core
 
+## 3.44.0
+
+### Patch Changes
+
+- d776f81: Show featured applications and filterable official and community listings in Explore. Load lightweight application cards and let authorized organization administrators confirm plugin installation before configuring an application.
+- 3eedbd7: Reduce organization setup response sizes by omitting application screenshots. Validate saved progress against visible applications without loading marketplace data or checking plugin health. Completion still verifies plugin and application readiness.
+- 6472f58: Restore the last successful public plugin catalog from PostgreSQL when Redis loses its snapshot or becomes unavailable. Run the normal API schema sync before rollout. The first successful public fetch populates the new table.
+- Updated dependencies [edd5e08]
+- Updated dependencies [22505da]
+- Updated dependencies [bfe33bc]
+    - @xpert-ai/contracts@3.44.0
+    - @xpert-ai/plugin-sdk@3.44.0
+    - @xpert-ai/server-common@3.44.0
+    - @xpert-ai/server-config@3.44.0
+
 ## 3.43.1
 
 ### Patch Changes
