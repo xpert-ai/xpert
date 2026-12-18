@@ -1,5 +1,30 @@
 # @xpert-ai/xpert-ui
 
+## 3.44.0
+
+### Minor Changes
+
+- bfe33bc: Add a dedicated ResourceCard Action Gateway and plugin handler registry. Resolve persisted personal and group cards before executing declarations, protect human review confirmation with single-use grants, and persist encrypted, idempotent receipts. Remove the group-specific card routes. Widget actions and Workbench view actions keep separate boundaries.
+
+  Roll out the matching ChatKit types, UI and client SDK together. Run the schema gate before enabling the API. Deploy action providers only after the new host is active.
+
+### Patch Changes
+
+- edd5e08: Update the shared ChatKit packages to 0.32.0. Workbench now retains drafts and
+  selections when views reopen and offers recovery for stalled conversations.
+  Resource cards can use the server action gateway to refresh, quote, review and
+  confirm actions. Deploy the matching API with Cloud to enable these actions.
+- 473ef56: Update Cloud to ChatKit UI 0.32.1. Workbench keeps open views mounted when
+  the window crosses the 960px breakpoint, preserving embedded sessions such
+  as cloud desktops without reloading them.
+- d776f81: Show featured applications and filterable official and community listings in Explore. Load lightweight application cards and let authorized organization administrators confirm plugin installation before configuring an application.
+- cb41a09: Refresh the Explore experts page with rotating recommendations, a responsive directory and combined scene and capability filters. Keep access and approval status visible and preserve existing results while loading more experts.
+- d776f81: Move Explore categories into the shared sidebar panel. Keep existing bookmarks, search terms, and marketplace visibility when switching between sections.
+- 364b1fa: Separate recent notifications and announcements into paginated tabs, highlight unread items, and move delivery preferences into the notification dialog header.
+- 3b4689e: Redesign organization application setup with a searchable directory, status filters and a responsive configuration panel. Use the active theme’s primary color for selection and setup actions. Show initialization steps alongside the form when space permits, preserve your place on smaller screens and distinguish a failed catalog request from an empty directory.
+- 0f73737: Show application details immediately while saving the current selection in the background during organization setup. Rapid switches save only the latest pending selection. If saving fails, keep the current form open and offer a retry before setup can finish.
+- 22505da: Support fixed, read-only project snapshots and conditional replacement of Artifact shares. Project managers control publication and revocation while visitors can only view the released PNG.
+
 ## 3.43.1
 
 ### Patch Changes
