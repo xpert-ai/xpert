@@ -1,5 +1,19 @@
 # @xpert-ai/plugin-draft
 
+## 12.1.7
+
+### Patch Changes
+
+- edd5e08: Update the shared ChatKit packages to 0.32.0. Workbench now retains drafts and
+  selections when views reopen and offers recovery for stalled conversations.
+  Resource cards can use the server action gateway to refresh, quote, review and
+  confirm actions. Deploy the matching API with Cloud to enable these actions.
+- Updated dependencies [edd5e08]
+- Updated dependencies [22505da]
+- Updated dependencies [bfe33bc]
+  - @xpert-ai/contracts@3.44.0
+  - @xpert-ai/plugin-sdk@3.44.0
+
 ## 12.1.6
 
 ### Patch Changes

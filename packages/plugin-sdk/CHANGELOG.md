@@ -1,5 +1,20 @@
 # @xpert-ai/plugin-sdk
 
+## 3.44.0
+
+### Minor Changes
+
+- 22505da: Support fixed, read-only project snapshots and conditional replacement of Artifact shares. Project managers control publication and revocation while visitors can only view the released PNG.
+- bfe33bc: Add a dedicated ResourceCard Action Gateway and plugin handler registry. Resolve persisted personal and group cards before executing declarations, protect human review confirmation with single-use grants, and persist encrypted, idempotent receipts. Remove the group-specific card routes. Widget actions and Workbench view actions keep separate boundaries.
+
+  Roll out the matching ChatKit types, UI and client SDK together. Run the schema gate before enabling the API. Deploy action providers only after the new host is active.
+
+### Patch Changes
+
+- Updated dependencies [edd5e08]
+- Updated dependencies [bfe33bc]
+  - @xpert-ai/contracts@3.44.0
+
 ## 3.43.1
 
 ### Patch Changes
