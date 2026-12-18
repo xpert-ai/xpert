@@ -6,9 +6,6 @@ import type { ExecutionDelegationSnapshot } from '../secret-token/execution-dele
 
 export const MANAGED_QUEUE_PHYSICAL_QUEUE_NAME = 'plugin-jobs'
 export const MANAGED_QUEUE_SANDBOX_BROWSER_QUEUE_NAME = 'plugin-jobs-sandbox-browser'
-export const MANAGED_QUEUE_CONTROLLED_NAME = 'plugin-jobs-control-v2'
-export const MANAGED_QUEUE_CONTROLLED_BROWSER_NAME = 'plugin-jobs-browser-control-v2'
-// Older control-v2 workers cannot enforce handler contracts. Keep their queues for draining only.
 export const MANAGED_QUEUE_ADMITTED_NAME = 'plugin-jobs-control-v3'
 export const MANAGED_QUEUE_ADMITTED_BROWSER_NAME = 'plugin-jobs-browser-control-v3'
 /**
@@ -38,11 +35,6 @@ export type ManagedQueueActorSnapshot = {
 
 export type ManagedQueueDelegationSnapshot = ExecutionDelegationSnapshot
 
-/** @deprecated Compatibility shape for jobs enqueued before actor/delegation separation. */
-export type ManagedQueuePrincipalSnapshot = ManagedQueueDelegationSnapshot & {
-	id?: string | null
-}
-
 export type ManagedQueueEnvelope<TPayload = unknown> = {
 	control?: TaskControlRef
 	controlContract?: string
@@ -58,8 +50,6 @@ export type ManagedQueueEnvelope<TPayload = unknown> = {
 	initiator?: IRequestInitiator
 	actor?: ManagedQueueActorSnapshot
 	delegation?: ManagedQueueDelegationSnapshot
-	/** @deprecated Read-only compatibility for already queued jobs. */
-	principal?: ManagedQueuePrincipalSnapshot
 	executionPool?: ManagedQueueExecutionPool
 	enqueuedAt: string
 }

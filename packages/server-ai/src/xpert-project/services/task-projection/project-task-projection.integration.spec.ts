@@ -195,8 +195,6 @@ integration('managed project task projection concurrency', () => {
         managed = new ManagedQueueService(
             queue,
             queue,
-            queue,
-            queue,
             { producer: jest.fn().mockResolvedValue(undefined) } as never,
             queue,
             queue,

@@ -178,9 +178,15 @@ integration.each(['fresh', 'legacy'] as const)('task control %s migration / Post
 		})
 		expect(before.createdAt).toBeInstanceOf(Date)
 		expect(publication.createdAt).toBeInstanceOf(Date)
-		await store.publish(input, { job: 'saved' })
+		if (mode === 'legacy') {
+			expect(publication.transport).toBe('managed-queue')
+			await expect(store.publish(input, { job: 'saved' })).rejects.toMatchObject({ reason: 'scope' })
+		} else {
+			expect(publication.transport).toBe('managed-queue-v3')
+			await store.publish(input, { job: 'saved' })
+		}
 		expect(await store.read(stableId)).toMatchObject({ id: stableId, desired: 'terminated', claim: before.claim })
-		expect((await store.publication(stableId)).id).toBe(publication.id)
+		expect(await store.publication(stableId)).toEqual(publication)
 		await expect(store.claim(stableId)).rejects.toMatchObject({ reason: 'terminated' })
 	})
 	it('creates only one publication under concurrent requests, with task-derived scope', async () => {

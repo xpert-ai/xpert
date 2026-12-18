@@ -3,6 +3,7 @@ import {
     seedTaskControlScope
 } from '../../../server/src/task-control/testing/task-control.fixture'
 import { fork, ChildProcess } from 'node:child_process'
+import { controlledJobIdentity } from '../../../server/src/managed-queue/managed-queue-job-id'
 import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 import { DataSource } from 'typeorm'
@@ -14,7 +15,7 @@ const url = process.env.XPERT_PAUSE_TEST_DATABASE_URL,
 const integration = url && redisUrl ? describe : describe.skip
 integration('phase 2 independent queue worker processes', () => {
     const schema = `control_worker_${randomUUID().replace(/-/g, '')}`,
-        queueName = `control-v2-${randomUUID()}`
+        queueName = `control-v3-${randomUUID()}`
     const scope = { tenantId: randomUUID(), organizationId: randomUUID() }
     let database: DataSource, queue: Queue, store: TaskControlStore
     const children: ChildProcess[] = []
@@ -100,18 +101,28 @@ integration('phase 2 independent queue worker processes', () => {
             executionId: randomUUID()
         })
         const jobId = randomUUID()
-        const task = await store.register({
+        const identity = controlledJobIdentity(scope, 'default', jobId)
+        const envelope = {
             ...scope,
-            kind: 'managed-queue',
-            resourceId: `default/${jobId}`,
-            parent: { version: 2, targetId: parent.id }
-        })
+            pluginName: 'test',
+            queueName: 'worker',
+            jobName: 'tool',
+            enqueuedAt: new Date().toISOString(),
+            control: { version: 2, targetId: identity.targetId },
+            executionPool: 'default',
+            controlProtocol: 3,
+            controlContract: 'worker/tool',
+            payload: {}
+        }
+        const task = await store.publish(
+            {
+                ...identity.registration,
+                parent: { version: 2, targetId: parent.id }
+            },
+            { envelope, options: { jobId } }
+        )
         const enqueue = () =>
-            queue.add(
-                'tool',
-                { ...scope, control: { version: 2, targetId: task.id } },
-                { jobId, removeOnComplete: false, removeOnFail: false }
-            )
+            queue.add('tool', envelope, { jobId: identity.transportId, removeOnComplete: false, removeOnFail: false })
         return { parent, task, jobId, enqueue }
     }
     it('keeps a claimed job unknown after SIGKILL and forbids a second process from replaying its tool', async () => {

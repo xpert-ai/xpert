@@ -6,7 +6,7 @@ import { DataSource } from 'typeorm'
 import { Worker } from 'bullmq'
 import { TaskControlStore } from '../../../../server/src/task-control/task-control.store'
 import { TaskControlRunner } from '../../../../server/src/task-control/task-control.runner'
-import { runControlledJob } from '../../../../server/src/managed-queue/controlled-job'
+import { verifyAdmittedJob, runControlledJob } from '../../../../server/src/managed-queue/controlled-job'
 
 const config = z
     .object({
@@ -34,17 +34,20 @@ async function main() {
     const worker = new Worker(
         config.queue,
         async (job) => {
-            process.send?.({ type: 'delivery', jobId: job.id })
-            return runControlledJob(store, runner, job, 'default', async (control) => {
-                await database.query('INSERT INTO phase2_tool_receipt (job, event) VALUES ($1, $2)', [job.id, 'start'])
-                process.send?.({ type: 'started', jobId: job.id })
+            const admitted = await verifyAdmittedJob(store, job)
+            const { jobId } = admitted.identity
+            process.send?.({ type: 'delivery', jobId })
+            await runControlledJob(store, runner, job, admitted, async (control) => {
+                await database.query('INSERT INTO phase2_tool_receipt (job, event) VALUES ($1, $2)', [jobId, 'start'])
+                process.send?.({ type: 'started', jobId })
                 if (config.mode === 'hold') await new Promise(() => undefined)
                 else if (!control.signal.aborted)
                     await new Promise<void>((done) =>
                         control.signal.addEventListener('abort', () => done(), { once: true })
                     )
-                await database.query('INSERT INTO phase2_tool_receipt (job, event) VALUES ($1, $2)', [job.id, 'exit'])
+                await database.query('INSERT INTO phase2_tool_receipt (job, event) VALUES ($1, $2)', [jobId, 'exit'])
             })
+            return jobId
         },
         {
             connection: { host: redis.hostname, port: Number(redis.port) },
@@ -54,7 +57,7 @@ async function main() {
         }
     )
     worker.on('error', (error) => process.send?.({ type: 'worker-error', message: error.message }))
-    worker.on('completed', (job) => process.send?.({ type: 'completed', jobId: job.id }))
+    worker.on('completed', (_job, jobId) => process.send?.({ type: 'completed', jobId }))
     await worker.waitUntilReady()
     process.send?.({ type: 'ready' })
     process.on('message', async (message) => {

@@ -1,19 +1,30 @@
+import {
+	type ControlledJobIdentity,
+	controlledJobIdentity,
+	managedJobFields,
+	requireJobId
+} from './managed-queue-job-id'
+import {
+	assertOrdinaryEnvelope,
+	CONTROL_PROTOCOL,
+	parseControlledEnvelope,
+	readControlledPublication,
+	verifyControlledDelivery
+} from './managed-queue-envelope'
+import { readControlledTarget } from './controlled-job'
 import { queuedInitiatorSchema } from '../core/context/request-initiator'
-import { TaskControlStore, taskControlId, publicationDiagnostic } from '../task-control'
-import { ControlRuntimeAdmissionService, controlAdmissionUnavailable } from '../task-control'
-import { executionDelegationSchema } from '../secret-token/execution-delegation'
+import {
+	MANAGED_QUEUE_TRANSPORT,
+	TaskControlStore,
+	publicationDiagnostic,
+	ControlRuntimeAdmissionService,
+	controlAdmissionUnavailable
+} from '../task-control'
 import { Interval } from '@nestjs/schedule'
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
 import { captureManagedQueueIdentity } from './managed-queue-identity'
-import {
-	MANAGED_QUEUE_CONTROLLED_NAME,
-	MANAGED_QUEUE_CONTROLLED_BROWSER_NAME,
-	MANAGED_QUEUE_ADMITTED_NAME,
-	MANAGED_QUEUE_ADMITTED_BROWSER_NAME
-} from './constants'
 import { InjectQueue } from '@nestjs/bullmq'
-import { Injectable, Optional } from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import type {
 	ManagedQueueCancelInput,
 	ManagedQueueCancelResult,
@@ -27,21 +38,26 @@ import type {
 	ManagedQueueService as ManagedQueueServiceContract
 } from '@xpert-ai/plugin-sdk'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import type { JobsOptions, Queue } from 'bullmq'
-import { MANAGED_QUEUE_PHYSICAL_QUEUE_NAME, MANAGED_QUEUE_SANDBOX_BROWSER_QUEUE_NAME } from './constants'
+import type { Job, JobsOptions, Queue } from 'bullmq'
+import {
+	MANAGED_QUEUE_ADMITTED_NAME,
+	MANAGED_QUEUE_ADMITTED_BROWSER_NAME,
+	MANAGED_QUEUE_PHYSICAL_QUEUE_NAME,
+	MANAGED_QUEUE_SANDBOX_BROWSER_QUEUE_NAME
+} from './constants'
 import type { ManagedQueueEnvelope } from './constants'
+
+type LocatedJob =
+	| { kind: 'ordinary'; job: Job<ManagedQueueEnvelope> }
+	| { kind: 'controlled'; job?: Job<ManagedQueueEnvelope>; identity: ControlledJobIdentity; pending: boolean }
 
 @Injectable()
 export class ManagedQueueService implements ManagedQueueServiceContract {
 	constructor(
 		@InjectQueue(MANAGED_QUEUE_PHYSICAL_QUEUE_NAME)
 		private readonly defaultQueue: Queue<ManagedQueueEnvelope>,
-		@Optional()
 		@InjectQueue(MANAGED_QUEUE_SANDBOX_BROWSER_QUEUE_NAME)
-		private readonly sandboxBrowserQueue: Queue<ManagedQueueEnvelope> = defaultQueue,
-		@InjectQueue(MANAGED_QUEUE_CONTROLLED_NAME) private readonly controlledQueue: Queue<ManagedQueueEnvelope>,
-		@InjectQueue(MANAGED_QUEUE_CONTROLLED_BROWSER_NAME)
-		private readonly controlledBrowserQueue: Queue<ManagedQueueEnvelope>,
+		private readonly sandboxBrowserQueue: Queue<ManagedQueueEnvelope>,
 		private readonly controls: TaskControlStore,
 		@InjectQueue(MANAGED_QUEUE_ADMITTED_NAME) private readonly admittedQueue: Queue<ManagedQueueEnvelope>,
 		@InjectQueue(MANAGED_QUEUE_ADMITTED_BROWSER_NAME)
@@ -51,7 +67,7 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 
 	async enqueue<TPayload = unknown>(input: ManagedQueueEnqueueInput<TPayload>): Promise<ManagedQueueEnqueueResult> {
 		const executionPool = input.executionPool ?? 'default'
-		const identity = captureManagedQueueIdentity(input)
+		const { actor, delegation } = captureManagedQueueIdentity(input)
 		const origin = RequestContext.currentInitiator()
 		const envelope: ManagedQueueEnvelope<TPayload> = {
 			pluginName: this.requireValue(input.pluginName, 'pluginName'),
@@ -61,16 +77,16 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 			tenantId: input.tenantId ?? null,
 			organizationId: input.organizationId ?? null,
 			scopeKey: input.scopeKey ?? null,
-			userId: identity.actor?.userId ?? input.userId ?? null,
-			...(origin?.userId && identity.actor && origin.tenantId === input.tenantId
+			userId: actor?.userId ?? input.userId ?? null,
+			...(origin?.userId && actor && origin.tenantId === input.tenantId
 				? { initiator: queuedInitiatorSchema.parse(origin) }
 				: {}),
-			...(identity.actor ? { actor: identity.actor } : {}),
-			...(identity.delegation ? { delegation: identity.delegation } : {}),
+			...(actor ? { actor } : {}),
+			...(delegation ? { delegation } : {}),
 			executionPool,
 			enqueuedAt: new Date().toISOString()
 		}
-		// Queue producers opt in explicitly; historical domain schedulers retain their own lifecycle.
+		// Only explicitly controlled jobs participate in task admission.
 		const parent = input.controlPolicy ? await this.controls.producer() : undefined
 		if (input.controlPolicy && !parent) throw controlAdmissionUnavailable('protocol')
 		if (parent) {
@@ -88,42 +104,32 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 				executionPool,
 				input.controlPolicy === 'attached' && input.drainOnPause === true
 			)
-			const jobId = input.jobId ?? randomUUID()
+			const identity = controlledJobIdentity(
+				{ tenantId: envelope.tenantId, organizationId: envelope.organizationId },
+				executionPool,
+				input.jobId ?? randomUUID()
+			)
+			const { targetId, jobId } = identity
 			const registration = {
-				tenantId: envelope.tenantId,
-				organizationId: envelope.organizationId,
-				kind: 'managed-queue' as const,
-				resourceId: `${executionPool}/${jobId}`,
+				...identity.registration,
 				parent,
 				policy: input.controlPolicy,
 				drainOnPause: input.drainOnPause ?? false
 			}
-			const targetId = taskControlId(registration)
-			const controlled = {
-				...envelope,
-				control: { version: 2 as const, targetId },
-				controlContract,
-				controlProtocol: 3 as const
-			}
 			const previous = await this.controls.publication(targetId)
-			if (previous) {
-				const persisted = z.object({ envelope: z.unknown() }).parse(previous.payload)
-				controlled.enqueuedAt = parseControlledEnvelope(persisted.envelope).enqueuedAt
-			}
-			const options = {
-				...this.toJobOptions(input),
-				jobId,
-				attempts: 1,
-				removeOnComplete: false,
-				removeOnFail: false
-			}
-			await this.controls.publish(registration, { envelope: controlled, options }, 'managed-queue-v3')
-			try {
-				await this.admittedQueueFor(executionPool).add(envelope.jobName, controlled, options)
-				await this.controls.published(targetId, true)
-			} catch (error) {
-				await this.controls.published(targetId, false, publicationDiagnostic(error))
-			}
+			const controlled = parseControlledEnvelope({
+				...envelope,
+				enqueuedAt: previous
+					? readControlledPublication(previous, identity).envelope.enqueuedAt
+					: envelope.enqueuedAt,
+				control: { version: 2, targetId },
+				controlContract,
+				controlProtocol: CONTROL_PROTOCOL
+			})
+			const options = { jobId, ...this.delayOption(input.delayMs) }
+			const task = await this.controls.publish(registration, { envelope: controlled, options })
+			if (task.state === 'completed' || task.desired === 'terminated') return { jobId }
+			await this.deliver(identity, controlled, options)
 			return { jobId }
 		}
 		const job = await this.queueFor(executionPool).add(envelope.jobName, envelope, this.toJobOptions(input))
@@ -131,41 +137,23 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 	}
 
 	async cancel(input: ManagedQueueCancelInput): Promise<ManagedQueueCancelResult> {
-		const jobId = this.requireValue(input.jobId, 'jobId')
-		const job = await this.findJob(jobId, input.executionPool)
-		if (!job) {
-			const tenantId = RequestContext.currentTenantId()
-			if (tenantId) {
-				const scope = { tenantId, organizationId: RequestContext.getOrganizationId() }
-				for (const pool of input.executionPool ? [input.executionPool] : ['default', 'sandbox-browser']) {
-					const target = await this.controls.find(scope, 'managed-queue', `${pool}/${jobId}`)
-					if (!target) continue
-					await this.controls.change(target.id, 'terminated')
-					const stopped = await this.controls.settleUnstarted(target.id)
-					return stopped
-						? { success: true, jobId, state: 'cancelled' }
-						: { success: false, jobId, reason: 'active' }
-				}
-			}
-			return { success: false, jobId, reason: 'not_found' }
+		const jobId = requireJobId(input.jobId)
+		const match = await this.findJob(jobId, input.executionPool)
+		if (!match) return { success: false, jobId, reason: 'not_found' }
+		if (match.kind === 'controlled' && !match.job) {
+			if (!match.pending) return { success: false, jobId, reason: 'not_found' }
+			await this.controls.change(match.identity.targetId, 'terminated')
+			const stopped = await this.controls.settleUnstarted(match.identity.targetId)
+			return stopped ? { success: true, jobId, state: 'cancelled' } : { success: false, jobId, reason: 'active' }
 		}
-
-		if (job.data.control) {
-			const target = await this.controls.read(job.data.control.targetId)
-			if (
-				!target ||
-				target.tenantId !== RequestContext.currentTenantId() ||
-				target.organizationId !== (RequestContext.getOrganizationId() ?? null)
-			)
-				throw new Error('Queue control scope mismatch')
-			await this.controls.change(target.id, 'terminated')
-		}
+		const { job } = match
 		const state = await job.getState().catch(() => undefined)
-		if (state === 'active') {
-			return { success: false, jobId, state, reason: 'active' }
-		}
 		if (state === 'completed' || state === 'failed') {
 			return { success: false, jobId, state, reason: state }
+		}
+		if (match.kind === 'controlled') await this.controls.change(match.identity.targetId, 'terminated')
+		if (state === 'active') {
+			return { success: false, jobId, state, reason: 'active' }
 		}
 		const removableStates = new Set(['waiting', 'delayed', 'prioritized', 'waiting-children', 'paused'])
 		if (state && !removableStates.has(state)) {
@@ -174,6 +162,7 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 
 		try {
 			await job.remove()
+			if (match.kind === 'controlled') await this.controls.settleUnstarted(match.identity.targetId)
 			return { success: true, jobId, state }
 		} catch (error) {
 			return {
@@ -190,18 +179,12 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 		jobId: string
 		executionPool?: ManagedQueueExecutionPool
 	}): Promise<ManagedQueueJobSnapshot<TPayload> | null> {
-		const jobId = this.requireValue(input.jobId, 'jobId')
-		const job = await this.findJob(jobId, input.executionPool)
-		if (!job) {
-			return null
-		}
-		const envelope = job.data as ManagedQueueEnvelope<TPayload>
+		const match = await this.findJob(requireJobId(input.jobId), input.executionPool)
+		if (!match?.job) return null
+		const { job } = match
 		return {
-			id: String(job.id),
-			name: envelope.jobName,
-			data: envelope.payload,
-			attemptsMade: job.attemptsMade,
-			opts: job.opts as Record<string, unknown>,
+			...managedJobFields(job, match.kind === 'controlled' ? match.identity.jobId : undefined),
+			data: job.data.payload as TPayload,
 			state: await job.getState().catch(() => undefined),
 			failedReason: job.failedReason || undefined,
 			timestamp: job.timestamp,
@@ -249,51 +232,22 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 		if (this.publishing) return
 		this.publishing = true
 		try {
-			for (const row of [
-				...(await this.controls.publications('managed-queue')),
-				...(await this.controls.publications('managed-queue-v3'))
-			]) {
+			for (const row of await this.controls.publications(MANAGED_QUEUE_TRANSPORT)) {
+				let publication: ReturnType<typeof readControlledPublication>
 				try {
-					const parsed = z
-						.object({
-							envelope: z
-								.object({
-									jobName: z.string(),
-									executionPool: z.enum(['default', 'sandbox-browser']),
-									control: z.object({ version: z.literal(2), targetId: z.string().uuid() })
-								})
-								.passthrough(),
-							options: z.object({ jobId: z.string() }).passthrough()
-						})
-						.parse(row.payload)
-					if (parsed.envelope.control.targetId !== row.targetId)
-						throw new Error('Queue control identity mismatch')
-					// Validate the complete envelope before crossing the persisted payload boundary.
-					const envelope = parseControlledEnvelope(parsed.envelope)
-					if ((row.transport === 'managed-queue-v3') !== (envelope.controlProtocol === 3))
-						throw controlAdmissionUnavailable('protocol')
-					const queue =
-						row.transport === 'managed-queue-v3'
-							? this.admittedQueueFor(envelope.executionPool)
-							: this.queueFor(envelope.executionPool, true)
-					await queue.add(envelope.jobName, envelope, {
-						...parsed.options,
-						attempts: 1,
-						removeOnComplete: false,
-						removeOnFail: false
-					})
-					await this.controls.published(row.targetId, true)
+					publication = readControlledPublication(row)
 				} catch (error) {
 					await this.controls.published(row.targetId, false, publicationDiagnostic(error))
+					continue
 				}
+				await this.deliver(publication.identity, publication.envelope, publication.options)
 			}
 		} finally {
 			this.publishing = false
 		}
 	}
 
-	private queueFor(executionPool: ManagedQueueExecutionPool, controlled = false) {
-		if (controlled) return executionPool === 'sandbox-browser' ? this.controlledBrowserQueue : this.controlledQueue
+	private queueFor(executionPool: ManagedQueueExecutionPool) {
 		return executionPool === 'sandbox-browser' ? this.sandboxBrowserQueue : this.defaultQueue
 	}
 
@@ -301,28 +255,62 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 		return pool === 'sandbox-browser' ? this.admittedBrowserQueue : this.admittedQueue
 	}
 
-	private async findJob(jobId: string, executionPool?: ManagedQueueExecutionPool) {
-		if (executionPool) {
-			return (
-				(await this.admittedQueueFor(executionPool).getJob(jobId)) ??
-				(await this.queueFor(executionPool, true).getJob(jobId)) ??
-				this.queueFor(executionPool).getJob(jobId)
-			)
+	private async deliver(
+		identity: ControlledJobIdentity,
+		envelope: ManagedQueueEnvelope,
+		options: { delay?: number }
+	) {
+		try {
+			await this.admittedQueueFor(envelope.executionPool).add(envelope.jobName, envelope, {
+				...options,
+				jobId: identity.transportId,
+				attempts: 1,
+				removeOnComplete: false,
+				removeOnFail: false
+			})
+			await this.controls.published(identity.targetId, true)
+		} catch (error) {
+			await this.controls.published(identity.targetId, false, publicationDiagnostic(error))
 		}
-		return (
-			(await this.admittedQueue.getJob(jobId)) ??
-			(await this.admittedBrowserQueue.getJob(jobId)) ??
-			(await this.controlledQueue.getJob(jobId)) ??
-			(await this.controlledBrowserQueue.getJob(jobId)) ??
-			(await this.defaultQueue.getJob(jobId)) ??
-			this.sandboxBrowserQueue.getJob(jobId)
-		)
+	}
+
+	/** Pending publications reserve their logical ID even while Redis is unavailable. */
+	private async findJob(jobId: string, executionPool?: ManagedQueueExecutionPool): Promise<LocatedJob | null> {
+		const pools = executionPool ? [executionPool] : (['default', 'sandbox-browser'] as const)
+		const tenantId = RequestContext.currentTenantId()
+		const organizationId = RequestContext.getOrganizationId() ?? null
+		if (tenantId) {
+			for (const pool of pools) {
+				const identity = controlledJobIdentity({ tenantId, organizationId }, pool, jobId)
+				const target = await readControlledTarget(this.controls, identity)
+				if (!target) continue
+				const row = await this.controls.publication(identity.targetId)
+				if (!row) return { kind: 'controlled', job: undefined, identity, pending: false }
+				const publication = readControlledPublication(row, identity)
+				const job = await this.admittedQueueFor(pool).getJob(identity.transportId)
+				if (job) verifyControlledDelivery(job, publication)
+				return { kind: 'controlled', job, identity, pending: !row.publishedAt && target.state === 'queued' }
+			}
+		}
+		for (const pool of pools) {
+			const job = await this.queueFor(pool).getJob(jobId)
+			if (!job) continue
+			assertOrdinaryEnvelope(job.data)
+			if (job.data.tenantId && job.data.tenantId !== tenantId) continue
+			if ((job.data.organizationId ?? null) !== organizationId) continue
+			return { kind: 'ordinary', job }
+		}
+		return null
+	}
+
+	private delayOption(delayMs?: number) {
+		return Number.isFinite(delayMs) && delayMs > 0 ? { delay: Math.trunc(delayMs) } : {}
 	}
 
 	private toJobOptions(input: ManagedQueueEnqueueInput): JobsOptions {
 		return {
-			...(input.jobId ? { jobId: input.jobId } : {}),
-			...(Number.isFinite(input.delayMs) && input.delayMs > 0 ? { delay: Math.trunc(input.delayMs) } : {}),
+			...(input.jobId !== undefined ? { jobId: requireJobId(input.jobId) } : {}),
+			...this.delayOption(input.delayMs),
 			...(Number.isFinite(input.attempts) && input.attempts > 0 ? { attempts: Math.trunc(input.attempts) } : {}),
 			...(input.backoffMs ? { backoff: this.toBackoff(input.backoffMs) } : {}),
 			...(input.removeOnComplete !== undefined
@@ -362,40 +350,4 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 		}
 		return normalized
 	}
-}
-
-export function parseControlledEnvelope(value: unknown): ManagedQueueEnvelope {
-	const parsed = z
-		.object({
-			pluginName: z.string(),
-			queueName: z.string(),
-			jobName: z.string(),
-			payload: z.unknown(),
-			tenantId: z.string().uuid(),
-			organizationId: z.string().uuid().nullable().optional(),
-			scopeKey: z.string().nullable().optional(),
-			userId: z.string().nullable().optional(),
-			executionPool: z.enum(['default', 'sandbox-browser']),
-			enqueuedAt: z.string(),
-			control: z.object({ version: z.literal(2), targetId: z.string().uuid() }),
-			controlProtocol: z.literal(3).optional(),
-			controlContract: z.string().min(1).max(160).optional(),
-			initiator: queuedInitiatorSchema.optional(),
-			actor: z
-				.object({
-					userId: z.string(),
-					tenantId: z.string(),
-					organizationId: z.string().nullable().optional(),
-					type: z.enum(['user', 'delegated_user', 'service'])
-				})
-				.optional(),
-			delegation: executionDelegationSchema.optional()
-		})
-		.refine(
-			(item) => (item.controlProtocol === 3) === Boolean(item.controlContract),
-			'Controlled handler contract requires queue protocol 3'
-		)
-		.parse(value)
-	// The schema validates persisted JSON; current actor and resource authorization still runs in the worker.
-	return parsed as ManagedQueueEnvelope
 }

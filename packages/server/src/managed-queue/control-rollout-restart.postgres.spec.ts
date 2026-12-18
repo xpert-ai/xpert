@@ -1,3 +1,4 @@
+import { queueIdentityFixture } from './managed-queue-identity.test-fixture'
 import { randomUUID } from 'node:crypto'
 import express from 'express'
 import type { Server } from 'node:http'
@@ -16,14 +17,14 @@ integration('controlled queue withdrawal, redelivery and competing consumers', (
 	let release: (() => void) | undefined
 	let server: Server | undefined
 	beforeEach(async () => {
-		f = await controlRolloutFixture(url, redisUrl)
+		f = await controlRolloutFixture(url, redisUrl, queueIdentityFixture().adapter)
 	})
 	afterEach(async () => {
 		release?.()
 		release = undefined
 		if (server) await new Promise<void>((resolve) => server.close(() => resolve()))
 		server = undefined
-		await f.close()
+		await f?.close()
 	})
 	async function enqueue() {
 		const parent = await f.controls.register({
@@ -50,7 +51,7 @@ integration('controlled queue withdrawal, redelivery and competing consumers', (
 		const { task, jobId } = await enqueue()
 		await f.instances.setReady(false)
 		await f.worker()
-		await until(async () => (await f.admitted.getJob(jobId)).getState().then((state) => state === 'delayed'))
+		await until(async () => (await f.delivery(jobId)).getState().then((state) => state === 'delayed'))
 		expect(await f.controls.read(task.id)).toMatchObject({ claim: null })
 		expect(calls).toBe(0)
 		await f.ready()
