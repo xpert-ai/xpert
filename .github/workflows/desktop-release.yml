@@ -184,11 +184,29 @@ jobs:
         run: node .deploy/desktop/release.mjs
 
   mirror:
+    name: Start OSS mirror on main
     needs: [prepare, release]
     if: needs.release.result == 'success' && vars.BOSI_OSS_DOMAIN != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
-      contents: read
-      id-token: write
-    uses: ./.github/workflows/desktop-oss.yml
-    with:
-      tag: desktop-v${{ needs.prepare.outputs.version }}
+      actions: write
+    steps:
+      # A reusable workflow inherits the PR's deployment ref. The protected
+      # bosi-oss environment needs a separate run dispatched on main.
+      - name: Dispatch the published tag and link the mirror run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOSI_TAG: desktop-v${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh api --method POST \
+            -H 'X-GitHub-Api-Version: 2026-03-10' \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/desktop-oss.yml/dispatches" \
+            -f ref=main -f "inputs[tag]=$BOSI_TAG" -F 'inputs[benchmark]=false' \
+            --jq '.workflow_run_id')"
+          if [[ ! "$run_id" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Missing OSS workflow run ID. Check the mirror runs before retrying." >&2
+            exit 1
+          fi
+          echo "Started [OSS mirror for $BOSI_TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id)." >> "$GITHUB_STEP_SUMMARY"

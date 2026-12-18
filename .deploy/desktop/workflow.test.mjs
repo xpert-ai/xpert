@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 const toolsRequire = createRequire(new URL('./release-tools/package.json', import.meta.url))
@@ -68,14 +71,69 @@ test('packaging dependency tests run in the installed Desktop workspace before t
   assert.equal(steps[testIndex].if, undefined)
 })
 
-test('only the stable publisher and a main-branch backfill can assume the OSS role', () => {
+test('only a successful release with an OSS domain can dispatch the mirror', () => {
   const caller = workflow.jobs.mirror
-  assert.equal(caller.uses, './.github/workflows/desktop-oss.yml')
+  assert.equal(caller.uses, undefined)
   assert.deepEqual(caller.needs, ['prepare', 'release'])
-  assert.equal(caller.with.tag, 'desktop-v${{ needs.prepare.outputs.version }}')
-  assert.match(caller.if, /needs\.release\.result == 'success'/)
+  assert.equal(caller.if, "needs.release.result == 'success' && vars.BOSI_OSS_DOMAIN != ''")
+  assert.deepEqual(caller.permissions, { actions: 'write' })
+  assert.equal(caller.environment, undefined)
+  assert.equal(caller.steps.length, 1)
+  assert.deepEqual(caller.steps[0].env, {
+    GH_TOKEN: '${{ github.token }}',
+    BOSI_TAG: 'desktop-v${{ needs.prepare.outputs.version }}'
+  })
   assert.equal(workflow.jobs.build.env.BOSI_OSS_DOMAIN, '${{ vars.BOSI_OSS_DOMAIN }}')
-  assert.deepEqual(Object.keys(mirrorWorkflow.on).sort(), ['workflow_call', 'workflow_dispatch'])
+})
+
+test('a PR deployment ref dispatches the exact tag on main and links only a confirmed run', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'desktop-mirror-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const script = workflow.jobs.mirror.steps[0].run
+  // Run the workflow shell offline and capture the arguments passed to GitHub CLI.
+  const mock = 'gh() { printf "%s\\n" "$@" >&2; echo "$RUN_ID"; return "$EXIT_CODE"; }'
+  for (const [id, code] of [
+    ['1234', 0],
+    ['1234', 1],
+    ['', 0],
+    ['null', 0]
+  ]) {
+    const summary = join(directory, `summary-${id}-${code}`)
+    const result = spawnSync('bash', ['-c', `${mock}\n${script}`], {
+      encoding: 'utf8',
+      env: {
+        GITHUB_REF: 'refs/pull/1514/merge',
+        GITHUB_REPOSITORY: 'xpert-ai/xpert',
+        GITHUB_SERVER_URL: 'https://github.com',
+        GITHUB_STEP_SUMMARY: summary,
+        BOSI_TAG: 'desktop-v0.6.2',
+        RUN_ID: id,
+        EXIT_CODE: String(code)
+      }
+    })
+    const args = result.stderr.trim().split('\n')
+    assert.deepEqual(args.slice(0, 3), ['api', '--method', 'POST'])
+    assert.ok(args.includes('X-GitHub-Api-Version: 2026-03-10'))
+    assert.ok(args.includes('repos/xpert-ai/xpert/actions/workflows/desktop-oss.yml/dispatches'))
+    assert.deepEqual(
+      args.filter((arg) => arg.includes('=')),
+      ['ref=main', 'inputs[tag]=desktop-v0.6.2', 'inputs[benchmark]=false']
+    )
+    assert.ok(args.includes('.workflow_run_id'))
+    if (id === '1234' && code === 0) {
+      assert.equal(result.status, 0)
+      assert.ok(readFileSync(summary, 'utf8').includes('https://github.com/xpert-ai/xpert/actions/runs/1234'))
+    } else {
+      assert.notEqual(result.status, 0)
+      assert.equal(existsSync(summary), false)
+    }
+  }
+})
+
+test('only main-branch mirror uploads and finalization can assume the OSS role', () => {
+  assert.deepEqual(Object.keys(mirrorWorkflow.on), ['workflow_dispatch'])
+  assert.equal(mirrorWorkflow.on.workflow_dispatch.inputs.tag.required, true)
+  assert.equal(mirrorWorkflow.env.BOSI_TAG, '${{ inputs.tag }}')
   assert.match(mirrorWorkflow.jobs.prepare.if, /github\.ref == 'refs\/heads\/main'/)
   assert.equal(mirrorWorkflow.permissions['id-token'], undefined)
   assert.equal(mirrorWorkflow.jobs.prepare.environment, undefined)
@@ -118,7 +176,6 @@ test('OSS uploads receive independent credential budgets after fetching their ve
 test('isolated benchmarks are opt-in manual runs with production snapshots retained', () => {
   assert.equal(mirrorWorkflow.on.workflow_dispatch.inputs.benchmark.type, 'boolean')
   assert.equal(mirrorWorkflow.on.workflow_dispatch.inputs.benchmark.default, false)
-  assert.equal(mirrorWorkflow.on.workflow_call.inputs.benchmark, undefined)
   assert.equal(mirrorWorkflow.env.BOSI_OSS_BENCHMARK, "${{ inputs.benchmark && 'true' || 'false' }}")
   const snapshot = mirrorWorkflow.jobs.prepare.steps.find((step) => step.uses === 'actions/upload-artifact@v4')
   assert.match(snapshot.with.path, /oss-production-before\.json/)

@@ -1,13 +1,9 @@
 # Invariants: each large asset receives a separate one-hour STS session.
 # Serialize complete releases; benchmarks use run-specific paths and never publish latest.json.
 name: Mirror Bosi release to OSS
+run-name: Mirror ${{ inputs.tag }} to OSS${{ inputs.benchmark && ' (benchmark)' || '' }}
 
 on:
-  workflow_call:
-    inputs:
-      tag:
-        type: string
-        required: true
   workflow_dispatch:
     inputs:
       tag:

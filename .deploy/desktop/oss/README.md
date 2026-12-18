@@ -1,6 +1,8 @@
 # Bosi 国内分发配置
 
-GitHub 发布正式版后，`Build Bosi Desktop apps` 会调用 `Mirror Bosi release to OSS`。手动补传与自动发布使用同一套校验。版本目录为 `bosi/desktop-vX.Y.Z/`，官网和桌面端共用 `bosi/latest.json`。
+PR 合入 `main` 后，只有符合 Changesets 发布条件的桌面正式版才会生成安装包。GitHub Release 发布成功且已配置 `BOSI_OSS_DOMAIN` 时，`Build Bosi Desktop apps` 会通过 `workflow_dispatch` 在 `main` 上独立启动 `Mirror Bosi release to OSS`，传入已发布的完整版本标签。这样可以避免继承 PR 的部署引用，`bosi-oss` 环境仍只允许 `main`。
+
+在桌面发布工作流的摘要里打开对应的 OSS 运行链接。启动成功只表示 GitHub 已接受请求，待同步工作流的 `Verify all assets and publish index` 成功后，国内版本才可用。若未收到运行编号，先按版本标签查看是否已有同步任务，再决定是否补传。手动补传与自动发布使用同一套校验。版本目录为 `bosi/desktop-vX.Y.Z/`，官网和桌面端共用 `bosi/latest.json`。
 
 ## 阿里云设置
 
