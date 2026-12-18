@@ -1,0 +1,301 @@
+<section xpDialogLayout="standard" class="w-[min(640px,calc(100vw-32px))] max-h-[85dvh]">
+  <header xpDialogHeader>
+    <div class="-mt-1.5 flex flex-wrap items-center gap-2">
+      <span class="relative size-5 shrink-0" role="status">
+        <z-icon
+          zType="huge-bell"
+          aria-hidden="true"
+          class="absolute inset-0 size-5 transition-opacity duration-200 ease-in-out motion-reduce:transition-none"
+          [class]="loading() ? 'opacity-0 delay-150' : 'opacity-100'"
+        />
+        <z-icon
+          zType="huge-loader"
+          aria-hidden="true"
+          class="absolute inset-0 size-5 animate-spin transition-opacity duration-200 ease-in-out motion-reduce:animate-none motion-reduce:transition-none"
+          [class]="loading() ? 'opacity-100 delay-150' : 'opacity-0'"
+        />
+        <span class="sr-only">{{ loading() ? ('XP.Notifications.Loading' | translate) : '' }}</span>
+      </span>
+      <h2 xpDialogHeading>{{ 'XP.Notifications.Title' | translate }}</h2>
+      <button
+        z-button
+        zType="ghost"
+        class="ms-auto max-w-full wrap-anywhere whitespace-normal [&>span]:max-w-full [&>span]:leading-none"
+        [attr.aria-expanded]="preferences.open()"
+        aria-controls="notification-preferences"
+        (click)="togglePreferences(preferences)"
+      >
+        <z-icon zType="huge-settings" aria-hidden="true" />
+        {{ 'XP.Notifications.DeliverySettings' | translate }}
+      </button>
+    </div>
+    <p xpDialogDescription>{{ 'XP.Notifications.HistoryHint' | translate }}</p>
+    <button
+      xpDialogCloseButton
+      z-button
+      zType="ghost"
+      zSize="icon"
+      (click)="ref.close()"
+      [attr.aria-label]="'XP.ACTIONS.Close' | translate"
+    >
+      <z-icon zType="huge-close" />
+    </button>
+  </header>
+  <div #body xpDialogBody [attr.aria-busy]="loading()">
+    <xp-output-preferences
+      #preferences
+      id="notification-preferences"
+      [hidden]="!preferences.open() && !preferences.saveFailed()"
+      class="grid gap-3"
+    />
+    <nav
+      z-tab-nav-bar
+      [tabPanel]="panel"
+      [attr.aria-label]="'XP.Notifications.Title' | translate"
+      class="mb-3 w-fit max-w-full rounded-lg bg-muted bg-none p-1"
+    >
+      @for (key of tabs; track key) {
+        <button
+          z-tab-link
+          type="button"
+          [active]="tab() === key"
+          [id]="'notification-' + key"
+          class="shrink justify-center rounded-md border-0 py-1.5 whitespace-normal focus-visible:ring-inset aria-selected:bg-card aria-selected:text-foreground aria-selected:shadow-sm"
+          (click)="selectTab(key)"
+        >
+          {{ (key === 'recent' ? 'XP.Notifications.Results' : 'XP.Notifications.Announcements') | translate }}
+          @if (key === 'announcements' && history.total()) {
+            <z-badge class="text-(length:--text-xs)" zType="secondary" zShape="pill">{{ history.total() }}</z-badge>
+          }
+        </button>
+      }
+    </nav>
+    <z-tab-nav-panel #panel [attr.aria-labelledby]="'notification-' + tab()" class="space-y-3">
+      @if (failed()) {
+        <z-alert zType="destructive" [zDescription]="'XP.Notifications.LoadFailed' | translate" />
+        <button z-button zType="outline" (click)="changePage('retry')" [zDisabled]="pager().navigating()">
+          {{ 'XP.Notifications.Retry' | translate }}
+        </button>
+      }
+      @if (tab() === 'recent') {
+        @if (pending().length) {
+          <h3 class="font-semibold">{{ 'XP.Notifications.PendingActions' | translate }}</h3>
+          @for (item of pending(); track item.id) {
+            @if (item.kind === 'action.required') {
+              @let time = notificationTime(item.createdAt);
+              <article class="space-y-2 rounded-lg border border-border bg-card p-3">
+                <div class="flex items-start gap-3">
+                  @if (!item.readAt) {
+                    <span class="mt-2 size-2 shrink-0 rounded-full bg-primary">
+                      <span class="sr-only">{{ 'XP.Notifications.Unread' | translate }}</span>
+                    </span>
+                  }
+                  <p
+                    class="flex-1 wrap-anywhere"
+                    [class]="item.readAt ? 'font-normal text-muted-foreground' : 'font-semibold text-foreground'"
+                  >
+                    {{ item.presentation.title }}
+                  </p>
+                  <time
+                    [attr.datetime]="item.createdAt"
+                    [zTooltip]="time.exact"
+                    tabindex="0"
+                    class="shrink-0 text-(length:--text-xs) leading-(--text-xs--line-height) text-muted-foreground"
+                    >{{ time.relative }}</time
+                  >
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="flex items-center gap-1.5 text-sm text-warning">
+                    <z-icon zType="huge-clock" zSize="sm" aria-hidden="true" />
+                    {{ 'XP.Notifications.AwaitingDecision' | translate }}
+                  </span>
+                  <button z-button [zDisabled]="inbox.navigating()" (click)="open(item)">
+                    {{ 'XP.Notifications.ViewAndAct' | translate }}
+                  </button>
+                </div>
+              </article>
+            }
+          }
+        }
+        @if (recent().length) {
+          <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+            @for (item of recent(); track item.id) {
+              @let title =
+                item.kind === 'action.required' || item.kind === 'pipeline.event'
+                  ? item.presentation.title
+                  : item.kind === 'agent.output'
+                    ? item.titles[0]
+                    : ('XP.Notifications.TaskCompleted' | translate);
+              @let time = notificationTime(item.createdAt);
+              @let multiple = item.kind === 'agent.output' && item.titles.length > 1;
+              @let isExpanded = expanded()?.id === item.id;
+              <li>
+                <button
+                  z-button
+                  zType="ghost"
+                  type="button"
+                  class="h-auto w-full items-start gap-3 rounded-none px-3 py-3 text-start whitespace-normal hover:bg-accent/60 focus-visible:ring-inset"
+                  [attr.aria-expanded]="multiple ? isExpanded : null"
+                  [zDisabled]="inbox.navigating()"
+                  [zTooltip]="timestamp"
+                  (click)="multiple && isExpanded ? collapse() : open(item)"
+                >
+                  <span
+                    class="mt-2 size-2 shrink-0 rounded-full"
+                    [class]="item.readAt ? 'bg-transparent' : 'bg-primary'"
+                  >
+                    @if (!item.readAt) {
+                      <span class="sr-only">{{ 'XP.Notifications.Unread' | translate }}</span>
+                    }
+                  </span>
+                  <span class="grid min-w-0 flex-1 gap-1 wrap-anywhere">
+                    <span
+                      [class]="item.readAt ? 'font-normal text-muted-foreground' : 'font-semibold text-foreground'"
+                      >{{ title }}</span
+                    >
+                    @if (item.kind === 'agent.output' && multiple) {
+                      <span
+                        class="flex items-start gap-2 text-(length:--text-xs) leading-(--text-xs--line-height) font-normal text-muted-foreground"
+                      >
+                        <span class="line-clamp-2">{{ item.titles[1] }}</span>
+                        @if (item.titles.length > 2) {
+                          <z-badge class="text-(length:--text-xs)" zType="secondary"
+                            >+{{ item.titles.length - 2 }}</z-badge
+                          >
+                        }
+                        <z-icon
+                          [zType]="isExpanded ? 'huge-chevron-up' : 'huge-chevron-down'"
+                          zSize="sm"
+                          aria-hidden="true"
+                        />
+                      </span>
+                    }
+                    @if (item.kind === 'action.required') {
+                      @let handled = item.presentation.state === 'handled';
+                      <span
+                        class="flex flex-wrap items-center gap-1.5 text-(length:--text-xs) leading-(--text-xs--line-height) font-normal"
+                        [class]="handled ? 'text-success' : 'text-muted-foreground'"
+                      >
+                        <z-icon
+                          [zType]="handled ? 'huge-check-circle' : 'huge-archive'"
+                          zSize="sm"
+                          aria-hidden="true"
+                        />
+                        {{ (handled ? 'XP.Notifications.Handled' : 'XP.Notifications.Closed') | translate }}
+                        @if (item.resolvedAt) {
+                          @let resolvedTime = notificationTime(item.resolvedAt);
+                          <time
+                            class="text-muted-foreground"
+                            [attr.datetime]="item.resolvedAt"
+                            [attr.aria-label]="resolvedTime.exact"
+                            >{{ resolvedTime.relative }}</time
+                          >
+                        }
+                      </span>
+                    }
+                  </span>
+                  <time
+                    class="shrink-0 text-(length:--text-xs) leading-(--text-xs--line-height) font-normal text-muted-foreground"
+                    [attr.datetime]="item.createdAt"
+                    [attr.aria-label]="time.exact"
+                    >{{ time.relative }}</time
+                  >
+                </button>
+                <ng-template #timestamp>
+                  {{ time.exact }}
+                  @if (item.kind === 'action.required' && item.resolvedAt) {
+                    <div>
+                      {{
+                        (item.presentation.state === 'handled' ? 'XP.Notifications.Handled' : 'XP.Notifications.Closed')
+                          | translate
+                      }}
+                      {{ notificationTime(item.resolvedAt).exact }}
+                    </div>
+                  }
+                </ng-template>
+                @if (isExpanded && expanded()?.items?.length) {
+                  <ul class="divide-y divide-border bg-muted/40 px-4">
+                    @for (entry of expanded()?.items; track entry.id) {
+                      <li class="space-y-1 py-2 wrap-anywhere">
+                        @if (entry.action || entry.workbench) {
+                          <button
+                            z-button
+                            zType="link"
+                            class="h-auto max-w-full px-0 text-start whitespace-normal"
+                            [zDisabled]="inbox.navigating()"
+                            (click)="open(item, entry.id)"
+                          >
+                            {{ entry.title }}
+                          </button>
+                        } @else {
+                          {{ entry.title }}
+                        }
+                        @if (entry.fields?.length) {
+                          <dl class="space-y-1 text-sm">
+                            @for (field of entry.fields; track $index) {
+                              <dt class="text-muted-foreground">{{ field.label | i18n }}</dt>
+                              <dd class="whitespace-pre-wrap">{{ field.value }}</dd>
+                            }
+                          </dl>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              </li>
+            }
+          </ul>
+        } @else if (!pending().length && !loading() && !failed()) {
+          <z-empty zIcon="huge-bell" [zTitle]="'XP.Notifications.Empty' | translate" />
+        }
+      } @else if (history.items().length) {
+        <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+          @for (item of history.items(); track item.id) {
+            <li>
+              <button
+                z-button
+                zType="ghost"
+                class="h-auto w-full gap-3 rounded-none px-3 py-3 text-start whitespace-normal hover:bg-accent/60 focus-visible:ring-inset"
+                [zDisabled]="history.navigating()"
+                (click)="show(item)"
+              >
+                <span class="min-w-0 flex-1 wrap-anywhere">{{ item.title }}</span>
+                @if (item.expiresAt && expired(item.expiresAt)) {
+                  <z-badge class="text-(length:--text-xs)" zType="secondary">{{
+                    'XP.Notifications.Expired' | translate
+                  }}</z-badge>
+                }
+                <z-icon zType="huge-chevron-right" zSize="sm" class="text-muted-foreground" aria-hidden="true" />
+              </button>
+            </li>
+          }
+        </ul>
+      } @else if (!loading() && !failed()) {
+        <z-empty zIcon="huge-megaphone" [zTitle]="'XP.Notifications.EmptyAnnouncements' | translate" />
+      }
+    </z-tab-nav-panel>
+  </div>
+  @if (pager().items().length || pager().page() > 1 || pager().hasMore()) {
+    <footer xpDialogFooter>
+      <span class="me-auto text-sm text-muted-foreground tabular-nums" aria-live="polite">{{
+        'XP.Notifications.Page' | translate: { page: pager().page() }
+      }}</span>
+      <button
+        z-button
+        zType="outline"
+        [zDisabled]="pager().navigating() || pager().page() === 1"
+        (click)="changePage('previous')"
+      >
+        <z-icon zType="huge-chevron-left" zSize="sm" aria-hidden="true" />{{ 'XP.Notifications.Previous' | translate }}
+      </button>
+      <button
+        z-button
+        zType="outline"
+        [zDisabled]="pager().navigating() || !pager().hasMore()"
+        (click)="changePage('next')"
+      >
+        {{ 'XP.Notifications.Next' | translate }}<z-icon zType="huge-chevron-right" zSize="sm" aria-hidden="true" />
+      </button>
+    </footer>
+  }
+</section>

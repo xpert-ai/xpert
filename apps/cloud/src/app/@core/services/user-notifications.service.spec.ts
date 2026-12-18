@@ -100,6 +100,18 @@ describe('User notification client isolation and recovery', () => {
     page.flush({ items: [], hasMore: false, nextOffset: 30 })
     expect((await response).nextOffset).toBe(30)
   })
+  it('sends the requested page size to both lists without losing client or profile', async () => {
+    const notifications = service.notifications(17, 10)
+    const history = service.history(20, 10)
+    const page = http.expectOne((request) => request.url.endsWith('/user-notifications'))
+    expect(page.request.params.toString()).toBe('offset=17&limit=10')
+    expect(page.request.headers.get('Accept')).toContain('xpert-notifications-v4')
+    const announcements = http.expectOne((request) => request.url.endsWith('/announcements/history'))
+    expect(announcements.request.params.toString()).toBe('client=web&offset=20&limit=10')
+    page.flush({ items: [], nextOffset: 17, hasMore: false })
+    announcements.flush({ items: [], total: 20 })
+    await Promise.all([notifications, history])
+  })
   it('counts pending actions independently from read state and the first page', () => {
     service.snapshot.set(
       parseNotificationSnapshot({

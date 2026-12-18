@@ -307,19 +307,19 @@ export class UserNotificationsService {
       this.http.get<Announcement>(`${API_PREFIX}/announcements/${id}`, { params: { client: 'web' } })
     )
   }
-  history(offset = 0) {
+  history(offset = 0, limit?: number) {
     return firstValueFrom(
       this.http.get<{ items: Announcement[]; total: number }>(`${API_PREFIX}/announcements/history`, {
-        params: { client: 'web', offset }
+        params: { client: 'web', offset, ...(limit === undefined ? {} : { limit }) }
       })
     )
   }
-  notifications(offset = 0) {
+  notifications(offset = 0, limit?: number) {
     return firstValueFrom(
       this.http.get<{ items: UserNotification[]; hasMore: boolean; nextOffset: number }>(
         `${API_PREFIX}/user-notifications`,
         {
-          params: { offset },
+          params: { offset, ...(limit === undefined ? {} : { limit }) },
           headers: {
             Accept: this.notificationAccept
           }
