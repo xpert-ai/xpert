@@ -1,5 +1,24 @@
 # @xpert-ai/contracts
 
+## 3.43.1
+
+### Patch Changes
+
+- 3693b29: Let capability providers supply localized examples, usage notes and related capabilities. Browse these by purpose in Assistant settings without changing the draft.
+- 5088357: Upgrade the ChatKit packages to 0.31 and require ChatKit UI 0.31.2 or later
+  in the 0.31 series. This release adds a floating conversation in fullscreen
+  Workbench, supports Markdown in clarification questions and restores file path
+  tooltips when keyboard focus returns quickly. It also prevents duplicate user
+  messages after a refresh and keeps narrow-screen Workbench drawers open
+  while users interact with menus.
+
+  Deploy the API that returns `allowedActions` in Assistant runtime capabilities
+  before updating Cloud. ChatKit checks `sandbox.service.read` before requesting
+  services and `sandbox.service.stop` before stopping one. Missing grants disable
+  sandbox controls while chat remains available.
+
+- 2d92230: Expose the shared `ConnectorActionsApi` (`platform.connector.actions`) capability with `listActions`, `invoke`, and `forAssistant` so application plugins can invoke authorized shared connector actions without receiving plaintext credentials. Add provider-agnostic action error classification, binding identity checks, application-level shared connector setup, and shared connector credential form helpers.
+
 ## 3.43.0
 
 ### Minor Changes

@@ -1,5 +1,31 @@
 # @xpert-ai/desktop
 
+## 0.6.1
+
+### Patch Changes
+
+- 3693b29: Let capability providers supply localized examples, usage notes and related capabilities. Browse these by purpose in Assistant settings without changing the draft.
+- aba0c38: Use the shared Bosi capability catalog, show built-in capabilities as enabled, and respect native tool availability while preserving saved initialization choices.
+- 5088357: Upgrade the ChatKit packages to 0.31 and require ChatKit UI 0.31.2 or later
+  in the 0.31 series. This release adds a floating conversation in fullscreen
+  Workbench, supports Markdown in clarification questions and restores file path
+  tooltips when keyboard focus returns quickly. It also prevents duplicate user
+  messages after a refresh and keeps narrow-screen Workbench drawers open
+  while users interact with menus.
+
+  Deploy the API that returns `allowedActions` in Assistant runtime capabilities
+  before updating Cloud. ChatKit checks `sandbox.service.read` before requesting
+  services and `sandbox.service.stop` before stopping one. Missing grants disable
+  sandbox controls while chat remains available.
+
+- 5eef8a0: Unify the project task list and tree in Tasks, with hierarchy and flat grouping options. Remove the Files tab from Web and Bosi project navigation, keep existing Web file links working, and load project Library views and editors in Bosi.
+- be1e300: Complete Hugeicons Free Stroke Rounded migration across Cloud business pages, dynamic navigation, shared Formly controls, file-type glyphs, Desktop, shared React controls and built-in remote views. Preserve icon direction, loading/selection/copy feedback, inherited foreground and accessible labels. Keep brand/plugin assets, avatars, specialized diagrams and ChatKit-JS unchanged, with legacy caller-provided icon interfaces still supported.
+- Updated dependencies [3693b29]
+- Updated dependencies [5088357]
+- Updated dependencies [2d92230]
+  - @xpert-ai/contracts@3.43.1
+  - @xpert-ai/desktop-protocol@0.5.13
+
 ## 0.6.0
 
 ### Minor Changes

@@ -1,5 +1,28 @@
 # @xpert-ai/xpert-api
 
+## 3.43.1
+
+### Patch Changes
+
+- 3693b29: Let capability providers supply localized examples, usage notes and related capabilities. Browse these by purpose in Assistant settings without changing the draft.
+- 5088357: Upgrade the ChatKit packages to 0.31 and require ChatKit UI 0.31.2 or later
+  in the 0.31 series. This release adds a floating conversation in fullscreen
+  Workbench, supports Markdown in clarification questions and restores file path
+  tooltips when keyboard focus returns quickly. It also prevents duplicate user
+  messages after a refresh and keeps narrow-screen Workbench drawers open
+  while users interact with menus.
+
+  Deploy the API that returns `allowedActions` in Assistant runtime capabilities
+  before updating Cloud. ChatKit checks `sandbox.service.read` before requesting
+  services and `sandbox.service.stop` before stopping one. Missing grants disable
+  sandbox controls while chat remains available.
+
+- 2d92230: Expose the shared `ConnectorActionsApi` (`platform.connector.actions`) capability with `listActions`, `invoke`, and `forAssistant` so application plugins can invoke authorized shared connector actions without receiving plaintext credentials. Add provider-agnostic action error classification, binding identity checks, application-level shared connector setup, and shared connector credential form helpers.
+- c81696b: Rename the Chinese Workbench tab and its settings shortcuts to 专家设置 while preserving existing links.
+- 025319a: Support ordinary clarification question cards with Markdown prompts, suggested options, and free-text answers in the API runtime.
+- 5eef8a0: Unify the project task list and tree in Tasks, with hierarchy and flat grouping options. Remove the Files tab from Web and Bosi project navigation, keep existing Web file links working, and load project Library views and editors in Bosi.
+- be1e300: Complete Hugeicons Free Stroke Rounded migration across Cloud business pages, dynamic navigation, shared Formly controls, file-type glyphs, Desktop, shared React controls and built-in remote views. Preserve icon direction, loading/selection/copy feedback, inherited foreground and accessible labels. Keep brand/plugin assets, avatars, specialized diagrams and ChatKit-JS unchanged, with legacy caller-provided icon interfaces still supported.
+
 ## 3.43.0
 
 ### Minor Changes

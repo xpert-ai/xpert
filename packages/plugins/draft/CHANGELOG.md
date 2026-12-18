@@ -1,5 +1,28 @@
 # @xpert-ai/plugin-draft
 
+## 12.1.6
+
+### Patch Changes
+
+- 5088357: Upgrade the ChatKit packages to 0.31 and require ChatKit UI 0.31.2 or later
+  in the 0.31 series. This release adds a floating conversation in fullscreen
+  Workbench, supports Markdown in clarification questions and restores file path
+  tooltips when keyboard focus returns quickly. It also prevents duplicate user
+  messages after a refresh and keeps narrow-screen Workbench drawers open
+  while users interact with menus.
+
+  Deploy the API that returns `allowedActions` in Assistant runtime capabilities
+  before updating Cloud. ChatKit checks `sandbox.service.read` before requesting
+  services and `sandbox.service.stop` before stopping one. Missing grants disable
+  sandbox controls while chat remains available.
+
+- be1e300: Complete Hugeicons Free Stroke Rounded migration across Cloud business pages, dynamic navigation, shared Formly controls, file-type glyphs, Desktop, shared React controls and built-in remote views. Preserve icon direction, loading/selection/copy feedback, inherited foreground and accessible labels. Keep brand/plugin assets, avatars, specialized diagrams and ChatKit-JS unchanged, with legacy caller-provided icon interfaces still supported.
+- Updated dependencies [3693b29]
+- Updated dependencies [5088357]
+- Updated dependencies [2d92230]
+  - @xpert-ai/contracts@3.43.1
+  - @xpert-ai/plugin-sdk@3.43.1
+
 ## 12.1.5
 
 ### Patch Changes

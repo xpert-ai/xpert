@@ -1,5 +1,16 @@
 # @xpert-ai/plugin-execution-observability
 
+## 0.1.3
+
+### Patch Changes
+
+- be1e300: Complete Hugeicons Free Stroke Rounded migration across Cloud business pages, dynamic navigation, shared Formly controls, file-type glyphs, Desktop, shared React controls and built-in remote views. Preserve icon direction, loading/selection/copy feedback, inherited foreground and accessible labels. Keep brand/plugin assets, avatars, specialized diagrams and ChatKit-JS unchanged, with legacy caller-provided icon interfaces still supported.
+- Updated dependencies [3693b29]
+- Updated dependencies [5088357]
+- Updated dependencies [2d92230]
+  - @xpert-ai/contracts@3.43.1
+  - @xpert-ai/plugin-sdk@3.43.1
+
 ## 0.1.2
 
 ### Patch Changes
