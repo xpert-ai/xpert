@@ -22,12 +22,13 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import { PluginMarketplaceSharedCache } from './plugin-marketplace-shared-cache'
+import { marketplaceCacheUnavailable, PluginMarketplaceSharedCache } from './plugin-marketplace-shared-cache'
 import { PluginMarketplaceCatalogs } from './plugin-marketplace-catalogs'
 import { PluginMarketplaceAssets } from './plugin-marketplace-assets'
 import { IsNull, Repository } from 'typeorm'
 
 import { PluginInstanceService } from '../plugin-instance.service'
+import { PluginMarketplacePublicSnapshot } from './plugin-marketplace-public-snapshot.entity'
 import { PluginMarketplaceRegistryItem } from './plugin-marketplace-registry-item.entity'
 import {
 	PLUGIN_MARKETPLACE_SOURCE_TYPES,
@@ -76,7 +77,9 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 		@Inject(LOADED_PLUGINS)
 		protected readonly loadedPlugins: Array<LoadedPluginRecord>,
 		protected readonly pluginInstanceService: PluginInstanceService,
-		shared?: PluginMarketplaceSharedCache
+		shared?: PluginMarketplaceSharedCache,
+		@InjectRepository(PluginMarketplacePublicSnapshot)
+		snapshots?: Repository<PluginMarketplacePublicSnapshot>
 	) {
 		this.metadata = new PluginMarketplaceMetadata(loadedPlugins)
 		this.assets = new PluginMarketplaceAssets(shared)
@@ -86,8 +89,9 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 		this.catalogs = new PluginMarketplaceCatalogs(
 			sourceRepository,
 			this.metadata,
-			(source, enrich) => this.fetchSourceCatalog(source, enrich),
-			shared
+			(source, enrich, audience) => this.fetchSourceCatalog(source, enrich, audience),
+			shared,
+			snapshots
 		)
 	}
 	async onModuleDestroy() {
@@ -162,6 +166,7 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 		query: Pick<PluginMarketplaceListQuery, 'targetApp'> = {}
 	): Promise<PluginMarketplaceResponse> {
 		const catalog = await this.loadPublicBuiltinCatalog()
+		if (!catalog) throw marketplaceCacheUnavailable()
 		const installedContext: InstalledPluginContext = {
 			installedNames: new Set<string>(),
 			loadedMetaByName: new Map<string, PluginMeta>()
@@ -693,7 +698,8 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 
 	private async fetchSourceCatalog(
 		source: MarketplaceSourceRecord,
-		enrich = true
+		enrich = true,
+		audience?: 'public'
 	): Promise<NormalizedMarketplaceCatalog> {
 		let catalog: NormalizedMarketplaceCatalog
 		if (source.type === 'github') {
@@ -702,7 +708,7 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 			catalog = await this.fetchGitCatalog(source)
 		} else {
 			const raw = await this.packages.fetchJson(source.url)
-			catalog = this.metadata.normalizeCatalog(raw, source)
+			catalog = this.metadata.normalizeCatalog(raw, source, audience)
 		}
 
 		return enrich

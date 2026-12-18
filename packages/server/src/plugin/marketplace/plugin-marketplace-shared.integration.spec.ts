@@ -181,10 +181,12 @@ integration('marketplace replicas with shared Redis and PostgreSQL', () => {
 
 	it('keeps stale reads fast while a remote owner refreshes', async () => {
 		const namespace = randomUUID()
-		const a = sharedA.cache(namespace, decode, { ttl: 5 })
-		const b = sharedB.cache(namespace, decode, { ttl: 5 })
+		const ttl = 5
+		const a = sharedA.cache(namespace, decode, { ttl })
+		const b = sharedB.cache(namespace, decode, { ttl })
 		await a.load('one', async () => 'old')
-		await new Promise((resolve) => setTimeout(resolve, 10))
+		// Expire the original value without racing Redis round trips against the new value's freshness.
+		jest.spyOn(Date, 'now').mockReturnValue(Date.now() + ttl)
 		const gate = deferred<string>()
 		const started = deferred<void>()
 		const refreshing = a.load('one', () => {
@@ -546,11 +548,15 @@ integration('marketplace replicas with shared Redis and PostgreSQL', () => {
 		expect(negativeTtl).toBeGreaterThan(0)
 		expect(negativeTtl).toBeLessThanOrEqual(60_000)
 		const identity = randomUUID()
-		const management = sharedA.cache('source-raw', decode, { ttl: 5, retention: 10 })
+		// Allow for the lease release and TTL probe to cross the Redis connection before expiry.
+		const retention = 1_000
+		const management = sharedA.cache('source-raw', decode, { ttl: 5, retention })
 		await management.load(identity, async () => 'management')
 		const managementKey = sharedA.key('source-raw', identity)
-		expect(await redisA.pTTL(`${managementKey}:data`)).toBeGreaterThan(0)
-		await new Promise((resolve) => setTimeout(resolve, 20))
+		const remaining = await redisA.pTTL(`${managementKey}:data`)
+		expect(remaining).toBeGreaterThan(0)
+		expect(remaining).toBeLessThanOrEqual(retention)
+		await new Promise((resolve) => setTimeout(resolve, remaining + 1))
 		expect(await redisA.get(`${managementKey}:data`)).toBeNull()
 		expect(fetch).not.toHaveBeenCalled()
 	})

@@ -1,4 +1,8 @@
-import type { MarketplaceLoader, MarketplaceValueCache } from './plugin-marketplace-shared-cache'
+import type {
+	MarketplaceLoader,
+	MarketplacePublication,
+	MarketplaceValueCache
+} from './plugin-marketplace-shared-cache'
 
 /** Shared single-flight and bounded failure backoff for foreground and background work. */
 export class MarketplaceJobs<T> {
@@ -68,10 +72,13 @@ export class MarketplaceCache<T> implements MarketplaceValueCache<T> {
 		return this.jobs.run(
 			key,
 			async () => {
-				const value = await loader({ assertOwned: async () => undefined })
+				const publication: MarketplacePublication = { hasSnapshot: entry?.value != null }
+				const value = await loader({ assertOwned: async () => undefined }, publication)
+				if (publication.skip) return value
 				this.entries.delete(key)
 				this.entries.set(key, { value, expiresAt: Date.now() + (value === null ? this.failureTtl : this.ttl) })
 				while (this.entries.size > this.limit) this.entries.delete(this.entries.keys().next().value)
+				await publication.afterPublish?.()
 				return value
 			},
 			force

@@ -34,6 +34,7 @@ import { QueryHandlers } from './queries/handlers'
 import { LOADED_PLUGINS } from './types'
 import { PluginInstance } from './plugin-instance.entity'
 import { PluginInstanceService } from './plugin-instance.service'
+import { PluginMarketplacePublicSnapshot } from './marketplace/plugin-marketplace-public-snapshot.entity'
 import { PluginMarketplaceRegistryItem } from './marketplace/plugin-marketplace-registry-item.entity'
 import { PluginMarketplaceSource } from './marketplace/plugin-marketplace-source.entity'
 import { PluginMarketplaceService } from './marketplace/plugin-marketplace.service'
@@ -63,7 +64,13 @@ import { PluginConfigurationReader } from './configuration/plugin-configuration-
 		RedisModule,
 		DiscoveryModule,
 		RuntimeControlModule,
-		TypeOrmModule.forFeature([PluginInstance, PluginMarketplaceSource, PluginMarketplaceRegistryItem, Integration]),
+		TypeOrmModule.forFeature([
+			PluginInstance,
+			PluginMarketplaceSource,
+			PluginMarketplacePublicSnapshot,
+			PluginMarketplaceRegistryItem,
+			Integration
+		]),
 		CqrsModule
 	],
 	controllers: [
