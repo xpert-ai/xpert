@@ -46,6 +46,7 @@ import { OutboxSend, OutboxType } from './outbox.entities'
 import { RoutedOutbox } from './routed-outbox'
 import { AgentOutboxViewProvider } from '../views/agent-outbox.provider'
 import { outboxKind, OUTBOX_FEATURE, type OutboxRule } from './rules.schema'
+import { ListAssistantProjectsQuery } from '../../xpert-project/queries/index'
 
 const pg = process.env.NOTIFICATIONS_PG_URL ? describe : describe.skip
 pg('typed outbox via workbench, LangChain, PostgreSQL and dispatch', () => {
@@ -112,7 +113,7 @@ pg('typed outbox via workbench, LangChain, PostgreSQL and dispatch', () => {
             { target: { kind: 'group', id: team }, channels: null },
             { target: { kind: 'user', id: sender }, channels: null }
         ],
-        allowProjects: false,
+        scope: 'organization',
         content: 'authorized',
         maxRecipients: 10,
         perHour: 8
@@ -142,6 +143,7 @@ pg('typed outbox via workbench, LangChain, PostgreSQL and dispatch', () => {
         api: OutboxManagement,
         prefs: OutputPreferences,
         dispatch: OutputDispatch
+    const accessibleProjects = new Set<string>()
     beforeAll(async () => {
         await init({ lng: 'en', resources: { en: { 'server-ai': en } } })
         db = await new DataSource({
@@ -167,13 +169,15 @@ pg('typed outbox via workbench, LangChain, PostgreSQL and dispatch', () => {
         }).initialize()
         await db.query('CREATE SCHEMA "' + schema + '"')
         await db.query(`CREATE TABLE tenant(id uuid PRIMARY KEY);
-          CREATE TABLE "user"(id uuid PRIMARY KEY,"tenantId" uuid,type varchar,"isActive" boolean DEFAULT true,"firstName" varchar,"lastName" varchar,username varchar);
+          CREATE TABLE "user"(id uuid PRIMARY KEY,"tenantId" uuid,type varchar,"isActive" boolean DEFAULT true,"deletedAt" timestamptz,"firstName" varchar,"lastName" varchar,username varchar,"roleId" uuid);
           CREATE TABLE organization(id uuid,"tenantId" uuid,"isActive" boolean DEFAULT true);
           CREATE TABLE user_organization("userId" uuid,"tenantId" uuid,"organizationId" uuid,"isActive" boolean DEFAULT true);
           CREATE TABLE user_group(id uuid,name varchar,"tenantId" uuid,"organizationId" uuid,"managedBy" varchar);
           CREATE TABLE user_group_to_user("userGroupId" uuid,"userId" uuid);
           CREATE TABLE role(id uuid PRIMARY KEY,"tenantId" uuid,name varchar);
           CREATE TABLE role_permission(id uuid,"createdAt" timestamptz,"updatedAt" timestamptz,"tenantId" uuid,"roleId" uuid,permission varchar,enabled boolean);
+          CREATE TABLE xpert_project(id uuid PRIMARY KEY,"tenantId" uuid,"organizationId" uuid,"ownerId" uuid,status varchar DEFAULT 'active');
+          CREATE TABLE xpert_project_membership("tenantId" uuid,"organizationId" uuid,"projectId" uuid,"userId" uuid,role varchar,"removedAt" timestamptz,"deletedAt" timestamptz);
           CREATE TABLE agent_event_binding(id uuid,"tenantId" uuid,"organizationId" uuid,"userId" uuid,state varchar);
           CREATE TABLE plugin_application_installation(id uuid,"tenantId" uuid)`)
         const dir = join(__dirname, '../migrations')
@@ -211,7 +215,11 @@ pg('typed outbox via workbench, LangChain, PostgreSQL and dispatch', () => {
                 {
                     provide: QueryBus,
                     useValue: {
-                        execute: async () => {
+                        execute: async (query: unknown) => {
+                            if (query instanceof ListAssistantProjectsQuery)
+                                return query.projectId && accessibleProjects.has(query.projectId)
+                                    ? [{ id: query.projectId, name: 'Sample project', role: 'owner' }]
+                                    : []
                             if (RequestContext.currentUserId() !== sender) throw new ForbiddenException()
                             return { xpertId: assistantId }
                         }
@@ -638,5 +646,145 @@ pg('typed outbox via workbench, LangChain, PostgreSQL and dispatch', () => {
         expect((await catalog.active(actor, assistantId)).filter((t) => t.key === type.key).map((t) => t.id)).toEqual([
             type.id
         ])
+    })
+
+    it('resolves platform roles and project audiences within the selected organization and project', async () => {
+        const platformRole = randomUUID()
+        const project = randomUUID()
+        const foreignProject = randomUUID()
+        accessibleProjects.add(project)
+        const projectManager = randomUUID()
+        const projectEditor = randomUUID()
+        const foreignMember = randomUUID()
+        for (const [id, organization] of [
+            [projectManager, organizationId],
+            [projectEditor, organizationId],
+            [foreignMember, randomUUID()]
+        ] as const) {
+            await db.query('INSERT INTO "user"(id,"tenantId",type,"roleId") VALUES($1,$2,$3,$4)', [
+                id,
+                tenantId,
+                UserType.USER,
+                platformRole
+            ])
+            await db.query('INSERT INTO user_organization("userId","tenantId","organizationId") VALUES($1,$2,$3)', [
+                id,
+                tenantId,
+                organization
+            ])
+        }
+        await db.query('INSERT INTO role(id,"tenantId",name) VALUES($1,$2,$3)', [platformRole, tenantId, 'Operations'])
+        await db.query('INSERT INTO xpert_project(id,"tenantId","organizationId","ownerId") VALUES($1,$2,$3,$4)', [
+            project,
+            tenantId,
+            organizationId,
+            sender
+        ])
+        await db.query('INSERT INTO xpert_project(id,"tenantId","organizationId","ownerId") VALUES($1,$2,$3,$4)', [
+            foreignProject,
+            tenantId,
+            randomUUID(),
+            sender
+        ])
+        await db.query(
+            'INSERT INTO xpert_project_membership("tenantId","organizationId","projectId","userId",role) VALUES($1,$2,$3,$4,$5),($1,$2,$3,$6,$7)',
+            [tenantId, organizationId, project, sender, 'editor', projectManager, 'manager']
+        )
+        const config: OutboxRule = {
+            ...rule,
+            scope: 'project',
+            triggers: [{ kind: 'project_role', role: 'owner' }],
+            recipients: [
+                { target: { kind: 'role', id: platformRole }, channels: null },
+                { target: { kind: 'project_members' }, channels: null },
+                { target: { kind: 'project_role', role: 'manager' }, channels: null }
+            ]
+        }
+        const catalog = mod.get(OutboxCatalog)
+        const adminContext = host()
+        const preview = await run(manager, () =>
+            api.action(adminContext, 'preview', {
+                key: 'project_roles',
+                version: 0,
+                rule: config,
+                previewProjectId: project
+            })
+        )
+        expect(preview).toMatchObject({ recipients: 3, projectRecipients: 2, fixedRecipients: 2 })
+        await expect(
+            run(manager, () => api.action(adminContext, 'preview', { key: 'project_roles', version: 0, rule: config }))
+        ).rejects.toMatchObject({ status: 400 })
+        await expect(
+            run(manager, () =>
+                api.action(adminContext, 'preview', {
+                    key: 'project_roles',
+                    version: 0,
+                    rule: config,
+                    previewProjectId: foreignProject
+                })
+            )
+        ).rejects.toMatchObject({ status: 403 })
+        await expect(save('project_roles', 0, config)).resolves.toMatchObject({ version: 1 })
+        await run(manager, () =>
+            api.action(adminContext, 'publish', {
+                key: 'project_roles',
+                version: 1,
+                rule: config,
+                previewProjectId: project
+            })
+        )
+        const routed = mod.get(RoutedOutbox)
+        expect(await catalog.active(actor, assistantId)).toEqual(
+            expect.arrayContaining([expect.objectContaining({ key: 'project_roles', published: 2 })])
+        )
+        expect(await catalog.member({ ...actor, userId: sender }, db.manager, project)).toMatchObject({
+            projectRole: 'owner'
+        })
+        await expect(
+            run(sender, () =>
+                routed.selections({
+                    ...actor,
+                    assistantId,
+                    projectId: project,
+                    conversationId: chat.conversationId
+                })
+            )
+        ).resolves.toEqual([expect.objectContaining({ key: 'project_roles' })])
+        await expect(
+            run(recipient, () =>
+                routed.selections({
+                    ...actor,
+                    userId: recipient,
+                    assistantId,
+                    projectId: project,
+                    conversationId: chat.conversationId
+                })
+            )
+        ).resolves.toEqual([])
+        const outsideProject = await run(sender, () =>
+            routed.selections({ ...actor, assistantId, conversationId: chat.conversationId })
+        )
+        expect(outsideProject.some((choice) => choice.key === 'project_roles')).toBe(false)
+
+        const projectMember = await catalog.member({ ...actor, userId: projectManager }, db.manager, project)
+        expect(projectMember).toMatchObject({ id: projectManager, roleId: platformRole, projectRole: 'manager' })
+        expect(await catalog.member({ ...actor, userId: foreignMember }, db.manager, project)).toBeUndefined()
+        const targets = await catalog.resolve(db.manager, { ...actor, projectId: project }, config)
+        expect(targets.map((target) => target.userId)).toEqual([projectEditor, projectManager, sender].sort())
+        expect(new Set(targets.map((target) => target.userId)).size).toBe(3)
+    })
+
+    it('permits project-scoped drafts without persisting a sample project', async () => {
+        const projectConfig: OutboxRule = {
+            ...rule,
+            scope: 'project',
+            triggers: [{ kind: 'project_members' }],
+            recipients: [{ target: { kind: 'project_members' }, channels: null }]
+        }
+        const result = await save('project_draft', 0, projectConfig)
+        expect(result).toMatchObject({ version: 1 })
+        const saved = await db.manager.findOneByOrFail(OutboxType, { key: 'project_draft' })
+        expect(saved.draft).toMatchObject({ scope: 'project' })
+        expect(JSON.stringify(saved.draft)).not.toContain('previewProjectId')
     })
 })

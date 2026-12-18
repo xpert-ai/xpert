@@ -218,3 +218,150 @@ for (const admin of [true, false]) {
     }
   )
 }
+
+test('Managers configure project roles and preview against an authorized sample project', async () => {
+  const browser = await chromium.launch()
+  const actions = []
+  let draft
+  const projectId = randomUUID()
+  const roleId = randomUUID()
+  const now = new Date().toISOString()
+  const directory = [{ id: roleId, kind: 'role', name: '平台管理员' }]
+  const previewResult = {
+    recipients: 3,
+    projectName: '订单项目',
+    projectRecipients: 3,
+    fixedRecipients: 0,
+    overlap: 1,
+    pending: 0,
+    notice: '请进入工作台核对订单。',
+    previous: null
+  }
+  const preview = await startRemoteViewPreview(
+    {
+      workspaceRoot,
+      component: {
+        root: 'packages/server-ai/src/user-notification/remote-components/agent-outbox',
+        runtime: 'react'
+      },
+      logStartup: false,
+      hostContext: { locale: 'zh-Hans' },
+      state: {},
+      handleRequest({ type, query = {}, actionKey, input }) {
+        if (type === 'executeAction') {
+          actions.push({ actionKey, input })
+          if (actionKey === 'save')
+            draft = {
+              id: randomUUID(),
+              rule: input.rule,
+              key: input.key,
+              choices: directory,
+              editedAt: now,
+              published: null,
+              active: null,
+              version: 1,
+              state: 'draft'
+            }
+          return {
+            type: 'actionResult',
+            result: {
+              success: true,
+              refresh: false,
+              data: actionKey === 'preview' ? previewResult : { id: randomUUID() }
+            }
+          }
+        }
+        const { section } = query.parameters
+        if (section === 'home') return { type: 'data', data: { item: { admin: true, channels: [] } } }
+        if (section === 'directory') return { type: 'data', data: { items: directory } }
+        if (section === 'projects') return { type: 'data', data: { items: [{ id: projectId, name: '订单项目' }] } }
+        if (section === 'types')
+          return { type: 'data', data: query.parameters.id ? { item: draft } : { items: draft ? [draft] : [] } }
+        return { type: 'data', data: { items: [] } }
+      }
+    },
+    { port: 0 }
+  )
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 800 } })
+    page.setDefaultTimeout(6000)
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    const button = (name) => frame.getByRole('button', { name, exact: typeof name === 'string' })
+    await button('新建类型').click()
+    await frame.getByLabel('类型名称').fill('项目订单通知')
+    await frame.getByLabel('类型标识').fill('project_orders')
+    await frame.getByLabel(/何时发送/).fill('项目订单需要核对时发送')
+    await frame.getByRole('radio', { name: '仅项目' }).click()
+    await expect(frame.getByLabel('预览项目')).toBeVisible()
+    await frame.getByRole('combobox', { name: '预览项目' }).click()
+    await frame.getByRole('option', { name: '订单项目', exact: true }).click()
+    await button('添加触发人').click()
+    await button('项目编辑者').click()
+    await button('完成').click()
+    await button('添加收件人').click()
+    await button('当前项目全体成员').click()
+    await button(/平台管理员/).click()
+    await button('完成').click()
+    await frame.getByLabel('安全提示').fill('请进入工作台核对订单。')
+    await page.setViewportSize({ width: 390, height: 820 })
+    await checkWidth(frame, 'project-edit-narrow')
+    await button('保存草稿').click()
+    await button(/^项目订单通知/).click()
+    await expect(frame.getByLabel('预览项目')).toBeVisible()
+    await frame.getByRole('combobox', { name: '预览项目' }).click()
+    await frame.getByRole('option', { name: '订单项目', exact: true }).click()
+    await button('预览并发布').click()
+    await expect(frame.getByText('示例项目 · 订单项目')).toBeVisible()
+    assert.deepEqual(actions[0], {
+      actionKey: 'save',
+      input: {
+        key: 'project_orders',
+        version: 0,
+        rule: {
+          name: '项目订单通知',
+          description: '项目订单需要核对时发送',
+          notice: '请进入工作台核对订单。',
+          scope: 'project',
+          content: 'notice',
+          triggers: [{ kind: 'project_role', role: 'editor' }],
+          recipients: [
+            { target: { kind: 'project_members' }, channels: null },
+            { target: { kind: 'role', id: roleId }, channels: null }
+          ],
+          perHour: 10,
+          maxRecipients: 50
+        }
+      }
+    })
+    assert.deepEqual(actions[1], {
+      actionKey: 'preview',
+      input: {
+        key: 'project_orders',
+        version: 1,
+        previewProjectId: projectId,
+        rule: {
+          name: '项目订单通知',
+          description: '项目订单需要核对时发送',
+          notice: '请进入工作台核对订单。',
+          scope: 'project',
+          content: 'notice',
+          triggers: [{ kind: 'project_role', role: 'editor' }],
+          recipients: [
+            { target: { kind: 'project_members' }, channels: null },
+            { target: { kind: 'role', id: roleId }, channels: null }
+          ],
+          perHour: 10,
+          maxRecipients: 50
+        }
+      }
+    })
+    assert.equal('previewProjectId' in actions[0].input, false)
+    assert.deepEqual(errors, [])
+  } finally {
+    await preview.close()
+    await browser.close()
+  }
+})

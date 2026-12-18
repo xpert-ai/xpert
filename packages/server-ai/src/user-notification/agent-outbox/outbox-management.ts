@@ -14,6 +14,7 @@ import { OutboxHistory } from './outbox-history'
 import { authorizedActor, ruleLock, RoutedOutbox, type TriggerScope } from './routed-outbox'
 import {
     OUTBOX_FEATURE,
+    isProjectTarget,
     outboxKind,
     outboxMutation,
     outboxQuery,
@@ -121,6 +122,10 @@ export class OutboxManagement {
         }
         if (!admin) throw notificationError('denied')
         if (q.section === 'directory') return { items: await this.catalog.directory(scope, q.search) }
+        if (q.section === 'projects') {
+            const projects = await this.catalog.projects(scope, scope.assistantId)
+            return { items: projects.map(({ id, name }) => ({ id, name })) }
+        }
         if (q.section === 'history') {
             if (!q.id) throw notificationError('invalid')
             const items = await this.db.manager.find(OutboxRevision, {
@@ -134,7 +139,7 @@ export class OutboxManagement {
                     operation,
                     createdAt,
                     actorId,
-                    snapshot
+                    snapshot: snapshot ? ruleSchema.parse(snapshot) : null
                 }))
             }
         }
@@ -184,7 +189,7 @@ export class OutboxManagement {
                 ...detail.rule.triggers,
                 ...detail.rule.recipients.map((r) => r.target),
                 ...(detail.active?.recipients.map((r) => r.target) ?? [])
-            ].flatMap((t) => (t.kind === 'self' ? [] : [t.id]))
+            ].flatMap((t) => ('id' in t ? [t.id] : []))
             return {
                 item: {
                     ...detail,
@@ -208,7 +213,16 @@ export class OutboxManagement {
         if (operation === 'retry') return this.history.retry(scope, raw)
         const parsed = outboxMutation.safeParse(raw)
         if (!parsed.success) throw notificationError('invalid')
-        const { key, version, rule } = parsed.data
+        const { key, version, rule, previewProjectId } = parsed.data
+        const projectReview = (operation === 'preview' || operation === 'publish') && rule?.scope === 'project'
+        if (!!previewProjectId !== projectReview) throw notificationError('invalid')
+        // A sample project is only a review input. Never persist it or use it for a tool call.
+        const sample = previewProjectId
+            ? (await this.catalog.projects(scope, scope.assistantId, previewProjectId)).find(
+                  (p) => p.id === previewProjectId
+              )
+            : undefined
+        if (previewProjectId && !sample) throw notificationError('denied')
         const where = assistantScope(scope, scope.assistantId)
         if (operation === 'test') {
             const type = await this.db.manager.findOneBy(OutboxType, { ...where, key, version, archived: false })
@@ -241,17 +255,28 @@ export class OutboxManagement {
             if (!draft) throw notificationError('invalid')
             if (operation === 'publish' || operation === 'preview') {
                 if (operation === 'publish' && old?.published === version) throw notificationError('conflict')
-                const targets = await this.catalog.resolve(tx, scope, draft, true)
+                const targets = await this.catalog.resolve(tx, { ...scope, projectId: sample?.id }, draft, true)
                 if (!targets.length) throw notificationError('invalid')
                 if (operation === 'preview')
                     return {
                         recipients: targets.length,
+                        ...(sample
+                            ? {
+                                  projectName: sample.name,
+                                  projectRecipients: targets.filter((target) =>
+                                      target.rows.some((i) => isProjectTarget(draft.recipients[i].target))
+                                  ).length,
+                                  fixedRecipients: targets.filter((target) =>
+                                      target.rows.some((i) => !isProjectTarget(draft.recipients[i].target))
+                                  ).length
+                              }
+                            : {}),
                         overlap: targets.filter((target) => target.rows.length > 1).length,
                         pending: old ? await pending(tx, where, old, false) : 0,
                         notice: draft.notice,
-                        previous: old?.live ?? null
+                        previous: old?.live ? ruleSchema.parse(old.live) : null
                     }
-                if (!isDeepStrictEqual(old.draft, draft)) throw notificationError('conflict')
+                if (!isDeepStrictEqual(ruleSchema.parse(old.draft), draft)) throw notificationError('conflict')
             }
             if (operation !== 'save' && operation !== 'publish' && rule) throw notificationError('invalid')
             if (operation === 'save') {
