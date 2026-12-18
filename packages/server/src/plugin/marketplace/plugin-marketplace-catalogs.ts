@@ -4,12 +4,19 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { IsNull, Repository } from 'typeorm'
 import { createHash } from 'node:crypto'
 import { v5 as uuid } from 'uuid'
-import { MarketplaceCache } from './plugin-marketplace-cache'
+import { MarketplaceCache, MarketplaceJobs } from './plugin-marketplace-cache'
 import { PluginMarketplaceMetadata } from './plugin-marketplace-metadata'
+import { PluginMarketplacePublicSnapshot } from './plugin-marketplace-public-snapshot.entity'
+import {
+	decodePublicCatalog,
+	PluginMarketplacePublicSnapshots,
+	PUBLIC_CATALOG
+} from './plugin-marketplace-public-snapshots'
 import { PluginMarketplaceSource } from './plugin-marketplace-source.entity'
 import {
 	marketplaceCacheUnavailable,
 	MarketplaceLease,
+	MarketplaceLoader,
 	MarketplaceValueCache,
 	PluginMarketplaceSharedCache
 } from './plugin-marketplace-shared-cache'
@@ -26,25 +33,34 @@ export class PluginMarketplaceCatalogs {
 	private readonly raw: MarketplaceValueCache<Catalog>
 	private readonly enriched: MarketplaceValueCache<Catalog>
 	private readonly publicCache: MarketplaceValueCache<Catalog>
+	private readonly snapshots?: PluginMarketplacePublicSnapshots
+	private readonly offline = new MarketplaceJobs<Catalog>()
 	constructor(
 		private readonly repository: Repository<PluginMarketplaceSource>,
 		private readonly metadata: PluginMarketplaceMetadata,
 		private readonly fetchCatalog: (
 			source: MarketplaceSourceRecord,
-			enrich: boolean
+			enrich: boolean,
+			audience?: 'public'
 		) => Promise<NormalizedMarketplaceCatalog>,
-		shared?: PluginMarketplaceSharedCache
+		shared?: PluginMarketplaceSharedCache,
+		snapshots?: Repository<PluginMarketplacePublicSnapshot>
 	) {
+		if (snapshots) this.snapshots = new PluginMarketplacePublicSnapshots(snapshots, metadata)
 		const decode = (value: unknown) => (value === null ? null : (metadata.readCachedCatalog(value) ?? undefined))
 		const make = (name: string) =>
 			shared?.cache(name, decode, {
 				ttl: MARKETPLACE_CACHE_TTL_MS,
-				retainStale: name === 'public-catalog',
-				retention: name === 'public-catalog' ? 86_400_000 : MARKETPLACE_CACHE_TTL_MS * 2
+				retention: MARKETPLACE_CACHE_TTL_MS * 2
 			}) ?? new MarketplaceCache<Catalog>(MARKETPLACE_CACHE_TTL_MS)
 		this.raw = make('source-raw')
 		this.enriched = make('source-enriched')
-		this.publicCache = make('public-catalog')
+		this.publicCache =
+			shared?.cache<Catalog>(
+				PUBLIC_CATALOG,
+				(value) => (value === null ? null : decodePublicCatalog(metadata, value)),
+				{ ttl: MARKETPLACE_CACHE_TTL_MS, retainStale: true }
+			) ?? new MarketplaceCache<Catalog>(MARKETPLACE_CACHE_TTL_MS)
 	}
 
 	async builtin(existing: PluginMarketplaceSource[] = []) {
@@ -139,9 +155,31 @@ export class PluginMarketplaceCatalogs {
 	}
 
 	async public(source: MarketplaceSourceRecord) {
-		const load = () => this.fetchCatalog(source, false)
-		const cached = await this.publicCache.read(source.url, null, load, this.warn)
+		const load: MarketplaceLoader<Catalog> = async (_, publication) => {
+			const fetchedAt = new Date(Date.now())
+			const { partial, ...catalog } = await this.fetchCatalog(source, false, 'public')
+			const value = decodePublicCatalog(this.metadata, catalog)
+			if (!value || (partial && publication.hasSnapshot)) throw marketplaceCacheUnavailable()
+			if (partial) {
+				this.metadata.logger.warn({ event: 'public_marketplace_partial_response' })
+				publication.skip = true
+			} else if (this.snapshots) {
+				publication.afterPublish = (lease) => this.snapshots.write(source.url, value, fetchedAt, lease)
+			}
+			return value
+		}
 		try {
+			const warn = () => this.metadata.logger.warn({ event: 'public_marketplace_refresh_failed' })
+			const cached = await this.publicCache.read(
+				source.url,
+				null,
+				load,
+				warn,
+				this.snapshots && {
+					read: () => this.snapshots.read(source.url),
+					offline: this.offline
+				}
+			)
 			return cached ?? (await this.publicCache.load(source.url, load))
 		} catch {
 			throw marketplaceCacheUnavailable()
