@@ -1,5 +1,7 @@
 # @xpert-ai/server-common
 
+## 3.44.0
+
 ## 3.43.1
 
 ## 3.43.0

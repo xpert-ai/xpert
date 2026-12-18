@@ -1,5 +1,20 @@
 # @xpert-ai/contracts
 
+## 3.44.0
+
+### Minor Changes
+
+- bfe33bc: Add a dedicated ResourceCard Action Gateway and plugin handler registry. Resolve persisted personal and group cards before executing declarations, protect human review confirmation with single-use grants, and persist encrypted, idempotent receipts. Remove the group-specific card routes. Widget actions and Workbench view actions keep separate boundaries.
+
+  Roll out the matching ChatKit types, UI and client SDK together. Run the schema gate before enabling the API. Deploy action providers only after the new host is active.
+
+### Patch Changes
+
+- edd5e08: Update the shared ChatKit packages to 0.32.0. Workbench now retains drafts and
+  selections when views reopen and offers recovery for stalled conversations.
+  Resource cards can use the server action gateway to refresh, quote, review and
+  confirm actions. Deploy the matching API with Cloud to enable these actions.
+
 ## 3.43.1
 
 ### Patch Changes

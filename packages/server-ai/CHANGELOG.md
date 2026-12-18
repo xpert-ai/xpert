@@ -1,5 +1,36 @@
 # @xpert-ai/server-ai
 
+## 3.44.0
+
+### Minor Changes
+
+- 22505da: Support fixed, read-only project snapshots and conditional replacement of Artifact shares. Project managers control publication and revocation while visitors can only view the released PNG.
+- bfe33bc: Add a dedicated ResourceCard Action Gateway and plugin handler registry. Resolve persisted personal and group cards before executing declarations, protect human review confirmation with single-use grants, and persist encrypted, idempotent receipts. Remove the group-specific card routes. Widget actions and Workbench view actions keep separate boundaries.
+
+    Roll out the matching ChatKit types, UI and client SDK together. Run the schema gate before enabling the API. Deploy action providers only after the new host is active.
+
+### Patch Changes
+
+- edd5e08: Update the shared ChatKit packages to 0.32.0. Workbench now retains drafts and
+  selections when views reopen and offers recovery for stalled conversations.
+  Resource cards can use the server action gateway to refresh, quote, review and
+  confirm actions. Deploy the matching API with Cloud to enable these actions.
+- d776f81: Show featured applications and filterable official and community listings in Explore. Load lightweight application cards and let authorized organization administrators confirm plugin installation before configuring an application.
+- 3eedbd7: Reduce organization setup response sizes by omitting application screenshots. Validate saved progress against visible applications without loading marketplace data or checking plugin health. Completion still verifies plugin and application readiness.
+- Updated dependencies [edd5e08]
+- Updated dependencies [d776f81]
+- Updated dependencies [3eedbd7]
+- Updated dependencies [22505da]
+- Updated dependencies [bfe33bc]
+- Updated dependencies [6472f58]
+    - @xpert-ai/contracts@3.44.0
+    - @xpert-ai/server-core@3.44.0
+    - @xpert-ai/plugin-sdk@3.44.0
+    - @xpert-ai/desktop-protocol@0.5.14
+    - @xpert-ai/server-auth@3.44.0
+    - @xpert-ai/server-common@3.44.0
+    - @xpert-ai/server-config@3.44.0
+
 ## 3.43.1
 
 ### Patch Changes
