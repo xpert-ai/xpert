@@ -93,7 +93,7 @@
     [style.opacity]="platformSidebarHidden() ? 0 : 1"
     [style.transition]="sidebarResizing() ? 'none' : null"
     [style.width.px]="platformSidebarHidden() ? 0 : renderedSidebarCollapsed() ? 50 : sidebarWidth()"
-    class="shrink-0 overflow-hidden transition-[width,opacity] duration-500 ease-out motion-reduce:transition-none"
+    class="h-full max-w-full shrink-0 overflow-hidden transition-[width,opacity] duration-500 ease-out motion-reduce:transition-none"
     [zWidth]="platformSidebarHidden() ? 0 : sidebarWidth()"
     [zCollapsible]="true"
     [zCollapsed]="renderedSidebarCollapsed()"
