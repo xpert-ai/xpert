@@ -12,7 +12,6 @@ test('new PR revisions cancel obsolete validation without cancelling branch or r
   const groups = new Set()
   for (const name of [
     'docker-publish',
-    'desktop-release',
     'execution-identity',
     'database-migrations',
     'nsjail-runner-validate',
@@ -39,6 +38,10 @@ test('new PR revisions cancel obsolete validation without cancelling branch or r
   }
   assert.equal(workflow('publish-npm-packages').concurrency['cancel-in-progress'], false)
   assert.equal(workflow('retry-application-image-publication').concurrency['cancel-in-progress'], false)
+  assert.deepEqual(workflow('desktop-release').concurrency, {
+    group: 'desktop-release-${{ github.ref }}',
+    queue: 'max'
+  })
   assert.deepEqual(workflow('desktop-oss').concurrency, { group: 'bosi-oss-publisher', queue: 'max' })
 })
 
