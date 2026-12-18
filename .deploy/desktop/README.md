@@ -258,4 +258,14 @@ Signing options target the installed electron-builder 26.x API; see the
 
 ## OSS release mirror
 
-Set up the domestic download domain, bucket policy, GitHub OIDC role and repository variables using the [Bosi OSS rollout guide](oss/README.md). Stable builds use the regional selection described above for update discovery and packages. The manual mirror workflow on main can backfill an existing desktop tag without rebuilding.
+Set up the domestic download domain, bucket policy, GitHub OIDC role and repository
+variables using the [Bosi OSS rollout guide](oss/README.md). After a successful
+GitHub Release, the publisher dispatches `desktop-oss.yml` on `main` with the
+published tag when `BOSI_OSS_DOMAIN` is set. The independent run uses the branch
+allowed by the `bosi-oss` environment. A reusable workflow would inherit the PR
+deployment ref even after merge.
+
+Follow the link in the release job summary to verify synchronization. Dispatch
+success confirms that GitHub accepted the request. The mirror reports upload
+and index publication results separately. Retry failed jobs in that run, or
+dispatch the same tag on `main` to backfill without rebuilding installers.
