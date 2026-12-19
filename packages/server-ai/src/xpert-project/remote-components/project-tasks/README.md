@@ -178,6 +178,29 @@ the horizontal time scale while preserving the time at the viewport center when
 scroll bounds allow. **Fit all** resets the zoom and **Go to now** locates the current
 time. Zoom and pan only change presentation; they never reschedule or start tasks.
 
+### Project execution timeline
+
+The fifth task tab, **Execution timeline**, observes project task attempts across
+pipelines and standalone work. It opens at the latest activity cluster, looking
+back up to one hour and stopping at a gap over three minutes. Select **All time**
+to include untimed records. Use the pipeline filter within this tab to focus on
+a single pipeline.
+
+The view loads authorized execution pages, deduplicates registered delegations,
+and computes metrics before paginating the display. Success rate uses terminal
+outcomes. A retry gap runs from task completion to the next confirmed technical
+retry's task start. Concurrent intervals are clipped to the selected window and
+share no time at a common endpoint. The chart uses measured runtime timestamps
+when available. A delegated attempt without a measured start can use its labelled
+registration interval, which includes startup latency. The round-level usage
+appears only when the selected attempt or its parent belongs to that exact round.
+
+For dispatches recorded before activity capture, the execution page can include
+a private timeline link to a unique parent in the same project. The lookup checks
+invocation ownership, active workspace binding, task dispatch and conversation.
+The client only joins a parent present in its authorized task data. This link
+does not expose the coding activity feed or change pipeline statistics.
+
 ### Refresh recovery and layout regression
 
 The remote view sends `saveViewState` with a small scalar `state` object. The Cloud

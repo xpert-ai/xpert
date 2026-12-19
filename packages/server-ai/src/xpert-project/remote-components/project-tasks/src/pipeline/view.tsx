@@ -8,24 +8,16 @@ import { PipelineHeading } from './pipeline-heading'
 import { usePipelineContext } from './context'
 import { LaneDetails } from './lane-details'
 import { nextActionableNode, blockedNodes } from './selection'
+import { ClockButton } from './metrics-ui'
+import { fmt } from './cycle-metrics'
+import { BarChart3, RotateCcw } from '@/icons/hugeicons'
 import { PipelineStatistics } from './statistics'
 import { PipelineAnalytics } from './analytics'
 import { PipelineAttentionList } from './attention-list'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { pipelineConfigurationTexts } from './configuration-i18n'
-import { RefreshCw, Workflow, Clock3, Settings2 } from '@/icons/hugeicons'
-import {
-    Button,
-    Select,
-    SelectTrigger,
-    SelectValue,
-    SelectContent,
-    SelectItem,
-    Tabs,
-    TabsList,
-    TabsTrigger,
-    TabsContent
-} from '@xpert-ai/shadcn-ui'
+import { RefreshCw, Settings2 } from '@/icons/hugeicons'
+import { Button, Badge, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@xpert-ai/shadcn-ui'
 import { saveTaskViewState, type Graph, type Node, type PipelineFocus } from '../bridge'
 import { dateTime } from '../i18n'
 import { pipelineTexts } from './i18n'
@@ -42,7 +34,6 @@ import {
 } from './bridge'
 import { approvalStageMap } from './approval-steps'
 import { Swimlane } from './swimlane'
-import { ExecutionTimeline } from './timeline'
 import { PipelineLifecycle } from './lifecycle'
 import { PipelineConfiguration } from './configuration'
 import { PipelineEmpty } from './empty'
@@ -67,6 +58,7 @@ export function PipelineView({
     const canConfigure = viewPermissions.can('pipeline.catalog')
     const canNavigate = viewPermissions.can('workspace.open')
     const t = pipelineTexts(locale)
+    const [statTab, setStatTab] = useState<number | null>(null)
     const [items, setItems] = useState<PipelineSummary[]>([]),
         [next, setNext] = useState<string | null>(null)
     const [instanceId, setInstanceId] = useState<string | null>(initialFocus.pipelineInstanceId ?? null),
@@ -74,8 +66,7 @@ export function PipelineView({
     const [roundId, setRoundId] = useState(initialFocus.pipelineRoundId ?? ''),
         [rounds, setRounds] = useState<PipelineRoundSummary[]>([]),
         [roundNext, setRoundNext] = useState<string | null>(null)
-    const [mode, setMode] = useState<'stage' | 'time'>(initialFocus.pipelineMode ?? 'stage'),
-        [lane, setLane] = useState(initialFocus.pipelineLane ?? '')
+    const [lane, setLane] = useState(initialFocus.pipelineLane ?? '')
     const [{ id: selected, tab: initialNodeTab }, setNodeDetail] = useState<{ id: string | null; tab: NodeDetailTab }>({
         id: initialFocus.pipelineReturn === 'canvas' ? null : (initialFocus.pipelineNodeId ?? null),
         tab: initialFocus.pipelineReturn === 'detail' ? 'attempts' : 'overview'
@@ -108,13 +99,13 @@ export function PipelineView({
         saveTaskViewState({
             pipelineInstanceId: instanceId ?? undefined,
             pipelineRoundId: roundId || undefined,
-            pipelineMode: mode,
+            pipelineMode: 'stage',
             pipelineLane: lane,
             selectedLane,
             showApprovalSteps,
             onlyBlocked
         })
-    }, [instanceId, roundId, mode, lane, selectedLane, showApprovalSteps, onlyBlocked])
+    }, [instanceId, roundId, lane, selectedLane, showApprovalSteps, onlyBlocked])
     const catalogLoaded = useRef(false)
     const historyFirst = useRef<string | null>(null)
     const nextRequest = useRef<{ key: string; id: string } | null>(null)
@@ -216,7 +207,7 @@ export function PipelineView({
             if (revision === generation.current) setBusy(false)
         }
     }
-    const compact = mode === 'stage' && !onlyBlocked && !showApprovalSteps
+    const compact = !onlyBlocked && !showApprovalSteps
     const displayed = compact ? stageMap?.graph : graph
     const visibleLane = displayed?.definition.lanes.some((l) => l.key === lane) ? lane : ''
     const responsibilityIssues =
@@ -265,9 +256,12 @@ export function PipelineView({
             setActionBusy(false)
         }
     }
-    const status = counts && businessCounts && (
-        <div className="flex min-w-0 flex-1 items-center gap-4 whitespace-nowrap text-xs text-muted-foreground">
+    const status = graph && counts && businessCounts && (
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 whitespace-nowrap py-1.5 text-xs text-muted-foreground">
+            <ClockButton graph={graph} copy={{ t, locale }} onClick={() => setStatTab(0)} />
+            <span className="h-4 border-l" aria-hidden />
             <span>
+                <i className="mr-1 inline-block size-1.5 rounded-full bg-success" />
                 {businessCounts.completed} {t.completed}
             </span>
             <span className="text-primary">
@@ -279,6 +273,18 @@ export function PipelineView({
             <span className={businessCounts.blocked ? 'text-destructive' : ''}>
                 {businessCounts.blocked} {t.blocked}
             </span>
+            {counts.attempts.retries > 0 && (
+                <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="text-xs text-warning"
+                    onClick={() => setStatTab(1)}
+                >
+                    <RotateCcw className="size-3.5" />
+                    {fmt(t.retryBadge, { count: counts.attempts.retries })}
+                </Button>
+            )}
             <span className="ml-auto truncate">
                 {t.updated}{' '}
                 {dateTime(
@@ -289,15 +295,7 @@ export function PipelineView({
         </div>
     )
     return (
-        <Tabs
-            value={mode}
-            onValueChange={(value) => {
-                if (value === 'stage' || value === 'time') setMode(value)
-            }}
-            className="min-h-0 min-w-0 flex-1 gap-0"
-            role="region"
-            aria-label={t.title}
-        >
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" role="region" aria-label={t.title}>
             <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
                 <PipelineHeading
                     title={graph?.definition.title}
@@ -320,8 +318,33 @@ export function PipelineView({
                     }}
                     onMore={() => void more()}
                 />
-                {graph && <PipelineStatistics graph={graph} locale={locale} t={t} />}
-                <PipelineAnalytics locale={locale} t={t} />
+                {graph && (
+                    <Badge
+                        variant="secondary"
+                        className={graph.runState === 'completed' ? 'bg-success/10 text-success' : ''}
+                    >
+                        {t[graph.runState]}
+                    </Badge>
+                )}
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                    {graph?.statistics && (
+                        <>
+                            <Button size="sm" onClick={() => setStatTab(0)}>
+                                <BarChart3 />
+                                {t.statistics}
+                            </Button>
+                            <PipelineStatistics
+                                key={graph.roundId}
+                                graph={graph}
+                                locale={locale}
+                                t={t}
+                                tab={statTab}
+                                setTab={setStatTab}
+                            />
+                        </>
+                    )}
+                    <PipelineAnalytics locale={locale} t={t} projectTitle={graph?.tasks?.projectTitle} />
+                </div>
                 {graph && (
                     <PipelineAttentionList
                         graph={graph}
@@ -329,21 +352,12 @@ export function PipelineView({
                         onSelect={(id) => {
                             setLane('')
                             setOnlyBlocked(false)
-                            setMode('stage')
+
                             setSelected(id)
                         }}
                     />
                 )}
-                <TabsList aria-label={t.title}>
-                    <TabsTrigger value="stage">
-                        <Workflow />
-                        {t.stages}
-                    </TabsTrigger>
-                    <TabsTrigger value="time">
-                        <Clock3 />
-                        {t.timeline}
-                    </TabsTrigger>
-                </TabsList>
+                <div className="-my-1 basis-full" aria-hidden />
                 {graph && (
                     <Select
                         value={roundId || '__current'}
@@ -392,7 +406,7 @@ export function PipelineView({
                         aria-pressed={onlyBlocked}
                         onClick={() => {
                             setOnlyBlocked((value) => !value)
-                            setMode('stage')
+
                             setLane('')
                             setSelected(null)
                             setFocusNode(!onlyBlocked ? (blockedNodes(graph)[0]?.id ?? null) : null)
@@ -411,7 +425,7 @@ export function PipelineView({
                             if (nextNode) {
                                 setOnlyBlocked(false)
                                 setLane('')
-                                setMode('stage')
+
                                 setSelected(nextNode.id)
                             }
                         }}
@@ -515,7 +529,7 @@ export function PipelineView({
                         {t.nextRound}
                     </Button>
                 )}
-                {mode === 'stage' && !onlyBlocked && !!stageMap?.steps.size && (
+                {!onlyBlocked && !!stageMap?.steps.size && (
                     <Button
                         size="sm"
                         variant={showApprovalSteps ? 'secondary' : 'outline'}
@@ -601,8 +615,7 @@ export function PipelineView({
                     {t[graph.runState]}
                 </p>
             )}
-            <TabsContent value={mode} className="flex min-h-0 min-w-0 flex-1 flex-col">
-                {mode !== 'stage' && status && <div className="flex shrink-0 border-b px-3 py-2">{status}</div>}
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 {!graph && loaded && !instanceId && canConfigure ? (
                     <PipelineEmpty locale={locale} revision={configurationRevision} />
                 ) : !graph ? (
@@ -610,7 +623,7 @@ export function PipelineView({
                         <p>{!loaded || instanceId ? t.loading : t.empty}</p>
                         {loaded && !instanceId && <p>{t.emptyHint}</p>}
                     </div>
-                ) : mode === 'stage' ? (
+                ) : (
                     <Swimlane
                         status={status}
                         key={`${instanceId}:${roundId}:${lane}`}
@@ -634,12 +647,10 @@ export function PipelineView({
                         focusNode={selected ?? focusNode}
                         onError={setError}
                     />
-                ) : (
-                    <ExecutionTimeline graph={graph} locale={locale} t={t} lane={lane} now={now} onError={setError} />
                 )}
-            </TabsContent>
+            </div>
             <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-                {mode === 'stage' && graph?.nodeWorkbench && projectId ? t.panWorkbench : t.pan}
+                {graph?.nodeWorkbench && projectId ? t.panWorkbench : t.pan}
             </p>
             {graph && (
                 <LaneDetails
@@ -676,6 +687,6 @@ export function PipelineView({
                     onTask={onTask}
                 />
             )}
-        </Tabs>
+        </div>
     )
 }

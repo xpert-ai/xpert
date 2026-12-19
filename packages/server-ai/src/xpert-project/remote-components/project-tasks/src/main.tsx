@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { z } from 'zod'
-import { GitBranch, ChartNoAxesGantt, Columns3, RefreshCw, LoaderCircle, Workflow } from '@/icons/hugeicons'
+import { GitBranch, ChartNoAxesGantt, Columns3, RefreshCw, LoaderCircle, Workflow, Clock3 } from '@/icons/hugeicons'
 import {
     Button,
     Tabs,
@@ -49,6 +49,7 @@ import { TaskFooter } from './task-footer'
 import { useTaskColumns } from './columns'
 import { TaskDetail, type DetailDraft } from './task-detail'
 import { Empty, IconButton } from './ui'
+import { ExecutionTimeline, type TimelineFocus } from './pipeline/timeline'
 import { PipelineView } from './pipeline/view'
 import { pipelineTexts } from './pipeline/i18n'
 import { useViewVisible } from './view-visibility'
@@ -63,6 +64,8 @@ function App() {
     const [graph, setGraph] = useState<Graph | null>(null),
         [error, setError] = useState<string | null>(null)
     const [pipelineSelected, setPipelineSelected] = useState(false)
+    const [executionSelected, setExecutionSelected] = useState(false)
+    const [executionFocus, setExecutionFocus] = useState<TimelineFocus>()
     const [configurePipeline, setConfigurePipeline] = useState(false)
     const [pipelineFocus, setPipelineFocus] = useState<PipelineFocus>({})
     const [detailGraph, setDetailGraph] = useState<Graph | null>(null)
@@ -95,12 +98,25 @@ function App() {
         () =>
             connect((locale, entry) => {
                 setLocale(locale)
-                setPipelineSelected(entry.pipeline)
+                const showTime =
+                    entry.tab === 'execution' ||
+                    (entry.pipeline && entry.focus.pipelineMode === 'time' && !entry.focus.pipelineNodeId)
+                setPipelineSelected(entry.pipeline && !showTime)
+                setExecutionSelected(showTime)
+                setExecutionFocus(
+                    showTime && entry.focus.pipelineMode === 'time' && entry.focus.pipelineInstanceId
+                        ? {
+                              instanceId: entry.focus.pipelineInstanceId,
+                              roundId: entry.focus.pipelineRoundId,
+                              lane: entry.focus.pipelineLane
+                          }
+                        : undefined
+                )
                 // Legacy bookmarks and saved views opened the flat task list.
                 if (entry.tab === 'all') {
                     setView('tree')
                     setTaskGrouping('none')
-                } else if (entry.tab && entry.tab !== 'pipeline') setView(entry.tab)
+                } else if (entry.tab && entry.tab !== 'pipeline' && entry.tab !== 'execution') setView(entry.tab)
                 if (entry.focus.taskId) setSelected(entry.focus.taskId)
                 setConfigurePipeline(entry.configure)
                 setPipelineFocus(entry.focus)
@@ -275,18 +291,27 @@ function App() {
                 className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-background font-sans text-foreground"
             >
                 <Tabs
-                    value={pipelineSelected ? 'pipeline' : view}
+                    value={pipelineSelected ? 'pipeline' : executionSelected ? 'execution' : view}
                     onValueChange={(value) => {
-                        if (value !== 'tree' && value !== 'gantt' && value !== 'board' && value !== 'pipeline') return
+                        if (
+                            value !== 'tree' &&
+                            value !== 'gantt' &&
+                            value !== 'board' &&
+                            value !== 'pipeline' &&
+                            value !== 'execution'
+                        )
+                            return
+                        setExecutionSelected(value === 'execution')
                         setPipelineSelected(value === 'pipeline')
                         if (value === 'pipeline') setPipelineFocus(getTaskViewState())
+                        else if (value === 'execution') setExecutionFocus(undefined)
                         else setView(value)
-                        saveTaskViewState({ initialTab: value })
+                        saveTaskViewState({ initialTab: value, pipelineMode: 'stage' })
                     }}
                     className="min-h-0 min-w-0 flex-1 gap-0"
                 >
                     <TabsHeader className="@container px-3">
-                        <TabsList variant="line" aria-label={t.viewLabel} className="grid min-w-0 flex-1 grid-cols-4">
+                        <TabsList variant="line" aria-label={t.viewLabel} className="grid min-w-0 flex-1 grid-cols-5">
                             {(['tree', 'gantt', 'board'] as const).map((value) => {
                                 const Icon = icons[value]
                                 return (
@@ -310,6 +335,17 @@ function App() {
                             >
                                 <Workflow />
                                 <span className="hidden truncate @[34rem]:inline">{pipelineTexts(locale).title}</span>
+                            </TabsTrigger>
+                            <TabsTrigger
+                                value="execution"
+                                aria-label={pipelineTexts(locale).timeline}
+                                title={pipelineTexts(locale).timeline}
+                                className="min-w-0"
+                            >
+                                <Clock3 />
+                                <span className="hidden truncate @[34rem]:inline">
+                                    {pipelineTexts(locale).timeline}
+                                </span>
                             </TabsTrigger>
                         </TabsList>
                         <IconButton
@@ -345,15 +381,15 @@ function App() {
                             </AccordionItem>
                         </Accordion>
                     )}
-                    {forecast.error && (
+                    {!executionSelected && forecast.error && (
                         <p role="alert" className="border-b px-4 py-2 text-xs text-destructive">
                             {t.scheduleError}: {forecast.error}
                         </p>
                     )}
-                    {!pipelineSelected && (view !== 'gantt' || !graph) && toolbar()}
+                    {!executionSelected && !pipelineSelected && (view !== 'gantt' || !graph) && toolbar()}
                     <div className="flex min-h-0 min-w-0 flex-1">
                         <TabsContent
-                            value={pipelineSelected ? 'pipeline' : view}
+                            value={pipelineSelected ? 'pipeline' : executionSelected ? 'execution' : view}
                             className="m-0 flex min-h-0 min-w-0 flex-1 flex-col"
                         >
                             {pipelineSelected ? (
@@ -370,6 +406,23 @@ function App() {
                                 />
                             ) : !graph ? (
                                 <Empty title={error ? t.error : t.loading} />
+                            ) : executionSelected ? (
+                                graph.cursor || graph.tasks.length ? (
+                                    <ExecutionTimeline
+                                        key={graph.projectId}
+                                        graph={graph}
+                                        focus={executionFocus}
+                                        locale={locale}
+                                        now={now}
+                                        onTask={(id) => {
+                                            setDetailGraph(null)
+                                            choose(id)
+                                        }}
+                                        onError={setError}
+                                    />
+                                ) : (
+                                    <Empty title={error ? t.error : t.loading} />
+                                )
                             ) : view === 'gantt' ? (
                                 <Gantt
                                     empty={
@@ -434,7 +487,7 @@ function App() {
                                     onError={setError}
                                 />
                             )}
-                            {!pipelineSelected && (
+                            {!executionSelected && !pipelineSelected && (
                                 <TaskFooter
                                     visible={matches.length}
                                     total={graph?.tasks.length ?? 0}

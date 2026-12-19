@@ -230,6 +230,59 @@ test('reuses themed assistant avatars in filter options, the selected value and 
   }
 })
 
+test('filters same-name Assistants separately and includes a point at the last minute boundary', async () => {
+  const state = structuredClone(config.state)
+  const start = Date.UTC(2026, 0, 1)
+  const assistant = (id, title) => ({
+    ...state.graph.tasks[0],
+    id,
+    title,
+    kind: 'task',
+    assigneeXpertId: id,
+    assigneeName: '审核助手',
+    assigneeAvatar: { emoji: { id: 'memo', unified: '1f4dd' } }
+  })
+  const record = (taskId, from, to) => ({
+    id: 'run-' + taskId,
+    taskId,
+    attempt: 1,
+    xpertId: taskId,
+    executorName: '审核助手',
+    status: 'succeeded',
+    startedAt: new Date(start + from).toISOString(),
+    completedAt: new Date(start + to).toISOString()
+  })
+  state.graph.tasks = [assistant('a', '检查清单'), assistant('b', '即时确认')]
+  state.graph.executions = [record('a', 5000, 9000), record('b', 60000, 60000)]
+  const hostContext = { ...config.hostContext, initialQuery: { parameters: { initialTab: 'execution' } } }
+  const preview = await startRemoteViewPreview({ ...config, state, hostContext, logStartup: false }, { port: 0 })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage()
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    const rows = frame.locator('[data-agent-record]')
+    await expect(rows).toHaveCount(2)
+    const select = frame.getByRole('combobox', { name: '全部执行者', exact: true })
+    for (const [name, title] of [
+      ['审核助手 (2)', '即时确认'],
+      ['审核助手 (1)', '检查清单']
+    ]) {
+      await select.click()
+      await frame.getByRole('option', { name, exact: true }).click()
+      await expect(rows).toHaveCount(1)
+      await expect(rows).toContainText(title)
+      await expect(rows.locator('[data-slot="assignee-avatar"]')).toBeVisible()
+    }
+    await select.click()
+    await frame.getByRole('option', { name: '全部执行者', exact: true }).click()
+    await expect(rows).toHaveCount(2)
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
 test('shows the selected sort icon in the toolbar and the compact menu', async () => {
   const preview = await startRemoteViewPreview({ ...config, logStartup: false }, { port: 0 })
   const browser = await chromium.launch({ headless: true })
@@ -813,15 +866,48 @@ test('built Project tasks uses standard dialogs with host themes, scrolling and 
           await tab.click()
           await assertAttachedTabIndicator(tab)
         }
-        const stage = frame.getByRole('tab', { name: '阶段泳道', exact: true })
-        await stage.focus()
-        await stage.press('ArrowRight')
+        const pipeline = frame.getByRole('tab', { name: '流水线', exact: true })
+        await expect(frame.getByRole('button', { name: '执行时间轴', exact: true })).toHaveCount(0)
+        await pipeline.focus()
+        await pipeline.press('ArrowRight')
         const timeline = frame.getByRole('tab', { name: '执行时间轴', exact: true })
         await expect(timeline).toBeFocused()
         await expect(timeline).toHaveAttribute('aria-selected', 'true')
-        await assertAttachedTabIndicator(frame.getByRole('tab', { name: '流水线', exact: true }))
+        await assertAttachedTabIndicator(timeline)
+        const summary = frame.locator('[data-execution-summary]')
+        await expect(summary).toBeVisible()
+        const ribbon = await summary.evaluate((element) => {
+          const region = element.closest('[role="region"]')
+          const token = document.createElement('span')
+          token.style.color = 'var(--primary)'
+          element.appendChild(token)
+          const primary = getComputedStyle(token).color
+          token.remove()
+          return {
+            primary,
+            icon: getComputedStyle(element.querySelector('svg')).color,
+            density: document.documentElement.dataset.xuiDensity || 'default',
+            padding: parseFloat(getComputedStyle(element).paddingTop),
+            height: element.getBoundingClientRect().height,
+            font: parseFloat(getComputedStyle(document.documentElement).fontSize),
+            radius: getComputedStyle(element).borderRadius,
+            overflow: region.scrollWidth - region.clientWidth
+          }
+        })
+        assert.equal(ribbon.icon, ribbon.primary)
+        assert.equal(ribbon.density, theme.density)
+        assert.equal(ribbon.radius, metrics.radius)
+        assert.equal(ribbon.padding, ribbon.font * (dark ? 0.375 : 0.5))
+        assert.ok(ribbon.height <= ribbon.font * (scenario.name === 'narrow' ? 4 : 2.5))
+        const recordMetric = summary.getByText('执行记录', { exact: true }).locator('..')
+        await recordMetric.focus()
+        await expect(frame.getByRole('tooltip')).toContainText('独立登记的委派只计一次')
+        await recordMetric.press('Escape')
+        await timeline.focus()
+        assert.ok(ribbon.overflow <= 1)
         await timeline.press('ArrowLeft')
-        await expect(stage).toHaveAttribute('aria-selected', 'true')
+        await expect(pipeline).toHaveAttribute('aria-selected', 'true')
+        await assertAttachedTabIndicator(pipeline)
         await page.screenshot({ path: resolve(output, `${scenario.name}-tabs.png`) })
 
         // Native checkbox state must still feed the same configuration payload.
