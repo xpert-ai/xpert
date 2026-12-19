@@ -54,6 +54,7 @@ export function ProjectWorkspace({
               dark={dark}
               initialThread={null}
               organizationId={organizationId}
+              preferencesKey={state.profile!.user.id}
               onConversationRead={() => {}}
               onOpenConversation={onOpenConversation}
               onOpenWorkbench={onOpenWorkbench}
@@ -81,6 +82,7 @@ export function ProjectWorkspace({
             dark={dark}
             initialThread={navigation.current.threadId || null}
             organizationId={organizationId}
+            preferencesKey={state.profile!.user.id}
             onConversationRead={() => {}}
             onOpenConversation={onOpenConversation}
             onOpenWorkbench={onOpenWorkbench}

@@ -36,6 +36,7 @@ export function ChatPanel({
   onOpenConversation,
   onOpenWorkbench,
   organizationId,
+  preferencesKey,
   onRuntimeScope,
   onSessionChange,
   onNavigateSession,
@@ -58,6 +59,7 @@ export function ChatPanel({
   dark: boolean
   initialWorkbench?: DesktopWorkbenchTarget | null
   organizationId: string | null
+  preferencesKey?: string
   onRuntimeScope?: (scope: WorkbenchRuntimeScope | null) => void
   initialThread: string | null
   initialVoice?: DesktopLastSession['conversation'] | null
@@ -219,6 +221,7 @@ export function ChatPanel({
         : {}),
       enabled: true,
       viewRail: { enabled: true },
+      preferencesKey,
       onClientCommand: groupId
         ? undefined
         : createWorkbenchHandler(

@@ -821,6 +821,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                         onOpenConversation={openConversation}
                         onOpenWorkbench={openWorkbench}
                         organizationId={state.profile.organizationId}
+                        preferencesKey={state.profile.user.id}
                         onRuntimeScope={(scope) => {
                           runtimeScope.current = scope
                         }}
