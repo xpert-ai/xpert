@@ -44,6 +44,27 @@ export function canResolveProjectMembership() {
     return !isPublicVisitorSession(RequestContext.currentApiPrincipal())
 }
 
+/** Project actions that require a verified Assistant-to-Project runtime binding. */
+export const ProjectOperations = {
+    UseAssistantRuntime: 'project.assistant.runtime.read' as const
+}
+
+type ProjectRuntimeRole = XpertProjectAccess['role'] | 'visitor'
+type ProjectRuntimeProject = Pick<
+    XpertProjectAccess['project'],
+    'id' | 'tenantId' | 'organizationId' | 'status' | 'isPublic'
+>
+
+/** Domain facts resolved before the Project policy grants Assistant runtime access. */
+export class ProjectAssistantRuntimeAccess {
+    constructor(
+        readonly subjectId: string,
+        readonly assistantId: string,
+        readonly project: ProjectRuntimeProject,
+        readonly role: ProjectRuntimeRole
+    ) {}
+}
+
 /** Only constructed after resolving the current actor's project ACL. */
 export class ProjectMembership {
     constructor(
@@ -87,6 +108,35 @@ export class ProjectPolicy implements ResourceAccessPolicy {
     async resolve({ subject, resource, action, context }: AuthorizationInput): Promise<ProjectGrant | undefined> {
         if (resource.kind !== 'project' || !('projectId' in resource) || !resource.projectId) return
         const { projectId } = resource
+        if (action === ProjectOperations.UseAssistantRuntime && !context.http) {
+            const access = context.access
+            if (
+                !(access instanceof ProjectAssistantRuntimeAccess) ||
+                access.subjectId !== subject.id ||
+                access.project.id !== projectId ||
+                !access.assistantId.trim() ||
+                access.project.tenantId !== subject.tenantId ||
+                (access.project.organizationId ?? null) !== context.organizationId ||
+                access.project.status === 'archived'
+            )
+                return
+
+            if (isPublicVisitorSession(subject)) {
+                if (
+                    access.role !== 'visitor' ||
+                    !access.project.isPublic ||
+                    access.project.status !== 'active' ||
+                    subject.resourceScope?.kind !== 'assistant' ||
+                    subject.resourceScope.xpertId !== access.assistantId ||
+                    subject.requestedOrganizationId !== context.organizationId
+                )
+                    return
+            } else if (access.role === 'visitor') {
+                return
+            }
+
+            return { resourceId: projectId, role: access.role }
+        }
         if (!isPublicVisitorSession(subject)) {
             const membership = context.access
             if (!(membership instanceof ProjectMembership) || membership.userId !== subject.id) return

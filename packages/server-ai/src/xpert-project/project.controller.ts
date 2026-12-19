@@ -1,4 +1,6 @@
 import { projectOverviewAction } from './services/project-action.policy'
+import { AssistantOperations } from '../authorization/assistant-operations'
+import { getPublicXpertSessionAssistantId } from '../ai/public-xpert-principal'
 import { projectReadScope } from '../authorization/project.policy'
 import { ConversationProjectMoveService } from './services/conversation-project-move'
 import { runtimeProject } from './dto/runtime-project'
@@ -36,6 +38,7 @@ import {
 import {
     ParseUUIDPipe,
     BadRequestException,
+    ForbiddenException,
     Body,
     Controller,
     Delete,
@@ -261,9 +264,12 @@ export class XpertProjectController extends XpertProjectPlanningController {
     }
 
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
+    @AllowClientSecretBindings(SecretTokenBindingType.PUBLIC)
+    @ResourceEndpointPermission(AIPermissionsEnum.CHAT_VIEW)
+    @ResourceAction(AssistantOperations.ReadProjectDirectory)
     @Get('available')
     async findAvailable(
-        @Query('xpertId') xpertId: string,
+        @Query('xpertId') xpertId?: string,
         @Query('status') status?: 'active' | 'archived' | 'all',
         @Query('skip') skip?: string,
         @Query('take') take?: string,
@@ -273,18 +279,28 @@ export class XpertProjectController extends XpertProjectPlanningController {
         @Query('unclassified') unclassified?: string,
         @Query('manageableOnly') manageableOnly?: string
     ) {
-        if (!xpertId?.trim()) {
+        const publicAssistantId = getPublicXpertSessionAssistantId()
+        const requestedXpertId = xpertId?.trim()
+        if (publicAssistantId && requestedXpertId && requestedXpertId !== publicAssistantId) {
+            throw new ForbiddenException()
+        }
+        const effectiveXpertId = publicAssistantId ?? requestedXpertId
+        if (!effectiveXpertId) {
             throw new BadRequestException(
                 t('server-ai:Error.ProjectXpertIdRequired', { defaultValue: 'A Project Xpert ID is required' })
             )
         }
-        const page = await this.service.findAvailableForXpert({
-            xpertId: xpertId.trim(),
-            ...(manageableOnly === 'true' ? { manageableOnly: true } : {}),
+        const query = {
+            xpertId: effectiveXpertId,
             filter: { applicationKey, projectTypeKey, search, unclassified: unclassified === 'true' },
-            status,
             skip: Math.max(Number(skip) || 0, 0),
             take: Math.min(Math.max(Number(take) || 25, 1), 100)
+        }
+        if (publicAssistantId) return this.service.findPublicAssistantProjects(query)
+        const page = await this.service.findAvailableForXpert({
+            ...query,
+            ...(manageableOnly === 'true' ? { manageableOnly: true } : {}),
+            status
         })
         return {
             ...page,

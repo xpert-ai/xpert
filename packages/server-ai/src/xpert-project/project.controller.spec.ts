@@ -7,6 +7,7 @@ import { XpertProjectInvitationService } from './services/project-invitation.ser
 import { XpertProjectTypeService } from './services/project-type.service'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { CommandBus } from '@nestjs/cqrs'
+import { ForbiddenException } from '@nestjs/common'
 import { VolumeClient } from '../shared/volume'
 import { XPERT_PROJECT_PERMISSION } from './guards'
 import { XpertProjectController } from './project.controller'
@@ -20,6 +21,7 @@ import {
 import { XpertProjectAccessService } from './services/project-access.service'
 import { XpertProjectContentService } from './services/project-content.service'
 import { XpertProjectMembershipService } from './services/project-membership.service'
+import * as publicPrincipal from '../ai/public-xpert-principal'
 
 describe('XpertProjectController collaboration endpoints', () => {
     afterEach(() => jest.restoreAllMocks())
@@ -159,6 +161,43 @@ describe('XpertProjectController collaboration endpoints', () => {
             skip: 0,
             take: 100
         })
+    })
+
+    it('uses the Assistant credential scope for the public Project directory and rejects forged scopes', async () => {
+        jest.spyOn(publicPrincipal, 'getPublicXpertSessionAssistantId').mockReturnValue('assistant-public')
+        const service = {
+            findPublicAssistantProjects: jest.fn().mockResolvedValue({
+                items: [{ id: 'public-project', name: 'Public dashboard' }],
+                total: 1
+            })
+        }
+        const controller = createController(service)
+
+        await expect(
+            controller.findAvailable(
+                undefined,
+                'archived',
+                '10',
+                '500',
+                undefined,
+                undefined,
+                undefined,
+                'true',
+                'true'
+            )
+        ).resolves.toEqual({
+            items: [{ id: 'public-project', name: 'Public dashboard' }],
+            total: 1
+        })
+        expect(service.findPublicAssistantProjects).toHaveBeenCalledWith({
+            xpertId: 'assistant-public',
+            filter: { applicationKey: undefined, projectTypeKey: undefined, search: undefined, unclassified: true },
+            skip: 10,
+            take: 100
+        })
+
+        await expect(controller.findAvailable('assistant-forged')).rejects.toThrow(ForbiddenException)
+        expect(service.findPublicAssistantProjects).toHaveBeenCalledTimes(1)
     })
 
     it('reports a member as read-only and delegates membership mutations', async () => {

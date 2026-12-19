@@ -2,7 +2,7 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import type { IXpert } from '@xpert-ai/contracts'
 import type { Repository } from 'typeorm'
 import type { XpertProject } from '../entities/project.entity'
-import { findAvailableProjects } from './project-list-query'
+import { findAvailableProjects, findPublicAssistantProjects } from './project-list-query'
 
 jest.mock('@xpert-ai/server-core', () => ({ applyWhereToQueryBuilder: jest.fn() }))
 jest.mock('@xpert-ai/plugin-sdk', () => ({
@@ -52,7 +52,10 @@ describe('available project pagination', () => {
             }
         )
 
-        expect(result).toEqual({ items: [{ id: 'project-21', ownerId: 'user-1', myRole: 'owner', canEdit: true, canManage: true }], total: 45 })
+        expect(result).toEqual({
+            items: [{ id: 'project-21', ownerId: 'user-1', myRole: 'owner', canEdit: true, canManage: true }],
+            total: 45
+        })
         expect(query.orderBy).toHaveBeenCalledWith({ 'project.updatedAt': 'DESC', 'project.id': 'DESC' })
         expect(query.skip).toHaveBeenCalledWith(20)
         expect(query.take).toHaveBeenCalledWith(20)
@@ -66,5 +69,67 @@ describe('available project pagination', () => {
             projectTypeKey: 'case'
         })
         expect(query.andWhere).toHaveBeenCalledWith(expect.stringContaining('ILIKE'), { projectSearch: '%Case%' })
+    })
+
+    it('lists only active public Projects linked to the scoped Assistant and selects a safe projection', async () => {
+        const query = {
+            select: jest.fn().mockReturnThis(),
+            innerJoin: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            andWhere: jest.fn().mockReturnThis(),
+            orderBy: jest.fn().mockReturnThis(),
+            skip: jest.fn().mockReturnThis(),
+            take: jest.fn().mockReturnThis(),
+            getManyAndCount: jest.fn().mockResolvedValue([
+                [
+                    {
+                        id: 'public-project',
+                        name: 'Public dashboard',
+                        description: 'Read-only demo'
+                    }
+                ],
+                1
+            ])
+        }
+        const repository = { createQueryBuilder: jest.fn(() => query) } as unknown as Repository<XpertProject>
+
+        await expect(
+            findPublicAssistantProjects(repository, { id: 'assistant-1' } as IXpert, { filter: {}, skip: 0, take: 25 })
+        ).resolves.toEqual({
+            items: [
+                {
+                    id: 'public-project',
+                    name: 'Public dashboard',
+                    description: 'Read-only demo'
+                }
+            ],
+            total: 1
+        })
+
+        expect(query.innerJoin).toHaveBeenCalledWith(
+            'project.xperts',
+            'linkedXpert',
+            'linkedXpert.id = :linkedXpertId',
+            {
+                linkedXpertId: 'assistant-1'
+            }
+        )
+        expect(query.select).toHaveBeenCalledWith([
+            'project.id',
+            'project.name',
+            'project.description',
+            'project.avatar',
+            'project.applicationKey',
+            'project.projectTypeKey',
+            'project.projectTypeSnapshot',
+            'project.updatedAt'
+        ])
+        expect(query.where).toHaveBeenCalledWith('project.tenantId = :tenantId', { tenantId: 'tenant-1' })
+        expect(query.andWhere).toHaveBeenCalledWith('project.organizationId = :organizationId', {
+            organizationId: 'org-1'
+        })
+        expect(query.andWhere).toHaveBeenCalledWith('project.isPublic = :isPublic', { isPublic: true })
+        expect(query.andWhere).toHaveBeenCalledWith("project.status = 'active'")
+        expect(query.orderBy).toHaveBeenCalledWith({ 'project.updatedAt': 'DESC', 'project.id': 'DESC' })
     })
 })

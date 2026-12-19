@@ -4,6 +4,7 @@ import { Reflector } from '@nestjs/core'
 import { getEndpointAuthorization } from '@xpert-ai/server-core'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { projectOverviewAction } from '../services/project-action.policy'
+import { AssistantOperations } from '../../authorization/assistant-operations'
 import { XPERT_PROJECT_PERMISSION } from './project-permission.decorator'
 import { XpertProjectAccessService } from '../services/project-access.service'
 import { t } from 'i18next'
@@ -24,8 +25,16 @@ export class XpertProjectPermissionGuard implements CanActivate {
         if (decision) {
             const { query, params } = context
                 .switchToHttp()
-                .getRequest<{ query?: { projectId?: unknown }; params?: { id?: string } }>()
+                .getRequest<{ query?: { projectId?: unknown; xpertId?: unknown }; params?: { id?: string } }>()
             const target = decision.action === projectOverviewAction ? query?.projectId : params?.id
+            if (
+                decision.resource?.kind === 'assistant' &&
+                decision.action === AssistantOperations.ReadProjectDirectory &&
+                permission === AIPermissionsEnum.XPERT_PROJECT_VIEW &&
+                decision.grant.resourceId === decision.resource.xpertId &&
+                (query?.xpertId === undefined || query.xpertId === decision.resource.xpertId)
+            )
+                return true
             return (
                 !!target &&
                 decision.resource?.kind === 'project' &&

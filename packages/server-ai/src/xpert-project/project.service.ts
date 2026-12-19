@@ -9,6 +9,7 @@ import { XpertProjectTypeService } from './services/project-type.service'
 import {
     findMyProjects,
     findAvailableProjects,
+    findPublicAssistantProjects,
     findAvailableProjectTypes,
     type AvailableProjectQuery
 } from './services/project-list-query'
@@ -315,6 +316,14 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
 
     async findAvailableForXpert(input: AvailableProjectQuery) {
         return findAvailableProjects(this.repository, await this.resolveAccessibleCurrentXpert(input.xpertId), input)
+    }
+
+    async findPublicAssistantProjects(input: Pick<AvailableProjectQuery, 'xpertId' | 'filter' | 'skip' | 'take'>) {
+        return findPublicAssistantProjects(
+            this.repository,
+            await this.resolveAccessibleCurrentXpert(input.xpertId),
+            input
+        )
     }
 
     async listAssistantProjects(input: AvailableProjectQuery) {

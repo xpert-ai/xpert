@@ -16,7 +16,8 @@ export class XpertProjectAuthGuard extends ApiKeyOrClientSecretAuthGuard {
         const authenticated = await super.canActivate(context)
         if (!authenticated) return false
 
-        if (getEndpointAuthorization(context)?.resource?.kind === 'project') return true
+        const resourceKind = getEndpointAuthorization(context)?.resource?.kind
+        if (resourceKind === 'project' || resourceKind === 'assistant') return true
         const principal = context.switchToHttp().getRequest<{ user?: IApiPrincipal }>().user
         assertProjectInteractivePrincipal(principal)
         return true

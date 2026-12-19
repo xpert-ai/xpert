@@ -3,10 +3,16 @@ import { AuthorizationService, ViewOperations } from '@xpert-ai/server-core'
 import { AIPermissionsEnum, type IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { files, timeline } from '../xpert-project/views/project-views'
 import { aiAuthorization } from './ai-authorization'
-import { ProjectMembership } from './project.policy'
+import { ProjectAssistantRuntimeAccess, ProjectMembership, ProjectOperations } from './project.policy'
 
 describe('resource policy for members and public project readers', () => {
-    const project = { id: 'project', organizationId: 'org', tenantId: 'tenant', status: 'active' } as const
+    const project = {
+        id: 'project',
+        organizationId: 'org',
+        tenantId: 'tenant',
+        status: 'active',
+        isPublic: true
+    } as const
     const resource = { kind: 'project', projectId: project.id } as const
     const subject = { id: 'user', tenantId: project.tenantId }
     const access = new ProjectMembership(subject.id, { role: 'editor', project })
@@ -52,6 +58,63 @@ describe('resource policy for members and public project readers', () => {
             { context: { ...context, access: { ...access } } }
         ])
             expect(await service.authorize({ ...base, ...change })).toEqual({ allowed: false })
+    })
+
+    it('authorizes Assistant runtime access through one Project action for members and PUBLIC visitors', async () => {
+        const memberAccess = new ProjectAssistantRuntimeAccess('user', 'assistant', project, 'editor')
+        await expect(
+            service.authorize({
+                subject,
+                resource,
+                action: ProjectOperations.UseAssistantRuntime,
+                context: { organizationId: project.organizationId, access: memberAccess }
+            })
+        ).resolves.toMatchObject({ allowed: true, resourceId: project.id, role: 'editor' })
+
+        const visitor: IApiPrincipal = {
+            ...subject,
+            principalType: 'client_secret',
+            type: UserType.COMMUNICATION,
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC,
+            clientSecretId: 'session',
+            resourceScope: { kind: 'assistant', xpertId: 'assistant' },
+            requestedOrganizationId: project.organizationId
+        }
+        const visitorAccess = new ProjectAssistantRuntimeAccess('user', 'assistant', project, 'visitor')
+        const request = {
+            subject: visitor,
+            resource,
+            action: ProjectOperations.UseAssistantRuntime,
+            context: { organizationId: project.organizationId, access: visitorAccess }
+        }
+        await expect(service.authorize(request)).resolves.toMatchObject({
+            allowed: true,
+            resourceId: project.id,
+            role: 'visitor'
+        })
+
+        for (const change of [
+            { resource: { kind: 'project' as const, projectId: 'other' } },
+            {
+                context: {
+                    ...request.context,
+                    access: new ProjectAssistantRuntimeAccess('user', 'other', project, 'visitor')
+                }
+            },
+            {
+                context: {
+                    ...request.context,
+                    access: new ProjectAssistantRuntimeAccess(
+                        'user',
+                        'assistant',
+                        { ...project, isPublic: false },
+                        'visitor'
+                    )
+                }
+            },
+            { subject: { ...visitor, requestedOrganizationId: 'other' } }
+        ])
+            await expect(service.authorize({ ...request, ...change })).resolves.toEqual({ allowed: false })
     })
 
     it.each([timeline, files])(

@@ -13,6 +13,7 @@ import { CqrsModule } from '@nestjs/cqrs'
 import { AssertProjectAssistantAccessHandler } from './commands/assert-project-assistant-access.command'
 import { HasProjectTaskConversationHandler } from './queries/has-project-task-conversation.query'
 import { XpertProjectTaskExecution } from './entities/project-task-execution.entity'
+import { ProjectAssistantRuntimeAuthorizationService } from '../authorization/project-assistant-runtime.service'
 
 @Module({
     imports: [
@@ -26,12 +27,14 @@ import { XpertProjectTaskExecution } from './entities/project-task-execution.ent
         AssertProjectAssistantAccessHandler,
         HasProjectTaskConversationHandler,
         ProjectAccessRuntimeService,
+        ProjectAssistantRuntimeAuthorizationService,
         XpertProjectXpertBindingService,
         XpertProjectAccessService
     ],
     exports: [
         ProjectFilesRuntimeService,
         ProjectAccessRuntimeService,
+        ProjectAssistantRuntimeAuthorizationService,
         XpertProjectXpertBindingService,
         XpertProjectAccessService
     ]
