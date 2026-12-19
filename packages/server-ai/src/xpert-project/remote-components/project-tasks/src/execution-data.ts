@@ -34,14 +34,18 @@ export class ExecutionPageCache {
 }
 /** Each visible batch has one owner; stale context responses cannot replace the current rows. */
 export function useExecutionRows(graph: Graph, taskIds: string[], onError: (message: string) => void): Graph {
+    return useExecutionHistory(graph, taskIds, onError).graph
+}
+export function useExecutionHistory(graph: Graph, taskIds: string[], onError: (message: string) => void, refresh = 0) {
     const visible = useViewVisible()
     const cache = useMemo(() => new ExecutionPageCache(), [graph.projectId])
     const key = [...new Set(taskIds)].sort().join(',')
+    const requested = new Set(taskIds)
     const versions = graph.tasks
-        .filter((task) => taskIds.includes(task.id))
+        .filter((task) => requested.has(task.id))
         .map((task) => `${task.id}:${task.executionVersion ?? graph.cursor}`)
         .join(',')
-    const [loaded, setLoaded] = useState<{ cache: ExecutionPageCache; items: Graph['executions'] }>({
+    const [loaded, setLoaded] = useState<{ cache: ExecutionPageCache; key?: string; items: Graph['executions'] }>({
         cache,
         items: []
     })
@@ -70,6 +74,7 @@ export function useExecutionRows(graph: Graph, taskIds: string[], onError: (mess
                     // Retain other loaded cards: clearing them changes visibility and triggers another fetch.
                     setLoaded((previous) => ({
                         cache,
+                        key,
                         items: [
                             ...(previous.cache === cache
                                 ? previous.items.filter(
@@ -90,8 +95,11 @@ export function useExecutionRows(graph: Graph, taskIds: string[], onError: (mess
         return () => {
             active = false
         }
-    }, [graph.progressive, cache, key, versions, visible])
-    return graph.progressive ? { ...graph, executions: loaded.cache === cache ? loaded.items : [] } : graph
+    }, [graph.progressive, cache, key, versions, visible, refresh])
+    return {
+        ready: !graph.progressive || !key || (loaded.cache === cache && loaded.key === key),
+        graph: graph.progressive ? { ...graph, executions: loaded.cache === cache && key ? loaded.items : [] } : graph
+    }
 }
 
 /** Board cards are not virtualized, so observe their actual visibility before loading histories. */

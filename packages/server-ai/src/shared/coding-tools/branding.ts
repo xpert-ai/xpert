@@ -14,6 +14,7 @@ export type CodingToolBrand = { id: CodingToolId; brandId: BrandIconId; name: st
 const runtimeTools: Readonly<Record<string, CodingToolId>> = {
     codex: 'codex',
     'codex-computer': 'codex',
+    'loopfactory-codex': 'codex',
     opencode: 'opencode',
     'qwen-computer': 'qwen',
     claude: 'claude'

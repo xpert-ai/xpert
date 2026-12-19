@@ -251,6 +251,7 @@ export const graphSchema = z.object({
         z.object({
             id: z.string(),
             taskId: z.string(),
+            xpertId: z.string().nullish(),
             executorName: z.string().nullish(),
             attempt: z.number(),
             purpose: projectTaskExecutionPurposeSchema.nullish(),
@@ -266,6 +267,7 @@ export const graphSchema = z.object({
             runtimeProvider: z.string().optional(),
             runtimeToolId: z.string().optional(),
             runtimeServiceRef: z.string().optional(),
+            timelineParent: z.object({ parentAttemptId: z.string(), registeredAt: z.string().nullish() }).optional(),
             pipelineAttemptKind: z.enum(['initial', 'technical_retry']).optional(),
             runtimeStatus: z.string().optional(),
             runtimeStartedAt: z.string().nullish(),

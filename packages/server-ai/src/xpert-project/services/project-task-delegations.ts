@@ -64,38 +64,12 @@ export async function readProjectTaskDelegations(
     }
 
     // Do not fetch prompts, transcripts, credentials or result bodies for cards.
-    const query = manager
-        .getRepository(AgentInvocationEntity)
-        .createQueryBuilder('record')
+    const query = authorizedDispatches(manager, projectScope, userId)
         .select('record.id', 'id')
         .addSelect(
             "jsonb_set(jsonb_set(record.invocation - 'result', '{request,input}', '{}'::jsonb), '{request,target,configuration}', '{}'::jsonb)",
             'invocation'
         )
-        .innerJoin(
-            AgentRuntimeBindingEntity,
-            'binding',
-            `binding.id::text = record.invocation #>> '{request,target,bindingId}'
-             AND binding."tenantId" = record."tenantId" AND binding."organizationId" = record."organizationId"
-             AND binding.enabled = true AND binding."workspaceIds" @> to_jsonb(ARRAY[record.invocation #>> '{scope,workspaceId}'])`
-        )
-        .innerJoin(
-            XpertProjectTaskExecution,
-            'attempt',
-            `attempt."invocationId" = record.id
-            AND attempt."tenantId" = record."tenantId" AND attempt."organizationId" = record."organizationId"
-            AND attempt."projectId"::text = record.invocation #>> '{scope,projectId}'
-            AND attempt."projectId"::text = record.invocation #>> '{request,dispatch,projectTask,projectId}'
-            AND attempt.id::text = record.invocation #>> '{request,dispatch,projectTask,taskExecutionId}'
-            AND attempt."taskId"::text = record.invocation #>> '{request,dispatch,projectTask,projectTaskId}'
-            AND attempt."conversationId"::text = record.invocation #>> '{scope,conversationId}'`
-        )
-        .where({ ...scope, ownerId: userId })
-        .andWhere("record.invocation ->> 'id' = record.id::text")
-        .andWhere("record.invocation #>> '{scope,userId}' = :userId", { userId })
-        .andWhere("record.invocation #>> '{scope,tenantId}' = :tenantId", { tenantId })
-        .andWhere("record.invocation #>> '{scope,organizationId}' = :organizationId", { organizationId })
-        .andWhere("record.invocation #>> '{scope,projectId}' = :projectId", projectScope)
         .andWhere("record.invocation #>> '{activity,presentation}' = 'coding'")
         .orderBy('record.createdAt', 'ASC')
         .addOrderBy('record.id', 'ASC')
@@ -193,4 +167,71 @@ export async function readProjectTaskDelegations(
                 a.id.localeCompare(b.id)
         )
     return result
+}
+
+// A task dispatch can predate activity capture. Expose its timing and exact project
+// parent only, without granting access to a coding activity feed or changing the
+// task graph's coding-only delegation contract.
+export async function readTimelineParents(manager: EntityManager, context: ProjectTaskContext, items: Attempt[]) {
+    const { tenantId, organizationId, userId } = context.actor
+    const ids = items.filter((a) => a.invocationId && a.runtimeProvider !== 'xpert-task').map((a) => a.id)
+    const links = new Map<string, { parentAttemptId: string; registeredAt: string }>()
+    if (!tenantId || !organizationId || !userId || !ids.length) return links
+    const rows = await authorizedDispatches(manager, { tenantId, organizationId, projectId: context.projectId }, userId)
+        .innerJoin(
+            XpertProjectTaskExecution,
+            'parent',
+            `parent."tenantId"=attempt."tenantId" AND parent."organizationId"=attempt."organizationId"
+       AND parent."projectId"=attempt."projectId" AND parent.id<>attempt.id
+       AND parent."agentExecutionId"::text = record.invocation #>> '{scope,parentExecutionId}'`
+        )
+        .select('attempt.id', 'id')
+        .addSelect('parent.id', 'parentAttemptId')
+        .addSelect("record.invocation ->> 'createdAt'", 'registeredAt')
+        .andWhere('attempt.id IN (:...ids)', { ids })
+        .andWhere("record.invocation -> 'activity' IS NULL")
+        .getRawMany<{ id: string; parentAttemptId: string; registeredAt: string }>()
+    const ambiguous = new Set<string>()
+    for (const { id, parentAttemptId, registeredAt } of rows) {
+        if (links.has(id)) ambiguous.add(id)
+        else links.set(id, { parentAttemptId, registeredAt })
+    }
+    for (const id of ambiguous) links.delete(id)
+    return links
+}
+
+function authorizedDispatches(
+    manager: EntityManager,
+    projectScope: { tenantId: string; organizationId: string; projectId: string },
+    userId: string
+) {
+    const { tenantId, organizationId } = projectScope
+    const scope = { tenantId, organizationId }
+    return manager
+        .getRepository(AgentInvocationEntity)
+        .createQueryBuilder('record')
+        .innerJoin(
+            AgentRuntimeBindingEntity,
+            'binding',
+            `binding.id::text = record.invocation #>> '{request,target,bindingId}'
+             AND binding."tenantId" = record."tenantId" AND binding."organizationId" = record."organizationId"
+             AND binding.enabled = true AND binding."workspaceIds" @> to_jsonb(ARRAY[record.invocation #>> '{scope,workspaceId}'])`
+        )
+        .innerJoin(
+            XpertProjectTaskExecution,
+            'attempt',
+            `attempt."invocationId" = record.id
+            AND attempt."tenantId" = record."tenantId" AND attempt."organizationId" = record."organizationId"
+            AND attempt."projectId"::text = record.invocation #>> '{scope,projectId}'
+            AND attempt."projectId"::text = record.invocation #>> '{request,dispatch,projectTask,projectId}'
+            AND attempt.id::text = record.invocation #>> '{request,dispatch,projectTask,taskExecutionId}'
+            AND attempt."taskId"::text = record.invocation #>> '{request,dispatch,projectTask,projectTaskId}'
+            AND attempt."conversationId"::text = record.invocation #>> '{scope,conversationId}'`
+        )
+        .where({ ...scope, ownerId: userId })
+        .andWhere("record.invocation ->> 'id' = record.id::text")
+        .andWhere("record.invocation #>> '{scope,userId}' = :userId", { userId })
+        .andWhere("record.invocation #>> '{scope,tenantId}' = :tenantId", { tenantId })
+        .andWhere("record.invocation #>> '{scope,organizationId}' = :organizationId", { organizationId })
+        .andWhere("record.invocation #>> '{scope,projectId}' = :projectId", projectScope)
 }

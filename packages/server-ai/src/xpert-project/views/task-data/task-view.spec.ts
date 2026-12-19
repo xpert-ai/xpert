@@ -23,6 +23,13 @@ describe('progressive task view contracts', () => {
         ])
             expect(() => query(input)).toThrow()
     })
+    it('includes the recorded Assistant identity only for a resolved executor', () => {
+        const attempt = { id, taskId: id, attempt: 1, status: 'succeeded' as const, xpertId: 'reviewer' }
+        expect(instanceToPlain(executionSummaryDto({ ...attempt, executorName: 'Review' }))).toMatchObject({
+            xpertId: 'reviewer'
+        })
+        expect(instanceToPlain(executionSummaryDto({ ...attempt, executorName: null })).xpertId).toBeUndefined()
+    })
     it('keeps execution summary fields bounded and removes entity recovery/snapshot fields', () => {
         const dto = executionSummaryDto({
             id,

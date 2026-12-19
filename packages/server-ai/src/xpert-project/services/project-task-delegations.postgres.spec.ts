@@ -6,7 +6,7 @@ import type { ProjectTaskGraph } from '@xpert-ai/contracts'
 import { AgentInvocationEntity, AgentRuntimeBindingEntity } from '../../agent-invocation/invocation.entity'
 import { XpertProjectTask } from '../entities/project-task.entity'
 import { XpertProjectTaskExecution } from '../entities/project-task-execution.entity'
-import { readProjectTaskDelegations } from './project-task-delegations'
+import { readProjectTaskDelegations, readTimelineParents } from './project-task-delegations'
 import { attributePipelineExecutions } from '../pipeline/queries/pipeline-execution-attribution'
 import { executionSummaryDto, taskIndexDto } from '../views/task-data/task-view.dto'
 import { instanceToPlain } from 'class-transformer'
@@ -270,6 +270,53 @@ integration('task delegation projection from persisted runtime receipts', () => 
             conversationId: conversation,
             consumedAt: new Date()
         })
+    it('projects only the owned dispatch interval for legacy task runs without granting coding activity access', async () => {
+        const owner = await delegate(previousNative)
+        const attempts = db.getRepository(XpertProjectTaskExecution)
+        await attempts.update(owner.executionId, { agentExecutionId: native })
+        const legacy = await delegate(native, 1, (a) => {
+            delete a.activity
+        })
+        const malformed = await delegate(native, 2, (a) => {
+            delete a.activity
+            a.scope.conversationId = randomUUID()
+        })
+        const other = await delegate(native, 3, (a) => {
+            delete a.activity
+        })
+        await db.getRepository(AgentInvocationEntity).update(other.id, { ownerId: randomUUID() })
+        const foreign = await delegate(native, 4, (a) => {
+            delete a.activity
+            a.scope.workspaceId = randomUUID()
+        })
+        const toRow = (item: typeof legacy) => ({
+            ...parent,
+            id: item.executionId,
+            invocationId: item.id,
+            runtimeProvider: 'codex-computer'
+        })
+        const read = () => readTimelineParents(db.manager, context, [legacy, malformed, other, foreign].map(toRow))
+        const links = await read()
+        expect([...links]).toEqual([
+            [legacy.executionId, { parentAttemptId: owner.executionId, registeredAt: legacy.invocation.createdAt }]
+        ])
+        const timelineParent = links.get(legacy.executionId)
+        const item = { ...toRow(legacy), timelineParent }
+        expect(instanceToPlain(executionSummaryDto(item)).timelineParent).toEqual(timelineParent)
+        expect((await readProjectTaskDelegations(db.manager, context, [parent])).size).toBe(0)
+        await attempts.update(owner.executionId, { projectId: randomUUID() })
+        expect((await read()).size).toBe(0)
+        await attempts.update(owner.executionId, { projectId: context.projectId })
+        await attempts.update(malformed.executionId, { agentExecutionId: native })
+        expect((await read()).size).toBe(0)
+        await attempts.update(malformed.executionId, { agentExecutionId: previousNative })
+        await db.getRepository(AgentRuntimeBindingEntity).update(bindingId, { enabled: false })
+        try {
+            expect((await read()).size).toBe(0)
+        } finally {
+            await db.getRepository(AgentRuntimeBindingEntity).update(bindingId, { enabled: true })
+        }
+    })
     it('includes all 23 attempts after manual recovery while isolating reuse of the same task in another round', async () => {
         const childTask = randomUUID(),
             recoveredRoot = randomUUID(),

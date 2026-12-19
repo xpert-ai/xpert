@@ -54,7 +54,9 @@ export class ProjectTaskExecutionSummaryDto {
     @Expose() agentExecutionId: Execution['agentExecutionId']
     @Expose() startedAt: Execution['startedAt']
     @Expose() completedAt: Execution['completedAt']
+    @Expose() xpertId?: Execution['xpertId']
     @Expose() executorName: Execution['executorName']
+    @Expose() timelineParent?: { parentAttemptId: string; registeredAt: string }
     @Expose() pipelineAttemptKind: Execution['pipelineAttemptKind']
     @Expose() reviewReportAvailable: Execution['reviewReportAvailable']
     @Expose() purposeType?: 'implementation' | 'review'
@@ -86,6 +88,8 @@ export function executionSummaryDto(attempt: Execution) {
         ProjectTaskExecutionSummaryDto,
         {
             ...attempt,
+            // The graph resolves the recorded executor in the project's tenant and organization.
+            xpertId: attempt.executorName ? attempt.xpertId : undefined,
             purposeType: attempt.purpose?.type,
             isRework: attempt.purpose?.type === 'implementation' && Boolean(attempt.purpose.rework),
             businessResult: attempt.outputSummary === 'rejected' ? 'rejected' : undefined,
