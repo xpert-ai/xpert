@@ -13,6 +13,7 @@ import {
     projectPipelineEvidenceRefSchema,
     projectPipelineStatisticsSchema,
     projectPipelineAnalyticsSchema,
+    pipelineModelUsageStatisticsSchema,
     type ProjectPipelineAnalyticsInput,
     projectPipelineProviderActionsSchema,
     projectPipelineProviderActionViewSchema,
@@ -32,7 +33,9 @@ export const summarySchema = z.object({
     revision: z.number(),
     updatedAt: z.string()
 })
+const clockSchema = z.object({ startedAt: z.string().datetime(), endedAt: z.string().datetime().nullable() }).nullable()
 export const pipelineGraphSchema = z.object({
+    clock: clockSchema.optional(),
     responsibilities: projectPipelineResponsibilitiesSchema.optional(),
     projectId: z.string().uuid(),
     instance: summarySchema,
@@ -126,8 +129,24 @@ export function localizePipelineGraph(graph: PipelineGraphResponse, locale: stri
 }
 export async function readPipelineAnalytics(input: ProjectPipelineAnalyticsInput) {
     return z
-        .object({ success: z.literal(true), data: projectPipelineAnalyticsSchema })
-        .parse(await request('executeAction', { actionKey: 'pipeline-analytics', input })).data
+        .object({
+            success: z.literal(true),
+            data: z.object({
+                data: projectPipelineAnalyticsSchema,
+                dashboard: z.object({
+                    cycles: z.array(
+                        z.object({
+                            id: z.string().uuid(),
+                            state: z.string(),
+                            rounds: z.number().int().nullable(),
+                            clock: clockSchema
+                        })
+                    ),
+                    deliveredUsage: pipelineModelUsageStatisticsSchema
+                })
+            })
+        })
+        .parse(await request('executeAction', { actionKey: 'pipeline-analytics', input: { window: input } })).data
 }
 export async function readProviderActions(instanceId: string, nodeInstanceId: string) {
     return z.object({ success: z.literal(true), data: projectPipelineProviderActionsSchema }).parse(
@@ -154,7 +173,7 @@ export async function readPipeline(instanceId: string, roundId?: string) {
     return z.object({ success: z.literal(true), data: pipelineGraphSchema }).parse(
         await request('executeAction', {
             actionKey: 'pipeline-graph',
-            input: { contractVersion: 2, instanceId, ...(roundId ? { roundId } : {}) }
+            input: { contractVersion: 2, includeClock: true, instanceId, ...(roundId ? { roundId } : {}) }
         })
     ).data
 }
