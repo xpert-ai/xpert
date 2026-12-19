@@ -22,7 +22,7 @@ module.exports = async function prepareInstallFixture(root, dir) {
   )
   await esbuild.build({
     entryPoints: {
-      registry: path.join(root, 'packages/server/src/plugin/organization-plugin.store.ts'),
+      registry: path.join(__dirname, 'install-fixture.mjs'),
       recovery: path.join(root, 'packages/server/src/runtime-control/runtime-execution-recovery.ts')
     },
     bundle: true,

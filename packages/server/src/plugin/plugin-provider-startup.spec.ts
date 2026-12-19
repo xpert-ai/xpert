@@ -172,6 +172,9 @@ async function api(modules: DynamicModule[], requirements: IRuntimePluginRequire
 			bootId: 'test',
 			getPluginState: () => runtime,
 			getReadyInstances: async () => [],
+			getRestartableInstances: async () => [],
+			getLeaseEpoch: () => 1,
+			ownsLiveLease: async () => true,
 			isLeaseValid: () => true,
 			setReady: async () => undefined
 		},
@@ -182,7 +185,8 @@ async function api(modules: DynamicModule[], requirements: IRuntimePluginRequire
 	await app.listen(0, '127.0.0.1')
 	await admission.refresh({
 		readDesired: async () => ({ generation: 1, status: 'completed', requirements }),
-		readRequirements: async () => requirements
+		readRequirements: async () => requirements,
+		readActive: async () => null
 	})
 	expect(lifecycle.readiness().status).toBe('ready')
 	if (requirements.length && runtime.failures.length) {

@@ -92,6 +92,10 @@ export class RuntimeLifecycleService implements BeforeApplicationShutdown {
 		}
 	}
 
+	isLeavingService(): boolean {
+		return !!this.withdrawal || !!this.drainState
+	}
+
 	getDrainState(): RuntimeDrainState | null {
 		return this.drainState ? { ...this.drainState } : null
 	}

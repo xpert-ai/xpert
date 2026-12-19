@@ -2,7 +2,7 @@
 import type { IRuntimePluginRequirement } from '@xpert-ai/contracts'
 import type { RestartOperationInput, RestartOperationMetadata, RestartTargetState } from './runtime-restart.types'
 import { mergeRuntimeRequirements } from './plugin-runtime-requirements'
-import { hasPluginOutageApproval } from './plugin-convergence-capacity'
+import { permitsDowntime } from './plugin-convergence-capacity'
 import { operationDeadlineAt, operationDeadlineError, REPLICA_RESTART_TIMEOUT_MS } from './runtime-restart-deadlines'
 
 export const INITIAL_OPERATION_TTL_MS = 15 * 60_000
@@ -27,9 +27,7 @@ export function createRestartMetadata(
 		actorUserId: input.actorUserId,
 		tenantId: input.tenantId,
 		sourceIp: input.sourceIp,
-		allowDowntime:
-			(input.source === 'interactive' && input.allowDowntime === true) ||
-			hasPluginOutageApproval(input.pluginChanges),
+		allowDowntime: permitsDowntime(input),
 		pluginGeneration: input.pluginGeneration,
 		pluginGenerations:
 			input.source === 'plugin-catch-up'

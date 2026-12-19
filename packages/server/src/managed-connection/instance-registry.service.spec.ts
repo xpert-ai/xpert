@@ -1,3 +1,5 @@
+import { createClient } from 'redis'
+import { randomUUID } from 'node:crypto'
 import type { ExecutionControlCapabilities } from '@xpert-ai/contracts'
 import { InstanceRegistryService } from './instance-registry.service'
 
@@ -23,8 +25,13 @@ class FakeRedis {
 			return 'retired'
 		}
 		if (script.includes('xpert-write-instance')) {
-			this.members.set(args[0], args[1])
-			this.values.set(keys[1], args[1])
+			const previous = this.values.get(keys[1])
+			const continued = previous && JSON.parse(previous).bootId === args[3]
+			if (previous && !continued && args[5] === 'renew') return -1
+			const payload = continued ? args[1] : args[4]
+			this.members.set(args[0], payload)
+			this.values.set(keys[1], payload)
+			return continued ? 1 : 0
 		} else if (JSON.parse(this.members.get(args[0]) ?? '{}').bootId === args[1]) {
 			this.members.delete(args[0])
 			this.values.delete(keys[1])
@@ -53,7 +60,7 @@ describe('InstanceRegistryService', () => {
 		const redis = new FakeRedis()
 		const registry = new InstanceRegistryService(redis)
 		await registry.onModuleInit()
-		jest.spyOn(redis, 'eval').mockImplementation(() => new Promise<never>(() => {}))
+		jest.spyOn(redis, 'eval').mockImplementation(() => new Promise<never>(() => undefined))
 		await jest.advanceTimersByTimeAsync(15_000)
 		let closed = false
 		const closing = registry.onModuleDestroy().then(() => {
@@ -101,6 +108,71 @@ describe('InstanceRegistryService', () => {
 		expect(await registry.getRegisteredInstances()).toHaveLength(1)
 		await registry.onModuleDestroy()
 	})
+
+	it('separates fresh restart eligibility from capacity and invalidates it on lease replacement', async () => {
+		jest.useFakeTimers()
+		const redis = new FakeRedis()
+		const registry = new InstanceRegistryService(redis)
+		await registry.onModuleInit()
+		const lease = registry.getLeaseEpoch()
+		const key = `managed-connection:instance:${registry.instanceId}`
+		expect(await registry.getRestartableInstances()).toEqual([])
+		await registry.setReady(false, Date.now() + 5000, true)
+		expect(await registry.getReadyInstances()).toEqual([])
+		expect(await registry.getRestartableInstances()).toHaveLength(1)
+		expect(await registry.ownsLiveLease(lease)).toBe(true)
+		await jest.advanceTimersByTimeAsync(5001)
+		expect(await registry.getRestartableInstances()).toEqual([])
+		await registry.setReady(false, Date.now() + 5000, true)
+		await registry.setReady(false)
+		expect(await registry.getRestartableInstances()).toEqual([])
+		redis.values.delete(key)
+		expect(await registry.ownsLiveLease(lease)).toBe(false)
+		await registry.setReady(true)
+		expect(await registry.getReadyInstances()).toEqual([])
+		expect(await registry.ownsLiveLease(lease)).toBe(false)
+		expect(await registry.ownsLiveLease(registry.getLeaseEpoch())).toBe(true)
+		await registry.onModuleDestroy()
+	})
+
+	const redisUrl = process.env.RUNTIME_RESTART_TEST_REDIS_URL
+	if (redisUrl)
+		it('fences a replaced or expired lease in the actual heartbeat script', async () => {
+			const client = createClient({ url: redisUrl })
+			await client.connect()
+			process.env.XPERT_INSTANCE_ID = randomUUID()
+			const redis = {
+				get: (key: string) => client.get(key),
+				hGetAll: (key: string) => client.hGetAll(key),
+				eval: (script: string, options: { keys: string[]; arguments: string[] }) => client.eval(script, options)
+			}
+			const first = new InstanceRegistryService(redis)
+			const replacement = new InstanceRegistryService(redis)
+			try {
+				await first.onModuleInit()
+				const epoch = first.getLeaseEpoch()
+				await first.setReady(false, Date.now() + 5000, true)
+				expect(await first.getReadyInstances()).toEqual([])
+				expect(await first.getRestartableInstances()).toEqual([
+					{ instanceId: first.instanceId, bootId: first.bootId }
+				])
+				await client.del(`managed-connection:instance:${first.instanceId}`)
+				await first.setReady(true)
+				expect(await first.ownsLiveLease(epoch)).toBe(false)
+				expect(await first.getRestartableInstances()).toEqual([])
+				await replacement.onModuleInit()
+				await replacement.setReady(true)
+				await first.setReady(true)
+				expect(first.isLeaseValid()).toBe(false)
+				expect(await first.getReadyInstances()).toEqual([
+					{ instanceId: replacement.instanceId, bootId: replacement.bootId }
+				])
+			} finally {
+				await first.onModuleDestroy()
+				await replacement.onModuleDestroy()
+				await client.quit()
+			}
+		})
 
 	it('writes a drain after an older readiness heartbeat finishes', async () => {
 		const redis = new FakeRedis()
@@ -188,6 +260,10 @@ describe('InstanceRegistryService', () => {
 		const replacement = new InstanceRegistryService(redis)
 		await old.onModuleInit()
 		await replacement.onModuleInit()
+		await replacement.setReady(true)
+		await old.setReady(true)
+		expect(old.isLeaseValid()).toBe(false)
+		expect(await replacement.getReadyInstances()).toEqual([{ instanceId: 'api-1', bootId: replacement.bootId }])
 		await old.onModuleDestroy()
 		await expect(replacement.getRegisteredInstances()).resolves.toEqual([
 			{ instanceId: 'api-1', bootId: replacement.bootId }

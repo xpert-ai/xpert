@@ -1,12 +1,15 @@
-import { RELEASE_LOCK_SCRIPT, EXTEND_LOCK_SCRIPT, TRANSITION_ACTIVE_RESTART_SCRIPT } from './runtime-restart-scripts'
+import { publishPluginRestart, readPluginRestartReceipt, type RestartRequest } from './plugin-restart-approval'
+import { stalePluginRestart } from './plugin-restart-conflict'
+import { RuntimeRestartLocks } from './runtime-restart-locks'
+import { TRANSITION_ACTIVE_RESTART_SCRIPT } from './runtime-restart-scripts'
 import { RuntimeAdmissionMonitor } from './runtime-admission-monitor'
 import { ACTIVE_RESTART_KEY, readRestartMetadata, restartMetadataKey } from './runtime-restart-metadata'
 import { RUNTIME_TRAFFIC_OPTIONS, RuntimeTrafficOptions } from './runtime-traffic-options'
 import { drainRuntimeTraffic } from './runtime-traffic-withdrawal'
-import { awaitPluginRestartApproval } from './plugin-convergence-capacity'
+import { awaitPluginRestartApproval, canHandOffRestart, selectRestartParticipants } from './plugin-convergence-capacity'
 /**
  * Invariants:
- * - Only live, ready boots join a rollout; historical members remain available for audit.
+ * - Only approved outages may include plugin-blocked boots as restart targets; they never count as healthy peers.
  * - A process already satisfying every runtime requirement acknowledges without restarting.
  * - One candidate drains at a time; the last healthy replica needs explicit operator outage consent.
  * - Replacement admission and completion use the same published manifest; queued changes retain their follow-up rollout.
@@ -21,7 +24,7 @@ import {
 import { RuntimePluginAdmission, RestartRegistry } from './runtime-plugin-admission'
 import { createRestartMetadata, INITIAL_OPERATION_TTL_MS } from './runtime-rollout-policy'
 import { preparePluginStartupRetry, getPluginStartupFailure } from '../plugin/plugin-startup-state'
-import {
+import type {
 	IPluginRuntimeConvergenceStatus,
 	IPluginRuntimeSnapshot,
 	IRuntimePluginRequirement,
@@ -41,7 +44,7 @@ import {
 } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import { REDIS_CLIENT } from '../core/redis/types'
-import { InstanceRegistryService } from '../managed-connection/instance-registry.service'
+import { InstanceRegistryService, type RuntimePluginState } from '../managed-connection/instance-registry.service'
 import { PluginRuntimeGenerationStore, PLUGIN_GENERATION_KEY } from './plugin-runtime-generation.store'
 import type {
 	RuntimeRestartRedisClient,
@@ -64,7 +67,6 @@ const RESTART_CHANNEL = 'xpert:system:runtime:restart:events'
 const DEFAULT_SIGNAL_DELAY_MS = 750
 const DEFAULT_DRAIN_TIMEOUT_MS = 30_000
 const PENDING_TARGET_TIMEOUT_MS = 45_000
-const ACTIVE_RESTART_EXPIRY_GRACE_MS = 30_000
 const COORDINATOR_POLL_MS = 1_000
 
 @Injectable()
@@ -77,6 +79,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 	private processing = false
 	private bootstrapped = false
 	private readonly generations: PluginRuntimeGenerationStore
+	private readonly locks: RuntimeRestartLocks
 	private readonly targets: RuntimeRestartTargetStore
 
 	constructor(
@@ -94,6 +97,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 	) {
 		this.generations = new PluginRuntimeGenerationStore(redis)
 		this.targets = new RuntimeRestartTargetStore(redis)
+		this.locks = new RuntimeRestartLocks(redis)
 	}
 
 	async onModuleInit(): Promise<void> {
@@ -117,31 +121,17 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 		this.subscriber = undefined
 	}
 
-	async requestRestart(input: {
-		allowDowntime?: boolean
-		reason?: string
-		source: RestartOperationMetadata['source']
-		actorUserId?: string
-		tenantId?: string
-		sourceIp?: string
-		runtimeRequirements?: IRuntimePluginRequirement[]
-		expectedGeneration?: number
-	}): Promise<IRuntimeRestartResponse> {
+	async requestRestart(input: RestartRequest): Promise<IRuntimeRestartResponse> {
 		const runtimeRequirements = mergeRuntimeRequirements(input.runtimeRequirements ?? [])
 		if (runtimeRequirements.length) {
-			const generation = await this.generations.publish(
-				{
-					generation: 0,
-					requirements: runtimeRequirements,
-					source: 'interactive',
-					allowDowntime: input.source === 'interactive' && input.allowDowntime === true,
-					reason: input.reason,
-					actorUserId: input.actorUserId,
-					tenantId: input.tenantId,
-					sourceIp: input.sourceIp
-				},
-				input.expectedGeneration
+			const receipt = await publishPluginRestart(
+				input,
+				runtimeRequirements,
+				this.generations,
+				this.redis,
+				this.instanceRegistry
 			)
+			const { generation } = receipt
 			this.writeAuditLog('runtime.restart.queued', {
 				generation,
 				reason: input.reason,
@@ -150,16 +140,16 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 				sourceIp: input.sourceIp,
 				runtimeRequirements
 			})
-			await this.publish('plugin-generation-changed')
-			const restart = await this.ensurePendingPluginOperation()
-			if (!restart) {
-				throw new ServiceUnavailableException({
-					statusCode: 503,
-					errorCode: 'RUNTIME_RESTART_COORDINATION_UNAVAILABLE',
-					message: 'Runtime restart coordination is unavailable'
-				})
+			try {
+				await this.publish('plugin-generation-changed')
+				const restart = await this.ensurePendingPluginOperation()
+				if (restart) return { ...restart, pluginGeneration: generation }
+			} catch (error) {
+				this.logger.warn(
+					`Plugin restart generation ${generation} committed; dispatch pending: ${this.describeError(error)}`
+				)
 			}
-			return { ...restart, pluginGeneration: generation }
+			return { ...this.operationResponse(receipt), pluginGeneration: generation }
 		}
 
 		const activeRestartId = await this.redis.get(ACTIVE_RESTART_KEY)
@@ -169,6 +159,8 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 		const pendingPluginChanges = await this.generations.readPending()
 		const pluginGeneration = pendingPluginChanges.at(-1)?.generation ?? (await this.generations.current())
 
+		if (input.expectedGeneration !== undefined && input.expectedGeneration !== pluginGeneration)
+			throw stalePluginRestart()
 		return await this.startOperation({
 			reason: input.reason,
 			source: input.source,
@@ -230,7 +222,9 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 	async getStatus(restartId: string): Promise<IRuntimeRestartStatus | null> {
 		const metadata = await readRestartMetadata(this.redis, restartId)
 		if (!metadata) {
-			return null
+			return readPluginRestartReceipt(restartId, this.generations, (generation) =>
+				this.getPluginConvergenceStatus(generation)
+			)
 		}
 		const targets = await this.targets.read(restartId)
 		return restartStatus(metadata, targets)
@@ -280,8 +274,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 		const claimed =
 			input.source === 'plugin-catch-up'
 				? await this.generations.claimCatchUp(input.pluginGeneration, restartId, INITIAL_OPERATION_TTL_MS)
-				: (await this.redis.set(ACTIVE_RESTART_KEY, restartId, { NX: true, PX: INITIAL_OPERATION_TTL_MS })) ===
-					'OK'
+				: await this.generations.claimRestart(input.pluginGeneration, restartId, INITIAL_OPERATION_TTL_MS)
 		if (!claimed) {
 			throw this.restartInProgress((await this.redis.get(ACTIVE_RESTART_KEY)) ?? undefined)
 		}
@@ -291,7 +284,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 
 			return this.operationResponse(metadata)
 		} catch (error) {
-			await this.releaseLock(ACTIVE_RESTART_KEY, restartId)
+			await this.locks.release(ACTIVE_RESTART_KEY, restartId)
 			if (error instanceof ConflictException) {
 				throw error
 			}
@@ -306,11 +299,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 	private async prepareOperation(input: RestartOperationInput): Promise<RestartOperationMetadata> {
 		const restartId = randomUUID()
 		const requestedAt = new Date().toISOString()
-		const members = await this.instanceRegistry.getReadyInstances()
-		const participants = new Map(members.map((member) => [member.instanceId, member]))
-		if (input.source === 'plugin-catch-up')
-			participants.set(this.instanceRegistry.instanceId, this.instanceRegistry)
-		if (!participants.size) throw new Error('No healthy runtime replicas available')
+		const participants = await selectRestartParticipants(input, this.instanceRegistry)
 		const metadata = createRestartMetadata(
 			input,
 			restartId,
@@ -359,14 +348,16 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 		metadata.deadlineAt = operationDeadlineAt(metadata.targetReplicaCount, metadata.maxConcurrentRestarts)
 		metadata.phase = 'rolling'
 		metadata.preparing = false
-		await this.extendActiveRestart(metadata)
+		await this.locks.extendActive(metadata)
 		await this.redis.expire(this.targets.key(metadata.restartId), operationStateTtlSeconds(metadata))
 		await this.writeMetadata(metadata)
 		await this.publish(metadata.restartId)
 		void this.processActiveRestart()
 	}
 
-	private operationResponse(metadata: RestartOperationMetadata): IRuntimeRestartResponse {
+	private operationResponse(
+		metadata: Pick<RestartOperationMetadata, 'restartId' | 'requestedAt'>
+	): IRuntimeRestartResponse {
 		return {
 			accepted: true,
 			restartId: metadata.restartId,
@@ -391,7 +382,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 				return
 			}
 			if (!metadata) {
-				await this.releaseLock(ACTIVE_RESTART_KEY, restartId)
+				await this.locks.release(ACTIVE_RESTART_KEY, restartId)
 				return
 			}
 
@@ -470,6 +461,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 			}
 			if (!ownTarget || ownTarget.status === 'completed' || ownTarget.status === 'failed') return
 
+			const pluginState = this.instanceRegistry.getPluginState()
 			if (ownTarget.expectedBootId !== this.instanceRegistry.bootId) {
 				const startupFailure = getPluginStartupFailure()
 				if (startupFailure) {
@@ -487,7 +479,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 					admissionCheck.manifest?.requirements ??
 						metadata.admissionRequirements ??
 						metadata.runtimeRequirements,
-					this.instanceRegistry.getPluginState()
+					pluginState
 				)
 				if (result.status === 'waiting') return
 				if (result.status === 'failed') {
@@ -500,20 +492,31 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 					if (failed) await this.finishOperation(metadata, 'failed')
 					return
 				}
-				if (!this.admission.isStable()) return
-				await this.completeTarget(restartId, ownTarget, 'replacement-ready')
+				await this.completeTarget(
+					restartId,
+					ownTarget,
+					'replacement-ready',
+					admissionCheck.manifest?.generation ?? metadata.pluginGeneration,
+					pluginState
+				)
 				return
 			}
 
 			if (ownTarget.status === 'restarting') return
 			if (metadata.runtimeRequirements.length) {
 				const result = evaluateRuntimeRequirements(
-					metadata.runtimeRequirements,
-					this.instanceRegistry.getPluginState()
+					metadata.admissionRequirements ?? metadata.runtimeRequirements,
+					pluginState
 				)
 				if (result.status === 'waiting') return
 				if (result.status === 'satisfied') {
-					await this.completeTarget(restartId, ownTarget, 'already-current')
+					await this.completeTarget(
+						restartId,
+						ownTarget,
+						'already-current',
+						metadata.pluginGeneration,
+						pluginState
+					)
 					return
 				}
 			}
@@ -557,7 +560,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 				maxConcurrentRestarts,
 				deadlineAt: operationDeadlineAt(targetReplicaCount, maxConcurrentRestarts)
 			}
-			await this.extendActiveRestart(rolling)
+			await this.locks.extendActive(rolling)
 			await this.redis.expire(this.targets.key(rolling.restartId), operationStateTtlSeconds(rolling))
 			await this.writeMetadata(rolling)
 			this.writeAuditLog('runtime.restart.participants-registered', {
@@ -568,53 +571,63 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 			await this.publish(metadata.restartId)
 			return rolling
 		} finally {
-			await this.releaseLock(this.registrationKey(metadata.restartId), token)
+			await this.locks.release(this.registrationKey(metadata.restartId), token)
 		}
 	}
 
 	private async beginReplicaRestart(metadata: RestartOperationMetadata, target: RestartTargetState): Promise<void> {
-		if (this.lifecycle.readiness().status === 'ready' && !this.admission.isStable()) return
+		if (this.lifecycle.isLeavingService()) return
+		const lease = this.instanceRegistry.getLeaseEpoch()
+		const reason = this.admission.diagnostics().reason
+		if (reason === 'ready' ? !this.admission.isStable() : reason !== 'plugin-not-admitted') return
 		const lockToken = `${metadata.restartId}:${target.replicaId}:${this.instanceRegistry.bootId}:${randomUUID()}`
-		const restartSlot = await this.claimRestartSlot(metadata, lockToken)
+		const restartSlot = await this.locks.claimSlot(metadata.restartId, lockToken)
 		if (restartSlot === null) return
 
-		const healthy = await this.instanceRegistry.getReadyInstances()
-		const hasCapacity =
-			metadata.allowDowntime === true || healthy.some((item) => item.instanceId !== target.replicaId)
-		const currentTargets = await this.targets.read(metadata.restartId)
-		const current = currentTargets.find((item) => item.replicaId === target.replicaId)
-		if (
-			!hasCapacity ||
-			!current ||
-			current.status !== 'pending' ||
-			current.expectedBootId !== this.instanceRegistry.bootId ||
-			currentTargets.some((item) => item.status === 'failed' || item.status === 'restarting')
-		) {
-			await this.releaseRestartSlot(metadata.restartId, restartSlot, lockToken)
-			return
-		}
+		let restarting: RestartTargetState
+		let withdrawing = false
+		try {
+			const healthy = await this.instanceRegistry.getReadyInstances()
+			const hasCapacity =
+				metadata.allowDowntime === true || healthy.some((item) => item.instanceId !== target.replicaId)
+			const currentTargets = await this.targets.read(metadata.restartId)
+			const current = currentTargets.find((item) => item.replicaId === target.replicaId)
+			if (
+				!hasCapacity ||
+				!(await this.instanceRegistry.ownsLiveLease(lease)) ||
+				!current ||
+				current.status !== 'pending' ||
+				current.expectedBootId !== this.instanceRegistry.bootId ||
+				currentTargets.some((item) => item.status === 'failed' || item.status === 'restarting')
+			) {
+				return
+			}
 
-		preparePluginStartupRetry()
-		const startedAt = new Date().toISOString()
-		const restarting: RestartTargetState = {
-			...current,
-			status: 'restarting',
-			startedAt,
-			updatedAt: startedAt,
-			lockToken,
-			restartSlot
-		}
-		if (!(await this.targets.update(metadata.restartId, current, restarting, metadata.pluginGeneration))) {
-			await this.releaseRestartSlot(metadata.restartId, restartSlot, lockToken)
-			return
-		}
-		if (!this.lifecycle.beginWithdrawal({ restartId: metadata.restartId, requestedAt: metadata.requestedAt })) {
-			await this.targets.update(metadata.restartId, restarting, {
+			preparePluginStartupRetry()
+			const startedAt = new Date().toISOString()
+			restarting = {
 				...current,
-				updatedAt: new Date().toISOString()
-			})
-			await this.releaseRestartSlot(metadata.restartId, restartSlot, lockToken)
-			return
+				status: 'restarting',
+				startedAt,
+				updatedAt: startedAt,
+				lockToken,
+				restartSlot
+			}
+			if (!(await this.targets.update(metadata.restartId, current, restarting, metadata.pluginGeneration))) {
+				return
+			}
+			if (!this.lifecycle.beginWithdrawal({ restartId: metadata.restartId, requestedAt: metadata.requestedAt })) {
+				await this.targets.update(metadata.restartId, restarting, {
+					...current,
+					updatedAt: new Date().toISOString()
+				})
+				return
+			}
+
+			withdrawing = true
+		} finally {
+			// After withdrawal starts, the replacement or failed target owns the slot.
+			if (!withdrawing) await this.locks.releaseSlot(metadata.restartId, restartSlot, lockToken)
 		}
 
 		this.writeAuditLog('runtime.restart.replica-withdrawing', {
@@ -624,11 +637,15 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 			bootId: this.instanceRegistry.bootId
 		})
 		await this.instanceRegistry.setReady(false)
-		const timer = setTimeout(() => void this.terminateAfterDrain(metadata, restarting), this.signalDelayMs)
+		const timer = setTimeout(() => void this.terminateAfterDrain(metadata, restarting, lease), this.signalDelayMs)
 		timer.unref?.()
 	}
 
-	private async terminateAfterDrain(metadata: RestartOperationMetadata, target: RestartTargetState): Promise<void> {
+	private async terminateAfterDrain(
+		metadata: RestartOperationMetadata,
+		target: RestartTargetState,
+		lease: number
+	): Promise<void> {
 		try {
 			const state = { restartId: metadata.restartId, requestedAt: metadata.requestedAt }
 			const drained = await drainRuntimeTraffic(
@@ -648,6 +665,8 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 						)
 					)
 						throw new Error('No healthy peer remains before candidate restart')
+					if (!(await this.instanceRegistry.ownsLiveLease(lease)))
+						throw new Error('Restart candidate lost its lease')
 					return true
 				},
 				this.trafficOptions.withdrawalMs
@@ -676,16 +695,22 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 	private async completeTarget(
 		restartId: string,
 		target: RestartTargetState,
-		reason: 'already-current' | 'replacement-ready'
+		reason: 'already-current' | 'replacement-ready',
+		verifiedGeneration: number,
+		pluginState: RuntimePluginState | null
 	): Promise<void> {
+		const acknowledge = this.admission.prepareAcknowledgement(verifiedGeneration, pluginState)
+		if (!acknowledge) return
 		const updated = await this.targets.update(restartId, target, {
 			...target,
 			status: 'completed',
 			acknowledgedBootId: this.instanceRegistry.bootId,
+			verifiedGeneration,
 			updatedAt: new Date().toISOString()
 		})
 		if (!updated) return
-		await this.releaseTargetRestartSlot(restartId, target)
+		acknowledge()
+		await this.locks.releaseTargetSlot(restartId, target)
 		this.writeAuditLog('runtime.restart.replica-ready', {
 			completionScope: 'runtime',
 			restartId,
@@ -705,7 +730,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 		expectedGeneration?: number
 	): Promise<boolean> {
 		const updated = await this.targets.fail(restartId, target, error, expectedGeneration)
-		if (updated) await this.releaseTargetRestartSlot(restartId, target)
+		if (updated) await this.locks.releaseTargetSlot(restartId, target)
 		return updated
 	}
 
@@ -716,14 +741,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 	): Promise<void> {
 		const targets = await this.targets.read(metadata.restartId)
 		const error = operationError ?? targets.find((target) => target.status === 'failed')?.error
-		for (const generation of metadata.pluginGenerations) {
-			await this.generations.writeState({
-				generation,
-				status,
-				restartId: metadata.restartId,
-				...(error ? { error } : {})
-			})
-		}
+		await this.generations.finishRollout(metadata, targets, status, error)
 
 		let handoffPending = true
 		while (handoffPending) {
@@ -747,8 +765,12 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 				continue
 			}
 
-			if (currentGeneration > metadata.pluginGeneration) {
-				const changes = await this.generations.readChanges(metadata.pluginGeneration + 1, currentGeneration)
+			// A queued single-replica update must return to the approval path instead of holding the restart lock.
+			const changes =
+				currentGeneration > metadata.pluginGeneration
+					? await this.generations.readChanges(metadata.pluginGeneration + 1, currentGeneration)
+					: []
+			if (changes.length && (await canHandOffRestart(changes, this.instanceRegistry))) {
 				const followUp = await this.prepareOperation({
 					reason: `Converge plugin runtime generation ${currentGeneration}`,
 					source: 'plugin-follow-up',
@@ -869,16 +891,17 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 
 	private async reconcileLocalPlugins(): Promise<void> {
 		const desired = await this.generations.readDesired()
-		if (
-			!desired ||
-			desired.status !== 'completed' ||
-			['draining', 'withdrawing'].includes(this.lifecycle.readiness().status)
-		)
-			return
+		if (!desired || desired.status !== 'completed' || this.lifecycle.isLeavingService()) return
 		if (desired.generation !== (await this.generations.current())) return
 		const result = evaluateRuntimeRequirements(desired.requirements, this.instanceRegistry.getPluginState())
 		if (result.status !== 'failed') return
 		if (await this.generations.hasAttempted(this.instanceRegistry.instanceId, desired.generation)) return
+		if (
+			!(await this.instanceRegistry.getReadyInstances()).some(
+				(peer) => peer.instanceId !== this.instanceRegistry.instanceId
+			)
+		)
+			return
 		try {
 			await this.startOperation({
 				source: 'plugin-catch-up',
@@ -894,17 +917,7 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 
 	private async readOperationResponse(restartId: string): Promise<IRuntimeRestartResponse> {
 		const metadata = await readRestartMetadata(this.redis, restartId)
-		if (metadata) return this.operationResponse(metadata)
-
-		return {
-			accepted: true,
-			restartId,
-			mode: 'rolling-self-signal',
-			instanceId: this.lifecycle.instanceId,
-			requestedAt: new Date().toISOString(),
-			signalAfterMs: this.signalDelayMs,
-			drainTimeoutMs: this.drainTimeoutMs
-		}
+		return this.operationResponse(metadata ?? { restartId, requestedAt: new Date().toISOString() })
 	}
 
 	private async writeMetadata(metadata: RestartOperationMetadata): Promise<void> {
@@ -913,60 +926,6 @@ export class RuntimeRestartCoordinatorService implements OnModuleInit, OnApplica
 		})
 	}
 
-	private async releaseLock(key: string, value?: string): Promise<boolean> {
-		if (!value || !this.redis.eval) return false
-		try {
-			const result = await this.redis.eval(RELEASE_LOCK_SCRIPT, { keys: [key], arguments: [value] })
-			return Number(result) === 1
-		} catch (error) {
-			this.logger.warn(`Failed to release runtime restart lock: ${this.describeError(error)}`)
-			return false
-		}
-	}
-
-	private async extendActiveRestart(metadata: RestartOperationMetadata): Promise<void> {
-		if (!metadata.deadlineAt || !this.redis.eval) {
-			throw new Error('Redis scripting is required to extend the runtime restart deadline')
-		}
-		const remainingExecutionMs = Math.max(1, new Date(metadata.deadlineAt).getTime() - Date.now())
-		const result = await this.redis.eval(EXTEND_LOCK_SCRIPT, {
-			keys: [ACTIVE_RESTART_KEY],
-			arguments: [metadata.restartId, `${remainingExecutionMs + ACTIVE_RESTART_EXPIRY_GRACE_MS}`]
-		})
-		if (Number(result) !== 1) {
-			throw new Error(`Runtime restart ${metadata.restartId} lost its active lease before registration completed`)
-		}
-	}
-
-	private async claimRestartSlot(metadata: RestartOperationMetadata, lockToken: string): Promise<number | null> {
-		const batchSize = 1
-		for (let slot = 0; slot < batchSize; slot += 1) {
-			const claimed = await this.redis.set(this.restartSlotKey(metadata.restartId, slot), lockToken, {
-				NX: true,
-				PX: REPLICA_RESTART_TIMEOUT_MS
-			})
-			if (claimed === 'OK') return slot
-		}
-		return null
-	}
-
-	private async releaseTargetRestartSlot(restartId: string, target: RestartTargetState): Promise<boolean> {
-		if (typeof target.restartSlot === 'number') {
-			return await this.releaseRestartSlot(restartId, target.restartSlot, target.lockToken)
-		}
-		return await this.releaseLock(this.legacyTurnKey(restartId), target.lockToken)
-	}
-
-	private async releaseRestartSlot(restartId: string, slot: number, lockToken?: string): Promise<boolean> {
-		return await this.releaseLock(this.restartSlotKey(restartId, slot), lockToken)
-	}
-
-	private legacyTurnKey(restartId: string) {
-		return `xpert:system:runtime:restart:${restartId}:turn`
-	}
-	private restartSlotKey(restartId: string, slot: number) {
-		return `xpert:system:runtime:restart:${restartId}:slot:${slot}`
-	}
 	private registrationKey(restartId: string) {
 		return `xpert:system:runtime:restart:${restartId}:registration`
 	}

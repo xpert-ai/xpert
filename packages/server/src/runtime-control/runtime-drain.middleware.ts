@@ -82,6 +82,7 @@ export class RuntimeDrainMiddleware implements NestMiddleware {
 			// Scope discovery is required to repair organization plugin installations.
 			path === '/organization' ||
 			path === '/system/runtime/restart-capability' ||
+			path === '/system/runtime/plugin-state' ||
 			/^\/system\/runtime\/(restart\/[\w-]+|plugin-convergence\/\d+)$/.test(path)
 		)
 	}

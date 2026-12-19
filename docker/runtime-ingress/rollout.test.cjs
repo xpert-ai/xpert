@@ -169,18 +169,27 @@ test(
     // Both remaining replicas receive slow installs while a peer withdraws and restarts.
     const installRollIndex = (streamIndex + 1) % 3
     const installPeers = [0, 1, 2].filter((i) => i !== installRollIndex)
-    const installing = installPeers.map((i) =>
-      fetch(addresses[i] + '/__test/install', {
-        method: 'POST',
-        signal: AbortSignal.timeout(30000)
-      }).then(async (response) => {
-        assert.equal(response.status, 200)
-        return response.json()
+    const installing = Promise.allSettled(
+      installPeers.map(async (i) => {
+        const response = await fetch(addresses[i] + '/__test/install', {
+          method: 'POST',
+          signal: AbortSignal.timeout(30000)
+        })
+        return { status: response.status, result: await response.json() }
       })
     )
     const beforeInstallRoll = await status(installRollIndex)
     await request(addresses[installRollIndex] + '/__test/withdraw', { method: 'POST' })
-    await Promise.all(installing)
+    // Collect both outcomes before teardown. A competing writer may have completed after the first failure.
+    const outcomes = (await installing).map((entry, index) => ({
+      node: 'api' + installPeers[index],
+      ...(entry.status === 'fulfilled' ? entry.value : { transportError: String(entry.reason) })
+    }))
+    const eventsFile = path.join(dir, 'npm-events.jsonl')
+    if (outcomes.some((outcome) => outcome.status !== 200 || !outcome.result?.ok)) {
+      const events = fs.existsSync(eventsFile) ? fs.readFileSync(eventsFile, 'utf8') : ''
+      assert.fail(JSON.stringify({ outcomes, events }))
+    }
     await until(async () => {
       const s = await status(installRollIndex)
       return s.status === 'ready' && s.bootId !== beforeInstallRoll.bootId
@@ -190,7 +199,7 @@ test(
       assert.equal(s.admission.reason, 'ready')
       assert.ok(s.admission.validationAgeMs < 5000)
     }
-    const installs = fs.readFileSync(path.join(dir, 'npm-events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+    const installs = fs.readFileSync(eventsFile, 'utf8').trim().split('\n').map(JSON.parse)
     assert.deepEqual(
       installs.map((event) => event.action),
       ['start', 'finish'],
@@ -250,6 +259,15 @@ test(
         .status,
       200
     )
+    for (const [path, method] of [
+      ['plugin-state', 'GET'],
+      ['restart', 'POST']
+    ]) {
+      const url = origin + '/api/system/runtime/' + path
+      assert.equal((await request(url, { method })).status, 401)
+      assert.equal((await request(url, { method, headers: { authorization: 'Bearer test' } })).status, 200)
+    }
+    assert.equal((await request(origin + '/api/system/runtime/plugin-state', { method: 'POST' })).status, 503)
     for (const address of addresses) await request(address + '/__test/ready', { method: 'POST' })
     await until(async () => (await request(origin + '/api/list')).status === 200, 'recovery readmission')
     t.diagnostic(
@@ -257,3 +275,28 @@ test(
     )
   }
 )
+
+test('bundled installer preserves the failing npm exit code', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xpert-install-error-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  await require('./prepare-install-fixture.cjs')(path.resolve(__dirname, '../..'), dir)
+  // Run only the isolated fake npm. Keep failure injection out of the rolling replicas.
+  const diagnostic = execFileSync(
+    process.execPath,
+    [
+      '-e',
+      `require('./registry.cjs').installOrganizationPlugins('org-1', ['@test/slow@1.0.0'], {
+        rootDir: require('node:path').join(process.cwd(), 'plugins')
+      }).catch(error => console.log(error.message))`
+    ],
+    {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        PATH: [path.join(dir, 'bin'), path.dirname(process.execPath)].join(path.delimiter),
+        PLUGIN_TEST_FAIL: 'true'
+      }
+    }
+  )
+  assert.match(diagnostic, /exit 7\b/)
+})

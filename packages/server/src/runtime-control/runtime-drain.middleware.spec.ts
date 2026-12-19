@@ -83,6 +83,17 @@ describe('runtime recovery HTTP admission', () => {
 		expect((await send('/api/organization', 'GET')).status).toBe(503)
 	})
 
+	it('allows only authenticated snapshot reads while fenced, and none while draining', async () => {
+		const { send, lifecycle } = await fixture()
+		const path = '/api/system/runtime/plugin-state'
+		expect((await send(path, 'GET', false)).status).toBe(401)
+		expect((await send(path, 'GET')).status).toBe(200)
+		expect((await send(path, 'POST')).status).toBe(503)
+		expect((await send(path + '/extra', 'GET')).status).toBe(503)
+		lifecycle.beginDrain({ restartId: 'test', requestedAt: '' })
+		expect((await send(path, 'GET')).status).toBe(503)
+	})
+
 	it('serves normal authenticated business requests when ready', async () => {
 		const { send } = await fixture(true)
 		expect((await send('/api/xpert')).status).toBe(200)

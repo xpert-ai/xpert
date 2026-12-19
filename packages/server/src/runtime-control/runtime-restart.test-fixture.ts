@@ -12,7 +12,10 @@ import type { PluginGenerationState } from './runtime-restart.types'
 type Listener = (message: string) => void
 
 export class FakeRedis {
-	readonly members = new Map<string, { instanceId: string; bootId: string; ready: boolean; readyUntil: number }>()
+	readonly members = new Map<
+		string,
+		{ instanceId: string; bootId: string; ready: boolean; readyUntil: number; pluginBlockedUntil?: number }
+	>()
 	readonly values = new Map<string, string>()
 	readonly hashes = new Map<string, Map<string, string>>()
 	readonly expiresAt = new Map<string, number>()
@@ -60,9 +63,24 @@ export class FakeRedis {
 		return true
 	}
 
+	private preserveCompleted(desiredKey: string, activeKey: string, initial = false) {
+		this.expireKeyIfNeeded(activeKey)
+		const { generation: previous, status, ...prior } = Object.fromEntries(this.hashes.get(desiredKey) ?? [])
+		const active = this.hashes.get(activeKey)?.get('generation')
+		if (initial || (status === 'completed' && Number(previous) > Number(active ?? -1))) {
+			this.hashes.set(
+				activeKey,
+				new Map([
+					['generation', previous ?? '0'],
+					['requirements', JSON.stringify(Object.values(prior).map((value) => JSON.parse(value)))]
+				])
+			)
+		}
+	}
+
 	async eval(script: string, options: { keys: string[]; arguments: string[] }) {
 		if (script.includes('xpert-write-generation-state')) {
-			const [value, generation, ttl, restartId, mode] = options.arguments
+			const [value, generation, ttl, restartId, mode, rolloutGeneration] = options.arguments
 			const active = await this.get(options.keys[2])
 			if (mode === 'lost-catch-up') {
 				const prior = await this.get(options.keys[0])
@@ -86,11 +104,36 @@ export class FakeRedis {
 				const previous: PluginGenerationState = JSON.parse(previousValue)
 				if (previous.restartId || !['in_progress', 'awaiting_restart'].includes(previous.status)) return 0
 			}
+			const priorActive = await this.hGetAll(options.keys[5])
+			const verified = options.arguments.slice(6)
+			if (
+				next.status === 'completed' &&
+				generation === rolloutGeneration &&
+				((Number(generation) > Number(priorActive.rollout ?? priorActive.generation ?? -1) &&
+					Number(verified[0]) >= Number(priorActive.generation ?? -1)) ||
+					(mode === 'serving-only' && Number(verified[0]) > Number(priorActive.generation ?? -1)))
+			) {
+				const fields = new Map([
+					['rollout', rolloutGeneration],
+					['generation', verified[0]]
+				])
+				for (const [index, id] of verified.entries()) {
+					const snapshot =
+						id === '0'
+							? '[]'
+							: ((await this.get(options.keys[6 + index])) ??
+								(id === priorActive.generation ? priorActive.requirements : null))
+					if (!snapshot) throw new Error('Missing completed plugin manifest')
+					fields.set(index === 0 ? 'requirements' : 'manifest:' + id, snapshot)
+				}
+				this.hashes.set(options.keys[5], fields)
+			}
+			if (mode === 'serving-only') return 1
 			await this.set(options.keys[0], value)
 			if (next.status === 'completed' || next.status === 'failed') {
-				for (const key of [options.keys[0], ...options.keys.slice(3)]) await this.expire(key, Number(ttl))
+				for (const key of [options.keys[0], ...options.keys.slice(3, 5)]) await this.expire(key, Number(ttl))
 			} else if (next.source !== 'plugin-catch-up') {
-				for (const key of options.keys.slice(3)) {
+				for (const key of options.keys.slice(3, 5)) {
 					await this.get(key)
 					this.expiresAt.delete(key)
 				}
@@ -98,10 +141,16 @@ export class FakeRedis {
 			if (current) await this.hSet(options.keys[1], 'status', next.status)
 			return 1
 		}
+		if (script.includes('xpert-claim-runtime-restart')) {
+			const [generation, restartId, ttl] = options.arguments
+			if ((this.values.get(options.keys[0]) ?? '0') !== generation) return -1
+			return (await this.set(options.keys[1], restartId, { NX: true, PX: Number(ttl) })) === 'OK' ? 1 : 0
+		}
 		if (script.includes('xpert-start-plugin-catch-up')) {
 			const [generation, restartId, ttl] = options.arguments
 			const desired = await this.hGetAll(options.keys[0])
 			if (desired.generation !== generation || desired.status !== 'completed') return 0
+			this.preserveCompleted(options.keys[0], options.keys[3])
 			if ((await this.set(options.keys[1], restartId, { NX: true, PX: Number(ttl) })) !== 'OK') return 0
 			await this.hSet(options.keys[0], 'status', 'in_progress')
 			await this.set(
@@ -156,6 +205,7 @@ export class FakeRedis {
 			}
 			const generationKey = options.keys[0]
 			const generation = Number.parseInt(this.values.get(generationKey) ?? '0', 10) + 1
+			this.preserveCompleted(options.keys[1], options.keys[3], generation === 1)
 			this.values.set(generationKey, `${generation}`)
 			change.generation = generation
 			const prefix = options.arguments[1]
@@ -276,16 +326,32 @@ export async function createNode(
 	trafficOptions: RuntimeTrafficOptions = readRuntimeTrafficOptions({})
 ): Promise<RuntimeNode> {
 	redis.members.set(replicaId, { instanceId: replicaId, bootId, ready: false, readyUntil: Date.now() + 45_000 })
+	let leaseEpoch = 1
+	let lastHeartbeat = Date.now()
+	const getLeaseEpoch = () => {
+		if (Date.now() - lastHeartbeat >= 45_000) leaseEpoch++
+		lastHeartbeat = Date.now()
+		return leaseEpoch
+	}
 	const registry = {
 		instanceId: replicaId,
 		bootId,
 		getReadyInstances: async () =>
 			Array.from(redis.members.values()).filter((member) => member.ready && member.readyUntil > Date.now()),
+		getRestartableInstances: async () =>
+			Array.from(redis.members.values()).filter(
+				(member) =>
+					(member.ready && member.readyUntil > Date.now()) || (member.pluginBlockedUntil ?? 0) > Date.now()
+			),
+		getLeaseEpoch,
+		ownsLiveLease: async (epoch: number) =>
+			epoch === getLeaseEpoch() && redis.members.get(replicaId)?.bootId === bootId,
 		isLeaseValid: () => redis.members.get(replicaId)?.bootId === bootId,
-		setReady: async (ready: boolean, validUntil: number) => {
+		setReady: async (ready: boolean, validUntil = 0, pluginBlocked = false) => {
 			const member = redis.members.get(replicaId)
 			if (member?.bootId === bootId) {
 				member.ready = ready
+				member.pluginBlockedUntil = pluginBlocked ? validUntil : 0
 				member.readyUntil = validUntil
 			}
 		},

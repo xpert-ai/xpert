@@ -49,6 +49,8 @@ Redis stores desired state, instance leases and restart operations. Local admiss
 
 Plugin installation or runtime requirement changes publish a generation. Redis atomically records the change, cumulative requirements and state. The desired manifest persists independently of expiring history, so history expiry cannot admit a process that violates current requirements.
 
+Redis stores serving manifests separately from the desired manifest. Each already-current or replacement boot acknowledges the exact published generation it verified. Once the rollout succeeds, Redis atomically replaces the set of serving manifests with the complete snapshots those boots verified. Each boot can recover only against its own verified generation. Failures, publication and history expiry leave these snapshots intact. An upgrade can initialize them from a completed legacy manifest.
+
 Convergence states are `in_progress`, `awaiting_restart`, `completed` and `failed`. Insufficient healthy capacity without explicit downtime approval leaves work waiting for reassessment when capacity returns. Failed generations require an explicitly published new generation instead of unlimited automatic retries. Queued changes do not inherit a previous batch's downtime approval.
 
 Installation, actual plugin loading, requirement satisfaction, ingress readmission and business acceptance remain distinct release outcomes.
@@ -58,6 +60,10 @@ Installation, actual plugin loading, requirement satisfaction, ingress readmissi
 An operation moves from `collecting` to `rolling`. Targets move through `pending`, `restarting` and `completed`, or enter `failed`. There is currently one concurrent restart slot. Redis locks, conditional target updates and atomic operation handoff prevent coordinators from advancing the same target twice.
 
 A target binds the registered replica identity to its old `expectedBootId`. A replacement confirms its return using a new `bootId`. A replica already satisfying all operation requirements may acknowledge without restarting. The HTTP readiness `instanceId` is a lifecycle process identifier; correlate it with registry replica and boot identities rather than treating every instance identifier as interchangeable.
+
+Only ready boots count towards healthy capacity. Explicit downtime approval for this operation can also target a listening boot with a valid lease and a fresh plugin rejection. If every boot is blocked by plugin admission, the pending change waits in `awaiting_restart`. The coordinator verifies ownership of the same lease before withdrawal, drain and signalling. Errors before withdrawal release the restart slot using its ownership token.
+
+A supplied `expectedGeneration` is checked even for an empty requirements list. Direct restarts check it atomically when claiming the operation lock. Plugin restarts check it alongside the requirements at publication. If no operation is running and no boot is eligible, the coordinator rejects downtime approval before storing it. Once publication succeeds, a dispatch delay returns HTTP 202 with a trackable `pluginGeneration` and `restartId`.
 
 ### HTTP lifecycle
 
@@ -90,7 +96,7 @@ The monitor runs in the same Node.js process as the API. It cannot isolate event
 
 - Matching the latest desired manifest permits admission only with listening startup state and a valid lease.
 - During a rollout, only a recognized replacement may join against a verified manifest. Shared configuration may already contain queued updates, so the replacement may also match an atomically published cumulative manifest, including an intermediate generation. It cannot combine individual plugin versions, rewrite the operation snapshot or inherit new downtime approval. Arbitrary new or returning boots cannot use this exception.
-- An unfinished or failed rollout may retain continuously admitted old processes. Validation or lease expiry breaks continuity; resuming the monitor alone cannot readmit an old manifest.
+- Validation expiry fences traffic immediately. During a pending or failed update, a fresh check may restore a previously stable boot only under the same continuous lease, with unchanged loaded plugins matching the same active generation. Only unchanged failures attested by provider preflight isolation may be retained. Rollout completion still requires strict satisfaction of plugin requirements. New boots, renewed leases after loss, withdrawal and drain cannot use this recovery path.
 - Failed-candidate recovery follows explicit startup restoration rules. A check exception does not mark the process healthy; previous validation may remain usable until its deadline, after which admission closes.
 - Registry readiness includes lifecycle state, preventing refresh from advertising withdrawing or draining processes as ready.
 
@@ -141,11 +147,11 @@ The default five-second withdrawal window is a bounded propagation assumption ti
 
 With no ready backend, ordinary requests receive structured `503 RUNTIME_NOT_READY`, `Retry-After: 5` and `Cache-Control: no-store`. Only the following recovery routes may fall back to a TCP-reachable process. API authentication and tenant / organization authorization still run, and draining processes still reject requests.
 
-| Method | Recovery paths                                                                                                                                          |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/plugin`, `/api/system/runtime/restart-capability`, `/api/system/runtime/restart/:restartId`, `/api/system/runtime/plugin-convergence/:generation` |
-| POST   | `/api/auth/login`, `/api/plugin`, `/api/plugin/by-names`, `/api/plugin/configuration`, `/api/plugin/refresh`, `/api/system/runtime/restart`             |
-| PUT    | `/api/plugin/configuration`                                                                                                                             |
+| Method | Recovery paths                                                                                                                                                                              |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/plugin`, `/api/system/runtime/restart-capability`, `/api/system/runtime/plugin-state`, `/api/system/runtime/restart/:restartId`, `/api/system/runtime/plugin-convergence/:generation` |
+| POST   | `/api/auth/login`, `/api/plugin`, `/api/plugin/by-names`, `/api/plugin/configuration`, `/api/plugin/refresh`, `/api/system/runtime/restart`                                                 |
+| PUT    | `/api/plugin/configuration`                                                                                                                                                                 |
 
 Maintain ingress ACLs alongside `RuntimeDrainMiddleware.isRecoveryRequest()`. This is not a general admission bypass for every plugin management endpoint. Recovery routing cannot work if no process is listening.
 

@@ -83,12 +83,68 @@ describe('Plugin convergence capacity recovery', () => {
 			source: 'plugin-change',
 			requirements: [requirement]
 		})
-		const unready = await createNode(redis, 'api-1', 'boot-1', oldPluginState())
+		const unready = await createNode(redis, 'api-1', 'boot-1', null)
 		nodes.push(unready)
 		await advance(10_000)
 		expect(await generations.readState(generation)).toMatchObject({ status: 'in_progress' })
+		expect(await unready.registry.getRestartableInstances()).toEqual([])
 		expect(await redis.get('xpert:system:runtime:restart:active')).toBeNull()
 		expect(unready.signaler.signal).not.toHaveBeenCalled()
+	})
+
+	it('requires explicit consent for a live plugin-blocked boot, then waits for a stable replacement', async () => {
+		const generation = await generations.publish({
+			generation: 0,
+			source: 'plugin-change',
+			requirements: [requirement]
+		})
+		const unready = await createNode(redis, 'api-1', 'boot-1', oldPluginState())
+		nodes.push(unready)
+		await advance(10_000)
+		expect(await generations.readState(generation)).toMatchObject({ status: 'awaiting_restart' })
+		expect(await unready.registry.getReadyInstances()).toEqual([])
+		expect(unready.lifecycle.trackRequest()).toBeNull()
+		expect(await redis.get('xpert:system:runtime:restart:active')).toBeNull()
+		expect(unready.signaler.signal).not.toHaveBeenCalled()
+		await expect(unready.coordinator.requestRestart({ source: 'interactive' })).rejects.toMatchObject({
+			response: { statusCode: 503, errorCode: 'RUNTIME_RESTART_COORDINATION_UNAVAILABLE' }
+		})
+		const restart = await unready.coordinator.requestRestart({
+			source: 'interactive',
+			allowDowntime: true,
+			expectedGeneration: generation,
+			runtimeRequirements: [requirement]
+		})
+		await advance(TRAFFIC_WITHDRAWAL_MS + 3_000)
+		expect(unready.signaler.signal).toHaveBeenCalledTimes(1)
+		expect(await unready.registry.getRestartableInstances()).toEqual([])
+		expect(await generations.readActive()).toMatchObject({ generation: 0 })
+		await unready.destroy()
+		const replacement = await createNode(redis, 'api-1', 'boot-2', loadedPluginState())
+		nodes.push(replacement)
+		await advance(2_000)
+		expect(await generations.readActive()).toMatchObject({ generation: 0 })
+		await advance(6_000)
+		expect(await generations.readActive()).toEqual({
+			generation: restart.pluginGeneration,
+			requirements: [requirement]
+		})
+		expect(await generations.readState(generation)).toMatchObject({ status: 'completed' })
+		expect(replacement.signaler.signal).not.toHaveBeenCalled()
+	})
+
+	it('cancels an approved restart when the boot loses its lease during withdrawal', async () => {
+		await generations.publish({ generation: 0, source: 'plugin-change', requirements: [requirement] })
+		const blocked = await createNode(redis, 'api-1', 'boot-1', oldPluginState())
+		nodes.push(blocked)
+		await advance(2_000)
+		const restart = await blocked.coordinator.requestRestart({ source: 'interactive', allowDowntime: true })
+		await advance(2_000)
+		expect(blocked.lifecycle.isLeavingService()).toBe(true)
+		redis.members.delete('api-1')
+		await advance(TRAFFIC_WITHDRAWAL_MS + 2_000)
+		expect(blocked.signaler.signal).not.toHaveBeenCalled()
+		expect(await blocked.coordinator.getStatus(restart.restartId)).toMatchObject({ status: 'failed' })
 	})
 
 	it('keeps failed outcomes blocked when capacity recovers', async () => {

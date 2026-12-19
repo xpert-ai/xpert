@@ -50,6 +50,8 @@ export type RestartTargetState = {
 	updatedAt: string
 	startedAt?: string
 	acknowledgedBootId?: string
+	/** Exact published manifest verified by this boot, which may supersede the requested one. */
+	verifiedGeneration?: number
 	observedBootId?: string
 	lockToken?: string
 	restartSlot?: number
@@ -57,6 +59,8 @@ export type RestartTargetState = {
 }
 
 export type PluginGenerationChange = {
+	approvalId?: string
+	requestedAt?: string
 	publicationId?: string
 	generation: number
 	requirements: IRuntimePluginRequirement[]

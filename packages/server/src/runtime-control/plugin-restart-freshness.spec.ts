@@ -48,7 +48,7 @@ describe.each(redisUrl ? ['fake', 'redis'] : ['fake'])('Plugin restart freshness
 			ttl = async (key) => {
 				if ((await fake.get(key)) === null) return -2
 				const expiresAt = fake.expiresAt.get(key)
-				return expiresAt === undefined ? -1 : Math.ceil((expiresAt - Date.now()) / 1000)
+				return expiresAt === undefined ? -1 : Math.ceil((expiresAt - Date.now()) / 1_000)
 			}
 		}
 		store = new PluginRuntimeGenerationStore(redis)
@@ -58,6 +58,72 @@ describe.each(redisUrl ? ['fake', 'redis'] : ['fake'])('Plugin restart freshness
 	})
 	afterAll(async () => {
 		await client?.quit()
+	})
+
+	it('checks the approved generation in the same operation as claiming the restart lock', async () => {
+		await store.publish(change())
+		await expect(store.claimRestart(2, 'stale', 60_000)).rejects.toMatchObject({ response: { statusCode: 409 } })
+		expect(await store.claimRestart(3, 'current', 60_000)).toBe(true)
+		expect(await store.claimRestart(3, 'duplicate', 60_000)).toBe(false)
+		expect(await redis.get('xpert:system:runtime:restart:active')).toBe('current')
+	})
+
+	it('keeps only the complete manifests verified in the last rollout and fences stale completion', async () => {
+		const pluginGeneration = await store.publish(change([{ ...current, runtimeRevision: 'requested' }]))
+		const first = { ...current, runtimeRevision: 'early' }
+		const second = { ...current, runtimeRevision: 'late' }
+		const early = await store.publish(change([first]))
+		const late = await store.publish(change([second]))
+		const key = 'xpert:system:runtime:restart:active'
+		const target = (replicaId: string, verifiedGeneration: number) => ({
+			replicaId,
+			verifiedGeneration,
+			expectedBootId: 'old',
+			acknowledgedBootId: 'new',
+			status: 'completed' as const,
+			updatedAt: ''
+		})
+		const operation = { pluginGeneration, pluginGenerations: [pluginGeneration], restartId: 'rolling' }
+		const verified = [target('a', early), target('b', late), target('c', early)]
+		await redis.set(key, operation.restartId)
+		await store.finishRollout(operation, verified, 'completed')
+		expect(await store.readActive()).toEqual({ generation: late, requirements: [second] })
+		expect(await store.readActive(early)).toEqual({ generation: early, requirements: [first] })
+		expect(await store.readActive(pluginGeneration)).toBeNull()
+		expect(await store.readState(pluginGeneration)).toMatchObject({ status: 'completed' })
+		expect((await store.readPending()).map((item) => item.generation)).toEqual([early, late])
+		await redis.set(key, 'followup')
+		await store.finishRollout(
+			{ pluginGeneration: late, pluginGenerations: [early, late], restartId: 'followup' },
+			[target('a', late)],
+			'completed'
+		)
+		await store.finishRollout(operation, verified, 'completed')
+		expect(await store.readActive(early)).toBeNull()
+		expect(await store.readActive()).toEqual({ generation: late, requirements: [second] })
+	})
+
+	it('tracks a newer boot on a plain restart without settling the queued change', async () => {
+		const before = await store.readState(2)
+		const queued = await store.publish(change([{ ...current, runtimeRevision: 'queued' }]))
+		await redis.set('xpert:system:runtime:restart:active', 'plain')
+		await store.finishRollout(
+			{ pluginGeneration: 2, pluginGenerations: [], restartId: 'plain' },
+			[
+				{
+					replicaId: 'api',
+					expectedBootId: 'old',
+					acknowledgedBootId: 'new',
+					status: 'completed',
+					updatedAt: '',
+					verifiedGeneration: queued
+				}
+			],
+			'completed'
+		)
+		expect(await store.readActive()).toMatchObject({ generation: queued })
+		expect(await store.readState(2)).toEqual(before)
+		expect(await store.readState(queued)).toMatchObject({ status: 'in_progress' })
 	})
 
 	it('recovers later publications when a late catch-up loses its lease after its original history expired', async () => {
@@ -96,6 +162,41 @@ describe.each(redisUrl ? ['fake', 'redis'] : ['fake'])('Plugin restart freshness
 			expect(seconds).toBeGreaterThan(86_390)
 			expect(seconds).toBeLessThanOrEqual(86_400)
 		}
+	})
+
+	it('retains only the completed batch snapshot past expiry, including with queued publications', async () => {
+		const pending = await store.publish(change([{ ...current, runtimeRevision: 'candidate' }]))
+		const other = { ...current, scopeKey: 'other' }
+		const head = await store.publish(change([other]))
+		const queued = await store.publish(change([{ ...current, runtimeRevision: 'future' }]))
+		await store.writeState({ generation: pending, status: 'completed' }, head)
+		expect(await store.readActive()).toEqual({ generation: 2, requirements: [current] })
+		await store.writeState({ generation: head, status: 'completed' }, head)
+		const active = {
+			generation: head,
+			requirements: expect.arrayContaining([{ ...current, runtimeRevision: 'candidate' }, other])
+		}
+		expect(await store.readActive()).toEqual(active)
+		await store.writeState({ generation: queued, status: 'failed' })
+		await store.writeState({ generation: pending, status: 'completed' })
+		await redis.expire(`xpert:system:plugin-runtime:generation:${head}:requirements`, 0)
+		expect(await new PluginRuntimeGenerationStore(redis).readActive()).toEqual(active)
+	})
+
+	it('upgrades legacy catch-up even when its frozen history has already expired', async () => {
+		await redis.expire('xpert:system:plugin-runtime:active', 0)
+		await redis.expire('xpert:system:plugin-runtime:generation:2:requirements', 0)
+		expect(await store.claimCatchUp(2, 'legacy', 60_000)).toBe(true)
+		await store.writeState({ generation: 2, status: 'completed', restartId: 'legacy' })
+		expect(await store.readActive()).toEqual({ generation: 2, requirements: [current] })
+	})
+
+	it('seeds the serving snapshot from a legacy completed manifest on the next publication', async () => {
+		await redis.expire('xpert:system:plugin-runtime:active', 0)
+		await redis.expire('xpert:system:plugin-runtime:generation:2:requirements', 0)
+		expect(await store.readActive()).toBeNull()
+		await store.publish(change([{ ...current, runtimeRevision: 'future' }]))
+		expect(await store.readActive()).toEqual({ generation: 2, requirements: [current] })
 	})
 
 	it('reports a missing pending publication instead of silently dropping it', async () => {
