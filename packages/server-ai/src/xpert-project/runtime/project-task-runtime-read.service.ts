@@ -13,7 +13,7 @@ import { AgentInvocationEntity } from '../../agent-invocation/invocation.entity'
 import { invocationCanRelease } from '../../agent-invocation/invocation-control-evidence'
 import { XpertProjectTask } from '../entities/project-task.entity'
 import { XpertProjectAccessService } from '../services/project-access.service'
-import { projectTaskInvocationView } from './project-task-invocation-view'
+import { projectTaskInvocationView, runtimeToolId } from './project-task-invocation-view'
 import { ProjectTaskRuntimeContextService } from './project-task-runtime-context.service'
 import { projectTaskRuntimeError } from './project-task-runtime.errors'
 import { createProjectTaskSpecificationSnapshot } from './project-task-specification'
@@ -128,7 +128,7 @@ export class ProjectTaskRuntimeReadService {
                 controlEvidence: invocation.controlEvidence,
                 invocationRevision: invocation.revision,
                 runtimeProvider: invocation.request.target.provider,
-                runtimeToolId: invocation.handle?.runner?.tool.id,
+                runtimeToolId: runtimeToolId(invocation.handle),
                 executionBudget: invocation.handle?.runner?.executionBudget && {
                     maxDurationSeconds: invocation.handle.runner.executionBudget.maxDurationSeconds,
                     deadline: invocation.handle.runner.executionBudget.deadline

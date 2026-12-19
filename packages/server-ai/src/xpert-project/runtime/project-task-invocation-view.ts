@@ -1,11 +1,23 @@
 import { invocationCanRelease } from '../../agent-invocation/invocation-control-evidence'
 import { IXpertProjectTaskExecution } from '@xpert-ai/contracts'
-import { AgentInvocation, projectPipelineInvocationScopeSchema } from '@xpert-ai/plugin-sdk'
+import { AgentInvocation, AgentRuntimeHandle, projectPipelineInvocationScopeSchema } from '@xpert-ai/plugin-sdk'
 import { EntityManager, In } from 'typeorm'
 import { ProjectPipelineTaskLinkEntity } from '../pipeline/persistence/pipeline.entity'
 import { AgentInvocationEntity } from '../../agent-invocation/invocation.entity'
 import { sameInvocationData } from '../../agent-invocation/invocation-runtime'
 import { reviewReport } from './project-task-evidence'
+
+/**
+ * Runner receipts expose the tool directly when the host owns the process.
+ * Plugin runtimes may only have a durable handle, so they persist the same
+ * provider-neutral tool ID in metadata. Provider names remain opaque.
+ */
+export function runtimeToolId(handle?: AgentRuntimeHandle | null) {
+    const runnerToolId = handle?.runner?.tool?.id
+    if (runnerToolId) return runnerToolId
+    const metadata = handle?.metadata?.codingToolId
+    return typeof metadata === 'string' && metadata.length > 0 ? metadata : undefined
+}
 
 /** Read projection only. The legacy attempt status never replaces the full Invocation status. */
 export function projectTaskInvocationView<T extends IXpertProjectTaskExecution>(
@@ -54,7 +66,7 @@ export function projectTaskInvocationView<T extends IXpertProjectTaskExecution>(
         status,
         invocationStatus: invocation.status === 'cancelled' && !released ? 'cancelling' : invocation.status,
         runtimeProvider: invocation.request.target.provider,
-        runtimeToolId: invocation.handle?.runner?.tool.id,
+        runtimeToolId: runtimeToolId(invocation.handle),
         runtimeStartedAt: invocation.progress?.startedAt ?? null,
         runtimeCompletedAt: released ? (invocation.completedAt ?? null) : null
     }
