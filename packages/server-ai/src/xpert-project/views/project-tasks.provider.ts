@@ -334,6 +334,15 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                     pipelineBindingsPageInput.parse(request.input)
                 )
             }
+        if (
+            actionKey === 'pipeline-analytics' &&
+            request.input &&
+            typeof request.input === 'object' &&
+            'window' in request.input
+        ) {
+            const { window } = z.object({ window: projectPipelineAnalyticsInputSchema }).strict().parse(request.input)
+            return { success: true, data: await this.pipelineAnalytics.dashboard(this.context(context), window) }
+        }
         if (actionKey === 'pipeline-analytics')
             return {
                 success: true,
@@ -364,28 +373,32 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 .object({
                     instanceId: z.string().uuid(),
                     roundId: z.string().uuid().optional(),
+                    includeClock: z.literal(true).optional(),
                     contractVersion: z.literal(2).optional()
                 })
                 .strict()
                 .parse(request.input)
             const taskContext = this.context(context)
             const compact = useCompactPipelineGraph(taskContext.projectId, input.contractVersion)
-            const graph = await this.pipelines.graph(taskContext, input.instanceId, {
-                roundId: input.roundId,
-                ...(compact ? { compact: true } : {})
-            })
+            const options = { roundId: input.roundId, ...(compact ? { compact: true } : {}) }
+            const { graph, clock } = input.includeClock
+                ? await this.pipelines.graphView(taskContext, input.instanceId, options)
+                : { graph: await this.pipelines.graph(taskContext, input.instanceId, options), clock: null }
             return {
                 success: true,
                 data: compact
                     ? {
                           ...graph,
+                          clock,
                           tasks: {
                               ...graph.tasks,
                               tasks: taskIndexDto(graph.tasks),
                               executions: graph.tasks.executions.map(executionSummaryDto)
                           }
                       }
-                    : graph
+                    : input.includeClock
+                      ? { ...graph, clock }
+                      : graph
             }
         }
         if (actionKey === 'pipeline-refresh') {

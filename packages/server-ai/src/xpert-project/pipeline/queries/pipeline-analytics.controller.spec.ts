@@ -13,7 +13,7 @@ describe('Project Pipeline analytics HTTP boundary', () => {
     const projectId = randomUUID(),
         input = { from: '2026-10-18T00:00:00Z', to: '2026-10-19T00:00:00Z' }
     const access = { assertCanRead: jest.fn() },
-        analytics = { read: jest.fn(async () => ({})) }
+        analytics = { overview: jest.fn(async () => ({})), read: jest.fn(async () => ({})) }
     let app: INestApplication, url: string
     beforeAll(async () => {
         const module = await Test.createTestingModule({
@@ -49,6 +49,14 @@ describe('Project Pipeline analytics HTTP boundary', () => {
     it('uses the authenticated Project scope and validates the time window', async () => {
         expect((await get(input)).status).toBe(200)
         expect(analytics.read).toHaveBeenCalledWith({ projectId, actor }, input)
+    })
+    it('uses the same authenticated task scope for the project landing page', async () => {
+        const endpoint = `${url}/${projectId}/pipelines/overview`
+        expect((await fetch(endpoint)).status).toBe(200)
+        expect(analytics.overview).toHaveBeenCalledWith({ projectId, actor })
+        access.assertCanRead.mockRejectedValue(new ForbiddenException())
+        expect((await fetch(endpoint)).status).toBe(403)
+        expect(analytics.overview).toHaveBeenCalledTimes(1)
     })
     it.each([
         {},

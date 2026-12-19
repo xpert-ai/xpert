@@ -1,3 +1,5 @@
+import { runClock } from './pipeline-cycle'
+import { ProjectPipelineEventEntity } from '../persistence/pipeline.entity'
 import { AuthorizationService } from '@xpert-ai/server-core'
 import { resolveTaskReadAccess } from '../../services/project-task-read-access'
 import { readPipelineResponsibilities } from './pipeline-participants'
@@ -97,6 +99,15 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
         instanceId: string,
         input: { roundId?: string; compact?: boolean } = {}
     ): Promise<ProjectPipelineGraph> {
+        return (await this.graphView(context, instanceId, input, false)).graph
+    }
+
+    async graphView(
+        context: ProjectPipelineContext,
+        instanceId: string,
+        input: { roundId?: string; compact?: boolean },
+        includeClock = true
+    ) {
         const access = await resolveTaskReadAccess(this.access, context, this.authorization)
         const dispatchEnabled = pipelineDispatchEnabled()
         const commandAllowed = pipelineCommandCapability().allowed
@@ -299,6 +310,27 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
                 )
             )
             return {
+                clock:
+                    includeClock && instance.currentRunId === run.id
+                        ? runClock(
+                              instance,
+                              run,
+                              historical
+                                  ? await manager.findOneByOrFail(ProjectPipelineRoundEntity, {
+                                        ...scope,
+                                        id: instance.currentRoundId,
+                                        runId: run.id
+                                    })
+                                  : round,
+                              ['completed', 'cancelled'].includes(run.state)
+                                  ? ((await manager.findOneBy(ProjectPipelineEventEntity, {
+                                        ...scope,
+                                        instanceId,
+                                        revision: instance.revision
+                                    })) ?? undefined)
+                                  : undefined
+                          )
+                        : null,
                 instance,
                 historical,
                 runId: run.id,
@@ -390,7 +422,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
             adapter?.kind === 'subject' ? adapter : undefined,
             (ref) => this.adapters.resolve('policy', ref, context.actor)
         )
-        return {
+        const result: ProjectPipelineGraph = {
             projectId: context.projectId,
             instance: summary(saved.instance),
             responsibilities,
@@ -447,6 +479,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
                 executions: graph.executions.filter((execution) => taskIds.has(execution.taskId))
             }
         }
+        return { graph: result, clock: saved.clock }
     }
 
     async rounds(context: ProjectPipelineContext, instanceId: string, input: { after?: string; limit?: number } = {}) {
