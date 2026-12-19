@@ -3172,6 +3172,14 @@
         "Unavailable": "專案主助理暫時無法使用。"
       },
       "OverviewPage": {
+        "PipelineSummary": "流水線概況",
+        "PipelineLink": "查看流水線",
+        "PipelineDone": "已完成流水線",
+        "PipelineWaiting": "等待中的流水線",
+        "PipelineMean": "平均交付週期",
+        "PipelineLatest": "最近一次交付歷時",
+        "PipelineSamples": "基於 {{count}} 條可計時交付",
+        "PipelineError": "暫時無法載入流水線概況",
         "Title": "專案概覽",
         "Description": "查看專案進度，與專案專家協作。",
         "Details": "查看詳情",

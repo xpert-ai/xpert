@@ -1,3 +1,4 @@
+import { ProjectPipelineSummaryComponent } from './project-pipeline-summary.component'
 import { Component, computed, inject } from '@angular/core'
 import { RouterLink } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
@@ -9,7 +10,7 @@ import { XpertProjectFacade } from './project.facade'
 @Component({
   standalone: true,
   selector: 'xp-project-overview',
-  imports: [TranslateModule, RouterLink, ZardIconComponent, EmojiAvatarComponent],
+  imports: [TranslateModule, RouterLink, ZardIconComponent, EmojiAvatarComponent, ProjectPipelineSummaryComponent],
   host: { class: 'block min-w-0 @container' },
   template: `
     @let project = facade.project();
@@ -55,6 +56,10 @@ import { XpertProjectFacade } from './project.facade'
           </div>
         }
       </div>
+
+      @if (project?.id && !facade.projectLoading() && shell.canOpen('pipelines')) {
+        <xp-project-pipeline-summary [projectId]="project!.id!" />
+      }
 
       <section>
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -158,15 +163,15 @@ export class XpertProjectOverviewComponent {
       value: this.facade.taskTotal(),
       path: 'timeline',
       icon: 'huge-check-square',
-      border: 'border-info/20',
-      tone: 'bg-info/10 text-info'
+      border: 'border-primary/20',
+      tone: 'bg-primary/10 text-primary'
     },
     {
       label: 'XP.XProject.ProjectExperts',
       value: this.facade.project()?.xperts?.length ?? 0,
       icon: 'huge-users',
-      border: 'border-info/20',
-      tone: 'bg-info/10 text-info'
+      border: 'border-primary/20',
+      tone: 'bg-primary/10 text-primary'
     },
     {
       label: 'XP.XProject.ProjectConversations',

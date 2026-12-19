@@ -5168,6 +5168,14 @@
         "Unavailable": "The project assistant is unavailable."
       },
       "OverviewPage": {
+        "PipelineSummary": "Pipeline snapshot",
+        "PipelineLink": "View pipelines",
+        "PipelineDone": "Completed pipelines",
+        "PipelineWaiting": "Waiting pipelines",
+        "PipelineMean": "Mean delivery cycle",
+        "PipelineLatest": "Latest delivery time",
+        "PipelineSamples": "{{count}} timed deliveries",
+        "PipelineError": "Pipeline summary unavailable",
         "Title": "Project overview",
         "Description": "View progress and collaborate with project experts.",
         "Details": "View details",

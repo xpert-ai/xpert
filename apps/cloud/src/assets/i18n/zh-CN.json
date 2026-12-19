@@ -5727,6 +5727,14 @@
         "Unavailable": "项目主助理暂不可用。"
       },
       "OverviewPage": {
+        "PipelineSummary": "流水线概况",
+        "PipelineLink": "查看流水线",
+        "PipelineDone": "已完成流水线",
+        "PipelineWaiting": "等待中的流水线",
+        "PipelineMean": "平均交付周期",
+        "PipelineLatest": "最近一次交付历时",
+        "PipelineSamples": "基于 {{count}} 条可计时交付",
+        "PipelineError": "暂时无法加载流水线概况",
         "Title": "项目概览",
         "Description": "查看项目进度，与项目专家协作。",
         "Details": "查看详情",

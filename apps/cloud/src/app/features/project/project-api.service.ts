@@ -42,6 +42,16 @@ import type {
 import { API_XPERT_PROJECT } from '@cloud/app/@core/constants/app.constants'
 import { Subject, tap, map } from 'rxjs'
 
+export interface ProjectCycleSummary {
+  total: number
+  completed: number
+  waiting: number
+  samples: number
+  meanMs: number | null
+  latestMs: number | null
+  latestInstanceId: string | null
+}
+
 export interface XpertProjectOverview {
   project: IXpertProject
   plans: IXpertProjectPlan[] | { items: IXpertProjectPlan[]; total: number }
@@ -85,6 +95,10 @@ export class XpertProjectApiService {
   readonly #http = inject(HttpClient)
   readonly #projectsChanged = new Subject<void>()
   readonly projectsChanged$ = this.#projectsChanged.asObservable()
+
+  pipelineOverview(id: string) {
+    return this.#http.get<ProjectCycleSummary>(`${API_XPERT_PROJECT}/${id}/pipelines/overview`)
+  }
 
   pipelinePortfolio(input: ProjectPipelinePortfolioInput) {
     return this.#http
