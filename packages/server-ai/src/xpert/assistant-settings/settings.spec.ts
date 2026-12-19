@@ -49,6 +49,7 @@ const ctx: XpertResolvedViewHostContext = {
     permissions: [AIPermissionsEnum.XPERT_EDIT],
     assistant: { instanceId: 'assistant', currentId: 'assistant', versionIds: ['assistant'], organizationId: 'org' },
     capabilities: { features: [ASSISTANT_AUTHORING_FEATURE] },
+    appRoles: [],
     slots: [{ key: AGENT_WORKBENCH_SLOT, mode: 'sections', manifestPolicy: { requireFeatureActivation: true } }]
 }
 const draft: TXpertTeamDraft = {
@@ -177,16 +178,7 @@ describe('Assistant settings Workbench', () => {
         for (const denied of [
             { ...ctx, workspaceId: null },
             { ...ctx, permissions: [] },
-            { ...ctx, assistant: undefined },
-            {
-                ...ctx,
-                runtimeScope: {
-                    projectId: 'project',
-                    conversationId: null,
-                    dataScopeKey: 'project:project',
-                    workspaceFiles: { catalog: 'projects' as const, scopeId: 'project', projectId: 'project' }
-                }
-            }
+            { ...ctx, assistant: undefined }
         ]) {
             expect(provider.getViewManifests(denied, AGENT_WORKBENCH_SLOT)).toEqual([])
             await expect(settings.data(denied, {})).rejects.toThrow(ForbiddenException)
@@ -194,6 +186,21 @@ describe('Assistant settings Workbench', () => {
         }
         expect(xperts.findOneByIdWithinTenant).not.toHaveBeenCalled()
         expect(xperts.saveSettingsDraft).not.toHaveBeenCalled()
+    })
+    it('keeps the settings view available in an authorized project runtime', async () => {
+        const { provider, settings } = await setup()
+        const projectContext: XpertResolvedViewHostContext = {
+            ...ctx,
+            runtimeScope: {
+                projectId: 'project',
+                conversationId: null,
+                dataScopeKey: 'project:project',
+                workspaceFiles: { catalog: 'projects' as const, scopeId: 'project', projectId: 'project' }
+            }
+        }
+
+        expect(provider.getViewManifests(projectContext, AGENT_WORKBENCH_SLOT)).toHaveLength(1)
+        await expect(settings.data(projectContext, { parameters: { resource: 'assistant' } })).resolves.toBeDefined()
     })
     it('projects localized model display metadata from the authorized catalog and preserves parameter lookup', async () => {
         const { settings, queries } = await setup()
