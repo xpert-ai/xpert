@@ -1400,7 +1400,6 @@
   "Routine result: awaiting_approval": "等待审批",
   "Routine result: succeeded": "已完成",
   "Routine result: failed": "执行失败",
-  "Template publishing & upgrades": "模板发布与升级",
   "Preview publication": "预览发布内容",
   "Check for template updates": "检查模板更新",
   "Review all text before sharing. Account and model bindings, business files, runtime memories, preferences and enabled routines are excluded.": "分享前请检查全部文本。发布内容不包含账号与模型绑定、业务文件、运行记忆、用户偏好及已启用的例行任务。",

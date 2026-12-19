@@ -549,32 +549,6 @@ export interface HostMethods {
     input: { workspaceId: string; skip: number }
     output: { items: import('@xpert-ai/contracts').TemplateInstallation[]; total: number }
   }
-  templatePublicationPreview: {
-    input: { botId: string }
-    output: import('@xpert-ai/contracts').TemplatePublicationPreview
-  }
-  templateUpgradeSources: { input: { botId: string }; output: import('@xpert-ai/contracts').TemplateUpgradeSource[] }
-  templateUpgradePreview: {
-    input: { botId: string; targetTemplateId?: string }
-    output: import('@xpert-ai/contracts').TemplateUpgradePreview
-  }
-  publishAssistantTemplate: {
-    input: { botId: string; input: import('@xpert-ai/contracts').TemplatePublicationInput }
-    output: NonNullable<import('@xpert-ai/contracts').TemplatePublicationPreview['publication']>
-  }
-  revokeAssistantTemplate: { input: { botId: string }; output: { revoked: boolean } }
-  applyTemplateUpgrade: {
-    input: { botId: string; input: import('@xpert-ai/contracts').TemplateUpgradeInput }
-    output: import('@xpert-ai/contracts').TemplateUpgradeOperation
-  }
-  resumeTemplateUpgrade: {
-    input: { botId: string; operationId: string }
-    output: import('@xpert-ai/contracts').TemplateUpgradeOperation
-  }
-  rollbackTemplateUpgrade: {
-    input: { botId: string; operationId: string }
-    output: import('@xpert-ai/contracts').TemplateUpgradeOperation
-  }
   templateCatalogItem: { input: { id: string }; output: import('./catalog-types').TemplateItem }
   logout: { input: undefined; output: AppState }
 }

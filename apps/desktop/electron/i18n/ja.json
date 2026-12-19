@@ -1388,7 +1388,6 @@
   "Routine result: awaiting_approval": "承認待ち",
   "Routine result: succeeded": "完了",
   "Routine result: failed": "失敗",
-  "Template publishing & upgrades": "テンプレートの公開と更新",
   "Preview publication": "公開内容を確認",
   "Check for template updates": "テンプレートの更新を確認",
   "Review all text before sharing. Account and model bindings, business files, runtime memories, preferences and enabled routines are excluded.": "共有前にすべてのテキストを確認してください。アカウントとモデルの紐付け、業務ファイル、実行時の記憶、個人設定、有効な定期タスクは含まれません。",
