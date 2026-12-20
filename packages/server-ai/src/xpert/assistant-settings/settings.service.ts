@@ -17,7 +17,6 @@ import {
     LanguagesEnum,
     PermissionsEnum,
     TagCategoryEnum,
-    templateActivityReadSchema,
     templateSetupUpdateSchema,
     templateUpgradeActionSchema,
     templateUpgradeInputSchema,
@@ -43,7 +42,6 @@ import { XpertTriggerConnectionService } from '../trigger-connection/index'
 import { XpertPublishCommand, XpertSyncTemplateCommand } from '../commands/index'
 import { XpertService } from '../xpert.service'
 import { AssistantTemplateSetupCommand } from '../template-setup/template-setup.command'
-import { TemplateActivityCommand } from '../../xpert-task/template-routines/template-activity.command'
 import {
     TemplateRoutinesCommand,
     templateRoutineUpdateSchema
@@ -271,8 +269,6 @@ export class AssistantSettingsService {
                     }
                 }
             }
-            case 'templateActivity':
-                return this.commands.execute(new TemplateActivityCommand(id))
             case 'templateSources':
                 return this.templateUpgrades.sources(id, this.language())
             case 'templateUpgrade': {
@@ -343,9 +339,6 @@ export class AssistantSettingsService {
                 .parse(input)
             const update = templateRoutineUpdateSchema.parse(body)
             return this.commands.execute(new TemplateRoutinesCommand(id, { key: body.key, ...update }))
-        }
-        if (key === 'templateActivityRead') {
-            return this.commands.execute(new TemplateActivityCommand(id, templateActivityReadSchema.parse(input)))
         }
         if (key === 'templateSync') {
             return this.commands.execute(new XpertSyncTemplateCommand(id, this.language()))

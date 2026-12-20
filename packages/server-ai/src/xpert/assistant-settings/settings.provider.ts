@@ -32,7 +32,6 @@ const actions = [
     'tools',
     'templateSetupUpdate',
     'templateRoutineUpdate',
-    'templateActivityRead',
     'templateSync',
     'templateUpgradeApply',
     'templateUpgradeResume',
