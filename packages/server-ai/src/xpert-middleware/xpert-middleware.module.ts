@@ -1,3 +1,5 @@
+import { AIWidgetsModule } from '../ai/widgets/ai-widgets.module'
+import { BlockingWidgetMiddleware } from './blocking-widget.middleware'
 import { McpAccessWidgetModule } from '../mcp-consumer/discovery/access-widgets'
 import { McpDiscoveryCapability } from '../mcp-consumer/discovery/discovery.capability'
 import { McpDiscoveryMiddleware } from '../mcp-consumer/discovery/discovery.middleware'
@@ -22,7 +24,7 @@ import { RequestUserInputMiddleware } from './request-user-input.middleware'
 import { WidgetsMiddleware } from './widgetsMiddleware'
 
 @Module({
-    imports: [CqrsModule, ChatConversationModule, McpAccessWidgetModule],
+    imports: [CqrsModule, ChatConversationModule, McpAccessWidgetModule, AIWidgetsModule],
     providers: [
         McpDiscoveryMiddleware,
         McpDiscoveryCapability,
@@ -33,6 +35,7 @@ import { WidgetsMiddleware } from './widgetsMiddleware'
         ClientEffectMiddleware,
         ClientToolMiddleware,
         RequestUserInputMiddleware,
+        BlockingWidgetMiddleware,
         ContextCompressionMiddleware,
         HumanInTheLoopMiddleware,
         LLMToolSelectorNameMiddleware,
@@ -52,6 +55,7 @@ import { WidgetsMiddleware } from './widgetsMiddleware'
         ClientEffectMiddleware,
         ClientToolMiddleware,
         RequestUserInputMiddleware,
+        BlockingWidgetMiddleware,
         ContextCompressionMiddleware,
         HumanInTheLoopMiddleware,
         LLMToolSelectorNameMiddleware,

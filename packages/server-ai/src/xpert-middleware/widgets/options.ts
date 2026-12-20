@@ -11,7 +11,10 @@ export const WidgetsMiddlewareOptionsSchema = z.object({
                     .optional(),
                 description: z.string().optional(),
                 widget: z.string(),
-                value: z.string().optional()
+                value: z.string().optional(),
+                agentActions: z
+                    .array(z.string().regex(/^[a-zA-Z][\w.-]{0,79}$/, 'Invalid A2UI action name.'))
+                    .default([])
             })
         )
         .default([]),

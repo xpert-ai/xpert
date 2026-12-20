@@ -41,6 +41,7 @@ export function buildWidgetDefinitions(items: WidgetsMiddlewareConfig['widgets']
         return {
             name: item.name || `widget_${index + 1}`,
             description: item.description,
+            agentActions: item.agentActions,
             template,
             values,
             schema: schemaFromExample(values)
@@ -59,7 +60,12 @@ type WidgetDefinition = ReturnType<typeof buildWidgetDefinitions>[number]
 
 export function buildManualWidgetResult(widget: WidgetDefinition, input: unknown): WidgetResult {
     const values = parseWidgetValues(input)
-    return { name: widget.name, messages: fillManualWidgetMessages(widget, values), values }
+    return {
+        name: widget.name,
+        messages: fillManualWidgetMessages(widget, values),
+        values,
+        ...(widget.agentActions?.length ? { agentActions: widget.agentActions } : {})
+    }
 }
 
 export function buildManualWidgetResults(widgets: WidgetDefinition[], raw: unknown): WidgetResult[] {
