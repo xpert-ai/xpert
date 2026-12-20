@@ -5,6 +5,7 @@ const { parseBusinessArea } = require('./business-area.cjs')
 const { parseAvatarUrl } = require('./avatar-url.cjs')
 const { applicationToolsets, selectedApplicationToolsets } = require('./application-toolsets.cjs')
 const { modelOptions: projectModelOptions } = require('./model-options.cjs')
+const { discoverWorkspaces } = require('./workspace-discovery.cjs')
 // A narrow marketplace boundary: credentials, template DSL and plugin configuration stay in the host.
 module.exports.createCatalogMethods = function createCatalogMethods(ClientError) {
   const text = (value) => (typeof value === 'string' ? value : '')
@@ -534,19 +535,7 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
     },
     async discoveryWorkspaces() {
       scope(this)
-      const result = await this.request('/api/xpert-workspace/my?purpose=runtime', { scope: 'organization' })
-      return list(result?.items)
-        .filter(
-          (item) =>
-            item.organizationId === this.profile.organizationId &&
-            (item.capabilities?.canRead || item.capabilities?.canRun)
-        )
-        .map((item) => ({
-          id: required(item.id, 'Workspace ID'),
-          name: text(item.name),
-          canWrite: item.capabilities?.canWrite === true,
-          canManage: item.capabilities?.canManage === true
-        }))
+      return discoverWorkspaces(this, { ClientError, list, required, text })
     },
     async templateWorkspaces() {
       scope(this)

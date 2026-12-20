@@ -198,6 +198,8 @@ export interface SkillCatalogItem {
 export interface DiscoveryWorkspace extends WorkspaceOption {
   canWrite: boolean
   canManage: boolean
+  scope: PluginApplicationScope | null
+  disambiguation?: { creator: string | null; createdAt: string | null }
 }
 
 export interface WorkspaceConnectorItem {
