@@ -550,6 +550,25 @@ describe('ExploreAgentSquareComponent', () => {
     expect(page.expertSort()).toBe('match')
   })
 
+  it.each(['agent-plugin', 'plugin'] as const)('passes the %s template portrait and category to the grid', (source) => {
+    const page = fixture.componentInstance
+    const template = createTemplate('sales', { source, category: 'sales' })
+    template.avatar = { url: '/api/xpert-template/catalog-avatar/sales?v=portrait' }
+    page.catalog.set('templates')
+    page.templates.set([template])
+    const [row] = page.visibleTemplates()
+    expect(row.avatar).toBe(template.avatar)
+    expect(row.category).toBe('sales')
+    row.details()
+    expect(router.navigate).toHaveBeenCalledWith(['/explore/templates', template.id])
+    expect(dialog.open).not.toHaveBeenCalled()
+    row.run()
+    expect(dialog.open).toHaveBeenCalledWith(
+      XpertNewBlankComponent,
+      expect.objectContaining({ data: expect.objectContaining({ initialTemplateId: template.id }) })
+    )
+  })
+
   it('keeps template pagination independent from the other categories', () => {
     const page = fixture.componentInstance
     page.catalog.set('templates')

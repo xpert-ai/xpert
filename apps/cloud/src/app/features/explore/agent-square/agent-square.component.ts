@@ -39,6 +39,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { linkedModel, ZardButtonComponent, ZardIconComponent, ZardMenuImports } from '@xpert-ai/headless-ui'
 import { injectQueryParams } from 'ngxtension/inject-query-params'
 import { ExpertDirectoryComponent } from './expert-directory.component'
+import { TemplateDirectoryComponent } from './template-directory.component'
 import { ExploreDirectoryComponent } from '../directory/directory.component'
 import { DEFAULT_CATALOG, normalizeAgentSquareCatalog, type AgentSquareCatalog } from '../explore-navigation'
 import { localizedCatalogText } from './catalog-text'
@@ -67,6 +68,7 @@ const TEMPLATE_SOURCES: TemplateSource[] = ['agent-plugin', 'plugin', 'builtin',
     TranslateModule,
     ExploreDirectoryComponent,
     ExpertDirectoryComponent,
+    TemplateDirectoryComponent,
     ExploreResourceListComponent,
     ...ZardMenuImports,
     ZardButtonComponent,
@@ -179,15 +181,16 @@ export class ExploreAgentSquareComponent {
       this.selectedTemplateTypes().length
   )
 
+  readonly visibleTemplates = computed(() => this.groups()[2].slice(0, this.visibleTemplateCount()))
   readonly catalogRows = computed(() => {
-    const [experts, applications, templates] = this.groups()
+    const [experts, applications] = this.groups()
     switch (this.catalog()) {
       case 'experts':
         return experts
       case 'applications':
         return applications
       case 'templates':
-        return templates.slice(0, this.visibleTemplateCount())
+        return this.visibleTemplates()
     }
   })
 
