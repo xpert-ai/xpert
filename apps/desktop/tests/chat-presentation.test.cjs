@@ -159,7 +159,7 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
       './i18n': { t: (key) => key },
       '@xpert-ai/chatkit-web-component': {},
       '@xpert-ai/shadcn-ui': { Button: 'button' },
-      '@/icons/hugeicons': { LoaderCircle: () => null },
+      '@/icons/hugeicons': { CircleAlert: () => null, LoaderCircle: () => null },
       './host': {
         invoke: async (method, id) => {
           sessionRequests.push([method, id])
@@ -187,6 +187,7 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
     avatar: { appearance: { version: 1, kind: 'character', id: 'bosi', color: '#2563eb' } }
   }
   let groupId = null
+  let frameUrl = DEFAULT_CONFIG.frameUrl
   let selectionVersion = 0
   let projectContext = undefined
   let embedded = false
@@ -200,7 +201,7 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
         bot,
         groupId,
         selectionVersion,
-        config: { ...DEFAULT_CONFIG, appearance },
+        config: { ...DEFAULT_CONFIG, appearance, frameUrl },
         dark: false,
         initialThread: 'existing-thread',
         initialWorkbench,
@@ -214,27 +215,57 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
       })
     )
   await React.act(render)
+  const alert = () => document.querySelector('[role="alert"]')
+  const timeout = (ms) => {
+    const call = timeouts.mock.calls.findLast(({ arguments: [, delay] }) => delay === ms)
+    assert.ok(call, `expected a ${ms}ms timer`)
+    return call.arguments[0]
+  }
+  await t.test('a Chromium error document can emit ready without starting ChatKit', async () => {
+    const failedFrame = document.querySelector('xpertai-chatkit')
+    await React.act(() => failedFrame.dispatchEvent(new dom.window.Event('chatkit.ready')))
+    assert.ok(document.querySelector('[role="status"]'))
+    assert.equal(alert(), null)
+    await React.act(timeout(5000))
+    assert.match(alert().textContent, /ChatKit could not connect/)
+    assert.ok(alert().textContent.includes(DEFAULT_CONFIG.frameUrl))
+    assert.ok(failedFrame.parentElement.hasAttribute('inert'))
+    assert.equal(sessionRequests.length, 0)
+
+    const reconnect = alert().querySelector('button')
+    assert.equal(reconnect.textContent, 'Reconnect')
+    await React.act(() => reconnect.click())
+    assert.equal(failedFrame.isConnected, false)
+    assert.equal(alert(), null)
+    assert.ok(document.querySelector('[role="status"]'))
+    await React.act(() => failedFrame.dispatchEvent(new dom.window.Event('chatkit.ready')))
+    assert.ok(document.querySelector('[role="status"]'), 'events from the previous frame are ignored')
+  })
   const element = document.querySelector('xpertai-chatkit')
   assert.ok(element)
-  const frameTimeout = timeouts.mock.calls.find(({ arguments: [, delay] }) => delay === 30000)
-  assert.ok(frameTimeout)
-  await React.act(() => frameTimeout.arguments[0]())
-  assert.match(document.querySelector('[role="alert"]').textContent, /took too long/)
+  const current = received.at(-1)
+  await React.act(timeout(30000))
+  assert.match(alert().textContent, /took too long/)
   await React.act(() => element.dispatchEvent(new dom.window.Event('chatkit.ready')))
-  assert.equal(document.querySelector('[role="alert"]'), null)
+  assert.match(alert().textContent, /took too long/, 'load alone cannot dismiss the timeout')
+  await React.act(async () => {
+    await current.api.getClientSecret()
+  })
+  assert.equal(alert(), null, 'a late ChatKit session request restores the frame')
+  assert.equal(element.parentElement.hasAttribute('inert'), false)
   // A recovered session clears its failure without waiting for another iframe ready event.
   sessionFailure = new Error('Xpert is restarting. Please reconnect shortly.')
   await React.act(async () => {
-    await assert.rejects(received[0].api.getClientSecret(), /restarting/)
+    await assert.rejects(current.api.getClientSecret(), /restarting/)
   })
-  assert.match(document.querySelector('[role="alert"]').textContent, /restarting/)
+  assert.match(alert().textContent, /restarting/)
   await React.act(() => element.dispatchEvent(new dom.window.Event('chatkit.ready')))
-  assert.match(document.querySelector('[role="alert"]').textContent, /restarting/)
+  assert.match(alert().textContent, /restarting/)
   sessionFailure = undefined
   await React.act(async () => {
-    await received[0].api.getClientSecret()
+    await current.api.getClientSecret()
   })
-  assert.equal(document.querySelector('[role="alert"]'), null)
+  assert.equal(alert(), null)
   await React.act(() =>
     element.dispatchEvent(
       new dom.window.CustomEvent('chatkit.error', {
@@ -242,13 +273,13 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
       })
     )
   )
-  assert.equal(document.querySelector('[role="alert"]'), null, 'tool errors do not offer to reconnect')
+  assert.equal(alert(), null, 'tool errors do not offer to reconnect')
   await React.act(() => element.dispatchEvent(new dom.window.Event('chatkit.ready')))
   sessionRequests.length = 0
   assert.equal(workbenchConnection.assistantId(), 'test-bot')
   const connectionRequest = { assistantId: 'test-bot', bindingId: 'github' }
   await workbenchConnection.connect(connectionRequest)
-  await received[0].composer.resources.onConnect(connectionRequest)
+  await current.composer.resources.onConnect(connectionRequest)
   assert.deepEqual(
     connectionRequests.slice(0, 2),
     [
@@ -265,9 +296,9 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
     element.dispatchEvent(new dom.window.CustomEvent('chatkit.thread.change', { detail: { threadId: null } }))
   )
   assert.deepEqual(sessions.at(-1), { botId: 'test-bot', threadId: null })
-  assert.equal(received[0].messagePresentation.mode, 'bubbles')
-  assert.equal(received[0].theme.color.accent.primary, '#2563eb')
-  const originalApi = received[0].api
+  assert.equal(current.messagePresentation.mode, 'bubbles')
+  assert.equal(current.theme.color.accent.primary, '#2563eb')
+  const originalApi = current.api
   await React.act(() => element.dispatchEvent(new dom.window.Event('chatkit.ready')))
   bot = { ...bot, avatar: { appearance: { ...bot.avatar.appearance, color: '#a855f7' } } }
   await React.act(render)
@@ -449,6 +480,23 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
       id ? ['chatSession', { scope: { kind: 'conversation', conversationId: id } }] : ['chatSession', 'second-bot']
     )
   }
+  await t.test('an embedded project chat can start before iframe load on a new service URL', async () => {
+    frameUrl = 'http://localhost:5173/'
+    projectContext = { projectId: 'project-b', projectName: 'Project B', organizationId: 'org' }
+    embedded = true
+    await React.act(render)
+    const projectFrame = document.querySelector('xpertai-chatkit')
+    assert.notEqual(projectFrame, element)
+    assert.ok(document.querySelector('[role="status"]'))
+    const initialTimeout = timeout(30000)
+    await React.act(() => received.at(-1).api.getClientSecret())
+    assert.equal(sessionRequests.at(-1)[0], 'projectChatSession')
+    await React.act(() => projectFrame.dispatchEvent(new dom.window.Event('chatkit.ready')))
+    await React.act(initialTimeout)
+    assert.equal(alert(), null)
+    assert.equal(document.querySelector('[role="status"]'), null)
+    assert.equal(projectFrame.parentElement.hasAttribute('inert'), false)
+  })
 })
 
 test('Assistant accents preserve theme presets and fall back for avatars without a color', () => {

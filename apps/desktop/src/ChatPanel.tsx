@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import '@xpert-ai/chatkit-web-component'
 import type { ChatKitOptions, XpertAIChatKit } from '@xpert-ai/chatkit-types'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { LoaderCircle } from '@/icons/hugeicons'
+import { CircleAlert, LoaderCircle } from '@/icons/hugeicons'
 import { invoke } from './host'
 import { getChatKitMessagePresentation, getChatKitTheme } from './theme'
 import type { OpenConversationAction } from '@xpert-ai/contracts'
@@ -19,6 +19,8 @@ import type { Bot, ConnectionConfig } from './types'
 import { AssistantAppearanceDialog } from './avatar/AssistantAppearanceDialog'
 import { assistantAccentColor } from './avatar/color'
 import type { DesktopLastSession } from './assistant-list-types'
+
+type FrameState = 'loading' | 'loaded' | 'ready' | 'timeout' | 'unavailable'
 
 // A thin React lifecycle adapter; ChatKit owns every conversation interaction.
 export function ChatPanel({
@@ -85,13 +87,12 @@ export function ChatPanel({
   const container = useRef<HTMLDivElement>(null)
   const instance = useRef<XpertAIChatKit | null>(null)
   const optionsRef = useRef<ChatKitOptions | null>(null)
-  // The frame load event precedes ChatKit's own session/data loading state.
-  const [frameReady, setFrameReady] = useState(false)
-  const [frameTimedOut, setFrameTimedOut] = useState(false)
+  const [frameState, setFrameState] = useState<FrameState>('loading')
+  const frameReady = frameState === 'ready'
+  const frameFailed = frameState === 'timeout' || frameState === 'unavailable'
   const [sessionError, setSessionError] = useState('')
-  const error =
-    sessionError || (frameTimedOut ? t('ChatKit took too long to load. Check the ChatKit URL and retry.') : '')
   const [retry, setRetry] = useState(0)
+  const reconnect = () => setRetry((value) => value + 1)
   const [customizeId, setCustomizeId] = useState<string | null>(null)
   const delivery = useDeliveredFile(sessionKey)
   const deliveryRef = useRef(delivery.open)
@@ -139,30 +140,32 @@ export function ChatPanel({
     const element = node as XpertAIChatKit
     let disposed = false
     instance.current = element
-    setFrameReady(false)
-    setFrameTimedOut(false)
+    setFrameState('loading')
+    // Chromium also fires iframe load (chatkit.ready) for its network error page.
     element.addEventListener('chatkit.ready', () => {
-      if (!disposed) {
-        setFrameReady(true)
-        setFrameTimedOut(false)
-      }
+      if (!disposed) setFrameState((state) => (state === 'loading' ? 'loaded' : state))
     })
     // StrictMode's discarded effect must not start an iframe navigation.
     queueMicrotask(() => {
       if (!disposed) container.current?.appendChild(node)
     })
-    const timer = window.setTimeout(() => {
-      if (!disposed) setFrameTimedOut(true)
-    }, 30000)
-    element.addEventListener('chatkit.ready', () => window.clearTimeout(timer))
     return () => {
       disposed = true
-      window.clearTimeout(timer)
       element.remove()
       instance.current = null
     }
     // Account/organization changes remount the host in App; Assistant navigation only changes options.
   }, [config.apiUrl, config.frameUrl, config.webUrl, retry])
+
+  useEffect(() => {
+    if (frameState !== 'loading' && frameState !== 'loaded') return
+    const delay = frameState === 'loaded' ? 5000 : 30000
+    const failure = frameState === 'loaded' ? 'unavailable' : 'timeout'
+    const timer = window.setTimeout(() => {
+      setFrameState((state) => (state === frameState ? failure : state))
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [frameState, config.apiUrl, config.frameUrl, config.webUrl, retry])
 
   useEffect(() => {
     const element = instance.current
@@ -329,6 +332,8 @@ export function ChatPanel({
           initialWorkbench?.projectId ??
           (initialThread ? initialVoice?.projectId : undefined),
         getClientSecret: async () => {
+          // The session request proves ChatKit started, independently of API latency or authorization.
+          if (!disposed && activeSessionKey.current === sessionKey) setFrameState('ready')
           const recovered = <T,>(value: T): T => {
             if (!disposed && activeSessionKey.current === sessionKey) {
               setSessionError('')
@@ -567,18 +572,37 @@ export function ChatPanel({
           }}
         />
       )}
-      {error && (
+      {frameReady && sessionError && (
         <div
           role="alert"
           className="flex shrink-0 items-center gap-3 border-b bg-destructive/5 px-6 py-3 text-sm text-destructive"
         >
-          <span className="flex-1">{error}</span>
-          <Button variant="outline" size="sm" onClick={() => setRetry((value) => value + 1)}>
+          <span className="flex-1">{sessionError}</span>
+          <Button variant="outline" size="sm" onClick={reconnect}>
             {t('Reconnect')}
           </Button>
         </div>
       )}
-      {!frameReady && !error && (
+      {frameFailed && (
+        <div
+          role="alert"
+          className="absolute inset-0 z-10 flex flex-col items-center overflow-auto bg-background p-4 text-center"
+        >
+          <div className="my-auto flex w-full max-w-sm shrink-0 flex-col items-center gap-3">
+            <CircleAlert aria-hidden="true" className="size-7 text-destructive" />
+            <p className="text-sm font-medium text-foreground">
+              {frameState === 'timeout'
+                ? t('ChatKit took too long to load. Check the ChatKit URL and retry.')
+                : t('ChatKit could not connect. Check your connection settings.')}
+            </p>
+            <p className="max-w-full break-all font-mono text-xs text-muted-foreground">{config.frameUrl}</p>
+            <Button size="sm" onClick={reconnect}>
+              {t('Reconnect')}
+            </Button>
+          </div>
+        </div>
+      )}
+      {!frameReady && !frameFailed && (
         <div
           role="status"
           className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-3 bg-background text-sm text-muted-foreground"
@@ -587,7 +611,7 @@ export function ChatPanel({
           {t('Connecting to {{name}}…', { name })}
         </div>
       )}
-      <div ref={container} className="min-h-0 flex-1" />
+      <div ref={container} inert={!frameReady} className="min-h-0 flex-1" />
     </section>
   )
 }
