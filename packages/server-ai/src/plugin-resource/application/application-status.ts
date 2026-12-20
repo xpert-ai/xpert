@@ -5,11 +5,15 @@ import { applicationInitializationAccess } from './application-scope'
 import { canDiscardApplicationConfiguration } from '../application-setup/plugin-application-setup.service'
 
 export async function applicationStatus(
-    xperts: Repository<Xpert>, installation: IPluginApplicationInstallation, resolvedSlug?: string | null
+    xperts: Repository<Xpert>,
+    installation: IPluginApplicationInstallation,
+    resolvedSlug?: string | null
 ): Promise<PluginApplicationStatusSummary> {
     const xpert =
         resolvedSlug === undefined && installation.xpertId
             ? await xperts.findOne({
+                  select: { id: true, slug: true },
+                  loadEagerRelations: false,
                   where: {
                       id: installation.xpertId,
                       latest: true,

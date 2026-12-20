@@ -479,7 +479,7 @@ export class ExploreAgentSquareComponent {
   async loadReviewCount() {
     const version = ++this.#expertQueryVersion
     try {
-      const response = await firstValueFrom(this.#marketplaceService.findMarketplace({ take: 1 }))
+      const response = await firstValueFrom(this.#marketplaceService.findMarketplaceCards({ sort: 'updated', take: 1 }))
       if (version !== this.#expertQueryVersion) return
       this.reviewableCount.set(response.reviewableCount ?? 0)
       this.expertTotal.set(response.total ?? 0)
@@ -527,7 +527,7 @@ export class ExploreAgentSquareComponent {
     this.templateLoadError.set(null)
     try {
       await lastValueFrom(
-        this.#templateService.getSummaries().pipe(
+        this.#templateService.getSummaries({ assistantsOnly: true }).pipe(
           tap((items) => {
             if (version === this.#scopeVersion) {
               this.templates.set(items)

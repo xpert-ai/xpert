@@ -367,12 +367,14 @@ describe('ExploreAgentSquareComponent', () => {
 
   it('keeps expert totals and review actions available on non-expert catalogs', async () => {
     fixture.componentInstance.catalog.set('applications')
-    marketplaceService.findMarketplace.mockReturnValueOnce(
+    marketplaceService.findMarketplaceCards.mockReturnValueOnce(
       of({ ...EMPTY_RESPONSE, total: 129, reviewableCount: 3, items: [createPublished('featured')] })
     )
 
     await fixture.componentInstance.loadReviewCount()
 
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenCalledWith({ sort: 'updated', take: 1 })
+    expect(marketplaceService.findMarketplace).not.toHaveBeenCalled()
     expect(fixture.componentInstance.expertTotal()).toBe(129)
     expect(fixture.componentInstance.reviewableCount()).toBe(3)
   })
@@ -641,6 +643,7 @@ describe('ExploreAgentSquareComponent', () => {
     expect(experts[0].disabled).toBe(true)
     expect(applications.map((item) => item.title)).toEqual(['Application ready', 'Application setup'])
     expect(templates[0].title).toBe('Template reuse')
+    expect(templateService.getSummaries).toHaveBeenCalledWith({ assistantsOnly: true })
     templates[0].details?.()
     expect(router.navigate).toHaveBeenCalledWith(['/explore/templates', 'reuse'])
     const next = createPublished('next', 'accessible')

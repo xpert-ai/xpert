@@ -52,10 +52,26 @@ describe('Xpert template catalog requests', () => {
     detail.flush({})
   })
 
+  it('requests only assistant templates for Explore and keeps the filter on subsequent pages', () => {
+    const next = jest.fn()
+    service.getSummaries({ assistantsOnly: true }).subscribe(next)
+    const first = http.expectOne((request) => request.url.endsWith('/catalog'))
+    expect(first.request.params.get('assistantsOnly')).toBe('true')
+    expect(first.request.params.get('limit')).toBe('500')
+    first.flush({ items: [{ id: 'first' }], total: 2, offset: 0, limit: 1, categories: [] })
+    const second = http.expectOne((request) => request.url.endsWith('/catalog'))
+    expect(second.request.params.get('assistantsOnly')).toBe('true')
+    expect(second.request.params.get('offset')).toBe('1')
+    expect(second.request.params.get('limit')).toBe('1')
+    second.flush({ items: [{ id: 'second' }], total: 2, offset: 1, limit: 1, categories: [] })
+    expect(next).toHaveBeenLastCalledWith([{ id: 'first' }, { id: 'second' }])
+  })
+
   it('reads all summary pages without silently truncating the role library', () => {
     const next = jest.fn()
     service.getSummaries().subscribe(next)
     const first = http.expectOne((request) => request.url.endsWith('/catalog'))
+    expect(first.request.params.has('assistantsOnly')).toBe(false)
     first.flush({ items: [{ id: 'first' }], total: 2, offset: 0, limit: 1, categories: [] })
     expect(next).toHaveBeenCalledWith([{ id: 'first' }])
     const second = http.expectOne((request) => request.url.endsWith('/catalog'))

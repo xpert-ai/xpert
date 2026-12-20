@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { In, Repository } from 'typeorm'
 import { LanguagesEnum, type IXpert, type PluginTemplateApplicationSummary, resolveI18nText } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { XpertService } from '../../xpert/xpert.service'
@@ -269,19 +269,48 @@ export class PluginApplicationSuiteService {
     async healthy(application: PluginTemplateApplicationSummary, installation: PluginApplicationInstallation) {
         const suite = application.config.assistantSuite
         if (!suite) return true
-        if (installation.resourceRefs?.['suite:version'] !== suite.version || !installation.xpertId) return false
+        if (
+            installation.resourceRefs?.['suite:version'] !== suite.version ||
+            !installation.xpertId ||
+            !installation.workspaceId
+        )
+            return false
         try {
             validateApplicationSuite(suite, application.assistantTemplateKey)
-            const roles = new Map<string, IXpert>()
-            for (const role of applicationSuiteAssistants(suite)) {
+            const definitions = applicationSuiteAssistants(suite)
+            const workspaces = new Map<string, string[]>([[installation.workspaceId, [installation.xpertId]]])
+            for (const role of definitions) {
                 const id = installation.resourceRefs[`role:${role.key}`]
                 if (!id) return false
-                const assistant = await this.xperts.getTeam(id, {
-                    relations: ['agent'],
-                    order: {},
-                    where: {},
-                    withDeleted: false
-                })
+                const workspaceId = applicationAssistantWorkspace(installation, id)
+                if (!workspaceId) return false
+                const ids = workspaces.get(workspaceId) ?? []
+                ids.push(id)
+                workspaces.set(workspaceId, ids)
+            }
+            // A concrete workspace per clause keeps the service's read check for each associated workspace.
+            const { items } = await this.xperts.findAll({
+                where: Array.from(workspaces, ([workspaceId, ids]) => ({ workspaceId, id: In(ids) })),
+                relations: ['agent'],
+                loadEagerRelations: false,
+                select: {
+                    id: true,
+                    tenantId: true,
+                    organizationId: true,
+                    workspaceId: true,
+                    latest: true,
+                    publishAt: true,
+                    options: true,
+                    draft: true,
+                    graph: true,
+                    agent: { id: true, key: true }
+                }
+            })
+            const byId = new Map(items.map((item) => [item.id, item]))
+            const roles = new Map<string, IXpert>()
+            for (const role of definitions) {
+                const assistant = byId.get(installation.resourceRefs[`role:${role.key}`])
+                if (!assistant) return false
                 if (
                     assistant.workspaceId !== installation.workspaceId &&
                     !suite.standaloneAssistants?.some(({ key }) => key === role.key)
@@ -301,13 +330,9 @@ export class PluginApplicationSuiteService {
                 )
                 roles.set(role.key, assistant)
             }
-            const coordinator = await this.xperts.getTeam(installation.xpertId, {
-                relations: ['agent'],
-                order: {},
-                where: {},
-                withDeleted: false
-            })
+            const coordinator = byId.get(installation.xpertId)
             if (
+                !coordinator ||
                 coordinator.tenantId !== installation.tenantId ||
                 coordinator.organizationId !== installation.organizationId ||
                 coordinator.workspaceId !== installation.workspaceId ||
