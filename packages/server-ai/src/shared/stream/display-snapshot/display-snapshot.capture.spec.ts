@@ -111,7 +111,7 @@ describe('display snapshot projection', () => {
                 id: 'agent',
                 status: 'running',
                 xpert: { id: 'assistant', avatar: { url: '/assistant.webp' } },
-                metadata: { invocationKind: 'sub_agent' }
+                metadata: { invocationKind: 'sub_agent', taskTitle: 'Review bond' }
             }
         })
 
@@ -121,6 +121,7 @@ describe('display snapshot projection', () => {
                 id: 'agent',
                 status: 'running',
                 avatar: { url: '/assistant.webp' },
+                taskTitle: 'Review bond',
                 invocationKind: 'sub_agent'
             }
         ])

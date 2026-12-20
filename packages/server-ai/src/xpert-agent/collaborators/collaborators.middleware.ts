@@ -1,3 +1,4 @@
+import { delegationTitle } from '../../shared/agent/delegation-title'
 import { tool } from '@langchain/core/tools'
 import type { IXpert, IXpertAgent, TXpertGraph } from '@xpert-ai/contracts'
 import { t } from 'i18next'
@@ -60,6 +61,7 @@ export function collaboratorToolDeclaration(expert: IXpert) {
             verboseParsingErrors: true,
             schema: z
                 .object({
+                    taskTitle: delegationTitle,
                     ...(createParameters(expert.agentConfig?.parameters ?? expert.agent?.parameters) ?? {}),
                     input: z.string().describe('The task to delegate to this expert')
                 })

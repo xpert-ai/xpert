@@ -76,6 +76,25 @@ describe('thread agent transcripts', () => {
         expect(execute).not.toHaveBeenCalled()
     })
 
+    it('resolves the same public title and actual dispatch in listing and detail', async () => {
+        const task = { ...child, taskTitle: 'Bond', sourceToolCallId: 'issue' }
+        const second = {
+            ...message,
+            id: 'second',
+            content: [{ type: 'component', id: 'issue', data: { category: 'Tool', status: 'success' } }]
+        }
+        find.mockResolvedValue([message, second])
+        forMessages.mockResolvedValue(
+            new Map([
+                [message.id, [root, task]],
+                [second.id, [root, task]]
+            ])
+        )
+        const location = { taskTitle: 'Bond', rootRunId: child.id, anchorMessageId: 'second' }
+        expect((await service.list(context, request)).items[0]).toMatchObject(location)
+        expect((await service.read(context, child.id, request)).run).toMatchObject(location)
+    })
+
     it('uses only visible child text for both the live preview and the transcript', async () => {
         jest.spyOn(presentation, 'usesRuntimePresentation').mockReturnValue(true)
         const part = { type: 'text', executionId: child.id, text: 'visible', transcriptSeq: 10, transcriptFirstSeq: 2 }
@@ -149,6 +168,7 @@ describe('thread agent transcripts', () => {
             {
                 ...child,
                 id: 'child' + i,
+                taskTitle: 'Part ' + i,
                 parentId: m.executionId,
                 status: 'success',
                 updatedAt: stamp,
@@ -168,6 +188,7 @@ describe('thread agent transcripts', () => {
         )
         const initial = await service.discover(context, cache)
         expect(initial).toHaveLength(300)
+        expect(initial[0]).toMatchObject({ taskTitle: 'Part 0', rootRunId: 'child0', anchorMessageId: history[0].id })
         expect(initial[0].lastActivity.preview).toBe('visible 0')
         expect(JSON.stringify(initial)).not.toContain('private')
         expect(await service.discover(context, cache)).toEqual(initial)
@@ -213,6 +234,7 @@ describe('thread agent transcripts', () => {
         )
         const updated = await service.discover(context, cache)
         expect(updated).toHaveLength(10)
+        expect(updated.every((item) => item.rootRunId === item.id && item.anchorMessageId === message.id)).toBe(true)
         expect(updated.every((item) => item.worker.continuationExecutionId === item.id + '-reply')).toBe(true)
         expect(updated.every((item) => item.worker.notification === 'received')).toBe(true)
         expect(execute).toHaveBeenCalledTimes(2)

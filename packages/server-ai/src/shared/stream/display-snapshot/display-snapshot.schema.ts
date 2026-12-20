@@ -18,6 +18,7 @@ const displayMessageSchema = z.object({
                 id: z.string(),
                 parentId: z.string().optional(),
                 invocationKind: z.enum(['sub_agent', 'external_assistant']).optional(),
+                taskTitle: z.string().max(120).optional(),
                 sourceToolCallId: z.string().optional(),
                 worker: z
                     .object({ context: z.enum(['fork', 'task']), returnMode: z.enum(['sync', 'async']) })

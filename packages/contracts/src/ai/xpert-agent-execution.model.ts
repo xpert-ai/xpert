@@ -146,6 +146,8 @@ export type TAgentExecutionMetadata = {
   businessOutcome?: import('@xpert-ai/chatkit-types').TAgentExecutionOutcome
   /** Recorded by the invocation boundary; never inferred from agent names. */
   invocationKind?: 'external_assistant' | 'sub_agent'
+  /** Public task label, independent of the agent name and tool input. */
+  taskTitle?: string
   /** Tool call in the parent execution that started this run. Omit for workflow-driven runs. */
   sourceToolCallId?: string
   /** Assistant display name captured for execution history and live presentation. */
@@ -255,6 +257,12 @@ export type TChatAgentRunSummary = {
   xpertName?: string
   avatar?: TAvatar
   title?: string
+  taskTitle?: string
+  /** Closest delegated parent, skipping internal graph nodes. */
+  parentRunId?: string
+  /** Root call in the main conversation and the message that contains it. */
+  rootRunId?: string
+  anchorMessageId?: string
   invocationKind?: TAgentExecutionMetadata['invocationKind']
   /** Matches the Tool component id within parentId; never match by tool name or provider. */
   sourceToolCallId?: TAgentExecutionMetadata['sourceToolCallId']

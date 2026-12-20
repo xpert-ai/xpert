@@ -1,3 +1,4 @@
+import { publicTaskTitle } from '../agent/delegation-title'
 import { z } from 'zod/v3'
 
 // Only these fields may leave execution metadata for the display snapshot.
@@ -7,6 +8,7 @@ const identity = z.object({
         .object({ context: z.enum(['fork', 'task']), returnMode: z.enum(['sync', 'async']) })
         .optional()
         .catch(undefined),
+    taskTitle: z.unknown().transform(publicTaskTitle),
     invocationKind: z.enum(['sub_agent', 'external_assistant']),
     sourceToolCallId: z.string().min(1).optional().catch(undefined)
 })
@@ -14,9 +16,10 @@ const identity = z.object({
 export function agentRunIdentity(metadata: unknown) {
     const result = identity.safeParse(metadata)
     if (!result.success) return
-    const { worker, invocationKind, sourceToolCallId } = result.data
+    const { worker, invocationKind, sourceToolCallId, taskTitle } = result.data
     return {
         invocationKind,
+        ...(taskTitle ? { taskTitle } : {}),
         ...(sourceToolCallId ? { sourceToolCallId } : {}),
         ...(worker ? { worker: { context: worker.context, returnMode: worker.returnMode } } : {})
     }

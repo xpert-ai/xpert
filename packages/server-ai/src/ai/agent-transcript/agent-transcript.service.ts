@@ -11,6 +11,7 @@ import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution
 import type { WorkerPreview } from '../../xpert-agent/dynamic-subagents/queries/handlers/worker-summaries.handler'
 import { WorkerProgressQuery, WorkerSummariesQuery } from '../../xpert-agent/dynamic-subagents/queries/index'
 import type { WorkerProgressHandler } from '../../xpert-agent/dynamic-subagents/queries/handlers/worker-progress.handler'
+import { agentNavigation } from './agent-navigation'
 import { ConversationAgentRunsService } from '../conversation-agent-runs.service'
 import { runtimeContentPart, usesRuntimePresentation } from '../runtime-presentation'
 import {
@@ -83,11 +84,19 @@ export class AgentTranscriptService {
         })
         const byMessage = await this.summaries.forMessages(messages, [context.threadId], true, includeInputs)
         const entries = new Map<string, Entry>()
+        const messagesByRoot = new Map<string, Source[]>()
         for (const message of messages) {
-            const runs = byMessage.get(message.id) ?? []
+            if (!byMessage.has(message.id)) continue
+            const group = messagesByRoot.get(message.executionId) ?? []
+            group.push({ id: message.id })
+            messagesByRoot.set(message.executionId, group)
+        }
+        for (const [root, group] of messagesByRoot) {
+            const runs = byMessage.get(group[0].id)
+            const links = agentNavigation(runs, group, root)
             for (const run of runs) {
                 if (run.invocationKind && run.parentId && !entries.has(run.id))
-                    entries.set(run.id, { root: message.executionId, run, runs })
+                    entries.set(run.id, { root, run: { ...run, ...links.get(run.id) }, runs })
             }
         }
         return entries
@@ -208,15 +217,18 @@ export class AgentTranscriptService {
     }
 
     private async previews(context: Context, selected: Entry[]) {
-        const local = selected.filter((e) => e.run.worker?.returnMode !== 'async')
+        const local = selected.filter((e) => e.run.worker?.returnMode !== 'async' || !e.run.anchorMessageId)
         const sources = await this.sources(context, local)
         const previews = new Map<string, TChatAgentRunSummary>()
         const groups = new Map<string, Entry>()
         for (const entry of local) groups.set(entry.root, entry)
         for (const [root, group] of groups) {
-            const items = transcriptGroups(sources.get(root) ?? [], group.runs)
+            const messages = sources.get(root) ?? []
+            const items = transcriptGroups(messages, group.runs)
+            const links = agentNavigation(group.runs, messages, root)
             for (const run of group.runs) {
-                if (run.invocationKind) previews.set(run.id, summary(run, items.get(run.id) ?? []))
+                if (run.invocationKind)
+                    previews.set(run.id, summary({ ...run, ...links.get(run.id) }, items.get(run.id) ?? []))
             }
         }
         return selected.map(({ run }) => previews.get(run.id) ?? summary(run, []))
@@ -342,9 +354,12 @@ export class AgentTranscriptService {
         const entry = (await this.entries(context, [ancestor])).get(id)
         if (!entry) throw new NotFoundException()
         const { run, root, runs } = entry
-        if (run.worker?.returnMode === 'async') return this.background(context, run, query)
-        const sources = await this.sources(context, [entry])
-        const items = [...inputItem(run), ...transcriptItems(sources.get(root) ?? [], runs, id)]
-        return { run: summary(run, items), ...transcriptPage(items, query) }
+        const asyncWorker = run.worker?.returnMode === 'async'
+        if (asyncWorker && run.anchorMessageId) return this.background(context, run, query)
+        const messages = (await this.sources(context, [entry])).get(root) ?? []
+        const located = { ...run, ...agentNavigation(runs, messages, root).get(id) }
+        if (asyncWorker) return this.background(context, located, query)
+        const items = [...inputItem(run), ...transcriptItems(messages, runs, id)]
+        return { run: summary(located, items), ...transcriptPage(items, query) }
     }
 }

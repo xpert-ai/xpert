@@ -1,3 +1,4 @@
+import { delegationTitle, delegationDisplay, delegationInput } from '../shared/agent/delegation-title'
 import { PROJECT_CONTEXT } from '../shared/agent/project-context'
 import { executionOutcome } from '../shared/agent/execution-outcome'
 import { externalAssistantState } from '../shared/agent/external-assistant-state'
@@ -117,6 +118,7 @@ export class NativeAgentCompiler {
             name: uniqueName,
             description: agent.description,
             schema: z.object({
+                taskTitle: delegationTitle,
                 ...(createParameters(agent.parameters) ?? {}),
                 input: z.string().describe('Ask me some question or give me task to complete')
             })
@@ -143,11 +145,12 @@ export class NativeAgentCompiler {
                         checkpointNs: configurable.checkpoint_ns,
                         xpert: { id: xpert.id } as IXpert,
                         agentKey: agent.key,
-                        inputs: call?.args,
+                        inputs: delegationInput(call?.args, agent.parameters),
                         parentId: executionId,
                         metadata: {
                             ...execution.metadata,
                             invocationKind: 'sub_agent',
+                            ...(isTool ? delegationDisplay(call?.args, agent.parameters) : {}),
                             sourceToolCallId: isTool ? call?.id : undefined
                         },
                         status: XpertAgentExecutionStatusEnum.RUNNING,
@@ -195,7 +198,7 @@ export class NativeAgentCompiler {
                     // must not override them (including an explicitly empty list).
                     const subState = isTool
                         ? {
-                              ...externalAssistantState(state, call.args),
+                              ...externalAssistantState(state, delegationInput(call.args, agent.parameters)),
                               [STATE_VARIABLE_HUMAN]: { input: call.args.input }
                           }
                         : state
