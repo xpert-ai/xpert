@@ -35,6 +35,7 @@ import {
     Settings as SettingsIcon,
     MessageSquare,
     Palette,
+    Layers,
     Database,
     Zap,
     Paperclip,
@@ -74,6 +75,7 @@ import { Capabilities, Personal } from './additional'
 import { Orchestration } from './orchestration'
 import { Graph } from './graph'
 import { Triggers } from './triggers'
+import { TemplateSetup } from './template-setup'
 import { useCloseGuard } from './close'
 
 const icons = {
@@ -81,6 +83,7 @@ const icons = {
     models: Box,
     conversation: MessageSquare,
     workbench: Palette,
+    template: Layers,
     files: Paperclip,
     speech: Mic,
     memory: Database,
@@ -478,7 +481,7 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
                                 return (
                                     <div
                                         key={label}
-                                        className="grid min-w-0 grid-cols-1 gap-0.5 border-t border-border/60 pt-2 first:border-t-0 first:pt-0"
+                                        className="grid min-w-0 grid-cols-1 gap-0.5 border-t border-border/60 pt-2 first:border-t-0 first:pt-0 [@media(max-height:48rem)]:gap-0"
                                     >
                                         <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">
                                             {t(label)}
@@ -630,6 +633,7 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
                                     blocked={hasChanges}
                                 />
                             )}
+                            {section === 'template' && <TemplateSetup />}
                         </div>
                     </div>
                 </div>

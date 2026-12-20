@@ -1,5 +1,6 @@
 import { testCreation } from './creation-acceptance.mjs'
 import { testCapabilityNotice } from './capability-notice-acceptance.mjs'
+import { templateResources, testTemplateSetup } from './template-acceptance.mjs'
 // Render the built iframe with a deterministic parent. This fixture has no platform credentials or network access.
 import { testWorkflows } from './workflow-acceptance.mjs'
 import { bindGraph, testGraph, testCompactGraph } from './orchestration-acceptance.mjs'
@@ -59,14 +60,10 @@ try {
     await page.setContent(
         '<style>* {margin:0;border:0} iframe {width:100%;height:100vh}</style><iframe sandbox="allow-scripts"></iframe>'
     )
-    await page.evaluate(
-        ({ sampleProvider, identityResources, capabilityOptions }) => {
-            window.sampleProvider = sampleProvider
-            window.identityResources = identityResources
-            window.capabilityOptions = capabilityOptions
-        },
-        { sampleProvider, identityResources, capabilityOptions }
-    )
+    const fixtures = { sampleProvider, identityResources, capabilityOptions, templateResources }
+    await page.evaluate((data) => {
+        Object.assign(window, data)
+    }, fixtures)
     await page.evaluate((html) => {
         const frame = document.querySelector('iframe')
         const general = {
@@ -147,6 +144,7 @@ try {
             ]
         }
         const resources = {
+            ...window.templateResources,
             settings: {
                 values,
                 id: 'assistant',
@@ -418,6 +416,7 @@ try {
             'Box',
             'MessageSquare',
             'Palette',
+            'Layers',
             'Paperclip',
             'Mic',
             'Database',
@@ -432,6 +431,7 @@ try {
             'ChartHistogram'
         ].map((name) => ['hugeicons', name, '1.5'])
     )
+    await testTemplateSetup({ page, frame, nav, button, en })
     await testGraph({ frame, button, en, page })
     await search.fill(zh['section.memory'])
     assert.equal(await frame.locator('nav').getByRole('button').count(), 1)
@@ -977,7 +977,7 @@ try {
     await testCreation({ page, frame, button, zh })
     assert.deepEqual(errors, [])
     console.log(
-        'PASS built iframe · 16 sections · full canvas, floating panels, theme density & radii, gestures, graph round trips, advanced settings, Swarm, six workflow node types, branch wiring & mixed draft persistence · subagent, skill & middleware dialogs · agent avatars · provider icons · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'
+        'PASS built iframe · 17 sections · template setup · full canvas, floating panels, theme density & radii, gestures, graph round trips, advanced settings, Swarm, six workflow node types, branch wiring & mixed draft persistence · subagent, skill & middleware dialogs · agent avatars · provider icons · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'
     )
 } catch (e) {
     if (process.env.SETTINGS_SCREENSHOTS)

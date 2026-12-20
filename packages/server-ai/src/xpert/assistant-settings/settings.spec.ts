@@ -33,6 +33,7 @@ import { ASSISTANT_AUTHORING_FEATURE } from '../../view-extension/hosts/agent-vi
 import { AssistantSettingsAccessPolicy } from './settings-access.policy'
 import { SETTINGS_PROVIDER } from './settings.constants'
 import { XpertPublishCommand } from '../commands/index'
+import { capabilityTemplateId } from '../../xpert-template/capabilities/template-capability-reference'
 
 // Only the injection token is used here. The fixture supplies the middleware catalog.
 jest.mock('../../xpert-agent/xpert-agent.service', () => ({
@@ -172,6 +173,39 @@ describe('Assistant settings Workbench', () => {
         expect(provider.getViewManifests({ ...ctx, permissions: [] }, AGENT_WORKBENCH_SLOT)).toEqual([])
         expect(provider.supports({ ...ctx, organizationId: 'other' })).toBe(false)
         expect(provider.supports({ ...ctx, userId: 'someone' })).toBe(false)
+    })
+    it('projects the current draft template without exposing its installation data or consulting the latest release', async () => {
+        const { settings, row, commands } = await setup()
+        const read = () => settings.data(ctx, { parameters: { resource: 'templateSetup' } })
+        commands.execute.mockResolvedValue({ assistantId: row.id, routines: [] })
+        await expect(read()).resolves.toMatchObject({ currentTemplate: null })
+        row.draft.team.options = {
+            templateSource: {
+                templateId: capabilityTemplateId('@test/finance:ledger', ['reports']),
+                templateKey: 'ledger',
+                source: 'plugin',
+                pluginDisplayName: 'Finance',
+                pluginVersion: '1.2.0',
+                contentHash: 'internal',
+                baseline: { instructions: 'private' }
+            }
+        }
+        await expect(read()).resolves.toEqual({
+            assistantId: row.id,
+            routines: [],
+            currentTemplate: {
+                catalogId: '@test/finance:ledger',
+                key: 'ledger',
+                source: 'plugin',
+                provider: 'Finance',
+                version: '1.2.0'
+            }
+        })
+        row.draft.team.options = {
+            templateSource: { templateId: 'report', templateKey: 'report', source: 'builtin' },
+            templateDefinition: { schemaVersion: 2, manifest: { schemaVersion: 2, version: '3.0' } }
+        }
+        await expect(read()).resolves.toMatchObject({ currentTemplate: { catalogId: 'report', version: '3.0' } })
     })
     it('requires both a workspace and the host grant even for an editor', async () => {
         const { provider, settings, xperts } = await setup()

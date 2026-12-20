@@ -14,8 +14,13 @@ import {
     AssistantBindingScope,
     AssistantCode,
     getTagTargets,
+    LanguagesEnum,
     PermissionsEnum,
     TagCategoryEnum,
+    templateActivityReadSchema,
+    templateSetupUpdateSchema,
+    templateUpgradeActionSchema,
+    templateUpgradeInputSchema,
     type ModelSelectionMetadata,
     type XpertResolvedViewHostContext,
     type XpertViewQuery
@@ -35,8 +40,17 @@ import { modelSelectionMetadata } from '../../copilot-model/model-selection-meta
 import type { CopilotWithProviderDto } from '../../copilot/dto'
 import { AssistantConfigurationService } from '../configuration/assistant-configuration.service'
 import { XpertTriggerConnectionService } from '../trigger-connection/index'
-import { XpertPublishCommand } from '../commands/index'
+import { XpertPublishCommand, XpertSyncTemplateCommand } from '../commands/index'
 import { XpertService } from '../xpert.service'
+import { AssistantTemplateSetupCommand } from '../template-setup/template-setup.command'
+import { TemplateActivityCommand } from '../../xpert-task/template-routines/template-activity.command'
+import {
+    TemplateRoutinesCommand,
+    templateRoutineUpdateSchema
+} from '../../xpert-task/template-routines/template-routines.command'
+import { TemplateUpgradeService } from '../template-lifecycle/template-upgrade.service'
+import { resolveXpertTemplateSource } from '../shared/template/template-source'
+import { parseCapabilityTemplateId } from '../../xpert-template/capabilities/template-capability-reference'
 import { AssistantSettingsAccessPolicy } from './settings-access.policy'
 import { SETTINGS_PROVIDER } from './settings.constants'
 import { editableDraft, projectSettings, publicIcon } from './projection'
@@ -78,7 +92,8 @@ export class AssistantSettingsService {
         private readonly repositories: SkillRepositoryService,
         private readonly integrations: IntegrationService,
         private readonly queries: QueryBus,
-        private readonly commands: CommandBus
+        private readonly commands: CommandBus,
+        private readonly templateUpgrades: TemplateUpgradeService
     ) {}
 
     private load(ctx: XpertResolvedViewHostContext) {
@@ -124,6 +139,10 @@ export class AssistantSettingsService {
         return tags
             .filter((t) => t.isActive !== false && getTagTargets(t).includes(TagCategoryEnum.XPERT))
             .map(({ id, name }) => ({ id, name }))
+    }
+
+    private language() {
+        return (RequestContext.getLanguageCode() as LanguagesEnum | undefined) ?? LanguagesEnum.English
     }
 
     async data(ctx: XpertResolvedViewHostContext, query: XpertViewQuery) {
@@ -235,6 +254,31 @@ export class AssistantSettingsService {
                 return this.graph.data(draft, params.resource)
             case 'assistant':
                 return this.graph.triggerData(draft)
+            case 'templateSetup': {
+                const setup = await this.commands.execute(new AssistantTemplateSetupCommand(id))
+                const source = resolveXpertTemplateSource(row)
+                return {
+                    ...setup,
+                    currentTemplate: source && {
+                        catalogId: parseCapabilityTemplateId(source.templateId)?.templateId ?? source.templateId,
+                        key: source.templateKey,
+                        source: source.source,
+                        provider: source.pluginDisplayName || source.pluginName,
+                        version:
+                            source.pluginVersion ||
+                            source.manifest?.version ||
+                            draft.team.options?.templateDefinition?.manifest?.version
+                    }
+                }
+            }
+            case 'templateActivity':
+                return this.commands.execute(new TemplateActivityCommand(id))
+            case 'templateSources':
+                return this.templateUpgrades.sources(id, this.language())
+            case 'templateUpgrade': {
+                const targetTemplateId = z.string().trim().min(1).max(500).optional().parse(params.targetTemplateId)
+                return this.templateUpgrades.preview(id, this.language(), targetTemplateId)
+            }
             case 'personalization': {
                 const binding = await this.binding(id)
                 if (!binding) throw new ForbiddenException()
@@ -284,6 +328,39 @@ export class AssistantSettingsService {
     async action(ctx: XpertResolvedViewHostContext, key: string, input: unknown) {
         const row = await this.load(ctx)
         const id = row.id
+        if (key === 'templateSetupUpdate') {
+            return this.commands.execute(new AssistantTemplateSetupCommand(id, templateSetupUpdateSchema.parse(input)))
+        }
+        if (key === 'templateRoutineUpdate') {
+            const body = z
+                .object({
+                    key: z.string().trim().min(1).max(200),
+                    enabled: z.boolean(),
+                    expression: z.string(),
+                    timeZone: z.string()
+                })
+                .strict()
+                .parse(input)
+            const update = templateRoutineUpdateSchema.parse(body)
+            return this.commands.execute(new TemplateRoutinesCommand(id, { key: body.key, ...update }))
+        }
+        if (key === 'templateActivityRead') {
+            return this.commands.execute(new TemplateActivityCommand(id, templateActivityReadSchema.parse(input)))
+        }
+        if (key === 'templateSync') {
+            return this.commands.execute(new XpertSyncTemplateCommand(id, this.language()))
+        }
+        if (key === 'templateUpgradeApply') {
+            return this.templateUpgrades.apply(id, this.language(), templateUpgradeInputSchema.parse(input))
+        }
+        if (key === 'templateUpgradeResume') {
+            const operation = templateUpgradeActionSchema.parse(input)
+            return this.templateUpgrades.resume(id, operation.operationId)
+        }
+        if (key === 'templateUpgradeRollback') {
+            const operation = templateUpgradeActionSchema.parse(input)
+            return this.templateUpgrades.rollback(id, operation.operationId)
+        }
         if (key === 'editDsl') return this.dsl.edit(row, input)
         if (key === 'preferences') {
             const data = preferences.parse(input)

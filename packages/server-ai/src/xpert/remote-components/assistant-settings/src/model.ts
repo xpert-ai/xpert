@@ -2,7 +2,10 @@ import { z } from 'zod'
 import { request } from '@xpert-ai/plugin-sdk/remote-component'
 
 export const navigation = [
-    { label: 'navBasics', sections: ['general', 'models', 'conversation', 'workbench', 'files', 'speech', 'memory'] },
+    {
+        label: 'navBasics',
+        sections: ['general', 'models', 'conversation', 'workbench', 'template', 'files', 'speech', 'memory']
+    },
     {
         label: 'navAgent',
         sections: ['capabilities', 'externalExperts', 'subagents', 'orchestration', 'skills', 'middleware', 'assistant']
