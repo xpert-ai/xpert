@@ -197,7 +197,7 @@ describe('getAgentMiddlewares', () => {
             graph,
             { key: 'agent-1', options: {} } as any,
             registry as any,
-            { runtime: {} } as any,
+            { runtime: {}, organizationId: 'test-organization' } as any,
             {
                 runtimeCapabilities: {
                     mode: 'allowlist',
@@ -210,7 +210,7 @@ describe('getAgentMiddlewares', () => {
 
         expect(middlewares.map((middleware) => middleware.name)).toEqual(['provider-b'])
         expect(registry.get).toHaveBeenCalledTimes(1)
-        expect(registry.get).toHaveBeenCalledWith('provider-b')
+        expect(registry.get).toHaveBeenCalledWith('provider-b', 'test-organization')
     })
 
     it('keeps required middleware nodes even when omitted from runtime plugin allow-list', async () => {
@@ -266,7 +266,7 @@ describe('getAgentMiddlewares', () => {
 
         expect(middlewares.map((middleware) => middleware.name)).toEqual(['provider-a'])
         expect(registry.get).toHaveBeenCalledTimes(1)
-        expect(registry.get).toHaveBeenCalledWith('provider-a')
+        expect(registry.get).toHaveBeenCalledWith('provider-a', undefined)
     })
 
     it('implicitly keeps SkillsMiddleware when runtime skills are selected', async () => {
@@ -321,7 +321,7 @@ describe('getAgentMiddlewares', () => {
 
         expect(middlewares.map((middleware) => middleware.name)).toEqual([SKILLS_MIDDLEWARE_NAME])
         expect(registry.get).toHaveBeenCalledTimes(1)
-        expect(registry.get).toHaveBeenCalledWith(SKILLS_MIDDLEWARE_NAME)
+        expect(registry.get).toHaveBeenCalledWith(SKILLS_MIDDLEWARE_NAME, undefined)
     })
 
     it('throws a clear runtime error when one node connects to multiple skills middleware nodes', () => {

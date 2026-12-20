@@ -1,3 +1,4 @@
+import type { XpertAppRoleRef } from '../app-role'
 import { ToolCall as LToolCall } from '@langchain/core/messages/tool'
 import { RunnableToolLike } from '@langchain/core/runnables'
 import { StructuredToolInterface } from '@langchain/core/tools'
@@ -356,6 +357,8 @@ export type TXpertDataXpertOptions = {
 }
 
 export type TXpertOptions = {
+  /** Portable recommendations without runtime authority. */
+  suggestedAppRoles?: XpertAppRoleRef[]
   /** Server-owned activation checkpoint; excluded from reusable template exports/imports. */
   pendingPublication?: { version: string; previousGraph?: TXpertGraph }
   operationPolicy?: import('./assistant-template-setup.model').AssistantOperationPolicy

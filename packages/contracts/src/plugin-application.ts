@@ -1,3 +1,4 @@
+import type { XpertAppRoleDefinition } from './app-role'
 import type { ApplicationNotificationDeclaration, ApplicationNotificationSettings } from './notification-delivery.model'
 import type { ApprovalProjectRole, ApprovalRule } from './ai/project-pipeline/approval.schema'
 import type { JSONValue } from './core.model'
@@ -403,6 +404,10 @@ export interface PluginApplicationCompositionItem {
 }
 
 export interface PluginApplicationDetail {
+  /** Eligible responsibilities for authorized organization setup only. */
+  roleChoices?: Record<string, Pick<XpertAppRoleDefinition, 'key' | 'title'>[]>
+  /** Selected or proposed responsibilities and the expected current appointment by composition key. */
+  roleAssignments?: Record<string, { roleKey: string | null; appointmentId: string | null }>
   canUpdate?: boolean
   composition: PluginApplicationCompositionItem[]
   application: PluginTemplateApplicationSummary
@@ -415,6 +420,8 @@ export interface PluginApplicationDetail {
  * are derived exclusively from the authenticated request context.
  */
 export interface PluginApplicationInitializeInput {
+  /** Selected or proposed responsibilities and the expected current appointment by composition key. */
+  roleAssignments?: Record<string, { roleKey: string | null; appointmentId: string | null }>
   notifications?: ApplicationNotificationSettings
   /** Selections from the organization's setup form, including the revision the caller edited. */
   organizationSettings?: OrganizationApplicationSettings

@@ -194,6 +194,69 @@ describe('View declaration enforcement with real platform services', () => {
 		await expect(service.listSlotViews(...target)).rejects.toThrow(ForbiddenException)
 		expect(host.resolve).toHaveBeenCalledTimes(2)
 	})
+	it('enforces the current host grant on discovery, direct reads and actions without upgrading the account', async () => {
+		const { service, host, provider } = fixture({
+			kind: 'plugin',
+			pluginName: 'trusted',
+			scopeKey: SYSTEM_GLOBAL_SCOPE
+		})
+		const key = 'fixture__knowledge'
+		provider.getViewManifests.mockReturnValue([
+			{ ...manifest, dataSource: { mode: 'platform', querySchema: { supportsParameters: true } } }
+		])
+		const grant = {
+			appName: 'documents',
+			roleKey: 'editor',
+			landingPage: 'report',
+			pages: [
+				{ pageKey: 'report', projection: 'summary', actions: [{ actionKey: 'manage', operations: ['edit'] }] }
+			]
+		}
+		const resolveViewGrants = jest.fn().mockResolvedValue(new Map([[key, grant]]))
+		host.resolve = () => ({
+			context: { ...context },
+			permissions: async () => ({ levels: ['read'], resolveViewGrants })
+		})
+		const list = () => service.listSlotViews('agent', 'assistant', AGENT_WORKBENCH_SLOT)
+		const read = () => service.getViewData('agent', 'assistant', key, {})
+		expect(await list()).toMatchObject([{ key, actions: [] }])
+		expect(resolveViewGrants).toHaveBeenCalledWith('trusted', 'fixture')
+		await read()
+		expect(provider.getViewData).toHaveBeenCalledWith(
+			expect.objectContaining({ appAccess: grant }),
+			'knowledge',
+			{}
+		)
+		await expect(
+			service.executeAction('agent', 'assistant', key, 'manage', { parameters: { pageKey: 'report' } })
+		).rejects.toThrow(ForbiddenException)
+		expect(provider.executeViewAction).not.toHaveBeenCalled()
+		await expect(
+			service.getViewData('agent', 'assistant', key, { parameters: { pageKey: 'other' } })
+		).rejects.toThrow(ForbiddenException)
+		resolveViewGrants.mockResolvedValue(new Map([[key, null]]))
+		expect(await list()).toEqual([])
+		await expect(read()).rejects.toThrow(ForbiddenException)
+		expect(provider.getViewData).toHaveBeenCalledTimes(1)
+	})
+	it('skips provider grant resolution for built-ins and allows ordinary plugin hosts without a resolver', async () => {
+		const builtin = fixture()
+		const resolveViewGrants = jest.fn()
+		builtin.host.resolve = () => ({
+			context: { ...context },
+			permissions: async () => ({ levels: [], resolveViewGrants })
+		})
+		expect(await builtin.service.listSlotViews('agent', 'assistant', AGENT_WORKBENCH_SLOT)).toHaveLength(1)
+		expect(resolveViewGrants).not.toHaveBeenCalled()
+		const plain = fixture({ kind: 'plugin', pluginName: 'trusted', scopeKey: SYSTEM_GLOBAL_SCOPE })
+		plain.host.resolve = () => ({ context: { ...context, appAccess: { pages: [] } } })
+		await plain.service.getViewData('agent', 'assistant', 'fixture__knowledge', {})
+		expect(plain.provider.getViewData).toHaveBeenCalledWith(
+			expect.objectContaining({ appAccess: undefined }),
+			'knowledge',
+			{}
+		)
+	})
 	it('permits a normal read-only actor without promoting knowledge management authority', async () => {
 		const { service, provider } = fixture()
 		const views = await service.listSlotViews('agent', 'assistant', AGENT_WORKBENCH_SLOT)

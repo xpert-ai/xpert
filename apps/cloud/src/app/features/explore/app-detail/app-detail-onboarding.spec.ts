@@ -91,6 +91,70 @@ describe('shared application setup in onboarding', () => {
     expect(component.installationScope()).toBe('organization')
   })
 
+  function assignedDetail() {
+    const input = structuredClone(detail)
+    input.composition = [{ kind: 'assistant', key: 'assistant:primary', role: 'primary', title: 'Review' }]
+    input.roleChoices = { 'assistant:primary': [{ key: 'reviewer', title: { en_US: 'Reviewer', zh_Hans: '复核' } }] }
+    input.roleAssignments = { 'assistant:primary': { roleKey: 'reviewer', appointmentId: null } }
+    return input
+  }
+
+  it('submits the explicitly confirmed suggestion and ignores undeclared choices', async () => {
+    const input = assignedDetail()
+    const flow = { pluginName: 'fixture', appName: 'app', phase: 'configuring', operationId: 'assigned-app' }
+    flowService.get.mockReturnValue(flow)
+    TestBed.inject(ActivatedRoute).snapshot.queryParamMap = convertToParamMap({
+      plugin: 'fixture',
+      setup: '1',
+      flow: flow.operationId
+    })
+    api.getDetail.mockReturnValue(of(input))
+    const component = TestBed.runInInjectionContext(() => new ApplicationDetailComponent())
+    await component.load()
+    component.selectResponsibility('assistant:primary', 'system')
+    expect(component.assistantRoles()[0].roleKey).toBe('reviewer')
+    expect(api.initialize).not.toHaveBeenCalled()
+    await component.initialize()
+    expect(api.initialize).toHaveBeenCalledWith(expect.objectContaining({ roleAssignments: input.roleAssignments }))
+  })
+
+  it('reconfigures a ready installation without provisioning and reloads the new assignment identity', async () => {
+    const input = assignedDetail()
+    input.status.status = 'ready'
+    input.preflight.canInitialize = false
+    input.roleAssignments!['assistant:primary'].appointmentId = 'old'
+    api.getDetail.mockReturnValue(of(input))
+    const component = TestBed.runInInjectionContext(() => new ApplicationDetailComponent())
+    await component.load()
+    component.selectResponsibility('assistant:primary', '')
+    const cleared = { 'assistant:primary': { roleKey: null, appointmentId: null } }
+    api.getDetail.mockReturnValue(of({ ...input, roleAssignments: cleared }))
+    await component.initialize()
+    expect(api.initialize).toHaveBeenCalledWith({
+      pluginName: 'fixture',
+      appName: 'app',
+      installationScope: 'organization',
+      operationId: expect.any(String),
+      roleAssignments: { 'assistant:primary': { roleKey: null, appointmentId: 'old' } }
+    })
+    expect(component.roleSelections()).toEqual(cleared)
+    expect(router.navigate).not.toHaveBeenCalled()
+  })
+
+  it('allows clearing a revoked responsibility without granting an unavailable replacement', async () => {
+    const input = assignedDetail()
+    input.status.status = 'ready'
+    input.roleChoices = { 'assistant:primary': [] }
+    api.getDetail.mockReturnValue(of(input))
+    const component = TestBed.runInInjectionContext(() => new ApplicationDetailComponent())
+    await component.load()
+    expect(component.canReconfigure()).toBe(false)
+    component.selectResponsibility('assistant:primary', '')
+    expect(component.canReconfigure()).toBe(true)
+    await component.closeSetup()
+    expect(component.assistantRoles()[0].roleKey).toBe('reviewer')
+  })
+
   it('uses the existing initializer and returns to the remaining applications after success', async () => {
     const component = TestBed.runInInjectionContext(() => new ApplicationDetailComponent())
     await component.load()

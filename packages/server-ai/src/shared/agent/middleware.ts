@@ -1,3 +1,5 @@
+import type { QueryBus } from '@nestjs/cqrs'
+import { resolveMiddlewareRole } from './app-role-tools'
 import {
     getAgentMiddlewareNodes,
     isMiddlewareToolEnabled,
@@ -133,7 +135,8 @@ export async function createAgentMiddlewareEntries(
     agentMiddlewareRegistry: AgentMiddlewareRegistry,
     context: Omit<IAgentMiddlewareContext, 'node'>,
     options?: TXpertAgentRuntimeOptions,
-    bindApps?: (middleware: AgentMiddleware, context: IAgentMiddlewareContext) => AgentMiddleware
+    bindApps?: (middleware: AgentMiddleware, context: IAgentMiddlewareContext) => AgentMiddleware,
+    roleQueries?: QueryBus
 ): Promise<Array<{ key: string; middleware: AgentMiddleware }>> {
     const result: Array<{ key: string; middleware: AgentMiddleware }> = []
     for (const middlewareNode of middlewares) {
@@ -142,15 +145,30 @@ export async function createAgentMiddlewareEntries(
 
         let strategy: IAgentMiddlewareStrategy
         try {
-            strategy = agentMiddlewareRegistry.get(provider)
+            strategy = agentMiddlewareRegistry.get(provider, context.organizationId ?? undefined)
         } catch {
             console.warn(`Middleware provider not found: ${provider}`)
             continue
         }
 
+        const source = roleQueries && agentMiddlewareRegistry.getSource(strategy)
+        const scope =
+            source?.kind === 'plugin'
+                ? await resolveMiddlewareRole(roleQueries, context, source.pluginName, provider, () => {
+                      const actual = agentMiddlewareRegistry.getSource(strategy)
+                      return (
+                          actual.kind === 'plugin' &&
+                          actual.pluginName === source.pluginName &&
+                          actual.scopeKey === source.scopeKey &&
+                          agentMiddlewareRegistry.findByName(provider, context.organizationId ?? undefined) === strategy
+                      )
+                  })
+                : null
+        if (scope && !scope.enabled) continue
         const middlewareOptions = normalizeMiddlewareOptions(entity.options)
         const middlewareContext: IAgentMiddlewareContext = {
             ...context,
+            runtime: scope ? scope.runtime(context.runtime) : context.runtime,
             xpertFeatures: context.xpertFeatures ?? null,
             node: { ...entity, provider, options: middlewareOptions }
         }
@@ -168,6 +186,8 @@ export async function createAgentMiddlewareEntries(
             )
         }
         if (middleware && bindApps) middleware = bindApps(middleware, middlewareContext)
+        if (scope && middleware?.tools)
+            middleware.tools = middleware.tools.filter((tool) => scope.bind(tool, tool.name))
         if (middleware) result.push({ key: middlewareNode.key, middleware })
     }
 

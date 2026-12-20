@@ -1084,7 +1084,8 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                           isDraft: options.isDraft,
                           connectorGrants
                       })
-                    : middleware
+                    : middleware,
+            this.queryBus
         )
         const effectiveVisibleAgentMiddlewares = visibleMiddlewareEntries.map(({ middleware }) => middleware)
         const shouldEnableTitleMiddleware = Boolean(

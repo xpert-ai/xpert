@@ -1,3 +1,5 @@
+import type { XpertAppRoleDefinition } from './app-role'
+export type * from './app-role'
 import { IBasePerTenantAndOrganizationEntityModel } from './base-entity.model'
 import type { PluginInstallationSummary } from './plugin-management'
 import type { PluginMarketplaceAppConfig } from './plugin-application'
@@ -254,6 +256,8 @@ export type {
 } from './ai/assistant-template-dependencies.model'
 
 export interface PluginMarketplaceContribution {
+  /** Responsibilities of the owning App contribution. */
+  appRoles?: readonly XpertAppRoleDefinition[]
   /** Project types defined by an App, separate from installation configuration. */
   projectTypes?: import('./ai/xpert-project-type.model').XpertProjectTypeDefinition[]
   id?: string

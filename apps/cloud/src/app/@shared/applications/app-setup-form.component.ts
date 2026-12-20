@@ -2,7 +2,13 @@ import { Component, input } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
-import { XpDialogFrameImports, XpI18nPipe, ZardButtonComponent, ZardIconComponent } from '@xpert-ai/headless-ui'
+import {
+  XpDialogFrameImports,
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardIconComponent,
+  ZardSelectImports
+} from '@xpert-ai/headless-ui'
 import { CopilotModelSelectComponent } from '@cloud/app/@shared/copilot/copilot-model-select/select.component'
 import { IconComponent } from '@cloud/app/@shared/avatar'
 import { AppNotificationsComponent } from './app-notifications.component'
@@ -21,6 +27,7 @@ import type { ApplicationSetupState } from './app-setup-state'
     TranslateModule,
     XpI18nPipe,
     ...XpDialogFrameImports,
+    ...ZardSelectImports,
     ZardButtonComponent,
     ZardIconComponent,
     CopilotModelSelectComponent,

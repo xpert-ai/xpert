@@ -1,3 +1,5 @@
+import { AssistantAppointmentService } from '../../assistant-appointment/assistant-appointment.service'
+import { checkAssignmentInput } from '../../assistant-appointment/assistant-appointment-policy'
 import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
 import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
@@ -103,6 +105,9 @@ export class PluginApplicationService {
     async existingResourcesHealthy(row: PluginApplicationInstallation) {
         return (await this.refreshHealth(row, false)).status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY
     }
+    @Inject(AssistantAppointmentService)
+    private readonly appointments: AssistantAppointmentService
+
     @Inject(OrganizationSettingsService)
     private readonly organizationSettings: OrganizationSettingsService
 
@@ -154,6 +159,11 @@ export class PluginApplicationService {
         await this.applicationAccess.assertMembership()
         const resolved = await this.resolveApplication(pluginName, appName, installationScope, !options.setup)
         return {
+            ...(resolved.application.scope === 'organization' &&
+            resolved.appRoles?.length &&
+            applicationInitializationAccess(resolved.application) === 'allowed'
+                ? await this.appointments.form(resolved, await this.findCurrentInstallation(resolved.application))
+                : {}),
             canUpdate:
                 !options.setup &&
                 resolved.source === 'native' &&
@@ -321,17 +331,24 @@ export class PluginApplicationService {
         await this.applicationAccess.assertCanInitialize(application)
 
         const existing = await this.findCurrentInstallation(application)
+        checkAssignmentInput(
+            resolved,
+            input.roleAssignments,
+            existing?.status !== PLUGIN_APPLICATION_INSTALLATION_STATUS.READY
+        )
         const notifications = input.notifications
             ? await this.notificationSettings.validate(application, input.notifications)
             : undefined
         if (existing?.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY) {
             const healthy = await this.refreshHealth(existing)
             if (healthy.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY) {
+                if (input.roleAssignments) await this.appointments.save(resolved, healthy, input.roleAssignments)
                 if (notifications) await this.notificationSettings.save(application, notifications)
                 return this.toStatus(healthy)
             }
         }
 
+        checkAssignmentInput(resolved, input.roleAssignments, true)
         const preflight = await this.getPreflightForApplication(application, existing, options)
         if (!preflight.supported) {
             throw new BadRequestException(preflight.reason ?? 'scope_not_supported')
@@ -418,7 +435,11 @@ export class PluginApplicationService {
                 installation.templateVersion = resolved.templateVersion
                 await this.installationRepo.save(installation)
             }
-            return this.toStatus(await this.refreshHealth(installation))
+            const healthy = await this.refreshHealth(installation)
+            if (input.roleAssignments && healthy.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY) {
+                await this.appointments.save(resolved, healthy, input.roleAssignments)
+            }
+            return this.toStatus(healthy)
         }
         if (!claim.claimed) {
             return this.toStatus(installation)
@@ -583,7 +604,8 @@ export class PluginApplicationService {
                     )
                 )
             }
-            await this.installationRepo.save(installation)
+            if (input.roleAssignments) await this.appointments.save(resolved, installation, input.roleAssignments, true)
+            else await this.installationRepo.save(installation)
             return this.toStatus(installation, xpertSlug)
         } catch (error) {
             // A suite can already have published callers. Retain owned dependencies and

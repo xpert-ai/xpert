@@ -1,3 +1,4 @@
+import { authorizeAppTool } from '../../../shared/agent/app-role-tools'
 import { randomUUID } from 'node:crypto'
 import { toolErrorEvent } from '../../tool-presentation'
 import { AgentInvocationAuthorizationError, AgentInvocationError } from '../../../agent-invocation/invocation-errors'
@@ -103,6 +104,17 @@ export class ToolNode<T = any> extends Runnable<T, T> {
                     let attemptId: string | undefined
                     const defaultHandler: ToolCallHandler = async (request) => {
                         const runtime = (request.runtime ?? config) as RunnableConfig
+                        if (!(await authorizeAppTool(tool, request.toolCall.name, request.toolCall.args))) {
+                            return new ToolMessage({
+                                name: tool.name,
+                                tool_call_id: request.toolCall.id,
+                                content: JSON.stringify({
+                                    error: 'APP_TOOL_NOT_AUTHORIZED',
+                                    executed: false,
+                                    reason: 'The appointment, tool source or operation is not authorized for this assistant.'
+                                })
+                            })
+                        }
                         // Each attempt still has its own LangChain trace. Only the outer handler owns completion.
                         attemptId = this.wrapToolCall && call.id ? randomUUID() : undefined
                         const output = await tool.invoke(

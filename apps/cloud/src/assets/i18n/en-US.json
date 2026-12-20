@@ -1302,6 +1302,14 @@
         "ClearBusinessDomain": "Clear domain"
       },
       "Application": {
+        "AssistantRoles": {
+          "Title": "Assistant responsibilities",
+          "Hint": "Select one responsibility for each Assistant. Unassigned Assistants cannot use this app’s protected pages or tools.",
+          "Unassigned": "Unassigned",
+          "Unavailable": "No longer eligible. Change or remove this assignment.",
+          "Initialize": "Initialize application",
+          "Reconfigure": "Reconfigure application"
+        },
         "OrganizationSetup": {
           "userIds": "Organization members",
           "groupIds": "Organization groups",

@@ -1,3 +1,4 @@
+import type { XpertAppPageGrant } from '../app-role'
 import type { XpertProjectTypeRef } from '../ai/xpert-project-type.model'
 import type { PluginApplicationScope } from '../plugin-application'
 import type { I18nObject, IconDefinition } from '../types'
@@ -166,6 +167,8 @@ export interface XpertViewRuntimeScope {
 export type XpertViewHostState = Record<string, unknown>
 
 export interface XpertResolvedViewHostContext extends XpertViewHostContext {
+  /** Effective access only for a resolved, managed View. Not an account or business-data grant. */
+  readonly appAccess?: XpertResolvedViewAccess
   application?: {
     installationId: string
     pluginName: string
@@ -178,6 +181,15 @@ export interface XpertResolvedViewHostContext extends XpertViewHostContext {
   hostSnapshot?: unknown
   capabilities?: XpertViewHostCapabilities
   hostState?: XpertViewHostState
+}
+
+/** Assistant access to one View, restricted to its owning application. */
+export interface XpertResolvedViewAccess {
+  readonly appName: string
+  readonly roleKey: string
+  /** Must be one of this View's authorized pages. */
+  readonly landingPage?: string
+  readonly pages: readonly XpertAppPageGrant[]
 }
 
 export interface XpertViewSlot {

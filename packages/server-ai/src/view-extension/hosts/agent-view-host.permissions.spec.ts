@@ -56,6 +56,7 @@ describe('Assistant View identity and permissions', () => {
             assertCanAuthorById: jest.fn().mockResolvedValue(undefined)
         }
         const published = { getAccessiblePublishedXpert: jest.fn().mockResolvedValue(xpert) }
+        const queries = { execute: jest.fn().mockResolvedValue([]) }
         const definition = new AgentViewHostDefinition(
             service as never,
             published as never,
@@ -70,9 +71,10 @@ describe('Assistant View identity and permissions', () => {
                     .mockResolvedValue({ instanceId: 'assistant', currentId: 'assistant', versionIds: ['assistant'] })
             } as never,
             { resolveInstallation: jest.fn().mockResolvedValue(null) } as never,
-            { evaluateMany: jest.fn() }
+            { evaluateMany: jest.fn() },
+            queries
         )
-        return { definition, service, published }
+        return { definition, service, published, queries }
     }
 
     it('checks the enterprise binding before member resolution and still enforces the published Assistant ACL', async () => {
@@ -130,6 +132,31 @@ describe('Assistant View identity and permissions', () => {
         } finally {
             await module.close()
         }
+    })
+
+    it('resolves grants only through the authorized Assistant host without adding human privileges', async () => {
+        const { definition, queries } = fixture()
+        const result = await definition.resolve('assistant')
+        const permissions = await result.permissions({
+            tenantId: 'tenant',
+            organizationId: 'org',
+            hostType: 'agent',
+            hostId: 'assistant',
+            userId: 'account',
+            slots: []
+        })
+        expect(permissions.levels).toEqual([])
+        expect(queries.execute).not.toHaveBeenCalled()
+        queries.execute.mockResolvedValueOnce([{ access: { views: [{ viewKey: 'desk__report' }] } }])
+        const grants = await permissions.resolveViewGrants('example', 'desk')
+        expect(grants.get('desk__report')).toBeNull()
+        expect(queries.execute).toHaveBeenCalledTimes(2)
+        expect(queries.execute.mock.calls[1][0].scope).toEqual({
+            tenantId: 'tenant',
+            organizationId: 'org',
+            pluginName: 'example',
+            xpertId: 'assistant'
+        })
     })
 
     it('keeps only identity references in assistant and reuses the display snapshot', async () => {

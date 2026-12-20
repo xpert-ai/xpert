@@ -1692,6 +1692,14 @@
         "ClearBusinessDomain": "清除业务域"
       },
       "Application": {
+        "AssistantRoles": {
+          "Title": "Assistant 岗位",
+          "Hint": "每位助手可选一个岗位。不分配时，助手无法使用此应用受管的工作台和工具。",
+          "Unassigned": "不分配",
+          "Unavailable": "当前岗位已不可用，请重新选择或取消分配。",
+          "Initialize": "初始化配置",
+          "Reconfigure": "重新初始化配置"
+        },
         "OrganizationSetup": {
           "userIds": "组织成员",
           "groupIds": "组织用户组",

@@ -879,6 +879,14 @@
         "ClearBusinessDomain": "清除業務領域"
       },
       "Application": {
+        "AssistantRoles": {
+          "Title": "Assistant 崗位",
+          "Hint": "每位助手可選一個崗位。不分配時，助手無法使用此應用受管的工作台和工具。",
+          "Unassigned": "不分配",
+          "Unavailable": "目前崗位已不可用，請重新選擇或取消分配。",
+          "Initialize": "初始化設定",
+          "Reconfigure": "重新初始化設定"
+        },
         "OrganizationSetup": {
           "userIds": "組織成員",
           "groupIds": "組織使用者群組",

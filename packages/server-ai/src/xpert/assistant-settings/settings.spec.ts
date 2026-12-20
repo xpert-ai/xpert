@@ -50,7 +50,6 @@ const ctx: XpertResolvedViewHostContext = {
     permissions: [AIPermissionsEnum.XPERT_EDIT],
     assistant: { instanceId: 'assistant', currentId: 'assistant', versionIds: ['assistant'], organizationId: 'org' },
     capabilities: { features: [ASSISTANT_AUTHORING_FEATURE] },
-    appRoles: [],
     slots: [{ key: AGENT_WORKBENCH_SLOT, mode: 'sections', manifestPolicy: { requireFeatureActivation: true } }]
 }
 const draft: TXpertTeamDraft = {

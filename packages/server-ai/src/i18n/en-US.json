@@ -466,6 +466,8 @@
         "WorkspaceIdInvalid": "A valid Workspace ID is required.",
         "ApplicationToolsetDependencyInvalid": "The application has conflicting or invalid toolset dependencies.",
         "ApplicationToolsetSelectionInvalid": "Select an available toolset configuration for each application requirement and try again.",
+        "ApplicationAppointmentChanged": "Assistant assignments have changed. Refresh the application settings before saving.",
+        "ApplicationAssignmentInvalid": "Confirm all Assistant assignments and ensure the selected responsibilities are available.",
         "ApplicationInitializeRequestInvalid": "Invalid application setup request. Refresh the application and select its configurations again.",
         "ApplicationToolsetConfigurationRequired": "Configure the required toolsets before enabling the application.",
         "ApplicationToolsetProviderRequired": "Install the required tool provider plugins before enabling the application.",

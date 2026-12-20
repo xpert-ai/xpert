@@ -1,5 +1,6 @@
 import {
     getPluginApplicationScopes,
+    type XpertAppRoleDefinition,
     PluginApplicationCatalogMetadata,
     PluginApplicationScope,
     PluginTargetAppMarketplaceMetadata,
@@ -10,6 +11,7 @@ import { resolvePluginApplicationConfigAssets } from './plugin-application-asset
 
 /** Trusted App definition paired with the exact plugin template/version to install. */
 export type ResolvedApplication = ({ source: 'native'; plugin: LoadedPluginRecord } | { source: 'agent-plugin' }) & {
+    appRoles?: readonly XpertAppRoleDefinition[]
     application: PluginTemplateApplicationSummary
     marketplace: PluginApplicationCatalogMetadata
     pluginVersion: string | null
@@ -61,6 +63,7 @@ export function loadedApplications(
                 }
                 applications.set(id, {
                     source: 'native',
+                    ...(app.appRoles ? { appRoles: app.appRoles } : {}),
                     plugin,
                     application: {
                         id,

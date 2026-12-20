@@ -111,10 +111,52 @@ export abstract class ApplicationSetupState {
   readonly speechToTextModelId = computed(() => pluginApplicationModelId(this.speechToTextModel()))
   readonly notifications = signal<ApplicationNotificationSettings | null>(null)
   readonly settingsOnly = signal(false)
+  readonly roleSelections = signal<PluginApplicationDetail['roleAssignments']>(undefined)
+  readonly assistantRoles = computed(() => {
+    const detail = this.detail()
+    const rows = this.roleSelections()
+    if (!rows || !detail?.roleChoices || detail.application.scope !== 'organization') return []
+    return (detail.composition ?? [])
+      .filter((member) => member.kind === 'assistant' && !!rows[member.key])
+      .map((member) => {
+        const choices = detail.roleChoices![member.key] ?? []
+        const roleKey = rows[member.key].roleKey
+        return {
+          key: member.key,
+          title: member.title,
+          roleKey,
+          choices,
+          unavailable: roleKey !== null && !choices.some((choice) => choice.key === roleKey)
+        }
+      })
+  })
+  readonly rolesValid = computed(() => !this.assistantRoles().some((row) => row.unavailable))
+  readonly canReconfigure = computed(
+    () =>
+      this.isReady() &&
+      this.assistantRoles().length > 0 &&
+      !this.settingsOnly() &&
+      !this.initializing() &&
+      !this.loading() &&
+      this.rolesValid()
+  )
+
+  selectResponsibility(key: string, value: string) {
+    const row = this.assistantRoles().find((item) => item.key === key)
+    if (!row || this.initializing() || (value !== '' && !row.choices.some((choice) => choice.key === value))) return
+    this.roleSelections.update(
+      (assignments) =>
+        assignments && {
+          ...assignments,
+          [key]: { ...assignments[key], roleKey: value || null }
+        }
+    )
+  }
   readonly organizationSettings = signal<OrganizationApplicationSettings | null>(null)
   readonly needsSettings = computed(() => !!this.application()?.config.organizationSetup?.length)
   readonly canSubmit = computed(
     () =>
+      this.rolesValid() &&
       (!this.application()?.config.notifications || !!this.notifications()) &&
       (!this.needsSettings() || !!this.organizationSettings()) &&
       !!this.detail()?.preflight.canInitialize &&
@@ -193,6 +235,7 @@ export abstract class ApplicationSetupState {
         return
       }
       this.detail.set(detail)
+      this.roleSelections.set(detail.roleAssignments)
       if (detail.status.status === 'ready') this.setupError.set(null)
       this.toolsetSelections.update((previous) =>
         reconcileApplicationToolsets(detail.preflight.toolsetRequirements ?? [], previous)
@@ -301,6 +344,7 @@ export abstract class ApplicationSetupState {
       }, 2000)
     } else if (
       flow.phase === 'configuring' &&
+      !this.assistantRoles().length &&
       this.canSubmit() &&
       !this.needsSettings() &&
       !this.application()?.config.notifications
@@ -318,6 +362,7 @@ export abstract class ApplicationSetupState {
       const detail = await firstValueFrom(this.#applications.getDetail(app.pluginName, app.appName, app.scope))
       if (version !== this.loadVersion) return
       this.detail.set(detail)
+      this.roleSelections.set(detail.roleAssignments)
       if (detail.status.status === 'ready') this.setupError.set(null)
       this.toolsetSelections.update((previous) =>
         reconcileApplicationToolsets(detail.preflight.toolsetRequirements ?? [], previous)
@@ -407,6 +452,7 @@ export abstract class ApplicationSetupState {
       return
     }
     this.setupOpen.set(false)
+    this.roleSelections.set(this.detail()?.roleAssignments)
     this.settingsOnly.set(false)
     this.organizationSettings.set(null)
     await this.#router.navigate([], {
@@ -482,7 +528,8 @@ export abstract class ApplicationSetupState {
   /** Submits authorized configuration IDs; credentials and target scope remain server-owned. */
   async initialize() {
     const app = this.application()
-    if (!app || !this.canSubmit()) {
+    const reconfigure = this.isReady()
+    if (!app || !(reconfigure ? this.canReconfigure() : this.canSubmit())) {
       return
     }
 
@@ -495,13 +542,18 @@ export abstract class ApplicationSetupState {
       pluginName: app.pluginName,
       appName: app.appName,
       installationScope: app.scope,
-      primaryModelId: this.primaryModelId() ?? undefined,
-      embeddingModelId: this.embeddingModelId() ?? undefined,
-      visionModelId: this.visionModelId() ?? undefined,
-      speechToTextModelId: this.speechToTextModelId() ?? undefined,
-      toolsets: this.toolsetSelections(),
-      ...(this.notifications() ? { notifications: this.notifications()! } : {}),
-      ...(this.organizationSettings() ? { organizationSettings: this.organizationSettings()! } : {})
+      ...(this.assistantRoles().length ? { roleAssignments: this.roleSelections() } : {}),
+      ...(reconfigure
+        ? {}
+        : {
+            primaryModelId: this.primaryModelId() ?? undefined,
+            embeddingModelId: this.embeddingModelId() ?? undefined,
+            visionModelId: this.visionModelId() ?? undefined,
+            speechToTextModelId: this.speechToTextModelId() ?? undefined,
+            toolsets: this.toolsetSelections(),
+            ...(this.notifications() ? { notifications: this.notifications()! } : {}),
+            ...(this.organizationSettings() ? { organizationSettings: this.organizationSettings()! } : {})
+          })
     }
     const fingerprint = JSON.stringify(input)
     if (!this.#operationId || this.#operationInput !== fingerprint) {
@@ -523,6 +575,10 @@ export abstract class ApplicationSetupState {
           })
         )
         this.initializing.set(false)
+        if (this.assistantRoles().length && (reconfigure || !this.isApplicationSetup)) {
+          await this.load({ preserveSetup: true })
+          return
+        }
         if (this.isApplicationSetup) {
           if (!this.setupContext) await this.closeSetup()
           this.openApplication(status)
