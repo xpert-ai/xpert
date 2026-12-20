@@ -217,8 +217,30 @@ export type TAgentExecutionMetadata = {
   [key: string]: unknown
 }
 
+/** One immutable position in the direct parent's display timeline. */
+export type TMessageContentAgentCall = {
+  type: 'agent_call'
+  id: string
+  executionId: string
+  runId: string
+  sourceToolCallId?: string
+  invocationKind: NonNullable<TAgentExecutionMetadata['invocationKind']>
+}
+
 /** Public execution summary shared by live events and conversation history. */
 export type TChatAgentRunSummary = {
+  /** Latest visible activity revision. Zero is valid for an empty transcript. */
+  transcriptVersion?: number
+  lastActivity?: {
+    type: 'message' | 'tool' | 'result'
+    preview: string
+    createdAt: string
+  }
+  worker?: {
+    context: 'fork' | 'task'
+    returnMode: 'sync' | 'async'
+    notification?: string
+  }
   businessOutcome?: import('@xpert-ai/chatkit-types').TAgentExecutionOutcome
   /** Identifies the main reply and its total duration without inferring identity from agent names. */
   isRoot?: boolean

@@ -13,7 +13,13 @@ const identity = z.object({
 
 export function agentRunIdentity(metadata: unknown) {
     const result = identity.safeParse(metadata)
-    return result.success ? result.data : undefined
+    if (!result.success) return
+    const { worker, invocationKind, sourceToolCallId } = result.data
+    return {
+        invocationKind,
+        ...(sourceToolCallId ? { sourceToolCallId } : {}),
+        ...(worker ? { worker: { context: worker.context, returnMode: worker.returnMode } } : {})
+    }
 }
 
 export function runtimeSubAgentIdentity(metadata: unknown) {

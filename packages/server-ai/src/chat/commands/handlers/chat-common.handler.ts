@@ -1,3 +1,4 @@
+import { AgentTimeline } from '../../../shared/stream/agent-timeline'
 import { RedisSseStreamService } from '../../../shared/stream'
 import { isToolMessage } from '@langchain/core/messages'
 import { RunnableLambda } from '@langchain/core/runnables'
@@ -441,6 +442,7 @@ export class ChatCommonHandler implements ICommandHandler<ChatCommonCommand> {
         let error = null
         // let _execution = null
         let operation: TSensitiveOperation = null
+        const timeline = new AgentTimeline()
         const messageAppendContextTracker = createMessageAppendContextTracker()
         const stream = new Observable<MessageEvent>((subscriber) => {
             // Send conversation start event
@@ -785,7 +787,7 @@ export class ChatCommonHandler implements ICommandHandler<ChatCommonCommand> {
                 const receipt =
                     bindResourceCardEvent(event.data, { messageId: aiMessage.id, executionId }) ??
                     bindFileActivityEvent(event.data, { messageId: aiMessage.id, executionId })
-                return receipt ? { ...event, data: receipt } : event
+                return timeline.bind(receipt ? { ...event, data: receipt } : event, aiMessage)
             }),
             tap({
                 next: (event) => {

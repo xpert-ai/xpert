@@ -1,3 +1,5 @@
+import { dispatchReceipt, projectReplies } from './agent-transcript/agent-transcript'
+import { callSchema } from '../shared/stream/agent-timeline'
 import type { ResolvedMessageWidget } from '../chat-message/widgets/message-widgets'
 import { readMessageWidgetDelta } from '../chat-message/widgets/message-widget-stream'
 import { runDisplaySnapshotSchema } from '../shared/stream/display-snapshot/display-snapshot.schema'
@@ -96,6 +98,10 @@ export function runtimePresentationError(error?: unknown) {
 }
 
 export function runtimeContentPart(value: unknown): TMessageContentComplex | null {
+    if (value && typeof value === 'object' && 'type' in value && value.type === 'agent_call') {
+        const call = callSchema.safeParse(value)
+        return call.success ? call.data : null
+    }
     const app = appPart.safeParse(value)
     if (app.success) return { ...app.data, data: { ...app.data.data, category: 'Dashboard' } }
     const part = value as TMessageContentComponent<{ toolPresentation?: string }> | undefined
@@ -212,9 +218,10 @@ const messageEnd = z.object({
 export function runtimeStream(
     stream: Observable<SseMessageEvent>,
     restricted = usesRuntimePresentation(),
-    resolveWidget?: ResolveMessageWidget
+    resolveWidget?: ResolveMessageWidget,
+    transcripts = false
 ) {
-    if (!restricted && !resolveWidget) return stream
+    if (!restricted && !resolveWidget && !transcripts) return stream
     const presented = stream.pipe(
         concatMap((event) => {
             let payload = event.data
@@ -225,9 +232,19 @@ export function runtimeStream(
                     return restricted ? [] : of(event)
                 }
             }
+            if (transcripts && payload && typeof payload === 'object') {
+                if ('transcriptOwner' in payload && payload.transcriptOwner) return []
+                if (
+                    'agentDispatch' in payload &&
+                    payload.agentDispatch &&
+                    'data' in payload &&
+                    dispatchReceipt(payload.data)
+                )
+                    return []
+            }
             if (
                 !restricted &&
-                resolveWidget &&
+                (resolveWidget || transcripts) &&
                 payload &&
                 typeof payload === 'object' &&
                 'type' in payload &&
@@ -236,7 +253,15 @@ export function runtimeStream(
             ) {
                 const snapshot = runDisplaySnapshotSchema.safeParse(payload.snapshot)
                 if (snapshot.success) {
-                    return defer(() => resolveWidget(snapshot.data.messages.map((message) => message.id))).pipe(
+                    const messages = snapshot.data.messages.map((message) => ({
+                        ...message,
+                        agentRuns: message.agentRuns?.map((run) => ({ ...run, id: run.id }))
+                    }))
+                    projectReplies(messages, transcripts)
+                    return defer(
+                        () =>
+                            resolveWidget?.(snapshot.data.messages.map((message) => message.id)) ?? Promise.resolve([])
+                    ).pipe(
                         concatMap((cards) =>
                             of({
                                 ...event,
@@ -244,7 +269,7 @@ export function runtimeStream(
                                     ...payload,
                                     snapshot: {
                                         ...snapshot.data,
-                                        messages: snapshot.data.messages.map((message) => ({
+                                        messages: messages.map((message) => ({
                                             ...message,
                                             content: appendMessageWidgets(message.content, message.id, cards)
                                         }))
@@ -273,6 +298,32 @@ export function runtimeStream(
             }
             const visible = restricted ? runtimeStreamPayload(payload) : payload
             if (visible === null) return []
+            if (
+                transcripts &&
+                payload &&
+                typeof payload === 'object' &&
+                'agentCall' in payload &&
+                visible &&
+                typeof visible === 'object' &&
+                'data' in visible &&
+                typeof visible.data === 'object'
+            ) {
+                const call = callSchema.safeParse(payload.agentCall)
+                if (call.success)
+                    return of({
+                        ...event,
+                        data: {
+                            ...visible,
+                            data: {
+                                ...visible.data,
+                                invocationKind: call.data.invocationKind,
+                                sourceToolCallId: call.data.sourceToolCallId,
+                                transcriptVersion: 0,
+                                agentCall: call.data
+                            }
+                        }
+                    })
+            }
             const output = restricted ? { ...event, data: visible } : event
             if (
                 !resolveWidget ||

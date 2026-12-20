@@ -162,10 +162,11 @@ function ensureArrayContent(content: CopilotChatMessage['content']): TMessageCon
   return []
 }
 
-function findLastTextChunkIndexById(chunks: TMessageContentComplex[], id: string): number {
+function findLastTextChunkIndexById(chunks: TMessageContentComplex[], id: string, executionId?: string): number {
   for (let index = chunks.length - 1; index >= 0; index -= 1) {
     const chunk = chunks[index]
-    if (isTextContent(chunk) && chunk.id === id) {
+    if (chunk.type === 'agent_call' && (!executionId || chunk.executionId === executionId)) break
+    if (isTextContent(chunk) && chunk.id === id && chunk.executionId === executionId) {
       return index
     }
   }
@@ -367,7 +368,7 @@ export function appendMessageContent(
   if (isReasoningContent(content)) {
     const reasoning = aiMessage.reasoning ?? []
     const lastReasoning = reasoning[reasoning.length - 1]
-    if (lastReasoning?.id === content.id) {
+    if (lastReasoning?.id === content.id && lastReasoning?.executionId === content.executionId) {
       const mergedReasoning = {
         ...lastReasoning,
         text: `${lastReasoning.text}${content.text}`
@@ -384,10 +385,11 @@ export function appendMessageContent(
 
   if (isTextContent(content)) {
     if (content.id) {
-      const index = chunks.findIndex((item) => isTextContent(item) && item.id === content.id)
+      const index = findLastTextChunkIndexById(chunks, content.id, content.executionId)
       if (index > -1) {
         const mergedContent = {
           ...chunks[index],
+          ...('transcriptSeq' in content ? { transcriptSeq: content.transcriptSeq } : {}),
           text: `${(chunks[index] as TMessageContentText).text}${content.text}`,
           ...(!(chunks[index] as TMessageContentText).id && content.id ? { id: content.id } : {}),
           ...(!(chunks[index] as TMessageContentText).agentKey && content.agentKey
@@ -404,22 +406,15 @@ export function appendMessageContent(
 
     const lastContent = chunks[chunks.length - 1]
 
-    // When the incoming chunk has an id (streamId), search backward for an existing
-    // chunk with the same id so that interleaved concurrent streams (A→B→A) are
-    // merged into the correct segment rather than appended as new fragments.
-    if (!!content.id) {
-      const existingIndex = findLastTextChunkIndexById(chunks, content.id)
-      if (existingIndex > -1) {
-        const existing = chunks[existingIndex] as TMessageContentText
-        const merged = { ...existing, text: `${existing.text}${content.text}` } as TMessageContentText
-        const nextChunks = [...chunks]
-        nextChunks[existingIndex] = merged
-        aiMessage.content = nextChunks
-        return
-      }
-    } else if (isTextContent(lastContent) && messageContext.joinHint === 'none') {
+    if (
+      !content.id &&
+      isTextContent(lastContent) &&
+      lastContent.executionId === content.executionId &&
+      messageContext.joinHint === 'none'
+    ) {
       const mergedLastContent = {
         ...lastContent,
+        ...('transcriptSeq' in content ? { transcriptSeq: content.transcriptSeq } : {}),
         text: `${lastContent.text}${content.text}`
       } as TMessageContentText
       aiMessage.content = [...chunks.slice(0, chunks.length - 1), mergedLastContent]
@@ -438,7 +433,9 @@ export function appendMessageContent(
 
   const nextChunks = [...chunks]
   if (isComponentContent(content) && content.id) {
-    const index = nextChunks.findIndex((item) => isComponentContent(item) && item.id === content.id)
+    const index = nextChunks.findIndex(
+      (item) => isComponentContent(item) && item.id === content.id && item.executionId === content.executionId
+    )
     if (index > -1) {
       nextChunks[index] = mergeComponentData(nextChunks[index] as TMessageContentComponent, content)
     } else {

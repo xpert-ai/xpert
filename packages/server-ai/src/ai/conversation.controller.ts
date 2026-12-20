@@ -1,3 +1,4 @@
+import { projectReplies } from './agent-transcript/agent-transcript'
 import { RunDisplaySnapshotStore } from '../shared/stream/display-snapshot/display-snapshot.store'
 import { AssistantOperations } from '../authorization/assistant-operations'
 import { appendMessageWidgets, usesRuntimePresentation } from './runtime-presentation'
@@ -14,6 +15,7 @@ import {
     Delete,
     ForbiddenException,
     Get,
+    Headers,
     HttpCode,
     HttpStatus,
     Optional,
@@ -447,7 +449,8 @@ export class ConversationsController {
     async listMessages(
         @Param('conversation_id', UUIDValidationPipe) conversationId: string,
         @Query('limit') limit?: number,
-        @Query('offset') offset?: number
+        @Query('offset') offset?: number,
+        @Headers('x-xpert-agent-transcript') transcript?: string
     ) {
         const conversation = await this.ensureConversationAccess(conversationId)
         const result = await this.messageService.findAllInOrganizationOrTenant({
@@ -464,7 +467,7 @@ export class ConversationsController {
             )
         )
         await this.attachWidgets(conversation.threadId, items, result.items)
-        return { ...result, items: await this.withAgentRuns(conversation, items) }
+        return { ...result, items: await this.withAgentRuns(conversation, items, transcript === '1') }
     }
 
     @HttpCode(HttpStatus.OK)
@@ -473,7 +476,8 @@ export class ConversationsController {
     @ResourceAction(AssistantOperations.Read)
     async searchMessages(
         @Param('conversation_id', UUIDValidationPipe) conversationId: string,
-        @Body() body: MessageSearchRequest
+        @Body() body: MessageSearchRequest,
+        @Headers('x-xpert-agent-transcript') transcript?: string
     ) {
         const conversation = await this.ensureConversationAccess(conversationId)
         const { threadId: requestedThreadIdValue, ...rawMessageWhere } = body.where ?? {}
@@ -518,7 +522,7 @@ export class ConversationsController {
             )
         )
         await this.attachWidgets(requestedThreadId || conversation.threadId, items, result.items)
-        return { ...result, items: await this.withAgentRuns(conversation, items) }
+        return { ...result, items: await this.withAgentRuns(conversation, items, transcript === '1') }
     }
 
     @Post(':conversation_id/messages')
@@ -732,14 +736,19 @@ export class ConversationsController {
             reply.content = appendMessageWidgets(content.get(reply.id), reply.id, cards, restricted)
     }
 
-    private async withAgentRuns(conversation: IChatConversation, items: ChatMessageDTO[]) {
+    private async withAgentRuns(conversation: IChatConversation, items: ChatMessageDTO[], transcripts = false) {
         await this.agentRunsService?.filterCopiedHistory(items)
-        if (!this.agentRunsService || !items.some((item) => item.executionId)) return items
+        if (!this.agentRunsService || !items.some((item) => item.executionId)) {
+            projectReplies(items, false)
+            return items
+        }
         const branches = this.conversationThreadService
             ? await this.conversationThreadService.listByConversation(conversation.id)
             : []
         const threadIds = [conversation.threadId, ...branches.map((branch) => branch.threadId)].filter(Boolean)
-        const runs = await this.agentRunsService.forMessages(items, threadIds)
+        const runs = transcripts
+            ? await this.agentRunsService.forMessages(items, threadIds, true)
+            : await this.agentRunsService.forMessages(items, threadIds)
         for (const item of items) {
             if (!runs.has(item.id)) continue
             item.agentRuns = runs.get(item.id)
@@ -772,6 +781,7 @@ export class ConversationsController {
                 if (text) item.content = text
             }
         }
+        projectReplies(items, transcripts)
         return items
     }
 

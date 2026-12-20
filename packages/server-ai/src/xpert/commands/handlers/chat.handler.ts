@@ -1,3 +1,4 @@
+import { AgentTimeline } from '../../../shared/stream/agent-timeline'
 import { resolveRetryInputCheckpointId } from '../../../chat-conversation/recovery/retry-checkpoint'
 import { chatStreamPersistence } from './chat-stream-persistence'
 import { assertConversationMutationAccess, PublishedXpertAccessService } from '../../published-access/index'
@@ -1168,6 +1169,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                 let _execution = null
                 let operation: TSensitiveOperation = null
                 let pendingSteerAssistantParentId: string | null = null
+                const timeline = new AgentTimeline()
                 const messageAppendContextTracker = createMessageAppendContextTracker()
                 const widgetTextSegments = new MessageWidgetTextSegments()
                 concat(
@@ -1218,6 +1220,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                                 event = { ...event, data: widgetEvent }
                             }
 
+                            event = timeline.bind(event, aiMessage)
                             if (event.data.type === ChatMessageTypeEnum.MESSAGE) {
                                 event = {
                                     ...event,

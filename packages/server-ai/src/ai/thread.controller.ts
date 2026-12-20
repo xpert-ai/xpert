@@ -138,12 +138,13 @@ export class ThreadsController {
         @Optional() private readonly authorization?: AuthorizationService
     ) {}
 
-    private presentRunStream(stream: Parameters<typeof runtimeStream>[0], threadId: string) {
+    private presentRunStream(stream: Parameters<typeof runtimeStream>[0], threadId: string, req: Request) {
         const restricted = usesRuntimePresentation()
         return runtimeStream(
             stream,
             restricted,
-            this.widgets && ((ids) => this.widgets.resolve(threadId, ids, restricted))
+            this.widgets && ((ids) => this.widgets.resolve(threadId, ids, restricted)),
+            req.headers?.['x-xpert-agent-transcript'] === '1'
         )
     }
 
@@ -372,7 +373,7 @@ export class ThreadsController {
             }
             if (streamTransport === 'direct') {
                 startSseHeartbeat(res)
-                writeSseResponse(req, res, this.presentRunStream(stream, thread_id))
+                writeSseResponse(req, res, this.presentRunStream(stream, thread_id, req))
                 return
             }
             const owner = buildSseConnectionOwner(req, {
@@ -398,7 +399,7 @@ export class ThreadsController {
                 }
             })
             startSseHeartbeat(res)
-            writeSseResponse(req, res, this.presentRunStream(sseStream, thread_id))
+            writeSseResponse(req, res, this.presentRunStream(sseStream, thread_id, req))
         } catch (error) {
             console.error('Error starting run stream:')
             console.error(error)
@@ -501,7 +502,7 @@ export class ThreadsController {
         })
 
         startSseHeartbeat(res)
-        return this.presentRunStream(stream, thread_id)
+        return this.presentRunStream(stream, thread_id, req)
     }
 
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)

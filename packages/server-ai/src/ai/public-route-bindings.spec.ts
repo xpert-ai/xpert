@@ -8,6 +8,7 @@ import { RESOURCE_ACTION_METADATA } from '../../../server/src/authorization/mode
 import { ViewExtensionController } from '../../../server/src/view-extension/view-extension.controller'
 import { AssistantsController } from './assistant.controller'
 import { ConversationsController } from './conversation.controller'
+import { AgentTranscriptController } from './agent-transcript/agent-transcript.controller'
 import { ThreadsController } from './thread.controller'
 import { ConversationSidebarController } from './conversation-sidebar/sidebar.controller'
 import { ThreadRecoveryController } from './thread-recovery/thread-recovery.controller'
@@ -75,6 +76,7 @@ describe('public routes preserve the explicitly approved audience', () => {
             ]
         },
         { controller: ConversationSidebarController, methods: ['list'] },
+        { controller: AgentTranscriptController, methods: ['listAgentRuns', 'readAgentTranscript'] },
         { controller: ThreadRecoveryController, methods: ['controlView'] },
         {
             controller: ViewExtensionController,

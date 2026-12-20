@@ -4,6 +4,7 @@ import {
     appendMessageContent,
     createMessageAppendContextTracker,
     IChatMessage,
+    TAvatar,
     isRuntimeAgentExecution,
     TChatAgentRunSummary,
     TChatMessageStep,
@@ -12,6 +13,7 @@ import {
     TRunDisplaySnapshot
 } from '@xpert-ai/contracts'
 import z from 'zod'
+import { callSchema, insertCall, validatedCall } from '../agent-timeline'
 import { executionDuration } from '../execution-duration'
 import { agentRunIdentity } from '../agent-run-identity'
 import {
@@ -26,6 +28,8 @@ const agentSchema = z.object({
     agentKey: z.string().optional(),
     xpertId: z.string().optional(),
     xpertName: z.string().optional(),
+    avatar: z.custom<TAvatar>().optional(),
+    xpert: z.object({ avatar: z.custom<TAvatar>().optional() }).optional(),
     title: z.string().optional(),
     status: z.string().optional(),
     error: z.string().optional(),
@@ -36,6 +40,7 @@ const agentSchema = z.object({
 const agentEventSchema = z.object({
     type: z.literal('event'),
     event: z.enum(['on_agent_start', 'on_agent_end']),
+    agentCall: callSchema.extend({ transcriptSeq: z.number().optional() }).optional(),
     data: z.preprocess((value) => (isRuntimeAgentExecution(value) ? undefined : value), agentSchema)
 })
 const lifecycleSchema = z.object({
@@ -136,10 +141,18 @@ export class DisplaySnapshotCapture {
         }
         const agent = agentEventSchema.safeParse(event)
         if (agent.success) {
+            if (agent.data.agentCall)
+                insertCall(message, { ...agent.data.agentCall, ...validatedCall(agent.data.agentCall) })
             let runs = this.agents.get(message.id)
             if (!runs) this.agents.set(message.id, (runs = new Map()))
-            const { metadata, ...value } = agent.data.data
-            runs.set(value.id, { ...runs.get(value.id), ...value, ...agentRunIdentity(metadata) })
+            const { metadata, xpert, ...value } = agent.data.data
+            const avatar = value.avatar ?? xpert?.avatar
+            runs.set(value.id, {
+                ...runs.get(value.id),
+                ...value,
+                ...(avatar ? { avatar } : {}),
+                ...agentRunIdentity(metadata)
+            })
             this.dirty = true
             receivedActivity = true
         }
