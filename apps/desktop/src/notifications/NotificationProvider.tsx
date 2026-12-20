@@ -12,7 +12,8 @@ import {
   type UserNotification
 } from '@xpert-ai/contracts'
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@xpert-ai/shadcn-ui'
-import { invoke } from '../host'
+import { HostError, invoke } from '../host'
+import { notificationNavigationError, type NavigationError } from './navigation-error'
 import { t } from '../i18n'
 import { NotificationCenter } from './NotificationCenter'
 import { AnnouncementNotice, AnnouncementText } from './AnnouncementNotice'
@@ -40,7 +41,8 @@ export function NotificationProvider({
   const [details, setDetails] = useState<OutputDetails | null>(null)
   const [announcement, setAnnouncement] = useState<{ item: Announcement; automatic: boolean } | null>(null)
   const [hint, setHint] = useState<UserNotification | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<NavigationError | null>(null)
+  const opening = useRef<symbol | null>(null)
   const centerOpener = useRef<HTMLElement | null>(null)
   const announcementOpener = useRef<HTMLElement | null>(null)
   const mounted = useRef(true)
@@ -79,6 +81,8 @@ export function NotificationProvider({
           lastSync.current = Date.now()
         }
         if (!value) {
+          opening.current = null
+          setError(null)
           setCenter(false)
           setDetails(null)
           setAnnouncement(null)
@@ -159,7 +163,7 @@ export function NotificationProvider({
       .catch(() => {
         if (alive) {
           setAnnouncement(null)
-          setError(t('This result is unavailable. Refresh your workspace and retry.'))
+          setError({ message: 'This result is unavailable. Refresh your workspace and retry.' })
         }
       })
     return () => {
@@ -184,48 +188,83 @@ export function NotificationProvider({
           announcements: snapshotRef.current.announcements.filter((item) => item.id !== current.item.id)
         }
       void invoke('notificationDismiss', current.item.id).catch(() =>
-        setError(t('Could not save dismissal. Please retry.'))
+        setError({ message: 'Could not save dismissal. Please retry.' })
       )
     }
   }
-  const openResult = async (item: UserNotification, memberId?: string) => {
-    setError('')
+  const navigate = async (
+    action: (request: symbol, open: (target: NotificationWorkbench) => Promise<boolean>) => Promise<boolean>
+  ) => {
+    if (opening.current) return
+    const request = Symbol()
+    opening.current = request
+    setError(null)
+    let target: NotificationWorkbench | undefined
+    const open = async (destination: NotificationWorkbench) => {
+      if (!onWorkbench) throw new Error(t('Unavailable'))
+      target = destination
+      return onWorkbench(destination)
+    }
     try {
+      if (!(await action(request, open)) || !mounted.current || request !== opening.current) return
+      setDetails(null)
+      centerOpener.current = null
+      setCenter(false)
+      setHint(null)
+    } catch (cause) {
+      if (!mounted.current || request !== opening.current) return
+      setDetails(null)
+      setError(notificationNavigationError(cause instanceof HostError ? cause.status : undefined, target))
+    } finally {
+      if (request === opening.current) opening.current = null
+    }
+  }
+  const openResult = (item: UserNotification, memberId?: string) =>
+    navigate(async (request, open) => {
       const { items = [], notification } = await invoke('notificationRead', item.id)
-      if (!mounted.current) return
-      if (item.kind === 'pipeline.event') {
+      if (!mounted.current || request !== opening.current) return false
+      if (item.kind === 'pipeline.event' || item.kind === 'action.required') {
         const current = parseUserNotification(notification)
-        if (current.kind !== 'pipeline.event') throw new Error(t('Unavailable'))
-        if (current.action) await onOpen(current)
-        else if (!onWorkbench || !(await onWorkbench(current.presentation.workbench))) throw new Error(t('Unavailable'))
-      } else if (item.kind === 'action.required') {
-        const current = parseUserNotification(notification)
-        if (current.kind !== 'action.required' || !onWorkbench || !(await onWorkbench(current.presentation.workbench)))
-          throw new Error(t('Unavailable'))
+        if (current.kind !== item.kind || current.id !== item.id) throw new Error(t('Unavailable'))
+        if (current.kind === 'pipeline.event' && current.action) await onOpen(current)
+        else return open(current.presentation.workbench)
       } else if (item.kind === 'agent.output') {
         setDetails({ id: item.id, items })
         const entry = memberId ? items.find((entry) => entry.id === memberId) : items.length === 1 ? items[0] : null
         if (memberId && !entry) throw new Error(t('Unavailable'))
         if (entry?.workbench && onWorkbench) {
-          if (!(await onWorkbench(outputWorkbenchEntry(entry.workbench)))) throw new Error(t('Unavailable'))
+          return open(outputWorkbenchEntry(entry.workbench))
         } else if (!entry?.action) {
           setHint(null)
           setCenter(true)
-          return
+          return false
         } else await onOpen({ ...item, action: entry.action })
       } else {
         await onOpen(item)
       }
-      setDetails(null)
-      centerOpener.current = null
-      setCenter(false)
-      setHint(null)
-      setError('')
-    } catch {
-      setDetails(null)
-      setError(t('This result is unavailable. Refresh your workspace and retry.'))
-    }
-  }
+      return true
+    })
+  const fallback = error?.fallback
+  const feedback = error && (
+    <div
+      role="alert"
+      className={
+        center
+          ? 'mb-2 flex flex-wrap items-center gap-2 rounded-md border bg-muted p-2 text-sm'
+          : 'fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border bg-popover p-3 text-popover-foreground'
+      }
+    >
+      <p className="flex-1">{t(error.message)}</p>
+      {fallback && (
+        <Button size="sm" onClick={() => void navigate((_, open) => open(fallback))}>
+          {t('Open project pipeline')}
+        </Button>
+      )}
+      <Button variant="ghost" size="sm" onClick={() => setError(null)}>
+        {t('Close')}
+      </Button>
+    </div>
+  )
   const count =
     (snapshot?.announcements.length ?? 0) +
     (snapshot?.pendingCount ?? 0) +
@@ -241,7 +280,7 @@ export function NotificationProvider({
           centerOpener.current = opener ?? null
           setAnnouncement(null)
           setDetails(null)
-          setError('')
+          setError(null)
           setHint(null)
           setCenter(true)
         }
@@ -286,17 +325,7 @@ export function NotificationProvider({
           </Button>
         </div>
       )}
-      {error && (
-        <div
-          role="alert"
-          className="fixed bottom-5 right-5 z-50 rounded-xl border bg-popover p-3 text-popover-foreground"
-        >
-          <p>{error}</p>
-          <Button variant="ghost" onClick={() => setError('')}>
-            {t('Close')}
-          </Button>
-        </div>
-      )}
+      {!center && feedback}
       <Dialog
         open={!!announcement && !announcement.automatic}
         onOpenChange={(open) => {
@@ -337,8 +366,12 @@ export function NotificationProvider({
       </Dialog>
       {center && (
         <NotificationCenter
+          initialSnapshot={snapshot}
+          feedback={feedback}
           details={details}
           onClose={() => {
+            opening.current = null
+            setError(null)
             setCenter(false)
             setDetails(null)
           }}
