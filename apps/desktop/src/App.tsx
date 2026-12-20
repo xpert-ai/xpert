@@ -17,7 +17,8 @@ import { ConnectionSettings } from './ConnectionSettings'
 import { Login } from './Login'
 import { ComputerPermissions } from './computer-use/ComputerPermissions'
 import { FirstRunLanguage } from './FirstRunLanguage'
-import { Sidebar } from './Sidebar'
+import { Sidebar, type NavigationTab } from './Sidebar'
+import { useGroupList } from './groups/useGroupList'
 import type { DiscoveryWorkspace } from './catalog-types'
 import { createCatalogCache } from './catalog/catalog-cache'
 import { CatalogDialog } from './CatalogDialog'
@@ -39,14 +40,13 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const [inboxScope, setInboxScope] = useState<string | null>(null)
   const inboxOpener = useRef<HTMLElement | null>(null)
   const [createGroup, setCreateGroup] = useState(false)
+  const [navigationTab, setNavigationTab] = useState<NavigationTab>('experts')
   const [groupRevision, setGroupRevision] = useState(0)
   const [state, setState] = useState<AppState | null>(null)
-  const binding = JSON.stringify([
-    state?.config.apiUrl ?? null,
-    state?.profile?.user.tenantId ?? null,
-    state?.profile?.user.id ?? null,
-    state?.profile?.organizationId ?? null
-  ])
+  const profile = state?.profile
+  const user = profile?.user
+  const binding = JSON.stringify([state?.config.apiUrl, user?.tenantId, user?.id, profile?.organizationId])
+  const groupList = useGroupList(profile?.organizationId ? binding : '', groupRevision, selectedGroup)
   const projectNavigation = useProjectNavigation(binding, state?.profile?.organizationId ?? null)
   const { leaveGuard } = projectNavigation
   const [fatal, setFatal] = useState('')
@@ -77,6 +77,10 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   }
   const currentPosition = () => historyRef.current.entries[historyRef.current.index]
   const [authority, setAuthority] = useState<DesktopWorkbenchTarget>()
+  const showExperts = () => {
+    setSelectedGroup(null)
+    setNavigationTab('experts')
+  }
   const selectBot = async (id: string, threadId: string | null = null, destinationWorkspace = workspaceId) => {
     if (!(await projectNavigation.leave())) return false
     writeHistory(visit(historyRef.current, { botId: id, threadId, workspaceId: destinationWorkspace }))
@@ -88,7 +92,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     navigationVersion.current++
     selectedRef.current = id
     setOnboardingDismissed(true)
-    setSelectedGroup(null)
+    showExperts()
     setSelected(id)
     setInitialVoice(null)
     setInitialThread(threadId)
@@ -97,17 +101,21 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     rememberSession({ botId: id, threadId })
     return true
   }
-  const selectGroup = async (id: string, destinationWorkspace = workspaceId) => {
-    if (!(await projectNavigation.leave())) return false
-    writeHistory(visit(historyRef.current, { groupId: id, workspaceId: destinationWorkspace }))
-    if (workspaceId !== destinationWorkspace) setWorkspaceId(destinationWorkspace)
+  const showGroup = (id: string, reveal: boolean) => {
+    setNavigationTab('groups')
+    if (reveal) setGroupRevision((value) => value + 1)
     setAuthority(undefined)
     setEntryBot(null)
-    setInboxScope(null)
-    navigationVersion.current++
     selectedRef.current = null
     setSelectedGroup(id)
     setInitialWorkbench(null)
+  }
+  const selectGroup = async (id: string, reveal = false) => {
+    if (!(await projectNavigation.leave())) return false
+    writeHistory(visit(historyRef.current, { groupId: id }))
+    setInboxScope(null)
+    navigationVersion.current++
+    showGroup(id, reveal)
     return true
   }
   const onConversationRead = useCallback((botId: string, threadId: string | null) => {
@@ -168,7 +176,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     navigationVersion.current++
     selectedRef.current = null
     setSelected(null)
-    setSelectedGroup(null)
+    showExperts()
     setEntryBot(null)
     setInitialWorkbench(null)
     setInitialThread(null)
@@ -241,9 +249,6 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     }
   }, [binding, organizationId, workspaceRevision])
   const workspace = workspaceOptions.find((option) => option.id === workspaceId)
-  const selectWorkspace = (id: string) => {
-    setWorkspaceId(id)
-  }
 
   useEffect(() => {
     setInboxScope(null)
@@ -265,7 +270,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   dockNavigate.current = async (target, fromIsland) => {
     if (fromIsland && !bots.some((item) => item.id === target.id)) return
     if (target.kind === 'group') {
-      if (!(await selectGroup(target.id, ''))) return
+      if (!(await selectGroup(target.id, true))) return
     } else if (
       entryBot ||
       selectedGroup ||
@@ -278,7 +283,10 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     setSettings(false)
     setCreateGroup(false)
     setCatalog(false)
-    setWorkspaceId('')
+    if (target.kind === 'assistant') {
+      setWorkspaceId('')
+      setNavigationTab('experts')
+    }
     setOnboardingDismissed(true)
   }
   useEffect(() => {
@@ -357,7 +365,10 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
               setSelectionVersion((value) => value + 1)
             }
           }
-          if (!page?.next && !entryBotRef.current && !items.some((item) => item.id === selectedRef.current)) {
+          const currentEntry = currentPosition()
+          const inGroup = currentEntry && 'groupId' in currentEntry
+          const missingBot = !items.some((item) => item.id === selectedRef.current)
+          if (!page?.next && !inGroup && !entryBotRef.current && missingBot) {
             selectedRef.current = items[0]?.id ?? null
             if (selectedRef.current)
               writeHistory(visit(historyRef.current, { botId: selectedRef.current, threadId: null, workspaceId: '' }))
@@ -393,7 +404,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     selectedRef.current = null
     setNavigationReady(false)
     setBots([])
-    setSelectedGroup(null)
+    showExperts()
     setCreateGroup(false)
     setOnboardingDismissed(false)
     setSelected(null)
@@ -468,6 +479,8 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const botWorkspace = (id: string, items = bots) =>
     workspace && items.find((item) => item.id === id)?.workspaceId !== workspace.id ? '' : workspaceId
   const openConversation = (action: OpenConversationAction) => {
+    if (groupList.items.some((group) => group.purpose === 'group' && group.id === action.conversationId))
+      return selectGroup(action.conversationId, true)
     const target = bots.find((bot) => (bot.assistantId || bot.id) === action.assistantId)
     if (!target || !action.threadId) throw new Error(t('Unavailable'))
     return selectBot(target.id, action.threadId, botWorkspace(target.id))
@@ -516,20 +529,13 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     const revision = ++navigationVersion.current
     writeHistory({ entries: stack.entries, index })
     setOnboardingDismissed(true)
-    setWorkspaceId(position.workspaceId)
     setInboxScope(null)
     setNotice(undefined)
     setSelectionVersion((value) => value + 1)
-    if ('groupId' in position) {
-      selectedRef.current = null
-      setSelectedGroup(position.groupId)
-      setEntryBot(null)
-      setInitialWorkbench(null)
-      setAuthority(undefined)
-      return
-    }
+    if ('groupId' in position) return showGroup(position.groupId, true)
+    setWorkspaceId(position.workspaceId)
     selectedRef.current = position.botId
-    setSelectedGroup(null)
+    showExperts()
     setSelected(position.botId)
     setEntryBot(position.entryBot ?? null)
     setAuthority(position.authority)
@@ -598,7 +604,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     setEntryBot(owner)
     setInitialWorkbench(conversation ? null : view)
     setInboxScope(null)
-    setSelectedGroup(null)
+    showExperts()
     setWorkspaceId('')
     setOnboardingDismissed(true)
     if (!reuse || conversation) {
@@ -670,7 +676,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     }
                     workspaceId={workspace?.id ?? ''}
                     workspaces={workspaceOptions}
-                    onWorkspace={selectWorkspace}
+                    onWorkspace={setWorkspaceId}
                     workspaceError={workspaceError}
                     retryWorkspaces={() => setWorkspaceRevision((value) => value + 1)}
                     selected={
@@ -696,13 +702,13 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                       else if (projectNavigation.current?.chat) projectNavigation.page()
                       else void projectNavigation.leave()
                     }}
+                    navigationTab={navigationTab}
+                    onNavigationTab={setNavigationTab}
+                    groupList={groupList}
                     selectedGroup={selectedGroup}
                     groupRevision={groupRevision}
                     onSelectGroup={selectGroup}
-                    onCreateGroup={() => {
-                      setWorkspaceId('')
-                      setCreateGroup(true)
-                    }}
+                    onCreateGroup={() => setCreateGroup(true)}
                     pending={pending}
                     error={error}
                     onSelect={selectBot}
@@ -899,8 +905,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
           onClose={() => setCreateGroup(false)}
           onCreated={async (id) => {
             setCreateGroup(false)
-            setGroupRevision((value) => value + 1)
-            await selectGroup(id, '')
+            await selectGroup(id, true)
           }}
         />
       )}
@@ -941,7 +946,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
           workspaces={workspaceOptions}
           workspacesLoading={workspacesLoading}
           onTemplateCreated={() => void loadBots({ background: true })}
-          onWorkspace={selectWorkspace}
+          onWorkspace={setWorkspaceId}
           workspaceError={workspaceError}
           retryWorkspaces={() => setWorkspaceRevision((value) => value + 1)}
           templateId={linkedTemplate ?? undefined}

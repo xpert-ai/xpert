@@ -11,7 +11,7 @@ export interface ChatPosition extends DesktopLastSession {
   view?: DesktopWorkbenchTarget
 }
 
-export type WindowPosition = ChatPosition | { groupId: string; workspaceId: string }
+export type WindowPosition = ChatPosition | { groupId: string }
 
 export interface WindowHistory {
   entries: WindowPosition[]

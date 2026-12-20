@@ -31,6 +31,14 @@ async function mount(
     config: { apiUrl: 'https://example.com', webUrl: 'https://web.example.com', locale: 'en', theme: 'light' },
     profile: { user: { id: 'user', tenantId: 'tenant' }, organizationId: 'org', organizations: [] }
   }
+  dom.window.xpertDesktop = {
+    onDockNavigate: (_, callback) => {
+      view.dockNavigate = callback
+      return () => {
+        view.dockNavigate = null
+      }
+    }
+  }
   const scope = () => JSON.stringify([state.config.apiUrl, 'tenant', 'user', state.profile.organizationId])
   const saved = new Map([[scope(), restored]])
   const view = {
@@ -122,7 +130,7 @@ async function mount(
     './ChatPanel': {
       ChatPanel: (props) => {
         view.chat = props
-        return React.createElement('div', { id: 'chat' }, `${props.bot.id}:${props.initialThread}`)
+        return React.createElement('div', { id: 'chat' }, `${props.groupId ?? props.bot.id}:${props.initialThread}`)
       }
     },
     './bosi/BosiOnboarding': {
@@ -137,7 +145,13 @@ async function mount(
     './profile/PreviewScope': { AssistantPreviewScope: ({ children }) => children },
     './profile/PersonalEventInbox': { PersonalEventInbox: () => null },
     './voice/VoiceProvider': { VoiceProvider: ({ children }) => children },
-    './groups/CreateGroupDialog': { CreateGroupDialog: () => null },
+    './groups/useGroupList': { useGroupList: () => ({ items: view.groups ?? [] }) },
+    './groups/CreateGroupDialog': {
+      CreateGroupDialog: (props) => {
+        view.createGroup = props
+        return null
+      }
+    },
     './ConnectionSettings': { ConnectionSettings: () => null },
     './Login': { Login: () => null },
     './computer-use/ComputerPermissions': { ComputerPermissions: () => null },
@@ -760,4 +774,47 @@ test('opening Bosi leaves workspace filtering and group navigation without savin
   assert.equal(view.sidebar.selectedGroup, null)
   assert.ok(document.getElementById('onboarding'))
   assert.equal(saved.get(scope()).botId, 'b')
+})
+
+test('group navigation keeps the expert workspace and follows history, notifications and Dock targets', async (t) => {
+  const { view } = await mount(t)
+  view.listWorkspaces = () => [{ id: 'b', name: 'Engineering', canWrite: true }]
+  view.groups = [{ purpose: 'group', id: 'meeting' }]
+  await React.act(async () => view.sidebar.retryWorkspaces())
+  await React.act(async () => view.sidebar.onWorkspace('b'))
+  await React.act(async () => view.sidebar.onSelect('b', 'in-b'))
+  assert.equal(view.sidebar.navigationTab, 'experts')
+  await React.act(async () =>
+    view.notifications.onOpen({
+      kind: 'agent.completed',
+      action: { type: 'open_conversation', conversationId: 'meeting', assistantId: 'a', threadId: 'shared' }
+    })
+  )
+  assert.equal(view.sidebar.navigationTab, 'groups')
+  assert.equal(view.chat.groupId, 'meeting')
+  assert.equal(view.sidebar.workspaceId, 'b')
+  await React.act(async () => view.sidebar.onRefresh())
+  assert.equal(view.chat.groupId, 'meeting')
+  await React.act(async () => view.sidebar.onNavigate(-1))
+  assert.equal(view.sidebar.navigationTab, 'experts')
+  assert.equal(view.chat.groupId, null)
+  assert.equal(view.chat.initialThread, 'in-b')
+  await React.act(async () => view.sidebar.onNavigate(1))
+  assert.equal(view.sidebar.navigationTab, 'groups')
+  assert.equal(view.chat.groupId, 'meeting')
+  await React.act(async () => view.sidebar.onNavigationTab('projects'))
+  const revision = view.sidebar.groupRevision
+  await React.act(async () => view.dockNavigate({ kind: 'group', id: 'meeting' }))
+  assert.equal(view.sidebar.navigationTab, 'groups')
+  assert.ok(view.sidebar.groupRevision > revision)
+  assert.equal(view.sidebar.workspaceId, 'b')
+  await React.act(async () => view.sidebar.onCreateGroup())
+  assert.equal(view.sidebar.workspaceId, 'b')
+  await React.act(async () => view.createGroup.onCreated('new-group'))
+  assert.equal(view.chat.groupId, 'new-group')
+  assert.equal(view.sidebar.navigationTab, 'groups')
+  assert.equal(view.sidebar.workspaceId, 'b')
+  await React.act(async () => view.sidebar.onOrganization('next'))
+  assert.equal(view.sidebar.navigationTab, 'experts')
+  assert.equal(view.sidebar.selectedGroup, null)
 })
