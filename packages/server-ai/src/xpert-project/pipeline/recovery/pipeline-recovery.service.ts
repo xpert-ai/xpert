@@ -29,6 +29,7 @@ const label = (en_US: string, zh_Hans: string) => ({ en_US, zh_Hans })
 
 /** Host-only availability; presentation text must not determine whether recovery needs attention. */
 export interface PipelineRecoveryActions extends ProjectPipelineOperationActions {
+    notificationLabel?: { run: string; node: string }
     recoveryState: /** No recovery action is currently permitted. */
         | 'unavailable'
         /** At least one recovery action is currently permitted. */
@@ -85,7 +86,9 @@ export class ProjectPipelineRecoveryService {
         try {
             await this.authorize(c)
             const row = await this.store.operation(c, operation.id)
-            const { run, spec, canReplay } = await this.store.current(c, row)
+            const { instance, run, round, node, spec, canReplay } = await this.store.current(c, row)
+            if (run.instanceId === instance.id && round.runId === run.id && node.roundId === round.id)
+                result.notificationLabel = { run: instance.title, node: node.projection.title }
             result.messages.push(
                 label(
                     'This node failed. Recovery preserves completed upstream work and the failure history.',

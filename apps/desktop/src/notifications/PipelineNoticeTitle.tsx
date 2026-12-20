@@ -1,11 +1,8 @@
-import { useEffect, useState } from 'react'
 import type { UserNotification } from '@xpert-ai/contracts'
-import { invoke } from '../host'
 import { t } from '../i18n'
-import type { HostMethods } from '../types'
 import { noticeText, type PipelineNotice } from './notification-groups'
 
-export function needsPipelineLabel(notice: UserNotification) {
+export function isPipelineAttention(notice: UserNotification) {
   return (
     ((notice.kind === 'action.required' &&
       notice.source.provider === 'project.pipeline.recovery' &&
@@ -17,25 +14,8 @@ export function needsPipelineLabel(notice: UserNotification) {
 }
 
 export function PipelineNoticeTitle({ notice, compact = false }: { notice: PipelineNotice; compact?: boolean }) {
-  const [label, setLabel] = useState<HostMethods['notificationPipelineLabel']['output']>(null)
-  const id = needsPipelineLabel(notice) ? notice.id : null
-  useEffect(() => {
-    if (!id) return
-    let active = true
-    void invoke('notificationPipelineLabel', id).then(
-      (result) => {
-        if (active) setLabel(result)
-      },
-      () => {
-        /* The original notice is still usable when the label cannot be read. */
-      }
-    )
-    return () => {
-      active = false
-    }
-  }, [id])
   const text = noticeText(notice)
-  const title = id && label ? [label.run, label.node].join(' · ') : text.title
+  const title = text.title
   const message = text.message ? t(text.message) : text.description
   return (
     <>

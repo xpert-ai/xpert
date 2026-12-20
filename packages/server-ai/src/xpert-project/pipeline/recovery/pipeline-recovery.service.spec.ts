@@ -84,7 +84,14 @@ it('allows only a live human manager and validates original execution identity b
                     operation: async () => operation,
                     current: async () => ({
                         canReplay: true,
-                        run: { bindingSnapshot: { executorBindings: { worker: executor } } },
+                        instance: { id: 'instance', title: 'Delivery' },
+                        round: { id: 'round', runId: 'run' },
+                        node: { roundId: 'round', projection: { title: 'Verify' } },
+                        run: {
+                            id: 'run',
+                            instanceId: 'instance',
+                            bindingSnapshot: { executorBindings: { worker: executor } }
+                        },
                         spec: { executorSlot: 'worker' }
                     })
                 }
@@ -155,6 +162,7 @@ it('allows only a live human manager and validates original execution identity b
         expect(request).toHaveBeenCalledTimes(previousRequests)
         expect(await service.describe(context, operation)).toMatchObject({
             recoveryState: 'available',
+            notificationLabel: { run: 'Delivery', node: 'Verify' },
             items: [{ key: 'reconcile-result' }]
         })
         executor.kind = 'service'

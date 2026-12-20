@@ -16,7 +16,7 @@ import { HostError, invoke } from '../host'
 import { notificationNavigationError, type NavigationError } from './navigation-error'
 import { t } from '../i18n'
 import { NotificationCenter } from './NotificationCenter'
-import { PipelineNoticeTitle, needsPipelineLabel } from './PipelineNoticeTitle'
+import { PipelineNoticeTitle, isPipelineAttention } from './PipelineNoticeTitle'
 import { AnnouncementNotice, AnnouncementText } from './AnnouncementNotice'
 
 export type OutputDetails = { id: string; items: AgentOutputItem[] }
@@ -339,7 +339,7 @@ export function NotificationProvider({
             className="h-auto min-h-8 min-w-0 flex-1 justify-start gap-2 px-2 py-1 text-start whitespace-normal"
             onClick={() => void openResult(hint)}
           >
-            {needsPipelineLabel(hint) ? (
+            {isPipelineAttention(hint) ? (
               <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
             ) : (
               <CircleCheck className="size-4 text-muted-foreground" aria-hidden="true" />

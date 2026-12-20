@@ -140,7 +140,6 @@ export interface HostMethods {
   notificationSavePreference: { input: import('@xpert-ai/contracts').OutputPreference; output: { saved: boolean } }
   notificationSnapshot: { input: void; output: NotificationSnapshot | null }
   notificationRefresh: { input: void; output: NotificationSnapshot | null }
-  notificationPipelineLabel: { input: string; output: { run: string; node: string } | null }
   notificationDismiss: { input: string; output: { dismissed: true } }
   notificationAnnouncement: { input: string; output: Announcement }
   notificationHistory: { input: number; output: { items: Announcement[]; total: number } }

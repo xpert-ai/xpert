@@ -1,3 +1,4 @@
+import * as titles from '../notifications/pipeline-notification-title'
 import { Test } from '@nestjs/testing'
 import { DataSource } from 'typeorm'
 import { CommandBus } from '@nestjs/cqrs'
@@ -42,13 +43,15 @@ it('routes only authorized managers to the exact Bosi node and closes stale or c
         operationId: row.id,
         messages: [{ en_US: 'Failure details remain visible' }],
         items: [],
+        notificationLabel: { run: 'Delivery', node: 'Verify' },
         recoveryState: state
     })
     const describe = jest.fn(async (c: { actor: { userId: string } }) =>
         presentation(c.actor.userId === 'manager' ? 'available' : 'unavailable')
     )
     const members = jest.fn().mockResolvedValue([{ userId: 'manager' }, { userId: 'revoked' }])
-    let active = true
+    const inspection = jest.spyOn(titles, 'currentInspectionRun').mockResolvedValue({ title: 'Delivery' })
+    const labels = jest.spyOn(titles, 'pipelineNotificationNodes').mockResolvedValue(() => 'Verify')
     const assertManage = jest.fn(async (c: { actor: { userId: string } }) => {
         if (c.actor.userId !== 'manager') throw new (await import('@nestjs/common')).ForbiddenException()
         return { role: 'manager' }
@@ -65,11 +68,7 @@ it('routes only authorized managers to the exact Bosi node and closes stale or c
                         findOneBy: async (entity: { name: string }) =>
                             entity.name === 'XpertProject'
                                 ? { name: 'Project', status: 'active', ownerId: 'owner' }
-                                : entity.name === 'ProjectPipelineInstanceEntity'
-                                  ? { currentRunId: 'run', currentRoundId: active ? 'round' : 'old-round' }
-                                  : entity.name === 'ProjectPipelineRunEntity'
-                                    ? { state: 'active' }
-                                    : row
+                                : row
                     }
                 }
             },
@@ -84,6 +83,7 @@ it('routes only authorized managers to the exact Bosi node and closes stale or c
             recipientIds: ['manager'],
             presentation: {
                 state: 'pending',
+                title: 'Delivery · Verify · 流程执行失败，可手动恢复 / Pipeline recovery available',
                 workbench: { target: 'project.pipelines', pipelineNodeId: 'node', pipelineInstanceId: 'pipeline' }
             }
         })
@@ -126,9 +126,21 @@ it('routes only authorized managers to the exact Bosi node and closes stale or c
             recipientIds: ['manager'],
             presentation: { state: 'pending', title: expect.stringContaining('执行结果待检查') }
         })
-        active = false
+        expect(labels).not.toHaveBeenCalled()
+        await expect(
+            source.resolve({ tenantId: 'tenant', userId: 'revoked' }, source.reference(row))
+        ).resolves.toBeNull()
+        expect(labels).not.toHaveBeenCalled()
+        await expect(
+            source.resolve({ tenantId: 'tenant', userId: 'manager' }, source.reference(row))
+        ).resolves.toMatchObject({
+            title: 'Delivery · Verify · 执行结果待检查 / Execution outcome requires inspection'
+        })
+        expect(labels).toHaveBeenCalledTimes(1)
+        inspection.mockResolvedValue(undefined)
         expect(await source.describe(row)).toBeNull()
     } finally {
+        jest.restoreAllMocks()
         await module.close()
     }
 })

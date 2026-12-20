@@ -13,6 +13,10 @@ import {
     ProjectPipelineInstanceEntity,
     ProjectPipelineRunEntity
 } from '../../pipeline/persistence/pipeline.entity'
+import {
+    pipelineNotificationNodes,
+    pipelineNotificationTitle
+} from '../../pipeline/notifications/pipeline-notification-title'
 import { pipelineOriginSchema, type PipelineOrigin } from '../../pipeline/events/pipeline-origin'
 import { XpertProjectAccessService } from '../../services/project-access.service'
 import { AssertChatConversationAccessQuery } from '../../../chat-conversation/queries/conversation-assert-access.query'
@@ -107,6 +111,15 @@ export class ReadPipelineNotificationHandler implements IQueryHandler<ReadPipeli
                 where: { ...scope, id: In([...new Set(readable.map(({ event }) => event.instanceId))]) }
             })
             const titles = new Map(instances.map((instance) => [instance.id, instance]))
+            const nodeTitle = await pipelineNotificationNodes(
+                this.db.manager,
+                { tenantId, organizationId },
+                readable.flatMap(({ source, event }) =>
+                    event.kind === 'pipeline.error' && event.nodeInstanceId
+                        ? [{ projectId: source.projectId, nodeInstanceId: event.nodeInstanceId }]
+                        : []
+                )
+            )
             const conversations = new Map<string, PipelineNotification['action']>()
             for (const { source, event, index, target } of readable) {
                 const instance = titles.get(event.instanceId)
@@ -116,16 +129,20 @@ export class ReadPipelineNotificationHandler implements IQueryHandler<ReadPipeli
                     conversations.set(key, await this.conversation(recipient, source.projectId, target))
                 }
                 const action = conversations.get(key) ?? null
-                const summary = t(
-                    event.kind === 'pipeline.error' ? 'server-ai:PipelineEvent.Error' : 'server-ai:PipelineEvent.Ended',
-                    {
-                        defaultValue: event.kind === 'pipeline.error' ? 'Pipeline needs attention' : 'Pipeline ended'
-                    }
-                )
+                const failed = event.kind === 'pipeline.error'
+                const defaultValue = failed ? 'Pipeline needs attention' : 'Pipeline ended'
+                const summary =
+                    t(failed ? 'server-ai:PipelineEvent.Error' : 'server-ai:PipelineEvent.Ended', {
+                        defaultValue
+                    }) || defaultValue
                 result[index] = {
                     action,
                     presentation: {
-                        title: `${instance.title} · ${summary}`.slice(0, 240),
+                        title: pipelineNotificationTitle(
+                            instance.title,
+                            summary,
+                            failed ? nodeTitle(source.projectId, event) : undefined
+                        ),
                         eventKind: event.kind,
                         condition: event.condition,
                         outcome: event.outcome,

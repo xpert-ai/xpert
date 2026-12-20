@@ -10,13 +10,14 @@ import {
 } from '../../../user-notification/actions/action-notification.sources'
 import { XpertProject } from '../../entities/project.entity'
 import { XpertProjectMembership } from '../../entities/project-membership.entity'
-import {
-    ProjectPipelineOperationEntity,
-    ProjectPipelineInstanceEntity,
-    ProjectPipelineRunEntity
-} from '../persistence/pipeline.entity'
+import { ProjectPipelineOperationEntity } from '../persistence/pipeline.entity'
 import { ProjectAccessRuntimeService } from '../../services/project-access-runtime.service'
 import { ProjectPipelineRecoveryService } from './pipeline-recovery.service'
+import {
+    currentInspectionRun,
+    pipelineNotificationNodes,
+    pipelineNotificationTitle
+} from '../notifications/pipeline-notification-title'
 import { recoveryVersion } from './pipeline-recovery-record'
 
 /** Notifications project recovery availability; they never authorize or execute recovery. */
@@ -40,24 +41,12 @@ export class ProjectPipelineRecoveryNotificationSource implements OnModuleInit, 
         if (row.kind !== 'operation' || row.deletedAt || !['failed', 'unknown'].includes(row.state)) return null
         const scope = { tenantId: row.tenantId, organizationId: row.organizationId ?? IsNull() }
         const unknown = row.state === 'unknown'
+        let runName: string | undefined
+        let nodeName: string | undefined
         if (unknown) {
-            const current = await this.db.manager.findOneBy(ProjectPipelineInstanceEntity, {
-                ...scope,
-                projectId: row.projectId,
-                id: row.instanceId
-            })
-            const run = await this.db.manager.findOneBy(ProjectPipelineRunEntity, {
-                ...scope,
-                projectId: row.projectId,
-                id: row.runId
-            })
-            if (
-                current?.currentRunId !== row.runId ||
-                current?.currentRoundId !== row.roundId ||
-                !run ||
-                !['active', 'waiting'].includes(run.state)
-            )
-                return null
+            const current = await currentInspectionRun(this.db.manager, row)
+            if (!current) return null
+            runName = current.title
         }
         const project = await this.db.manager.findOneBy(XpertProject, { ...scope, id: row.projectId })
         if (!project || project.status === 'archived') return null
@@ -88,18 +77,31 @@ export class ProjectPipelineRecoveryNotificationSource implements OnModuleInit, 
                     return this.recovery.describe(context, row)
                 })
                 // Keep a pending notification during the short recovery lease as well.
-                if (actions.recoveryState === 'available' || actions.recoveryState === 'checking')
+                if (actions.recoveryState === 'available' || actions.recoveryState === 'checking') {
                     recipientIds.push(userId)
+                    if ('notificationLabel' in actions && actions.notificationLabel) {
+                        runName = actions.notificationLabel.run
+                        nodeName = actions.notificationLabel.node
+                    }
+                }
             } catch (error) {
                 if (!(error instanceof ForbiddenException)) throw error
             }
         }
         if (!recipientIds.length) return null
+        // Workers only reconcile recipient and state. Resolve a missing label only for an authorized reader.
+        if (unknown && recipientId && runName) {
+            const title = await pipelineNotificationNodes(this.db.manager, row, [row])
+            nodeName = title(row.projectId, row)
+        }
         const presentation: ActionNotificationPresentation = {
-            title: (unknown
-                ? `${project.name} · 执行结果待检查 / Execution outcome requires inspection`
-                : `${project.name} · 流程执行失败，可手动恢复 / Pipeline recovery available`
-            ).slice(0, 240),
+            title: pipelineNotificationTitle(
+                runName || project.name,
+                unknown
+                    ? '执行结果待检查 / Execution outcome requires inspection'
+                    : '流程执行失败，可手动恢复 / Pipeline recovery available',
+                nodeName
+            ),
             state: 'pending',
             workbench: {
                 target: 'project.pipelines',

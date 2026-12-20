@@ -29,7 +29,7 @@ const renderer = esbuild.buildSync({
   define: { 'process.env.NODE_ENV': '"development"' }
 }).outputFiles[0].text
 
-function recovery() {
+function recovery(name = 'Run B · Verify package') {
   return {
     id: randomUUID(),
     kind: 'action.required',
@@ -38,7 +38,7 @@ function recovery() {
     createdAt: new Date().toISOString(),
     source: { type: 'action', provider: 'project.pipeline.recovery', key: randomUUID(), version: '1' },
     presentation: {
-      title: 'Example · 流程执行失败，可手动恢复 / Pipeline recovery available',
+      title: `${name} · 流程执行失败，可手动恢复 / Pipeline recovery available`,
       state: 'pending',
       workbench: {
         target: 'project.pipelines',
@@ -60,7 +60,7 @@ async function until(predicate) {
   assert.ok(predicate())
 }
 
-async function mount(t, read, label = { run: 'Run B', node: 'Verify package' }) {
+async function mount(t, read, name) {
   const { window } = new JSDOM('<div id="root"></div>', {
     url: 'http://localhost',
     runScripts: 'outside-only',
@@ -81,7 +81,6 @@ async function mount(t, read, label = { run: 'Run B', node: 'Verify package' }) 
     async invoke(method, input) {
       calls.push(method)
       if (method === 'notificationRead') return read(input)
-      if (method === 'notificationPipelineLabel') return { ok: true, value: await label }
       return {
         ok: true,
         value: {
@@ -124,7 +123,7 @@ async function mount(t, read, label = { run: 'Run B', node: 'Verify package' }) 
     await delay(15)
   }
   await delay(10)
-  const notice = recovery()
+  const notice = recovery(name)
   await sync(notice)
   await until(hint)
   return { calls, opened, hint, alert, sync, notice, click: () => hint().querySelector('button').click() }
@@ -148,10 +147,33 @@ test('an updated snapshot withdraws a missing, read or resolved hint without rea
   assert.ok(!ui.calls.includes('notificationRead'))
 })
 
+test('a pipeline error uses the snapshot subject immediately without a second host call', async (t) => {
+  const ui = await mount(t)
+  const { workbench } = ui.notice.presentation
+  await ui.sync({
+    ...ui.notice,
+    id: randomUUID(),
+    createdAt: new Date().toISOString(),
+    kind: 'pipeline.event',
+    source: { type: 'project_pipeline', projectId: workbench.projectId, auditId: randomUUID(), eventId: randomUUID() },
+    presentation: {
+      workbench,
+      eventKind: 'pipeline.error',
+      runTerminal: false,
+      title: 'Release · v1 · Export · Pipeline needs attention'
+    }
+  })
+  await until(() => ui.hint()?.textContent.includes('Export'))
+  assert.equal(ui.hint().querySelector('[title]').title, 'Release · v1 · Export')
+  assert.match(ui.hint().textContent, /Pipeline needs attention/)
+  assert.deepEqual([...new Set(ui.calls)], ['notificationSnapshot'])
+})
+
 test('a visible recovery identifies the exact run and node; an expired read refreshes without opening', async (t) => {
   for (const status of [404, 410]) {
     const ui = await mount(t, async () => ({ ok: false, status, message: 'unavailable' }))
-    await until(() => ui.hint()?.textContent.includes('Verify package'))
+    assert.match(ui.hint().textContent, /Verify package/)
+    assert.deepEqual([...new Set(ui.calls)], ['notificationSnapshot'])
     assert.match(ui.hint().textContent, /Run B/)
     assert.doesNotMatch(ui.hint().textContent, /Pipeline recovery available/)
     ui.click()
@@ -181,8 +203,8 @@ test('a transient read failure allows retry; a valid read opens only the authori
   await until(() => !ui.hint())
 })
 
-test('a missing label retains the notice title and localized state without redirecting', async (t) => {
-  const ui = await mount(t, undefined, null)
+test('a legacy presentation retains the notice title and localized state without redirecting', async (t) => {
+  const ui = await mount(t, undefined, 'Example')
   assert.match(ui.hint().textContent, /Example/)
   assert.equal(ui.hint().textContent.match(/流程执行失败，可手动恢复/g)?.length, 1)
   assert.equal(ui.opened.length, 0)
