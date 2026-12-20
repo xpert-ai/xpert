@@ -51,13 +51,25 @@ export class XpertMarketplaceController {
         if (
             query.view === 'cards' &&
             (parsed.sort === 'match' || parsed.sort === 'updated') &&
-            Object.keys(query).every((key) => ['view', 'sort', 'skip', 'take'].includes(key))
-        ) {
-            return this.service.findCards(
-                Math.max(0, Math.floor(parsed.skip ?? 0)),
-                Math.min(100, Math.max(1, Math.floor(parsed.take ?? 100))),
-                parsed.sort
+            Object.keys(query).every((key) =>
+                [
+                    'view',
+                    'sort',
+                    'skip',
+                    'take',
+                    'search',
+                    'businessAreaIds',
+                    'businessCategories',
+                    'technicalCategories'
+                ].includes(key)
             )
+        ) {
+            return this.service.findCards({
+                ...parsed,
+                sort: parsed.sort,
+                skip: Math.max(0, Math.floor(parsed.skip ?? 0)),
+                take: Math.min(100, Math.max(1, Math.floor(parsed.take ?? 100)))
+            })
         }
         return this.service.findMarketplace(parsed, LanguagesMap[language] ?? language)
     }

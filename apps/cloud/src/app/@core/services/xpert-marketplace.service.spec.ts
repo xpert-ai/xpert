@@ -66,16 +66,40 @@ describe('XpertMarketplaceService', () => {
   })
 
   it.each(['match', 'updated'] as const)('preserves %s sorting when paging directory cards', (sort) => {
-    service.findMarketplaceCards(60, 60, sort).subscribe()
+    service
+      .findMarketplaceCards({ skip: 60, take: 60, sort, search: 'report', technicalCategories: ['workflow'] })
+      .subscribe()
 
     const request = httpMock.expectOne((req) => req.url === '/api/xpert-marketplace')
 
     expect(request.request.params.get('view')).toBe('cards')
+    expect(request.request.params.get('search')).toBe('report')
+    expect(request.request.params.get('technicalCategories')).toBe('workflow')
     expect(request.request.params.get('sort')).toBe(sort)
     expect(request.request.params.get('skip')).toBe('60')
     expect(request.request.params.get('take')).toBe('60')
 
     request.flush({ items: [], total: 0, reviewableCount: 0 })
+  })
+
+  it('only substitutes a lazy thumbnail for embedded artwork', () => {
+    const next = jest.fn()
+    service.findMarketplaceCards({ sort: 'match', take: 60 }).subscribe(next)
+    const request = httpMock.expectOne((req) => req.url === '/api/xpert-marketplace')
+    const id = '7a69dcb9-7254-4b4a-a85f-4fdfb919e797'
+    const remote = { xpert: { id: 'remote', avatar: { url: 'https://example.org/icon.png' } } }
+    request.flush({
+      items: [{ xpert: { id, slug: 'chat', avatar: { emoji: { id: 'wave' } } }, hasCardAvatar: true }, remote],
+      total: 2,
+      reviewableCount: 1
+    })
+    expect(next.mock.calls[0][0].items).toEqual([
+      {
+        xpert: { id, slug: 'chat', avatar: { emoji: { id: 'wave' }, url: `/api/xpert-marketplace/${id}/card-avatar` } },
+        hasCardAvatar: true
+      },
+      remote
+    ])
   })
 
   it('calls access request and review endpoints with the expected methods', () => {

@@ -1,5 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http'
 import { inject, Injectable } from '@angular/core'
+import { map } from 'rxjs'
 import {
   IXpertAccessRequest,
   IXpertMarketplaceItem,
@@ -9,6 +10,10 @@ import {
   TXpertMarketplaceQuery
 } from '../types'
 import { API_XPERT_ACCESS_REQUESTS, API_XPERT_MARKETPLACE } from '../constants/app.constants'
+
+type MarketplaceCardPage = Pick<IXpertMarketplaceListResponse, 'total' | 'reviewableCount' | 'businessAreas'> & {
+  items: (IXpertMarketplaceItem & { hasCardAvatar?: boolean })[]
+}
 
 @Injectable({ providedIn: 'root' })
 export class XpertMarketplaceService {
@@ -20,10 +25,19 @@ export class XpertMarketplaceService {
     })
   }
 
-  /** Load the unfiltered directory through the server's lightweight paged card projection. */
-  findMarketplaceCards(skip: number, take: number, sort: 'match' | 'updated') {
-    const params = this.toParams({ skip, take, sort }).set('view', 'cards')
-    return this.#httpClient.get<IXpertMarketplaceListResponse>(API_XPERT_MARKETPLACE, { params })
+  findMarketplaceCards(query: TXpertMarketplaceQuery) {
+    const params = this.toParams(query).set('view', 'cards')
+    return this.#httpClient.get<MarketplaceCardPage>(API_XPERT_MARKETPLACE, { params }).pipe(
+      map((page) => ({
+        ...page,
+        items: page.items.map((item) => {
+          if (!item.hasCardAvatar) return item
+          const { xpert } = item
+          const url = `${API_XPERT_MARKETPLACE}/${xpert.id}/card-avatar`
+          return { ...item, xpert: { ...xpert, avatar: { ...xpert.avatar, url } } }
+        })
+      }))
+    )
   }
 
   getMarketplaceItem(id: string) {

@@ -435,12 +435,11 @@ export class ExploreAgentSquareComponent {
     this.loadingMoreExperts.set(append)
     this.expertLoadError.set(null)
     try {
-      const useCards = this.directory() && this.canLoadExpertCards(query)
-      const result = await firstValueFrom(
-        useCards
-          ? this.#marketplaceService.findMarketplaceCards(append ? this.experts().length : 0, query.take, query.sort)
-          : this.#marketplaceService.findMarketplace(append ? { ...query, skip: this.experts().length } : query)
-      )
+      const useCards = !this.directory() || this.canLoadExpertCards(query)
+      const page = append ? { ...query, skip: this.experts().length } : query
+      const result = useCards
+        ? await firstValueFrom(this.#marketplaceService.findMarketplaceCards(page))
+        : await firstValueFrom(this.#marketplaceService.findMarketplace(page))
       if (version !== this.#expertQueryVersion) {
         return
       }
