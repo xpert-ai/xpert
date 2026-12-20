@@ -113,20 +113,9 @@ export class ProjectPipelineWorkspaceService {
             if (entry.kind !== 'assistant') throw missing()
             return entry
         }
-        const saved = await manager.findOneBy(ProjectPipelineDefinitionEntity, { ...scope, id: run.definitionId })
-        if (!saved) throw missing()
-        const definition = projectPipelineDefinitionSchema.parse(saved.definition)
-        if (definition.executionAuthority !== 'platform') throw missing()
-        const subjects = z.array(projectPipelineSubjectVersionSchema).parse(round.subjectVersionSet)
-        if (subjects.length !== 1 || subjects[0].resolverRef !== definition.subjectResolverRef) throw missing()
-        const adapter = this.adapters.resolve('subject', definition.subjectResolverRef, context.actor)
+        const { definition, adapter, workbench, subject } = await this.platformSubject(context, run, round)
         if (!adapter.resolveEntry) throw missing()
-        const routeToExecutor =
-            node &&
-            adapter.nodeWorkbenches?.some(
-                (item) =>
-                    item.definitionKey === definition.key && item.version === definition.version && item.routeToExecutor
-            )
+        const routeToExecutor = node && workbench?.routeToExecutor
         if (input.requireNodeWorkbench && !routeToExecutor) throw missing()
         let nodeTarget: { executorXpertId?: string } | undefined
         if (routeToExecutor) {
@@ -137,7 +126,7 @@ export class ProjectPipelineWorkspaceService {
             if (spec.kind === 'work' && !executor) throw missing()
             nodeTarget = executor?.kind === 'assistant' ? { executorXpertId: executor.selectionKey } : {}
         }
-        const objectKey = subjects[0].objectKey
+        const objectKey = subject.objectKey
         const entry = entrySchema.parse(
             nodeTarget
                 ? await adapter.resolveEntry(context, objectKey, input.xpertId, nodeTarget)
@@ -167,6 +156,37 @@ export class ProjectPipelineWorkspaceService {
             xpertId: assistant.id,
             viewKey: entry.viewKey!
         }
+    }
+
+    /** Only for a platform run and round already scoped and authorized by the navigation query. */
+    async hasNodeWorkbench(
+        context: ProjectPipelineContext,
+        run: Pick<ProjectPipelineRunEntity, 'definitionId'>,
+        round: Pick<ProjectPipelineRoundEntity, 'subjectVersionSet'>
+    ): Promise<boolean> {
+        return !!(await this.platformSubject(context, run, round)).workbench
+    }
+
+    private async platformSubject(
+        context: ProjectPipelineContext,
+        run: Pick<ProjectPipelineRunEntity, 'definitionId'>,
+        round: Pick<ProjectPipelineRoundEntity, 'subjectVersionSet'>
+    ) {
+        const missing = () => new NotFoundException(t('server-ai:Error.ProjectApplicationEntryUnavailable'))
+        const saved = await this.instances.manager.findOneBy(ProjectPipelineDefinitionEntity, {
+            ...projectionScope(context),
+            id: run.definitionId
+        })
+        if (!saved) throw missing()
+        const definition = projectPipelineDefinitionSchema.parse(saved.definition)
+        if (definition.executionAuthority !== 'platform') throw missing()
+        const subjects = z.array(projectPipelineSubjectVersionSchema).parse(round.subjectVersionSet)
+        if (subjects.length !== 1 || subjects[0].resolverRef !== definition.subjectResolverRef) throw missing()
+        const adapter = this.adapters.resolve('subject', definition.subjectResolverRef, context.actor)
+        const workbench = adapter.nodeWorkbenches?.find(
+            (item) => item.definitionKey === definition.key && item.version === definition.version
+        )
+        return { definition, adapter, workbench, subject: subjects[0] }
     }
 
     private async nodeNavigation(
