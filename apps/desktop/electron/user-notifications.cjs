@@ -5,6 +5,7 @@ const {
 // The main process owns credentials, the single live stream and durable dismissal retries.
 // Stream messages only invalidate snapshots; missed/duplicate messages never change read counts.
 const { EventEmitter } = require('node:events')
+const { parseProjectNavigation } = require('./project-navigation.mjs')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 class UserNotifications extends EventEmitter {
   constructor(service, saved = {}) {
@@ -16,6 +17,8 @@ class UserNotifications extends EventEmitter {
         .map(([key, ids]) => [key, ids.filter((id) => typeof id === 'string' && UUID.test(id))])
     )
     this.snapshot = null
+    this.listTargets = new Map()
+    this.pipelineReads = new Map()
     this.revision = 0
     this.attempts = 0
     this.started = false
@@ -31,6 +34,8 @@ class UserNotifications extends EventEmitter {
     const scope = account && JSON.stringify([account, this.service.profile.organizationId, this.service.generation])
     if (scope === this.scope) return
     this.scope = scope
+    this.listTargets.clear()
+    this.pipelineReads.clear()
     this.accountKey = account
     this.revision++
     this.controller?.abort()
@@ -220,6 +225,69 @@ class UserNotifications extends EventEmitter {
     if (!this.snapshot) this.schedule()
     return this.snapshot
   }
+  // Only use destinations received from the scoped notification API. The renderer
+  // supplies a notice ID, never a route or a project on whose behalf to read.
+  pipelineTarget(item) {
+    if (
+      !(
+        (item?.kind === 'action.required' &&
+          item.source?.provider === 'project.pipeline.recovery' &&
+          item.presentation?.state === 'pending') ||
+        (item?.kind === 'pipeline.event' && item.presentation?.eventKind === 'pipeline.error')
+      )
+    )
+      return null
+    const target = parseProjectNavigation(item.presentation.workbench)
+    return target?.pipelineNodeId && target.organizationId === (this.service.profile?.organizationId ?? null)
+      ? target
+      : null
+  }
+  rememberPage(page, offset) {
+    if (!offset) this.listTargets.clear()
+    for (const item of page.items) {
+      const target = this.pipelineTarget(item)
+      if (target) this.listTargets.set(item.id, target)
+    }
+    while (this.listTargets.size > 200) this.listTargets.delete(this.listTargets.keys().next().value)
+  }
+  async pipelineLabel(id) {
+    this.sync()
+    const revision = this.revision
+    const notice = this.snapshot?.notifications.find((item) => item.id === id)
+    const target = notice ? this.pipelineTarget(notice) : this.listTargets.get(id)
+    if (!this.scope || !target) return null
+    const { projectId, pipelineInstanceId, pipelineRoundId, pipelineNodeId, organizationId } = target
+    const path = `/api/xpert-project/${projectId}/pipelines/${pipelineInstanceId}/graph?roundId=${pipelineRoundId}`
+    // Requests only run for visible notices. Share overlapping reads, never store graphs.
+    let read = this.pipelineReads.get(path)
+    if (!read) {
+      read = this.service
+        .request(path, {
+          scope: organizationId ? 'organization' : 'tenant',
+          organizationId,
+          timeout: 8000
+        })
+        .finally(() => {
+          if (this.pipelineReads.get(path) === read) this.pipelineReads.delete(path)
+        })
+      this.pipelineReads.set(path, read)
+    }
+    const graph = await read
+    this.sync()
+    if (
+      revision !== this.revision ||
+      graph?.projectId !== projectId ||
+      graph.instance?.id !== pipelineInstanceId ||
+      graph.roundId !== pipelineRoundId ||
+      !Array.isArray(graph.nodes)
+    )
+      return null
+    const run = graph.instance.title
+    const node = graph.nodes.find((item) => item.id === pipelineNodeId)?.projection?.title
+    return typeof run === 'string' && run.trim() && typeof node === 'string' && node.trim()
+      ? { run: run.trim(), node: node.trim() }
+      : null
+  }
   dismiss(id) {
     this.sync()
     if (!this.accountKey || typeof id !== 'string' || !UUID.test(id)) throw new Error('Invalid notification dismissal')
@@ -264,11 +332,17 @@ function createNotificationMethods(ClientError) {
     notificationSavePreference(value) {
       return this.request('/api/user-notifications/preferences', { method: 'PUT', body: value })
     },
-    notificationList(value) {
-      return this.request(`/api/user-notifications?offset=${offset(value)}`, {
+    async notificationList(value) {
+      const generation = this.generation
+      const page = await this.request(`/api/user-notifications?offset=${offset(value)}`, {
         accept: this.userNotifications?.accept || USER_NOTIFICATION_ACCEPT,
         prefer: 'return=representation'
       })
+      if (generation === this.generation) this.userNotifications?.rememberPage(page, offset(value))
+      return page
+    },
+    notificationPipelineLabel(value) {
+      return this.userNotifications.pipelineLabel(id(value))
     },
     async notificationRead(value) {
       const result = await this.request(`/api/user-notifications/${id(value)}/read`, {

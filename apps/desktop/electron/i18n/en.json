@@ -88,6 +88,8 @@
   "Could not save dismissal. Please retry.": "Could not save dismissal. Please retry.",
   "Sign in again to open this notification.": "Sign in again to open this notification.",
   "Check your organization and access to this notification or its destination.": "Check your organization and access to this notification or its destination.",
+  "This action has already been handled or is no longer available.": "This action has already been handled or is no longer available.",
+  "This notification is no longer available.": "This notification is no longer available.",
   "This notification or its destination is no longer available. Refresh notifications.": "This notification or its destination is no longer available. Refresh notifications.",
   "This node could not be opened. You can check the same pipeline round.": "This node could not be opened. You can check the same pipeline round.",
   "The pipeline round or its workbench is unavailable. Check the project.": "The pipeline round or its workbench is unavailable. Check the project.",

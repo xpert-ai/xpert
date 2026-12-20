@@ -89,6 +89,8 @@
   "Could not save dismissal. Please retry.": "无法保存关闭记录，请重试。",
   "Sign in again to open this notification.": "请重新登录后打开此通知。",
   "Check your organization and access to this notification or its destination.": "请检查当前组织及对该通知或目标页面的访问权限。",
+  "This action has already been handled or is no longer available.": "该待办已处理或失效。",
+  "This notification is no longer available.": "该通知已失效。",
   "This notification or its destination is no longer available. Refresh notifications.": "通知或目标已失效，请刷新通知列表。",
   "This node could not be opened. You can check the same pipeline round.": "无法打开此节点，可进入同一轮流水线查看。",
   "The pipeline round or its workbench is unavailable. Check the project.": "该轮流水线或工作台不可用，请在项目中查看。",

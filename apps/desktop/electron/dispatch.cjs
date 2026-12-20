@@ -27,6 +27,7 @@ const methods = new Set([
   'notificationSavePreference',
   'notificationList',
   'notificationRead',
+  'notificationPipelineLabel',
   'listGroups',
   'groupCandidates',
   'createGroup',

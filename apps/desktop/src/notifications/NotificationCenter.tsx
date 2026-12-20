@@ -69,7 +69,8 @@ function usePages<T>(
   query: (offset: number) => Promise<{ items: T[]; nextOffset: number; hasMore: boolean }>,
   revision: number,
   initialItems: T[] = [],
-  initialHasMore = false
+  initialHasMore = false,
+  snapshotVersion?: string
 ) {
   const [pages, setPages] = useState(1)
   // The provider is scoped to the signed-in account and organization. Only seed the first
@@ -103,7 +104,7 @@ function usePages<T>(
     return () => {
       current = false
     }
-  }, [query, pages, revision])
+  }, [query, pages, revision, snapshotVersion])
   return { ...result, more: () => setPages((p) => p + 1) }
 }
 
@@ -254,7 +255,8 @@ export function NotificationCenter({
     queryNotifications,
     revision,
     initialSnapshot?.notifications,
-    initialSnapshot?.hasMoreNotifications
+    initialSnapshot?.hasMoreNotifications,
+    initialSnapshot?.version
   )
   const announcements = usePages(queryAnnouncements, revision)
   useEffect(() => {

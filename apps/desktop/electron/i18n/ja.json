@@ -77,6 +77,8 @@
   "Could not save dismissal. Please retry.": "Could not save dismissal. Please retry.",
   "Sign in again to open this notification.": "この通知を開くには、再度サインインしてください。",
   "Check your organization and access to this notification or its destination.": "現在の組織と通知または移動先へのアクセス権限を確認してください。",
+  "This action has already been handled or is no longer available.": "この対応は完了したか、すでに無効です。",
+  "This notification is no longer available.": "この通知は無効になりました。",
   "This notification or its destination is no longer available. Refresh notifications.": "通知または移動先は利用できなくなりました。通知一覧を更新してください。",
   "This node could not be opened. You can check the same pipeline round.": "このノードを開けません。同じパイプラインのラウンドを確認できます。",
   "The pipeline round or its workbench is unavailable. Check the project.": "このラウンドまたはワークベンチは利用できません。プロジェクトで確認してください。",

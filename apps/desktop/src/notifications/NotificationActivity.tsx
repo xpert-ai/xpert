@@ -4,6 +4,7 @@ import { Badge, Button, Tooltip, TooltipContent, TooltipTrigger } from '@xpert-a
 import { formatDisplayTime } from '../../../../libs/utils/date-time'
 import { t, useLocale } from '../i18n'
 import { activityTime, noticeText, type PipelineNotice } from './notification-groups'
+import { needsPipelineLabel, PipelineNoticeTitle } from './PipelineNoticeTitle'
 
 function status(notice: PipelineNotice) {
   if (notice.kind === 'pipeline.event') {
@@ -104,7 +105,11 @@ export function NotificationActivity({
         </span>
         <span className="min-w-0 flex-1 space-y-0.5">
           <span className="flex min-w-0 items-center gap-2">
-            <ActivityTitle title={title} full={title} />
+            {!grouped && needsPipelineLabel(latest) ? (
+              <PipelineNoticeTitle key={latest.id} notice={latest} compact />
+            ) : (
+              <ActivityTitle title={title} full={title} />
+            )}
             {grouped && (
               <Badge variant="secondary" className="h-4.5 shrink-0 rounded-md px-1.5 text-xs tabular-nums">
                 {notices.length}
@@ -152,17 +157,25 @@ export function NotificationActivity({
                     <meta.icon aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <ActivityTitle
-                      title={label}
-                      full={[text.title, label].filter((part, i) => i === 0 || part !== text.title).join(' · ')}
-                    />
+                    {needsPipelineLabel(notice) ? (
+                      <PipelineNoticeTitle notice={notice} compact />
+                    ) : (
+                      <ActivityTitle
+                        title={label}
+                        full={[text.title, label].filter((part, i) => i === 0 || part !== text.title).join(' · ')}
+                      />
+                    )}
                     <span className="flex flex-wrap items-center gap-x-1.5 text-xs font-normal text-muted-foreground">
                       {!notice.readAt && (
                         <span className="size-1.5 rounded-full bg-primary">
                           <span className="sr-only">{t('Unread')}</span>
                         </span>
                       )}
-                      {notice.kind === 'action.required' && <span>{meta.label}</span>}
+                      {needsPipelineLabel(notice) ? (
+                        <span>{label}</span>
+                      ) : (
+                        notice.kind === 'action.required' && <span>{meta.label}</span>
+                      )}
                       <ActivityTime notice={notice} precise />
                     </span>
                   </span>

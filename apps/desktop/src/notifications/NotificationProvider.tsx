@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CircleCheck, X } from '@/icons/hugeicons'
+import { CircleAlert, CircleCheck, X } from '@/icons/hugeicons'
 import {
   parseAnnouncement,
   parseNotificationSnapshot,
@@ -16,12 +16,17 @@ import { HostError, invoke } from '../host'
 import { notificationNavigationError, type NavigationError } from './navigation-error'
 import { t } from '../i18n'
 import { NotificationCenter } from './NotificationCenter'
+import { PipelineNoticeTitle, needsPipelineLabel } from './PipelineNoticeTitle'
 import { AnnouncementNotice, AnnouncementText } from './AnnouncementNotice'
 
 export type OutputDetails = { id: string; items: AgentOutputItem[] }
 
 const Context = createContext({ open: (_opener?: HTMLElement | null) => {}, count: 0, available: false })
 export const useNotifications = () => useContext(Context)
+
+function canShowHint(item: UserNotification) {
+  return !item.readAt && (item.kind !== 'action.required' || item.presentation.state === 'pending')
+}
 
 export function NotificationProvider({
   children,
@@ -40,7 +45,9 @@ export function NotificationProvider({
   const [center, setCenter] = useState(false)
   const [details, setDetails] = useState<OutputDetails | null>(null)
   const [announcement, setAnnouncement] = useState<{ item: Announcement; automatic: boolean } | null>(null)
-  const [hint, setHint] = useState<UserNotification | null>(null)
+  const [hintId, setHintId] = useState<string | null>(null)
+  const hint = snapshot?.notifications.find((item) => item.id === hintId && canShowHint(item))
+  const refresh = useRef<() => void>(() => {})
   const [error, setError] = useState<NavigationError | null>(null)
   const opening = useRef<symbol | null>(null)
   const centerOpener = useRef<HTMLElement | null>(null)
@@ -60,10 +67,12 @@ export function NotificationProvider({
   thread.current = activeThreadId
   useEffect(() => {
     let alive = true
+    let revision = 0
     const read = async (force = false) => {
+      const request = ++revision
       try {
         const raw = await invoke(force ? 'notificationRefresh' : 'notificationSnapshot')
-        if (!alive) return
+        if (!alive || request !== revision) return
         const value = raw && parseNotificationSnapshot(raw)
         if (value) {
           const fresh =
@@ -71,12 +80,15 @@ export function NotificationProvider({
               ? value.notifications.find(
                   (item) =>
                     !seen.current!.has(item.id) &&
-                    !item.readAt &&
+                    canShowHint(item) &&
                     Date.parse(item.createdAt) > lastSync.current - 3000 &&
                     (!thread.current || item.action?.threadId !== thread.current)
                 )
               : null
-          if (fresh) setHint(fresh)
+          setHintId(
+            (previous) =>
+              fresh?.id ?? value.notifications.find((item) => item.id === previous && canShowHint(item))?.id ?? null
+          )
           seen.current = new Set(value.notifications.map((item) => item.id))
           lastSync.current = Date.now()
         }
@@ -86,7 +98,8 @@ export function NotificationProvider({
           setCenter(false)
           setDetails(null)
           setAnnouncement(null)
-          setHint(null)
+          setHintId(null)
+          seen.current = null
         }
         snapshotRef.current = value
         setSnapshot(value)
@@ -97,6 +110,7 @@ export function NotificationProvider({
         /* Existing content remains available during a temporary outage. */
       }
     }
+    refresh.current = () => void read(true)
     void read()
     const changed = window.xpertDesktop?.onNotificationsChanged?.(() => void read())
     const activated = window.xpertDesktop?.onWindowActivated?.(() => void read(true))
@@ -107,6 +121,7 @@ export function NotificationProvider({
     const timer = setInterval(() => void read(!window.xpertDesktop), window.xpertDesktop ? 25000 : 15000)
     return () => {
       alive = false
+      refresh.current = () => {}
       changed?.()
       activated?.()
       clearInterval(timer)
@@ -193,7 +208,8 @@ export function NotificationProvider({
     }
   }
   const navigate = async (
-    action: (request: symbol, open: (target: NotificationWorkbench) => Promise<boolean>) => Promise<boolean>
+    action: (request: symbol, open: (target: NotificationWorkbench) => Promise<boolean>) => Promise<boolean>,
+    noticeId?: string
   ) => {
     if (opening.current) return
     const request = Symbol()
@@ -210,7 +226,7 @@ export function NotificationProvider({
       setDetails(null)
       centerOpener.current = null
       setCenter(false)
-      setHint(null)
+      setHintId((current) => (current === noticeId ? null : current))
     } catch (cause) {
       if (!mounted.current || request !== opening.current) return
       setDetails(null)
@@ -221,7 +237,25 @@ export function NotificationProvider({
   }
   const openResult = (item: UserNotification, memberId?: string) =>
     navigate(async (request, open) => {
-      const { items = [], notification } = await invoke('notificationRead', item.id)
+      // Only an unavailable notice is stale. A missing node after a successful read
+      // still offers the independently authorized round fallback.
+      const result = await invoke('notificationRead', item.id).catch((cause) => {
+        if (!(cause instanceof HostError) || (cause.status !== 404 && cause.status !== 410)) throw cause
+        if (mounted.current && request === opening.current) {
+          setHintId((current) => (current === item.id ? null : current))
+          setDetails(null)
+          setError({
+            message:
+              item.kind === 'action.required'
+                ? 'This action has already been handled or is no longer available.'
+                : 'This notification is no longer available.'
+          })
+          refresh.current()
+        }
+        return null
+      })
+      if (!result) return false
+      const { items = [], notification } = result
       if (!mounted.current || request !== opening.current) return false
       if (item.kind === 'pipeline.event' || item.kind === 'action.required') {
         const current = parseUserNotification(notification)
@@ -235,7 +269,7 @@ export function NotificationProvider({
         if (entry?.workbench && onWorkbench) {
           return open(outputWorkbenchEntry(entry.workbench))
         } else if (!entry?.action) {
-          setHint(null)
+          setHintId(null)
           setCenter(true)
           return false
         } else await onOpen({ ...item, action: entry.action })
@@ -243,7 +277,7 @@ export function NotificationProvider({
         await onOpen(item)
       }
       return true
-    })
+    }, item.id)
   const fallback = error?.fallback
   const feedback = error && (
     <div
@@ -281,7 +315,7 @@ export function NotificationProvider({
           setAnnouncement(null)
           setDetails(null)
           setError(null)
-          setHint(null)
+          setHintId(null)
           setCenter(true)
         }
       }}
@@ -305,13 +339,19 @@ export function NotificationProvider({
             className="h-auto min-h-8 min-w-0 flex-1 justify-start gap-2 px-2 py-1 text-start whitespace-normal"
             onClick={() => void openResult(hint)}
           >
-            <CircleCheck className="size-4 text-muted-foreground" aria-hidden="true" />
+            {needsPipelineLabel(hint) ? (
+              <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
+            ) : (
+              <CircleCheck className="size-4 text-muted-foreground" aria-hidden="true" />
+            )}
             <span className="min-w-0 break-words">
-              {hint.kind === 'action.required' || hint.kind === 'pipeline.event'
-                ? hint.presentation.title
-                : hint.kind === 'agent.output'
-                  ? hint.titles.join(' · ')
-                  : t('Your scheduled task has completed')}
+              {hint.kind === 'action.required' || hint.kind === 'pipeline.event' ? (
+                <PipelineNoticeTitle key={hint.id} notice={hint} />
+              ) : hint.kind === 'agent.output' ? (
+                hint.titles.join(' · ')
+              ) : (
+                t('Your scheduled task has completed')
+              )}
             </span>
           </Button>
           <Button
@@ -319,7 +359,7 @@ export function NotificationProvider({
             size="icon"
             className="text-muted-foreground hover:text-foreground"
             aria-label={t('Close')}
-            onClick={() => setHint(null)}
+            onClick={() => setHintId(null)}
           >
             <X className="size-4" aria-hidden="true" />
           </Button>
