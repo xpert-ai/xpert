@@ -88,6 +88,11 @@ it('routes only authorized managers to the exact Bosi node and closes stale or c
             }
         })
         expect(members.mock.calls[0][1]).toMatchObject({ role: 'manager', projectId: 'project' })
+        describe.mockClear()
+        await expect(
+            source.resolve({ tenantId: 'tenant', userId: 'manager' }, source.reference(row))
+        ).resolves.toMatchObject({ state: 'pending' })
+        expect(describe).toHaveBeenCalledTimes(1)
         expect(await source.resolve({ tenantId: 'tenant', userId: 'owner' }, source.reference(row))).toBeNull()
         expect(
             await source.resolve(

@@ -152,7 +152,8 @@ it('isolates failed action presentations across list, snapshot, count and click 
             return presentation
         }
     })
-    sources.register({ key: 'healthy', resolve: async () => presentation })
+    const healthy = jest.fn(async () => presentation)
+    sources.register({ key: 'healthy', resolve: healthy })
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     try {
         const result = await service.list(0, 30, true, false, true)
@@ -168,7 +169,9 @@ it('isolates failed action presentations across list, snapshot, count and click 
         expect(warn).toHaveBeenCalled()
         expect(JSON.stringify(warn.mock.calls)).not.toContain('private-payload')
         available = true
+        healthy.mockClear()
         const restored = await service.snapshot('desktop', true, true)
+        expect(healthy).toHaveBeenCalledTimes(1)
         expect(restored.pendingCount).toBe(2)
         expect(restored.notifications.map((item) => item.id)).toEqual(rows.map((row) => row.id))
         presentation.workbench = {

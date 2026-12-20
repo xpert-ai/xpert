@@ -36,7 +36,7 @@ export class ProjectPipelineRecoveryNotificationSource implements OnModuleInit, 
     reference(row: ProjectPipelineOperationEntity): ActionNotificationSource {
         return { type: 'action', provider: this.key, key: row.id, version: recoveryVersion(row) }
     }
-    async describe(row: ProjectPipelineOperationEntity) {
+    async describe(row: ProjectPipelineOperationEntity, recipientId?: string) {
         if (row.kind !== 'operation' || row.deletedAt || !['failed', 'unknown'].includes(row.state)) return null
         const scope = { tenantId: row.tenantId, organizationId: row.organizationId ?? IsNull() }
         const unknown = row.state === 'unknown'
@@ -65,12 +65,15 @@ export class ProjectPipelineRecoveryNotificationSource implements OnModuleInit, 
             ...scope,
             projectId: row.projectId,
             role: 'manager',
+            ...(recipientId ? { userId: recipientId } : {}),
             removedAt: IsNull()
         })
         const candidates = new Set(members.map((item) => item.userId))
         if (project.ownerId) candidates.add(project.ownerId)
         const recipientIds: string[] = []
         for (const userId of candidates) {
+            // Delivery enumerates every eligible recipient. A personal list rechecks only its viewer.
+            if (recipientId && userId !== recipientId) continue
             const actor = { ...row.context.actor, userId }
             try {
                 const identity = await this.commands.execute(
@@ -117,7 +120,7 @@ export class ProjectPipelineRecoveryNotificationSource implements OnModuleInit, 
         })
         if (!row || this.reference(row).version !== source.version) return null
         try {
-            const current = await this.describe(row)
+            const current = await this.describe(row, recipient.userId)
             return current?.recipientIds.includes(recipient.userId) ? current.presentation : null
         } catch (error) {
             // Read-only presentation may disappear while a plugin is unavailable. Reconciliation still

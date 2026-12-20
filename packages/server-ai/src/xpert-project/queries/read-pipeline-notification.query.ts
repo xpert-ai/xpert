@@ -9,3 +9,16 @@ export class ReadPipelineNotificationQuery extends Query<Pick<PipelineNotificati
         super()
     }
 }
+
+export type PipelineNoticeView = Pick<PipelineNotification, 'presentation' | 'action'> | null
+
+/** Positional results retain the source order and leave inaccessible entries empty. */
+export class ReadPipelineNotificationsQuery extends Query<PipelineNoticeView[]> {
+    constructor(
+        readonly recipient: ReadPipelineNotificationQuery['recipient'],
+        readonly sources: readonly PipelineNotification['source'][],
+        readonly organizationId: string | null
+    ) {
+        super()
+    }
+}

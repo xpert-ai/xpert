@@ -269,8 +269,10 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
                 query instanceof IsPublishedXpertInFamilyQuery ? true : { xpertId: randomUUID() }
         })
         const assertCanRead = jest.fn(async () => undefined)
+        const readableProjects = jest.fn(async () => [{ project: { id: source.projectId } }])
         const access = Object.assign(Object.create(XpertProjectAccessService.prototype) as XpertProjectAccessService, {
-            assertCanRead
+            assertCanRead,
+            readableProjects
         })
         const handler = new ReadPipelineNotificationHandler(f.db, commands, queries, access)
         const query = new ReadPipelineNotificationQuery(
@@ -292,6 +294,21 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
             })
         ).toMatchObject({ kind: 'pipeline.event', presentation: { eventKind: 'pipeline.ended' } })
         expect(result.presentation.workbench).not.toHaveProperty('pipelineNodeId')
+        resolve.mockClear()
+        const page = () =>
+            f.request(() =>
+                handler.read(
+                    query.recipient,
+                    [source, { ...source, projectId: randomUUID() }, source],
+                    f.context.actor.organizationId
+                )
+            )
+        await expect(page()).resolves.toEqual([result, null, result])
+        expect(resolve).toHaveBeenCalledTimes(1)
+        expect(readableProjects).toHaveBeenCalledWith([source.projectId])
+        readableProjects.mockResolvedValueOnce([])
+        await expect(page()).resolves.toEqual([null, null, null])
+        await expect(f.request(() => handler.read(query.recipient, [source], randomUUID()))).resolves.toEqual([null])
         assertCanRead.mockRejectedValueOnce(new ForbiddenException())
         await expect(f.request(() => handler.execute(query))).rejects.toThrow(ForbiddenException)
         expect(
