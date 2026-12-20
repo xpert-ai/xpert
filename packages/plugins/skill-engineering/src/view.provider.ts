@@ -29,19 +29,20 @@ import {
   type RuntimeCapabilityRegistry,
   type IXpertViewExtensionProvider
 } from '@xpert-ai/plugin-sdk'
-import { PROVIDER, FEATURE, FEEDBACK_PROVIDER, FEEDBACK_FEATURE, VIEW_KEY, ICON, label } from './constants'
+import { PROVIDER, FEATURE, FEEDBACK_PROVIDER, FEEDBACK_FEATURE, VIEW_KEY, ICON } from './constants'
+import { label, en, zh } from './locales'
 
 const requireHere = createRequire(__filename)
 const denied = () =>
   new ForbiddenException({
     code: 'skill_view_scope',
-    message: t('server-ai:Error.SkillViewScope', { defaultValue: 'This operation is unavailable in this skill view.' })
+    message: t('server-ai:Error.SkillViewScope', { defaultValue: en.scopeError })
   })
 const unavailable = () =>
   new ServiceUnavailableException({
     code: 'skill_engineering_runtime_unavailable',
     message: t('server-ai:Error.SkillEngineeringRuntimeUnavailable', {
-      defaultValue: 'Skill engineering is unavailable in this runtime.'
+      defaultValue: en.runtimeError
     })
   })
 const requestId = z.object({ requestId: z.string().uuid() })
@@ -60,7 +61,7 @@ export class SkillEngineeringViewProvider implements IXpertViewExtensionProvider
     return [
       {
         key: this.viewKey,
-        title: label('Skill engineering', '技能工程'),
+        title: label('workspaceTitle'),
         hostType: 'agent',
         slot,
         icon: ICON,
@@ -85,27 +86,10 @@ export class SkillEngineeringViewProvider implements IXpertViewExtensionProvider
             defaultPageSize: 20
           }
         },
-        clientCommands: [{ key: WORKBENCH_NAVIGATION_OPEN_COMMAND, label: label('Open record', '打开记录') }],
+        clientCommands: [{ key: WORKBENCH_NAVIGATION_OPEN_COMMAND, label: label('openRecord') }],
         actions: (['feedback', 'triage', 'choice', 'verify', 'register', 'freeze-evaluation'] as const).map((key) => ({
           key,
-          label: label(
-            {
-              feedback: 'Share feedback',
-              triage: 'Triage feedback',
-              choice: 'Choose adoption',
-              verify: 'Confirm outcome',
-              register: 'Register skill',
-              'freeze-evaluation': 'Freeze evaluation'
-            }[key],
-            {
-              feedback: '提交反馈',
-              triage: '分诊',
-              choice: '采用选择',
-              verify: '确认效果',
-              register: '登记技能',
-              'freeze-evaluation': '冻结独立评测'
-            }[key]
-          ),
+          label: label(`action.${key}`),
           actionType: 'invoke' as const,
           placement: 'toolbar' as const
         }))
@@ -233,7 +217,7 @@ export class SkillEngineeringViewProvider implements IXpertViewExtensionProvider
     }
     throw new BadRequestException({
       code: 'skill_action_not_supported',
-      message: t('server-ai:Error.SkillViewActionUnsupported', { defaultValue: 'This skill action is not supported.' })
+      message: t('server-ai:Error.SkillViewActionUnsupported', { defaultValue: en.actionError })
     })
   }
   async getRemoteComponentEntry(context: XpertResolvedViewHostContext, key: string) {
@@ -248,7 +232,7 @@ export class SkillEngineeringViewProvider implements IXpertViewExtensionProvider
       packageFile('react-dom', 'umd/react-dom.production.min.js')
     ])
     return {
-      html: renderRemoteReactIframeHtml({ title: '技能工程', appScript, appCss, reactUmd, reactDomUmd }),
+      html: renderRemoteReactIframeHtml({ title: zh.workspaceTitle, appScript, appCss, reactUmd, reactDomUmd }),
       contentType: 'text/html; charset=utf-8' as const
     }
   }
@@ -263,7 +247,7 @@ export class SkillFeedbackViewProvider extends SkillEngineeringViewProvider {
   getViewManifests(context: XpertResolvedViewHostContext, slot: string) {
     return super.getViewManifests(context, slot).map((manifest) => ({
       ...manifest,
-      title: label('My skill feedback', '我的技能反馈'),
+      title: label('myFeedbackTitle'),
       actions: manifest.actions?.filter((action) => ['feedback', 'choice', 'verify'].includes(action.key))
     }))
   }

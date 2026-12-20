@@ -35,6 +35,18 @@ it.each(templates)('declares a tool-capable model and plugin dependency for $key
   expect(graph.team.features?.sandbox).toBeUndefined()
 })
 
+it('suggests the one organization role only to the lead and leaves the appointment to setup', () => {
+  const [role] = app.appRoles
+  expect(app.appRoles).toHaveLength(1)
+  expect(role).toMatchObject({ key: 'maintainer', requiredFeatures: [FEATURE] })
+  expect(draft(leadTemplate).team.options?.suggestedAppRoles).toEqual([
+    { pluginName: PLUGIN_NAME, appName: app.name, roleKey: role.key }
+  ])
+  expect(draft(dailyTemplate).team.options?.suggestedAppRoles).toBeUndefined()
+  expect(dailyTemplate.targetAppMeta?.xpert?.capabilities).not.toContain(FEATURE)
+  expect(app.appConfig.assistantSuite.roles).toEqual([])
+})
+
 it('limits the maintenance graph to directly connected engineering tools', () => {
   const graph = draft(leadTemplate)
   expect(graph.nodes.filter(({ type }) => type === 'workflow')).toEqual([

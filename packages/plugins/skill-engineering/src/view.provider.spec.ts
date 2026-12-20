@@ -17,6 +17,7 @@ import {
   type ViewMiddlewareRuntimeResolver,
   type ViewMiddlewareRuntimeResult
 } from '@xpert-ai/plugin-sdk'
+import { skillEngineeringApplication } from './application'
 import { SkillEngineeringViewProvider, SkillFeedbackViewProvider } from './view.provider'
 
 function harness() {
@@ -95,6 +96,21 @@ function harness() {
 }
 
 describe('skill Workbench authorization and contract boundary', () => {
+  it('reserves the maintenance Workbench and its human actions without claiming the daily feedback view', () => {
+    const { engineering, feedback, context } = harness()
+    const manifest = engineering.getViewManifests(context, AGENT_WORKBENCH_SLOT)[0]
+    const personal = feedback.getViewManifests(context, AGENT_WORKBENCH_SLOT)[0]
+    const [role] = skillEngineeringApplication.appRoles
+    const { views, landing } = role.access
+    expect(views).toHaveLength(1)
+    expect(landing).toEqual({ viewKey: manifest.source.provider + '__' + manifest.key, pageKey: 'workbench' })
+    expect(views[0].viewKey).toBe(landing.viewKey)
+    expect(views[0].viewKey).not.toBe(personal.source.provider + '__' + personal.key)
+    expect(views[0].pages[0].pageKey).toBe(landing.pageKey)
+    expect(views[0].pages[0].actions).toEqual(
+      manifest.actions?.map(({ key }) => ({ actionKey: key, operations: ['call'] }))
+    )
+  })
   it('advertises only connected Agent views and allowlisted actions/commands', () => {
     const { engineering, feedback, context } = harness()
     expect(engineering.getViewManifests(context, 'other')).toEqual([])
