@@ -60,11 +60,21 @@ The shared endpoint checks the caller's permission to contribute, any restricted
 
 Under either policy, the handler validates form values, permissions on the target resource and current business state, and handles retries. ChatKit blocks concurrent clicks on the same card. A surface can also set `requiresIdleThread: true` to wait for the active run to finish. These controls govern the interface. The backend must still enforce its own state checks.
 
-A handler can return `{ refresh: 'thread' }` to reload the originating thread if the user is still viewing the same card. Returning `{}` leaves the view in place. If an action is absent from `serverActions` but listed in `agentActions`, ChatKit submits it to the assistant as user input. The host handles remaining actions through the A2UI `onAction` callback.
+### Route clicks and scope the refresh
+
+ChatKit checks `serverActions` first, then `agentActions` on the same surface. Unlisted actions go to the host A2UI `onAction` callback. `agentActions` sends bound values as new user input. It cannot prove a backend decision. The handler's `refresh` only describes which part of the view is stale.
+
+| Handler result          | ChatKit behavior                                                                                          | Use case                                                                       |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `{ refresh: 'widget' }` | Read the message with `conversations.getMessage` and replace only the matching `messageId` and `widgetId` | Search, pagination, selection and read-only confirmation summaries             |
+| `{ refresh: 'thread' }` | Reload the originating thread if still active                                                             | Moving a conversation to a project or other changes affecting the wider thread |
+| `{}`                    | Keep the current view                                                                                     | No visible change                                                              |
+
+Retry only the read after a widget refresh fails. The action may already have succeeded, so check the outcome before submitting again. Discard stale responses after switching threads or cards. If the tool needs a choice before it can execute, see [Blocking A2UI states and receipts](/en/guides/blocking-widget-interaction). Registering an action alone does not pause an Agent.
 
 ### Submission feedback and sign-in windows
 
-In ChatKit versions with button-level loading feedback, `WidgetActions` disables the current form while submitting a server or agent action. Only the clicked button shows a loading indicator, even when several buttons share an action name. The button ID stays on the client. If the server requests a refresh, the indicator remains until the original thread reloads. After a thread switch, a late response cannot change the new card's state.
+`WidgetActions` disables the current form while submitting a server or agent action. Only the clicked button shows a loading indicator, even when several buttons share an action name. The button ID stays on the client. The indicator covers the requested card or thread refresh.
 
 For example, during [workspace MCP setup](/en/guides/workspace-mcp), the server handles configuration, authorization checks, saving, and cancellation. The host handles `mcp.access.login` to open the sign-in window or connector interface. When the user returns, the server verifies the user, session, and authorization before resuming the original task.
 
@@ -73,6 +83,37 @@ For example, during [workspace MCP setup](/en/guides/workspace-mcp), the server 
 For the project picker, the project module owns the selection request, move eligibility, target permissions, confirmation receipt, and continuation. It publishes and restores the card through its message provider and handles confirmation and cancellation through its action provider. The generic `request_user_input` tool remains a clarification mechanism. See [Move a conversation into a project](/en/guides/conversation-project-move) for capability setup, the user flow, and current limits.
 
 The same message and action infrastructure supports other plugin-owned cards. The shared endpoint does not decide project policy or start project work on its own. Each provider validates its own business state and returns a generic refresh result when appropriate.
+
+## Follow the ChatKit theme in a plugin card
+
+The A2UI renderer and basic controls in ChatKit use the host theme. Prefer `Text.usageHint` to express hierarchy through `h2`, `h3`, `body` and `caption`. Keep the built-in `Card` and `Button` defaults. When building a layout in a plugin provider, use theme variables on components that accept `style`.
+
+| Property            | Recommended values                                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Spacing and density | `gap: 'var(--density-gap)'` and `padding: 'var(--density-padding)'`                                         |
+| Radius              | `--chat-panel-radius` for panels and `--chat-item-radius` for nested items                                  |
+| Color               | Pair `--foreground` with `--background` and `--accent-foreground` with `--accent`. Use `--border` for edges |
+
+This A2UI `component` fragment from a plugin provider shows an accounting period.
+
+```json
+{
+  "Text": {
+    "text": { "literalString": "2026-11" },
+    "usageHint": "caption",
+    "style": {
+      "color": "var(--accent-foreground)",
+      "backgroundColor": "var(--accent)",
+      "borderRadius": "var(--chat-item-radius)",
+      "padding": "calc(var(--density-gap) / 2) var(--density-gap)"
+    }
+  }
+}
+```
+
+The example is for provider-authored content. Model calls to `render_a2ui_surface` use a strict catalog that rejects `style` inside a component. Use `usageHint` and layout components on that path. Both paths inherit ChatKit defaults. Explicit values override them and can persist in older snapshots.
+
+Switch light and dark themes, font size, density and radius while the card is open. Check wrapping, button access and popover theming at narrow widths. Changing the theme should not require a new business query.
 
 ## Registration and module boundaries
 
@@ -182,4 +223,4 @@ This is the minimal Widget returned for one review record. `review-42` is the re
 
 Register the message provider and action provider in the plugin's own Nest module to use the shared endpoint. Plugin registrations use the full package name as their prefix. Built-ins can use names such as `project.move`. Two different implementations of the same registration kind cannot claim the same name in one scope. Lookup proceeds through the organization, tenant-wide, system-wide and built-in scopes. The registry only dispatches explicitly declared own actions; it never calls arbitrary provider methods or inherited object properties. Local action names contain only letters, digits, underscores or hyphens. Loading, refreshing or unloading a provider affects its entire action set. The sample card offers only `publish`; registering `cancel` does not authorize it on that card until its current `serverActions` includes it.
 
-For a form that pauses a running model until the user supplies missing fields and returns those answers to the same run, see [Runtime user input](/en/guides/runtime-user-input).
+See [Collect business context in chat](/en/guides/conversation-context-input) for workbench references, model-generated suggestions, forms, inline pickers and MCP Apps.

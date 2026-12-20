@@ -6,6 +6,10 @@ Assistant 可以在普通对话中主动询问缺失信息，通过选项、自�
 
 非阻塞提问尚未实现，其持久化、human message 投递和调度设计见[后续 proposal](../../proposal/issue-1288-non-blocking-user-input.md)。
 
+## 如何选择输入位置
+
+本页的 `RequestUserInputMiddleware` 向模型提供 `request_user_input` 工具，适合提问和普通表单。需要让选择组件紧随对应的工具步骤、在消息列表里检索受权对象并继续原业务工具时，使用[阻塞式 A2UI](/zh-Hans/guides/blocking-widget-interaction)。这个场景不需要先调用提问工具。其他路径见[对话中收集业务上下文](/zh-Hans/guides/conversation-context-input)。
+
 ## 使用方式
 
 在 Assistant 的「能力」设置中打开「向用户提问」，点击「保存并发布」。此能力默认关闭。此能力为主 Agent 挂载提问中间件，对其 ChatKit、API 和触发器运行生效，子 Agent 不继承该工具。如果任务必须在无人值守时完成，请关闭此能力。

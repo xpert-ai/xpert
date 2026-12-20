@@ -6,6 +6,10 @@ An Assistant can ask for missing information during an ordinary conversation, co
 
 Non-blocking questions are not implemented. Their persistence, human-message delivery, and scheduling design are described in the [follow-up proposal (Chinese)](../../proposal/issue-1288-non-blocking-user-input.md).
 
+## Choose the input location
+
+`RequestUserInputMiddleware` exposes `request_user_input` to the model for questions and ordinary forms. To search authorized records in the message list beside the relevant tool step and resume that business tool, use [Blocking A2UI](/en/guides/blocking-widget-interaction). There is no preliminary question-tool call. See [Collect business context in chat](/en/guides/conversation-context-input) for other paths.
+
 ## Usage
 
 Enable **Ask for user input** in the Assistant’s **Capabilities** settings and choose **Save and publish**. The capability defaults to off. The capability attaches a user-input middleware to the primary Agent and applies to its ChatKit, API and trigger runs. Sub-agents do not inherit this tool. Leave it off when a run must finish without waiting for a form response.
