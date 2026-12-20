@@ -102,6 +102,7 @@
                 "pages": [
                   "en/guides/plugin",
                   "en/guides/plugin-installation-publication",
+                  "en/guides/caller-scoped-runtime",
                   "en/guides/model-provider-management",
                   "en/guides/assistant-capabilities",
                   "en/guides/assistant-profile",
@@ -307,6 +308,7 @@
                 "pages": [
                   "zh-Hans/guides/plugin",
                   "zh-Hans/guides/plugin-installation-publication",
+                  "zh-Hans/guides/caller-scoped-runtime",
                   "zh-Hans/guides/model-provider-management",
                   "zh-Hans/guides/assistant-capabilities",
                   "zh-Hans/guides/assistant-profile",

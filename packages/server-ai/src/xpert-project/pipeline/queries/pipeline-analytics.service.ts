@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../../shared/runtime/capability-method'
 import { currentCycles, projectCycleSummary } from './pipeline-cycle'
 import { selectedPipelineAttemptFacts } from '@xpert-ai/contracts'
 import { AuthorizationService } from '@xpert-ai/server-core'
@@ -38,6 +39,8 @@ import { readPipelineModelUsage } from './pipeline-model-usage'
 import { readPipelineQueueStatistics } from './pipeline-queue-statistics'
 import { readPipelineHumanWaitStatistics } from './pipeline-human-wait-statistics'
 
+const CapabilityMethod = capabilityMethodFor(ProjectPipelineAnalyticsRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(ProjectPipelineAnalyticsRuntimeCapability)
 export class ProjectPipelineAnalyticsService implements ProjectPipelineAnalyticsApi {
@@ -49,6 +52,7 @@ export class ProjectPipelineAnalyticsService implements ProjectPipelineAnalytics
         private readonly authorization: AuthorizationService
     ) {}
 
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
     async read(context: ProjectPipelineContext, input: ProjectPipelineAnalyticsInput) {
         await resolveTaskReadAccess(this.access, context, this.authorization)
         return this.instances.manager.transaction('REPEATABLE READ', async (manager) => {

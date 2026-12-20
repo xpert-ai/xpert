@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { checkedWorkspacePath, readWorkspaceFile, writeWorkspaceFile } from '../../shared/volume/workspace-file-io'
 import { Optional } from '@nestjs/common'
 import { ContentFileOwnershipService } from '../../shared/volume/content-file-ownership.service'
@@ -20,6 +21,8 @@ import { ProjectAccessRuntimeService } from './project-access-runtime.service'
 
 const missing = (error: unknown) =>
     typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+
+const CapabilityMethod = capabilityMethodFor(ProjectFilesRuntimeCapability)
 
 @Injectable()
 @RuntimeCapabilityProvider(ProjectFilesRuntimeCapability)
@@ -47,6 +50,7 @@ export class ProjectFilesRuntimeService implements ProjectFilesApi {
         return this.volumes.resolve({ tenantId: actor.tenantId, catalog: 'projects', projectId: input.projectId })
     }
 
+    @CapabilityMethod({ access: 'read' })
     async list(input: ProjectFileScope & { path?: string; depth?: number }): Promise<ProjectFileEntry[]> {
         const volume = await this.volume(input)
         const folder = input.path ? checkedWorkspacePath(input.path) : ''
@@ -75,6 +79,7 @@ export class ProjectFilesRuntimeService implements ProjectFilesApi {
         return result
     }
 
+    @CapabilityMethod({ access: 'read' })
     async read(input: ProjectFileScope & { path: string }) {
         const volume = await this.volume(input)
         return readWorkspaceFile(volume, input.path)
@@ -82,6 +87,7 @@ export class ProjectFilesRuntimeService implements ProjectFilesApi {
 
     /** Trusted native persistence: the host checks Project access and CAS, not provider-to-path ownership.
      * Adapters must authorize their resource; generic uploads/edits use the full ownership guard. */
+    @CapabilityMethod({ access: 'write' })
     async write(input: ProjectFileScope & { path: string; buffer: Buffer; expectedHash: string | null }) {
         return this.writeFile(input, false)
     }
@@ -108,12 +114,14 @@ export class ProjectFilesRuntimeService implements ProjectFilesApi {
         })
     }
 
+    @CapabilityMethod({ access: 'write' })
     async mkdir(input: ProjectFileScope & { path: string }) {
         const volume = await this.volume(input, true)
         await volume.ensureRoot()
         await VolumeHandle.ensureDirectory(volume.serverRoot, checkedWorkspacePath(input.path, true), volume.serverRoot)
     }
 
+    @CapabilityMethod({ access: 'write' })
     async move(input: ProjectFileScope & { path: string; destination: string }) {
         const authorize = async () => {
             await this.volume(input, true)

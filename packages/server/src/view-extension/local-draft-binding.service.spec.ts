@@ -46,7 +46,7 @@ function fixture() {
 	}
 	const cache = { getOrSetSlotViews: jest.fn(), getOrSetViewData: jest.fn() }
 	const service = new ViewExtensionService(
-		{ get: () => provider } as never,
+		{ get: () => provider, getSource: () => ({ kind: 'plugin', pluginName: 'drafts', scopeKey: 'org' }) } as never,
 		{ get: () => host } as never,
 		new ViewExtensionPermissionService(),
 		cache as never

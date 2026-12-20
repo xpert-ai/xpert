@@ -1,3 +1,9 @@
+import {
+	pluginCallerOwner,
+	VIEW_RUNTIME_FACTORY,
+	type ViewRuntimeFactory,
+	withPluginCaller
+} from '../plugin/plugin-caller'
 import { forView, restrictManifest, checkPage } from './view-grants'
 import { bindHostPermissions, hostPermissions } from './view-host-permissions'
 import { createHash } from 'node:crypto'
@@ -5,6 +11,7 @@ import { t } from 'i18next'
 import {
 	BadRequestException,
 	ForbiddenException,
+	Inject,
 	Injectable,
 	Logger,
 	NotFoundException,
@@ -65,7 +72,8 @@ export class ViewExtensionService {
 		private readonly hostDefinitionRegistry: ViewHostDefinitionRegistry,
 		private readonly permissionService: ViewExtensionPermissionService,
 		private readonly cacheService: ViewExtensionCacheService,
-		@Optional() private readonly authorization?: AuthorizationService
+		@Optional() private readonly authorization?: AuthorizationService,
+		@Optional() @Inject(VIEW_RUNTIME_FACTORY) private readonly runtimes?: ViewRuntimeFactory
 	) {}
 
 	async listSlotViews(hostType: string, hostId: string, slot: string, options?: ViewHostResolutionOptions) {
@@ -80,7 +88,9 @@ export class ViewExtensionService {
 			const manifests: XpertExtensionViewManifest[] = []
 			for (const { providerKey, provider, grants } of providers) {
 				try {
-					const declarations = await readProviderViewManifests(provider, context, slot)
+					const declarations = await this.fromProvider(provider, context, () =>
+						readProviderViewManifests(provider, context, slot)
+					)
 					if (restriction) {
 						const source = this.providerRegistry.getSource(provider)
 						if (
@@ -146,7 +156,9 @@ export class ViewExtensionService {
 		for (const { providerKey, provider, grants } of await this.supportedProviders(context)) {
 			try {
 				for (const slot of context.slots) {
-					for (const manifest of await readProviderViewManifests(provider, context, slot.key)) {
+					for (const manifest of await this.fromProvider(provider, context, () =>
+						readProviderViewManifests(provider, context, slot.key)
+					)) {
 						if (!manifest.activation?.requiredFeatures?.some((feature) => features.includes(feature)))
 							continue
 						const visible = restrictManifest(
@@ -186,7 +198,18 @@ export class ViewExtensionService {
 		const ttlMs = Math.min(resolved.manifest.dataSource.cache?.ttlMs ?? 30 * 1000, 30 * 1000)
 
 		const invoke = () =>
-			Promise.resolve(resolved.provider.getViewData(resolved.context, resolved.manifestKey, query))
+			Promise.resolve(
+				this.fromProvider(resolved.provider, resolved.context, () =>
+					this.runtimes && this.providerRegistry.getSource(resolved.provider).kind === 'plugin'
+						? resolved.provider.getViewData(
+								resolved.context,
+								resolved.manifestKey,
+								query,
+								this.runtimes.create()
+							)
+						: resolved.provider.getViewData(resolved.context, resolved.manifestKey, query)
+				)
+			)
 		if (restriction) return restriction.withRead(viewKey, invoke)
 		if (!cacheEnabled) return invoke()
 		return this.cacheService.getOrSetViewData(context, viewKey, query, ttlMs, invoke)
@@ -213,10 +236,8 @@ export class ViewExtensionService {
 			!resolved.manifest.clientCommands?.some((command) => command.key === WORKBENCH_CONTENT_DRAFT_COMMAND)
 		)
 			throw new ForbiddenException(t('server-ai:Error.ViewLocalDraftUnavailable'))
-		const canonical = await resolved.provider.authorizeLocalDraftResource(
-			resolved.context,
-			resolved.manifestKey,
-			resourceId
+		const canonical = await this.fromProvider(resolved.provider, resolved.context, () =>
+			resolved.provider.authorizeLocalDraftResource!(resolved.context, resolved.manifestKey, resourceId)
 		)
 		// Plugin output crosses a runtime boundary even when the TypeScript interface declares a string.
 		if (typeof canonical !== 'string' || !canonical.trim() || canonical.length > 256)
@@ -282,7 +303,9 @@ export class ViewExtensionService {
 		}
 
 		const entry = await Promise.resolve(
-			resolved.provider.getRemoteComponentEntry(resolved.context, resolved.manifestKey, view.component)
+			this.fromProvider(resolved.provider, resolved.context, () =>
+				resolved.provider.getRemoteComponentEntry!(resolved.context, resolved.manifestKey, view.component)
+			)
 		)
 
 		if (!entry?.html || typeof entry.html !== 'string') {
@@ -322,7 +345,9 @@ export class ViewExtensionService {
 		}
 
 		return Promise.resolve(
-			resolved.provider.getViewParameterOptions(resolved.context, resolved.manifestKey, parameterKey, query)
+			this.fromProvider(resolved.provider, resolved.context, () =>
+				resolved.provider.getViewParameterOptions!(resolved.context, resolved.manifestKey, parameterKey, query)
+			)
 		)
 	}
 
@@ -366,7 +391,9 @@ export class ViewExtensionService {
 
 		const invoke = () =>
 			Promise.resolve(
-				resolved.provider.executeViewAction(resolved.context, resolved.manifestKey, actionKey, request)
+				this.fromProvider(resolved.provider, resolved.context, () =>
+					resolved.provider.executeViewAction!(resolved.context, resolved.manifestKey, actionKey, request)
+				)
 			)
 		if (restriction)
 			return presentViewActionResult(
@@ -429,12 +456,14 @@ export class ViewExtensionService {
 
 		checkPage(resolved.context, preparedRequest.parameters?.pageKey, actionKey)
 		const result = await Promise.resolve(
-			resolved.provider.executeViewFileAction(
-				resolved.context,
-				resolved.manifestKey,
-				actionKey,
-				preparedRequest,
-				uploadedFile
+			this.fromProvider(resolved.provider, resolved.context, () =>
+				resolved.provider.executeViewFileAction!(
+					resolved.context,
+					resolved.manifestKey,
+					actionKey,
+					preparedRequest,
+					uploadedFile
+				)
 			)
 		)
 
@@ -482,7 +511,9 @@ export class ViewExtensionService {
 		}
 
 		const resource = await Promise.resolve(
-			resolved.provider.resolveViewFile(resolved.context, resolved.manifestKey, request)
+			this.fromProvider(resolved.provider, resolved.context, () =>
+				resolved.provider.resolveViewFile!(resolved.context, resolved.manifestKey, request)
+			)
 		)
 		if (!resource?.reference || !resource.fileName?.trim() || !resource.mimeType?.trim()) {
 			throw new BadRequestException(`View '${viewKey}' returned an invalid file resource`)
@@ -499,6 +530,44 @@ export class ViewExtensionService {
 		if (!purposes?.includes(purpose)) {
 			throw new NotFoundException(`File access purpose '${purpose}' is not available for view '${viewKey}'`)
 		}
+	}
+
+	private fromProvider<T>(
+		provider: IXpertViewExtensionProvider,
+		context: XpertResolvedViewHostContext,
+		run: () => T
+	): T {
+		const source = this.providerRegistry.getSource(provider)
+		const owner = pluginCallerOwner(provider, source)
+		// Supports, manifest resolution and data callbacks share a context. A provider must
+		// never be able to change the identity that the host signs on the next callback.
+		if (source.kind === 'plugin') {
+			if (context.application) Object.freeze(context.application)
+			if (context.appAccess) {
+				for (const page of context.appAccess.pages) {
+					for (const grant of page.actions) {
+						Object.freeze(grant.operations)
+						Object.freeze(grant)
+					}
+					if (page.filePurposes) Object.freeze(page.filePurposes)
+					Object.freeze(page.actions)
+					Object.freeze(page)
+				}
+				Object.freeze(context.appAccess.pages)
+				Object.freeze(context.appAccess)
+			}
+			Object.freeze(context)
+		}
+		const appName = context.appAccess?.appName
+		if (source.kind === 'plugin' && appName) {
+			if (
+				context.application &&
+				(context.application.pluginName !== source.pluginName || context.application.appName !== appName)
+			)
+				throw new ForbiddenException('APP_VIEW_FORBIDDEN')
+			return withPluginCaller(source, context, run, { pluginName: source.pluginName, appName }, owner)
+		}
+		return withPluginCaller(source, context, run, context.application, owner)
 	}
 
 	private async providerGrants(
@@ -532,7 +601,8 @@ export class ViewExtensionService {
 				continue
 			try {
 				const grants = await this.providerGrants(context, entry.providerKey, entry.provider)
-				if (await entry.provider.supports(context)) supported.push({ ...entry, grants })
+				if (await this.fromProvider(entry.provider, context, () => entry.provider.supports(context)))
+					supported.push({ ...entry, grants })
 			} catch (error) {
 				this.logger.warn(
 					`Failed to check view provider '${entry.providerKey}': ${error instanceof Error ? error.message : String(error)}`
@@ -564,13 +634,15 @@ export class ViewExtensionService {
 			throw new ForbiddenException()
 		const grants = await this.providerGrants(context, providerKey, provider)
 		context = forView(context, grants, publicViewKey)
-		if (!(await provider.supports(context))) {
+		if (!(await this.fromProvider(provider, context, () => provider.supports(context)))) {
 			throw new NotFoundException(`View provider '${providerKey}' does not support this host`)
 		}
 
 		for (const slot of context.slots) {
 			if (binding && binding.slot !== slot.key) continue
-			const manifests = await readProviderViewManifests(provider, context, slot.key)
+			const manifests = await this.fromProvider(provider, context, () =>
+				readProviderViewManifests(provider, context, slot.key)
+			)
 			if (binding?.plugin && !consistentPluginDeclarations(manifests, providerKey, binding.plugin.systemPlugin))
 				throw new ForbiddenException()
 			for (const manifest of manifests) {

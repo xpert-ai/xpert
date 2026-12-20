@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../../shared/runtime/capability-method'
 import type { IXpert } from '@xpert-ai/contracts'
 import type { XpertProject } from '../../entities/project.entity'
 import { XpertProjectTypeService } from '../../services/project-type.service'
@@ -41,6 +42,8 @@ import { pipelineCommandCapability } from '../runtime/pipeline-command-authority
 import { pipelineConfigurationDefaults } from './pipeline-configuration-defaults'
 import { pipelineConfigurationError } from './pipeline-configuration-error'
 import { z } from 'zod/v3'
+
+const CapabilityMethod = capabilityMethodFor(ProjectPipelineCatalogRuntimeCapability)
 
 @Injectable()
 @RuntimeCapabilityProvider(ProjectPipelineCatalogRuntimeCapability)
@@ -87,12 +90,14 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         ]
     }
 
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
     bindings(
         context: ProjectPipelineContext,
         input?: ProjectPipelineCatalogRequest & { after?: string; limit?: number }
     ) {
         return this.saved.list(context, input)
     }
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 3 })
     binding(context: ProjectPipelineContext, bindingId: string, input?: ProjectPipelineCatalogRequest) {
         return this.saved.get(context, bindingId, input)
     }
@@ -104,6 +109,7 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         return this.saved.view(context, input)
     }
 
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
     async list(
         context: ProjectPipelineContext,
         request: ProjectPipelineCatalogRequest = {},
@@ -188,6 +194,7 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         return { status: 'configuration_required' }
     }
 
+    @CapabilityMethod({ access: 'write', maxArgs: 2 })
     async configure(
         context: ProjectPipelineContext,
         request: ProjectPipelineCatalogConfigure,

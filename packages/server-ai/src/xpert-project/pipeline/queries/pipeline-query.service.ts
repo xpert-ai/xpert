@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../../shared/runtime/capability-method'
 import { runClock } from './pipeline-cycle'
 import { ProjectPipelineEventEntity } from '../persistence/pipeline.entity'
 import { AuthorizationService } from '@xpert-ai/server-core'
@@ -63,6 +64,8 @@ import { readPipelineModelUsage } from './pipeline-model-usage'
 import { providerActionAttentions } from './pipeline-provider-attentions'
 import { pipelineCommandCapability } from '../runtime/pipeline-command-authority'
 
+const CapabilityMethod = capabilityMethodFor(ProjectPipelinesRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(ProjectPipelinesRuntimeCapability)
 export class ProjectPipelineQueryService implements ProjectPipelinesApi {
@@ -77,6 +80,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
         private readonly authorization: AuthorizationService
     ) {}
 
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
     async list(context: ProjectPipelineContext, input: { after?: string; limit?: number; search?: string } = {}) {
         await resolveTaskReadAccess(this.access, context, this.authorization)
         const limit = Math.min(100, Math.max(1, input.limit ?? 30))
@@ -94,6 +98,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
         return { items: rows.slice(0, limit).map(summary), next: rows.length > limit ? rows[limit - 1].id : null }
     }
 
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 3 })
     async graph(
         context: ProjectPipelineContext,
         instanceId: string,
@@ -482,6 +487,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
         return { graph: result, clock: saved.clock }
     }
 
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 3 })
     async rounds(context: ProjectPipelineContext, instanceId: string, input: { after?: string; limit?: number } = {}) {
         await resolveTaskReadAccess(this.access, context, this.authorization)
         const scope = projectionScope(context)
@@ -535,10 +541,12 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
         }
     }
 
+    @CapabilityMethod({ access: 'write' })
     refresh(context: ProjectPipelineContext, input: { providerRef: string; sourceKey: string }) {
         return this.projection.request(context, input)
     }
 
+    @CapabilityMethod({ access: 'write' })
     synchronize(context: ProjectPipelineContext, input: { providerRef: string; sourceKey: string }) {
         return this.projection.synchronize(context, input)
     }

@@ -146,6 +146,7 @@ not imply package publication or production deployment.
 | File access                | [Volumes and workspaces](./en/guides/volume-workspace-architecture.mdx) | [文件工作区](./zh-Hans/guides/volume-workspace-architecture.mdx)        |
 | Skills                     | [Create and share Skills](./en/guides/workspace-skill-creator.mdx)      | [创建与共享技能](./zh-Hans/guides/workspace-skill-creator.mdx)          |
 | Plugin resources           | [Installation](./en/guides/plugin.mdx)                                  | [插件安装](./zh-Hans/guides/plugin.mdx)                                 |
+| Plugin project access      | [Caller scope](./en/guides/caller-scoped-runtime.mdx)                    | [插件项目访问](./zh-Hans/guides/caller-scoped-runtime.mdx)              |
 | MCP                        | [Publication and connections](./en/guides/mcp-publication.mdx)          | [发布与接入](./zh-Hans/guides/mcp-publication.mdx)                      |
 | Agent evolution            | [Evaluation and release](./en/architecture/agent-evolution.mdx)         | [评估与发布](./zh-Hans/architecture/agent-evolution.mdx)                |
 | Knowledge graphs           | [GraphRAG](./en/guides/graphrag.mdx)                                    | [图谱检索](./zh-Hans/guides/graphrag.mdx)                               |

@@ -73,12 +73,13 @@ describe('template selection to runtime tool construction', () => {
         )
         const entries = await createAgentMiddlewareEntries(selected.nodes, registry, {
             tenantId: 'tenant',
+            organizationId: 'test-organization',
             userId: 'user',
             tools: new Map(),
             runtime: {} as AgentMiddlewareRuntimeApi
         })
         expect(get).toHaveBeenCalledTimes(1)
-        expect(get).toHaveBeenCalledWith('SandboxFile')
+        expect(get).toHaveBeenCalledWith('SandboxFile', 'test-organization')
         expect(entries.map((entry) => entry.key)).toEqual(['files'])
     })
 })

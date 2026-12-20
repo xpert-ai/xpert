@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../../shared/runtime/capability-method'
 import { projectRuntimeActions } from '../../../authorization/project-member-actions'
 import { AuthorizationService } from '@xpert-ai/server-core'
 // Invariants: the host authorizes version-bound commands; providers authorize their domain effects.
@@ -35,6 +36,8 @@ const descriptors = z
     .max(100)
     .refine((items) => new Set(items.map((item) => item.ref)).size === items.length)
 
+const CapabilityMethod = capabilityMethodFor(ProjectPipelineProviderActionsRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(ProjectPipelineProviderActionsRuntimeCapability)
 export class ProjectPipelineProviderActionsService implements ProjectPipelineProviderActionsApi {
@@ -57,6 +60,7 @@ export class ProjectPipelineProviderActionsService implements ProjectPipelinePro
         return allowed
     }
 
+    @CapabilityMethod({ access: 'read' })
     async list(context: ProjectPipelineContext, input: { instanceId: string; nodeInstanceId: string }) {
         const allowed = await this.permissions(context)
         const saved = await this.store.target(context, input)
@@ -88,6 +92,7 @@ export class ProjectPipelineProviderActionsService implements ProjectPipelinePro
         return result ? projectPipelineNodePresentationSchema.parse(result) : null
     }
 
+    @CapabilityMethod({ access: 'write' })
     async submit(context: ProjectPipelineContext, input: ProjectPipelineProviderActionCommand) {
         assertPipelineCommandAuthority()
         await this.access.assertEdit({ actor: context.actor, projectId: context.projectId })

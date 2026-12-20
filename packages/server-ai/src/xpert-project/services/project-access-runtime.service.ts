@@ -1,6 +1,16 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
+import { registerAccessBinding } from './project-capability-bindings'
+import {
+    pluginCallers,
+    requirePluginCallers,
+    type PluginCallerChain,
+    LOADED_PLUGINS,
+    type LoadedPluginRecord
+} from '@xpert-ai/server-core'
+import { constrainPluginProjects } from './project-plugin-read-scope'
 import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
 import { AssistantPrincipalAccessService } from '../../xpert/assistant-principal/assistant-principal-access.service'
-import { ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common'
+import { ConflictException, ForbiddenException, Inject, Injectable, Optional } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import {
     ProjectAccessRuntimeCapability,
@@ -15,6 +25,8 @@ import { XpertProjectMembership } from '../entities/project-membership.entity'
 import { RuntimeCapabilityProvider } from '../../shared/runtime'
 import { XpertProjectAccessService } from './project-access.service'
 
+const CapabilityMethod = capabilityMethodFor(ProjectAccessRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(ProjectAccessRuntimeCapability)
 export class ProjectAccessRuntimeService implements ProjectAccessApi {
@@ -22,10 +34,50 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
         @InjectRepository(XpertProject) private readonly projects: Repository<XpertProject>,
         private readonly access: XpertProjectAccessService,
         @Inject(AssistantPrincipalAccessService)
-        private readonly principals: Pick<AssistantPrincipalAccessService, 'isPrincipal' | 'find'>
-    ) {}
+        private readonly principals: Pick<AssistantPrincipalAccessService, 'isPrincipal' | 'find'>,
+        @Optional() @Inject(LOADED_PLUGINS) private readonly plugins: LoadedPluginRecord[] = []
+    ) {
+        registerAccessBinding(this, (chain) => this.forCaller(chain))
+    }
 
+    private forCaller(bound: PluginCallerChain): ProjectAccessApi {
+        const actorFor = (supplied: ProjectAccessActor) => {
+            const chain = requirePluginCallers(bound)
+            const { tenantId, organizationId, userId } = chain[chain.length - 1]
+            if (
+                !userId ||
+                !tenantId ||
+                supplied.userId !== userId ||
+                supplied.tenantId !== tenantId ||
+                (supplied.organizationId ?? null) !== (organizationId ?? null)
+            )
+                throw new ForbiddenException()
+            return Object.freeze({ tenantId, organizationId, userId })
+        }
+        const api: ProjectAccessApi = {
+            listReadable: async (input) =>
+                this.readFor({ ...input, actor: actorFor(input.actor) }, requirePluginCallers(bound)),
+            assertManage: async (input) => this.assertManage({ ...input, actor: actorFor(input.actor) }),
+            assertEdit: async (input) => this.assertEdit({ ...input, actor: actorFor(input.actor) }),
+            assertAssistant: async (input) => this.assertAssistant({ ...input, actor: actorFor(input.actor) })
+        }
+        return Object.freeze(api)
+    }
+
+    private callers() {
+        // Legacy injection and nested platform services still enter through the host invocation.
+        return pluginCallers().length ? requirePluginCallers() : []
+    }
+
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 1 })
     async listReadable(input: Parameters<ProjectAccessApi['listReadable']>[0]): Promise<ProjectHumanAccess[]> {
+        return this.readFor(input, this.callers())
+    }
+
+    private async readFor(
+        input: Parameters<ProjectAccessApi['listReadable']>[0],
+        callers: PluginCallerChain
+    ): Promise<ProjectHumanAccess[]> {
         const { actor, projectIds } = input
         const assistantId = input.filter?.assistantId
         if (!actor.tenantId || !actor.userId || projectIds?.length === 0) return []
@@ -40,6 +92,7 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
                 .andWhere('assistant.id = :assistantId', { assistantId: authorized.assistant.id })
                 .andWhere("project.status <> 'archived'")
             if (projectIds) query.andWhere('project.id IN (:...projectIds)', { projectIds })
+            constrainPluginProjects(query, actor, this.plugins, callers, projectIds)
             const projects = await query.getMany()
             const readable = await Promise.all(
                 projects.map(async (project) => {
@@ -63,7 +116,7 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
                 ? readable
                 : readable.filter((project) => project.assistantIds.includes(assistantId))
         }
-        const query = this.readableQuery(input, this.projects)
+        const query = this.readableQuery(input, this.projects, callers)
         let rows = await query.getRawMany<ProjectHumanAccess & { status: string }>()
         if (assistantId !== undefined) {
             const bound = await this.access.assistantBoundProjects(
@@ -118,7 +171,8 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
 
     private readableQuery(
         input: { actor: ProjectAccessActor; projectIds?: string[] },
-        projects: Repository<XpertProject>
+        projects: Repository<XpertProject>,
+        callers: PluginCallerChain = this.callers()
     ) {
         const { actor, projectIds } = input
         const query = projects
@@ -142,9 +196,11 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
             .addSelect('project.projectTypeKey', 'projectTypeKey')
             .addSelect("CASE WHEN project.ownerId = :userId THEN 'owner' ELSE membership.role END", 'role')
         if (projectIds) query.andWhere('project.id IN (:...projectIds)', { projectIds })
+        constrainPluginProjects(query, actor, this.plugins, callers, projectIds)
         return query
     }
 
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 1 })
     async assertManage(input: {
         actor: ProjectAccessActor
         projectId: string
@@ -217,6 +273,7 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
             throw new ForbiddenException(t('server-ai:Error.ProjectManagerRequired'))
     }
 
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 1 })
     async assertEdit(input: { actor: ProjectAccessActor; projectId: string }): Promise<ProjectHumanAccess> {
         const access = (await this.listReadable({ actor: input.actor, projectIds: [input.projectId] }))[0]
         if (!access || access.archived || !['owner', 'manager', 'editor', 'assistant'].includes(access.role)) {
@@ -225,6 +282,7 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
         return access
     }
 
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 1 })
     async assertAssistant(input: { actor: ProjectAccessActor; projectId: string; assistantId: string }) {
         if (await this.principals.isPrincipal(input.actor)) {
             const access = await this.assertEdit(input)

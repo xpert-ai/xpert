@@ -13,6 +13,14 @@ import {
 export function effectiveLoadedPlugins(loadedPlugins: LoadedPluginRecord[]): LoadedPluginRecord[] {
     const organizationId = RequestContext.getOrganizationId() ?? GLOBAL_ORGANIZATION_SCOPE
     const tenantId = RequestContext.getScope()?.tenantId ?? RequestContext.currentTenantId()
+    return effectivePluginsForScope(loadedPlugins, tenantId, organizationId)
+}
+
+export function effectivePluginsForScope(
+    loadedPlugins: LoadedPluginRecord[],
+    tenantId: string,
+    organizationId: string
+) {
     const organizationScopeKey =
         organizationId === GLOBAL_ORGANIZATION_SCOPE ? resolveTenantGlobalScopeKey(tenantId) : organizationId
     const tenantScopeKey = resolveTenantGlobalScopeKey(tenantId)
