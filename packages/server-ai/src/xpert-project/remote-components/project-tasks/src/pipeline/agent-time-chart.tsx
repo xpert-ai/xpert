@@ -4,6 +4,7 @@ import {
     CheckCircle2,
     CircleAlert,
     CircleDashed,
+    CirclePause,
     CircleX,
     Layers,
     RotateCw
@@ -12,7 +13,17 @@ import { Card, CardContent, Tooltip, TooltipTrigger, TooltipContent, cn } from '
 import { AssigneeAvatar } from '../assignee'
 import { CodingToolIcon } from '../../../../../shared/coding-tools/coding-tool-icon'
 import { codingToolBrand } from '../../../../../shared/coding-tools/branding'
-import { timed, retryGap, metrics, type Row, type Interval, type Grouping, type concurrency } from './agent-time'
+import {
+    timed,
+    retryGap,
+    pendingRetry,
+    ms,
+    metrics,
+    type Row,
+    type Interval,
+    type Grouping,
+    type concurrency
+} from './agent-time'
 import { elapsed, fmt, ratio, stamp, type Copy } from './cycle-metrics'
 import type { TimelineLabels } from './agent-time-i18n'
 import type { ReactNode } from 'react'
@@ -124,10 +135,19 @@ const right =
     'flex min-w-0 py-1 @min-[36rem]:py-0 flex-col items-end justify-center gap-x-2 px-2 text-xs @min-[36rem]:flex-row @min-[36rem]:items-center @min-[36rem]:justify-between @min-[36rem]:px-3'
 const pattern =
     '[background-image:repeating-linear-gradient(120deg,transparent_0,transparent_4px,var(--background)_4px,var(--background)_5px)]'
-export function Legend({ copy, hasDelegates, hasRetry }: { copy: Display; hasDelegates: boolean; hasRetry: boolean }) {
+export function Legend({ copy, hasRunning, hasRetry }: { copy: Display; hasRunning: boolean; hasRetry: boolean }) {
     const { l } = copy
     return (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5">
+            {hasRunning && (
+                <span>
+                    <i className="relative inline-flex h-2 w-4 items-center justify-end overflow-hidden rounded-sm bg-primary pr-0.5">
+                        <i className="execution-stripes absolute inset-0" />
+                        <i className="relative size-1 rounded-sm bg-background" />
+                    </i>
+                    {l.running}
+                </span>
+            )}
             <span>
                 <i className="h-2 w-4 rounded-sm bg-success" />
                 {l.succeeded}
@@ -136,12 +156,6 @@ export function Legend({ copy, hasDelegates, hasRetry }: { copy: Display; hasDel
                 <i className={cn('h-2 w-4 rounded-sm bg-destructive', pattern)} />
                 {l.failed}
             </span>
-            {hasDelegates && (
-                <span>
-                    <i className="h-2 w-4 rounded-sm bg-chart-5" />
-                    {l.delegate}
-                </span>
-            )}
             {hasRetry && (
                 <span>
                     <i className="w-4 border-t-2 border-dashed border-warning" />
@@ -160,7 +174,9 @@ const scale = (v: Interval, w: Interval) => {
 const ticks = Array.from({ length: 7 }, (_, i) => i)
 const tickClass = (i: number) =>
     i === 0 || i === 6 ? '' : i === 3 ? 'hidden @min-[36rem]:block' : 'hidden @min-[54rem]:block'
-function GridLines() {
+const followTime = 'motion-safe:transition-[left] motion-safe:duration-1000 motion-safe:ease-linear'
+
+function GridLines({ position }: { position?: number }) {
     return (
         <>
             {ticks.map((i) => (
@@ -171,11 +187,35 @@ function GridLines() {
                     style={{ left: (i * 100) / 6 + '%' }}
                 />
             ))}
+            {position !== undefined && (
+                <i
+                    aria-hidden
+                    data-execution-now=""
+                    className={cn(
+                        'pointer-events-none absolute inset-y-0 z-10 border-l border-dashed border-primary/65',
+                        followTime
+                    )}
+                    style={{ left: position + '%' }}
+                />
+            )}
         </>
     )
 }
-export function Axis({ w, peak, copy, group }: { w: Interval; peak: Peak; copy: Display; group: Grouping }) {
+export function Axis({
+    w,
+    peak,
+    copy,
+    group,
+    marker
+}: {
+    marker?: number
+    w: Interval
+    peak: Peak
+    copy: Display
+    group: Grouping
+}) {
     const { l, locale } = copy
+    const position = marker === undefined ? undefined : pct(marker, w)
     const step = peak.steps
         .map((p) => 'H ' + pct(p.time, w) * 10 + ' V ' + (30 - (28 * p.n) / (peak.max || 1)))
         .join(' ')
@@ -187,7 +227,12 @@ export function Axis({ w, peak, copy, group }: { w: Interval; peak: Peak; copy: 
                   day: '2-digit',
                   ...(w.end - w.start < 3 * 86400000 ? { hour: '2-digit', hourCycle: 'h23' } : {})
               }
-            : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+            : {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  ...(w.end - w.start < 360000 ? { second: '2-digit' } : {}),
+                  hourCycle: 'h23'
+              }
     )
     return (
         <>
@@ -205,6 +250,9 @@ export function Axis({ w, peak, copy, group }: { w: Interval; peak: Peak; copy: 
                             className={cn(
                                 'absolute top-1/2 -translate-y-1/2 whitespace-nowrap',
                                 tickClass(i),
+                                position !== undefined &&
+                                    Math.abs((i * 100) / 6 - position) < (i === 0 || i === 6 ? 13 : 9) &&
+                                    'invisible',
                                 i === 6 ? '-translate-x-full' : i > 0 ? '-translate-x-1/2' : ''
                             )}
                             style={{ left: (i * 100) / 6 + '%' }}
@@ -212,6 +260,18 @@ export function Axis({ w, peak, copy, group }: { w: Interval; peak: Peak; copy: 
                             {format.format(w.start + (i * (w.end - w.start)) / 6)}
                         </span>
                     ))}
+                    {position !== undefined && (
+                        <span
+                            data-execution-now-label=""
+                            className={cn(
+                                'absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-primary px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-primary-foreground compact:px-1 compact:py-0',
+                                followTime
+                            )}
+                            style={{ left: 'clamp(1.25rem, ' + position + '%, calc(100% - 1.25rem))' }}
+                        >
+                            {l.now}
+                        </span>
+                    )}
                 </div>
                 <div className={right}>
                     <span className="hidden @min-[36rem]:inline">{l.status}</span>
@@ -224,7 +284,7 @@ export function Axis({ w, peak, copy, group }: { w: Interval; peak: Peak; copy: 
                     {l.concurrency}
                 </div>
                 <div className="relative h-11 compact:h-9">
-                    <GridLines />
+                    <GridLines position={position} />
                     <svg
                         viewBox="0 0 1000 32"
                         preserveAspectRatio="none"
@@ -273,6 +333,8 @@ function ExecutorIcon({ row }: { row: Row }) {
 export function ExecutionRow({
     r,
     w,
+    marker,
+    stale,
     copy,
     group,
     expanded,
@@ -282,6 +344,8 @@ export function ExecutionRow({
 }: {
     r: Row
     w: Interval
+    marker?: number
+    stale: boolean
     copy: Display
     group: Grouping
     expanded: boolean
@@ -294,8 +358,21 @@ export function ExecutionRow({
     const failed = status === 'failed',
         success = status === 'succeeded',
         running = status === 'running'
-    const State = failed ? CircleAlert : success ? CheckCircle2 : status === 'cancelled' ? CircleX : CircleDashed
-    const gap = retryGap(r)
+    const waiting = status === 'waiting'
+    const State = failed
+        ? CircleAlert
+        : success
+          ? CheckCircle2
+          : status === 'cancelled'
+            ? CircleX
+            : waiting
+              ? CirclePause
+              : CircleDashed
+    const position = marker === undefined ? undefined : pct(marker, w)
+    const live = r.openEnded && marker !== undefined && r.end === marker && timed(r)
+    const waitingRetry = marker !== undefined && pendingRetry(r)
+    const gap = waitingRetry ? { start: ms(attempt.completedAt)!, end: marker } : retryGap(r)
+    const showGap = gap && gap.end > gap.start && gap.start < w.end && gap.end > w.start
     const name = group === 'byTask' ? r.task : r.actor
     const sub = group === 'byTask' ? r.actor : parent ? parent.actor + ' · ' + r.task : r.task
     const span = timed(r) ? duration(r.end - r.start, copy) : '—'
@@ -344,37 +421,59 @@ export function ExecutionRow({
                     </span>
                 </span>
             </span>
-            <span className="relative min-w-0 overflow-hidden">
-                <GridLines />
+            <span className="relative min-w-0">
+                <GridLines position={position} />
                 {timed(r) ? (
                     <span
+                        data-execution-bar={status}
+                        data-execution-live={live || undefined}
                         title={
                             timeRange(r, locale) + ' · ' + (r.delegatedSpan ? l.delegatedSpan : l.runtime) + ' ' + span
                         }
                         className={cn(
-                            'absolute top-1/2 h-3.5 min-w-1 -translate-y-1/2 rounded-sm compact:h-3',
+                            'absolute top-1/2 z-10 h-3.5 min-w-1 -translate-y-1/2 overflow-hidden rounded-sm compact:h-3 motion-safe:transition-colors',
                             failed
                                 ? cn('bg-destructive', pattern)
-                                : status === 'cancelled'
-                                  ? 'bg-muted-foreground'
-                                  : r.parent
-                                    ? 'bg-chart-5'
-                                    : success
-                                      ? 'bg-success'
-                                      : running
-                                        ? 'bg-primary'
-                                        : 'bg-warning'
+                                : success
+                                  ? 'bg-success'
+                                  : status === 'cancelled'
+                                    ? 'bg-muted-foreground/55'
+                                    : running
+                                      ? 'bg-primary'
+                                      : 'bg-warning',
+                            live &&
+                                'motion-safe:transition-[left,width,background-color] motion-safe:duration-1000 motion-safe:ease-linear',
+                            stale && r.openEnded && 'opacity-60'
                         )}
                         style={scale(r, w)}
-                    />
+                    >
+                        {live && <i aria-hidden className="execution-stripes absolute inset-y-0 right-0" />}
+                    </span>
                 ) : (
                     <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-muted-foreground">
                         {l.unmeasured}
                     </span>
                 )}
-                {gap && gap.end > gap.start && (
+                {live && (
                     <span
-                        className="absolute top-1/2 border-t-2 border-dashed border-warning"
+                        aria-hidden
+                        data-execution-head=""
+                        className={cn(
+                            'pointer-events-none absolute top-1/2 z-20 size-3 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-primary ring-2 ring-background compact:size-2.5',
+                            followTime
+                        )}
+                        style={{ left: position + '%' }}
+                    >
+                        <i className="execution-pulse absolute inset-0 rounded-[inherit] bg-primary" />
+                        <i className="absolute inset-1/4 rounded-[inherit] bg-background" />
+                    </span>
+                )}
+                {showGap && (
+                    <span
+                        className={cn(
+                            'absolute top-1/2 -translate-y-1/2 text-warning',
+                            waitingRetry ? 'execution-retry h-0.5' : 'border-t-2 border-dashed'
+                        )}
                         title={fmt(l.gapText, { time: duration(gap.end - gap.start, copy) })}
                         style={scale(gap, w)}
                     />
@@ -388,13 +487,15 @@ export function ExecutionRow({
                             ? 'text-destructive'
                             : success
                               ? 'text-success'
-                              : running
-                                ? 'text-primary'
-                                : 'text-muted-foreground'
+                              : waiting
+                                ? 'text-warning'
+                                : running
+                                  ? 'text-primary'
+                                  : 'text-muted-foreground'
                     )}
                 >
                     <State className="hidden size-3.5 @min-[36rem]:block" />
-                    {l[status]}
+                    {stale && r.openEnded ? l.syncing : l[status]}
                 </span>
                 <span
                     className="whitespace-nowrap font-medium tabular-nums"

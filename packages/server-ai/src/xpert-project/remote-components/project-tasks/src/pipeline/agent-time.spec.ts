@@ -6,6 +6,8 @@ import {
     bounds,
     concurrency,
     retryGap,
+    pendingRetry,
+    hasLiveInterval,
     overlaps,
     periodWindow,
     grouped
@@ -122,6 +124,48 @@ describe('project execution timeline', () => {
             start: 2010,
             delegatedSpan: false
         })
+    })
+    it('marks an open delegated interval only in the live window, preserving registration provenance', () => {
+        const live = {
+            ...child,
+            status: 'running',
+            invocationStatus: 'running' as const,
+            completedAt: null,
+            runtimeCompletedAt: null,
+            timelineParent: { registeredAt: time(1040), parentAttemptId: 'parent' }
+        }
+        const rows = read(parent, live)
+        expect(rows[1]).toMatchObject({ openEnded: true, start: 1040, end: 900000, delegatedSpan: true })
+        expect(hasLiveInterval(rows, { start: 0, end: 900000 }, 900000)).toBe(true)
+        expect(hasLiveInterval(rows, { start: 0, end: 890000 }, 900000)).toBe(false)
+        expect(hasLiveInterval(read(live), { start: 0, end: 900000 }, 900000)).toBe(false)
+        expect(read(parent, { ...live, runtimeCompletedAt: time(3200) })[1]).toMatchObject({
+            openEnded: false,
+            end: 3200
+        })
+        expect(read(parent, { ...live, completedAt: time(3200) })[1].openEnded).toBe(false)
+        expect(read(parent, { ...live, invocationStatus: 'cancelling' })[1].openEnded).toBe(false)
+    })
+    it('keeps pending technical retry gaps visible across minutes without extending the failed execution', () => {
+        const first = attempt('x', 0, 10000, { status: 'failed' })
+        const next = attempt('y', 0, 0, {
+            taskId: 'x',
+            attempt: 2,
+            status: 'queued',
+            startedAt: null,
+            completedAt: null,
+            pipelineAttemptKind: 'technical_retry'
+        })
+        const rows = read(first, next)
+        const domain = periodWindow('recent', rows, 125000)!
+        expect(pendingRetry(rows[0])).toBe(true)
+        expect(domain).toEqual({ start: 0, end: 180000 })
+        expect(hasLiveInterval(rows, domain, 125000)).toBe(true)
+        expect(concurrency(rows, domain).steps).toContainEqual({ time: 10000, n: 0 })
+        expect(pendingRetry(read(first, { ...next, pipelineAttemptKind: 'initial' })[0])).toBe(false)
+        const resumed = read(first, { ...next, status: 'running', startedAt: time(150000) })
+        expect(pendingRetry(resumed[0])).toBe(false)
+        expect(retryGap(resumed[0])).toEqual({ start: 10000, end: 150000 })
     })
     it('does not merge two attempts with the same name or count a callback as a technical retry', () => {
         const first = attempt('x', 0, 1300, {

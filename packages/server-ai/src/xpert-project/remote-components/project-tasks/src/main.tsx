@@ -413,7 +413,8 @@ function App() {
                                         graph={graph}
                                         focus={executionFocus}
                                         locale={locale}
-                                        now={now}
+                                        updatedAt={updatedAt}
+                                        syncFailed={!!error}
                                         onTask={(id) => {
                                             setDetailGraph(null)
                                             choose(id)

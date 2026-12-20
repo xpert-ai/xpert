@@ -24,6 +24,7 @@ export type Row = {
     status: Status
     retry: boolean
     delegatedSpan: boolean
+    openEnded: boolean
     start: number | null
     end: number | null
     previous?: Row
@@ -86,8 +87,9 @@ export function projectExecutions(graph: Pick<Graph, 'tasks' | 'executions'>, la
                   : attemptState(a)
         const delegatedSpan = !!parent && ms(clock.start) === null && ms(registered) !== null
         const start = ms(clock.start) ?? ms(registered)
-        const end =
-            ms(clock.end) ?? ms(link?.child.runtimeCompletedAt) ?? (status === 'running' && !clock.end ? now : null)
+        // A reported finish wins even if the status projection is still catching up.
+        const openEnded = status === 'running' && !clock.end && !link?.child.runtimeCompletedAt && !a.completedAt
+        const end = ms(clock.end) ?? ms(link?.child.runtimeCompletedAt) ?? (openEnded ? now : null)
         const service = a.runtimeProvider === 'pipeline-service' || !!a.runtimeServiceRef
         const tool =
             !service && a.runtimeProvider !== 'xpert-task' && (a.invocationId || parent || a.runtimeToolId)
@@ -116,6 +118,7 @@ export function projectExecutions(graph: Pick<Graph, 'tasks' | 'executions'>, la
             status,
             retry: a.pipelineAttemptKind === 'technical_retry',
             delegatedSpan,
+            openEnded,
             start,
             end
         }
@@ -164,8 +167,33 @@ export function retryGap(r: Row) {
         end = ms(r.next.attempt.startedAt)
     return start !== null && end !== null && end >= start ? { start, end } : null
 }
-export function bounds(rows: Row[], recent = false): Interval | null {
-    const intervals = rows.filter(timed).sort((a, b) => b.end - a.end)
+// A technical retry is pending only when the host has recorded a queued successor.
+export function pendingRetry(r: Row) {
+    return (
+        r.status === 'failed' &&
+        !!r.next?.retry &&
+        r.next.status === 'queued' &&
+        !r.next.attempt.startedAt &&
+        ms(r.attempt.completedAt) !== null
+    )
+}
+
+export function hasLiveInterval(rows: Row[], w: Interval, now: number) {
+    return (
+        now >= w.start &&
+        now <= w.end &&
+        rows.some(
+            (r) => (r.openEnded && timed(r) && r.end === now) || (pendingRetry(r) && ms(r.attempt.completedAt)! < now)
+        )
+    )
+}
+
+export function bounds(rows: Row[], recent = false, now?: number): Interval | null {
+    // Include queued retry waits in the viewport, never in measured durations or concurrency.
+    const intervals = rows
+        .filter(timed)
+        .map((r) => (now !== undefined && pendingRetry(r) && now > r.end ? { start: r.start, end: now } : r))
+        .sort((a, b) => b.end - a.end)
     if (!intervals.length) return null
     let start = intervals[0].start
     const end = intervals[0].end
@@ -180,7 +208,7 @@ export function bounds(rows: Row[], recent = false): Interval | null {
     return { start: recent ? Math.max(hi - 60 * minute, lo) : lo, end: Math.max(hi, lo + minute) }
 }
 export function periodWindow(period: Period, rows: Row[], now: number) {
-    if (period === 'recent') return bounds(rows, true)
+    if (period === 'recent') return bounds(rows, true, now)
     if (period === 'all') return null
     return { start: now - { hour: 1, day: 24, week: 168 }[period] * 60 * minute, end: now }
 }
