@@ -240,6 +240,8 @@ export type TChatAgentRunSummary = {
     context: 'fork' | 'task'
     returnMode: 'sync' | 'async'
     notification?: string
+    /** Root execution that consumed this worker result in a separate assistant turn. */
+    continuationExecutionId?: string
   }
   businessOutcome?: import('@xpert-ai/chatkit-types').TAgentExecutionOutcome
   /** Identifies the main reply and its total duration without inferring identity from agent names. */

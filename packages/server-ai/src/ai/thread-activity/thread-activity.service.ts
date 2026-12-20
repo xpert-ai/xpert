@@ -1,6 +1,7 @@
 // Discovery reads committed facts. Every reconnect receives a complete snapshot;
 // no ephemeral notification or client cursor can cause a short run to disappear.
-import { Injectable } from '@nestjs/common'
+import { AgentTranscriptService, type AgentDiscoveryCache } from '../agent-transcript/agent-transcript.service'
+import { Injectable, Optional } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { DataSource, In, IsNull } from 'typeorm'
 import { IChatConversation, parseResourceCardContent, ThreadActivitySnapshot } from '@xpert-ai/contracts'
@@ -15,11 +16,16 @@ import {
 export class ThreadActivityService {
     constructor(
         private readonly dataSource: DataSource,
-        private readonly commandBus: CommandBus
+        private readonly commandBus: CommandBus,
+        @Optional() private readonly transcripts?: AgentTranscriptService
     ) {}
 
     /** Caller re-authorizes the conversation before each read, including a live subscription. */
-    async snapshot(conversation: IChatConversation, threadId: string): Promise<ThreadActivitySnapshot> {
+    async snapshot(
+        conversation: IChatConversation,
+        threadId: string,
+        cache?: AgentDiscoveryCache
+    ): Promise<ThreadActivitySnapshot> {
         const scope = { tenantId: conversation.tenantId, organizationId: conversation.organizationId ?? IsNull() }
         const runs = await this.dataSource.getRepository(XpertAgentExecution).find({
             where: { ...scope, threadId, parentId: IsNull() },
@@ -58,6 +64,8 @@ export class ThreadActivityService {
             })),
             cards: []
         }
+        if (cache && this.transcripts)
+            result.agentRuns = await this.transcripts.discover({ conversation, threadId }, cache)
         if (!runs.length) return result
         const messages = await this.dataSource
             .getRepository(ChatMessage)

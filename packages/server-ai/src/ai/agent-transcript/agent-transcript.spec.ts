@@ -161,3 +161,21 @@ describe('delegated reply projection', () => {
         expect(transcriptQuery.safeParse({ after: -1 }).success).toBe(false)
     })
 })
+
+it('pages 251 activities across ten siblings without leaking other calls or duplicating revisions', () => {
+    const siblings = Array.from({ length: 10 }, (_, i) => ({ ...run, id: 'run' + i }))
+    const content = Array.from({ length: 2510 }, (_, i) => ({
+        type: 'text' as const,
+        text: 'step' + i,
+        executionId: siblings[i % 10].id,
+        transcriptSeq: i + 1
+    }))
+    const items = transcriptItems([{ id: 'm', content }], siblings, 'run7')
+    expect(items).toHaveLength(251)
+    const first = transcriptPage(items, { after: 0, limit: 100 })
+    const second = transcriptPage(items, { after: first.nextCursor, limit: 100 })
+    const last = transcriptPage(items, { after: second.nextCursor, limit: 100 })
+    expect([first.items.length, second.items.length, last.items.length]).toEqual([100, 100, 51])
+    expect([...first.items, ...second.items, ...last.items]).toEqual(items)
+    expect(last.hasMore).toBe(false)
+})

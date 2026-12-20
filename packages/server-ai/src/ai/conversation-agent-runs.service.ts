@@ -58,7 +58,8 @@ export class ConversationAgentRunsService {
     async forMessages(
         messages: HistoryMessage[],
         allowedThreadIds: string[],
-        transcripts = false
+        transcripts = false,
+        includeInputs = true
     ): Promise<Map<string, TChatAgentRunSummary[]>> {
         const rootIds = [
             ...new Set(
@@ -101,7 +102,7 @@ export class ConversationAgentRunsService {
                     metadata: true,
                     status: true,
                     elapsedTime: true,
-                    inputs: true,
+                    inputs: includeInputs,
                     error: true,
                     createdAt: true,
                     updatedAt: true,

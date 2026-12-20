@@ -1,3 +1,7 @@
+import { WorkerSummariesHandler } from './queries/handlers/worker-summaries.handler'
+import { WorkerSummariesQuery } from './queries/worker-progress.query'
+import { InvocationActivityState, InvocationActivityItem } from '../../agent-invocation/activity/activity.entity'
+import { AgentInvocationEntity } from '../../agent-invocation/invocation.entity'
 import {
     createInputGraphFixture,
     config,
@@ -492,6 +496,64 @@ describe('dynamic workers on the compiled Assistant graph', () => {
         )
         expect(openJob(job.id, job.handle.metadata.job).seed.history.map((m) => m.content)).toEqual(['delegate'])
         expect(f.toolRun).toHaveBeenCalledTimes(1)
+    })
+    it('reads a scoped worker batch and redacts private and expired activity on every discovery read', async () => {
+        const { execute, current, id } = await backgroundFixture('task')
+        await execute()
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
+        const stamp = new Date()
+        const stored = { ...current(), id }
+        const query = new WorkerSummariesQuery([id], config.configurable.thread_id, false)
+        const claim = {
+            invocationId: id,
+            resultRevision: stored.invocation.revision,
+            recipient: { threadId: query.threadId },
+            consumer: { type: 'follow_up', executionId: 'continuation' }
+        }
+        const inbox = { invocationId: id, state: 'processed', phase: 'started', claim }
+        const data = new Map<unknown, unknown[]>([
+            [AgentInvocationEntity, [stored]],
+            [AgentRuntimeInbox, [inbox]],
+            [InvocationActivityState, [{ id, seq: 7 }]],
+            [
+                InvocationActivityItem,
+                [
+                    {
+                        invocationId: id,
+                        seq: 7,
+                        createdAt: stamp,
+                        item: { id: 'reply', content: { kind: 'message', text: 'private answer' } }
+                    }
+                ]
+            ]
+        ])
+        const inspect = jest.fn()
+        const db = { getRepository: (entity: unknown) => ({ find: async () => data.get(entity) ?? [] }) }
+        const handler = new WorkerSummariesHandler(db as never, { inspect } as never)
+        expect((await handler.execute({ ...query, threadId: 'other' })).size).toBe(0)
+        expect(inspect).not.toHaveBeenCalled()
+        expect((await handler.execute(query)).get(id)).toMatchObject({
+            notification: 'received',
+            continuationExecutionId: 'continuation',
+            transcriptVersion: 8,
+            lastActivity: { preview: 'private answer' }
+        })
+        expect((await handler.execute({ ...query, restricted: true })).get(id).lastActivity).toBeUndefined()
+        data.set(InvocationActivityState, [{ id, seq: 7, expired: true }])
+        expect((await handler.execute(query)).get(id).lastActivity).toBeUndefined()
+        expect(inspect).toHaveBeenCalledTimes(3)
+        for (const row of [
+            { ...inbox, claim: null },
+            { ...inbox, phase: 'reserved' },
+            { ...inbox, state: 'blocked' },
+            { ...inbox, claim: { ...claim, consumer: { type: 'wait', executionId: 'parent' } } },
+            { ...inbox, claim: { ...claim, recipient: { threadId: 'different' } } },
+            { ...inbox, claim: { ...claim, invocationId: 'another' } },
+            { ...inbox, claim: { ...claim, resultRevision: claim.resultRevision + 1 } }
+        ]) {
+            data.set(AgentRuntimeInbox, [row])
+            expect((await handler.execute(query)).get(id).continuationExecutionId).toBeUndefined()
+        }
     })
     it('keeps delivery independent of success and strips private details from restricted activity', async () => {
         const { execute, current, id } = await backgroundFixture('task')

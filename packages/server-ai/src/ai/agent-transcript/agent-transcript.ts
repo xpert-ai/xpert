@@ -185,15 +185,31 @@ export function activityPreview(part: TMessageContentComplex, createdAt: string)
 
 /** Resolve only this execution's items. Direct nested delegations stay as calls. */
 export function transcriptItems(messages: Reply[], runs: TChatAgentRunSummary[], runId: string) {
+    return transcriptGroups(messages, runs, runId).get(runId) ?? []
+}
+
+// Group each root in a single pass even when it contains many parallel calls.
+export function transcriptGroups(messages: Reply[], runs: TChatAgentRunSummary[], selectedId?: string) {
     const owners = ownerIndex(runs)
-    const items: TranscriptItem[] = []
-    const nested = runs.filter((r) => owners.get(r.parentId) === runId && callFor(r))
+    const groups = new Map<string, TranscriptItem[]>()
+    const children = new Map<string, TChatAgentRunSummary[]>()
+    for (const run of runs) {
+        const parent = owners.get(run.parentId)
+        if (!parent || !callFor(run)) continue
+        const bucket = children.get(parent) ?? []
+        bucket.push(run)
+        children.set(parent, bucket)
+    }
     let legacy = 1
     for (const message of messages) {
         if (!Array.isArray(message.content)) continue
         for (const part of message.content) {
             const owner = owners.get(part.executionId) ?? owners.get(part.parentExecutionId)
-            if (owner !== runId || part.type === 'reasoning') continue
+            if (!owner || (selectedId && owner !== selectedId) || part.type === 'reasoning') continue
+            const runId = owner
+            const nested = children.get(owner) ?? []
+            const items = groups.get(owner) ?? []
+            groups.set(owner, items)
             if (
                 part.type === 'component' &&
                 dispatchReceipt(part) &&
@@ -216,7 +232,8 @@ export function transcriptItems(messages: Reply[], runs: TChatAgentRunSummary[],
             })
         }
     }
-    return items.sort((a, b) => a.seq - b.seq)
+    for (const items of groups.values()) items.sort((a, b) => a.seq - b.seq)
+    return groups
 }
 
 export function transcriptPage(items: TranscriptItem[], { after, limit }: TranscriptQuery) {

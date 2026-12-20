@@ -20,5 +20,7 @@ export interface ThreadActivitySnapshot {
     messageRevision: string
     messageCount?: number
   }>
+  /** Authorized child execution summaries. Absence means this snapshot does not cover child executions. */
+  agentRuns?: Omit<import('./xpert-agent-execution.model').TChatAgentRunSummary, 'inputs'>[]
   cards: TMessageContentResourceCard[]
 }

@@ -10,6 +10,7 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ReadThreadControlViewQuery } from '../chat-conversation/control-view/read-thread-control-view.query'
 import { publicRunControl } from '../chat-conversation/control-view/public-run-control'
 import { ThreadReadDiagnosticsInterceptor } from './thread-activity/thread-read-diagnostics.interceptor'
+import type { AgentDiscoveryCache } from './agent-transcript/agent-transcript.service'
 import { ThreadActivityService } from './thread-activity/thread-activity.service'
 import { threadActivityStream } from './thread-activity/thread-activity-stream'
 import { threadActivityErrors } from './thread-activity/thread-activity-errors'
@@ -187,9 +188,11 @@ export class ThreadsController {
         await this.ensureThreadAccess(threadId)
         if (!this.activity) throw new UnimplementedException()
         startSseHeartbeat(res)
+        const agentCache: AgentDiscoveryCache | undefined =
+            req.headers?.['x-xpert-agent-transcript'] === '1' ? new Map() : undefined
         const events = threadActivityStream(async () => {
             const { conversation } = await this.ensureThreadAccess(threadId)
-            const activity = await this.activity.snapshot(conversation, threadId)
+            const activity = await this.activity.snapshot(conversation, threadId, agentCache)
             const { controlView } = await this.queryBus.execute(new ReadThreadControlViewQuery(threadId))
             return { ...activity, controlView }
         }).pipe(threadActivityErrors())
