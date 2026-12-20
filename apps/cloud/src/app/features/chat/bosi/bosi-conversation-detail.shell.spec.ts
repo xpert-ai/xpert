@@ -194,6 +194,39 @@ describe('ChatKit-only conversation shell', () => {
     })
   })
 
+  it('keeps the routed view on focus and while rechecking permissions, then closes it if access was revoked', async () => {
+    const { projectPermissions, viewExtensionApi, workbenchViewUrlState: url } = setup()
+    const read = { permission: 'read', enabled: true }
+    const edit = { permission: 'edit', enabled: true }
+    projectPermissions.userRolePermissions$.next([read, edit])
+    const embedded = buildFixedViewManifest('embedded', { view: remoteView })
+    url.viewKey.set(embedded.key)
+    url.viewLayout.set('maximized')
+    url.viewQuery.set({ selectionId: 'record-a' })
+    viewExtensionApi.getSlotViews.mockReturnValue(of([embedded]))
+    const fixture = TestBed.createComponent(BosiConversationDetailComponent)
+    await settle(fixture)
+    const active = () => getRuntimeInput().workbench?.().navigation?.view
+    const selection = { viewKey: embedded.key, selectionId: 'record-a', layout: 'maximized' }
+    expect(active()).toEqual(selection)
+
+    // Focus hydration returns new objects, sometimes in a different order.
+    projectPermissions.userRolePermissions$.next([{ ...edit }, { ...read }])
+    await settle(fixture)
+    expect(viewExtensionApi.getSlotViews).toHaveBeenCalledTimes(1)
+    expect(active()).toEqual(selection)
+
+    const pending = new Subject<XpertExtensionViewManifest[]>()
+    viewExtensionApi.getSlotViews.mockReturnValue(pending)
+    projectPermissions.userRolePermissions$.next([read, { ...edit, enabled: false }])
+    await settle(fixture)
+    expect(viewExtensionApi.getSlotViews).toHaveBeenCalledTimes(2)
+    expect(active()).toEqual(selection)
+    pending.next([{ ...embedded, visible: false }])
+    await settle(fixture)
+    expect(active()).toBeNull()
+  })
+
   it('never restores a previous Project manifest after its delayed discovery completes', async () => {
     const { facade, viewExtensionApi } = setup()
     const oldViews = new Subject<XpertExtensionViewManifest[]>()
