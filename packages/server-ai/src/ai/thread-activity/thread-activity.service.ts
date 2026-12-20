@@ -1,7 +1,8 @@
+import { BackgroundTaskService } from '../agent-transcript/background-task.service'
 // Discovery reads committed facts. Every reconnect receives a complete snapshot;
 // no ephemeral notification or client cursor can cause a short run to disappear.
 import { AgentTranscriptService, type AgentDiscoveryCache } from '../agent-transcript/agent-transcript.service'
-import { Injectable, Optional } from '@nestjs/common'
+import { Injectable, Logger, Optional } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { DataSource, In, IsNull } from 'typeorm'
 import { IChatConversation, parseResourceCardContent, ThreadActivitySnapshot } from '@xpert-ai/contracts'
@@ -17,7 +18,8 @@ export class ThreadActivityService {
     constructor(
         private readonly dataSource: DataSource,
         private readonly commandBus: CommandBus,
-        @Optional() private readonly transcripts?: AgentTranscriptService
+        @Optional() private readonly transcripts?: AgentTranscriptService,
+        @Optional() private readonly tasks?: BackgroundTaskService
     ) {}
 
     /** Caller re-authorizes the conversation before each read, including a live subscription. */
@@ -66,6 +68,14 @@ export class ThreadActivityService {
         }
         if (cache && this.transcripts)
             result.agentRuns = await this.transcripts.discover({ conversation, threadId }, cache)
+        if (cache && this.tasks) {
+            try {
+                result.backgroundTasks = await this.tasks.discover({ conversation, threadId })
+            } catch {
+                // An unavailable job index must not disconnect the primary thread. Retry on the next snapshot.
+                Logger.warn('Background task discovery unavailable', ThreadActivityService.name)
+            }
+        }
         if (!runs.length) return result
         const messages = await this.dataSource
             .getRepository(ChatMessage)

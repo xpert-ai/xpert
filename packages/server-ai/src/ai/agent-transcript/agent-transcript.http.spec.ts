@@ -1,3 +1,4 @@
+import { BackgroundTaskService } from './background-task.service'
 import { ForbiddenException, INestApplication } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
@@ -12,12 +13,14 @@ describe('thread transcript read boundary', () => {
     let url: string
     const list = jest.fn().mockResolvedValue({ items: [] })
     const read = jest.fn().mockResolvedValue({ items: [] })
+    const task = jest.fn().mockResolvedValue({ items: [] })
     const execute = jest.fn().mockResolvedValue({ id: 'conversation' })
     beforeAll(async () => {
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
         const module = await Test.createTestingModule({
             controllers: [AgentTranscriptController],
             providers: [
+                { provide: BackgroundTaskService, useValue: { read: task } },
                 { provide: AgentTranscriptService, useValue: { read, list } },
                 { provide: QueryBus, useValue: { execute } }
             ]
@@ -46,6 +49,25 @@ describe('thread transcript read boundary', () => {
         expect((await fetch(url + '/runs/child/transcript?after=222')).status).toBe(200)
         expect(read).toHaveBeenCalledWith({ threadId: 'thread', conversation: { id: 'conversation' } }, 'child', {
             after: 222,
+            limit: 100
+        })
+    })
+    it('requires the explicit job read mode and validates its target', async () => {
+        const path = url + '/runs/job/transcript?'
+        for (const query of [
+            'background=false',
+            'targetThreadId=other',
+            'background=true&targetConversationId=invalid',
+            'background=true&tenantId=t'
+        ]) {
+            expect((await fetch(path + query)).status).toBe(400)
+        }
+        expect(task).not.toHaveBeenCalled()
+        expect((await fetch(path + 'background=true&targetThreadId=dest')).status).toBe(200)
+        expect(task).toHaveBeenCalledWith({ conversation: { id: 'conversation' }, threadId: 'thread' }, 'job', {
+            background: 'true',
+            targetThreadId: 'dest',
+            after: 0,
             limit: 100
         })
     })

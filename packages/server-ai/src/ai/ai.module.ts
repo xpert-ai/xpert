@@ -1,3 +1,4 @@
+import { BackgroundTaskService } from './agent-transcript/background-task.service'
 import { AIWidgetsModule } from './widgets/ai-widgets.module'
 import { ToolDetailsController } from './tool-details/tool-details.controller'
 import { ConversationSidebarController } from './conversation-sidebar/sidebar.controller'
@@ -191,6 +192,7 @@ import { AI_ROUTE_PATH } from './ai-route'
         AiService,
         ConversationAgentRunsService,
         AgentTranscriptService,
+        BackgroundTaskService,
         ...CommandHandlers,
         ...QueryHandlers
     ]

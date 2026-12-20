@@ -22,5 +22,24 @@ export interface ThreadActivitySnapshot {
   }>
   /** Authorized child execution summaries. Absence means this snapshot does not cover child executions. */
   agentRuns?: Omit<import('./xpert-agent-execution.model').TChatAgentRunSummary, 'inputs'>[]
+  backgroundTasks?: BackgroundTaskSummary[]
   cards: TMessageContentResourceCard[]
+}
+
+/** A separately authorized Assistant Task attempt. IDs refer to its original job, never a child run. */
+export interface BackgroundTaskSummary {
+  id: string
+  conversationId: string
+  threadId: string
+  title: string
+  /** Static avatar of the Agent executing the job. */
+  avatar?: import('../types').TAvatar
+  attempt: number
+  status: string
+  createdAt: string
+  updatedAt: string
+  transcriptVersion: number
+  sourceExecutionId?: string
+  anchorMessageId?: string
+  businessOutcome?: { status: string }
 }

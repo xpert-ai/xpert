@@ -190,12 +190,16 @@ export class ThreadsController {
         startSseHeartbeat(res)
         const agentCache: AgentDiscoveryCache | undefined =
             req.headers?.['x-xpert-agent-transcript'] === '1' ? new Map() : undefined
-        const events = threadActivityStream(async () => {
-            const { conversation } = await this.ensureThreadAccess(threadId)
-            const activity = await this.activity.snapshot(conversation, threadId, agentCache)
-            const { controlView } = await this.queryBus.execute(new ReadThreadControlViewQuery(threadId))
-            return { ...activity, controlView }
-        }).pipe(threadActivityErrors())
+        const events = threadActivityStream(
+            async () => {
+                const { conversation } = await this.ensureThreadAccess(threadId)
+                const activity = await this.activity.snapshot(conversation, threadId, agentCache)
+                const { controlView } = await this.queryBus.execute(new ReadThreadControlViewQuery(threadId))
+                return { ...activity, controlView }
+            },
+            undefined,
+            req.query?.activity_index === '1'
+        ).pipe(threadActivityErrors())
         writeSseResponse(req, res, events)
     }
 

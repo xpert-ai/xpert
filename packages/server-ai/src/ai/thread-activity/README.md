@@ -110,3 +110,25 @@ For manual verification, keep the conversation open after delegating a task.
 When the runtime finishes, its card should leave Running and the Assistant's
 next turn should appear without a page refresh. Repeat after disconnecting and
 reconnecting; completion must be reconciled without starting another execution.
+
+## Background tasks and indexed transport
+
+An opted-in transcript client also receives `backgroundTasks`. Each entry is a private
+job with its own execution, thread and conversation. The source link comes from
+server-owned task correlation. A branch mismatch cannot fall back to legacy lookup.
+The query checks each destination's owner, scope, purpose and branch. The remaining
+project and Assistant read checks are shared only within a single poll. Opening a
+transcript always authorizes the exact destination again.
+
+With `activity_index=1`, the stream sends `thread.index`. Without this option the
+version 1 `thread.snapshot` wire format is unchanged. Each connection starts with
+a self-contained frame. Its `avatars` array holds unique static avatars. A numeric
+avatar in a row is a zero-based reference to this table. A new table starts a new
+self-contained frame. The event ID hashes the complete indexed state.
+
+A subsequent frame can omit the table and supply `baseId` equal to the preceding
+event ID. In `runs`, `agentRuns` and `backgroundTasks`, the number at position i
+must equal i and retains that previous row. An object replaces the whole row.
+Lengths, omitted indexes, cards and control state are authoritative. Clients
+discard mismatched frames and reconnect without reusing old rows. SDK
+`watchActivity` exposes complete snapshots in both modes.

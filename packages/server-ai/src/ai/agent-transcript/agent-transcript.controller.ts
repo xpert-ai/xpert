@@ -1,3 +1,4 @@
+import { BackgroundTaskService } from './background-task.service'
 import { AssistantOperations } from '../../authorization/assistant-operations'
 import { AIPermissionsEnum, SecretTokenBindingType } from '@xpert-ai/contracts'
 import {
@@ -14,7 +15,7 @@ import { QueryBus } from '@nestjs/cqrs'
 import { AssertChatConversationAccessQuery } from '../../chat-conversation/queries/conversation-assert-access.query'
 import { assertPublicXpertSessionConversationAccess } from '../public-xpert-principal'
 import { AgentTranscriptService } from './agent-transcript.service'
-import { listQuery, ListQuery, transcriptQuery, TranscriptQuery } from './agent-transcript'
+import { listQuery, ListQuery, readQuery, TranscriptQuery, BackgroundQuery } from './agent-transcript'
 import { AssistantThreadScopeGuard } from '../assistant-thread-scope.guard'
 
 @Public()
@@ -26,7 +27,8 @@ import { AssistantThreadScopeGuard } from '../assistant-thread-scope.guard'
 export class AgentTranscriptController {
     constructor(
         private readonly transcripts: AgentTranscriptService,
-        private readonly queryBus: QueryBus
+        private readonly queryBus: QueryBus,
+        private readonly tasks: BackgroundTaskService
     ) {}
 
     private async ensureThreadAccess(threadId: string) {
@@ -54,9 +56,11 @@ export class AgentTranscriptController {
     async readAgentTranscript(
         @Param('thread_id') threadId: string,
         @Param('run_id') runId: string,
-        @Query(new ZodValidationPipe(transcriptQuery, () => new BadRequestException())) query: TranscriptQuery
+        @Query(new ZodValidationPipe(readQuery, () => new BadRequestException()))
+        query: TranscriptQuery | BackgroundQuery
     ) {
         const { conversation } = await this.ensureThreadAccess(threadId)
+        if ('background' in query) return this.tasks.read({ conversation, threadId }, runId, query)
         return this.transcripts.read({ conversation, threadId }, runId, query)
     }
 }

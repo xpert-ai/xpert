@@ -153,6 +153,13 @@ export const transcriptQuery = z
         limit: z.coerce.number().int().positive().max(100).default(100)
     })
     .strict()
+export const backgroundQuery = transcriptQuery.extend({
+    background: z.literal('true'),
+    targetConversationId: z.string().uuid().optional(),
+    targetThreadId: z.string().min(1).max(160).optional()
+})
+export type BackgroundQuery = z.output<typeof backgroundQuery>
+export const readQuery = z.union([transcriptQuery, backgroundQuery])
 export const listQuery = transcriptQuery.extend({
     invocationKind: z.enum(['sub_agent', 'external_assistant']).optional()
 })
