@@ -191,7 +191,10 @@ function createService(options?: {
             )
     }
 
-    const publishedAccess = { countAccessiblePublishedXperts: jest.fn().mockResolvedValue(0) }
+    const publishedAccess = {
+        countAccessiblePublishedXperts: jest.fn().mockResolvedValue(0),
+        accessiblePublishedIds: jest.fn().mockResolvedValue(new Set<string>())
+    }
     const commandBus = { execute: jest.fn().mockResolvedValue({ groupId: options?.managedGroup?.id ?? 'group-1' }) }
     const service = new XpertMarketplaceService(
         asRepository<Xpert>(xpertRepository),
@@ -236,6 +239,44 @@ describe('XpertMarketplaceService', () => {
     afterEach(() => {
         jest.restoreAllMocks()
     })
+
+    it.each(['match', 'updated'] as const)(
+        'orders cards by %s before paging and returns the chat slug',
+        async (sort) => {
+            const { service, xpertRepository, publishedAccess } = createService()
+            const base = new DataSource({ type: 'postgres' }).createQueryBuilder().from('xpert', 'xpert')
+            const page = base.clone()
+            xpertRepository.createQueryBuilder.mockReturnValue(base)
+            jest.spyOn(base, 'leftJoin').mockReturnThis()
+            jest.spyOn(base, 'clone').mockReturnValue(page)
+            jest.spyOn(base, 'getCount').mockResolvedValue(61)
+            jest.spyOn(page, 'leftJoin').mockReturnThis()
+            jest.spyOn(page, 'getRawMany').mockResolvedValue([
+                { id: 'xpert-1', slug: 'support-agent', owner: 'owner-1' }
+            ])
+            publishedAccess.accessiblePublishedIds.mockResolvedValue(new Set(['xpert-1']))
+            jest.spyOn(service, 'findReviewableRequests').mockResolvedValue([createRequest()])
+
+            const result = await service.findCards(60, 60, sort)
+
+            const sql = page.getQuery().replace(/\s+/g, ' ')
+            expect(sql).toContain('xpert.slug AS "slug"')
+            if (sort === 'match') {
+                expect(sql).toMatch(
+                    /ORDER BY .*featured.* DESC, .*businessCategories.*capabilityTags.*categories.*agentCount.* DESC,/
+                )
+            } else {
+                expect(sql).toContain("ORDER BY date_trunc('milliseconds', xpert.updatedAt) DESC,")
+            }
+            expect(sql).toContain('xpert.publishAt DESC, xpert.id ASC LIMIT 60 OFFSET 60')
+            expect(publishedAccess.accessiblePublishedIds).toHaveBeenCalledWith(['xpert-1'])
+            expect(result).toMatchObject({
+                total: 61,
+                reviewableCount: 1,
+                items: [{ xpert: { id: 'xpert-1', slug: 'support-agent' }, accessStatus: 'accessible' }]
+            })
+        }
+    )
 
     it('returns configured agent templates in order without replacing published agents', async () => {
         const xperts = [createDiscoverableXpert({ id: 'published-agent', marketplace: { featured: true } })]

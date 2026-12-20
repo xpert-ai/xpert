@@ -20,6 +20,12 @@ export class XpertMarketplaceService {
     })
   }
 
+  /** Load the unfiltered directory through the server's lightweight paged card projection. */
+  findMarketplaceCards(skip: number, take: number, sort: 'match' | 'updated') {
+    const params = this.toParams({ skip, take, sort }).set('view', 'cards')
+    return this.#httpClient.get<IXpertMarketplaceListResponse>(API_XPERT_MARKETPLACE, { params })
+  }
+
   getMarketplaceItem(id: string) {
     return this.#httpClient.get<IXpertMarketplaceItem>(`${API_XPERT_MARKETPLACE}/${id}`)
   }

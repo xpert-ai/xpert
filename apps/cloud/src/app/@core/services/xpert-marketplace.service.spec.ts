@@ -65,6 +65,19 @@ describe('XpertMarketplaceService', () => {
     expect(next).toHaveBeenCalledWith(response)
   })
 
+  it.each(['match', 'updated'] as const)('preserves %s sorting when paging directory cards', (sort) => {
+    service.findMarketplaceCards(60, 60, sort).subscribe()
+
+    const request = httpMock.expectOne((req) => req.url === '/api/xpert-marketplace')
+
+    expect(request.request.params.get('view')).toBe('cards')
+    expect(request.request.params.get('sort')).toBe(sort)
+    expect(request.request.params.get('skip')).toBe('60')
+    expect(request.request.params.get('take')).toBe('60')
+
+    request.flush({ items: [], total: 0, reviewableCount: 0 })
+  })
+
   it('calls access request and review endpoints with the expected methods', () => {
     service.requestAccess('xpert-1', { reason: 'Need it for support' }).subscribe()
     const createRequest = httpMock.expectOne('/api/xpert-marketplace/xpert-1/access-requests')

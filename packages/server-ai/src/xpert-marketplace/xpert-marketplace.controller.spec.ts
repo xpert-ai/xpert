@@ -38,19 +38,20 @@ describe('XpertMarketplaceController', () => {
     })
 })
 
-it('uses the paged card query only for the unfiltered updated catalog', async () => {
+it.each(['match', 'updated'])('uses the paged card query only for the unfiltered %s catalog', async (sort) => {
     const service = { findCards: jest.fn(), findMarketplace: jest.fn() }
     const controller = new XpertMarketplaceController(service as never)
     await controller.findMarketplace(LanguagesEnum.English, {
         view: 'cards',
-        sort: 'updated',
+        sort,
         skip: '100',
         take: '120'
     })
-    expect(service.findCards).toHaveBeenCalledWith(100, 100)
-    await controller.findMarketplace(LanguagesEnum.English, { view: 'cards', sort: 'updated', status: 'accessible' })
+    expect(service.findCards).toHaveBeenCalledWith(100, 100, sort)
+    await controller.findMarketplace(LanguagesEnum.English, { view: 'cards', sort, status: 'accessible' })
+    expect(service.findCards).toHaveBeenCalledTimes(1)
     expect(service.findMarketplace).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'accessible' }),
+        expect.objectContaining({ sort, status: 'accessible' }),
         LanguagesEnum.English
     )
 })

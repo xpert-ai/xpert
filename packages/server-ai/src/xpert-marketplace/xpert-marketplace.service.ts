@@ -36,9 +36,18 @@ const MAX_TAKE = 200
 const MAX_REASON_LENGTH = 500
 const MAX_RESPONSE_LENGTH = 500
 
+// Match marketScore within each featured group. The featured bonus is constant within a group.
+const CARD_MATCH_SCORE = `(
+    COALESCE(jsonb_array_length(NULLIF(xpert.marketplace::jsonb -> 'businessCategories', 'null'::jsonb)), 0) +
+    COALESCE(jsonb_array_length(NULLIF(xpert.marketplace::jsonb -> 'capabilityTags', 'null'::jsonb)), 0) +
+    COALESCE(jsonb_array_length(NULLIF(xpert.marketplace::jsonb #> '{technical,categories}', 'null'::jsonb)), 0) +
+    COALESCE((xpert.marketplace #>> '{technical,agentCount}')::int, 0)
+)`
+
 interface ExpertCardRow {
     updatedAt: Date
     id: string
+    slug: string
     name: string
     title: string | null
     titleCN: string | null
@@ -115,7 +124,7 @@ export class XpertMarketplaceService {
         }
     }
 
-    async findCards(skip: number, take: number) {
+    async findCards(skip: number, take: number, sort: 'match' | 'updated') {
         const userId = this.currentUserId()
         const base = this.restrictDiscovery(
             this.xpertRepository.createQueryBuilder('xpert').leftJoin('xpert.workspace', 'workspace')
@@ -125,6 +134,7 @@ export class XpertMarketplaceService {
             .leftJoin('xpert.createdBy', 'creator')
             .leftJoin('xpert.businessArea', 'area')
             .select('xpert.id', 'id')
+            .addSelect('xpert.slug', 'slug')
             .addSelect('xpert.updatedAt', 'updatedAt')
             .addSelect('xpert.name', 'name')
             .addSelect('xpert.title', 'title')
@@ -140,12 +150,22 @@ export class XpertMarketplaceService {
             .addSelect("xpert.avatar -> 'emoji'", 'emoji')
             .addSelect("CASE WHEN xpert.avatar ->> 'url' NOT ILIKE 'data:%' THEN xpert.avatar ->> 'url' END", 'url')
             .addSelect("xpert.avatar ->> 'url' ILIKE 'data:%'", 'hasAvatar')
-            .orderBy("date_trunc('milliseconds', xpert.updatedAt)", 'DESC')
-            .addOrderBy('xpert.publishAt', 'DESC')
-            .addOrderBy('xpert.id', 'ASC')
-            .offset(skip)
-            .limit(take)
-        const [total, rows] = await Promise.all([base.getCount(), page.getRawMany<ExpertCardRow>()])
+        if (sort === 'match') {
+            page.orderBy("COALESCE(xpert.marketplace ->> 'featured' = 'true', false)", 'DESC').addOrderBy(
+                CARD_MATCH_SCORE,
+                'DESC'
+            )
+        } else {
+            page.orderBy("date_trunc('milliseconds', xpert.updatedAt)", 'DESC')
+        }
+        page.addOrderBy('xpert.publishAt', 'DESC').addOrderBy('xpert.id', 'ASC').offset(skip).limit(take)
+        const [total, rows, reviewableCount] = await Promise.all([
+            base.getCount(),
+            page.getRawMany<ExpertCardRow>(),
+            RequestContext.getOrganizationId()
+                ? this.findReviewableRequests().then((requests) => requests.length)
+                : Promise.resolve(0)
+        ])
         const otherIds = rows.filter((row) => row.owner !== userId).map((row) => row.id)
         const [accessible, requests] = await Promise.all([
             RequestContext.getOrganizationId()
@@ -156,9 +176,11 @@ export class XpertMarketplaceService {
         const statuses = new Map(requests.map((request) => [request.xpertId, request.status]))
         return {
             total,
+            reviewableCount,
             items: rows.map((row) => ({
                 xpert: {
                     id: row.id,
+                    slug: row.slug,
                     updatedAt: row.updatedAt,
                     name: row.name,
                     title: row.title,

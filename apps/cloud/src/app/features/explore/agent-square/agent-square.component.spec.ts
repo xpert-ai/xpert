@@ -168,7 +168,7 @@ function createApplication(
 
 describe('ExploreAgentSquareComponent', () => {
   let fixture: ComponentFixture<ExploreAgentSquareComponent>
-  let marketplaceService: { findMarketplace: jest.Mock; requestAccess: jest.Mock }
+  let marketplaceService: { findMarketplace: jest.Mock; findMarketplaceCards: jest.Mock; requestAccess: jest.Mock }
   let applicationService: { getCatalog: jest.Mock }
   let templateService: { getSummaries: jest.Mock }
   let dialog: { open: jest.Mock }
@@ -179,6 +179,7 @@ describe('ExploreAgentSquareComponent', () => {
     scope = { key: signal('user:tenant:org-1'), isTenant: signal(false), choose: jest.fn().mockResolvedValue(true) }
     marketplaceService = {
       findMarketplace: jest.fn(() => of(EMPTY_RESPONSE)),
+      findMarketplaceCards: jest.fn(() => of(EMPTY_RESPONSE)),
       requestAccess: jest.fn(() => of({}))
     }
     applicationService = { getCatalog: jest.fn(() => of([])) }
@@ -492,8 +493,9 @@ describe('ExploreAgentSquareComponent', () => {
       .mockReturnValueOnce(older.asObservable())
       .mockReturnValueOnce(newer.asObservable())
 
-    const olderLoad = fixture.componentInstance.loadExperts({ search: 'older' })
-    const newerLoad = fixture.componentInstance.loadExperts({ search: 'newer' })
+    const query = { businessAreaIds: [], businessCategories: [], sort: 'match' as const, take: 60 }
+    const olderLoad = fixture.componentInstance.loadExperts({ ...query, search: 'older' })
+    const newerLoad = fixture.componentInstance.loadExperts({ ...query, search: 'newer' })
     const newerItem = createPublished('newer')
     newer.next({ ...EMPTY_RESPONSE, items: [newerItem], total: 1 })
     newer.complete()
@@ -593,7 +595,7 @@ describe('ExploreAgentSquareComponent', () => {
   it('loads the mixed directory without a second featured query, and honors resource permissions', async () => {
     fixture.destroy()
     const pending = createPublished('waiting', 'requested')
-    marketplaceService.findMarketplace.mockReturnValue(of({ ...EMPTY_RESPONSE, items: [pending], total: 2 }))
+    marketplaceService.findMarketplaceCards.mockReturnValue(of({ ...EMPTY_RESPONSE, items: [pending], total: 2 }))
     applicationService.getCatalog.mockReturnValue(of([createApplication('setup'), createApplication('ready', 'ready')]))
     templateService.getSummaries.mockReturnValue(of([createTemplate('reuse')]))
     fixture = TestBed.createComponent(ExploreAgentSquareComponent)
@@ -601,17 +603,32 @@ describe('ExploreAgentSquareComponent', () => {
     fixture.detectChanges()
     await fixture.whenStable()
     const [experts, applications, templates] = fixture.componentInstance.groups()
-    expect(marketplaceService.findMarketplace).toHaveBeenCalledTimes(1)
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenCalledWith(0, 60, 'match')
+    expect(marketplaceService.findMarketplace).not.toHaveBeenCalled()
     expect(experts[0].disabled).toBe(true)
     expect(applications.map((item) => item.title)).toEqual(['Application ready', 'Application setup'])
     expect(templates[0].title).toBe('Template reuse')
     templates[0].details?.()
     expect(router.navigate).toHaveBeenCalledWith(['/explore/templates', 'reuse'])
-    marketplaceService.findMarketplace.mockReturnValue(
-      of({ ...EMPTY_RESPONSE, items: [createPublished('next')], total: 2 })
-    )
+    const next = createPublished('next', 'accessible')
+    next.xpert.slug = 'support-agent'
+    marketplaceService.findMarketplaceCards.mockReturnValue(of({ items: [next], total: 2, reviewableCount: 3 }))
     await fixture.componentInstance.loadExperts(undefined, true)
-    expect(marketplaceService.findMarketplace).toHaveBeenLastCalledWith(expect.objectContaining({ skip: 1 }))
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenLastCalledWith(1, 60, 'match')
+    expect(fixture.componentInstance.reviewableCount()).toBe(3)
     expect(fixture.componentInstance.groups()[0].map((row) => row.key)).toEqual(['expert-waiting', 'expert-next'])
+    fixture.componentInstance.groups()[0][1].run()
+    expect(router.navigate).toHaveBeenCalledWith(['/chat/x', 'support-agent', 'c'])
+  })
+
+  it('keeps directory searches on the full marketplace query', async () => {
+    fixture.componentRef.setInput('directory', true)
+    fixture.componentRef.setInput('search', 'support')
+    fixture.detectChanges()
+    await fixture.whenStable()
+    expect(marketplaceService.findMarketplaceCards).not.toHaveBeenCalled()
+    expect(marketplaceService.findMarketplace).toHaveBeenCalledWith(
+      expect.objectContaining({ search: 'support', sort: 'match' })
+    )
   })
 })

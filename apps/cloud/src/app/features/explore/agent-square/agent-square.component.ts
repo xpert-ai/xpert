@@ -435,8 +435,11 @@ export class ExploreAgentSquareComponent {
     this.loadingMoreExperts.set(append)
     this.expertLoadError.set(null)
     try {
+      const useCards = this.directory() && this.canLoadExpertCards(query)
       const result = await firstValueFrom(
-        this.#marketplaceService.findMarketplace(append ? { ...query, skip: this.experts().length } : query)
+        useCards
+          ? this.#marketplaceService.findMarketplaceCards(append ? this.experts().length : 0, query.take, query.sort)
+          : this.#marketplaceService.findMarketplace(append ? { ...query, skip: this.experts().length } : query)
       )
       if (version !== this.#expertQueryVersion) {
         return
@@ -943,6 +946,15 @@ export class ExploreAgentSquareComponent {
       sort: this.expertSort(),
       take: 60
     }
+  }
+
+  private canLoadExpertCards(query: ReturnType<ExploreAgentSquareComponent['currentExpertQuery']>) {
+    return ![
+      query.search,
+      query.businessAreaIds?.length,
+      query.businessCategories?.length,
+      query.technicalCategories?.length
+    ].some(Boolean)
   }
 
   private catalogUpdatedAt(value?: string) {
