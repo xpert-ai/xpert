@@ -1,10 +1,7 @@
+import { bindingPage } from './binding-page'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
-import {
-    projectPipelineCatalogSchema,
-    projectPipelineConfigurationPageSchema,
-    resolveI18nText
-} from '@xpert-ai/contracts'
+import { projectPipelineCatalogSchema, resolveI18nText } from '@xpert-ai/contracts'
 import { request } from '../bridge'
 import { pipelineTexts } from './i18n'
 
@@ -26,7 +23,7 @@ export function PipelineEmpty({ locale, revision = 0 }: { locale: string; revisi
                 return
             }
             const page = z
-                .object({ success: z.literal(true), data: projectPipelineConfigurationPageSchema })
+                .object({ success: z.literal(true), data: bindingPage })
                 .parse(
                     await request('executeAction', { actionKey: 'pipeline-configurations', input: { protocol: 3 } })
                 ).data

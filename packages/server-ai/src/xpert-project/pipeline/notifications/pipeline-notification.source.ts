@@ -66,7 +66,15 @@ export class ProjectPipelineNotificationSource implements OnModuleInit, ActionNo
         if (!project || !instance || !node || !round || !attention.policyRef || !attention.candidateRoleKey) return null
         const run = await this.database.getRepository(ProjectPipelineRunEntity).findOneBy({ ...scope, id: round.runId })
         if (!run?.bindingSnapshot || instance.authority !== 'platform') return null
-        const binding = projectPipelineBindingSchema.parse(run.bindingSnapshot)
+        const parsed = projectPipelineBindingSchema.safeParse(run.bindingSnapshot)
+        if (
+            !parsed.success ||
+            Object.values(parsed.data.executorBindings ?? {}).some(
+                (executor) => executor.kind === 'assistant' && (!executor.appointmentId || !executor.selectionKey)
+            )
+        )
+            return null
+        const binding = parsed.data
         const candidate = binding.roleBindings[attention.candidateRoleKey]
         if (candidate?.kind !== 'human') return null
         const policy = this.adapters.resolve('policy', attention.policyRef, attention)

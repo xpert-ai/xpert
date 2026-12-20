@@ -247,7 +247,7 @@ export function registerManagedCases3(fixture: ReturnType<typeof managedPipeline
             contributionKey: 'neutral',
             templateRef: fixture.configuration.binding.templateRef,
             requestId: randomUUID(),
-            assistants: {},
+            appointmentIds: {},
             parameters: {}
         }
         const first = await catalog.configure(fixture.context, input)

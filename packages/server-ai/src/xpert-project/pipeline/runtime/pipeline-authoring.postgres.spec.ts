@@ -253,7 +253,7 @@ suite('Published file template -> Assistant tools -> native parallel runtime', (
             contributionKey: `agent-pipeline:${receipt.reference.bindingId}:assessment`,
             templateRef,
             reference: receipt.templates[0],
-            assistants: {},
+            appointmentIds: {},
             parameters: {}
         }
         const bound = projectPipelineConfigureReceiptSchema.parse(

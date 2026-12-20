@@ -1,3 +1,4 @@
+import { ProjectPipelineAppointmentsService } from './pipeline-appointments.service'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { ForbiddenException } from '@nestjs/common'
 import { Test, type TestingModule } from '@nestjs/testing'
@@ -138,6 +139,14 @@ async function fixture(ownerType = UserType.COMMUNICATION) {
     const module = await Test.createTestingModule({
         providers: [
             ProjectPipelineAssistantBridgeService,
+            {
+                provide: ProjectPipelineAppointmentsService,
+                useValue: {
+                    assertCurrent: jest.fn(),
+                    assertOperation: jest.fn(),
+                    eligible: jest.fn().mockResolvedValue([])
+                }
+            },
             {
                 provide: getRepositoryToken(ProjectPipelineOperationEntity),
                 useValue: { createQueryBuilder: () => query }

@@ -105,6 +105,7 @@ export class ProjectPipelineRecoveryService {
                     )
                 )
             const executor = run.bindingSnapshot.executorBindings?.[spec.executorSlot]
+            if (executor?.kind === 'assistant') await this.assistants.checkOperation(c, row)
             if (
                 executor?.kind === 'assistant' &&
                 row.assistantIntent &&
@@ -158,7 +159,13 @@ export class ProjectPipelineRecoveryService {
         if (!mode || operation.id !== input.operationId) throw pipelineProjectionConflict('RECOVERY_STATE_CONFLICT')
         if (mode === 'retry-once' && (operation.attempt >= 20 || !this.retrySupported(c, operation)))
             throw pipelineProjectionConflict('OPERATION_RETRY_UNSAFE')
-        const claim = await this.store.request(c, input, mode, () => this.authorize(c))
+        const claim = await this.store.request(
+            c,
+            input,
+            mode,
+            () => this.authorize(c),
+            (row) => this.assistants.checkOperation(c, row)
+        )
         if (!claim) return
         try {
             const intent = pipelineAssistantIntentSchema.parse(claim.assistantIntent)
@@ -180,6 +187,7 @@ export class ProjectPipelineRecoveryService {
                     }
                 }
                 await this.access.assertEdit(context)
+                await this.assistants.checkOperation(context, operation, intent.xpertId)
                 const target = await this.assistants.resolve(context, intent.xpertId)
                 if (target.workspaceId !== intent.workspaceId || target.publishedVersion !== intent.publishedVersion)
                     throw pipelineProjectionConflict('EXECUTOR_VERSION_CHANGED')

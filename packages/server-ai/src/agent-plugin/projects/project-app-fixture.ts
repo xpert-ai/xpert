@@ -59,7 +59,7 @@ export async function writeProjectAppFixture(root: string) {
             roleBindings: {},
             parameters: {},
             executorBindings: {
-                assistant: { kind: 'assistant', roleKey: 'assistant', selectionKey: 'configure-assistant' }
+                assistant: { kind: 'assistant', roleKey: 'assistant', selectionKey: null, appointmentId: null }
             },
             limits: { maxConcurrentExecutions: 1, maxTechnicalAttemptsPerNode: 3 }
         }

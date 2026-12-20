@@ -89,7 +89,9 @@ describe('Project Pipeline catalog dependency checks', () => {
       ...configuration,
       binding: {
         ...configuration.binding,
-        executorBindings: { checker: { roleKey: 'checker', kind: 'assistant', selectionKey: 'checker' } }
+        executorBindings: {
+          checker: { roleKey: 'checker', kind: 'assistant', selectionKey: null, appointmentId: null }
+        }
       }
     })
     expect(parsed.success).toBe(false)

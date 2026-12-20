@@ -329,7 +329,7 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         if (actionKey === 'pipeline-configurations')
             return {
                 success: true,
-                data: await this.pipelineCatalog.bindings(
+                data: await this.pipelineCatalog.bindingView(
                     this.context(context),
                     pipelineBindingsPageInput.parse(request.input)
                 )

@@ -17,6 +17,27 @@ const participantSelection = z
   })
   .strict()
 
+/** An Assistant slot is either unassigned in a template or bound to one specific appointment. */
+const assistantExecutor = participantSelection
+  .extend({
+    kind: z.literal('assistant'),
+    roleKey: projectPipelineKeySchema,
+    selectionKey: z.string().uuid().nullable(),
+    appointmentId: z.string().uuid().nullable()
+  })
+  .refine((slot) => (slot.appointmentId === null) === (slot.selectionKey === null), 'ASSISTANT_APPOINTMENT_MISMATCH')
+
+const otherExecutor = participantSelection
+  .extend({
+    kind: projectPipelineParticipantKindSchema.exclude(['assistant']),
+    roleKey: projectPipelineKeySchema,
+    workspaceId: z.string().uuid().optional()
+  })
+  .superRefine((executor, context) => {
+    if (executor.workspaceId && executor.kind !== 'runtime_binding')
+      context.addIssue({ code: 'custom', message: 'RUNTIME_WORKSPACE_ONLY', path: ['workspaceId'] })
+  })
+
 export const projectPipelineBindingSchema = z
   .object({
     templateRef: projectPipelineRefSchema,
@@ -31,17 +52,7 @@ export const projectPipelineBindingSchema = z
             context.addIssue({ code: z.ZodIssueCode.custom, path: ['approval'], message: 'HUMAN_BINDING_REQUIRED' })
         })
     ),
-    executorBindings: z
-      .record(
-        projectPipelineKeySchema,
-        participantSelection
-          .extend({ roleKey: projectPipelineKeySchema, workspaceId: z.string().uuid().optional() })
-          .superRefine((executor, context) => {
-            if (executor.workspaceId && executor.kind !== 'runtime_binding')
-              context.addIssue({ code: 'custom', message: 'RUNTIME_WORKSPACE_ONLY', path: ['workspaceId'] })
-          })
-      )
-      .optional(),
+    executorBindings: z.record(projectPipelineKeySchema, z.union([assistantExecutor, otherExecutor])).optional(),
     providerConfiguration: z.record(projectPipelineKeySchema, projectPipelineJsonSchema).optional(),
     parameters: z.record(projectPipelineKeySchema, projectPipelineJsonSchema),
     limits: z

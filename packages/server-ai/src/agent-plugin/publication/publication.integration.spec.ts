@@ -441,7 +441,7 @@ suite('Pipeline publication: real PostgreSQL, immutable files and durable receip
             contribution.configurations[0],
             installed.template.form,
             {
-                assistants: { assistant: scope.xpertId },
+                assistants: { assistant: { xpertId: scope.xpertId, appointmentId: randomUUID() } },
                 parameters: {}
             }
         )

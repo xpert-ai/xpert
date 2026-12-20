@@ -104,7 +104,10 @@ it('allows only a live human manager and validates original execution identity b
                 provide: ProjectPipelineEvidenceService,
                 useValue: { inputs: jest.fn(), outputs: verifyOutputs, verify: jest.fn() }
             },
-            { provide: ProjectPipelineAssistantBridgeService, useValue: { resolve: target } },
+            {
+                provide: ProjectPipelineAssistantBridgeService,
+                useValue: { resolve: target, checkOperation: jest.fn() }
+            },
             { provide: CommandBus, useValue: { execute: commands } }
         ]
     }).compile()

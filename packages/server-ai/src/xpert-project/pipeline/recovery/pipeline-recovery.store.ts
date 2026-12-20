@@ -106,7 +106,8 @@ export class ProjectPipelineRecoveryStore {
         c: ProjectPipelineContext,
         input: ProjectPipelineOperationAction,
         mode: PipelineRecoveryRecord['mode'],
-        authorize: () => Promise<void>
+        authorize: () => Promise<void>,
+        authorizeAssistant: (row: ProjectPipelineOperationEntity) => Promise<void>
     ) {
         return this.db.transaction(async (manager) => {
             await lockManagedProject(manager, c)
@@ -119,6 +120,8 @@ export class ProjectPipelineRecoveryStore {
                 return null
             assertPipelineDispatchEnabled()
             const current = await this.current(c, row, manager)
+            if (current.run.bindingSnapshot?.executorBindings?.[current.spec.executorSlot]?.kind === 'assistant')
+                await authorizeAssistant(row)
             if (mode === 'retry-once' && !current.canReplay) throw pipelineProjectionConflict('OPERATION_RETRY_UNSAFE')
             const now = ((await manager.query('SELECT clock_timestamp() AS now')) as Array<{ now: Date }>)[0].now
             if (row.leaseExpiresAt && row.leaseExpiresAt > now) throw pipelineProjectionConflict('RECOVERY_IN_PROGRESS')

@@ -49,13 +49,15 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
     const guards = { assertCanRead: jest.fn(), assertCanManage: jest.fn() }
     const access = { assertManage: jest.fn(), listReadable: jest.fn() },
         contributions = { listForActor: jest.fn() }
-    const assistants = { resolve: jest.fn(), candidate: jest.fn() },
+    const assistants = { eligible: jest.fn(), resolve: jest.fn(), candidate: jest.fn() },
         launch = { configure: jest.fn() }
     const runtimes = { resolve: jest.fn(), candidates: jest.fn() }
     const saved = { list: jest.fn() }
     const types = { installationFor: jest.fn() }
     const actor = { userId: 'user', tenantId: 'tenant', organizationId: 'organization' }
-    const assistantId = randomUUID()
+    const assistantId = randomUUID(),
+        appointmentId = randomUUID(),
+        otherAppointmentId = randomUUID()
     const runtimeSelection = { bindingId: randomUUID(), workspaceId: randomUUID() }
     const proposal = z
         .object({ template: z.unknown(), binding: z.unknown() })
@@ -89,7 +91,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         requestId: randomUUID(),
         contributionKey: 'neutral',
         templateRef: configuration.binding.templateRef,
-        assistants: { correctness: assistantId, security: assistantId },
+        appointmentIds: { correctness: appointmentId, security: appointmentId },
         runtimes: { verifier: runtimeSelection },
         parameters: { automaticRepair: false }
     })
@@ -176,6 +178,11 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         const project = { ...configuration.template.projectTypes[0], canManage: true, assistantIds: [assistantId] }
         access.listReadable.mockResolvedValue([project])
         access.assertManage.mockResolvedValue(project)
+        assistants.eligible.mockImplementation(async (_context, config: typeof configuration) =>
+            config.binding.executorBindings?.assistant
+                ? [{ xpertId: assistantId, roleKey: 'assistant', appointmentId: otherAppointmentId }]
+                : [{ xpertId: assistantId, roleKey: 'reviewer', appointmentId }]
+        )
         assistants.candidate.mockResolvedValue({ id: assistantId, name: 'Bound Assistant', publishedVersion: '1' })
         runtimes.candidates.mockResolvedValue([])
         launch.configure.mockResolvedValue({ bindingId: randomUUID(), revision: 1, definitionDigest: 'digest' })
@@ -223,16 +230,10 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         )
         expect(launch.configure).not.toHaveBeenCalled()
     })
-    it('initializes the sole App pipeline with its Assistant and stable idempotency key', async () => {
+    it('requires an explicit choice even for a single candidate', async () => {
         selectApp()
-        await expect(initialize()).resolves.toMatchObject({ status: 'configured' })
-        const first = launch.configure.mock.calls[0]
-        expect(first[1].configuration.binding.executorBindings.assistant.selectionKey).toBe(assistantId)
-        expect(first[2]).toBe(true)
-        expect(commands.execute).toHaveBeenCalledWith(new RetainAgentProjectAppCommand(installed.reference))
-        await initialize()
-        expect(launch.configure.mock.calls[1][1].requestId).toBe(first[1].requestId)
-        expect(first[1].configuration.template).toEqual(installed.app.configuration.template)
+        await expect(initialize()).resolves.toEqual({ status: 'configuration_required' })
+        expect(launch.configure).not.toHaveBeenCalled()
     })
     it('keeps any existing configuration without looking up newer package defaults', async () => {
         saved.list.mockResolvedValue({ items: [{ id: 'manual-binding' }], next: null })
@@ -269,10 +270,14 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         await expect(initialize()).resolves.toEqual({ status: 'configuration_required' })
         expect(launch.configure).not.toHaveBeenCalled()
     })
-    it('does not suppress executor authorization failures during automatic setup', async () => {
-        selectApp()
-        assistants.resolve.mockRejectedValueOnce(new ForbiddenException())
-        await expect(initialize()).rejects.toBeInstanceOf(ForbiddenException)
+    it('rejects old, cross-role and caller-selected Assistant identities', async () => {
+        const request = input()
+        expect(
+            (await post({ ...request, appointmentIds: { correctness: randomUUID(), security: appointmentId } })).status
+        ).toBe(400)
+        assistants.eligible.mockResolvedValueOnce([{ xpertId: assistantId, roleKey: 'writer', appointmentId }])
+        expect((await post(request)).status).toBe(400)
+        expect((await post({ ...request, assistants: { correctness: assistantId } })).status).toBe(400)
         expect(launch.configure).not.toHaveBeenCalled()
     })
     it('filters by persisted project type and rejects a mismatched save before resolving executors', async () => {
@@ -301,8 +306,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         expect(response.status).toBe(200)
         expect(await response.json()).toMatchObject({
             canManage: true,
-            items: [{ contributionKey: 'neutral' }],
-            assistants: [{ id: assistantId }]
+            items: [{ contributionKey: 'neutral', assistants: [{ id: assistantId, appointmentId }] }]
         })
         expect(guards.assertCanRead).toHaveBeenCalledWith('project')
         expect(contributions.listForActor).toHaveBeenCalledWith(actor)
@@ -335,7 +339,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
                 requestId: randomUUID(),
                 contributionKey: response.items[0].contributionKey,
                 templateRef: template.template.form.templateRef,
-                assistants: { assistant: assistantId },
+                appointmentIds: { assistant: otherAppointmentId },
                 parameters: {}
             },
             false,
@@ -348,7 +352,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
                     requestId: randomUUID(),
                     contributionKey: contribution.key,
                     templateRef: configuration.binding.templateRef,
-                    assistants: {},
+                    appointmentIds: {},
                     parameters: {}
                 },
                 false,
@@ -375,12 +379,12 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
             outcome: 'not_applied',
             issues: [{ path: ['templateRef'], ref: configuration.binding.templateRef }]
         })
-        const invalidFields = await post({ ...body, assistants: {} })
+        const invalidFields = await post({ ...body, appointmentIds: {} })
         expect(invalidFields.status).toBe(400)
         expect(await invalidFields.json()).toMatchObject({
             code: 'PIPELINE_CONFIGURATION_FIELDS_MISMATCH',
             outcome: 'not_applied',
-            issues: [{ path: ['assistants'], message: expect.any(String) }]
+            issues: [{ path: ['appointmentIds'], message: expect.any(String) }]
         })
         expect(launch.configure).not.toHaveBeenCalled()
         expect((await post(body)).status).toBe(200)
@@ -388,11 +392,11 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
     })
     it('does not expose configuration or candidates to readers and omits revoked candidates', async () => {
         access.listReadable.mockResolvedValueOnce([{ canManage: false }])
-        expect(await (await fetch(base)).json()).toEqual({ canManage: false, items: [], assistants: [] })
+        expect(await (await fetch(base)).json()).toEqual({ canManage: false, items: [] })
         expect(contributions.listForActor).not.toHaveBeenCalled()
         expect(queries.execute).not.toHaveBeenCalled()
         assistants.candidate.mockRejectedValueOnce(new ForbiddenException())
-        expect(await (await fetch(base)).json()).toMatchObject({ assistants: [] })
+        expect(await (await fetch(base)).json()).toMatchObject({ items: [{ assistants: [] }] })
     })
     const selectInstalledApp = () => {
         listApps.mockResolvedValue([installed])
@@ -407,7 +411,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
             requestId: randomUUID(),
             contributionKey: `agent-app:${installed.reference.bindingId}:${installed.reference.key}`,
             templateRef: installed.app.configuration.binding.templateRef,
-            assistants: { assistant: assistantId },
+            appointmentIds: { assistant: otherAppointmentId },
             parameters: {}
         }
     }
@@ -439,7 +443,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         expect(commands.execute).toHaveBeenCalledWith(new RetainAgentProjectAppCommand(installed.reference))
         expect(launch.configure.mock.calls[0][1].configuration.binding).toMatchObject({
             parameters: { agentProjectApp: installed.reference },
-            executorBindings: { assistant: { selectionKey: assistantId } }
+            executorBindings: { assistant: { selectionKey: assistantId, appointmentId: otherAppointmentId } }
         })
         expect(installed.app.configuration.binding.parameters).not.toHaveProperty('agentProjectApp')
     })
@@ -522,14 +526,19 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
                             ...configuration.binding.executorBindings,
                             correctness: {
                                 ...configuration.binding.executorBindings.correctness,
-                                selectionKey: assistantId
+                                selectionKey: assistantId,
+                                appointmentId
                             },
                             verifier: {
                                 ...configuration.binding.executorBindings.verifier,
                                 selectionKey: runtimeSelection.bindingId,
                                 workspaceId: runtimeSelection.workspaceId
                             },
-                            security: { ...configuration.binding.executorBindings.security, selectionKey: assistantId }
+                            security: {
+                                ...configuration.binding.executorBindings.security,
+                                selectionKey: assistantId,
+                                appointmentId
+                            }
                         }
                     }
                 }
@@ -675,7 +684,9 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
                 executorBindings: Object.fromEntries(
                     Object.entries(configuration.binding.executorBindings!).map(([slot, executor]) => [
                         slot,
-                        executor.kind === 'assistant' ? { ...executor, kind: 'runtime_binding' } : executor
+                        executor.kind === 'assistant'
+                            ? { roleKey: executor.roleKey, kind: 'runtime_binding', selectionKey: slot }
+                            : executor
                     ])
                 )
             }
@@ -696,7 +707,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         const selection = { bindingId: randomUUID(), workspaceId: randomUUID() }
         const body = {
             ...input(),
-            assistants: {},
+            appointmentIds: {},
             runtimes: { correctness: selection, security: selection, verifier: runtimeSelection }
         }
         expect((await post(body)).status).toBe(200)
@@ -743,8 +754,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
             for (const suffix of ['', '?protocol=1', '?protocol=2'])
                 expect(await (await fetch(`${base}${suffix}`)).json()).toMatchObject({
                     canManage: true,
-                    items: [{ contributionKey: contribution.key }],
-                    assistants: [{ id: assistantId }]
+                    items: [{ contributionKey: contribution.key, assistants: [{ id: assistantId, appointmentId }] }]
                 })
             const response = await post(input())
             expect(response.status).toBe(200)

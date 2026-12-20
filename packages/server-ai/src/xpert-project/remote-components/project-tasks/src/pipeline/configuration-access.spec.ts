@@ -132,7 +132,7 @@ async function fill() {
         container.querySelector('select')!,
         JSON.stringify([item.contributionKey, item.configuration.binding.templateRef])
     )
-    await select(container.querySelectorAll('select')[1], catalog.assistants[0].id)
+    await select(container.querySelectorAll('select')[1], catalog.items[0].assistants[0].appointmentId)
     expect(button('保存配置').disabled).toBe(false)
 }
 
@@ -146,7 +146,7 @@ it('renders the localized template, form and Assistant slot without changing the
     const key = JSON.stringify([item.contributionKey, item.configuration.binding.templateRef])
     await mount('zh-Hant')
     await select(container.querySelector('select')!, key)
-    await select(container.querySelectorAll('select')[1], catalog.assistants[0].id)
+    await select(container.querySelectorAll('select')[1], catalog.items[0].assistants[0].appointmentId)
     expect(container.querySelector('button[aria-label="關閉"]')).not.toBeNull()
     for (const phrase of ['專案審查', '流程設定', '分析助理', '讀取檔案', '儲存設定']) {
         expect(container.textContent).toContain(phrase)
@@ -160,7 +160,7 @@ it('renders the localized template, form and Assistant slot without changing the
     await mount('en')
     expect(container.querySelector('button[aria-label="Close"]')).not.toBeNull()
     expect(container.querySelector('select')?.value).toBe(key)
-    expect(container.querySelectorAll('select')[1].value).toBe(catalog.assistants[0].id)
+    expect(container.querySelectorAll('select')[1].value).toBe(catalog.items[0].assistants[0].appointmentId)
     expect(button('Save configuration').disabled).toBe(false)
     expect(onConfigured).not.toHaveBeenCalled()
 })
@@ -186,7 +186,7 @@ it('discovers historical file versions and saves their exact reference without a
         container.querySelector('select')!,
         JSON.stringify([item.contributionKey, item.configuration.binding.templateRef])
     )
-    await select(container.querySelectorAll('select')[1], catalog.assistants[0].id)
+    await select(container.querySelectorAll('select')[1], catalog.items[0].assistants[0].appointmentId)
     await act(async () => button('保存配置').click())
     expect(request).toHaveBeenCalledWith('executeAction', {
         actionKey: 'pipeline-configure',

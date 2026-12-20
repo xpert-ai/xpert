@@ -47,7 +47,7 @@ export const configuration = projectPipelineConfigurationSchema.parse({
   binding: {
     templateRef: 'neutral.check@1.0.0',
     roleBindings: {},
-    executorBindings: { worker: { kind: 'assistant', roleKey: 'worker', selectionKey: 'choose-worker' } },
+    executorBindings: { worker: { kind: 'assistant', roleKey: 'worker', selectionKey: null, appointmentId: null } },
     parameters: {
       enabled: true,
       threshold: 2,
@@ -75,7 +75,9 @@ export const form = projectPipelineConfigurationFormSchema.parse({
   ]
 })
 const input = () => ({
-  assistants: { worker: '00000000-0000-4000-8000-000000000001' },
+  assistants: {
+    worker: { xpertId: '00000000-0000-4000-8000-000000000001', appointmentId: '00000000-0000-4000-8000-000000000002' }
+  },
   parameters: { enabled: false, threshold: 5, tags: ['one'], level: 'normal', modes: ['safe'], title: 'Configured' }
 })
 
@@ -150,8 +152,36 @@ describe('Plugin-declared Pipeline configuration forms', () => {
     expect(result.binding.limits).toEqual(configuration.binding.limits)
     expect(result.binding.parameters).toEqual({ ...input().parameters, immutable: 'owned-by-plugin' })
     expect(configuration.binding.parameters['enabled']).toBe(true)
-    expect(configuration.binding.executorBindings?.['worker'].selectionKey).toBe('choose-worker')
-    expect(validateProjectPipelineConfigurationForm(configuration, form)).toBeDefined()
+    const slot = input().assistants.worker
+    expect(result.binding.executorBindings?.['worker']).toMatchObject({
+      selectionKey: slot.xpertId,
+      appointmentId: slot.appointmentId
+    })
+    expect(configuration.binding.executorBindings?.['worker'].selectionKey).toBeNull()
+    expect(validateProjectPipelineConfigurationForm(configuration, form).binding.executorBindings).toEqual(
+      configuration.binding.executorBindings
+    )
+    expect(() => validateProjectPipelineConfigurationForm(result, form)).toThrow()
+  })
+  it('rejects missing, partial and malformed appointments and appointments on service slots', () => {
+    const slot = input().assistants.worker
+    for (const patch of [
+      { kind: 'assistant', selectionKey: slot.xpertId },
+      { kind: 'assistant', selectionKey: null, appointmentId: slot.appointmentId },
+      { kind: 'assistant', selectionKey: slot.xpertId, appointmentId: null },
+      { kind: 'assistant', selectionKey: slot.xpertId, appointmentId: 'wrong' },
+      { kind: 'service', selectionKey: 'service', appointmentId: slot.appointmentId }
+    ]) {
+      expect(
+        projectPipelineConfigurationSchema.safeParse({
+          ...configuration,
+          binding: {
+            ...configuration.binding,
+            executorBindings: { worker: { roleKey: 'worker', ...patch } }
+          }
+        }).success
+      ).toBe(false)
+    }
   })
   it.each([
     { enabled: 'true' },
@@ -234,7 +264,7 @@ describe('Plugin-declared Pipeline configuration forms', () => {
       workspaceId: runtimes.worker.workspaceId
     })
     expect(result.template).toEqual(runtime.template)
-    expect(runtime.binding.executorBindings?.['worker'].workspaceId).toBeUndefined()
+    expect(runtime.binding.executorBindings?.['worker']).not.toHaveProperty('workspaceId')
     expect(validateProjectPipelineConfigurationForm(runtime, runtimeForm)).toBeDefined()
     expect(() => configureProjectPipelineFromForm(runtime, runtimeForm, { ...input(), assistants: {} })).toThrow()
     expect(() =>
@@ -251,11 +281,16 @@ describe('Plugin-declared Pipeline configuration forms', () => {
   })
   it('rejects Runtime credential injection and workspace selection on an Assistant executor', () => {
     const value = {
-      ...input(),
-      requestId: input().assistants.worker,
+      parameters: input().parameters,
+      appointmentIds: { worker: input().assistants.worker.appointmentId },
+      requestId: input().assistants.worker.xpertId,
       contributionKey: 'neutral',
       templateRef: form.templateRef
     }
+    expect(projectPipelineCatalogConfigureSchema.safeParse(value).success).toBe(true)
+    expect(
+      projectPipelineCatalogConfigureSchema.safeParse({ ...value, assistants: { worker: value.requestId } }).success
+    ).toBe(false)
     expect(
       projectPipelineCatalogConfigureSchema.safeParse({
         ...value,

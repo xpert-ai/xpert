@@ -509,12 +509,14 @@
       "correctness": {
         "roleKey": "reviewer",
         "kind": "assistant",
-        "selectionKey": "correctness-assistant"
+        "selectionKey": null,
+        "appointmentId": null
       },
       "security": {
         "roleKey": "reviewer",
         "kind": "assistant",
-        "selectionKey": "security-assistant"
+        "selectionKey": null,
+        "appointmentId": null
       },
       "verifier": {
         "roleKey": "verifier",

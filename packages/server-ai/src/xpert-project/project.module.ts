@@ -194,6 +194,7 @@ import { ProjectPipelineRoundService } from './pipeline/runtime/pipeline-round.s
 import { ProjectPipelineLifecycleService } from './pipeline/runtime/pipeline-lifecycle.service'
 import { AuthorizeProjectPipelineRuntimeHandler } from './pipeline/runtime/pipeline-runtime-access.handler'
 import { ProjectPipelineAssistantBridgeService } from './pipeline/runtime/pipeline-assistant-bridge.service'
+import { ProjectPipelineAppointmentsService } from './pipeline/runtime/pipeline-appointments.service'
 import { ProjectPipelineProviderActionStore } from './pipeline/provider-actions/provider-action.store'
 import { ProjectPipelineProviderActionsService } from './pipeline/provider-actions/provider-actions.service'
 import { ProjectPipelineProviderActionWorkerService } from './pipeline/provider-actions/provider-action-worker.service'
@@ -300,6 +301,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectPipelineProviderActionsService,
         ProjectPipelineProviderActionWorkerService,
         ProjectPipelineAssistantBridgeService,
+        ProjectPipelineAppointmentsService,
         ProjectPipelineRuntimeBridgeService,
         AuthorizeProjectPipelineRuntimeHandler,
         ProjectPipelineRoundService,

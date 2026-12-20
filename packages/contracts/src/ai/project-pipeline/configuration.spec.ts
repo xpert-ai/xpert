@@ -156,7 +156,7 @@ describe('Project Pipeline public configuration', () => {
       ...config.binding,
       executorBindings: {
         ...config.binding.executorBindings,
-        publisher: { roleKey: 'system', kind: 'assistant', selectionKey: 'publisher' }
+        publisher: { roleKey: 'system', kind: 'assistant', selectionKey: null, appointmentId: null }
       }
     }
     expect(codes({ binding, schemaVersion: 1, template: { ...template, roles: mixedRole } })).toContain(
@@ -180,7 +180,7 @@ describe('Project Pipeline public configuration', () => {
           ...config.binding,
           executorBindings: {
             ...config.binding.executorBindings,
-            verifier: { roleKey: 'reviewer', kind: 'assistant', selectionKey: 'reviewer' }
+            verifier: { roleKey: 'reviewer', kind: 'assistant', selectionKey: null, appointmentId: null }
           }
         }
       })

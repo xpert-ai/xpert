@@ -19,7 +19,7 @@ async function fixture() {
     const resources = { resolve: jest.fn(), read: jest.fn() }
     const validation = { capabilities: jest.fn() }
     const catalog = {
-        list: jest.fn().mockResolvedValue({ items: [], assistants: [], runtimeBindings: [] }),
+        list: jest.fn().mockResolvedValue({ items: [], runtimeBindings: [] }),
         configure: jest.fn()
     }
     const module = await Test.createTestingModule({
@@ -168,7 +168,7 @@ describe('configurable platform Pipeline authoring tools', () => {
                 requestId: randomUUID(),
                 contributionKey: 'example',
                 templateRef: 'example@hash',
-                assistants: {},
+                appointmentIds: {},
                 parameters: {}
             })
         ).toMatchObject({
@@ -200,7 +200,7 @@ describe('configurable platform Pipeline authoring tools', () => {
             requestId: randomUUID(),
             contributionKey: `agent-pipeline:${reference.bindingId}:delivery`,
             templateRef: 'example.delivery@1',
-            assistants: {},
+            appointmentIds: {},
             parameters: {}
         }
         await f.invoke('project_pipeline_configure', { ...input, reference })

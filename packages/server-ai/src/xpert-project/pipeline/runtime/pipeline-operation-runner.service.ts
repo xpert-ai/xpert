@@ -128,6 +128,8 @@ export class ProjectPipelineOperationRunnerService {
                 const executor =
                     spec.kind === 'work' ? run.bindingSnapshot.executorBindings?.[spec.executorSlot] : undefined
                 phase = 'prepare-or-observe'
+                if (executor?.kind === 'assistant' && claim.mode === 'evaluate')
+                    await this.assistants.checkOperation(context, operation)
                 if (
                     claim.mode === 'execute' &&
                     executor?.kind !== 'assistant' &&

@@ -1,3 +1,4 @@
+import { bindingPage } from './binding-page'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useEffect, useRef, useState } from 'react'
 import { Settings2, XIcon } from '@/icons/hugeicons'
@@ -26,7 +27,6 @@ import {
     configureProjectPipelineFromForm,
     projectPipelineCatalogSchema,
     agentPipelineTemplateReferenceSchema,
-    projectPipelineConfigurationPageSchema,
     type ProjectPipelineCatalog,
     type ProjectPipelineNativeModelBudget,
     type ProjectPipelineConfiguration,
@@ -66,7 +66,7 @@ export function PipelineConfiguration({
     const [catalog, setCatalog] = useState<ProjectPipelineCatalog | null>(null),
         [open, setOpen] = useState(initialOpen)
     const [selected, setSelected] = useState(''),
-        [assistants, setAssistants] = useState<Record<string, string>>({})
+        [appointmentIds, setAppointmentIds] = useState<Record<string, string>>({})
     const [includeVersions, setIncludeVersions] = useState(false)
     const [runtimes, setRuntimes] = useState<Record<string, ProjectPipelineRuntimeSelection>>({})
     const [parameters, setParameters] = useState<Record<string, ProjectPipelineJsonValue>>({})
@@ -77,6 +77,7 @@ export function PipelineConfiguration({
         [saved, setSaved] = useState(false)
     const [bindings, setBindings] = useState<ProjectPipelineSavedConfiguration[]>([]),
         [next, setNext] = useState<string | null>(null)
+    const [unavailable, setUnavailable] = useState<Array<ProjectPipelineConfiguration['template']['title']>>([])
     const requestKey = useRef<{ input: string; id: string } | null>(null)
     const commandUnavailable = catalog?.commandCapability?.allowed !== true
     useEffect(() => {
@@ -104,11 +105,10 @@ export function PipelineConfiguration({
         let active = true
         void request('executeAction', { actionKey: 'pipeline-configurations', input: { protocol: 3 } })
             .then((value) => {
-                const page = z
-                    .object({ success: z.literal(true), data: projectPipelineConfigurationPageSchema })
-                    .parse(value).data
+                const page = z.object({ success: z.literal(true), data: bindingPage }).parse(value).data
                 if (active) {
                     setBindings(page.items)
+                    setUnavailable(page.unavailable)
                     setNext(page.next)
                 }
             })
@@ -127,13 +127,21 @@ export function PipelineConfiguration({
             item.configuration.binding,
             catalog?.hostCapabilities ?? { protocols: [], features: {} }
         ).length > 0
+    const eligible = (slot: string) => {
+        const executor = item?.configuration.binding.executorBindings?.[slot]
+        return (
+            item?.assistants.filter(
+                (candidate) => executor?.kind === 'assistant' && candidate.roleKey === executor.roleKey
+            ) ?? []
+        )
+    }
     const unavailableSlots =
         item?.form?.assistantSlots.filter(
             (field) =>
-                assistants[field.slot] &&
-                !catalog?.assistants.some((assistant) => assistant.id === assistants[field.slot])
+                appointmentIds[field.slot] &&
+                !eligible(field.slot).some((assistant) => assistant.appointmentId === appointmentIds[field.slot])
         ) ?? []
-    const incompleteSelection = item?.form?.assistantSlots.some((field) => !assistants[field.slot]) ?? false
+    const incompleteSelection = item?.form?.assistantSlots.some((field) => !appointmentIds[field.slot]) ?? false
     const runtimeState =
         item?.form && catalog
             ? runtimeSelectionState(item.form, runtimes, catalog)
@@ -157,14 +165,11 @@ export function PipelineConfiguration({
                 ])
             )
         )
-        setAssistants(
+        setAppointmentIds(
             Object.fromEntries(
                 (selected?.form?.assistantSlots ?? []).map((field) => {
-                    const id = configuration!.binding.executorBindings?.[field.slot].selectionKey
-                    return [
-                        field.slot,
-                        copy ? (id ?? '') : catalog?.assistants.some((item) => item.id === id) ? id! : ''
-                    ]
+                    const slot = copy?.binding.executorBindings?.[field.slot]
+                    return [field.slot, slot?.kind === 'assistant' ? (slot.appointmentId ?? '') : '']
                 })
             )
         )
@@ -189,7 +194,13 @@ export function PipelineConfiguration({
             return
         try {
             configureProjectPipelineFromForm(item.configuration, item.form, {
-                assistants,
+                assistants: Object.fromEntries(
+                    item.form.assistantSlots.map(({ slot }) => {
+                        const candidate = eligible(slot).find((row) => row.appointmentId === appointmentIds[slot])
+                        if (!candidate) throw new Error('ASSISTANT_APPOINTMENT_UNAVAILABLE')
+                        return [slot, { xpertId: candidate.id, appointmentId: candidate.appointmentId }]
+                    })
+                ),
                 runtimes,
                 parameters,
                 nativeModelBudget
@@ -200,7 +211,7 @@ export function PipelineConfiguration({
             const input = {
                 contributionKey: item.contributionKey,
                 templateRef: item.configuration.binding.templateRef,
-                assistants,
+                appointmentIds,
                 runtimes,
                 parameters,
                 ...(reference.success ? { reference: reference.data } : {}),
@@ -340,7 +351,7 @@ export function PipelineConfiguration({
                                     {!!item.form.assistantSlots.length && (
                                         <section className="space-y-3">
                                             <h3 className="text-sm font-medium">{t.assistants}</h3>
-                                            {!catalog?.assistants.length && (
+                                            {item.form.assistantSlots.some((field) => !eligible(field.slot).length) && (
                                                 <p className="text-sm text-muted-foreground">{t.noAssistants}</p>
                                             )}
                                             {!!unavailableSlots.length && (
@@ -377,11 +388,13 @@ export function PipelineConfiguration({
                                                                 (unavailable) => unavailable.slot === field.slot
                                                             )
                                                                 ? ''
-                                                                : assistants[field.slot]
+                                                                : appointmentIds[field.slot]
                                                         }
-                                                        disabled={busy || commandUnavailable}
+                                                        disabled={
+                                                            busy || commandUnavailable || !eligible(field.slot).length
+                                                        }
                                                         onValueChange={(value) => {
-                                                            setAssistants((previous) => ({
+                                                            setAppointmentIds((previous) => ({
                                                                 ...previous,
                                                                 [field.slot]: value
                                                             }))
@@ -392,8 +405,11 @@ export function PipelineConfiguration({
                                                             <SelectValue placeholder={t.chooseAssistant} />
                                                         </SelectTrigger>
                                                         <SelectContent>
-                                                            {catalog?.assistants.map((assistant) => (
-                                                                <SelectItem key={assistant.id} value={assistant.id}>
+                                                            {eligible(field.slot).map((assistant) => (
+                                                                <SelectItem
+                                                                    key={assistant.appointmentId}
+                                                                    value={assistant.appointmentId}
+                                                                >
                                                                     {assistant.name} · {assistant.publishedVersion}
                                                                 </SelectItem>
                                                             ))}
@@ -485,9 +501,14 @@ export function PipelineConfiguration({
                             {t.saved}
                         </p>
                     )}
-                    {!!bindings.length && (
+                    {(!!bindings.length || !!unavailable.length || !!next) && (
                         <section className="space-y-2 border-t pt-4">
                             <h3 className="text-sm font-medium">{t.savedList}</h3>
+                            {unavailable.map((title, index) => (
+                                <p key={index} className="text-sm text-muted-foreground">
+                                    {label(title, locale)} · {t.invalidConfiguration}
+                                </p>
+                            ))}
                             {bindings.map((binding) => {
                                 const source = catalog?.items.find(
                                     (item) =>
@@ -538,7 +559,7 @@ export function PipelineConfiguration({
                                                 const page = z
                                                     .object({
                                                         success: z.literal(true),
-                                                        data: projectPipelineConfigurationPageSchema
+                                                        data: bindingPage
                                                     })
                                                     .parse(value).data
                                                 setBindings((previous) => [
@@ -547,6 +568,7 @@ export function PipelineConfiguration({
                                                         (item) => !previous.some((saved) => saved.id === item.id)
                                                     )
                                                 ])
+                                                setUnavailable((previous) => [...previous, ...page.unavailable])
                                                 setNext(page.next)
                                             })
                                             .catch(() => setError(t.unavailable))

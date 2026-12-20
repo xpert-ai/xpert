@@ -133,11 +133,11 @@ integration('manual pipeline recovery transactions', () => {
         })
         const blocked = { response: { code: 'RECOVERY_EXECUTION_NOT_SETTLED' } }
         await expect(
-            store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize)
+            store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize, authorize)
         ).rejects.toMatchObject(blocked)
-        await expect(store.request(f.context, action(current), 'reconcile-result', authorize)).rejects.toMatchObject(
-            blocked
-        )
+        await expect(
+            store.request(f.context, action(current), 'reconcile-result', authorize, authorize)
+        ).rejects.toMatchObject(blocked)
         await expect(retry()).rejects.toMatchObject({ response: { code: 'OPERATION_RETRY_UNSAFE' } })
         expect(await access()).toBe('unavailable')
         await f.db.manager.update(ChatConversationThread, branch.id, { status: 'idle' })
@@ -214,8 +214,12 @@ integration('manual pipeline recovery transactions', () => {
             }
         })
         await expect(retry()).rejects.toThrow()
-        await expect(store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize)).rejects.toThrow()
-        await expect(store.request(f.context, action(current), 'reconcile-result', authorize)).rejects.toThrow()
+        await expect(
+            store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize, authorize)
+        ).rejects.toThrow()
+        await expect(
+            store.request(f.context, action(current), 'reconcile-result', authorize, authorize)
+        ).rejects.toThrow()
         row.invocation.status = 'failed'
         await calls.save(row)
         expect((await store.current(f.context, current)).canReplay).toBe(false)
@@ -227,8 +231,12 @@ integration('manual pipeline recovery transactions', () => {
         const { current, retry, ledger } = await interruptAssistant('clean')
         await ledger.controls.terminate([current.id])
         await expect(retry()).rejects.toThrow()
-        await expect(store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize)).rejects.toThrow()
-        await expect(store.request(f.context, action(current), 'reconcile-result', authorize)).rejects.toThrow()
+        await expect(
+            store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize, authorize)
+        ).rejects.toThrow()
+        await expect(
+            store.request(f.context, action(current), 'reconcile-result', authorize, authorize)
+        ).rejects.toThrow()
     })
 
     it.each(['stop', 'legacy'] as const)(
@@ -237,7 +245,9 @@ integration('manual pipeline recovery transactions', () => {
             const { current, retry } = await interruptAssistant(mode)
             expect(current.state).toBe('cancelled')
             await expect(retry()).rejects.toThrow()
-            await expect(store.request(f.context, action(current), 'reconcile-result', authorize)).rejects.toThrow()
+            await expect(
+                store.request(f.context, action(current), 'reconcile-result', authorize, authorize)
+            ).rejects.toThrow()
         }
     )
 
@@ -245,8 +255,10 @@ integration('manual pipeline recovery transactions', () => {
         const { current, retry } = await interruptAssistant('tool')
         expect(current.receipt).toMatchObject({ status: 'failed', code: 'ASSISTANT_OWNER_LOST_UNCONFIRMED' })
         await expect(retry()).rejects.toThrow()
-        await expect(store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize)).rejects.toThrow()
-        const claim = await store.request(f.context, action(current), 'reconcile-result', authorize)
+        await expect(
+            store.request(f.context, action(current, 'retry-once'), 'retry-once', authorize, authorize)
+        ).rejects.toThrow()
+        const claim = await store.request(f.context, action(current), 'reconcile-result', authorize, authorize)
         expect(claim).toBeTruthy()
         await store.complete(
             f.context,
@@ -275,7 +287,7 @@ integration('manual pipeline recovery transactions', () => {
     it('fences concurrent checks, preserves immutable failure history and replays completion', async () => {
         const { row } = await failed()
         const claims = await Promise.allSettled(
-            [1, 2].map(() => store.request(f.context, action(row), 'reconcile-result', authorize))
+            [1, 2].map(() => store.request(f.context, action(row), 'reconcile-result', authorize, authorize))
         )
         expect(claims.filter((item) => item.status === 'fulfilled')).toHaveLength(1)
         const claim = claims.find((item) => item.status === 'fulfilled')
@@ -301,7 +313,9 @@ integration('manual pipeline recovery transactions', () => {
         expect(audit).toHaveLength(1)
         expect(audit[0].payload.recovery?.previousReceipt).toEqual(row.receipt)
         process.env.XPERT_PIPELINE_DISPATCH_ENABLED = 'false'
-        await expect(store.request(f.context, action(row), 'reconcile-result', authorize)).resolves.toBeNull()
+        await expect(
+            store.request(f.context, action(row), 'reconcile-result', authorize, authorize)
+        ).resolves.toBeNull()
         expect(f.execute).toHaveBeenCalledTimes(1)
     })
     it('permits retries without a deadline but grants only one successor beyond the attempt limit', async () => {
@@ -324,14 +338,14 @@ integration('manual pipeline recovery transactions', () => {
             await f.request(() => f.runner.run(f.context, next.id))
             exhausted = await store.operation(f.context, next.id)
         }
-        await store.request(f.context, action(exhausted, 'retry-once'), 'retry-once', authorize)
+        await store.request(f.context, action(exhausted, 'retry-once'), 'retry-once', authorize, authorize)
         const next = await f.db.manager.findBy(ProjectPipelineOperationEntity, { nodeInstanceId: row.nodeInstanceId })
         expect(next.map((item) => item.attempt).sort()).toEqual([1, 2, 3, 4])
         const retry = next.find((item) => item.attempt === 4)!
         f.execute.mockResolvedValueOnce({ status: 'failed', receiptKey: retry.id, code: 'TRANSIENT_FAILURE' })
         await f.request(() => f.runner.run(f.context, retry.id))
         expect(await hasManualRetry(f.db.manager, f.context, row.nodeInstanceId, 4)).toBe(false)
-        await store.request(f.context, action(exhausted, 'retry-once'), 'retry-once', authorize)
+        await store.request(f.context, action(exhausted, 'retry-once'), 'retry-once', authorize, authorize)
         expect(await f.db.manager.countBy(ProjectPipelineOperationEntity, { nodeInstanceId: row.nodeInstanceId })).toBe(
             4
         )
@@ -348,7 +362,7 @@ integration('manual pipeline recovery transactions', () => {
                 await f.db.manager.update(ProjectPipelineRunEntity, row.runId, { createdAt: new Date(0) })
             if (kind === 'unknown')
                 await f.db.manager.update(ProjectPipelineOperationEntity, row.id, { state: 'unknown' })
-            await expect(store.request(f.context, input, 'reconcile-result', authorize)).rejects.toThrow()
+            await expect(store.request(f.context, input, 'reconcile-result', authorize, authorize)).rejects.toThrow()
             expect(
                 await f.db.manager.countBy(ProjectPipelineEventEntity, {
                     type: 'operation.recovery_requested',
@@ -359,10 +373,10 @@ integration('manual pipeline recovery transactions', () => {
     )
     it('cannot commit after cancellation or a replaced lease', async () => {
         const { row } = await failed()
-        const claim = await store.request(f.context, action(row), 'reconcile-result', authorize)
+        const claim = await store.request(f.context, action(row), 'reconcile-result', authorize, authorize)
         if (!claim) throw Error('Expected claim')
         await store.release(f.context, claim)
-        const replacement = await store.request(f.context, action(row), 'reconcile-result', authorize)
+        const replacement = await store.request(f.context, action(row), 'reconcile-result', authorize, authorize)
         await expect(
             store.complete(
                 f.context,

@@ -87,7 +87,7 @@ describe('Pipeline template command and query handlers', () => {
         const template = descriptor.pipelineTemplates![0]
         const contribution = pipelineTemplateContribution({ packageName: descriptor.name, template, reference })
         return configureProjectPipelineFromForm(contribution.configurations[0], template.form, {
-            assistants: { assistant: randomUUID() },
+            assistants: { assistant: { xpertId: randomUUID(), appointmentId: randomUUID() } },
             parameters: {}
         })
     }

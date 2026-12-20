@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import {
     projectPipelineSavedConfigurationSchema,
+    projectPipelineI18nTextSchema,
     projectPipelineCatalogProtocolSchema,
     canReadProjectPipelineConfiguration,
     projectPipelineCatalogRequestSchema,
@@ -58,12 +59,21 @@ export class ProjectPipelineBindingsService {
             .andWhere('binding.id = :id', { id: z.string().uuid().parse(bindingId) })
             .getOne()
         if (!row) throw new NotFoundException()
-        const saved = await this.serialize(context, row)
+        const entry = await this.serialize(context, row)
+        if (!entry.saved) throw pipelineProjectionConflict('PIPELINE_CONFIGURATION_INVALID')
+        const saved = entry.saved
         if (!canReadProjectPipelineConfiguration(saved.configuration, input))
             throw pipelineProjectionConflict('PIPELINE_CLIENT_UPGRADE_REQUIRED')
         return saved
     }
     async list(
+        context: ProjectPipelineContext,
+        request: ProjectPipelineCatalogRequest & { after?: string; limit?: number } = {}
+    ) {
+        const { items, next } = await this.view(context, request)
+        return { items, next }
+    }
+    async view(
         context: ProjectPipelineContext,
         request: ProjectPipelineCatalogRequest & { after?: string; limit?: number } = {}
     ) {
@@ -92,8 +102,10 @@ export class ProjectPipelineBindingsService {
             .take(input.limit + 1)
             .getMany()
         const page = rows.slice(0, input.limit)
+        const entries = await Promise.all(page.map((row) => this.serialize(context, row)))
         return {
-            items: await Promise.all(page.map((row) => this.serialize(context, row))),
+            items: entries.flatMap((entry) => (entry.saved ? [entry.saved] : [])),
+            unavailable: entries.flatMap((entry) => (entry.saved ? [] : [entry.title])),
             next: rows.length > input.limit ? page.at(-1)!.id : null
         }
     }
@@ -103,11 +115,18 @@ export class ProjectPipelineBindingsService {
             id: row.definitionId,
             ownerRef: MANAGED_PIPELINE_OWNER
         })
-        return projectPipelineSavedConfigurationSchema.parse({
+        const result = projectPipelineSavedConfigurationSchema.safeParse({
             id: row.id,
             revision: row.revision,
             createdAt: row.createdAt.toISOString(),
             configuration: { schemaVersion: 1, template: definition.definition, binding: row.configuration }
         })
+        const title = projectPipelineI18nTextSchema(240).safeParse(definition.definition?.title)
+        const valid =
+            result.success &&
+            !Object.values(result.data.configuration.binding.executorBindings ?? {}).some(
+                (executor) => executor.kind === 'assistant' && (!executor.appointmentId || !executor.selectionKey)
+            )
+        return { saved: valid ? result.data : null, title: title.success ? title.data : definition.templateKey }
     }
 }
