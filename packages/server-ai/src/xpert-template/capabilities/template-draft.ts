@@ -1,12 +1,12 @@
 import { TXpertTeamDraft } from '@xpert-ai/contracts'
 import { BadRequestException } from '@nestjs/common'
 import { t } from 'i18next'
-import { parse } from 'yaml'
+import { parseTemplateDsl } from '../utils/template-dsl'
 
 export function parseCapabilityTemplateDraft(content: string): TXpertTeamDraft {
     let value: unknown
     try {
-        value = parse(content)
+        value = parseTemplateDsl(content)
     } catch {
         invalid()
     }

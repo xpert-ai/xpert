@@ -37,6 +37,7 @@ import { AssistantCapabilityService } from './capabilities/assistant-capability.
 import { BLANK_ASSISTANT_TEMPLATE_ID } from './capabilities/blank-assistant-template'
 import { BOSI_BASE_TEMPLATE_ID, BOSI_TEMPLATE_ID, bosiTemplate } from './capabilities/bosi-template'
 import { capabilityTemplateId, parseCapabilityTemplateId } from './capabilities/template-capability-reference'
+import type { TemplateModelCatalog } from './capabilities/template-model-option'
 import { EnsureTemplateDirectoryCommand, ResolveTemplateSkillRefsCommand } from './commands'
 import {
     describePluginTemplate,
@@ -65,10 +66,12 @@ import {
     getExportedXpertTemplateId,
     getTemplateIdFromFilePath,
     getTemplateOrder,
+    groupPluginTemplateKeys,
     matchesTemplateQuery,
     mergeTemplateCategories,
     mergeTemplateCategory,
     mergeTemplateDescriptorDependencies,
+    normalizePluginTemplateId,
     resolveRecommendedTemplates,
     resolveTemplateApplication,
     toPluginTemplateSummary,
@@ -275,11 +278,11 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
     }
 
     /** Model preflight reads declarations without applying runtime-dependent capabilities. */
-    async getTemplateModelSetup(id: string, language: LanguagesEnum) {
+    async getTemplateModelSetup(id: string, language: LanguagesEnum, catalog?: TemplateModelCatalog) {
         const variant = parseCapabilityTemplateId(id)
         const template = toXpertTemplate(await this.getTemplateSourceDetail(variant?.templateId ?? id, language))
         template.id = capabilityTemplateId(template.id, variant?.capabilities ?? [])
-        return this.capabilities.modelSetup(template, language)
+        return this.capabilities.modelSetup(template, language, catalog)
     }
 
     private async getTemplateSourceDetail(
@@ -666,7 +669,9 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
         language: LanguagesEnum,
         query?: TXpertTemplateQuery
     ): Promise<TXpertTemplateDescriptor | null> {
-        const templates = await this.getPluginTemplates(language, query)
+        // Bare legacy keys still need a uniqueness check across all visible plugins.
+        const keys = groupPluginTemplateKeys([normalizePluginTemplateId(id) ?? id])
+        const templates = await this.getPluginTemplates(language, query, keys.size ? keys : undefined)
         const template = findPluginTemplateById(templates, id)
         if (!template) return null
         const plugin = this.getEffectivePluginRecords().find(
@@ -691,16 +696,7 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
 
     private async getPluginCatalogEntries(ids: string[], language: LanguagesEnum) {
         const orderedIds = [...new Set(ids)]
-        const keysByPlugin = new Map<string, Set<string>>()
-        for (const id of orderedIds) {
-            const separator = id.indexOf(':')
-            if (separator < 1) continue
-            const name = id.slice(0, separator)
-            const keys = keysByPlugin.get(name) ?? new Set<string>()
-            keys.add(id.slice(separator + 1))
-            keysByPlugin.set(name, keys)
-        }
-
+        const keysByPlugin = groupPluginTemplateKeys(orderedIds)
         if (!keysByPlugin.size) return []
         const templates = await this.getPluginTemplates(language, undefined, keysByPlugin, false)
         const entries = new Map(templates.map((template) => [template.id, template]))

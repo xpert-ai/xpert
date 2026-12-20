@@ -6,6 +6,7 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { Repository } from 'typeorm'
 import { Xpert } from '../../xpert/xpert.entity'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
+import { TemplateModelCatalog } from '../../xpert-template/capabilities/template-model-option'
 import { XpertTemplateService } from '../../xpert-template/xpert-template.service'
 import { PluginApplicationSuiteService } from '../application-suite/plugin-application-suite.service'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
@@ -62,12 +63,13 @@ export class ApplicationAssistantModelsService {
               : [application.assistantTemplateKey]
         if (!keys.length) return { required: false, models: [] }
         const language = (RequestContext.getLanguageCode() as LanguagesEnum) || LanguagesEnum.English
+        const catalog = new TemplateModelCatalog(this.queries)
         const checks = await Promise.all(
             [...new Set(keys)].map((key) =>
-                this.templates.getTemplateModelSetup(applicationTemplateId(application, key), language)
+                this.templates.getTemplateModelSetup(applicationTemplateId(application, key), language, catalog)
             )
         )
-        const models = await applicationModelOptions(this.queries, AiModelTypeEnum.LLM)
+        const models = await applicationModelOptions(this.queries, AiModelTypeEnum.LLM, undefined, catalog)
         return {
             required: true,
             models: models.filter((model) =>

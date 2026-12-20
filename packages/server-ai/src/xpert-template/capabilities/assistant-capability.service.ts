@@ -1,7 +1,6 @@
 import { normalizeAssistantTemplate } from '../definition/normalize-assistant-template'
 import {
     templateManifestSchema,
-    AiModelTypeEnum,
     AssistantCapabilityClient,
     AssistantCapabilityOption,
     AssistantCapabilityToolsetBinding,
@@ -26,7 +25,6 @@ import { RealtimeModelCatalog } from './realtime-voice.capability'
 import { t } from 'i18next'
 import { stringify } from 'yaml'
 import { CopilotWithProviderDto } from '../../copilot/dto/copilot-with-provider'
-import { FindCopilotModelsQuery } from '../../copilot/queries'
 import {
     capabilityTemplateId,
     parseCapabilityTemplateId,
@@ -37,7 +35,7 @@ import { recordCapabilityState, removeCapabilityState } from './capability-state
 import { bindCapabilityToolsets } from './capability-toolsets'
 import { ResolveCapabilityToolsetsQuery } from '../../xpert-toolset/queries/resolve-capability-toolsets.query'
 import { blankAssistantTemplate } from './blank-assistant-template'
-import { templateModelOption } from './template-model-option'
+import { TemplateModelCatalog, templateModelOption } from './template-model-option'
 import { findAvailableLlmSelection, findDefaultLlmSelection } from '../../copilot/llm-selection'
 import { capabilityGuideSchema } from '../../shared/capabilities/guide.schema'
 
@@ -190,8 +188,12 @@ export class AssistantCapabilityService {
     }
 
     /** Resolves model choices before the destination workspace and capability resources exist. */
-    async modelSetup(template: TXpertTemplate, language: LanguagesEnum) {
-        return (await this.resolveSetup(template, language, [], undefined, undefined, undefined, 'models')).setup
+    async modelSetup(
+        template: TXpertTemplate,
+        language: LanguagesEnum,
+        catalog = new TemplateModelCatalog(this.queries)
+    ) {
+        return (await this.resolveSetup(template, language, [], undefined, undefined, undefined, catalog)).setup
     }
 
     private async resolveSetup(
@@ -201,7 +203,7 @@ export class AssistantCapabilityService {
         sandboxProviders?: { type: string }[],
         installationDraft?: TXpertTeamDraft,
         workspaceId?: string,
-        checks: 'installation' | 'models' = 'installation'
+        checks: 'installation' | TemplateModelCatalog = 'installation'
     ): Promise<{ setup: XpertTemplateSetup; copilots: CopilotWithProviderDto[] }> {
         const { active, options } = this.resolve(template, selected)
         let manifestValue = template.manifest
@@ -260,9 +262,8 @@ export class AssistantCapabilityService {
         if (checks === 'installation' && active.some((provider) => provider.key === 'realtime-voice'))
             result.realtimeModels = await this.realtimeCatalog.list()
         if (!result.requiresModel) return { setup: result, copilots: [] }
-        const copilots = await this.queries.execute<FindCopilotModelsQuery, CopilotWithProviderDto[]>(
-            new FindCopilotModelsQuery(AiModelTypeEnum.LLM)
-        )
+        const catalog = checks === 'installation' ? new TemplateModelCatalog(this.queries) : checks
+        const copilots = await catalog.list()
         const eligible = copilots.map(
             (copilot) =>
                 new CopilotWithProviderDto({
