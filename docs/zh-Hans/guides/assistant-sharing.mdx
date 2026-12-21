@@ -17,6 +17,28 @@ Assistant 的「分享与访问」用于授予指定 Assistant 的使用权。�
 
 个人分享列表也整合了访问申请审批授予的个人使用权。分享关系在同一 Assistant 的版本家族内同步，不需要为了增减接收者重新发布工作流。
 
+## 在应用初始化时配置岗位和使用人员
+
+例如，财务管理员希望复核员能打开复核助手。在组织应用详情中进入初始化配置，为已发布助手选择复核岗位，再选择复核员本人或所在用户组。已就绪的应用可重新初始化。只变更人员时保留现有岗位和其他行的选择。
+
+| 检查项         | 决定的权限                                                                       |
+| -------------- | -------------------------------------------------------------------------------- |
+| 应用岗位       | 助手能使用哪些工具操作、页面、动作及文件用途。模板中的岗位建议需要确认后才生效。 |
+| 助手分享       | 哪些真人能使用已发布助手。使用权不附带编辑权、转授权或项目成员资格。             |
+| 项目与业务权限 | 该账号能访问哪些项目、账簿和对象，能否操作当前版本或签署。                       |
+
+配置者须有应用初始化权限和相应助手的分享管理权。成员限本组织有效真人账号，选择用户组还需用户组查看权。个人安装可为所有者配置岗位，不提供组织分享。重新任命会产生新的任职编号，须[核对流水线分工](./project-pipelines/setup)。
+
+任职和分享一起提交。解除或更换岗位只撤销此次配置实际新增且仍归它管理的授权。原有手动分享以及撤权后重新手动授予的关系会保留。用目标账号分别验证能否打开助手、看到业务对象、办理指定动作。
+
+客户端从 `GET plugin-applications/role-sharing` 读取选择和版本，使用其 `users`、`groups` 子路径查询候选。修改时通过 `POST plugin-applications/initialize-with-sharing` 提交初始化参数和变更行的版本及人选。冲突时先重新读取。宿主核验任职和工具操作，插件仍需核对真人、对象范围、版本及写入条件。
+
+### 为什么能打开助手却不能使用某个工具
+
+宿主按当前任职和执行场景筛选工具。复合工具只向模型提供获准的 `op` 和相应参数。普通对话、流水线任务和独立跟进的操作范围可能不同。平台会在进入业务钩子前检查绑定，在实际执行前复核最终操作和当前权限。插件继续核对业务对象和写入条件。
+
+岗位拒绝的回执表示该操作未执行。助手仍可选择其他已授权工具或解释缺少的权限。排查时按调用编号核对回执，写入结果未知时先查业务记录，避免重复提交。
+
 ## 谁可以管理分享
 
 操作人需要正常登录、有效组织成员身份，以及相应平台功能和资源权限。API key 或 client secret 不能用来管理分享。
@@ -109,11 +131,12 @@ Assistant 的「分享与访问」用于授予指定 Assistant 的使用权。�
 
 ## 实现与验证入口
 
-| 责任                             | 源码                                                                                                                                                                                                                                                                                                                                             |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 分享管理、候选查询和版本家族同步 | [sharing.service.ts](../../../packages/server-ai/src/xpert/sharing/sharing.service.ts)、[sharing.controller.ts](../../../packages/server-ai/src/xpert/sharing/sharing.controller.ts)                                                                                                                                                             |
-| 已发布 Assistant 访问            | [published-xpert-access.service.ts](../../../packages/server-ai/src/xpert/published-access/published-xpert-access.service.ts)                                                                                                                                                                                                                    |
-| 工作空间能力及运行权限桥接       | [workspace-access.service.ts](../../../packages/server-ai/src/xpert-workspace/workspace-access.service.ts)、[workspace-base.service.ts](../../../packages/server-ai/src/xpert-workspace/workspace-base.service.ts)                                                                                                                               |
-| Chat、工作流和技能发现           | [chat.handler.ts](../../../packages/server-ai/src/xpert/commands/handlers/chat.handler.ts)、[get-xpert-workflow.handler.ts](../../../packages/server-ai/src/xpert/queries/handlers/get-xpert-workflow.handler.ts)、[runtime-capabilities.service.ts](../../../packages/server-ai/src/xpert/runtime-capabilities/runtime-capabilities.service.ts) |
+| 责任                             | 源码                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 应用岗位与使用人员               | [role-sharing.service.ts](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/plugin-resource/role-sharing/role-sharing.service.ts)                                                                                                                                                                                                                                                                                                              |
+| 分享管理、候选查询和版本家族同步 | [sharing.service.ts](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert/sharing/sharing.service.ts)、[sharing.controller.ts](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert/sharing/sharing.controller.ts)                                                                                                                                                                                                   |
+| 已发布 Assistant 访问            | [published-xpert-access.service.ts](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert/published-access/published-xpert-access.service.ts)                                                                                                                                                                                                                                                                                                |
+| 工作空间能力及运行权限桥接       | [workspace-access.service.ts](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert-workspace/workspace-access.service.ts)、[workspace-base.service.ts](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert-workspace/workspace-base.service.ts)                                                                                                                                                                     |
+| Chat、工作流和技能发现           | [chat.handler.ts](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert/commands/handlers/chat.handler.ts)、[get-xpert-workflow.handler.ts](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert/queries/handlers/get-xpert-workflow.handler.ts)、[runtime-capabilities.service.ts](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert/runtime-capabilities/runtime-capabilities.service.ts) |
 
-[分享集成测试](../../../packages/server-ai/src/xpert/sharing/sharing.postgres.spec.ts)覆盖个人与组授权、审批兼容、撤销、并发及跨家族拒绝；[工作空间能力测试](../../../packages/server-ai/src/xpert-workspace/workspace-access.service.spec.ts)和[资源查询测试](../../../packages/server-ai/src/xpert-workspace/workspace-base.service.spec.ts)覆盖运行与创作权限分离；[文件集成测试](../../../packages/server-ai/src/xpert/assistant-files/assistant-files.integration.spec.ts)覆盖分享接收者的文件操作和范围限制。
+[分享集成测试](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert/sharing/sharing.postgres.spec.ts)覆盖个人与组授权、审批兼容、撤销、并发及跨家族拒绝；[工作空间能力测试](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert-workspace/workspace-access.service.spec.ts)和[资源查询测试](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert-workspace/workspace-base.service.spec.ts)覆盖运行与创作权限分离；[文件集成测试](https://github.com/xpert-ai/xpert/blob/develop/packages/server-ai/src/xpert/assistant-files/assistant-files.integration.spec.ts)覆盖分享接收者的文件操作和范围限制。

@@ -45,6 +45,12 @@ Each send freezes the deduplicated audience. Members who leave their only matchi
 
 Filter **Send history** by time, type name or status for the last 90 days. Administrators can inspect individual channels and in-app read times. Retry only confirmed failures for the current version. Reconcile uncertain results using the attempt ID.
 
+### Limits and receipts
+
+Each Assistant can have up to 100 type keys per organization, including archived keys. Each type allows up to 50 trigger rules and 50 recipient rules. Set a limit of up to 100 people per send and up to 60 sends per hour. Test sends have a separate limit of 10 per type per hour.
+
+Sending to one person on two external channels counts as two external deliveries. The entire send is rejected above 100 external deliveries. Narrow the audience or channels and preview again. Channel acceptance and an in-app read timestamp do not prove that the recipient explicitly acknowledged the message or approved a business action.
+
 ## Receive results from business plugins
 
 When the procurement assistant finds a delivery risk that needs checking, it can notify the buyer after the background run. Two follow-ups on the same risk, quote series and revision produce one in-app reminder. A new quote revision can produce another reminder.

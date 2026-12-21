@@ -55,7 +55,9 @@ Background delivery uses a stable execution identity and a delivery lease, recon
 
 At startup, the host captures the recipient, Assistant, Agent, conversation, thread and original execution from the authorized conversation turn into `Run.origin`. An idempotent start cannot replace the original origin. Model and plugin tool inputs do not supply callback destinations or recipients.
 
-Before delivery, the host revalidates the user, delegated credential lifetime and audience, and current access to the Project, Assistant and conversation. Context includes:
+For new runs from a trusted conversation, the host records the project and callback basis. Delegated runs also pin the original assistant and grant source without storing reusable session credentials. When the temporary session expires, the host can still check the initiator, original grant and current project and assistant access at delivery time. The callback stays within its original scope. A revoked grant, changed audience or missing authorization on an older run prevents automatic delivery.
+
+The event provides the following context.
 
 - The committed event snapshot and its round.
 - Current Run/Round state, the latest operation and open attention records.
@@ -76,6 +78,12 @@ Project Tasks middleware provides two tools. The initiating Assistant's publishe
 An event carries at most 20 output references; use the query tool to page through more. Outputs must belong to the selected round and input version, with accepted operations on selected, completed nodes. Evidence reads revalidate authorization, the resolver and digest.
 
 Presentation does not rerun `collect`, export, packaging or business acceptance. A missing presentation adapter returns a specific gap for the Agent to explain; the platform does not infer file paths or fabricate download links. Actual downloads remain authorized by the plugin or View file provider.
+
+## Download files from the project task
+
+Open the pipeline task, select **Outputs**, expand a successful attempt and choose **Download** next to a file. Expand the remaining files when more than one is available. The list comes from the result provider's committed outputs for that attempt. Changes in project or file permissions can prevent a later download.
+
+Check event creation, assistant execution, saved reply and resource card separately. The assistant may choose a text-only response. Look for the original files in the task before considering another run.
 
 ## Integration scope
 

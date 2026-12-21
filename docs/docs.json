@@ -64,6 +64,7 @@
                 "group": "Project Pipelines",
                 "pages": [
                   "en/guides/project-pipelines/overview",
+                  "en/guides/project-pipelines/setup",
                   "en/guides/project-pipelines/architecture",
                   "en/guides/project-pipelines/events-and-delivery",
                   "en/guides/project-pipelines/declarative-authoring",
@@ -270,6 +271,7 @@
                 "group": "项目流水线",
                 "pages": [
                   "zh-Hans/guides/project-pipelines/overview",
+                  "zh-Hans/guides/project-pipelines/setup",
                   "zh-Hans/guides/project-pipelines/architecture",
                   "zh-Hans/guides/project-pipelines/events-and-delivery",
                   "zh-Hans/guides/project-pipelines/declarative-authoring",
