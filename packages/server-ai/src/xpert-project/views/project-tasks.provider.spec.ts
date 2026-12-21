@@ -1,3 +1,4 @@
+import { ProjectPipelineSetupService } from '../pipeline/setup/project-setup.service'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException } from '@nestjs/common'
 import { withProjectViewRead } from '../services/project-view-read-access'
@@ -70,6 +71,7 @@ async function fixture() {
     const module = await Test.createTestingModule({
         providers: [
             ProjectTasksViewProvider,
+            { provide: ProjectPipelineSetupService, useValue: {} },
             { provide: CommandBus, useValue: commands },
             { provide: ProjectPipelineOperationActionsService, useValue: { list: jest.fn(), submit: jest.fn() } },
             { provide: ProjectPipelineWorkspaceService, useValue: projectTypes },
@@ -174,7 +176,7 @@ describe('shared project task View', () => {
             requestId: randomUUID(),
             contributionKey: 'coding',
             templateRef: 'coding@1',
-            assistants: {},
+            appointmentIds: {},
             parameters: {}
         }
         const reference = {
@@ -241,6 +243,19 @@ describe('shared project task View', () => {
         })
         expect(provider.getViewManifests({ ...agent, runtimeScope: undefined }, 'agent.workbench')).toEqual([])
         expect(provider.getViewManifests(project, 'task.management')[0].workbench).toBeUndefined()
+    })
+    it('publishes localized setup actions only on the project management View', async () => {
+        const { provider } = await fixture()
+        const actions = provider.getViewManifests(project, 'task.management')[0].actions
+        expect(actions.find((action) => action.key === 'pipeline-setup-apply')).toMatchObject({
+            requiredHostAccess: 'manage',
+            label: { en_US: 'Add project assistants', zh_Hans: '补齐项目助手', zh_Hant: '補齊專案助理' }
+        })
+        expect(
+            provider
+                .getViewManifests(agent, 'agent.workbench')[0]
+                .actions.some((action) => action.key.startsWith('pipeline-setup-'))
+        ).toBe(false)
     })
     it('declares the same read, edit and management requirements for both project hosts', async () => {
         const { provider } = await fixture()

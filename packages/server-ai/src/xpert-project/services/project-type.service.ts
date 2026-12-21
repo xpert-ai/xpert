@@ -1,4 +1,4 @@
-import { AIPermissionsEnum, resolveI18nText } from '@xpert-ai/contracts'
+import { AIPermissionsEnum, type I18nText } from '@xpert-ai/contracts'
 // Invariants: classification is immutable during reconciliation. Plugin providers
 // verify persisted business links; display snapshots never authorize app execution.
 import { projectApplicationDefinitions } from './project-type-metadata'
@@ -37,7 +37,18 @@ import { ListAgentPluginProjectTypesQuery, type InstalledProjectType } from '../
 
 type EntryFocus = { projectId?: string; xpertId?: string; pipelineNodeId?: string }
 type OtherAssistant = { kind: 'other-assistant' }
-type RegisteredType = XpertProjectTypeSummary & { pluginName?: string; appName?: string; scopeKey?: string }
+type RegisteredType = XpertProjectTypeSummary & {
+    pluginName?: string
+    appName?: string
+    scopeKey?: string
+    setupDirectory?: import('@xpert-ai/contracts').ProjectPipelineDirectory
+}
+
+// Catalogs and snapshots outlive a single request. Let each client choose its display language.
+function projectTypeTitle(title: I18nText, key: string): I18nText {
+    if (typeof title === 'string') return title.trim() || key
+    return Object.values(title).some((text) => text?.trim()) ? title : key
+}
 
 @Injectable()
 export class XpertProjectTypeService {
@@ -92,7 +103,7 @@ export class XpertProjectTypeService {
                         applicationKey,
                         projectTypeKey: definition.key,
                         applicationTitle: app.displayName ?? app.name,
-                        title: resolveI18nText(definition.title) ?? definition.key,
+                        title: projectTypeTitle(definition.title, definition.key),
                         icon: definition.icon,
                         binding: definition.binding,
                         taskConcurrency: definition.taskConcurrency,
@@ -100,6 +111,7 @@ export class XpertProjectTypeService {
                         available: true,
                         pluginName,
                         appName: app.name,
+                        ...(app.setupDirectory ? { setupDirectory: app.setupDirectory } : {}),
                         scopeKey: plugin.scopeKey ?? plugin.organizationId
                     })
                 }
@@ -138,7 +150,10 @@ export class XpertProjectTypeService {
             })
             catalog = catalog.filter((type) => types.includes(`${type.applicationKey}:${type.projectTypeKey}`))
         }
-        return { items: catalog.map(({ pluginName, appName, scopeKey, ...type }) => type), defaultProjectType }
+        return {
+            items: catalog.map(({ pluginName, appName, scopeKey, setupDirectory, ...type }) => type),
+            defaultProjectType
+        }
     }
 
     /** Resolve stable keys against live registrations; snapshots cannot restore an unavailable type. */

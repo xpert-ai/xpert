@@ -1,3 +1,6 @@
+import { ProjectPipelineSetupService } from './pipeline/setup/project-setup.service'
+import { ProjectSetupController } from './pipeline/setup/project-setup.controller'
+import { ProjectSetupPreviewService } from './pipeline/setup/setup-preview.service'
 import { PublicSessionModule } from '../authorization/public-session/public-session.module'
 import { ProjectSessionController } from './project-session.controller'
 import { WorkspaceFilesBindingService } from '../workspace-files-view/files-binding.service'
@@ -275,6 +278,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectPipelineAnalyticsController,
         ProjectPipelinePortfolioController,
         ProjectPipelineConfigurationController,
+        ProjectSetupController,
         ProjectPipelineCatalogController,
         ProjectPipelineProviderActionsController,
         XpertProjectController,
@@ -327,6 +331,8 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectPipelinePortfolioService,
         ProjectPipelineEvidenceAccessService,
         ProjectPipelineConfigurationService,
+        ProjectSetupPreviewService,
+        ProjectPipelineSetupService,
         ProjectPipelineCatalogService,
         ProjectPipelineBindingsService,
         ProjectTaskDecisionService,

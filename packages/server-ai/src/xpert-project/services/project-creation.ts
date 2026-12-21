@@ -5,7 +5,7 @@ import type { IXpert, IXpertProject } from '@xpert-ai/contracts'
 import { ConflictException } from '@nestjs/common'
 import { t } from 'i18next'
 import { omit } from 'lodash'
-import type { DeepPartial, Repository } from 'typeorm'
+import type { DeepPartial, Repository, EntityManager } from 'typeorm'
 import { XpertProject } from '../entities/project.entity'
 import { XpertProjectXpertBindingService } from './project-xpert-binding.service'
 
@@ -50,14 +50,7 @@ export async function createProjectWithAssistants(
         })
         try {
             await store.repository.manager.transaction(async (manager) => {
-                await manager.getRepository<ProjectIdentity>(XpertProject).insert(project)
-                if (members.length) {
-                    await manager
-                        .createQueryBuilder()
-                        .relation(XpertProject, 'xperts')
-                        .of(project.id)
-                        .add(members.map((member) => member.id))
-                }
+                await insertProjectMembers(manager, project, members)
             })
             project.xperts = members
         } catch (error) {
@@ -85,4 +78,14 @@ export async function createProjectWithAssistants(
     })
     await store.initialize(project)
     return project
+}
+
+export async function insertProjectMembers(manager: EntityManager, project: XpertProject, members: IXpert[]) {
+    await manager.getRepository<ProjectIdentity>(XpertProject).insert(project)
+    if (members.length)
+        await manager
+            .createQueryBuilder()
+            .relation(XpertProject, 'xperts')
+            .of(project.id)
+            .add(members.map((member) => member.id))
 }

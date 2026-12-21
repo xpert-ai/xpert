@@ -1,4 +1,19 @@
 const zh = {
+    setup: {
+        checkAssignments: '请重新核对项目助手和任职。',
+        refresh: '刷新',
+        title: '补齐项目助手',
+        entry: '业务入口',
+        chooseEntry: '选择业务入口',
+        chooseSop: '选择 SOP',
+        additions: '将加入',
+        existing: '已在项目中',
+        chooseAppointment: '请选择任职人选',
+        roleUnavailable: '请管理员在应用中配置有效任职。',
+        scopeMismatch: '请核对组织应用、入口和项目归属。',
+        linkInstallation: '将此项目关联到当前组织的应用',
+        confirm: '确认补齐，继续配置'
+    },
     responsibilities: '执行分工',
     accessFailure: '无法打开项目管理页面。请在平台中打开此项目的“流水线”页面，使用有相应项目权限的用户账号登录后继续。',
     accessDenied:
@@ -58,6 +73,21 @@ const zh = {
         '以下角色的已保存绑定在当前会话中不可选。原配置未更改；请在 Project 管理页面配置，或重新选择当前可用的智能体：'
 }
 const zhHant: typeof zh = {
+    setup: {
+        checkAssignments: '請重新核對專案助理和任職。',
+        refresh: '重新整理',
+        title: '補齊專案助理',
+        entry: '業務入口',
+        chooseEntry: '選擇業務入口',
+        chooseSop: '選擇 SOP',
+        additions: '將加入',
+        existing: '已在專案中',
+        chooseAppointment: '請選擇任職人選',
+        roleUnavailable: '請管理員在應用程式中設定有效任職。',
+        scopeMismatch: '請核對組織應用程式、入口和專案歸屬。',
+        linkInstallation: '將此專案連結至目前組織的應用程式',
+        confirm: '確認補齊，繼續設定'
+    },
     responsibilities: '執行分工',
     accessFailure: '無法開啟專案管理頁面。請在平台開啟此專案的「流水線」頁面，使用具備相應專案權限的帳號登入後繼續。',
     accessDenied:
@@ -116,6 +146,21 @@ const zhHant: typeof zh = {
     unavailableBindings: '下列角色的綁定目前無法選取。原設定未變更，請前往專案管理頁設定，或重新選擇可用的助理。'
 }
 const en: typeof zh = {
+    setup: {
+        checkAssignments: 'Review project assistants and assignments again.',
+        refresh: 'Refresh',
+        title: 'Add missing assistants',
+        entry: 'Entry assistant',
+        chooseEntry: 'Select an entry assistant',
+        chooseSop: 'Select SOP',
+        additions: 'To add',
+        existing: 'Already linked',
+        chooseAppointment: 'Select an appointment',
+        roleUnavailable: 'Ask an administrator to assign the role.',
+        scopeMismatch: 'Check the installation, entry and project scope.',
+        linkInstallation: 'Link this project to the organization installation',
+        confirm: 'Add and continue setup'
+    },
     responsibilities: 'Responsibilities',
     accessFailure:
         'Could not open Project management. Open this Project’s Pipelines page in the platform and sign in with a user account that has the required Project access.',

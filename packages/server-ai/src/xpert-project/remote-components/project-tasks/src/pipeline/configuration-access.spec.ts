@@ -5,6 +5,7 @@ import { act } from 'react-dom/test-utils'
 import { serialize, deserialize } from 'node:v8'
 import { projectPipelineCatalogSchema, type ProjectPipelineCatalog } from '@xpert-ai/contracts'
 import { PipelineConfiguration } from './configuration'
+import { ProjectSetup } from './project-setup'
 import { ProviderTemplateDialog } from './provider-template'
 import { request } from '../bridge'
 import { localizePipelineGraph, summarySchema } from './bridge'
@@ -135,6 +136,37 @@ async function fill() {
     await select(container.querySelectorAll('select')[1], catalog.items[0].assistants[0].appointmentId)
     expect(button('保存配置').disabled).toBe(false)
 }
+
+it('localizes assistant setup and its assignment warning without requesting another preview', async () => {
+    const item = catalog.items[0]
+    item.configuration.template.projectTypes = [{ applicationKey: 'demo', projectTypeKey: 'project' }]
+    jest.mocked(request).mockResolvedValueOnce({
+        success: true,
+        data: {
+            projectId,
+            entries: [],
+            requiresInstallationLink: false,
+            scenarios: [],
+            slots: [],
+            appointmentIds: {},
+            existing: [],
+            additions: [],
+            issues: [{ code: 'APPOINTMENT_REQUIRED' }]
+        }
+    })
+    for (const [locale, title, warning] of [
+        ['zh-Hans', '补齐项目助手', '请选择任职人选'],
+        ['zh-Hant', '補齊專案助理', '請選擇任職人選'],
+        ['en-US', 'Add missing assistants', 'Select an appointment']
+    ]) {
+        await act(async () =>
+            root.render(React.createElement(ProjectSetup, { item, locale, locked: false, refresh: onConfigured }))
+        )
+        expect(container.textContent).toContain(title)
+        expect(container.textContent).toContain(warning)
+    }
+    expect(request).toHaveBeenCalledTimes(1)
+})
 
 it('renders the localized template, form and Assistant slot without changing the selected template', async () => {
     const item = catalog.items[0]

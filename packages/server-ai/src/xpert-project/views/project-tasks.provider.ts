@@ -1,3 +1,5 @@
+import { projectSetupApplyInputSchema, projectSetupPreviewInputSchema } from '@xpert-ai/contracts'
+import { ProjectPipelineSetupService } from '../pipeline/setup/project-setup.service'
 import { timeline, TASKS_VIEW_PROVIDER } from './project-views'
 import { resolveTaskViewQuery, useCompactPipelineGraph } from '../services/project-task-read-access'
 import { projectHostAccess, taskOperations } from '../services/project-action.policy'
@@ -45,8 +47,8 @@ import { ProjectPipelineEvidenceAccessService } from '../pipeline/runtime/pipeli
 import { ProjectPipelineWorkspaceService } from '../pipeline/queries/pipeline-workspace.service'
 import { CommandBus } from '@nestjs/cqrs'
 import { ConfigureProjectPipelineParticipantCommand, ResolveProjectTaskExecutionCommand } from '../commands/index'
+import { projectTaskLabels } from './project-tasks.i18n'
 
-const text = (en_US: string, zh_Hans: string) => ({ en_US, zh_Hans })
 /** Built-in project management View provider; other task Views share the same runtime API. */
 @ViewExtensionProvider(TASKS_VIEW_PROVIDER)
 export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
@@ -62,7 +64,8 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         private readonly pipelineAnalytics: ProjectPipelineAnalyticsService,
         private readonly operationActions: ProjectPipelineOperationActionsService,
         private readonly workspaces: ProjectPipelineWorkspaceService,
-        private readonly commands: CommandBus
+        private readonly commands: CommandBus,
+        private readonly setup?: ProjectPipelineSetupService
     ) {}
     supports(context: XpertResolvedViewHostContext) {
         return context.hostType === 'project' || context.hostType === 'agent'
@@ -74,7 +77,7 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         return [
             {
                 key: 'timeline',
-                title: text('Project tasks', '项目任务'),
+                title: projectTaskLabels.title,
                 hostType: context.hostType,
                 // Workbench can run in an isolated ChatKit iframe without the host icon font.
                 icon: {
@@ -100,33 +103,49 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 },
                 dataSource: { mode: 'platform', querySchema: { supportsParameters: true }, cache: { enabled: false } },
                 clientCommands: [
-                    { key: 'workbench.navigation.open', label: text('Open execution', '打开执行') },
+                    { key: 'workbench.navigation.open', label: projectTaskLabels.openExecution },
                     ...(agent
                         ? [
-                              { key: 'assistant.context.set', label: text('Set pipeline context', '设置流水线上下文') },
+                              { key: 'assistant.context.set', label: projectTaskLabels.setContext },
                               {
                                   key: 'project.pipeline.history.update',
-                                  label: text('Remember pipeline position', '记住流水线浏览位置')
+                                  label: projectTaskLabels.rememberPosition
                               }
                           ]
                         : [])
                 ],
                 actions: [
+                    ...(!agent
+                        ? [
+                              {
+                                  key: 'pipeline-setup-preview',
+                                  label: projectTaskLabels.previewAssistants,
+                                  actionType: 'invoke' as const,
+                                  requiredHostAccess: 'manage' as const
+                              },
+                              {
+                                  key: 'pipeline-setup-apply',
+                                  label: projectTaskLabels.addAssistants,
+                                  actionType: 'invoke' as const,
+                                  requiredHostAccess: 'manage' as const
+                              }
+                          ]
+                        : []),
                     {
                         key: 'pipeline-configure',
-                        label: text('Save pipeline configuration', '保存流水线配置'),
+                        label: projectTaskLabels.configurePipeline,
                         actionType: 'invoke',
                         requiredHostAccess: 'manage'
                     },
                     {
                         key: 'pipeline-participant-configure',
-                        label: text('Configure responsibility', '配置执行分工'),
+                        label: projectTaskLabels.configureResponsibility,
                         actionType: 'invoke',
                         requiredHostAccess: 'manage'
                     },
                     {
                         key: 'pipeline-configurations',
-                        label: text('Saved pipeline configurations', '已保存配置'),
+                        label: projectTaskLabels.savedConfigurations,
                         actionType: 'invoke',
                         requiredHostAccess: 'manage'
                     },
@@ -156,27 +175,27 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                     ].map((key) => ({
                         key,
                         requiredHostAccess: projectHostAccess(taskOperations, key),
-                        label: text('Task result', '任务结果'),
+                        label: projectTaskLabels.taskResult,
                         actionType: 'invoke' as const,
                         placement: 'toolbar' as const
                     })),
                     {
                         key: 'pipeline-operation-action',
                         requiredHostAccess: 'manage',
-                        label: text('Task result', '任务结果'),
+                        label: projectTaskLabels.taskResult,
                         actionType: 'invoke',
                         placement: 'toolbar'
                     },
                     {
                         key: 'execution-target',
-                        label: text('Open execution', '打开执行'),
+                        label: projectTaskLabels.openExecution,
                         actionType: 'invoke',
                         placement: 'toolbar'
                     },
                     {
                         key: 'change',
                         requiredHostAccess: projectHostAccess(taskOperations, 'change'),
-                        label: text('Update task plan', '更新任务计划'),
+                        label: projectTaskLabels.updatePlan,
                         actionType: 'invoke',
                         placement: 'toolbar'
                     }
@@ -210,6 +229,59 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         actionKey: string,
         request: XpertViewActionRequest
     ) {
+        if (
+            context.hostType === 'project' &&
+            this.setup &&
+            (actionKey === 'pipeline-setup-preview' || actionKey === 'pipeline-setup-apply')
+        ) {
+            const { projectId } = this.context(context)
+            if (actionKey === 'pipeline-setup-preview') {
+                const { choice, projectType, entryXpertId, appointmentIds } = projectSetupPreviewInputSchema.parse(
+                    request.input
+                )
+                return {
+                    success: true,
+                    data: await this.setup.preview(
+                        {
+                            projectType: {
+                                applicationKey: projectType.applicationKey,
+                                projectTypeKey: projectType.projectTypeKey
+                            },
+                            entryXpertId,
+                            appointmentIds,
+                            choice: choice
+                                ? {
+                                      sopKey: choice.sopKey,
+                                      templateRef: choice.templateRef,
+                                      contributionKey: choice.contributionKey
+                                  }
+                                : undefined
+                        },
+                        projectId
+                    )
+                }
+            }
+            const { choice, projectType, entryXpertId, appointmentIds, previewDigest, confirmInstallationLink } =
+                projectSetupApplyInputSchema.parse(request.input)
+            return {
+                success: true,
+                data: await this.setup.apply(projectId, {
+                    projectType: {
+                        applicationKey: projectType.applicationKey,
+                        projectTypeKey: projectType.projectTypeKey
+                    },
+                    entryXpertId,
+                    appointmentIds,
+                    previewDigest,
+                    confirmInstallationLink,
+                    choice: {
+                        sopKey: choice.sopKey,
+                        templateRef: choice.templateRef,
+                        contributionKey: choice.contributionKey
+                    }
+                })
+            }
+        }
         if (actionKey === 'pipeline-operation-actions') {
             const input = z
                 .object({ instanceId: z.string().uuid(), nodeInstanceId: z.string().uuid() })

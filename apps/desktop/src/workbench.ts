@@ -211,6 +211,24 @@ export function createWorkbenchHandler(
         if (target === 'assistant.conversation' || target === 'assistant.project') {
           const revision = ++navigationRevision
           const sourceAssistant = connection?.assistantId()
+          const setup = request.viewKey === 'chatkit.project-setup'
+          const launchAssistant = setup && value(payload, 'xpertId')
+          if (
+            setup &&
+            (target !== 'assistant.project' ||
+              !launchAssistant ||
+              !value(payload, 'projectId') ||
+              request.hostType !== 'agent' ||
+              !sourceAssistant ||
+              request.hostId !== sourceAssistant ||
+              !('userActivated' in request) ||
+              request.userActivated !== true ||
+              value(payload, 'conversationId') ||
+              value(payload, 'threadId'))
+          )
+            return { success: false, code: 'forbidden' }
+          // Only the explicit setup action requests a different member. The session endpoint
+          // authorizes the exact project and Assistant before the host accepts a transition.
           const session = await invoke('workbenchSession', {
             botId,
             target,
@@ -219,13 +237,17 @@ export function createWorkbenchHandler(
             sourceAssistantId: connection?.sourceAssistantId?.(),
             // Only the authenticated host response may change the active Assistant.
             // Restored conversations already have a canonical Assistant before this handler navigates once.
-            ...(target === 'assistant.project' ? { assistantId: activeAssistantId ?? connection?.assistantId() } : {}),
+            ...(target === 'assistant.project'
+              ? { assistantId: launchAssistant || activeAssistantId || sourceAssistant }
+              : {}),
             conversationId: value(payload, 'conversationId'),
             projectId: value(payload, 'projectId'),
             threadId: value(payload, 'threadId')
           })
           if (revision !== navigationRevision || connection?.assistantId() !== sourceAssistant)
             return { success: false, code: 'stale_context' }
+          if (setup && (session.assistantId !== launchAssistant || session.projectId !== value(payload, 'projectId')))
+            return { success: false, code: 'navigation_mismatch' }
           activeAssistantId = session.assistantId
           const scope = JSON.stringify([
             session.assistantId,

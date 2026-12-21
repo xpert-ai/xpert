@@ -1,3 +1,4 @@
+import { ProjectSetup } from './project-setup'
 import { bindingPage } from './binding-page'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useEffect, useRef, useState } from 'react'
@@ -71,6 +72,7 @@ export function PipelineConfiguration({
     const [runtimes, setRuntimes] = useState<Record<string, ProjectPipelineRuntimeSelection>>({})
     const [parameters, setParameters] = useState<Record<string, ProjectPipelineJsonValue>>({})
     const [nativeModelBudget, setNativeModelBudget] = useState<ProjectPipelineNativeModelBudget>()
+    const [membershipRevision, setMembershipRevision] = useState(0)
     const [formRevision, setFormRevision] = useState(0)
     const [error, setError] = useState(''),
         [busy, setBusy] = useState(false),
@@ -99,7 +101,7 @@ export function PipelineConfiguration({
         return () => {
             active = false
         }
-    }, [open, includeVersions, t.unavailable])
+    }, [open, includeVersions, t.unavailable, membershipRevision])
     useEffect(() => {
         if (!open || !catalog?.canManage) return
         let active = true
@@ -348,6 +350,22 @@ export function PipelineConfiguration({
                                     <p className="text-sm text-muted-foreground">
                                         {label(item.form.description, locale)}
                                     </p>
+                                    {catalog?.canManage &&
+                                        !incompatible &&
+                                        !!item.form.assistantSlots.length &&
+                                        item.form.assistantSlots.some(({ slot }) => !eligible(slot).length) && (
+                                            <ProjectSetup
+                                                key={selected}
+                                                item={item}
+                                                locale={locale}
+                                                locked={busy || commandUnavailable}
+                                                refresh={(ids) => {
+                                                    requestKey.current = null
+                                                    setAppointmentIds(ids)
+                                                    setMembershipRevision((n) => n + 1)
+                                                }}
+                                            />
+                                        )}
                                     {!!item.form.assistantSlots.length && (
                                         <section className="space-y-3">
                                             <h3 className="text-sm font-medium">{t.assistants}</h3>
