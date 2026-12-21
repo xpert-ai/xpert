@@ -1,3 +1,4 @@
+import { CodingToolCatalogBinding } from '../../model-execution/coding-tool-catalog.binding'
 import { hostCapabilityBindings } from '../../runtime-bindings'
 import { CapabilityBindingRegistry } from './capability-binding-registry'
 import { VIEW_RUNTIME_FACTORY } from '@xpert-ai/server-core'
@@ -17,7 +18,8 @@ import { RuntimeCapabilityProviderExplorer } from './runtime-capability-provider
             provide: RUNTIME_ROOT,
             useFactory: () => new DefaultRuntimeCapabilityRegistry()
         },
-        { provide: CapabilityBindingRegistry, useFactory: hostCapabilityBindings },
+        CodingToolCatalogBinding,
+        { provide: CapabilityBindingRegistry, inject: [CodingToolCatalogBinding], useFactory: hostCapabilityBindings },
         {
             provide: XPERT_RUNTIME_CAPABILITIES_TOKEN,
             inject: [RUNTIME_ROOT, CapabilityBindingRegistry],
@@ -26,6 +28,6 @@ import { RuntimeCapabilityProviderExplorer } from './runtime-capability-provider
         { provide: VIEW_RUNTIME_FACTORY, useClass: ScopedViewRuntimeFactory },
         RuntimeCapabilityProviderExplorer
     ],
-    exports: [XPERT_RUNTIME_CAPABILITIES_TOKEN, VIEW_RUNTIME_FACTORY]
+    exports: [CodingToolCatalogBinding, XPERT_RUNTIME_CAPABILITIES_TOKEN, VIEW_RUNTIME_FACTORY]
 })
 export class RuntimeCapabilityModule {}
