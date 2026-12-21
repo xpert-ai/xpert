@@ -92,24 +92,28 @@ describe('preBootstrapPlugins built-in plugins', () => {
     ])
   })
 
-  it('loads Coding Project only from an explicit installation, preserving its identity and configuration', async () => {
-    const name = '@xpert-ai/plugin-coding-project'
+  it('loads LoopFactory only from an explicit installation, preserving its identity and configuration', async () => {
+    const name = '@xpert-ai/plugin-loopfactory'
     await preBootstrapPlugins()
     expect(register.mock.calls.flatMap(([group]) => group.plugins).some((plugin) => plugin.name === name)).toBe(false)
     register.mockClear()
+    process.env.PLUGINS = name
     const installed = {
       name,
       source: 'code',
       level: 'system' as const,
-      sourceConfig: { workspacePath: '/plugins/coding-project' }
+      sourceConfig: { workspacePath: '/plugins/loopfactory' }
     }
-    const configs = { [name]: { targets: [] } }
+    const configs = { [name]: { codingProject: { targets: [] } } }
     loadConfigs.mockResolvedValue([
       { organizationId: GLOBAL_ORGANIZATION_SCOPE, scopeKey: SYSTEM_GLOBAL_SCOPE, plugins: [installed], configs }
     ])
     await preBootstrapPlugins()
     const group = register.mock.calls.find(([group]) => group.scopeKey === SYSTEM_GLOBAL_SCOPE)?.[0]
     expect(group.plugins.filter((plugin) => plugin.name === name)).toEqual([installed])
+    expect(
+      register.mock.calls.flatMap(([group]) => group.plugins.filter((plugin) => plugin.name === name))
+    ).toHaveLength(1)
     expect(group.configs).toBe(configs)
   })
 
@@ -136,7 +140,7 @@ describe('preBootstrapPlugins built-in plugins', () => {
     expect(setConfig).toHaveBeenCalled()
   })
 
-  it.each(['@xpert-ai/plugin-coding-project', '@xpert-ai/plugin-skill-engineering'])(
+  it.each(['@xpert-ai/plugin-loopfactory', '@xpert-ai/plugin-skill-engineering'])(
     'restores the exact published immutable revision of %s',
     async (name) => {
       const runtimeName = name + '@runtime__' + '83e40385-48c2-4e5e-8954-34a1c132bbae'
