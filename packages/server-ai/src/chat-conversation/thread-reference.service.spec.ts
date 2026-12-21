@@ -7,9 +7,11 @@ import { ChatConversationService } from './conversation.service'
 import { ChatConversationThreadService } from './conversation-thread.service'
 import { ThreadReferenceService } from './thread-reference.service'
 import { readThreadSchema } from './thread-reference.contract'
-import { assertPublicXpertSessionConversationAccess } from '../ai/public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../authorization/assistant-conversation-access'
 
-jest.mock('../ai/public-xpert-principal', () => ({ assertPublicXpertSessionConversationAccess: jest.fn() }))
+jest.mock('../authorization/assistant-conversation-access', () => ({
+    assertPublicXpertSessionConversationAccess: jest.fn()
+}))
 
 const a = '00000000-0000-4000-8000-000000000001'
 const b = '00000000-0000-4000-8000-000000000002'

@@ -63,7 +63,7 @@ jest.mock('../chat-conversation', () => ({
     GetChatConversationQuery: class GetChatConversationQuery {}
 }))
 
-jest.mock('./public-xpert-principal', () => ({
+jest.mock('../authorization/assistant-conversation-access', () => ({
     assertPublicXpertSessionConversationAccess: jest.fn(),
     getPublicXpertSessionConversationScope: jest.fn()
 }))
@@ -95,7 +95,7 @@ import { RunCreateStreamCommand } from './commands'
 import {
     assertPublicXpertSessionConversationAccess,
     getPublicXpertSessionConversationScope
-} from './public-xpert-principal'
+} from '../authorization/assistant-conversation-access'
 import { AssertChatConversationAccessQuery } from '../chat-conversation'
 import {
     GetAgentExecutionRunStatusQuery,

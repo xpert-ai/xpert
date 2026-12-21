@@ -10,7 +10,7 @@ jest.mock('../chat-conversation', () => ({
     GetChatConversationQuery: class GetChatConversationQuery {}
 }))
 
-jest.mock('../ai/public-xpert-principal', () => ({
+jest.mock('../authorization/assistant-conversation-access', () => ({
     assertPublicXpertSessionConversationAccess: jest.fn(),
     getPublicXpertSessionConversationScope: jest.fn()
 }))
@@ -23,7 +23,7 @@ import { ForbiddenException } from '@nestjs/common'
 import {
     assertPublicXpertSessionConversationAccess,
     getPublicXpertSessionConversationScope
-} from '../ai/public-xpert-principal'
+} from '../authorization/assistant-conversation-access'
 import { FileUnderstandingController } from './file-understanding.controller'
 
 describe('FileUnderstandingController restricted assistant access', () => {

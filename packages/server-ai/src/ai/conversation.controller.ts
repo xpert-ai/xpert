@@ -64,7 +64,7 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import {
     assertPublicXpertSessionConversationAccess,
     getPublicXpertSessionConversationScope
-} from './public-xpert-principal'
+} from '../authorization/assistant-conversation-access'
 import { bindConversationAssistantIfUnbound, bindConversationProjectIfUnbound } from './assistant-request-context'
 import { PublishedXpertAccessService, XpertService } from '../xpert'
 import { XpertProjectService } from '../xpert-project'

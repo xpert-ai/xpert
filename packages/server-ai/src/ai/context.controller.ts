@@ -44,7 +44,7 @@ import { resolveExternalStorageUploadTarget } from './external-upload-target'
 import {
     assertPublicXpertSessionConversationAccess,
     getPublicXpertSessionConversationScope
-} from './public-xpert-principal'
+} from '../authorization/assistant-conversation-access'
 
 /**
  * Context APIs for AI (files, documents, etc.)

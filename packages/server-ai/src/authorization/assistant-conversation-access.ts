@@ -1,25 +1,11 @@
-import { requiresConversationOwner } from '../authorization/assistant-session'
+import { getPublicXpertSessionAssistantId } from './assistant-session'
 import { AssertUserXpertGrantQuery } from '@xpert-ai/server-core'
 import { ForbiddenException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
-import { IApiPrincipal, IChatConversation, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { type IChatConversation, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
-import { IsPublishedXpertInFamilyQuery } from '../xpert/queries'
-
-export function getPublicXpertSessionAssistantId() {
-    const principal =
-        typeof RequestContext.currentApiPrincipal === 'function'
-            ? (RequestContext.currentApiPrincipal() as IApiPrincipal | null)
-            : null
-    if (!requiresConversationOwner(principal)) return null
-
-    if (principal?.resourceScope?.kind !== 'assistant' || !principal.resourceScope.xpertId.trim()) {
-        throw new ForbiddenException(t('server-ai:Error.RestrictedAssistantBindingRequired'))
-    }
-
-    return principal.resourceScope.xpertId.trim()
-}
+import { IsPublishedXpertInFamilyQuery } from '../xpert/queries/is-published-xpert-in-family.query'
 
 export function getPublicXpertSessionConversationScope() {
     const xpertId = getPublicXpertSessionAssistantId()

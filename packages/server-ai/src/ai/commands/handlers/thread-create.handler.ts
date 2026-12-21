@@ -16,7 +16,7 @@ import {
 } from '../../assistant-request-context'
 import { getTrustedApiConversationSource } from '../../api-chat-source'
 import { ThreadDTO } from '../../dto'
-import { assertPublicXpertSessionConversationAccess } from '../../public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../../authorization/assistant-conversation-access'
 import { ThreadCreateCommand } from '../thread-create.command'
 import { ChatConversationThreadService } from '../../../chat-conversation/conversation-thread.service'
 

@@ -3,10 +3,8 @@ import { RequestContext } from '@xpert-ai/server-core'
 import { ForbiddenException } from '@nestjs/common'
 import { IQueryHandler, QueryBus, QueryHandler } from '@nestjs/cqrs'
 import { t } from 'i18next'
-import {
-    assertPublicXpertSessionConversationAccess,
-    getPublicXpertSessionAssistantId
-} from '../../../ai/public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../../authorization/assistant-conversation-access'
+import { getPublicXpertSessionAssistantId } from '../../../authorization/assistant-session'
 import { AssertChatConversationAccessQuery } from '../../../chat-conversation/queries/conversation-assert-access.query'
 import { FindChatConversationQuery } from '../../../chat-conversation/queries/conversation-find.query'
 import { XpertAgentExecutionService } from '../../agent-execution.service'

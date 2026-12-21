@@ -8,7 +8,7 @@ import { t } from 'i18next'
 import { ArtifactsService } from '../../../artifacts/artifacts.service'
 import { ChatMessageService } from '../../../chat-message/chat-message.service'
 import { extractChatMessageTaskSummary, isCompletedOpenableTaskSummaryOutput } from '../../../chat-message/task-summary'
-import { assertPublicXpertSessionConversationAccess } from '../../../ai/public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../../authorization/assistant-conversation-access'
 import { ChatConversationService } from '../../conversation.service'
 import {
     ReadConversationArtifactCommand,

@@ -16,7 +16,7 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import {
     assertPublicXpertSessionConversationAccess,
     getPublicXpertSessionConversationScope
-} from './public-xpert-principal'
+} from './assistant-conversation-access'
 
 describe('restricted xpert conversation scope', () => {
     const queryBus = {

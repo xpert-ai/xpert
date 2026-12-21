@@ -23,7 +23,7 @@ import { ConversationFileLink } from '../../file-understanding/entities/conversa
 import { FileAssetAccessService } from '../../file-understanding/file-asset-access.service'
 import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertProjectService } from '../../xpert-project/project.service'
-import { assertPublicXpertSessionConversationAccess } from '../../ai/public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../authorization/assistant-conversation-access'
 import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../../xpert/queries/get-xpert-workflow.query'
 import {
     branchConflict,

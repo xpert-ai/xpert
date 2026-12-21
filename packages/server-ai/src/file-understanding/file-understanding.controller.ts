@@ -31,7 +31,7 @@ import {
 import {
     assertPublicXpertSessionConversationAccess,
     getPublicXpertSessionConversationScope
-} from '../ai/public-xpert-principal'
+} from '../authorization/assistant-conversation-access'
 import { FileAssetAccessService, type FileAssetOperation } from './file-asset-access.service'
 import { publicFileAsset, publicFileParseStatus } from './file-asset-public'
 import type { FileAsset } from './entities'

@@ -1,5 +1,7 @@
 jest.mock('../../shared/volume/artifact-byte-storage', () => ({ artifactByteStorage: jest.fn() }))
-jest.mock('../../ai/public-xpert-principal', () => ({ assertPublicXpertSessionConversationAccess: jest.fn() }))
+jest.mock('../../authorization/assistant-conversation-access', () => ({
+    assertPublicXpertSessionConversationAccess: jest.fn()
+}))
 jest.mock('../../ai/workbench-principal', () => ({ assertWorkbenchPrincipal: jest.fn() }))
 import { QueryBus } from '@nestjs/cqrs'
 import { DataSource } from 'typeorm'
@@ -8,7 +10,7 @@ import { ChatConversation } from '../conversation.entity'
 import { ChatConversationService } from '../conversation.service'
 import { VolumeClient } from '../../shared/volume'
 import { artifactByteStorage } from '../../shared/volume/artifact-byte-storage'
-import { assertPublicXpertSessionConversationAccess } from '../../ai/public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../authorization/assistant-conversation-access'
 import { ToolDetailsService } from './tool-details.service'
 import { StoreToolDetailCommand } from './store-tool-detail.command'
 

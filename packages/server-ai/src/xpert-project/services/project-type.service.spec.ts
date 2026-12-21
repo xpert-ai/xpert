@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common'
 import { DiscoveryService, Reflector } from '@nestjs/core'
 import { QueryBus } from '@nestjs/cqrs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -230,6 +231,33 @@ describe('application Project types', () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
         jest.spyOn(RequestContext, 'getScope').mockReturnValue(undefined)
+    })
+
+    it('rejects an unregistered Assistant type without redirecting to the application primary', async () => {
+        const f = fixture()
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
+        const retired = { ...ref, projectTypeKey: 'retired' }
+        f.xperts.getAccessiblePublishedXpert.mockResolvedValue({
+            ...xpert,
+            options: { workspaceScope: { mode: 'project-required', projectType: retired } }
+        })
+        jest.spyOn(f.service, 'catalog').mockResolvedValue([
+            {
+                applicationKey: ref.applicationKey,
+                projectTypeKey: 'main',
+                applicationTitle: 'Cases',
+                title: 'App',
+                binding: { kind: 'project' },
+                available: true,
+                setupDirectory: {
+                    scenarios: [],
+                    entrypoints: [{ assistant: { primary: true }, projectTypeKey: 'main', sopKeys: ['one@1'] }]
+                }
+            }
+        ])
+        await expect(f.service.list(xpert.id)).rejects.toThrow(NotFoundException)
+        await expect(f.service.resolve(retired)).rejects.toThrow(NotFoundException)
+        await expect(f.service.forCreate(retired)).rejects.toThrow(NotFoundException)
     })
 
     it('limits application users to types declared by their authorized published assistants', async () => {

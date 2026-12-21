@@ -21,7 +21,7 @@ import { ChatConversationService } from '../../chat-conversation/conversation.se
 import { ChatConversationThreadService } from '../../chat-conversation/conversation-thread.service'
 import { ChatMessage } from '../../chat-message/chat-message.entity'
 import { messageAncestorPath } from '../../chat-conversation/message-path'
-import { assertPublicXpertSessionConversationAccess } from '../public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../authorization/assistant-conversation-access'
 import { ConversationArtifactShares } from './conversation-artifact-shares.service'
 import { ShareCreateInput, ShareListInput, RevokeAllSharesInput, invalidShare } from './share.schema'
 import { shareSnapshot, shareMessageQuery } from './share-projection'

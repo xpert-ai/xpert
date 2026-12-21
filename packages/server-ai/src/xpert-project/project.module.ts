@@ -1,3 +1,4 @@
+import { ProjectApplicationService } from './services/project-application.service'
 import { ProjectPipelineSetupService } from './pipeline/setup/project-setup.service'
 import { ProjectSetupController } from './pipeline/setup/project-setup.controller'
 import { ProjectSetupPreviewService } from './pipeline/setup/setup-preview.service'
@@ -335,6 +336,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectPipelineEvidenceAccessService,
         ProjectPipelineConfigurationService,
         ProjectSetupPreviewService,
+        ProjectApplicationService,
         ProjectPipelineSetupService,
         ProjectPipelineCatalogService,
         ProjectPipelineBindingsService,
@@ -420,6 +422,10 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ...CommandHandlers
     ],
     exports: [
+        ProjectApplicationService,
+        ProjectPipelineSetupService,
+        ProjectPipelineCatalogService,
+        XpertProjectPermissionGuard,
         ConversationProjectMoveService,
         XpertProjectTypeService,
         XpertProjectWorkspaceFilesService,

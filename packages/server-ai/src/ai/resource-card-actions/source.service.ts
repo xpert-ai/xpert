@@ -20,7 +20,7 @@ import { GroupParticipant } from '../../chat-group/group.entity'
 import { groupDisplayBlock, groupDisplayContent } from '../../chat-group/group-display'
 import { parseGroupCommunication } from '../../chat-group/group.schema'
 import { GroupWorkbenchGuard } from '../groups/group-workbench.guard'
-import { assertPublicXpertSessionConversationAccess } from '../public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../authorization/assistant-conversation-access'
 import { assertWorkbenchPrincipal } from '../workbench-principal'
 import { digest } from './action-result'
 

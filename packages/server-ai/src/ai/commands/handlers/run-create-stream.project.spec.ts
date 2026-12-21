@@ -17,7 +17,9 @@ jest.mock('../../../xpert-project', () => ({ XpertProjectService: class {} }))
 jest.mock('../../../xpert-project/services/conversation-project.service', () => ({
     ConversationProjectService: class {}
 }))
-jest.mock('../../public-xpert-principal', () => ({ assertPublicXpertSessionConversationAccess: jest.fn() }))
+jest.mock('../../../authorization/assistant-conversation-access', () => ({
+    assertPublicXpertSessionConversationAccess: jest.fn()
+}))
 jest.mock('../../api-chat-source', () => ({ getTrustedApiChatSource: () => ({}) }))
 jest.mock('../../assistant-request-context', () => ({
     applyAssistantScope: jest.fn(),

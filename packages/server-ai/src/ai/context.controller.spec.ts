@@ -1,5 +1,5 @@
 import { AssertAppPlatformUploadCommand } from '../shared/app-platform-resource-policy'
-jest.mock('./public-xpert-principal', () => ({
+jest.mock('../authorization/assistant-conversation-access', () => ({
     assertPublicXpertSessionConversationAccess: jest.fn(),
     getPublicXpertSessionConversationScope: jest.fn()
 }))
@@ -27,7 +27,7 @@ jest.mock('../file-understanding/file-asset-access.service', () => ({
 import {
     assertPublicXpertSessionConversationAccess,
     getPublicXpertSessionConversationScope
-} from './public-xpert-principal'
+} from '../authorization/assistant-conversation-access'
 import { BadRequestException, ForbiddenException, HttpException } from '@nestjs/common'
 import { CreateFileAssetCommand } from '../file-understanding'
 import { ContextsController } from './context.controller'
