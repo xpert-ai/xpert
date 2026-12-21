@@ -1,3 +1,11 @@
+import type { QueryBus } from '@nestjs/cqrs'
+import {
+    primaryRequirements,
+    loadRoleSnapshots,
+    runRoles,
+    withResolvedPrimary,
+    unavailableRole
+} from '../../copilot/llm-defaults'
 import {
     XpertTypeEnum,
     type IXpert,
@@ -73,4 +81,41 @@ export async function resolveAssistantExecutionModel(
     return selectionService.resolveSelection(xpert, {
         explicitModelId: typeof input?.model === 'string' ? input.model : undefined
     })
+}
+
+/** Resolve only from authorized catalog rows or trusted execution metadata, never from a submitted snapshot. */
+export async function prepareAssistantRun(
+    queries: Pick<QueryBus, 'execute'>,
+    service: Parameters<typeof resolveAssistantExecutionModel>[0],
+    args: Parameters<typeof resolveAssistantExecutionModel>[1],
+    draft?: IXpert['draft'],
+    providers?: Parameters<typeof primaryRequirements>[1]
+) {
+    const agents =
+        args.isDraft && draft ? draft.nodes.flatMap((node) => (node.type === 'agent' ? [node.entity] : [])) : undefined
+    const { xpert: team, runtimeAgentKey } = args
+    const target =
+        runtimeAgentKey !== team.agent?.key
+            ? (agents ?? team.agents)?.find((a) => a.key === runtimeAgentKey)
+            : undefined
+    const independent =
+        target &&
+        !args.primaryModelId &&
+        !args.sourceExecution?.metadata?.primaryModelId &&
+        (target.copilotModel || target.copilotModelId || target.options?.defaultModelRole)
+    const roles = independent ? runRoles({}, [target]) : runRoles(team, agents)
+    const continuing = args.request.action === 'resume' || args.request.action === 'retry'
+    const previous = continuing ? args.sourceExecution?.metadata?.defaultModelSnapshots : undefined
+    const snapshots = await loadRoleSnapshots(
+        queries,
+        roles,
+        previous,
+        independent ? {} : primaryRequirements(team, providers)
+    )
+    const xpert = independent ? team : withResolvedPrimary(team, snapshots)
+    const selection = await resolveAssistantExecutionModel(service, { ...args, xpert })
+    const role = args.xpert.options?.modelSelection?.defaultModelRole
+    if (role && continuing && args.sourceExecution?.metadata?.primaryModelId && selection?.source === 'fallback')
+        unavailableRole(role)
+    return { selection, snapshots }
 }

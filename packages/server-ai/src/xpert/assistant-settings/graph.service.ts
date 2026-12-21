@@ -189,6 +189,7 @@ export class SettingsGraphService {
                 parentKey: parent?.from ?? entity.leaderKey,
                 required: !!parent?.required,
                 disableMessageHistory: !!entity.options?.disableMessageHistory,
+                defaultModelRole: entity.options?.defaultModelRole,
                 copilotModel: publicModel(entity.copilotModel),
                 primary,
                 avatar: publicAgentAvatar(entity.avatar ?? (primary ? draft.team.agent?.avatar : undefined)),
@@ -306,6 +307,7 @@ export class SettingsGraphService {
                     disableMessageHistory: v.disableMessageHistory,
                     required: v.required,
                     parentKey: v.parentKey,
+                    defaultModelRole: v.defaultModelRole,
                     copilotModel: v.copilotModel
                 })
             }

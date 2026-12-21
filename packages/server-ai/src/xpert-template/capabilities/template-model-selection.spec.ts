@@ -95,7 +95,12 @@ describe('Template installation model resolution', () => {
         expect(result.models[0].copilotModel.options).toBeUndefined()
         const draft = parseCapabilityTemplateDraft(template.export_data)
         await service.prepareInstallation(template, draft, LanguagesEnum.English, [], undefined, [])
-        expect(draft.team.copilotModel).toEqual({ ...selected, options })
+        expect(result.defaultModelRole).toBe('primary')
+        expect(draft.team.copilotModel).toBeNull()
+        expect(draft.team.options.modelSelection.defaultModelRole).toBe('primary')
+        const pinned = await install()
+        expect(pinned.team.copilotModel).toMatchObject(selected)
+        expect(pinned.team.options?.modelSelection?.defaultModelRole).toBeUndefined()
     })
 
     it('uses only the resolved organization default even when legacy tenant and local selections exist', async () => {

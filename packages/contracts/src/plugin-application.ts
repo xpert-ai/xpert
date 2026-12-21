@@ -428,6 +428,8 @@ export interface PluginApplicationInitializeInput {
   installationScope?: PluginApplicationScope
   pluginName: string
   appName: string
+  /** Dynamic primary purpose, mutually exclusive with a specific primary model ID. */
+  primaryModelRole?: import('./ai/default-model-role').LlmDefaultRole
   primaryModelId?: string
   embeddingModelId?: string
   visionModelId?: string

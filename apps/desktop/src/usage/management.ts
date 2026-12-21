@@ -88,7 +88,24 @@ type Check = Scope & { provider: string; validationTarget?: Model } & (
   )
 type Method<Input, Output = void> = { input: Input; output: Output }
 
+export type RoleChoice = {
+  role: import('@xpert-ai/contracts').DefaultModelRole
+  modelType: import('@xpert-ai/contracts').AiModelTypeEnum
+  mode: import('@xpert-ai/contracts').RoleDefaultSetting['mode']
+  unavailable: boolean
+  inheritedUnavailable: boolean
+  id?: string
+  inheritedId?: string
+  followers?: { assistants: number; agents: number }
+}
+export type OrganizationModels = Scope & {
+  defaults: RoleChoice[]
+}
 export interface UsageManagementMethods {
+  canManageOrganizationModels: Method<undefined, boolean>
+  organizationModels: Method<undefined, OrganizationModels>
+  organizationModelOptions: Method<Scope & Pick<RoleChoice, 'role'>, import('../catalog/model-options').ModelOption[]>
+  saveOrganizationModels: Method<Scope & { defaults: Pick<RoleChoice, 'role' | 'mode' | 'id'>[] }>
   billingCatalog: Method<undefined, Catalog | null>
   billingOrders: Method<Scope & { skip: number }, { items: Order[]; total: number }>
   billingOrder: Method<Reference, Order>

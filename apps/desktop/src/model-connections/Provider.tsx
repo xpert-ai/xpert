@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Brain, Search } from '@/icons/hugeicons'
 import { t } from '../i18n'
-import { Input } from '../ui'
+import { Input, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../ui'
 import type { Provider } from '../usage/management'
 
 export function modelTypeLabel(type: string) {
@@ -19,12 +19,18 @@ export function modelTypeLabel(type: string) {
     case 'image':
       return t('Image generation')
     case 'video':
-      return t('Video')
+      return t('Video generation')
+    case 'moderation':
+      return t('Content moderation')
     case 'realtime':
       return t('Real-time voice')
     default:
       return type
   }
+}
+
+export function providerIconUrl(apiBase: string, id: string) {
+  return apiBase + '/ai-model/provider/' + encodeURIComponent(id) + '/icon_small/en_US'
 }
 
 export function ProviderIcon({ apiBase, provider }: { apiBase: string; provider?: Pick<Provider, 'provider'> }) {
@@ -39,7 +45,7 @@ export function ProviderIcon({ apiBase, provider }: { apiBase: string; provider?
           className="size-7 object-contain"
           alt=""
           referrerPolicy="no-referrer"
-          src={apiBase + '/ai-model/provider/' + encodeURIComponent(provider.provider) + '/icon_small/en_US'}
+          src={providerIconUrl(apiBase, provider.provider)}
           onError={() => setFailed(true)}
         />
       ) : (
@@ -79,27 +85,33 @@ export function SearchField({
   )
 }
 
-export function Choice({
-  label,
+export function ModelTypeSelect({
   value,
   onChange,
-  children
+  options,
+  disabled
 }: {
-  label: string
   value: string
   onChange: (s: string) => void
-  children: ReactNode
+  options: string[]
+  disabled: boolean
 }) {
+  const label = t('Model type')
   return (
-    <label className="flex min-w-0 flex-col gap-2 text-sm">
+    <div className="flex min-w-0 flex-col gap-2 text-sm">
       <span className="font-medium">{label}</span>
-      <select
-        className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {children}
-      </select>
-    </label>
+      <Select value={value} onValueChange={onChange} disabled={disabled}>
+        <SelectTrigger aria-label={label} className="w-full min-w-0">
+          <SelectValue placeholder={t('Select an option')} />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          {options.map((type) => (
+            <SelectItem key={type} value={type}>
+              {modelTypeLabel(type)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   )
 }

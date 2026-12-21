@@ -1,3 +1,4 @@
+import { AssistantCapabilityProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { resolveRetryInputCheckpointId } from '../../../chat-conversation/recovery/retry-checkpoint'
 import { chatStreamPersistence } from './chat-stream-persistence'
 import { assertConversationMutationAccess, PublishedXpertAccessService } from '../../published-access/index'
@@ -8,7 +9,7 @@ import { bindMessageWidgetEvent, MessageWidgetTextSegments } from '../../../chat
 import { ProjectResourceCardService } from '../../../xpert-project/services/project-resource-card.service'
 import type { RuntimeResourceService } from '../../../agent-plugin/runtime/runtime-resource.service'
 import {
-    resolveAssistantExecutionModel,
+    prepareAssistantRun,
     supportsAssistantPrimaryModelSelection,
     sanitizeAssistantModelSnapshot
 } from '../../shared/index'
@@ -179,7 +180,8 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
         @Inject('XpertRuntimeResourceService')
         private readonly runtimeResourceService?: RuntimeResourceService,
         @Optional() private readonly messageCheckpoints?: MessageCheckpointService,
-        @Optional() private readonly projectResourceCards?: ProjectResourceCardService
+        @Optional() private readonly projectResourceCards?: ProjectResourceCardService,
+        @Optional() private readonly modelCapabilities?: AssistantCapabilityProviderRegistry
     ) {}
 
     public async execute(c: XpertChatCommand): Promise<Observable<MessageEvent>> {
@@ -421,7 +423,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
 
         // Published assistant execution can be granted by UserGroup without workspace read membership.
         const xpert = await this.xpertService.findOneForRuntime(xpertId, {
-            relations: ['agent', 'agent.copilotModel', 'copilotModel', 'knowledgebase']
+            relations: ['agent', 'agents', 'agent.copilotModel', 'copilotModel', 'knowledgebase']
         })
         if (!options?.isDraft && xpert.active === false)
             throw new ForbiddenException(t('server-ai:Error.AssistantInactive'))
@@ -464,6 +466,26 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
         let isDerivedThread = Boolean(options?.isDerivedThread)
         let sourceModelExecution: IXpertAgentExecution | null = null
         let primaryModelSelection: TAssistantPrimaryModelSelection | null = null
+        let defaultModelSnapshots: IXpertAgentExecution['metadata']['defaultModelSnapshots']
+        const prepareModels = async () => {
+            const run = await prepareAssistantRun(
+                this.queryBus,
+                this.assistantModelSelectionService,
+                {
+                    request,
+                    xpert: latestXpert,
+                    runtimeAgentKey,
+                    input,
+                    sourceExecution: sourceModelExecution,
+                    isDraft: Boolean(options?.isDraft),
+                    primaryModelId: options?.primaryModelId
+                },
+                xpert.draft,
+                this.modelCapabilities?.list()
+            )
+            defaultModelSnapshots = run.snapshots
+            return run.selection
+        }
         const requestedSandboxEnvironmentId = resolveRequestSandboxEnvironmentId(request)
         // Resume continues an interrupted AI turn in place by reusing the existing
         // conversation, target AI message, and execution instead of creating a new run.
@@ -793,15 +815,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
             // Resolve once at the root execution boundary. The audited snapshot is
             // then reused by resume/retry, so later preference or authoring changes
             // cannot silently switch the model inside an existing run.
-            primaryModelSelection = await resolveAssistantExecutionModel(this.assistantModelSelectionService, {
-                request,
-                xpert: latestXpert,
-                runtimeAgentKey,
-                input,
-                sourceExecution: sourceModelExecution,
-                isDraft: Boolean(options?.isDraft),
-                primaryModelId: options?.primaryModelId
-            })
+            primaryModelSelection = await prepareModels()
             if (primaryModelSelection) {
                 applicationMetrics.recordAssistantModelSelection(primaryModelSelection.source)
             }
@@ -833,12 +847,13 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                     inputs: input,
                     status: XpertAgentExecutionStatusEnum.RUNNING,
                     threadId: activeThreadId,
-                    ...(executionMetadata || primaryModelMetadata || retryMetadata
+                    ...(executionMetadata || primaryModelMetadata || retryMetadata || defaultModelSnapshots
                         ? {
                               metadata: {
                                   ...(execution?.metadata ?? {}),
                                   ...(executionMetadata ?? {}),
                                   ...(primaryModelMetadata ?? {}),
+                                  ...(defaultModelSnapshots ? { defaultModelSnapshots } : {}),
                                   ...(retryMetadata ?? {})
                               }
                           }
@@ -974,15 +989,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
             await this.conversationThreadService?.advanceHead(activeThreadId, aiMessage.id)
         }
         if (request.action === 'resume') {
-            primaryModelSelection = await resolveAssistantExecutionModel(this.assistantModelSelectionService, {
-                request,
-                xpert: latestXpert,
-                runtimeAgentKey,
-                input,
-                sourceExecution: sourceModelExecution,
-                isDraft: Boolean(options?.isDraft),
-                primaryModelId: options?.primaryModelId
-            })
+            primaryModelSelection = await prepareModels()
             if (primaryModelSelection) {
                 applicationMetrics.recordAssistantModelSelection(primaryModelSelection.source)
             }
@@ -1132,6 +1139,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                 >(
                     new XpertAgentChatCommand(state, runtimeAgentKey, xpert, {
                         ...(options ?? {}),
+                        defaultModelSnapshots,
                         ...(primaryModelSelection
                             ? {
                                   primaryCopilotModel: primaryModelSelection.model,

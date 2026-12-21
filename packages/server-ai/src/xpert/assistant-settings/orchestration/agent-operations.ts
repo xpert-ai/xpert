@@ -1,3 +1,4 @@
+import { bindTeamRole, assertRoleBinding } from '../../../copilot/llm-defaults'
 import { BadRequestException } from '@nestjs/common'
 import { t } from 'i18next'
 import { agentUniqueName, type NodeOf, type TXpertTeamDraft, type TCopilotModel } from '@xpert-ai/contracts'
@@ -34,6 +35,7 @@ type AgentPatch = {
     description?: string
     prompt?: string
     disableMessageHistory?: boolean
+    defaultModelRole?: import('@xpert-ai/contracts').LlmDefaultRole
     copilotModel?: TCopilotModel | null
 }
 export function patchAgent(node: NodeOf<'agent'>, patch: AgentPatch): NodeOf<'agent'> {
@@ -43,8 +45,11 @@ export function patchAgent(node: NodeOf<'agent'>, patch: AgentPatch): NodeOf<'ag
     if (patch.prompt !== undefined) entity.prompt = patch.prompt
     if (patch.disableMessageHistory !== undefined)
         entity.options = { ...entity.options, disableMessageHistory: patch.disableMessageHistory }
-    if (patch.copilotModel !== undefined) {
-        entity.copilotModel = patch.copilotModel
+    if (patch.copilotModel !== undefined || patch.defaultModelRole !== undefined) {
+        assertRoleBinding(patch.defaultModelRole, patch.copilotModel)
+        if (patch.defaultModelRole || entity.options?.defaultModelRole)
+            entity.options = { ...entity.options, defaultModelRole: patch.defaultModelRole }
+        entity.copilotModel = patch.copilotModel ?? null
         entity.copilotModelId = null
     }
     return { ...node, entity }
@@ -53,7 +58,12 @@ export function patchAgent(node: NodeOf<'agent'>, patch: AgentPatch): NodeOf<'ag
 export function updateFields(draft: TXpertTeamDraft, key: string, value: AgentPatch) {
     const source = editableAgent(draft, key)
     const primary = draft.team.agent?.key === key
-    if (primary && value.copilotModel !== undefined) {
+    if (primary && value.defaultModelRole) {
+        assertRoleBinding(value.defaultModelRole, value.copilotModel)
+        bindTeamRole(draft, value.defaultModelRole)
+        value = { ...value, defaultModelRole: undefined, copilotModel: null }
+    } else if (primary && value.copilotModel !== undefined) {
+        if (draft.team.options?.modelSelection) delete draft.team.options.modelSelection.defaultModelRole
         const model = value.copilotModel
         if (
             !model ||

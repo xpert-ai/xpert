@@ -245,6 +245,21 @@ describe('Web template installation flow', () => {
     component.form.controls.model.setValue('revoked')
     expect(component.canStart()).toBe(false)
   })
+  it.each([true, false])('sends only the authored binding for follow=%s', async (follow) => {
+    templates.getSetup.mockImplementation(() => of({ ...setup, defaultModelRole: 'primary' as const }))
+    const component = fixture.componentInstance
+    component.form.controls.model.setValue('')
+    component.revision.update((value) => value + 1)
+    await settle()
+    expect(component.followDefault()).toBe(true)
+    if (!follow) component.selectModel(setup.models[0].copilotModel)
+    await component.start()
+    expect(transport.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        basic: { title: 'Template', ...(follow ? {} : { copilotModel: setup.models[0].copilotModel }) }
+      })
+    )
+  })
   it('lets an ordinary template select a tenant model without a Primary default and submits that binding', async () => {
     templates.getSetup.mockImplementation(() => of({ ...setup, requiredModelFeatures: [], defaultModelId: undefined }))
     const component = fixture.componentInstance

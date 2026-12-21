@@ -6501,6 +6501,10 @@
         "NotConfigured": "Not configured",
         "SelectDefault": "Choose a model for every configured role",
         "EmbeddingDefaultHint": "Applies to new knowledge bases only. Existing indexes keep their original embedding model.",
+        "PublishedFollowers": "Following this role · {{assistants}} published assistants · {{agents}} sub-agents",
+        "PendingDefaults": "Pending model changes",
+        "ConnectionChanged": "Connection changed",
+        "ParametersChanged": "Parameters changed",
         "DefaultImpactHint": "Calls following defaults use the new binding next time. An unavailable explicit default fails without silently selecting another model.",
         "SwitchModel": "Switch model",
         "ConfirmSwitch": "Confirm switch",
@@ -7518,6 +7522,10 @@
       "ConnectionReturnStep": "Return to Bosi"
     },
     "Installation": {
+      "Role_primary": "Primary",
+      "Role_secondary": "Secondary",
+      "Role_reasoning": "Reasoning",
+      "FollowDefault": "Follow system default model",
       "AssistantUnavailable": "This assistant was deleted or is no longer accessible. Create another assistant to install this template again.",
       "Workspace": "Target workspace",
       "Title": "Assistant name",

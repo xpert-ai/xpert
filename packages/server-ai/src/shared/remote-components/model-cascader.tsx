@@ -1,3 +1,4 @@
+import { llmRole, type Role } from './model-role'
 import { useId, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import {
@@ -25,6 +26,7 @@ import {
     Code,
     Eye,
     Layers,
+    Link,
     ScanText,
     Video,
     Wrench,
@@ -49,6 +51,9 @@ type Translate = (
         | 'allModelProviders'
         | 'section.models'
         | 'inheritPrimary'
+        | 'followPrimary'
+        | 'followSecondary'
+        | 'followReasoning'
         | 'noMatchingModels'
         | 'noAvailableModels'
 ) => string
@@ -60,6 +65,12 @@ export const display = z.object({
     contextWindow: z.number().positive().nullish()
 })
 type Display = z.output<typeof display>
+export type { Role } from './model-role'
+export const roleLabels = {
+    primary: 'followPrimary',
+    secondary: 'followSecondary',
+    reasoning: 'followReasoning'
+} as const
 type Option = {
     id: string
     label: string
@@ -68,6 +79,7 @@ type Option = {
 }
 
 export type CatalogEntry = {
+    defaultRoles?: Role[]
     id: string
     label: string
     model: string
@@ -144,21 +156,66 @@ function ModelBadges({ details, t }: { details?: Display; t: Translate }) {
     )
 }
 
-export function ProviderIcon({ src }: { src?: string | null }) {
+export function ProviderIcon({ src, prominent = false }: { src?: string | null; prominent?: boolean }) {
     return (
-        <Avatar className="size-4.5 rounded-none after:hidden" aria-hidden>
+        <Avatar
+            className={
+                prominent
+                    ? 'size-9 overflow-hidden rounded-xl bg-background ring-1 ring-border/70 after:hidden'
+                    : 'size-4.5 rounded-none after:hidden'
+            }
+            aria-hidden
+        >
             {src && (
                 <AvatarImage
                     src={src}
                     alt=""
                     referrerPolicy="no-referrer"
-                    className="rounded-none object-contain dark:rounded-sm dark:bg-foreground dark:p-0.5"
+                    className={
+                        prominent
+                            ? 'rounded-none object-contain p-1.5 dark:bg-foreground'
+                            : 'rounded-none object-contain dark:rounded-sm dark:bg-foreground dark:p-0.5'
+                    }
                 />
             )}
             <AvatarFallback className="rounded-none bg-transparent">
                 <Boxes className="size-4" />
             </AvatarFallback>
         </Avatar>
+    )
+}
+
+function FollowedModel({ option, role, t }: { option?: Option; role: Role; t: Translate }) {
+    const provider = option?.display?.provider
+    const connection = option?.display?.connectionName
+    const source = [provider?.label, connection !== provider?.label && connection].filter(Boolean).join(' · ')
+    return (
+        <span className="@container flex min-w-0 flex-1 items-center gap-3">
+            <ProviderIcon src={provider?.iconUrl} prominent />
+            <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,max-content)_minmax(0,1fr)] items-center gap-x-2 gap-y-1 @md:grid-cols-[minmax(0,1fr)_auto] @md:gap-x-3">
+                <span
+                    className="col-span-2 truncate text-sm font-semibold leading-5 text-foreground @md:col-span-1"
+                    title={option?.label}
+                >
+                    {option?.label ?? t('unavailable')}
+                </span>
+                <Badge
+                    variant="secondary"
+                    className="h-auto max-w-full gap-1 rounded-md bg-foreground/[0.06] px-2.5 py-1 text-[11px] text-foreground dark:bg-foreground/10 @md:col-start-2 @md:row-start-1 @md:row-span-2 @md:px-3 @md:py-1.5 @md:text-xs"
+                >
+                    <Link aria-hidden className="text-muted-foreground" />
+                    <span className="truncate">{t(roleLabels[role])}</span>
+                </Badge>
+                {source && (
+                    <span
+                        className="truncate text-xs leading-4 text-muted-foreground @md:col-start-1 @md:row-start-2"
+                        title={source}
+                    >
+                        {source}
+                    </span>
+                )}
+            </span>
+        </span>
     )
 }
 
@@ -221,8 +278,10 @@ export function ModelCascader({
     set,
     actions,
     inherit,
-    unavailableName
+    unavailableName,
+    follow
 }: {
+    follow?: { role?: Role; options: Partial<Record<Role, string>>; select: (role: Role) => void }
     t: Translate
     required?: boolean
     title: string
@@ -237,7 +296,8 @@ export function ModelCascader({
     const [open, setOpen] = useState(false)
     const [query, setQuery] = useState('')
     const [provider, setProvider] = useState<string | null>(null)
-    const selected = models.find((m) => m.id === value)
+    const role = follow?.role
+    const selected = models.find((m) => m.id === (role ? follow.options[role] : value))
     const groups = open ? groupsFor(models, query, value, t('otherModelProviders')) : []
     const count = groups.reduce((sum, group) => sum + group.models.length, 0)
     const visible = provider === null ? groups : groups.filter((group) => group.id === provider)
@@ -278,10 +338,12 @@ export function ModelCascader({
                         aria-required={required}
                         aria-labelledby={id + '-label'}
                         aria-describedby={id + '-value'}
-                        className="h-auto min-h-14 w-full justify-between gap-3 rounded-xl px-3 py-2.5 text-left font-normal"
+                        className="h-auto min-h-14 w-full justify-between gap-3 rounded-xl px-3 py-2.5 text-left font-normal aria-expanded:border-ring"
                     >
                         <span id={id + '-value'} className="flex min-w-0 flex-1">
-                            {selected ? (
+                            {role ? (
+                                <FollowedModel option={selected} role={role} t={t} />
+                            ) : selected ? (
                                 <ModelSummary t={t} option={selected} trigger />
                             ) : (
                                 <span className="truncate text-muted-foreground">
@@ -291,7 +353,10 @@ export function ModelCascader({
                                 </span>
                             )}
                         </span>
-                        <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                        <ChevronDown
+                            aria-hidden
+                            className="size-4 shrink-0 text-muted-foreground group-aria-expanded/button:rotate-180 motion-safe:transition-transform"
+                        />
                     </Button>
                 </PopoverTrigger>
                 <PopoverContent
@@ -368,12 +433,32 @@ export function ModelCascader({
                                 {inherit && !query.trim() && (
                                     <CommandItem
                                         value={id + '-inherit'}
-                                        data-checked={!value}
+                                        data-checked={!role && !value}
                                         onSelect={() => choose('')}
                                     >
                                         {t('inheritPrimary')}
                                     </CommandItem>
                                 )}
+                                {follow &&
+                                    !query.trim() &&
+                                    llmRole.options.map((key) => {
+                                        const item = models.find((m) => m.id === follow.options[key])
+                                        if (!item) return null
+                                        return (
+                                            <CommandItem
+                                                key={key}
+                                                value={id + '-follow-' + key}
+                                                data-checked={role === key}
+                                                className="cursor-pointer rounded-lg px-2 py-2"
+                                                onSelect={() => {
+                                                    follow.select(key)
+                                                    setOpen(false)
+                                                }}
+                                            >
+                                                <FollowedModel option={item} role={key} t={t} />
+                                            </CommandItem>
+                                        )
+                                    })}
                                 {visible.map((group) => (
                                     <CommandGroup
                                         key={group.id}
@@ -388,7 +473,7 @@ export function ModelCascader({
                                             <CommandItem
                                                 key={model.id}
                                                 value={model.id}
-                                                data-checked={model.id === value}
+                                                data-checked={!role && model.id === value}
                                                 onSelect={() => choose(model.id)}
                                                 className="cursor-pointer items-start rounded-lg px-2 py-2.5"
                                             >

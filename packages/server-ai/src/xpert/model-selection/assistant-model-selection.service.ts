@@ -8,6 +8,8 @@ import {
     TCopilotModel,
     resolveI18nText
 } from '@xpert-ai/contracts'
+import { QueryBus } from '@nestjs/cqrs'
+import { loadRoleSnapshots, withResolvedPrimary } from '../../copilot/llm-defaults'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ConfigService } from '@xpert-ai/server-config'
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common'
@@ -53,13 +55,16 @@ export class AssistantModelSelectionService {
     constructor(
         private readonly userPreferenceService: AssistantUserPreferenceService,
         private readonly modelAccessService: ModelAccessService,
-        private readonly configService: ConfigService
+        private readonly configService: ConfigService,
+        private readonly queries?: QueryBus
     ) {}
 
     async getModels(xpert: AssistantModelXpert): Promise<TAssistantModelsResponse> {
         const assistantId = this.requireAssistantId(xpert)
         const preferencePersistable = isAssistantUserSession()
-        const candidates = this.getCandidates(xpert).filter((candidate) => preferencePersistable || candidate.default)
+        const candidates = (await this.getCandidates(xpert)).filter(
+            (candidate) => preferencePersistable || candidate.default
+        )
         const accessInput = this.getAccessInput(xpert, candidates)
         const [availableIds, labels] = await Promise.all([
             this.getAvailableIds(xpert, candidates, accessInput),
@@ -95,6 +100,7 @@ export class AssistantModelSelectionService {
                 ]
             }),
             selected_model_id: selectedModelId,
+            preference_model_id: preference?.selectedModelId ?? null,
             preference_persistable: preferencePersistable
         }
     }
@@ -110,7 +116,7 @@ export class AssistantModelSelectionService {
         }
 
         const normalizedModelId = modelId?.trim() || null
-        const candidates = this.getCandidates(xpert)
+        const candidates = await this.getCandidates(xpert)
         const primary = candidates.find((candidate) => candidate.default) ?? null
 
         if (!normalizedModelId) {
@@ -128,7 +134,7 @@ export class AssistantModelSelectionService {
             throw this.selectionError(candidate.id, 'ASSISTANT_MODEL_UNAVAILABLE')
         }
 
-        if (candidate.id === primary?.id) {
+        if (candidate.id === primary?.id && !xpert.options?.modelSelection?.defaultModelRole) {
             await this.userPreferenceService.clearDomain(assistantId, 'modelSelection')
         } else {
             await this.userPreferenceService.setDomain(assistantId, 'modelSelection', { selectedModelId: candidate.id })
@@ -141,7 +147,7 @@ export class AssistantModelSelectionService {
         options: ResolveSelectionOptions = {}
     ): Promise<TAssistantPrimaryModelSelection> {
         const assistantId = this.requireAssistantId(xpert)
-        const candidates = this.getCandidates(xpert)
+        const candidates = await this.getCandidates(xpert)
         const primary = candidates.find((candidate) => candidate.default)
         if (!primary) {
             throw new BadRequestException(
@@ -266,8 +272,11 @@ export class AssistantModelSelectionService {
         return getAssistantModelId(normalized)
     }
 
-    private getCandidates(xpert: AssistantModelXpert): AssistantModelCandidate[] {
-        return assistantModelCandidates(xpert)
+    private async getCandidates(xpert: AssistantModelXpert): Promise<AssistantModelCandidate[]> {
+        const role = xpert.options?.modelSelection?.defaultModelRole
+        if (!role) return assistantModelCandidates(xpert)
+        const models = await loadRoleSnapshots(this.queries, new Set([role]))
+        return assistantModelCandidates(withResolvedPrimary(xpert, models))
     }
 
     private async getAvailableIds(

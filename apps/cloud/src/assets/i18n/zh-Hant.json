@@ -5912,6 +5912,7 @@
       },
       "Management": {
         "Visibility": "可見範圍",
+        "PublishedFollowers": "跟隨此角色的已發佈專家 {{assistants}} 位，子智能體 {{agents}} 個",
         "OnlyMe": "僅自己可見",
         "OrganizationShared": "組織共用",
         "TenantShared": "租戶共用",
@@ -10043,6 +10044,10 @@
       "ConnectionReturnStep": "返回 Bosi"
     },
     "Installation": {
+      "Role_primary": "主模型",
+      "Role_secondary": "輔助模型",
+      "Role_reasoning": "推理模型",
+      "FollowDefault": "跟隨系統預設模型",
       "AssistantUnavailable": "此助理已被刪除或無法再存取。請建立另一個助理以重新安裝此範本。",
       "Workspace": "目標工作空間",
       "Title": "助手名稱",

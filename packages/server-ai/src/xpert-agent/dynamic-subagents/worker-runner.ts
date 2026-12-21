@@ -1,3 +1,4 @@
+import { resolveRunModel } from '../effective-copilot-model'
 import { PROJECT_CONTEXT } from '../../shared/agent/project-context'
 import { Injectable } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -117,6 +118,7 @@ export class WorkerRunner {
             const context = { sandbox, workArea: { ...area, workingDirectory } }
             const key = agent.key
             const channel = channelName(key)
+            const model = await resolveRunModel(this.queries, team, agent, options)
             const child = markWorker(
                 new XpertAgentSubgraphCommand(key, team, {
                     isStart: true,
@@ -141,6 +143,7 @@ export class WorkerRunner {
                     language: options.language,
                     timeZone: options.timeZone,
                     xpertId: team.id,
+                    defaultModelSnapshots: options.defaultModelSnapshots,
                     primaryAgentKey: options.primaryAgentKey,
                     primaryCopilotModel: options.primaryCopilotModel,
                     primaryModelSource: options.primaryModelSource,
@@ -193,7 +196,7 @@ export class WorkerRunner {
                             context: {},
                             subscriber: options.subscriber,
                             xpertGraphRevision: run.revision,
-                            copilotModel: options.primaryCopilotModel ?? agent.copilotModel ?? team.copilotModel
+                            copilotModel: model
                         }
                     }
                     signal.throwIfAborted()

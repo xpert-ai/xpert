@@ -1,3 +1,4 @@
+import { llmRoleSchema } from '../../copilot/llm-defaults'
 import { applicationNotificationSettingsSchema } from '@xpert-ai/contracts'
 import { applicationInstallationScopeSchema } from '../application/application-scope.schema'
 import { BadRequestException } from '@nestjs/common'
@@ -15,6 +16,7 @@ export const applicationInitializeSchema = z
         appName: identifier,
         operationId: identifier,
         primaryModelId: identifier.optional(),
+        primaryModelRole: llmRoleSchema.optional(),
         embeddingModelId: identifier.optional(),
         visionModelId: identifier.optional(),
         speechToTextModelId: identifier.optional(),
@@ -41,6 +43,7 @@ export const applicationInitializeSchema = z
             .optional()
     })
     .strict()
+    .refine((input) => !(input.primaryModelRole && input.primaryModelId))
     .refine((input) => new Set(input.toolsets?.map((item) => item.key)).size === (input.toolsets?.length ?? 0))
     // Explicit output properties retain required fields even in host builds without strictNullChecks.
     .transform((input) => ({
@@ -50,6 +53,7 @@ export const applicationInitializeSchema = z
         pluginName: input.pluginName,
         appName: input.appName,
         operationId: input.operationId,
+        ...(input.primaryModelRole ? { primaryModelRole: input.primaryModelRole } : {}),
         ...(input.primaryModelId ? { primaryModelId: input.primaryModelId } : {}),
         ...(input.embeddingModelId ? { embeddingModelId: input.embeddingModelId } : {}),
         ...(input.visionModelId ? { visionModelId: input.visionModelId } : {}),

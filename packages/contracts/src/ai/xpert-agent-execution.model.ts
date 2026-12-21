@@ -162,6 +162,13 @@ export type TAgentExecutionMetadata = {
   model?: string
   /** Opaque Assistant model option used by the base and Primary models. */
   primaryModelId?: string
+  /** Server-owned, sanitized bindings for this run. They convey no authorization. */
+  defaultModelSnapshots?: Partial<
+    Record<
+      import('./default-model-role').LlmDefaultRole,
+      Pick<import('./copilot-model.model').TCopilotModel, 'copilotId' | 'modelType' | 'model' | 'options'>
+    >
+  >
   /** Whether model selection came from an explicit choice, preference, default, retry or fallback. */
   primaryModelSource?: import('./assistant-model.model').TAssistantPrimaryModelSelectionSource
   /** Sanitized model snapshot used to keep resume and retry deterministic. */

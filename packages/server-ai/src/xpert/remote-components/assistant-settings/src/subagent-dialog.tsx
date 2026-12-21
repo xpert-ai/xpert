@@ -22,6 +22,7 @@ function fields(agent: Agent | undefined, defaultParent: string) {
         parentKey: agent ? (agent.parentKey ?? '') : defaultParent,
         description: agent?.description ?? '',
         prompt: agent?.prompt ?? '',
+        defaultModelRole: agent?.defaultModelRole,
         copilotModel: agent?.copilotModel ?? null,
         disableMessageHistory: agent?.disableMessageHistory ?? false,
         required: agent?.required ?? true
@@ -73,7 +74,11 @@ export function SubagentDialog({ agents, agent, defaultParent, commit, dirty, bu
             canSave={
                 !!draft && modified(draft) && !!draft.title.trim() && parents.some(({ key }) => key === draft.parentKey)
             }
-            onSave={() => draft && commit({ kind: 'subagent', key: agent?.key, value: draft })}
+            onSave={() => {
+                if (!draft) return
+                const { defaultModelRole, ...fields } = draft
+                return commit({ kind: 'subagent', key: agent?.key, value: defaultModelRole ? draft : fields })
+            }}
             trigger={
                 agent ? (
                     <Button size="sm" variant="outline" aria-label={t('edit') + ' · ' + agent.title}>
@@ -186,7 +191,11 @@ export function AgentFields({
                 title={t('model')}
                 inherit={!primary}
                 value={draft.copilotModel}
-                set={(copilotModel) => edit({ ...draft, copilotModel })}
+                follow={{
+                    role: draft.defaultModelRole,
+                    select: (defaultModelRole) => edit({ ...draft, copilotModel: null, defaultModelRole })
+                }}
+                set={(copilotModel) => edit({ ...draft, copilotModel, defaultModelRole: undefined })}
             />
             <div className="grid grid-cols-1 gap-4 border-t pt-4 @lg:grid-cols-2 @lg:gap-6">
                 <Toggle

@@ -72,7 +72,7 @@ import { ExecutionCancelService } from '../../../execution-control/execution-can
 import { KnowledgebaseTaskService, KnowledgeTaskServiceQuery } from '../../../knowledgebase'
 import { validateXpertParameterValues } from '../../../shared/agent/parameter'
 import { applicationTracing } from '../../../tracing'
-import { resolveEffectiveCopilotModel } from '../../effective-copilot-model'
+import { resolveRunModel } from '../../effective-copilot-model'
 import { ThreadRunControlService } from '../../../chat-conversation/thread-run-control.service'
 import { threadGraphRevision, legacyThreadGraphRevision } from '../../../chat-conversation/thread-graph-revision'
 import { isThreadPause } from '../../../shared/agent/thread-pause'
@@ -289,7 +289,7 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
         }
 
         const team = agent.team
-        const copilotModel = resolveEffectiveCopilotModel(team, agent, options)
+        const copilotModel = await resolveRunModel(this.queryBus, team, agent, options)
 
         // Unmutes
         xpertGraph.nodes

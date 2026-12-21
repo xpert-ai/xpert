@@ -382,7 +382,13 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
                                         labels={labels}
                                         detail={detail}
                                         models={models}
-                                        update={(key, value) => setModels({ ...models, [key]: value })}
+                                        update={(key, value, role) =>
+                                            setModels({
+                                                ...models,
+                                                [key]: value,
+                                                ...(key === 'primary' ? { primaryRole: role } : {})
+                                            })
+                                        }
                                         manage={() => void command('models').catch(() => setError('failAction'))}
                                     />
                                 )}

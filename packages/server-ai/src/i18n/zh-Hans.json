@@ -1101,6 +1101,8 @@
         "AssistantModelPreferenceInputRequired": "必须提供 model_id，其值应为模型 ID 或 null。",
         "AssistantModelPreferenceInputInvalid": "model_id 必须是模型 ID 或 null。",
         "AssistantModelNotAllowed": "该 Assistant 不允许使用所请求的模型。",
+        "DefaultRoleFeatureMissing": "所选模型缺少已发布专家需要的 {{feature}} 能力，请为 {{role}} 选择兼容模型。",
+        "DefaultRoleUnavailable": "{{role}} 默认模型不可用或不兼容，请检查默认模型和使用权限。",
         "AssistantModelUnavailable": "当前用户无法使用该 Assistant 模型。",
         "AssistantPrimaryModelMissing": "尚未配置 Assistant 的 Primary 模型。",
         "AssistantModelInvalid": "生成 Assistant 模型 ID 需要有效的 LLM 模型。",

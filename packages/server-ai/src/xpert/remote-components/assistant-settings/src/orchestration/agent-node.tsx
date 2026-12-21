@@ -1,3 +1,4 @@
+import { roleLabels } from '../../../../../shared/remote-components/model-cascader'
 import { memo } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xpert-ai/shadcn-ui/workflow-editor'
 import { Badge } from '@xpert-ai/shadcn-ui'
@@ -52,7 +53,9 @@ export const AgentCard = memo(
                 <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                     <ProviderIcon src={data.icon} />
                     <span className="min-w-0 truncate">
-                        {data.label || a.copilotModel?.model || t('inheritPrimary')}
+                        {a.defaultModelRole
+                            ? t(roleLabels[a.defaultModelRole])
+                            : data.label || a.copilotModel?.model || t('inheritPrimary')}
                     </span>
                     {a.sensitive && <ShieldCheck className="size-3.5" aria-label={t('flow.sensitive')} />}
                     {a.mute && <EyeOff className="size-3.5" aria-label={t('flow.mute')} />}

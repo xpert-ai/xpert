@@ -552,6 +552,9 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
                   label: text(option.label),
                   description: text(option.description)
                 })),
+                ...(['primary', 'secondary', 'reasoning'].includes(check.defaultModelRole)
+                  ? { defaultModelRole: check.defaultModelRole }
+                  : {}),
                 defaultModelId: text(check.defaultModelId),
                 realtimeModels: check.realtimeModels?.map(({ voices, defaultVoice, ...model }) => ({
                   ...modelOptions([model], this.config.locale)[0],

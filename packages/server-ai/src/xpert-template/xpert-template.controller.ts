@@ -1,3 +1,4 @@
+import { llmRoleSchema, assertRoleBinding } from '../copilot/llm-defaults'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { Permissions } from '@xpert-ai/server-core'
 import { InspectTemplateReadinessCommand } from '../plugin-resource/template-installation/template-readiness.command'
@@ -271,7 +272,11 @@ function parseTemplateInstallBasic(value: object): PluginTemplateInstallBasic | 
     }
     const workspaceDataScope =
         workspaceDataScopeValue === 'shared' || workspaceDataScopeValue === 'user' ? workspaceDataScopeValue : undefined
+    const role = llmRoleSchema.optional().safeParse(Reflect.get(value, 'defaultModelRole'))
+    if (!role.success) throw new BadRequestException('Invalid default model role')
+    assertRoleBinding(role.data, copilotModel)
     const basic: PluginTemplateInstallBasic = {
+        ...(role.data ? { defaultModelRole: role.data } : {}),
         ...(realtimeVoice ? { realtimeVoice } : {}),
         ...(typeof prompt === 'string' ? { prompt } : {}),
         ...(name ? { name } : {}),

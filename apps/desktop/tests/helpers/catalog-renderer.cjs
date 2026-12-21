@@ -96,6 +96,7 @@ async function mountCatalog(t, handler, onUse = async () => {}, remoteView, edit
     DropdownMenuContent: element('div'),
     DropdownMenuItem: ({ children, onSelect }) => e('button', { onClick: onSelect }, children),
     Textarea: element('textarea'),
+    Switch: (props) => ui.Checkbox(props),
     Checkbox: ({ checked, onCheckedChange, ...props }) =>
       e('input', { ...props, type: 'checkbox', checked, onChange: (event) => onCheckedChange(event.target.checked) }),
     Select: ({ children, value, onValueChange, disabled }) => {
@@ -200,7 +201,8 @@ async function mountCatalog(t, handler, onUse = async () => {}, remoteView, edit
             models.map((model) => e('option', { key: model.id, value: model.id }, model.label))
           )
       },
-      './catalog/TemplateRequirements': { TemplateRequirements: () => null },
+      './ModelCascader': { ModelCascader: (props) => imports['./catalog/ModelCascader'].ModelCascader(props) },
+      './ModelSelect': { ModelSelect: () => null },
       './PluginInstallDialog': { PluginInstallDialog: () => null }
     }
     const code = ts.transpileModule(readFileSync(join(sourceRoot, file), 'utf8'), {

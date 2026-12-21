@@ -63,6 +63,12 @@ export class CopilotServerService extends OrganizationBaseCrudService<ICopilot> 
     return this.httpClient.delete<void>(`${this.apiBaseUrl}/${id}`)
   }
 
+  getDefaultModelImpact() {
+    return this.httpClient.get<{ role: string; assistants: number; agents: number }[]>(
+      this.apiBaseUrl + '/role-defaults/impact'
+    )
+  }
+
   getRoleDefaults() {
     return this.httpClient.get<RoleDefaultSetting[]>(`${this.apiBaseUrl}/role-defaults`)
   }

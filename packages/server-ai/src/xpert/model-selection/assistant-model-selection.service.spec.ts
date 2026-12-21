@@ -68,6 +68,38 @@ describe('AssistantModelSelectionService', () => {
         )
     })
 
+    it('distinguishes display selection, explicit pin of the current role and clearing a preference', async () => {
+        const queries = {
+            execute: jest.fn().mockResolvedValue([
+                {
+                    id: primary.copilotId,
+                    defaultModels: { primary },
+                    providerWithModels: { models: [{ model: primary.model, model_type: AiModelTypeEnum.LLM }] }
+                }
+            ])
+        }
+        const follow = {
+            ...xpert,
+            agent: { key: 'main' },
+            options: { modelSelection: { allowedModels: [fast], defaultModelRole: 'primary' as const } }
+        }
+        const scoped = new AssistantModelSelectionService(
+            userPreferenceService as never,
+            modelAccessService as never,
+            configService as never,
+            queries as never
+        )
+        const view = await scoped.getModels(follow)
+        expect(view.preference_model_id).toBeNull()
+        expect(view.selected_model_id).toBeTruthy()
+        await scoped.setPreference(follow, view.selected_model_id)
+        expect(userPreferenceService.setDomain).toHaveBeenCalledWith(xpert.id, 'modelSelection', {
+            selectedModelId: view.selected_model_id
+        })
+        await scoped.setPreference(follow, null)
+        expect(userPreferenceService.clearDomain).toHaveBeenCalled()
+    })
+
     it.each([
         [ModelAccessUnavailableReasonEnum.MembershipRequired, 'application_trial_unavailable', 403],
         [ModelAccessUnavailableReasonEnum.QuotaExhausted, 'application_credit_limit', 402],

@@ -1,3 +1,4 @@
+import { llmRole } from '../../../../../shared/remote-components/model-role'
 import { z } from 'zod'
 import { workflowConfig } from '../../../../assistant-settings/orchestration/workflow.schema'
 import { avatar, model } from '../model'
@@ -40,6 +41,7 @@ const agent = z.object({
     promptTemplates: z.array(
         z.object({ original: z.number().optional(), role: z.enum(['human', 'ai']), text: z.string() })
     ),
+    defaultModelRole: llmRole.optional(),
     copilotModel: model.nullable(),
     disableMessageHistory: z.boolean(),
     sensitive: z.boolean(),

@@ -1,3 +1,5 @@
+import { primaryRequirements, draftModelRoles, llmRoleSchema, loadRoleSnapshots } from '../../copilot/llm-defaults'
+import { findDefaultLlmSelection } from '../../copilot/llm-selection'
 import { AssistantDslService } from '../assistant-creation/dsl.service'
 import { creationNode, configure, policy, CREATION } from '../assistant-creation/policy'
 // Only named projections leave the server. Every action resolves its host and actor again.
@@ -113,16 +115,26 @@ export class AssistantSettingsService {
             new FindCopilotModelsQuery(type)
         )
         const language = RequestContext.getLanguageCode()
+        const defaults =
+            type === AiModelTypeEnum.LLM
+                ? llmRoleSchema.options.map((role) => ({ role, selection: findDefaultLlmSelection(items, role) }))
+                : []
         return items.flatMap((c) =>
-            (c.providerWithModels?.models ?? []).map((m) => ({
-                copilotId: c.id,
-                provider: c.name ?? c.providerWithModels?.provider,
-                model: m.model,
-                modelType: type,
-                label: m.label,
-                providerKey: c.providerWithModels.provider,
-                display: modelDisplay(modelSelectionMetadata(c, m, language))
-            }))
+            (c.providerWithModels?.models ?? []).map((m) => {
+                const defaultRoles = defaults
+                    .filter(({ selection }) => selection?.copilotId === c.id && selection?.model === m.model)
+                    .map(({ role }) => role)
+                return {
+                    copilotId: c.id,
+                    ...(defaultRoles.length ? { defaultRoles } : {}),
+                    provider: c.name ?? c.providerWithModels?.provider,
+                    model: m.model,
+                    modelType: type,
+                    label: m.label,
+                    providerKey: c.providerWithModels.provider,
+                    display: modelDisplay(modelSelectionMetadata(c, m, language))
+                }
+            })
         )
     }
 
@@ -451,7 +463,11 @@ export class AssistantSettingsService {
                     sandboxProvider: enabled('sandbox-tools') ? (capabilities.sandboxProvider ?? '') : undefined,
                     realtimeVoice: voice ? { modelId: voice.modelId, voice: voice.voice } : undefined
                 },
-                changes.models?.primary
+                changes.models?.defaultModelRole
+                    ? (await loadRoleSnapshots(this.queries, new Set([changes.models.defaultModelRole])))[
+                          changes.models.defaultModelRole
+                      ]
+                    : changes.models?.primary
             )
             if (enabled(CREATION) && capabilities.creation) configure(composition, capabilities.creation)
             draft = {
@@ -471,6 +487,8 @@ export class AssistantSettingsService {
         for (const section of Object.keys(changes) as Array<keyof typeof changes>)
             draft = applyXpertSettingsChanges(draft, before, after, section)
         if (body.graph) draft = await this.graph.apply(draft, body.graph)
+        if (changes.models || body.graph)
+            await loadRoleSnapshots(this.queries, draftModelRoles(draft), undefined, primaryRequirements(draft.team))
         return { revision: await this.xperts.saveSettingsDraft(row, draft, body.revision) }
     }
 

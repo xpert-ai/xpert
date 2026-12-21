@@ -167,7 +167,17 @@ function projectRenderer(
       e(
         SelectContext.Provider,
         { value: { value, onValueChange } },
-        e('select', { value, onChange: (event) => onValueChange(event.target.value) }, children)
+        e(
+          'select',
+          {
+            value,
+            'aria-label': React.Children.toArray(children).find((child) => child.type === ui.SelectTrigger)?.props[
+              'aria-label'
+            ],
+            onChange: (event) => onValueChange(event.target.value)
+          },
+          children
+        )
       ),
     SelectTrigger: () => null,
     SelectValue: () => null,

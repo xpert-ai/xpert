@@ -185,6 +185,7 @@ export interface TemplatePreflight {
   requiresModel: boolean
   optionalCapabilities: { key: string; label: string; description: string }[]
   models: (ModelOption & { copilotModel: { copilotId: string; model: string } })[]
+  defaultModelRole?: import('@xpert-ai/contracts').LlmDefaultRole
   defaultModelId?: string
 }
 

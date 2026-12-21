@@ -1,3 +1,4 @@
+import { loadRoleSnapshots, withResolvedPrimary } from '../copilot/llm-defaults'
 import { userHasPermission } from '../shared/service-operation'
 import { AIPermissionsEnum, type IUser } from '@xpert-ai/contracts'
 import { ResolveAssistantExecutionIdentityCommand } from './resolve-assistant-execution-identity.command'
@@ -9,7 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { ModelExecutionModel, XpertAgentExecutionStatusEnum, UserType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ResolveUserOrganizationAccessCommand } from '@xpert-ai/server-core'
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { IsNull, Repository } from 'typeorm'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { Copilot } from '../copilot/copilot.entity'
@@ -33,7 +34,8 @@ export class AssistantExecutionPolicyService {
         @InjectRepository(XpertAgentExecution) private readonly executions: Repository<XpertAgentExecution>,
         private readonly access: ModelAccessService,
         private readonly published: PublishedXpertAccessService,
-        private readonly native: ModelExecutionNativeProviderService
+        private readonly native: ModelExecutionNativeProviderService,
+        private readonly queries?: QueryBus
     ) {}
 
     currentActor(): ExecutionActor {
@@ -110,7 +112,11 @@ export class AssistantExecutionPolicyService {
             // Binding-directed execution uses the selected Assistant's configured default, not an unrelated conversation preference.
             const canEdit = userHasPermission(user, AIPermissionsEnum.XPERT_EDIT)
             if (runtimeAssistant || !canEdit) resolveDefault = false
-            const candidates = assistantModelCandidates(assistant).filter((candidate) => canEdit || candidate.default)
+            const role = assistant.options?.modelSelection?.defaultModelRole
+            const effective = role
+                ? withResolvedPrimary(assistant, await loadRoleSnapshots(this.queries, new Set([role])))
+                : assistant
+            const candidates = assistantModelCandidates(effective).filter((candidate) => canEdit || candidate.default)
             const input = {
                 ...actor,
                 xpertId: assistant.id,
@@ -171,7 +177,9 @@ export class AssistantExecutionPolicyService {
                     : Promise.resolve(null)
             ])
             const defaultModelId =
-                latest?.metadata?.primaryModelId ??
+                (role && latest?.metadata?.primaryModelSource === 'default'
+                    ? undefined
+                    : latest?.metadata?.primaryModelId) ??
                 preference?.preferences?.modelSelection?.selectedModelId ??
                 candidates.find((candidate) => candidate.default)?.id
             // A removed explicit selection needs a new selection; never silently change providers.

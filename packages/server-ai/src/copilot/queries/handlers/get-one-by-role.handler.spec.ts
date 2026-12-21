@@ -43,6 +43,13 @@ describe('default model query', () => {
             })
         )
     })
+    it('never promotes a private connection to a shared role, including background runs', async () => {
+        service.findAllEnabledCopilotsWithoutMembership.mockResolvedValue([{ ...connection, visibility: 'private' }])
+        await expect(handler.execute(query())).resolves.toBeNull()
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(null)
+        await expect(handler.execute(query())).resolves.toBeNull()
+        expect(queryBus.execute).not.toHaveBeenCalled()
+    })
     it('does not expose a default denied by the governed catalog', async () => {
         queryBus.execute.mockResolvedValue([{ ...connection, providerWithModels: { models: [{ model: 'other' }] } }])
         await expect(handler.execute(query())).resolves.toBeNull()

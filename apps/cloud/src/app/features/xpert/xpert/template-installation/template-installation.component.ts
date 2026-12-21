@@ -80,6 +80,11 @@ export class TemplateInstallationComponent {
   readonly workspaceId = signal('')
   readonly template = signal<TXpertTemplate | null>(null)
   readonly setup = signal<XpertTemplateSetup | null>(null)
+  readonly followDefault = signal(false)
+  setFollowDefault(follow: boolean) {
+    this.followDefault.set(follow)
+    if (follow) this.form.controls.model.setValue(this.setup()?.defaultModelId ?? '')
+  }
   readonly state = signal<InstallationSnapshot>(empty)
   private readonly templateLoading = signal(false)
   private readonly workspacesLoading = signal(false)
@@ -200,7 +205,8 @@ export class TemplateInstallationComponent {
         .then((setup) => {
           if (!active) return
           this.setup.set(setup)
-          if (!setup.models.some((model) => model.id === this.form.controls.model.value)) {
+          if (this.followDefault() || !setup.models.some((model) => model.id === this.form.controls.model.value)) {
+            this.followDefault.set(!!setup.defaultModelRole && !!setup.defaultModelId)
             this.form.controls.model.setValue(setup.models.find((model) => model.id === setup.defaultModelId)?.id ?? '')
           }
           this.form.controls.model.updateValueAndValidity()
@@ -267,6 +273,7 @@ export class TemplateInstallationComponent {
           copilotModel.model === value.model &&
           copilotModel.modelType === value.modelType
       )
+    this.followDefault.set(false)
     this.form.controls.model.setValue(option?.id ?? '')
     this.form.controls.model.markAsTouched()
     if (value && !option) this.form.controls.model.setErrors({ modelUnavailable: true })
@@ -307,7 +314,7 @@ export class TemplateInstallationComponent {
       capabilities: this.capabilities(),
       basic: {
         title: this.form.controls.title.value.trim(),
-        ...(model
+        ...(model && !(this.followDefault() && this.setup()?.defaultModelId === this.form.controls.model.value)
           ? { copilotModel: { copilotId: model.copilotId, model: model.model, modelType: model.modelType } }
           : {}),
         ...(this.capabilities().includes('realtime-voice')

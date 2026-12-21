@@ -1,6 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { randomUUID } = require('node:crypto')
+const { DEFAULT_MODEL_DEFINITIONS } = require('@xpert-ai/contracts')
 const { DesktopService } = require('../electron/service.cjs')
 const { dispatch } = require('../electron/dispatch.cjs')
 
@@ -486,5 +487,146 @@ test('only older servers fall back to the full catalog and a failed plan read is
   assert.deepEqual(
     calls.map((c) => c.path),
     ['model-access/catalog/plan', 'model-access/catalog/plan', 'model-access/catalog']
+  )
+})
+
+test('organization defaults use scoped shared choices, reject stale input and save only changed roles', async () => {
+  const binding = { copilotId: id, model: 'A', modelType: 'llm' }
+  const catalog = {
+    id,
+    tenantId,
+    organizationId,
+    visibility: 'organization',
+    enabled: true,
+    name: 'Shared',
+    providerWithModels: {
+      provider: 'provider',
+      models: [
+        { model: 'A', model_type: 'llm' },
+        { model: 'B', model_type: 'llm' }
+      ]
+    },
+    defaultModels: { primary: binding }
+  }
+  const { host, calls } = fixture(({ path }) =>
+    path === 'copilot/role-defaults/access'
+      ? { canManage: true }
+      : path === 'copilot/role-defaults/impact'
+        ? [{ role: 'primary', assistants: 2, agents: 4, identity: 'omit' }]
+        : path === 'copilot/role-defaults'
+          ? [
+              {
+                role: 'primary',
+                mode: 'inherit',
+                binding: { ...binding, options: { secret: 'omit' } },
+                available: true
+              },
+              { role: 'secondary', mode: 'disabled' },
+              { role: 'reasoning', mode: 'legacy' },
+              ...DEFAULT_MODEL_DEFINITIONS.slice(3).map(({ role }) => ({ role, mode: 'inherit' }))
+            ]
+          : [
+              catalog,
+              { ...catalog, id: randomUUID(), visibility: 'private' },
+              { ...catalog, id: randomUUID(), organizationId: 'another' }
+            ]
+  )
+  assert.equal((await dispatch(host, 'canManageOrganizationModels')).value, true)
+  assert.deepEqual(
+    calls.map((c) => c.path),
+    ['copilot/role-defaults/access']
+  )
+  const { value: data } = await dispatch(host, 'organizationModels')
+  assert.equal(data.defaults.length, 11)
+  assert.equal(
+    calls.some((c) => c.path.startsWith('copilot/management-models')),
+    false
+  )
+  const { value: models } = await dispatch(host, 'organizationModelOptions', { generation: 0, role: 'primary' })
+  assert.equal(models[0].provider.id, 'provider')
+  assert.deepEqual(data.defaults[0].followers, { assistants: 2, agents: 4 })
+  assert.equal(models.length, 2)
+  assert.equal(data.defaults[0].id, models[0].id)
+  assert.doesNotMatch(JSON.stringify([data, models]), /omit|copilotId/)
+  const input = { generation: 0, defaults: [{ role: 'primary', mode: 'fixed', id: models[1].id }] }
+  await dispatch(host, 'saveOrganizationModels', input)
+  assert.deepEqual(calls.at(-1).body, {
+    defaults: [{ role: 'primary', mode: 'fixed', binding: { ...binding, model: 'B' } }]
+  })
+  await assert.rejects(host.saveOrganizationModels({ ...input, defaults: [{ ...input.defaults[0], id: 'unknown' }] }))
+  host.generation++
+  await assert.rejects(host.saveOrganizationModels(input))
+  assert.equal(calls.filter((call) => call.method === 'PUT').length, 1)
+})
+test('members cannot see, query or save defaults, including through direct IPC calls', async () => {
+  const { host, calls } = fixture(() => Response.json({ message: 'Denied' }, { status: 403 }))
+  assert.equal((await dispatch(host, 'canManageOrganizationModels')).value, false)
+  await assert.rejects(host.organizationModels(), { status: 403 })
+  await assert.rejects(host.organizationModelOptions({ generation: 0, role: 'embedding' }), { status: 403 })
+  await assert.rejects(
+    host.saveOrganizationModels({ generation: 0, defaults: [{ role: 'primary', mode: 'disabled' }] }),
+    { status: 403 }
+  )
+  assert.deepEqual(
+    calls.map((c) => c.path),
+    ['copilot/role-defaults/access', 'copilot/role-defaults', 'copilot/management-models', 'copilot/role-defaults']
+  )
+  assert.ok(calls.every((c) => c.method === 'GET'))
+})
+
+test('all role defaults resolve by type including same-name models, and only fixed changes fetch catalogs', async () => {
+  const types = [...new Set(DEFAULT_MODEL_DEFINITIONS.map((d) => d.modelType))]
+  const { host, calls } = fixture(({ path }) =>
+    path === 'copilot/role-defaults'
+      ? []
+      : [
+          {
+            id,
+            tenantId,
+            organizationId,
+            visibility: 'organization',
+            enabled: true,
+            providerWithModels: {
+              provider: 'shared',
+              models: types.map((model_type) => ({ model_type, model: 'same-name' }))
+            }
+          }
+        ]
+  )
+  const defaults = []
+  for (const { role, modelType } of DEFAULT_MODEL_DEFINITIONS) {
+    const options = await host.organizationModelOptions({ role, generation: 0 })
+    assert.equal(calls.at(-1).path, 'copilot/management-models')
+    assert.equal(calls.at(-1).params.get('type'), modelType)
+    assert.equal(options.length, 1)
+    defaults.push({ role, mode: 'fixed', id: options[0].id })
+  }
+  assert.equal(new Set(defaults.map((r) => r.id)).size, types.length)
+  await assert.rejects(host.organizationModelOptions({ generation: 0, role: 'arbitrary' }))
+  await assert.rejects(host.organizationModelOptions({ generation: 0, role: 'image', modelType: 'llm' }))
+  await assert.rejects(host.organizationModelOptions({ generation: 1, role: 'image' }), { status: 409 })
+  await assert.rejects(
+    host.saveOrganizationModels({ generation: 0, defaults: [{ ...defaults[0], role: 'embedding' }] }),
+    { status: 409 }
+  )
+  assert.ok(calls.every((c) => c.method !== 'PUT'))
+  calls.length = 0
+  await host.saveOrganizationModels({ generation: 0, defaults })
+  assert.equal(calls.filter((c) => c.path.includes('management-models')).length, types.length)
+  assert.deepEqual(
+    calls.at(-1).body.defaults.map((row) => [row.role, row.binding.modelType]),
+    DEFAULT_MODEL_DEFINITIONS.map((d) => [d.role, d.modelType])
+  )
+  calls.length = 0
+  await host.saveOrganizationModels({
+    generation: 0,
+    defaults: [
+      { role: 'rerank', mode: 'disabled' },
+      { role: 'video', mode: 'inherit' }
+    ]
+  })
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ['GET', 'PUT']
   )
 })
