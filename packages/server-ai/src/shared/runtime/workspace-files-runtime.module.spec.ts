@@ -1,3 +1,10 @@
+import { DataSource } from 'typeorm'
+import { ContentResourceEntry } from '../../content-resource/catalog/content-entry.entity'
+import { AuthorizationService, UserOrganization } from '@xpert-ai/server-core'
+import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
+import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
+import { WorkspaceAccessRuntimeService } from '../../xpert-workspace/runtime/workspace-access-runtime.service'
+import { WorkspaceAccessRuntimeCapability } from '@xpert-ai/plugin-sdk'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { ProjectAccessRuntimeService } from '../../xpert-project/services/project-access-runtime.service'
 import { XpertProject } from '../../xpert-project/entities/project.entity'
@@ -18,7 +25,10 @@ import { WorkspaceFilesRuntimeCapabilityService } from './workspace-files-runtim
 import { VOLUME_CLIENT } from '../volume'
 
 @Global()
-@Module({ providers: [StrategyBus], exports: [StrategyBus] })
+@Module({
+    providers: [StrategyBus, { provide: DataSource, useValue: {} }, { provide: AuthorizationService, useValue: {} }],
+    exports: [StrategyBus, DataSource, AuthorizationService]
+})
 class TestStrategyBusModule {}
 
 describe('Workspace files runtime module', () => {
@@ -27,10 +37,14 @@ describe('Workspace files runtime module', () => {
             .overrideProvider(VOLUME_CLIENT)
             .useValue({ resolve: jest.fn() })
         for (const entity of [
+            PluginApplicationInstallation,
+            XpertWorkspace,
+            UserOrganization,
             XpertProject,
             XpertProjectMembership,
             XpertProjectTaskExecution,
             Xpert,
+            ContentResourceEntry,
             ContentDocument
         ]) {
             builder.overrideProvider(getRepositoryToken(entity)).useValue({})
@@ -40,6 +54,7 @@ describe('Workspace files runtime module', () => {
             await module.init()
             expect(module.get(ProjectAccessRuntimeService)).toBeDefined()
             const registry = module.get<RuntimeCapabilityRegistry>(XPERT_RUNTIME_CAPABILITIES_TOKEN)
+            expect(registry.get(WorkspaceAccessRuntimeCapability)).toBe(module.get(WorkspaceAccessRuntimeService))
             expect(registry.get(WorkspaceFilesRuntimeCapability)).toBe(
                 module.get(WorkspaceFilesRuntimeCapabilityService)
             )

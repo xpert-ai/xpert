@@ -218,6 +218,50 @@
         </div>
       }
 
+      @for (requirement of state().integrationRequirements(); track requirement.key) {
+        <div class="mt-5 space-y-2">
+          <div [id]="'app-integration-' + $index" class="text-sm font-semibold text-foreground">
+            {{ requirement.label | i18n }}
+            <span class="text-xs text-muted-foreground">
+              {{
+                (requirement.optional
+                  ? 'XP.Explore.Application.SystemIntegrationOptional'
+                  : 'XP.Explore.Application.SystemIntegrationRequired'
+                ) | translate
+              }}
+            </span>
+          </div>
+          @if (requirement.description) {
+            <p class="text-sm text-muted-foreground">{{ requirement.description | i18n }}</p>
+          }
+          @if (requirement.options.length) {
+            <z-select
+              class="block w-full"
+              [attr.aria-labelledby]="'app-integration-' + $index"
+              [attr.aria-required]="!requirement.optional"
+              [zPlaceholder]="'XP.Explore.Application.SystemIntegrationSelect' | translate"
+              [zDisabled]="state().initializing()"
+              [ngModel]="state().selectedIntegration(requirement.key)"
+              (ngModelChange)="state().chooseIntegration(requirement.key, $event)"
+              [ngModelOptions]="{ standalone: true }"
+            >
+              @for (option of requirement.options; track state().integrationChoice(option)) {
+                <z-select-item [zValue]="state().integrationChoice(option)">
+                  {{ option.name }} · {{ option.kind === 'integration' ? option.provider : option.transformerType }}
+                </z-select-item>
+              }
+            </z-select>
+          } @else {
+            <p class="text-sm text-muted-foreground">
+              {{ 'XP.Explore.Application.SystemIntegrationMissing' | translate }}
+            </p>
+            <a routerLink="/settings/integration" class="inline-flex text-sm font-medium text-primary hover:underline">
+              {{ 'XP.Explore.Application.SystemIntegrationConfigure' | translate }}
+            </a>
+          }
+        </div>
+      }
+
       <xp-application-toolsets
         [application]="state().applicationInput()"
         [editable]="!!appDetail.status.canDiscardConfiguration"

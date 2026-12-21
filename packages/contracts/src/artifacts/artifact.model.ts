@@ -95,7 +95,9 @@ export interface IArtifactWorkspaceFileReference {
   workspacePath: string
   tenantId?: string | null
   userId?: string | null
-  catalog?: 'projects' | 'users' | 'knowledges' | 'skills' | 'xperts' | 'user-xperts' | null
+  workspaceId?: string | null
+  organizationId?: string | null
+  catalog?: 'projects' | 'users' | 'knowledges' | 'skills' | 'xperts' | 'user-xperts' | 'workspaces' | null
   scopeId?: string | null
   projectId?: string | null
   knowledgeId?: string | null

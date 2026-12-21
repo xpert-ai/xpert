@@ -5,7 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import { RouterModule } from '@nestjs/core'
 import { XpertWorkspaceController } from './workspace.controller'
 import { XpertWorkspace } from './workspace.entity'
-import { XpertWorkspaceAccessService } from './workspace-access.service'
+import { WorkspaceRuntimeModule } from './runtime/workspace-runtime.module'
 import { XpertWorkspaceService } from './workspace.service'
 import { QueryHandlers } from './queries/handlers'
 import { CommandHandlers } from './commands/handlers'
@@ -14,12 +14,13 @@ import { CommandHandlers } from './commands/handlers'
     imports: [
         RouterModule.register([{ path: '/xpert-workspace', module: XpertWorkspaceModule }]),
         TypeOrmModule.forFeature([XpertWorkspace, User, UserOrganization]),
+        WorkspaceRuntimeModule,
         TenantModule,
         UserOrganizationModule,
         CqrsModule
     ],
     controllers: [XpertWorkspaceController],
-    providers: [XpertWorkspaceService, XpertWorkspaceAccessService, ...QueryHandlers, ...CommandHandlers],
-    exports: [XpertWorkspaceService, XpertWorkspaceAccessService]
+    providers: [XpertWorkspaceService, ...QueryHandlers, ...CommandHandlers],
+    exports: [XpertWorkspaceService, WorkspaceRuntimeModule]
 })
 export class XpertWorkspaceModule {}

@@ -10,6 +10,8 @@ import { PluginApplicationService } from './plugin-application.service'
 import { SetupApplicationsService } from './setup-applications.service'
 import { PluginRuntimeRestartService, type PendingPluginRuntimeRestart } from './plugin-runtime-restart.service'
 import { SetupApplicationFlowService } from './setup-application-flow.service'
+import { integrationChoice, integrationSelections } from '@cloud/app/@shared/applications/app-system-integrations.util'
+import { applicationSetupDefaults } from './setup-application-defaults'
 import { SetupApplicationCoordinator } from './setup-application-coordinator.service'
 
 describe('shared inline application setup', () => {
@@ -48,6 +50,40 @@ describe('shared inline application setup', () => {
       visionModels: []
     }
   }
+  it('renders the first integration form, sends only IDs and reuses verified saved choices', () => {
+    const selected = {
+      kind: 'document-transformer' as const,
+      transformerType: 'parser',
+      transformerIntegration: 'connection'
+    }
+    const options = [{ ...selected, provider: 'provider', name: 'Reader' }]
+    const requirement = { key: 'reader', kind: selected.kind, optional: false, label: 'Reader', options }
+    const preflight = { ...detail.preflight, systemIntegrationRequirements: [requirement] }
+    expect(applicationSetupDefaults({ ...detail, preflight }, 'first')).toBeNull()
+    expect(integrationSelections([requirement])).toEqual({ reader: selected })
+    expect(
+      applicationSetupDefaults(
+        { ...detail, preflight: { ...preflight, systemIntegrationRequirements: [{ ...requirement, selected }] } },
+        'repair'
+      )
+    ).toMatchObject({ systemIntegrations: { reader: selected } })
+  })
+
+  it('keeps optional integrations empty and prioritizes explicit choices over saved choices', () => {
+    const selected = { kind: 'integration' as const, integrationId: 'one' }
+    const saved = { ...selected, provider: 'provider', name: 'A' }
+    const other = { ...saved, integrationId: 'two' }
+    const requirement = { key: 'data', kind: selected.kind, label: 'Data', optional: true, options: [saved] }
+    expect(integrationSelections([requirement])).toEqual({})
+    expect(integrationSelections([{ ...requirement, optional: false, options: [saved, other] }])).toEqual({})
+    expect(
+      integrationSelections(
+        [{ ...requirement, options: [saved, other], selected }],
+        new Map([['data', integrationChoice(other)]])
+      )
+    ).toEqual({ data: { kind: 'integration', integrationId: 'two' } })
+  })
+
   const store = {
     user: { id: 'user', tenantId: 'tenant' },
     activeScope: { level: 'organization', organizationId: 'default' }

@@ -12,6 +12,18 @@ export * from './project-provisioning'
 export * from './project-access'
 export * from './plugin-test-access'
 export * from './project-files'
+export * from './workspace-access'
+export type {
+  PluginApplicationDocumentTransformerSelection,
+  PluginApplicationSystemIntegrationOption,
+  PluginApplicationSystemIntegrationRequirement,
+  PluginApplicationSystemIntegrationSelection,
+  PluginMarketplaceAppConfig,
+  PluginMarketplaceAppSystemIntegrationConfig,
+  PluginApplicationPreflight,
+  PluginApplicationInitializeInput,
+  PluginMarketplaceAppKnowledgebaseConfig
+} from '@xpert-ai/contracts'
 export * from './tool-images'
 export * from './assistant-middleware-access'
 export * from '../actor'

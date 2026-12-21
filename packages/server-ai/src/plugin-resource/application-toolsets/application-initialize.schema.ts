@@ -1,4 +1,7 @@
-import { applicationNotificationSettingsSchema } from '@xpert-ai/contracts'
+import {
+    applicationNotificationSettingsSchema,
+    type PluginApplicationSystemIntegrationSelection
+} from '@xpert-ai/contracts'
 import { applicationInstallationScopeSchema } from '../application/application-scope.schema'
 import { BadRequestException } from '@nestjs/common'
 import { t } from 'i18next'
@@ -6,6 +9,27 @@ import { organizationSettingsSchema } from '../application-setup/organization-se
 import { z } from 'zod/v3'
 
 const identifier = z.string().trim().min(1).max(255)
+const systemIntegration = z
+    .discriminatedUnion('kind', [
+        z.object({ kind: z.literal('integration'), integrationId: z.string().uuid() }).strict(),
+        z
+            .object({
+                kind: z.literal('document-transformer'),
+                transformerType: identifier,
+                transformerIntegration: z.string().uuid()
+            })
+            .strict()
+    ])
+    .transform(
+        (item): PluginApplicationSystemIntegrationSelection =>
+            item.kind === 'integration'
+                ? { kind: item.kind, integrationId: item.integrationId }
+                : {
+                      kind: item.kind,
+                      transformerType: item.transformerType,
+                      transformerIntegration: item.transformerIntegration
+                  }
+    )
 
 /** Only option IDs are accepted. Credentials and ownership stay in their owning APIs. The selected scope is validated against trusted metadata. */
 export const applicationInitializeSchema = z
@@ -14,6 +38,16 @@ export const applicationInitializeSchema = z
         pluginName: identifier,
         appName: identifier,
         operationId: identifier,
+        systemIntegrations: z
+            .record(
+                z
+                    .string()
+                    .min(1)
+                    .max(64)
+                    .refine((key) => key === key.trim() && key !== '__proto__'),
+                systemIntegration
+            )
+            .optional(),
         primaryModelId: identifier.optional(),
         embeddingModelId: identifier.optional(),
         visionModelId: identifier.optional(),
@@ -34,6 +68,7 @@ export const applicationInitializeSchema = z
         pluginName: input.pluginName,
         appName: input.appName,
         operationId: input.operationId,
+        ...(input.systemIntegrations ? { systemIntegrations: input.systemIntegrations } : {}),
         ...(input.primaryModelId ? { primaryModelId: input.primaryModelId } : {}),
         ...(input.embeddingModelId ? { embeddingModelId: input.embeddingModelId } : {}),
         ...(input.visionModelId ? { visionModelId: input.visionModelId } : {}),

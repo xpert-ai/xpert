@@ -6,7 +6,8 @@ import { BusinessAreaModule } from '@xpert-ai/server-core'
 import { ApplicationModelSetupController } from './application-setup/application-model-setup.controller'
 import { ApplicationModelSetupService } from './application-setup/application-model-setup.service'
 import { AnalyticsDefinitionModule } from '../analytics/analytics-definition.module'
-import { AnalyticsModule, Integration } from '@xpert-ai/server-core'
+import { ApplicationSystemIntegrationService } from './application/application-system-integration.service'
+import { AnalyticsModule, Integration, IntegrationModule } from '@xpert-ai/server-core'
 import { PlatformUpdateService } from './app-platform/platform-update.service'
 import { PlatformEmbeddingMigrationService } from './app-platform/platform-embedding-migration.service'
 import { ApplicationUpdateService } from './application-update/application-update.service'
@@ -97,6 +98,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         NotificationChannelsModule,
         BusinessAreaModule,
         AnalyticsModule,
+        forwardRef(() => IntegrationModule),
         AnalyticsDefinitionModule,
         TypeOrmModule.forFeature([Integration]),
         BullModule.registerQueue({ name: APP_PLATFORM_QUEUE }),
@@ -173,6 +175,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         TemplateInstallationService,
         TemplateInstallationLocks,
         OrganizationSettingsService,
+        ApplicationSystemIntegrationService,
         PluginApplicationSetupService,
         PluginApplicationConnectorsService,
         PluginApplicationToolsetsService,

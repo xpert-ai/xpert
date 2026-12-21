@@ -11,6 +11,7 @@ export type AgentPluginAppConfig = Pick<
   | 'assistantTemplateKey'
   | 'workspace'
   | 'knowledgebases'
+  | 'systemIntegrations'
   | 'modelRequirements'
   | 'presentation'
   | 'entry'

@@ -11,6 +11,7 @@ import {
   type ApplicationNotificationSettings,
   type OrganizationApplicationSettings
 } from '@xpert-ai/contracts'
+import { integrationChoice, integrationSelections } from './app-system-integrations.util'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { ZardAlertDialogService } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
@@ -84,6 +85,19 @@ export abstract class ApplicationSetupState {
   readonly visionModel = model<Partial<ICopilotModel> | null>(null)
   readonly speechToTextModel = model<Partial<ICopilotModel> | null>(null)
   readonly toolsetSelections = signal<PluginApplicationToolsetSelection[]>([])
+  readonly integrationRequirements = computed(() => this.detail()?.preflight.systemIntegrationRequirements ?? [])
+  private readonly integrationChoices = signal(new Map<string, string>())
+  readonly selectedIntegrations = computed(() =>
+    integrationSelections(this.integrationRequirements(), this.integrationChoices())
+  )
+  readonly integrationChoice = integrationChoice
+  selectedIntegration(key: string) {
+    const selected = this.selectedIntegrations()
+    return Object.prototype.hasOwnProperty.call(selected, key) ? integrationChoice(selected[key]) : null
+  }
+  chooseIntegration(key: string, value: string) {
+    this.integrationChoices.update((current) => new Map(current).set(key, value))
+  }
   readonly refreshingToolsets = signal(false)
   readonly configuringToolsets = signal(false)
   readonly configuringConnectors = signal(false)
@@ -123,6 +137,7 @@ export abstract class ApplicationSetupState {
       (!this.modelRequirements().embedding || !!this.embeddingModelId()) &&
       (!this.modelRequirements().vision || !!this.visionModelId()) &&
       (!this.modelRequirements().speechToText || !!this.speechToTextModelId()) &&
+      this.integrationRequirements().every((item) => item.optional || !!this.selectedIntegration(item.key)) &&
       applicationToolsetsSelected(this.toolsetRequirements(), this.toolsetSelections()) &&
       !this.refreshingToolsets() &&
       !this.configuringToolsets() &&
@@ -147,6 +162,7 @@ export abstract class ApplicationSetupState {
         this.settingsOnly.set(false)
         this.detail.set(null)
         this.resetPresentation()
+        this.integrationChoices.set(new Map())
         this.toolsetSelections.set([])
         this.primaryModel.set(null)
         this.embeddingModel.set(null)
@@ -499,6 +515,7 @@ export abstract class ApplicationSetupState {
       embeddingModelId: this.embeddingModelId() ?? undefined,
       visionModelId: this.visionModelId() ?? undefined,
       speechToTextModelId: this.speechToTextModelId() ?? undefined,
+      ...(this.integrationRequirements().length ? { systemIntegrations: this.selectedIntegrations() } : {}),
       toolsets: this.toolsetSelections(),
       ...(this.notifications() ? { notifications: this.notifications()! } : {}),
       ...(this.organizationSettings() ? { organizationSettings: this.organizationSettings()! } : {})
@@ -593,6 +610,8 @@ export abstract class ApplicationSetupState {
         return this.#translate.instant('XP.Explore.Application.Preflight.EmbeddingModelRequired', {
           Default: 'The current organization has no available embedding model. Configure a model first.'
         })
+      case 'system_integration_required':
+        return this.#translate.instant('XP.Explore.Application.SystemIntegrationMissing')
       case 'speech_to_text_model_required':
         return this.#translate.instant('XP.Explore.Application.Preflight.SpeechToTextModelRequired', {
           Default: 'The current organization has no available speech-to-text model. Configure a model first.'

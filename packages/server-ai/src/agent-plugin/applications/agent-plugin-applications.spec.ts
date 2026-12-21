@@ -72,6 +72,53 @@ describe('file-package App discovery', () => {
     })
     afterEach(() => rm(root, { recursive: true, force: true }))
 
+    it('validates both integration declarations and rejects invalid or duplicate trimmed keys', async () => {
+        const reader = {
+            kind: 'document-transformer',
+            key: 'reader',
+            label: 'Reader',
+            fileTypes: ['pdf'],
+            providesImageText: true
+        }
+        const data = {
+            kind: 'integration',
+            key: 'data',
+            label: 'Data',
+            provider: ['first', 'second'],
+            features: ['knowledge'],
+            optional: true
+        }
+        await manifest({ ...config, systemIntegrations: [{ ...reader, key: ' reader ' }, data] })
+        expect((await parseAgentPlugin(root)).appConfig?.systemIntegrations).toEqual([reader, data])
+        const library = { key: 'docs', name: 'Documents', permission: 'private' }
+        for (const documentTransformers of [
+            { pdf: 'reader' },
+            { PDF: 'reader' },
+            { pdf: 'data' },
+            { docx: 'reader' },
+            { pdf: 'unknown' }
+        ]) {
+            await manifest({
+                ...config,
+                knowledgebases: [{ ...library, documentTransformers }],
+                systemIntegrations: [reader, data]
+            })
+            expect(Boolean((await parseAgentPlugin(root)).appConfig)).toBe(documentTransformers.pdf === 'reader')
+        }
+        for (const bad of [
+            { ...reader, key: ' ' },
+            { ...reader, key: 'a'.repeat(65) },
+            { ...reader, fileTypes: [] },
+            { ...reader, providesImageText: 'true' },
+            { ...data, features: ['invalid'] },
+            { ...data, key: ' reader ' },
+            { ...data, integrationId: 'external' }
+        ]) {
+            await manifest({ ...config, systemIntegrations: [reader, bad] })
+            expect((await parseAgentPlugin(root)).appConfig).toBeUndefined()
+        }
+    })
+
     it('accepts portable notification channels and rejects embedded credentials', async () => {
         await manifest({ ...config, notifications: { channels: ['lark', 'email', 'acme.webhook'] } })
         const { pkg } = await fixture()

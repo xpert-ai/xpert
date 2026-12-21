@@ -27,13 +27,55 @@ export function applyRuntimeScopeDefaults<T extends WorkspaceFileScope>(
         normalizeOptionalString(scoped.organizationId) ?? normalizeOptionalString(defaults.organizationId)
     scoped.userId = normalizeOptionalString(scoped.userId) ?? normalizeOptionalString(defaults.userId)
     assertRuntimeScopeMatch('conversationId', scoped.conversationId, defaults.conversationId)
+
+    const requestedCatalog = normalizeOptionalString(scoped.catalog) as WorkspaceFileScope['catalog']
+    const defaultCatalog = normalizeOptionalString(defaults.catalog) as WorkspaceFileScope['catalog']
+    const defaultScopeId = normalizeOptionalString(defaults.scopeId)
+    const defaultWorkspaceId = normalizeOptionalString(defaults.workspaceId)
+    const defaultProjectId = normalizeOptionalString(defaults.projectId)
+    const defaultXpertId = normalizeOptionalString(defaults.xpertId)
+
+    // Foreground Assistants (bound without a Project) may explicitly opt into their own authoring
+    // workspace's shared `workspaces` volume by passing `catalog: 'workspaces'`.
+    if (
+        requestedCatalog === 'workspaces' &&
+        !defaultProjectId &&
+        defaultCatalog !== 'users' &&
+        (defaultWorkspaceId || defaultXpertId || defaultCatalog)
+    ) {
+        if (!defaultWorkspaceId) {
+            throw new BadRequestException(t('server-ai:Error.WorkspaceFileAccessDenied'))
+        }
+        const requestedWorkspaceId = normalizeOptionalString(scoped.workspaceId)
+        const requestedScopeId = normalizeOptionalString(scoped.scopeId)
+        const requestedXpertId = normalizeOptionalString(scoped.xpertId)
+        if (
+            (requestedWorkspaceId && requestedWorkspaceId !== defaultWorkspaceId) ||
+            (requestedScopeId && requestedScopeId !== defaultWorkspaceId) ||
+            (requestedXpertId && defaultXpertId && requestedXpertId !== defaultXpertId) ||
+            normalizeOptionalString(scoped.projectId) ||
+            normalizeOptionalString(scoped.knowledgeId) ||
+            normalizeOptionalString(scoped.rootId) ||
+            scoped.isolateByUser === true
+        ) {
+            throw new BadRequestException('Workspace file scope is outside the current execution scope')
+        }
+        scoped.conversationId = normalizeOptionalString(scoped.conversationId)
+        scoped.catalog = 'workspaces'
+        scoped.workspaceId = defaultWorkspaceId
+        scoped.scopeId = defaultWorkspaceId
+        scoped.projectId = undefined
+        scoped.xpertId = undefined
+        scoped.knowledgeId = undefined
+        scoped.rootId = undefined
+        scoped.isolateByUser = false
+        return scoped
+    }
+
     scoped.conversationId =
         normalizeOptionalString(scoped.conversationId) ?? normalizeOptionalString(defaults.conversationId)
 
-    const defaultCatalog = normalizeOptionalString(defaults.catalog) as WorkspaceFileScope['catalog']
-    const defaultScopeId = normalizeOptionalString(defaults.scopeId)
     if (defaultCatalog) {
-        const requestedCatalog = normalizeOptionalString(scoped.catalog)
         if (requestedCatalog && requestedCatalog !== defaultCatalog) {
             throw new BadRequestException(
                 t('server-ai:Error.WorkspaceFileCatalogOutsideExecutionScope', {
@@ -63,6 +105,7 @@ export function applyRuntimeScopeDefaults<T extends WorkspaceFileScope>(
     const boundScope = resolveBoundRuntimeWorkspaceScope(defaults)
     if (boundScope) {
         assertBoundRuntimeWorkspaceScope(scoped, boundScope)
+        if (boundScope.catalog === 'workspaces') scoped.workspaceId = boundScope.workspaceId
         scoped.catalog = boundScope.catalog
         scoped.scopeId = boundScope.scopeId
         scoped.projectId = boundScope.projectId
@@ -95,7 +138,9 @@ export function applyRuntimeScopeDefaults<T extends WorkspaceFileScope>(
         }
     } else if (!normalizeOptionalString(scoped.scopeId)) {
         const catalog = normalizeOptionalString(scoped.catalog)
-        if (catalog === 'projects' && !normalizeOptionalString(scoped.projectId)) {
+        if (catalog === 'workspaces') {
+            scoped.scopeId = normalizeOptionalString(scoped.workspaceId)
+        } else if (catalog === 'projects' && !normalizeOptionalString(scoped.projectId)) {
             scoped.projectId = normalizeOptionalString(defaults.projectId)
         } else if ((catalog === 'xperts' || catalog === 'user-xperts') && !normalizeOptionalString(scoped.xpertId)) {
             scoped.xpertId = normalizeOptionalString(defaults.xpertId)
@@ -110,9 +155,9 @@ export function applyRuntimeScopeDefaults<T extends WorkspaceFileScope>(
 
 type BoundRuntimeWorkspaceScope = Pick<
     WorkspaceFileScope,
-    'catalog' | 'scopeId' | 'projectId' | 'xpertId' | 'isolateByUser'
+    'catalog' | 'workspaceId' | 'scopeId' | 'projectId' | 'xpertId' | 'isolateByUser'
 > & {
-    catalog: 'projects' | 'xperts' | 'user-xperts' | 'users'
+    catalog: 'projects' | 'xperts' | 'user-xperts' | 'users' | 'workspaces'
     scopeId: string
 }
 
@@ -149,6 +194,25 @@ function resolveBoundRuntimeWorkspaceScope(defaults: WorkspaceFilesRuntimeDefaul
         }
     }
 
+    if (requestedCatalog === 'workspaces') {
+        const workspaceId = normalizeOptionalString(defaults.workspaceId)
+        if (
+            !workspaceId ||
+            !defaults.organizationId ||
+            !defaults.userId ||
+            !defaults.tenantId ||
+            (requestedScopeId && requestedScopeId !== workspaceId)
+        )
+            throw new BadRequestException(t('server-ai:Error.WorkspaceFileAccessDenied'))
+        return {
+            catalog: requestedCatalog,
+            workspaceId,
+            scopeId: workspaceId,
+            projectId: undefined,
+            xpertId: undefined,
+            isolateByUser: false
+        }
+    }
     if (!xpertId) {
         return null
     }
@@ -176,6 +240,7 @@ function assertBoundRuntimeWorkspaceScope(scope: WorkspaceFileScope, bound: Boun
         (bound.catalog === 'projects' ? false : requestedProjectId)
     )
     if (
+        (bound.catalog === 'workspaces' && scope.workspaceId && scope.workspaceId !== bound.workspaceId) ||
         (requestedCatalog && requestedCatalog !== bound.catalog) ||
         (requestedScopeId && requestedScopeId !== bound.scopeId) ||
         (requestedProjectId && requestedProjectId !== bound.projectId) ||
@@ -207,6 +272,7 @@ function assertRuntimeScopeMatch(
 function hasExplicitWorkspaceScope(scope: WorkspaceFileScope) {
     return Boolean(
         normalizeOptionalString(scope.catalog) ||
+        normalizeOptionalString(scope.workspaceId) ||
         normalizeOptionalString(scope.scopeId) ||
         normalizeOptionalString(scope.projectId) ||
         normalizeOptionalString(scope.knowledgeId) ||

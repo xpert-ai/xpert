@@ -22,7 +22,7 @@ const input = {
     speechToTextModelId: 'speech-provider/speech%2Fmodel'
 }
 
-function fixture(existing = false) {
+function fixture(existing = false, requireIntegration = false) {
     let installation: PluginApplicationInstallation | null = existing
         ? Object.assign(new PluginApplicationInstallation(), {
               id: 'install',
@@ -101,7 +101,10 @@ function fixture(existing = false) {
         {} as never,
         { validate: jest.fn(), save: jest.fn() } as never,
         installationRepo as never,
-        { findOne: jest.fn(async () => ({ id: 'workspace' })), exists: jest.fn(async () => true) } as never,
+        {
+            findOne: jest.fn(async () => ({ id: 'workspace' })),
+            exists: jest.fn(async () => true)
+        } as never,
         {} as never,
         { findOne: jest.fn(async () => assistant), exists: jest.fn(async () => true) } as never,
         workspaceService as never,
@@ -130,6 +133,26 @@ function fixture(existing = false) {
                                                 scope: 'organization',
                                                 assistantTemplateKey: 'meetings',
                                                 workspace: { mode: 'dedicated', name: 'Meetings' },
+                                                ...(requireIntegration
+                                                    ? {
+                                                          knowledgebases: [
+                                                              {
+                                                                  key: 'docs',
+                                                                  name: 'Documents',
+                                                                  permission: 'private',
+                                                                  documentTransformers: { pdf: 'ocr' }
+                                                              }
+                                                          ],
+                                                          systemIntegrations: [
+                                                              {
+                                                                  kind: 'document-transformer',
+                                                                  key: 'ocr',
+                                                                  label: 'Reader',
+                                                                  providesImageText: true
+                                                              }
+                                                          ]
+                                                      }
+                                                    : {}),
                                                 modelRequirements: { speechToText: true }
                                             }
                                         }
@@ -179,6 +202,88 @@ describe('Application speech model initialization and repair', () => {
         } as never)
     })
     afterEach(() => jest.restoreAllMocks())
+
+    it('blocks missing, forged and revoked integrations and repairs the original installation', async () => {
+        const f = fixture(false, true)
+        const selection = {
+            kind: 'document-transformer' as const,
+            transformerType: 'parser',
+            transformerIntegration: '11111111-1111-4111-8111-111111111111'
+        }
+        const requirement = {
+            kind: selection.kind,
+            key: 'ocr',
+            label: 'Reader',
+            optional: false,
+            options: [{ ...selection, provider: 'provider', name: 'Reader' }]
+        }
+        const systemIntegrations = {
+            preflight: jest.fn().mockResolvedValue([{ ...requirement, options: [] }]),
+            health: jest.fn()
+        }
+        const row = {
+            id: 'library',
+            parserConfig: {
+                parsers: {
+                    pdf: { transformerType: 'parser', transformerIntegration: selection.transformerIntegration }
+                }
+            }
+        }
+        const knowledgebaseService = { create: jest.fn().mockResolvedValue(row), update: jest.fn() }
+        const knowledgebaseRepo = { findOne: jest.fn(async ({ where }) => (where.id ? row : null)) }
+        Object.assign(f.service, { systemIntegrations, knowledgebaseRepo, knowledgebaseService })
+        expect((await f.service.getDetail(input.pluginName, input.appName)).preflight).toMatchObject({
+            canInitialize: false,
+            reason: 'system_integration_required'
+        })
+        await expect(f.service.initialize(input)).rejects.toMatchObject({
+            response: { code: 'system_integration_required', key: 'ocr' }
+        })
+        systemIntegrations.preflight.mockResolvedValue([requirement])
+        await expect(f.service.initialize(input)).rejects.toMatchObject({
+            response: { code: 'system_integration_required', key: 'ocr' }
+        })
+        await expect(
+            f.service.initialize({ ...input, systemIntegrations: { ocr: { ...selection, transformerType: 'other' } } })
+        ).rejects.toMatchObject({ response: { code: 'system_integration_unavailable', key: 'ocr' } })
+        expect(f.workspaceService.create).not.toHaveBeenCalled()
+        await expect(f.service.initialize({ ...input, systemIntegrations: { ocr: selection } })).resolves.toMatchObject(
+            { status: 'ready' }
+        )
+        expect((await f.installationRepo.findOne()).resourceRefs).toMatchObject({
+            'knowledgebase:docs': 'library',
+            'system-integration:ocr:integration': selection.transformerIntegration,
+            'system-integration:ocr:transformer': 'parser'
+        })
+        await expect(
+            f.service.initialize({ ...input, systemIntegrations: { unknown: selection } })
+        ).rejects.toMatchObject({
+            response: { code: 'system_integration_unavailable', key: 'unknown' }
+        })
+        expect(knowledgebaseService.create).toHaveBeenCalledWith(
+            expect.objectContaining({ parserConfig: expect.objectContaining(row.parserConfig) })
+        )
+        row.parserConfig.parsers.pdf.transformerType = 'drifted'
+        systemIntegrations.health.mockResolvedValueOnce({ key: 'ocr', code: 'system_integration_unavailable' })
+        expect((await f.service.getDetail(input.pluginName, input.appName)).status).toMatchObject({
+            status: 'degraded',
+            errorCode: 'system_integration_unavailable'
+        })
+        systemIntegrations.preflight.mockResolvedValue([{ ...requirement, selected: selection }])
+        await expect(f.service.initialize(input)).resolves.toMatchObject({ status: 'ready', xpertId: 'assistant' })
+        expect(knowledgebaseService.create).toHaveBeenCalledTimes(1)
+        expect(knowledgebaseService.update).toHaveBeenCalledWith(
+            'library',
+            expect.objectContaining({
+                parserConfig: expect.objectContaining({
+                    parsers: {
+                        pdf: { transformerType: 'parser', transformerIntegration: selection.transformerIntegration }
+                    }
+                })
+            })
+        )
+        expect(f.workspaceService.create).toHaveBeenCalledTimes(1)
+    })
 
     it('lists speech models and binds the validated choice before the template is published', async () => {
         const f = fixture()

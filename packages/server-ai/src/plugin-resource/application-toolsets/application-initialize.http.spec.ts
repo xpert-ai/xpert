@@ -62,6 +62,26 @@ describe('application initialize HTTP validation', () => {
             body: JSON.stringify(body)
         })
 
+    it('accepts keyed selections and rejects extra fields, malformed IDs and unknown kinds before dispatch', async () => {
+        const data = { kind: 'integration', integrationId: selection.toolsetId }
+        const reader = {
+            kind: 'document-transformer',
+            transformerType: 'parser',
+            transformerIntegration: selection.toolsetId
+        }
+        const body = { ...input, systemIntegrations: { data, reader } }
+        expect((await request(body)).ok).toBe(true)
+        expect(service.initialize.mock.calls[0][0]).toEqual(body)
+        for (const invalid of [
+            null,
+            { ...data, kind: 'unknown' },
+            { ...reader, workspaceId: 'foreign' },
+            { ...data, integrationId: 'bad' }
+        ])
+            expect((await request({ ...input, systemIntegrations: { invalid } })).status).toBe(400)
+        expect(service.initialize).toHaveBeenCalledTimes(1)
+    })
+
     it('validates notification settings on HTTP and never accepts recipient identities or credentials', async () => {
         const body = {
             pluginName: input.pluginName,

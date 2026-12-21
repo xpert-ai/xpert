@@ -1,3 +1,4 @@
+import type { IntegrationFeatureEnum } from './integration.model'
 import type { ApplicationNotificationDeclaration, ApplicationNotificationSettings } from './notification-delivery.model'
 import type { ApprovalProjectRole, ApprovalRule } from './ai/project-pipeline/approval.schema'
 import type { JSONValue } from './core.model'
@@ -57,6 +58,8 @@ export interface PluginMarketplaceAppKnowledgebaseConfig {
   description?: string | I18nObject
   /** Personal installations always create private knowledge bases. */
   permission: 'organization' | 'private'
+  /** Maps lowercase file types to declared document-transformer keys supporting that type. */
+  documentTransformers?: Record<string, string>
   applicationTags?: string[]
   graphRag?: { enabled: boolean }
 }
@@ -177,6 +180,8 @@ export interface ProjectApplicationBindings {
 export interface PluginMarketplaceAppConfig {
   /** Additional platform plugins required by this application, beyond the owning plugin. */
   pluginDependencies?: PluginDependency[]
+  /** Required system services. Omission preserves installations without managed bindings. */
+  systemIntegrations?: PluginMarketplaceAppSystemIntegrationConfig[]
   notifications?: ApplicationNotificationDeclaration
   /** Explicit public binding contract; the owning App retains shared resource lifecycle. */
   resources?: {
@@ -356,11 +361,79 @@ export interface PluginApplicationCatalogItem {
   marketplace: PluginApplicationCatalogMetadata
 }
 
+export type PluginApplicationDocumentTransformerSelection = {
+  transformerType: string
+  transformerIntegration: string
+}
+
+export type PluginMarketplaceAppSystemIntegrationConfig =
+  | {
+      /** A connection to an integration provider. */
+      kind: 'integration'
+      key: string
+      /** Allowed integration strategy providers. */
+      provider?: string | string[]
+      /** Required integration feature flags. */
+      features?: IntegrationFeatureEnum[]
+      label: string | I18nObject
+      description?: string | I18nObject
+      optional?: boolean
+    }
+  | {
+      /** A document processor and its authorized connection. */
+      kind: 'document-transformer'
+      key: string
+      /** Required supported file types (defaults to ['pdf'] when omitted). */
+      fileTypes?: string[]
+      /** Require image/OCR text extraction capability (`meta.providesImageText === true`). */
+      providesImageText?: boolean
+      label: string | I18nObject
+      description?: string | I18nObject
+      optional?: boolean
+    }
+
+export type PluginApplicationSystemIntegrationOption =
+  | {
+      /** A connection to an integration provider. */
+      kind: 'integration'
+      integrationId: string
+      name: string
+      provider: string
+    }
+  | ({
+      /** A document processor and its authorized connection. */
+      kind: 'document-transformer'
+      name: string
+      provider: string
+    } & PluginApplicationDocumentTransformerSelection)
+
+export type PluginApplicationSystemIntegrationSelection =
+  | {
+      /** A connection to an integration provider. */
+      kind: 'integration'
+      integrationId: string
+    }
+  | ({
+      /** A document processor and its authorized connection. */
+      kind: 'document-transformer'
+    } & PluginApplicationDocumentTransformerSelection)
+
+export interface PluginApplicationSystemIntegrationRequirement {
+  key: string
+  kind: PluginMarketplaceAppSystemIntegrationConfig['kind']
+  label: string | I18nObject
+  description?: string | I18nObject
+  optional: boolean
+  options: PluginApplicationSystemIntegrationOption[]
+  selected?: PluginApplicationSystemIntegrationSelection
+}
+
 /**
  * Server-computed initialization readiness. Clients may select only model/toolset IDs
  * returned here and cannot provide tenant, organization, or workspace scope.
  */
 export interface PluginApplicationPreflight {
+  systemIntegrationRequirements?: PluginApplicationSystemIntegrationRequirement[]
   supported: boolean
   scope: PluginApplicationScope
   canInitialize: boolean
@@ -372,6 +445,8 @@ export interface PluginApplicationPreflight {
     | 'embedding_model_required'
     | 'vision_model_required'
     | 'speech_to_text_model_required'
+    /** No eligible required system integration is available in the current organization. */
+    | 'system_integration_required'
     | 'toolset_provider_required'
     | 'toolset_configuration_required'
     | 'connector_provider_required'
@@ -415,6 +490,7 @@ export interface PluginApplicationDetail {
  * are derived exclusively from the authenticated request context.
  */
 export interface PluginApplicationInitializeInput {
+  systemIntegrations?: Record<string, PluginApplicationSystemIntegrationSelection>
   notifications?: ApplicationNotificationSettings
   /** Selections from the organization's setup form, including the revision the caller edited. */
   organizationSettings?: OrganizationApplicationSettings

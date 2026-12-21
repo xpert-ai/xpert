@@ -1,3 +1,4 @@
+import { integrationSelections } from '@cloud/app/@shared/applications/app-system-integrations.util'
 import type { PluginApplicationDetail, PluginApplicationInitializeInput } from '@xpert-ai/contracts'
 import {
   applicationToolsetsSelected,
@@ -10,6 +11,7 @@ export function applicationSetupDefaults(
   operationId: string
 ): PluginApplicationInitializeInput | null {
   const { application, preflight } = detail
+  const integrations = preflight.systemIntegrationRequirements ?? []
   const requirements = preflight.modelRequirements ?? {}
   const primary = preflight.primaryModels.find((item) => item.id === preflight.defaultPrimaryModelId)
   const embedding =
@@ -22,6 +24,7 @@ export function applicationSetupDefaults(
   if (
     application.scope !== 'organization' ||
     !preflight.canInitialize ||
+    integrations.some((item) => !item.selected && (!item.optional || item.options.length > 0)) ||
     application.config.organizationSetup?.length ||
     application.config.notifications ||
     (requirements.primary && !primary) ||
@@ -39,6 +42,7 @@ export function applicationSetupDefaults(
     embeddingModelId: embedding?.id,
     visionModelId: vision?.id,
     speechToTextModelId: speech?.id,
+    ...(integrations.length ? { systemIntegrations: integrationSelections(integrations) } : {}),
     toolsets,
     operationId
   }
