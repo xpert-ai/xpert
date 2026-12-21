@@ -18,7 +18,11 @@ import {
     XpertAgentExecutionStatusEnum
 } from '@xpert-ai/contracts'
 import { TChatRequest as ChatKitLegacyRequest } from '@xpert-ai/chatkit-types'
-import { clearContextProject, projectSelectionSchema, resolveSendProjectSelection } from '../../project-selection'
+import {
+    clearContextProject,
+    projectSelectionSchema,
+    resolveSendProjectSelection
+} from '../../projects/project-selection'
 import { BadRequestException, Logger, Optional } from '@nestjs/common'
 import { CommandBus, CommandHandler, ICommandHandler, QueryBus } from '@nestjs/cqrs'
 import { isNil, omitBy } from 'lodash'
@@ -49,7 +53,7 @@ import { AssertXpertAgentExecutionAccessQuery } from '../../../xpert-agent-execu
 import { XpertProjectService } from '../../../xpert-project'
 import { ConversationProjectService } from '../../../xpert-project/services/conversation-project.service'
 import { RunCreateStreamCommand } from '../run-create-stream.command'
-import { assertPublicXpertSessionConversationAccess } from '../../public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../../authorization/assistant-conversation-access'
 import { getTrustedApiChatSource } from '../../api-chat-source'
 import { serializeRunStreamPayload } from '../../../shared/stream/'
 import {

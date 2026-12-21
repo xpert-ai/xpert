@@ -7,7 +7,7 @@ import { ExecutionControlStore } from '../../../execution-control/execution-cont
 import { AssertAssistantTemplateDependenciesCommand } from '../../../plugin-resource/template-installation/template-readiness.command'
 import { dependencyUpdateEvent } from '../../../plugin-resource/template-installation/dependency-update-event'
 import { isAIMessage, isBaseMessage, ToolMessage } from '@langchain/core/messages'
-import { Command, CompiledStateGraph, GraphRecursionError, NodeInterrupt } from '@langchain/langgraph'
+import { Command, CompiledStateGraph, GraphRecursionError, isGraphInterrupt, NodeInterrupt } from '@langchain/langgraph'
 import {
     channelName,
     ChatMessageEventTypeEnum,
@@ -40,7 +40,7 @@ import {
 } from '@xpert-ai/contracts'
 import { OutboundActorTokenProvider, RequestContext } from '@xpert-ai/server-core'
 import { getErrorMessage, omit } from '@xpert-ai/server-common'
-import { Logger, Optional } from '@nestjs/common'
+import { HttpException, Logger, Optional } from '@nestjs/common'
 import { CommandBus, CommandHandler, ICommandHandler, QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { format } from 'date-fns/format'
@@ -64,11 +64,15 @@ import {
 } from '../../../environment'
 import { isPlanModeEnabledFromState, XpertWorkAreaResolver } from '../../../shared'
 import { assertPlanModeAvailable } from '../../../shared/agent/plan-mode-admission'
+import { getPendingToolCallsAfterTrailingToolMessages } from './agent-navigation'
+import { isInterruptedExecutionError } from './execution-error-status'
+import { AgentInvocationAuthorizationError } from '../../../agent-invocation/invocation-errors'
+import { ExecutionCancelledError } from '../../../execution-control/execution-cancelled.error'
 import { ExecutionCancelService } from '../../../execution-control/execution-cancel.service'
 import { KnowledgebaseTaskService, KnowledgeTaskServiceQuery } from '../../../knowledgebase'
 import { validateXpertParameterValues } from '../../../shared/agent/parameter'
 import { applicationTracing } from '../../../tracing'
-import { resolveEffectiveCopilotModel } from '../../effective-copilot-model'
+import { resolveRunModel } from '../../effective-copilot-model'
 import { ThreadRunControlService } from '../../../chat-conversation/thread-run-control.service'
 import { threadGraphRevision, legacyThreadGraphRevision } from '../../../chat-conversation/thread-graph-revision'
 import { isThreadPause } from '../../../shared/agent/thread-pause'
@@ -285,7 +289,7 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
         }
 
         const team = agent.team
-        const copilotModel = resolveEffectiveCopilotModel(team, agent, options)
+        const copilotModel = await resolveRunModel(this.queryBus, team, agent, options)
 
         // Unmutes
         xpertGraph.nodes
@@ -535,8 +539,39 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
             catchError((err) =>
                 from(
                     (async () => {
-                        // Record last state when exception
-                        await recordLastState()
+                        // Report missing receipts only on the failed run. Never create synthetic tool results or
+                        // change the error object used for interruption, cancellation or authorization handling.
+                        const latest = await recordLastState().catch(() => {
+                            this.#logger.warn('Unable to capture the last checkpoint after an Agent failure')
+                            return null
+                        })
+                        if (
+                            latest &&
+                            options.onUnconfirmedToolResults &&
+                            !abortController.signal.aborted &&
+                            !isInterruptedExecutionError(err) &&
+                            !isGraphInterrupt(err) &&
+                            !(err instanceof ExecutionCancelledError) &&
+                            !(err instanceof AgentInvocationAuthorizationError) &&
+                            !(err instanceof HttpException && [401, 403].includes(err.getStatus())) &&
+                            !latest.tasks?.some((task) => task.interrupts?.length)
+                        ) {
+                            const messages = latest.values[channelName(agent.key)]?.messages ?? latest.values.messages
+                            if (
+                                Array.isArray(messages) &&
+                                messages.every(isBaseMessage) &&
+                                getPendingToolCallsAfterTrailingToolMessages(messages).length
+                            ) {
+                                try {
+                                    const warning = await this.i18nService.t('xpert.Error.UnconfirmedToolResults', {
+                                        lang: mapTranslationLanguage(languageCode as LanguagesEnum)
+                                    })
+                                    options.onUnconfirmedToolResults(warning)
+                                } catch {
+                                    this.#logger.warn('Unable to attach the missing tool result warning')
+                                }
+                            }
+                        }
                         await this.downgradePendingSteerFollowUpsToQueue(options.conversationId, execution?.id)
                         // Translate recursion limit error
                         if (err instanceof GraphRecursionError) {

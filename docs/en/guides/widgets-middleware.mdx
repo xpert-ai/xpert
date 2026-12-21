@@ -4,6 +4,8 @@ title: 'A2UI widgets in chat'
 
 `WidgetsMiddleware` adds optional interactive answers to an Agent. Simple questions remain text. Comparisons, input collection and parameter exploration can use `a2ui_catalog` followed by `render_a2ui_surface`.
 
+Use `WidgetsMiddleware` for model-generated comparisons, editable suggestions and new follow-up questions. When a plugin owns candidates, permissions, refresh and receipts, use [message providers and server actions](/en/guides/chatkit-message-widgets). Add [BlockingWidgetMiddleware](/en/guides/blocking-widget-interaction) if the business tool needs a choice before it can complete. See [Collect business context in chat](/en/guides/conversation-context-input) for the full decision guide.
+
 ## Enable
 
 Add Widgets Middleware to the target Agent in Studio, connect it and publish the Assistant. Templates are optional. Mark the middleware as required to make it available in every conversation; otherwise select it in the chat capability picker.
@@ -27,6 +29,8 @@ Existing nodes keep the `WidgetsMiddleware` provider without migration. Template
 The implementation is split into focused modules under `widgets/`; the original entry retains the middleware and compatibility exports. When synchronizing repositories, include the directory, entry, regression tests and `Widgets` translation resources together.
 
 ## Contract
+
+Generated surfaces use a strict catalog. Express hierarchy with `Text.usageHint` and use `Row`, `Column` and `Card` for layout. `render_a2ui_surface` rejects `style` inside components. Provider-authored cards can use [ChatKit theme variables](/en/guides/chatkit-message-widgets) on supported components.
 
 The implementation retains ChatKit's native A2UI **0.8** renderer. It adopts dsh-a2ui's on-demand catalog and action feedback pattern without adopting its 1.0 protocol.
 

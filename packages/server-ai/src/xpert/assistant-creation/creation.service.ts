@@ -249,7 +249,11 @@ export class CreationService {
                     description: input.description,
                     prompt: managed ? undefined : input.instructions,
                     workspaceDataScope: 'user',
-                    copilotModel: { copilotId: model.copilotModel.copilotId, model: model.copilotModel.model }
+                    ...((!input.model || input.model === 'recommended') && setup.defaultModelRole
+                        ? {}
+                        : {
+                              copilotModel: { copilotId: model.copilotModel.copilotId, model: model.copilotModel.model }
+                          })
                 }
             },
             approved

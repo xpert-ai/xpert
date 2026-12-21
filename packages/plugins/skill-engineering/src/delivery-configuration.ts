@@ -4,28 +4,29 @@ import {
   skillDeliveryStageSchema,
   projectPipelineConfigurationDeclarationSchema
 } from '@xpert-ai/contracts'
+import { zh } from './locales'
+
 const stages = skillDeliveryStageSchema.options
-const names = ['反馈与分诊', 'Git 候选', '独立评测', 'Evolution 人工审核', '合并与发布', '使用方采用', '实际执行验证']
 const routed = new Set(['evaluation', 'review', 'adoption', 'verification'])
 export const deliveryConfiguration = projectPipelineConfigurationDeclarationSchema.parse({
   schemaVersion: 1,
   template: {
     key: 'skill_engineering.delivery',
     version: '1.0.0',
-    title: '技能工程 · 发布并在指定项目验证',
+    title: zh.observerPipelineTitle,
     executionAuthority: 'platform',
     projectTypes: [SKILL_ENGINEERING_PROJECT_TYPE],
     subjectResolverRef: refs.subject,
     topology: { source: 'definition' },
     hostRequirements: { protocol: 1, features: { 'pipeline.core': 1, 'pipeline.managed': 1 } },
     roles: [{ key: 'engineering', allowedKinds: ['service'] }],
-    lanes: [{ key: 'engineering', roleKey: 'engineering', label: '领域证据与人工协作', order: 0 }],
-    stages: stages.map((key, order) => ({ key, label: names[order], order })),
+    lanes: [{ key: 'engineering', roleKey: 'engineering', label: zh.engineeringLane, order: 0 }],
+    stages: stages.map((key, order) => ({ key, label: zh[`stage.${key}`], order })),
     nodes: [
       ...stages.flatMap((key) => [
         {
           key,
-          label: names[stages.indexOf(key)],
+          label: zh[`stage.${key}`],
           kind: 'external_wait',
           stageKey: key,
           laneKey: 'engineering',

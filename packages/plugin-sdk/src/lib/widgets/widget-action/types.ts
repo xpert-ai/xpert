@@ -10,7 +10,13 @@ export interface IWidgetActionHandler {
   /** Receipt-backed widgets require the handler to verify the authoritative offer before performing any mutation. */
   readonly widgetSource?: 'message' | 'receipt'
   /** The handler enforces business permissions and validates the submitted fields. */
-  execute(context: WidgetActionContext): Promise<{ refresh?: 'thread' }>
+  execute(context: WidgetActionContext): Promise<{
+    /** Scope of server-owned state invalidated by this action. Omission leaves the current view intact. */
+    refresh?: /** The action affects conversation state beyond the originating Widget. */
+      | 'thread'
+      /** Only the originating Widget is invalidated. All other message content remains valid. */
+      | 'widget'
+  }>
 }
 
 export interface IWidgetActionProvider {

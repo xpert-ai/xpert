@@ -1,3 +1,4 @@
+import { loadRoleSnapshots } from '../copilot/llm-defaults'
 import { AssistantOperations } from '../authorization/assistant-operations'
 import { usesRuntimePresentation } from './runtime-presentation'
 import { allowedRuntimeActions } from '../authorization/sandbox-service.policy'
@@ -101,7 +102,10 @@ export class AssistantsController {
     }
 
     private async buildAssistantResponse(xpert: IXpert): Promise<Assistant> {
-        const model = xpert.agent?.copilotModel ?? xpert.copilotModel
+        const role = xpert.options?.modelSelection?.defaultModelRole
+        const model =
+            xpert.agent?.copilotModel ??
+            (role ? (await loadRoleSnapshots(this.queryBus, new Set([role])))[role] : xpert.copilotModel)
         const contextSize = model
             ? await this.queryBus.execute(new GetCopilotModelContextSizeQuery(xpert.tenantId, model))
             : undefined

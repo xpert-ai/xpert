@@ -174,7 +174,7 @@ export const nativeBudgetConfiguration = projectPipelineConfigurationSchema.pars
     ...configuration.binding,
     templateRef: 'acceptance.native-budget@1.0.0',
     parameters: {},
-    executorBindings: { service: { kind: 'assistant', roleKey: 'system', selectionKey: 'configure-test-assistant' } },
+    executorBindings: { service: { kind: 'assistant', roleKey: 'system', selectionKey: null, appointmentId: null } },
     limits: {
       ...configuration.binding.limits!,
       nativeModelBudget: { maxCalls: 1, maxTokens: 1000000, reservationTokens: 10000 }

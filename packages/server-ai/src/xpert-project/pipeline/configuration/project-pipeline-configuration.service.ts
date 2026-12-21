@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../../shared/runtime/capability-method'
 import { Injectable } from '@nestjs/common'
 import {
     checkProjectPipelineConfiguration,
@@ -15,6 +16,8 @@ import {
 import { RuntimeCapabilityProvider } from '../../../shared/runtime/runtime-capability-provider.decorator'
 import { ProjectAccessRuntimeService } from '../../services/project-access-runtime.service'
 
+const CapabilityMethod = capabilityMethodFor(ProjectPipelineConfigurationRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(ProjectPipelineConfigurationRuntimeCapability)
 export class ProjectPipelineConfigurationService implements ProjectPipelineConfigurationApi {
@@ -23,6 +26,7 @@ export class ProjectPipelineConfigurationService implements ProjectPipelineConfi
         private readonly contributions: ProjectPipelineContributionRegistry
     ) {}
 
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
     async check(context: ProjectPipelineContext, configuration: ProjectPipelineConfiguration) {
         const access = await this.access.assertManage({ actor: context.actor, projectId: context.projectId })
         const contributions = this.contributions.listForActor(context.actor)

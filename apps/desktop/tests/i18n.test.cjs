@@ -47,7 +47,7 @@ test('semantic template keys resolve to display text and use the English resourc
 
 test('desktop source messages and native menus have translations; JSX cannot introduce untranslated prose', () => {
   const root = path.join(__dirname, '..')
-  const sourceFiles = ['src', 'src/settings', 'electron'].flatMap((folder) =>
+  const sourceFiles = ['src', 'src/settings', 'src/model-connections', 'electron'].flatMap((folder) =>
     fs
       .readdirSync(path.join(root, folder))
       .filter((file) => /\.(tsx?|cjs)$/.test(file))
@@ -354,18 +354,17 @@ test('localized marketplace metadata follows the selected language with English 
   const service = new DesktopService({
     fetcher: async () =>
       new Response(
-        JSON.stringify([
-          {
-            application: {
-              id: 'app',
-              appName: 'app',
-              pluginName: 'plugin',
-              displayName: names,
-              config: { presentation: { initializationSteps: [names] } }
-            },
-            status: { status: 'not_installed' }
-          }
-        ])
+        JSON.stringify({
+          application: {
+            id: 'app',
+            appName: 'app',
+            pluginName: 'plugin',
+            displayName: names,
+            config: { presentation: { initializationSteps: [names] } }
+          },
+          status: { status: 'not_installed' },
+          preflight: { canInitialize: true }
+        })
       )
   })
   service.credentials = { token: 'fixture' }
@@ -377,9 +376,9 @@ test('localized marketplace metadata follows the selected language with English 
     ['ja', 'オフィス']
   ]) {
     service.configure({ ...service.config, locale })
-    const items = await service.listCatalog('applications')
-    assert.equal(items[0].name, expected)
-    assert.deepEqual(items[0].steps, [expected])
+    const { application } = await service.applicationSetup({ pluginName: 'plugin', appName: 'app' })
+    assert.equal(application.name, expected)
+    assert.deepEqual(application.steps, [expected])
   }
 })
 
@@ -431,21 +430,20 @@ test('catalog and sidebar descriptions resolve serialized translations at the ho
             total: 2
           })
         )
-      if (pathname === '/api/plugin-applications/catalog/cards')
+      if (pathname === '/api/plugin-applications/detail')
         return new Response(
-          JSON.stringify([
-            {
-              application: {
-                id: 'app',
-                pluginName: 'plugin',
-                appName: 'editor',
-                displayName: 'Editor',
-                description: serialized,
-                config: { presentation: { tagline: serialized } }
-              },
-              status: { status: 'not_installed' }
-            }
-          ])
+          JSON.stringify({
+            application: {
+              id: 'app',
+              pluginName: 'plugin',
+              appName: 'editor',
+              displayName: 'Editor',
+              description: serialized,
+              config: { presentation: { tagline: serialized } }
+            },
+            status: { status: 'not_installed' },
+            preflight: { canInitialize: true }
+          })
         )
       if (pathname === '/api/xpert-template/catalog')
         return new Response(JSON.stringify({ items: [{ ...bot, type: 'agent' }], total: 1 }))
@@ -460,7 +458,9 @@ test('catalog and sidebar descriptions resolve serialized translations at the ho
     ['en', description.en_US]
   ]) {
     service.configure({ ...service.config, locale })
-    for (const kind of ['experts', 'applications', 'templates']) {
+    const { application } = await service.applicationSetup({ pluginName: 'plugin', appName: 'editor' })
+    assert.equal(application.description, expected)
+    for (const kind of ['experts', 'templates']) {
       const items = await service.listCatalog(kind)
       assert.ok(items.length)
       assert.ok(

@@ -1,7 +1,7 @@
 import { ForbiddenException } from '@nestjs/common'
 import type { QueryBus } from '@nestjs/cqrs'
 import { RequestContext, type IAgentMiddlewareContext } from '@xpert-ai/plugin-sdk'
-import { assertPublicXpertSessionConversationAccess } from '../ai/public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../authorization/assistant-conversation-access'
 import { AssertChatConversationAccessQuery } from './queries/conversation-assert-access.query'
 
 /**

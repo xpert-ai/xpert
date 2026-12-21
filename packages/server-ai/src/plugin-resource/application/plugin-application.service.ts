@@ -9,6 +9,17 @@ import {
     withSystemIntegrations
 } from './application-system-integration.service'
 import { assertApplicationPreflight } from './application-preflight'
+import {
+    localized,
+    requestLanguage,
+    requireResourceId,
+    uniqueAssistantName,
+    uniqueKnowledgebaseName
+} from './application-resource-names'
+import type { RoleSharingQuery, SharingInput } from '../role-sharing/role-sharing.schema'
+import { assertRoleBinding } from '../../copilot/llm-defaults'
+import { AssistantAppointmentService } from '../../assistant-appointment/assistant-appointment.service'
+import { checkAssignmentInput, supportsAssignments } from '../../assistant-appointment/assistant-appointment-policy'
 import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
 import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
@@ -34,7 +45,6 @@ import {
     KnowledgeGraphStatus,
     KnowledgebasePermission,
     KnowledgebaseTypeEnum,
-    LanguagesEnum,
     ModelFeature,
     PLUGIN_APPLICATION_INSTALLATION_STATUS,
     getPluginApplicationScopes,
@@ -48,14 +58,20 @@ import {
     PluginApplicationModelOption,
     PluginApplicationPreflight,
     PluginApplicationStatusSummary,
-    PluginTemplateApplicationSummary,
-    resolveI18nText
+    PluginTemplateApplicationSummary
 } from '@xpert-ai/contracts'
 import { getErrorMessage } from '@xpert-ai/server-common'
 import { OrganizationSettingsService } from '../application-setup/organization-settings.service'
 import { LOADED_PLUGINS, LoadedPluginRecord, normalizePluginName } from '@xpert-ai/server-core'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common'
+import {
+    BadRequestException,
+    ForbiddenException,
+    Inject,
+    Injectable,
+    NotFoundException,
+    Optional
+} from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
@@ -100,6 +116,14 @@ type ResolvedModel = {
  */
 @Injectable()
 export class PluginApplicationService {
+    async resolveSharingApplication(query: RoleSharingQuery) {
+        const resolved = await this.resolveApplication(query.pluginName, query.appName, query.installationScope, false)
+        await this.applicationAccess.assertCanInitialize(resolved.application)
+        if (!supportsAssignments(resolved) || resolved.application.scope !== 'organization')
+            throw new ForbiddenException(t('server-ai:Error.AssistantSharingForbidden'))
+        return resolved
+    }
+
     async getDefinition(pluginName: string, appName: string, scope: PluginApplicationScope) {
         return (await this.resolveApplication(pluginName, appName, scope)).application
     }
@@ -108,6 +132,8 @@ export class PluginApplicationService {
     }
     @Inject(ApplicationSystemIntegrationService)
     private readonly systemIntegrations: ApplicationSystemIntegrationService
+    @Inject(AssistantAppointmentService)
+    private readonly appointments: AssistantAppointmentService
 
     @Inject(OrganizationSettingsService)
     private readonly organizationSettings: OrganizationSettingsService
@@ -160,6 +186,9 @@ export class PluginApplicationService {
         await this.applicationAccess.assertMembership()
         const resolved = await this.resolveApplication(pluginName, appName, installationScope, !options.setup)
         return {
+            ...(supportsAssignments(resolved) && applicationInitializationAccess(resolved.application) === 'allowed'
+                ? await this.appointments.form(resolved, await this.findCurrentInstallation(resolved.application))
+                : {}),
             canUpdate:
                 !options.setup &&
                 resolved.source === 'native' &&
@@ -245,7 +274,7 @@ export class PluginApplicationService {
         )
     }
 
-    async getCards() {
+    async getCards(options: { withMembers?: boolean } = {}) {
         await this.applicationAccess.assertMembership()
         return Promise.all(
             (await this.getApplications(undefined, false)).map(async ({ application, marketplace, pluginVersion }) => {
@@ -254,7 +283,7 @@ export class PluginApplicationService {
                     ? { ...application, scope: 'personal' as const }
                     : application
                 return {
-                    ...applicationCard(effective),
+                    ...applicationCard(effective, options.withMembers),
                     marketplace,
                     imageRevision: pluginVersion,
                     status: await this.getStatusForApplication(effective)
@@ -305,17 +334,19 @@ export class PluginApplicationService {
      */
     async initialize(
         input: PluginApplicationInitializeInput,
-        options: ApplicationInstallOptions = {}
+        options: ApplicationInstallOptions = {},
+        sharing?: SharingInput
     ): Promise<PluginApplicationStatusSummary> {
         const resolved = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         await this.applicationAccess.assertCanInitialize(resolved.application)
         const identity = JSON.stringify(applicationInstallationIdentity(resolved.application))
-        return this.initializationLocks.run(identity, () => this.initializeLocked(input, options))
+        return this.initializationLocks.run(identity, () => this.initializeLocked(input, options, sharing))
     }
 
     private async initializeLocked(
         input: PluginApplicationInitializeInput,
-        options: ApplicationInstallOptions
+        options: ApplicationInstallOptions,
+        sharing?: SharingInput
     ): Promise<PluginApplicationStatusSummary> {
         const resolved = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         const application = resolved.application
@@ -327,6 +358,11 @@ export class PluginApplicationService {
         await this.applicationAccess.assertCanInitialize(application)
 
         const existing = await this.findCurrentInstallation(application)
+        checkAssignmentInput(
+            resolved,
+            input.roleAssignments,
+            existing?.status !== PLUGIN_APPLICATION_INSTALLATION_STATUS.READY
+        )
         const notifications = input.notifications
             ? await this.notificationSettings.validate(application, input.notifications)
             : undefined
@@ -340,11 +376,14 @@ export class PluginApplicationService {
                     )
                     selectSystemIntegrations(requirements, input.systemIntegrations, healthy)
                 }
+                if (input.roleAssignments)
+                    await this.appointments.save(resolved, healthy, input.roleAssignments, false, sharing)
                 if (notifications) await this.notificationSettings.save(application, notifications)
                 return this.toStatus(healthy)
             }
         }
 
+        checkAssignmentInput(resolved, input.roleAssignments, true)
         const preflight = await this.getPreflightForApplication(application, existing, options)
         assertApplicationPreflight(preflight)
         const bindings = selectSystemIntegrations(
@@ -354,10 +393,13 @@ export class PluginApplicationService {
         )
 
         const requirements = application.config.modelRequirements ?? {}
+        assertRoleBinding(input.primaryModelRole, options.primaryModel)
+        if (input.primaryModelRole && (input.primaryModelId || !preflight.modelRequirements.primary))
+            throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
         const primaryModel =
             options.primaryModel ??
             (preflight.modelRequirements.primary
-                ? await this.resolvePrimaryModel(input.primaryModelId, preflight.primaryModels)
+                ? await this.resolvePrimaryModel(input.primaryModelId, preflight.primaryModels, input.primaryModelRole)
                 : undefined)
         if (
             primaryModel &&
@@ -367,6 +409,10 @@ export class PluginApplicationService {
             )
         )
             throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
+        // Omitting the ID means the server selected a default. An explicit ID (even today's default) stays fixed.
+        const primaryRole =
+            input.primaryModelRole ??
+            (primaryModel && !input.primaryModelId && !options.primaryModel ? DefaultModelRole.Primary : undefined)
         const installOptions = primaryModel ? { ...options, primaryModel } : options
         const embeddingModel = requirements.embedding
             ? await this.resolveRequiredModel(
@@ -404,7 +450,11 @@ export class PluginApplicationService {
                 installation.templateVersion = resolved.templateVersion
                 await this.installationRepo.save(installation)
             }
-            return this.toStatus(await this.refreshHealth(installation))
+            const healthy = await this.refreshHealth(installation)
+            if (input.roleAssignments && healthy.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY) {
+                await this.appointments.save(resolved, healthy, input.roleAssignments, false, sharing)
+            }
+            return this.toStatus(healthy)
         }
         if (!claim.claimed) {
             return this.toStatus(installation)
@@ -433,11 +483,11 @@ export class PluginApplicationService {
             const ensuredWorkspace =
                 workspace ??
                 (await this.workspaceService.create({
-                    name: this.localized(
+                    name: localized(
                         application.config.workspace.name,
-                        `${this.localized(application.displayName, 'Application')} Workspace`
+                        `${localized(application.displayName, 'Application')} Workspace`
                     ),
-                    description: this.localized(application.config.workspace.description, ''),
+                    description: localized(application.config.workspace.description, ''),
                     status: 'active',
                     ownerId: RequestContext.currentUserId(),
                     settings: {
@@ -451,8 +501,10 @@ export class PluginApplicationService {
                         }
                     }
                 }))
-            const workspaceId = this.requireResourceId(ensuredWorkspace.id, 'workspace')
-            if (!workspace) createdWorkspaceId = workspaceId
+            const workspaceId = requireResourceId(ensuredWorkspace.id, 'workspace')
+            if (!workspace) {
+                createdWorkspaceId = workspaceId
+            }
             installation.workspaceId = workspaceId
             await this.installationRepo.save(installation)
             await this.applicationToolsets.ensure(preparedToolsets, installation, toolsetChanges, options)
@@ -497,11 +549,12 @@ export class PluginApplicationService {
                 }
                 if (!knowledgebase) {
                     knowledgebase = await this.knowledgebaseService.create({
-                        name: await this.uniqueKnowledgebaseName(
-                            this.localized(knowledgebaseConfig.name, 'Application Knowledge'),
+                        name: await uniqueKnowledgebaseName(
+                            this.knowledgebaseRepo,
+                            localized(knowledgebaseConfig.name, 'Application Knowledge'),
                             installation.id
                         ),
-                        description: this.localized(knowledgebaseConfig.description, ''),
+                        description: localized(knowledgebaseConfig.description, ''),
                         workspaceId,
                         type: KnowledgebaseTypeEnum.Standard,
                         permission:
@@ -517,7 +570,7 @@ export class PluginApplicationService {
                             ? { graphStatus: KnowledgeGraphStatus.DISABLED }
                             : {})
                     })
-                    createdKnowledgebaseIds.push(this.requireResourceId(knowledgebase.id, 'knowledgebase'))
+                    createdKnowledgebaseIds.push(requireResourceId(knowledgebase.id, 'knowledgebase'))
                 }
                 knowledgebases.push(knowledgebase)
                 installation.resourceRefs = { ...installation.resourceRefs, [ref]: knowledgebase.id }
@@ -538,16 +591,24 @@ export class PluginApplicationService {
                 xpertId = suite.id
                 xpertSlug = suite.slug ?? null
             } else if (!xpertId) {
-                const assistantName = await this.uniqueAssistantName(application.appName, installation.organizationId)
+                const assistantName = await uniqueAssistantName(
+                    this.xpertService,
+                    application.appName,
+                    installation.organizationId
+                )
                 const result = await this.commandBus.execute<PluginTemplateInstallCommand, PluginResourceInstallResult>(
                     new PluginTemplateInstallCommand(
                         resolved.templateId,
                         workspaceId,
-                        this.requestLanguage(),
+                        requestLanguage(),
                         {
                             name: assistantName,
-                            title: this.localized(application.displayName, 'Application'),
-                            ...(primaryModel ? { copilotModel: primaryModel } : {}),
+                            title: localized(application.displayName, 'Application'),
+                            ...(primaryRole
+                                ? { defaultModelRole: primaryRole }
+                                : primaryModel
+                                  ? { copilotModel: primaryModel }
+                                  : {}),
                             ...(options.visionModel ? { visionModel: options.visionModel } : {}),
                             ...(speechToTextModel ? { speechToTextModel: speechToTextModel.config } : {})
                         },
@@ -580,7 +641,9 @@ export class PluginApplicationService {
                     )
                 )
             }
-            await this.installationRepo.save(installation)
+            if (input.roleAssignments)
+                await this.appointments.save(resolved, installation, input.roleAssignments, true, sharing)
+            else await this.installationRepo.save(installation)
             return this.toStatus(installation, xpertSlug)
         } catch (error) {
             // A suite can already have published callers. Retain owned dependencies and
@@ -900,55 +963,17 @@ export class PluginApplicationService {
         }
     }
 
-    private async resolvePrimaryModel(id: string | undefined, options: PluginApplicationModelOption[]) {
-        const defaultModel = await applicationDefaultModel(this.queryBus, DefaultModelRole.Primary, options)
+    private async resolvePrimaryModel(
+        id: string | undefined,
+        options: PluginApplicationModelOption[],
+        role: DefaultModelRole = DefaultModelRole.Primary
+    ) {
+        const defaultModel = await applicationDefaultModel(this.queryBus, role, options)
         const option = id === undefined ? defaultModel?.option : options.find((item) => item.id === id)
         if (!option) throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
         return defaultModel?.option.id === option.id
             ? defaultModel.config
             : { copilotId: option.copilotId, model: option.model, modelType: option.modelType }
-    }
-
-    private localized(value: unknown, fallback: string) {
-        return resolveI18nText(value, RequestContext.getLanguageCode()) ?? fallback
-    }
-
-    private requireResourceId(id: string | undefined, resource: string): string {
-        if (!id) {
-            throw new Error(`Created ${resource} did not return an id`)
-        }
-        return id
-    }
-
-    private requestLanguage(): LanguagesEnum {
-        const language = RequestContext.getLanguageCode()
-        return language?.toLowerCase().startsWith('zh') ? LanguagesEnum.SimplifiedChinese : LanguagesEnum.English
-    }
-
-    private async uniqueKnowledgebaseName(baseName: string, installationId: string) {
-        const tenantId = RequestContext.currentTenantId()
-        const organizationId = RequestContext.getOrganizationId()
-        const existing = await this.knowledgebaseRepo.findOne({ where: { tenantId, organizationId, name: baseName } })
-        return existing ? `${baseName} (${installationId})` : baseName
-    }
-
-    private async uniqueAssistantName(appName: string, organizationId?: string | null) {
-        const normalizedAppName = appName
-            .toLowerCase()
-            .replace(/[^a-z0-9-]+/g, '-')
-            .replace(/^-+|-+$/g, '')
-        const organizationSuffix = organizationId?.replace(/-/g, '').slice(0, 8) ?? 'organization'
-        const baseName = `${normalizedAppName || 'app'}-studio-${organizationSuffix}`
-        if (await this.xpertService.validateName(baseName)) {
-            return baseName
-        }
-        for (let suffix = 2; suffix <= 100; suffix++) {
-            const candidate = `${baseName}-${suffix}`
-            if (await this.xpertService.validateName(candidate)) {
-                return candidate
-            }
-        }
-        throw new ConflictException('application_assistant_name_conflict')
     }
 
     /**

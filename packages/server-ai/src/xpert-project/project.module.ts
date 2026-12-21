@@ -1,3 +1,7 @@
+import { ProjectApplicationService } from './services/project-application.service'
+import { ProjectPipelineSetupService } from './pipeline/setup/project-setup.service'
+import { ProjectSetupController } from './pipeline/setup/project-setup.controller'
+import { ProjectSetupPreviewService } from './pipeline/setup/setup-preview.service'
 import { PublicSessionModule } from '../authorization/public-session/public-session.module'
 import { ProjectSessionController } from './project-session.controller'
 import { WorkspaceFilesBindingService } from '../workspace-files-view/files-binding.service'
@@ -130,6 +134,7 @@ import { ProjectTaskProjectionService } from './services/task-projection/project
 import { ProjectPipelineWorkspaceService } from './pipeline/queries/pipeline-workspace.service'
 import { ProjectPipelineWorkbenchHandler } from './pipeline/queries/pipeline-workbench-navigation.query'
 import { ProjectListViewProvider } from './views/project-list.provider'
+import { PipelineTaskFilesService } from './views/task-data/pipeline-task-files.service'
 import { ProjectTasksViewProvider } from './views/project-tasks.provider'
 import { ProjectTasksMiddleware } from './plugins/project-tasks/project-tasks.middleware'
 import { PipelineAuthoringMiddleware } from './plugins/pipeline-authoring/pipeline-authoring.middleware'
@@ -194,12 +199,14 @@ import { ProjectPipelineRoundService } from './pipeline/runtime/pipeline-round.s
 import { ProjectPipelineLifecycleService } from './pipeline/runtime/pipeline-lifecycle.service'
 import { AuthorizeProjectPipelineRuntimeHandler } from './pipeline/runtime/pipeline-runtime-access.handler'
 import { ProjectPipelineAssistantBridgeService } from './pipeline/runtime/pipeline-assistant-bridge.service'
+import { ProjectPipelineAppointmentsService } from './pipeline/runtime/pipeline-appointments.service'
 import { ProjectPipelineProviderActionStore } from './pipeline/provider-actions/provider-action.store'
 import { ProjectPipelineProviderActionsService } from './pipeline/provider-actions/provider-actions.service'
 import { ProjectPipelineProviderActionWorkerService } from './pipeline/provider-actions/provider-action-worker.service'
 import { ProjectPipelineProviderActionsController } from './pipeline/provider-actions/provider-actions.controller'
 
 import { PipelineEventIdentity } from './pipeline/events/pipeline-event-identity'
+import { PipelineConditionReader } from './pipeline/events/pipeline-condition-reader'
 import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
 
 @Module({
@@ -274,6 +281,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectPipelineAnalyticsController,
         ProjectPipelinePortfolioController,
         ProjectPipelineConfigurationController,
+        ProjectSetupController,
         ProjectPipelineCatalogController,
         ProjectPipelineProviderActionsController,
         XpertProjectController,
@@ -284,6 +292,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
     ],
     providers: [
         PipelineEventWorker,
+        PipelineConditionReader,
         PipelineEventIdentity,
         ProjectManagedSkillStore,
         ProjectConfigurationService,
@@ -300,6 +309,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectPipelineProviderActionsService,
         ProjectPipelineProviderActionWorkerService,
         ProjectPipelineAssistantBridgeService,
+        ProjectPipelineAppointmentsService,
         ProjectPipelineRuntimeBridgeService,
         AuthorizeProjectPipelineRuntimeHandler,
         ProjectPipelineRoundService,
@@ -325,6 +335,9 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectPipelinePortfolioService,
         ProjectPipelineEvidenceAccessService,
         ProjectPipelineConfigurationService,
+        ProjectSetupPreviewService,
+        ProjectApplicationService,
+        ProjectPipelineSetupService,
         ProjectPipelineCatalogService,
         ProjectPipelineBindingsService,
         ProjectTaskDecisionService,
@@ -373,6 +386,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectTaskProjectionCoordinator,
         ProjectTaskProjectionStore,
         ProjectTaskProjectionService,
+        PipelineTaskFilesService,
         ProjectTasksViewProvider,
         ProjectListViewProvider,
         ProjectConfigurationRuntimeService,
@@ -408,6 +422,10 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ...CommandHandlers
     ],
     exports: [
+        ProjectApplicationService,
+        ProjectPipelineSetupService,
+        ProjectPipelineCatalogService,
+        XpertProjectPermissionGuard,
         ConversationProjectMoveService,
         XpertProjectTypeService,
         XpertProjectWorkspaceFilesService,

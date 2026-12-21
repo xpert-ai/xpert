@@ -25,6 +25,7 @@ import { AgentMiddlewareRegistry, type IAgentMiddlewareStrategy, RequestContext 
 import { t } from 'i18next'
 import { assign } from 'lodash'
 import { Repository } from 'typeorm'
+import { rejectUnboundProvider } from '../shared/agent/app-role-tools'
 import { ToolSchemaParser } from '../shared/tools/utils'
 import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/index'
 import { resolveXpertDataVolumeScope } from '../shared/volume'
@@ -263,6 +264,19 @@ export class XpertAgentService extends TenantOrganizationAwareCrudService<XpertA
     ) {
         const strategy = this.agentMiddlewareRegistry.get(provider)
         const draftContext = await this.getDraftXpertMiddlewareContext(body?.xpertId)
+        const source = this.agentMiddlewareRegistry.getSource(strategy)
+        if (source.kind === 'plugin') {
+            await rejectUnboundProvider(
+                this.queryBus,
+                {
+                    tenantId: RequestContext.currentTenantId(),
+                    organizationId: RequestContext.getOrganizationId() ?? '',
+                    pluginName: source.pluginName
+                },
+                provider,
+                toolName
+            )
+        }
         const runtime = this.createDraftXpertMiddlewareRuntime(draftContext)
         const options = normalizeMiddlewareOptions(body?.options)
         const middleware = await strategy.createMiddleware(options, {

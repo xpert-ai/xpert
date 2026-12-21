@@ -5,7 +5,8 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { Interval } from '@nestjs/schedule'
 import { DataSource, In, IsNull, LessThanOrEqual } from 'typeorm'
 import { randomUUID } from 'node:crypto'
-import { PipelineEventIdentity } from './pipeline-event-identity'
+import { PipelineConditionReader } from './pipeline-condition-reader'
+import { PipelineCallbackDenied, PipelineEventIdentity } from './pipeline-event-identity'
 import { RuntimeLifecycleService } from '@xpert-ai/server-core'
 import { parseProjectPipelineLifecycleEvent, XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
 import { t } from 'i18next'
@@ -38,7 +39,8 @@ export class PipelineEventWorker implements OnModuleDestroy {
         private readonly queries: QueryBus,
         private readonly access: ProjectAccessRuntimeService,
         private readonly lifecycle: RuntimeLifecycleService,
-        private readonly identity: PipelineEventIdentity
+        private readonly identity: PipelineEventIdentity,
+        private readonly conditions: PipelineConditionReader
     ) {}
     onModuleDestroy() {
         this.stopping = true
@@ -89,8 +91,9 @@ export class PipelineEventWorker implements OnModuleDestroy {
             const run = await this.db
                 .getRepository(ProjectPipelineRunEntity)
                 .findOneByOrFail({ ...scope, id: row.runId })
-            const origin = pipelineOriginSchema.parse(run.origin)
-            if (!origin.assistant) {
+            const parsed = pipelineOriginSchema.safeParse(run.origin)
+            const origin = parsed.success ? parsed.data : null
+            if (!origin?.assistant) {
                 await repo.update(owned, { state: 'blocked', lastError: 'origin_unavailable' })
                 return
             }
@@ -125,7 +128,7 @@ export class PipelineEventWorker implements OnModuleDestroy {
                 return
             }
             const actor = { tenantId: row.tenantId, organizationId: row.organizationId, userId: origin.userId }
-            await this.identity.run(actor, origin, async () => {
+            await this.identity.run(actor, origin, row.projectId, async () => {
                 if (!(await this.access.listReadable({ actor, projectIds: [row.projectId] })).length)
                     throw new HttpException('project_unavailable', 403)
                 const target = origin.assistant!
@@ -160,15 +163,30 @@ export class PipelineEventWorker implements OnModuleDestroy {
                 const event = parseProjectPipelineLifecycleEvent(
                     audit.payload.lifecycleEvents?.find((fact) => fact.eventId === row.eventId)
                 )
+                if (
+                    event.runId !== run.id ||
+                    event.instanceId !== run.instanceId ||
+                    event.projectId !== row.projectId ||
+                    audit.instanceId !== run.instanceId
+                )
+                    throw new PipelineCallbackDenied('origin_unavailable')
                 const [instance, round] = await Promise.all([
                     this.db
                         .getRepository(ProjectPipelineInstanceEntity)
                         .findOneByOrFail({ ...scope, id: event.instanceId }),
-                    this.db.getRepository(ProjectPipelineRoundEntity).findOneByOrFail({ ...scope, id: event.roundId })
+                    this.db
+                        .getRepository(ProjectPipelineRoundEntity)
+                        .findOneByOrFail({ ...scope, id: event.roundId, runId: run.id })
                 ])
                 const operation = event.nodeInstanceId
                     ? await this.db.getRepository(ProjectPipelineOperationEntity).findOne({
-                          where: { ...scope, nodeInstanceId: event.nodeInstanceId },
+                          where: {
+                              ...scope,
+                              instanceId: instance.id,
+                              runId: run.id,
+                              roundId: round.id,
+                              nodeInstanceId: event.nodeInstanceId
+                          },
                           order: { attempt: 'DESC' }
                       })
                     : null
@@ -178,6 +196,39 @@ export class PipelineEventWorker implements OnModuleDestroy {
                         take: 20
                     })
                 ).map((item) => item.id)
+                const stale =
+                    event.generation !== round.generation ||
+                    instance.currentRunId !== run.id ||
+                    instance.currentRoundId !== round.id ||
+                    (event.kind === 'pipeline.error' &&
+                        (run.state !== event.runState ||
+                            round.state !== event.roundState ||
+                            (operation &&
+                                (operation.id !== event.operationId ||
+                                    ['accepted', 'succeeded', 'cancelled', 'superseded'].includes(operation.state))) ||
+                            (event.attentionRefs.length > 0 &&
+                                !event.attentionRefs.some((id) => openAttentionIds.includes(id)))))
+                const details =
+                    !stale && event.kind === 'pipeline.error' && event.nodeInstanceId && event.operationId
+                        ? await this.conditions.read(
+                              { actor, projectId: row.projectId },
+                              {
+                                  instanceId: instance.id,
+                                  runId: run.id,
+                                  roundId: round.id,
+                                  generation: round.generation
+                              },
+                              [event.nodeInstanceId]
+                          )
+                        : undefined
+                const currentDetail = event.nodeInstanceId ? details?.get(event.nodeInstanceId) : undefined
+                const detail =
+                    currentDetail &&
+                    currentDetail.operationId === event.operationId &&
+                    currentDetail.attempt === event.attempt &&
+                    currentDetail.operationState === operation?.state
+                        ? currentDetail
+                        : undefined
                 const input =
                     t('server-ai:PipelineEvent.Context', {
                         defaultValue:
@@ -198,19 +249,12 @@ export class PipelineEventWorker implements OnModuleDestroy {
                             },
                             openAttentionIds
                         },
-                        stale:
-                            instance.currentRunId !== run.id ||
-                            instance.currentRoundId !== round.id ||
-                            (event.kind === 'pipeline.error' &&
-                                (run.state !== event.runState ||
-                                    round.state !== event.roundState ||
-                                    (operation &&
-                                        (operation.id !== event.operationId ||
-                                            ['accepted', 'succeeded', 'cancelled', 'superseded'].includes(
-                                                operation.state
-                                            ))) ||
-                                    (event.attentionRefs.length > 0 &&
-                                        !event.attentionRefs.some((id) => openAttentionIds.includes(id))))),
+                        stale,
+                        failure: detail,
+                        guidance:
+                            event.kind === 'pipeline.error'
+                                ? 'Use taskIds or delegatedTaskIds for project_get_task, never nodeInstanceId. Restricted task observation only exposes saved status. Explain the confirmed cause and any available same-round retry to the user. Recheck current conditions for a stale event. A notification never authorizes replay.'
+                                : undefined,
                         tools: ['project_get_pipeline', 'project_present_pipeline_results']
                     })
                 if (this.stopping || this.lifecycle.getDrainState()) return
@@ -267,11 +311,13 @@ export class PipelineEventWorker implements OnModuleDestroy {
             await repo.update(owned, {
                 state: denied ? 'blocked' : 'pending',
                 lastError:
-                    error instanceof FollowUpThreadBusy
-                        ? 'thread_busy'
-                        : denied
-                          ? 'target_unavailable'
-                          : 'delivery_deferred',
+                    error instanceof PipelineCallbackDenied
+                        ? error.reason
+                        : error instanceof FollowUpThreadBusy
+                          ? 'thread_busy'
+                          : denied
+                            ? 'target_unavailable'
+                            : 'delivery_deferred',
                 nextAttemptAt: new Date(Date.now() + 5000)
             })
         } finally {

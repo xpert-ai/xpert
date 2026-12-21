@@ -16,6 +16,9 @@
             <ng-container [ngTemplateOutlet]="editSettings" />
           </div>
         </div>
+        @if (assistantRoles().length) {
+          <xp-application-setup-form [state]="this" [compact]="true" [inline]="true" [organizationPage]="true" />
+        }
       } @else {
         <div
           class="grid items-start gap-6"
@@ -95,6 +98,9 @@
             {{ 'XP.Onboarding.ApplicationInitializedDescription' | translate }}
           </p>
           <ng-container [ngTemplateOutlet]="editSettings" />
+          @if (assistantRoles().length) {
+            <xp-application-setup-form [state]="this" [compact]="true" [inline]="true" />
+          }
         } @else {
           <xp-application-setup-form [state]="this" [compact]="true" [inline]="true" />
         }

@@ -19,6 +19,7 @@ import {
 import { SkillPackage } from '../../skill-package/skill-package.entity'
 import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
 import { agentPluginScope, agentPluginScopeWhere, visibleAgentPluginScopes } from '../shared/agent-plugin-scope'
+import type { ProjectPluginRead } from '../catalog/project-plugin-read'
 import { importedPluginBinding, installedPluginBindings } from '../catalog/installed-plugin-catalog'
 import { connectorMcpAuth, portableMcpSchema } from '../connectors/agent-plugin-mcp'
 import { readInstalledPluginDetails, readInstalledPluginInventory } from '../catalog/installed-plugin-inventory'
@@ -72,7 +73,19 @@ export class AgentPluginInstallationsService {
         return this.visible()
     }
 
-    async installedCatalog(workspaceId?: string, packageName?: string) {
+    async installedCatalog(workspaceId?: string, packageName?: string, contribution?: 'appConfig' | 'templates') {
+        if (contribution && !packageName) {
+            // Select the effective binding first. A disabled or newer version without a contribution
+            // must still shadow older and tenant-wide versions of the same package.
+            const current = await this.catalogInventory(workspaceId)
+            const ids = current.flatMap(({ binding, pkg }) => (binding.enabled && pkg ? [pkg.id] : []))
+            const details = await readInstalledPluginDetails(this.packages, agentPluginScope(), ids, contribution)
+            const byId = new Map(details.map((pkg) => [pkg.id, pkg]))
+            return current.flatMap(({ binding, pkg }) => {
+                const detail = pkg && byId.get(pkg.id)
+                return detail ? [{ binding, pkg: detail }] : []
+            })
+        }
         const { scope, packages, bindings } = await this.visible(undefined, packageName)
         return installedPluginBindings(packages, bindings, scope, workspaceId).map((binding) => {
             const definition = binding.definition
@@ -84,7 +97,7 @@ export class AgentPluginInstallationsService {
     }
 
     /** Browse metadata retains every version for precedence without loading template snapshots or images. */
-    async catalogInventory(workspaceId: string) {
+    async catalogInventory(workspaceId?: string) {
         const scope = agentPluginScope()
         const [packages, bindings] = await Promise.all([
             readInstalledPluginInventory(this.packages, scope),
@@ -95,6 +108,10 @@ export class AgentPluginInstallationsService {
             binding,
             pkg: binding.definition.kind === 'agent_plugin' ? byId.get(binding.definition.packageId)! : undefined
         }))
+    }
+
+    projectCatalog(read: ProjectPluginRead) {
+        return read.load(this.packages, this.bindings)
     }
 
     catalogPackages(ids: string[]) {

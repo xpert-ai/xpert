@@ -1,5 +1,6 @@
 import { ForbiddenException } from '@nestjs/common'
 import { RequestContext } from '../core/context'
+import { pluginCallers } from '../plugin/plugin-caller'
 import { RequestContext as SdkRequestContext } from '@xpert-ai/plugin-sdk'
 import {
 	AGENT_PROFILE_TABS_SLOT,
@@ -84,7 +85,7 @@ describe('ViewExtensionService file actions', () => {
 			}))
 		}
 		const providerRegistry = {
-			getSource: jest.fn(() => ({ kind: 'plugin', pluginName: 'test-view' })),
+			getSource: jest.fn(() => ({ kind: 'plugin', pluginName: 'test-view', scopeKey: 'org-1' })),
 			get: jest.fn(() => provider),
 			listEntries: jest.fn(() => [{ providerKey: 'provider', provider }])
 		}
@@ -170,6 +171,47 @@ describe('ViewExtensionService file actions', () => {
 			ForbiddenException
 		)
 		expect(provider.authorizeLocalDraftResource).not.toHaveBeenCalled()
+	})
+
+	it('scopes project reads to the registered provider and releases the scope after a failed view', async () => {
+		const { service, provider } = createService()
+		const expected = [
+			expect.objectContaining({
+				userId: 'user-1',
+				tenantId: 'tenant-1',
+				organizationId: 'org-1',
+				pluginName: 'test-view',
+				scopeKey: 'org-1'
+			})
+		]
+		provider.supports.mockImplementation(async () => {
+			expect(pluginCallers()).toEqual(expected)
+			return true
+		})
+		provider.getViewData.mockImplementation(async () => {
+			await Promise.resolve()
+			expect(pluginCallers()).toEqual(expected)
+			throw new Error('provider stopped')
+		})
+		await expect(service.getViewData('agent', 'host', 'provider__review', {})).rejects.toThrow('provider stopped')
+		expect(pluginCallers()).toEqual([])
+	})
+
+	it('preserves the authenticated actor and application across plugin callbacks', async () => {
+		const { service, provider } = createService()
+		provider.getViewManifests.mockImplementation(async (context) => {
+			expect(Reflect.set(context, 'userId', 'foreign')).toBe(false)
+			expect(Reflect.set(context, 'application', { pluginName: 'test-view', appName: 'other' })).toBe(false)
+			return [manifest]
+		})
+		provider.getViewData.mockImplementation(async (context) => {
+			expect(context.userId).toBe('user-1')
+			expect(pluginCallers()[0].userId).toBe('user-1')
+			expect(pluginCallers()[0].installation).toBeUndefined()
+			return { items: [] }
+		})
+		await service.getViewData('agent', 'host', 'provider__review', {})
+		expect(provider.getViewData).toHaveBeenCalledTimes(1)
 	})
 
 	it.each([true, false])('identifies validated views before loading data (cache enabled: %s)', async (cached) => {

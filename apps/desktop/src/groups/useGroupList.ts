@@ -9,13 +9,16 @@ export function useGroupList(binding: string, revision: number, selected: string
     items: [],
     membershipRequired: false
   })
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const reload = () => setRefresh((value) => value + 1)
   useEffect(() => {
+    if (!binding) return
     let active = true
     let membershipRequired = false
     let pending = false
+    setLoading(true)
     setError('')
     const load = () => {
       if (pending) return
@@ -44,6 +47,7 @@ export function useGroupList(binding: string, revision: number, selected: string
         })
         .finally(() => {
           pending = false
+          if (active) setLoading(false)
         })
     }
     void load()
@@ -64,9 +68,11 @@ export function useGroupList(binding: string, revision: number, selected: string
     }
   }
   return {
+    loaded: state.binding === binding && !loading && !error,
     items: state.binding === binding ? state.items : [],
     membershipRequired: state.binding === binding && state.membershipRequired,
-    error,
+    error: binding ? error : '',
+    loading: !!binding && loading,
     reload,
     change
   }

@@ -1,9 +1,11 @@
-jest.mock('../../ai/public-xpert-principal', () => ({ assertPublicXpertSessionConversationAccess: jest.fn() }))
+jest.mock('../../authorization/assistant-conversation-access', () => ({
+    assertPublicXpertSessionConversationAccess: jest.fn()
+}))
 
 import type { QueryBus } from '@nestjs/cqrs'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import type { DataSource } from 'typeorm'
-import { assertPublicXpertSessionConversationAccess } from '../../ai/public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../authorization/assistant-conversation-access'
 import type { ConversationTurn } from '../../chat-conversation/conversation-turn'
 import { ProjectSelectionService } from './project-selection-request'
 

@@ -3,7 +3,7 @@ import { managedSkillReadSchema } from '@xpert-ai/contracts'
 import { z } from 'zod/v3'
 import { stateSchema, type Screen } from './contracts'
 import type { WorkbenchNavigationOpenPayload } from '@xpert-ai/contracts'
-import { debug } from './debug'
+import { debug, gatewayErrors } from './debug'
 async function open(payload: WorkbenchNavigationOpenPayload) {
   const result = z.object({ success: z.boolean() }).parse(
     await request('invokeClientCommand', {
@@ -11,11 +11,11 @@ async function open(payload: WorkbenchNavigationOpenPayload) {
       payload
     })
   )
-  if (!result.success) throw new Error('Navigation unavailable')
+  if (!result.success) throw new Error(gatewayErrors.navigation)
 }
 export const gateway = {
   async read(query: { screen: Screen; selectionId?: string; search: string; page: number; pageSize: number }) {
-    debug('request started', { screen: query.screen, page: query.page })
+    debug('requestStarted', { screen: query.screen, page: query.page })
     return z.object({ item: stateSchema }).parse(
       await request('requestData', {
         query: {
@@ -53,8 +53,10 @@ export const gateway = {
       ).item.items
   },
   async act(actionKey: 'feedback' | 'triage' | 'choice' | 'verify' | 'register' | 'freeze-evaluation', input: object) {
-    debug('action started', { action: actionKey })
-    const receipt = z.object({ success: z.boolean() }).parse(await request('executeAction', { actionKey, input }))
-    if (!receipt.success) throw new Error('Action failed')
+    debug('actionStarted', { action: actionKey })
+    const receipt = z
+      .object({ success: z.boolean() })
+      .parse(await request('executeAction', { actionKey, input, parameters: { pageKey: 'workbench' } }))
+    if (!receipt.success) throw new Error(gatewayErrors.action)
   }
 }

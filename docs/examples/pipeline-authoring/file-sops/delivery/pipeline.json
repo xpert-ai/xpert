@@ -128,7 +128,8 @@
       "assistant": {
         "kind": "assistant",
         "roleKey": "assistant",
-        "selectionKey": "choose-a-published-assistant"
+        "selectionKey": null,
+        "appointmentId": null
       }
     },
     "limits": {

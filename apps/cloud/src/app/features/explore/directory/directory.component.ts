@@ -140,10 +140,8 @@ export class ExploreDirectoryComponent {
     }
     return merged
   })
-  // Wait for the first batch so an arriving source cannot move a different action under the pointer.
-  readonly visibleRows = computed(() =>
-    this.busy() && this.visibleCount() === INITIAL_ROWS ? [] : this.rows().slice(0, this.visibleCount())
-  )
+  // Render available results immediately, preserving each source's rank as the others arrive.
+  readonly visibleRows = computed(() => this.rows().slice(0, this.visibleCount()))
   readonly busy = computed(
     () => this.loading() || this.featured.isLoading() || this.skills.isLoading() || this.connectors.isLoading()
   )

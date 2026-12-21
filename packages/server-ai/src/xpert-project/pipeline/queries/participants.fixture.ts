@@ -70,7 +70,7 @@ export function participantsFixture() {
             runner: { kind: 'service', selectionKey: 'test-service' }
         },
         executorBindings: {
-            writer: { kind: 'assistant', roleKey: 'author', selectionKey: assistantId },
+            writer: { kind: 'assistant', roleKey: 'author', selectionKey: assistantId, appointmentId: randomUUID() },
             runner: { kind: 'service', roleKey: 'runner', selectionKey: 'test-service' }
         }
     })

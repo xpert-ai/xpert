@@ -40,6 +40,9 @@ const setup = (status: 'ready' | 'expired'): AssistantTemplateSetup => ({
 
 describe('template selection to runtime tool construction', () => {
     const registry = Object.create(AgentMiddlewareRegistry.prototype) as AgentMiddlewareRegistry
+    beforeEach(() => {
+        jest.spyOn(registry, 'getSource').mockReturnValue({ kind: 'builtin', scopeKey: 'test' })
+    })
     afterEach(() => jest.restoreAllMocks())
     it('passes the same selected binding into both tool construction and credential scope', async () => {
         const createMiddleware = jest.fn(() => ({ name: 'Fixture' }))
@@ -73,12 +76,13 @@ describe('template selection to runtime tool construction', () => {
         )
         const entries = await createAgentMiddlewareEntries(selected.nodes, registry, {
             tenantId: 'tenant',
+            organizationId: 'test-organization',
             userId: 'user',
             tools: new Map(),
             runtime: {} as AgentMiddlewareRuntimeApi
         })
         expect(get).toHaveBeenCalledTimes(1)
-        expect(get).toHaveBeenCalledWith('SandboxFile')
+        expect(get).toHaveBeenCalledWith('SandboxFile', 'test-organization')
         expect(entries.map((entry) => entry.key)).toEqual(['files'])
     })
 })

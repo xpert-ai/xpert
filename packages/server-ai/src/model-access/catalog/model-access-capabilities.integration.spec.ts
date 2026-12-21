@@ -91,7 +91,7 @@ async function resolveModels(
         { findAllEnabledCopilotsWithoutMembership: jest.fn().mockResolvedValue([copilot]) } as never,
         providers as never,
         access,
-        { resolve: async () => ({ configured: false, binding: null }) } as never
+        { resolveMany: async () => new Map() } as never
     )
     Object.defineProperty(catalog, 'configService', { value: { get: () => 'http://localhost:3000' } })
     const selection = await execution.resolve(actor, 'conversation')

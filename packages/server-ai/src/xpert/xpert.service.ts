@@ -343,7 +343,11 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
         const workspaceById = new Map(workspaceAccesses.map((access) => [access.workspace.id, access.workspace]))
 
         const { relations, order, take } = params ?? {}
-        const accountWhere = this.withOrganizationAccountScope(transformWhere<Xpert>(params?.where ?? {}) ?? {})
+        // The expert directory contains current publications. History is queried separately.
+        const accountWhere = {
+            ...this.withOrganizationAccountScope(transformWhere<Xpert>(params?.where ?? {}) ?? {}),
+            latest: true
+        }
 
         const where = {
             ...accountWhere,

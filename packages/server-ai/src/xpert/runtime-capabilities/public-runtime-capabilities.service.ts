@@ -21,11 +21,11 @@ export class PublicRuntimeCapabilitiesService {
         @InjectRepository(SkillPackage) private readonly skills: Repository<SkillPackage>
     ) {}
 
-    async resolveAssistant(assistantId: string, projectId?: string) {
+    async resolveAssistant(assistantId: string | undefined) {
         const principal = RequestContext.currentApiPrincipal()
+        if (!isPublicVisitorSession(principal)) return null
         if (
-            !isPublicVisitorSession(principal) ||
-            projectId ||
+            !assistantId ||
             principal.resourceScope?.kind !== 'assistant' ||
             principal.resourceScope.xpertId !== assistantId
         )

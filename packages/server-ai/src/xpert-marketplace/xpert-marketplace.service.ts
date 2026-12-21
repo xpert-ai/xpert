@@ -36,9 +36,21 @@ const MAX_TAKE = 200
 const MAX_REASON_LENGTH = 500
 const MAX_RESPONSE_LENGTH = 500
 
+// Match marketScore within each featured group. The featured bonus is constant within a group.
+const CARD_MATCH_SCORE = `(
+    COALESCE(jsonb_array_length(NULLIF(xpert.marketplace::jsonb -> 'businessCategories', 'null'::jsonb)), 0) +
+    COALESCE(jsonb_array_length(NULLIF(xpert.marketplace::jsonb -> 'capabilityTags', 'null'::jsonb)), 0) +
+    COALESCE(jsonb_array_length(NULLIF(xpert.marketplace::jsonb #> '{technical,categories}', 'null'::jsonb)), 0) +
+    COALESCE((xpert.marketplace #>> '{technical,agentCount}')::int, 0)
+)`
+
 interface ExpertCardRow {
     updatedAt: Date
     id: string
+    slug: string
+    type: XpertTypeEnum
+    active: boolean | null
+    workspaceId: string | null
     name: string
     title: string | null
     titleCN: string | null
@@ -47,10 +59,12 @@ interface ExpertCardRow {
     firstName: string | null
     lastName: string | null
     username: string | null
+    email: string | null
     areaId: string | null
     areaName: string | null
     marketplace: TXpertMarketplaceProfile | null
     emoji: NonNullable<IXpert['avatar']>['emoji']
+    background: string | null
     url: string | null
     hasAvatar: boolean | null
 }
@@ -115,16 +129,56 @@ export class XpertMarketplaceService {
         }
     }
 
-    async findCards(skip: number, take: number) {
+    async findCards(
+        query: Pick<
+            TXpertMarketplaceQuery,
+            'search' | 'businessAreaIds' | 'businessCategories' | 'technicalCategories'
+        > & {
+            skip: number
+            take: number
+            sort: 'match' | 'updated'
+        }
+    ) {
+        const { skip, take, sort, businessAreaIds, businessCategories, technicalCategories } = query
         const userId = this.currentUserId()
+        const organizationId = RequestContext.getOrganizationId()
         const base = this.restrictDiscovery(
-            this.xpertRepository.createQueryBuilder('xpert').leftJoin('xpert.workspace', 'workspace')
+            this.xpertRepository
+                .createQueryBuilder('xpert')
+                .leftJoin('xpert.workspace', 'workspace')
+                .leftJoin('xpert.businessArea', 'area')
         )
+        this.applyDiscoverySearch(base, query.search)
+        // The area selector spans all search results, independent of the active filters and page.
+        const areas = base
+            .clone()
+            .select('area.id', 'id')
+            .addSelect('area.name', 'name')
+            .andWhere('area.id IS NOT NULL')
+            .distinct(true)
+        if (businessAreaIds?.length) {
+            base.andWhere("area.id IN (:...businessAreaIds) AND btrim(area.name) <> ''", { businessAreaIds })
+        }
+        if (businessCategories?.length) {
+            base.andWhere(
+                "jsonb_exists_any(xpert.marketplace::jsonb -> 'businessCategories', ARRAY[:...businessCategories])",
+                { businessCategories }
+            )
+        }
+        if (technicalCategories?.length) {
+            base.andWhere(
+                "jsonb_exists_any(xpert.marketplace::jsonb #> '{technical,categories}', ARRAY[:...technicalCategories])",
+                { technicalCategories }
+            )
+        }
         const page = base
             .clone()
             .leftJoin('xpert.createdBy', 'creator')
-            .leftJoin('xpert.businessArea', 'area')
             .select('xpert.id', 'id')
+            .addSelect('xpert.slug', 'slug')
+            .addSelect('xpert.type', 'type')
+            .addSelect('xpert.active', 'active')
+            .addSelect('workspace.id', 'workspaceId')
             .addSelect('xpert.updatedAt', 'updatedAt')
             .addSelect('xpert.name', 'name')
             .addSelect('xpert.title', 'title')
@@ -134,47 +188,78 @@ export class XpertMarketplaceService {
             .addSelect('creator.firstName', 'firstName')
             .addSelect('creator.lastName', 'lastName')
             .addSelect('creator.username', 'username')
+            .addSelect('creator.email', 'email')
             .addSelect('area.id', 'areaId')
             .addSelect('area.name', 'areaName')
             .addSelect('xpert.marketplace', 'marketplace')
             .addSelect("xpert.avatar -> 'emoji'", 'emoji')
+            .addSelect("xpert.avatar ->> 'background'", 'background')
             .addSelect("CASE WHEN xpert.avatar ->> 'url' NOT ILIKE 'data:%' THEN xpert.avatar ->> 'url' END", 'url')
             .addSelect("xpert.avatar ->> 'url' ILIKE 'data:%'", 'hasAvatar')
-            .orderBy("date_trunc('milliseconds', xpert.updatedAt)", 'DESC')
-            .addOrderBy('xpert.publishAt', 'DESC')
-            .addOrderBy('xpert.id', 'ASC')
-            .offset(skip)
-            .limit(take)
-        const [total, rows] = await Promise.all([base.getCount(), page.getRawMany<ExpertCardRow>()])
-        const otherIds = rows.filter((row) => row.owner !== userId).map((row) => row.id)
-        const [accessible, requests] = await Promise.all([
-            RequestContext.getOrganizationId()
-                ? this.publishedAccess.accessiblePublishedIds(otherIds)
+        if (sort === 'match') {
+            page.orderBy("COALESCE(xpert.marketplace ->> 'featured' = 'true', false)", 'DESC').addOrderBy(
+                CARD_MATCH_SCORE,
+                'DESC'
+            )
+        } else {
+            page.orderBy("date_trunc('milliseconds', xpert.updatedAt)", 'DESC')
+        }
+        page.addOrderBy('xpert.publishAt', 'DESC').addOrderBy('xpert.id', 'ASC').offset(skip).limit(take)
+        const [total, rows, areaRows, reviewableCount] = await Promise.all([
+            base.getCount(),
+            page.getRawMany<ExpertCardRow>(),
+            areas.getRawMany<{ id: string; name: string }>(),
+            organizationId ? this.findReviewableRequests().then((requests) => requests.length) : Promise.resolve(0)
+        ])
+        const others = rows.filter((row) => row.owner !== userId)
+        const otherIds = others.map((row) => row.id)
+        // Mirror hasRuntimeAccess: org grants require an active publication, tenant discovery already restricts sharing.
+        const [accessible, requests, capabilities] = await Promise.all([
+            organizationId
+                ? this.publishedAccess.accessiblePublishedIds(
+                      others.filter((row) => row.active === true).map((row) => row.id)
+                  )
                 : new Set(otherIds),
-            this.findCurrentUserRequests(otherIds)
+            this.findCurrentUserRequests(otherIds),
+            organizationId
+                ? this.workspaceAccessService.getResourceCapabilities(
+                      rows.flatMap((row) => (row.workspaceId ? [row.workspaceId] : []))
+                  )
+                : null
         ])
         const statuses = new Map(requests.map((request) => [request.xpertId, request.status]))
         return {
             total,
+            reviewableCount,
+            businessAreas: areaRows
+                .filter((area) => area.name?.trim())
+                .map((area) => ({ id: area.id, name: area.name.trim() }))
+                .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
             items: rows.map((row) => ({
                 xpert: {
                     id: row.id,
+                    slug: row.slug,
+                    type: row.type,
                     updatedAt: row.updatedAt,
                     name: row.name,
                     title: row.title,
                     titleCN: row.titleCN,
                     description: row.description,
-                    createdBy: { firstName: row.firstName, lastName: row.lastName, username: row.username },
-                    businessArea: row.areaId ? { id: row.areaId, name: row.areaName } : null,
-                    avatar: { url: row.url, emoji: row.emoji }
+                    createdBy: {
+                        firstName: row.firstName,
+                        lastName: row.lastName,
+                        username: row.username,
+                        email: row.email
+                    },
+                    businessArea:
+                        row.areaId && row.areaName?.trim() ? { id: row.areaId, name: row.areaName.trim() } : null,
+                    avatar: { url: row.url, emoji: row.emoji, background: row.background }
                 },
                 hasCardAvatar: row.hasAvatar === true,
-                marketplace: {
-                    summary: row.marketplace?.summary,
-                    featured: row.marketplace?.featured,
-                    businessCategories: row.marketplace?.businessCategories,
-                    technical: { categories: row.marketplace?.technical?.categories }
-                },
+                marketplace: this.resolveMarketplaceProfile(row),
+                canReview:
+                    !!organizationId &&
+                    (row.workspaceId ? capabilities?.get(row.workspaceId)?.canManage === true : row.owner === userId),
                 accessStatus:
                     row.owner === userId
                         ? 'owned'
@@ -337,7 +422,13 @@ export class XpertMarketplaceService {
 
     private async findDiscoverableXperts(search?: string | null) {
         const qb = this.buildDiscoverableXpertQuery()
+        this.applyDiscoverySearch(qb, search)
 
+        // Filter before pagination so older assistants and their business areas remain discoverable.
+        return qb.orderBy('xpert.publishAt', 'DESC').getMany()
+    }
+
+    private applyDiscoverySearch(qb: SelectQueryBuilder<Xpert>, search?: string | null) {
         const normalizedSearch = search?.trim().toLowerCase()
         if (normalizedSearch) {
             qb.andWhere(
@@ -351,9 +442,6 @@ export class XpertMarketplaceService {
                 })
             )
         }
-
-        // Filter before pagination so older assistants and their business areas remain discoverable.
-        return qb.orderBy('xpert.publishAt', 'DESC').getMany()
     }
 
     private buildDiscoverableXpertQuery() {
@@ -477,7 +565,7 @@ export class XpertMarketplaceService {
         }
     }
 
-    private resolveMarketplaceProfile(xpert: Xpert): TXpertMarketplaceProfile {
+    private resolveMarketplaceProfile(xpert: Pick<Xpert, 'marketplace'>): TXpertMarketplaceProfile {
         return xpert.marketplace ?? buildXpertMarketplaceProfileSnapshot(null, null)
     }
 

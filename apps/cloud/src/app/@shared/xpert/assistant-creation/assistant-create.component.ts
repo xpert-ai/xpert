@@ -75,6 +75,11 @@ export class AssistantCreateComponent {
   readonly setup = signal<XpertTemplateSetup | null>(null)
   readonly selected = signal<string[]>([])
   readonly modelId = signal('')
+  readonly followDefault = signal(false)
+  setFollowing(follow: boolean) {
+    this.followDefault.set(follow)
+    if (follow) this.modelId.set(this.setup()?.defaultModelId ?? '')
+  }
   readonly avatar = signal<TAvatar>({})
   readonly step = signal(0)
   readonly checking = signal(false)
@@ -141,8 +146,17 @@ export class AssistantCreateComponent {
             optionalCapabilities: setup.optionalCapabilities.filter((item) => item.supportsQuickCreation)
           })
           untracked(() => {
-            if (!setup.models.some((item) => item.id === this.modelId())) {
-              const preferred = this.defaultModel()
+            if (this.followDefault() || !setup.models.some((item) => item.id === this.modelId())) {
+              const preferred = this.followDefault() ? null : this.defaultModel()
+              this.followDefault.set(
+                !!setup.defaultModelRole &&
+                  !!setup.defaultModelId &&
+                  !setup.models.some(
+                    (item) =>
+                      item.copilotModel.copilotId === preferred?.copilotId &&
+                      item.copilotModel.model === preferred?.model
+                  )
+              )
               this.modelId.set(
                 setup.models.find(
                   (item) =>
@@ -225,7 +239,9 @@ export class AssistantCreateComponent {
         title: this.form.controls.title.value.trim(),
         description: this.form.controls.description.value.trim(),
         avatar: { url: avatar.url, emoji: avatar.emoji, background: avatar.background },
-        copilotModel: { copilotId: model.copilotId, model: model.model, modelType: model.modelType }
+        ...(this.followDefault() && this.setup()?.defaultModelId === this.modelId()
+          ? {}
+          : { copilotModel: { copilotId: model.copilotId, model: model.model, modelType: model.modelType } })
       }
     })
   }

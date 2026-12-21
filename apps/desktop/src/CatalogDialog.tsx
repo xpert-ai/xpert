@@ -1,3 +1,4 @@
+import { ApplicationView } from './catalog/ApplicationView'
 import { WorkspaceConnectors } from './WorkspaceConnectors'
 import { SkillsCatalog } from './SkillsCatalog'
 import { CatalogCombobox } from './CatalogCombobox'
@@ -20,12 +21,11 @@ import {
 } from '@xpert-ai/shadcn-ui'
 import { ArrowLeft, ArrowUpRight, LoaderCircle, Plus, RefreshCw, Search, X } from '@/icons/hugeicons'
 import { CatalogAvatar } from './catalog/CatalogAvatar'
-import { ApplicationCard } from './catalog/ApplicationCard'
 import { CatalogSetup } from './CatalogSetup'
 import { TemplateOverview } from './catalog/TemplateOverview'
 import { invoke } from './host'
 import { actionLabel, businessCategories, canUseExpert, categoryLabel, statusLabel } from './catalog-labels'
-import type { CatalogItem, CatalogKind, DiscoveryWorkspace } from './catalog-types'
+import type { CatalogListItem, CatalogKind, DiscoveryWorkspace } from './catalog-types'
 import { catalogBusinessAreas, matchesBusinessArea } from './catalog/business-area-filter'
 import { blankAssistant } from './catalog/blank-assistant'
 import { subscribeAppActivation } from './app-activation'
@@ -49,6 +49,8 @@ const tabs: { id: CatalogKind; label: string }[] = [
 
 export function CatalogDialog({
   sessionCache,
+  onModels,
+  onChanged,
   templateId,
   workspace,
   workspaces,
@@ -65,6 +67,8 @@ export function CatalogDialog({
   onUse
 }: {
   sessionCache?: CatalogCache
+  onModels: () => void
+  onChanged: () => void
   workspace?: DiscoveryWorkspace
   workspaces: DiscoveryWorkspace[]
   workspacesLoading: boolean
@@ -119,7 +123,7 @@ export function CatalogDialog({
       ),
     [locale, organizationId, installationScope]
   )
-  const cache = sessionCache && (kind === 'experts' || kind === 'applications') ? sessionCache : dialogCache
+  const cache = sessionCache && kind === 'experts' ? sessionCache : dialogCache
   const {
     total,
     items,
@@ -133,10 +137,15 @@ export function CatalogDialog({
   const [category, setCategory] = useState('all')
   const [source, setSource] = useState<TemplateSource | 'all'>('all')
   const [businessAreaId, setBusinessAreaId] = useState<string | null>(null)
-  const [selected, setSelected] = useState<CatalogItem | null>(null)
+  const [selected, setSelected] = useState<CatalogListItem | null>(null)
   const [installingTemplate, setInstallingTemplate] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [hostBusy, setBusy] = useState(false)
+  const [remoteBusy, setRemoteBusy] = useState(false)
+  const busy = hostBusy || remoteBusy
+  const [applicationCount, setApplicationCount] = useState<number>()
+  const [applicationRevision, setApplicationRevision] = useState(0)
+  const applicationsTab = kind === 'applications'
   const [pluginRevision, setPluginRevision] = useState(0)
   const [connectorRevision, setConnectorRevision] = useState(0)
   const [skillRevision, setSkillRevision] = useState(0)
@@ -144,11 +153,12 @@ export function CatalogDialog({
   const reload = useCallback(() => {
     setError('')
     setPermissionRevision((value) => value + 1)
-    if (kind === 'plugins') setPluginRevision((value) => value + 1)
+    if (applicationsTab) setApplicationRevision((n) => n + 1)
+    else if (kind === 'plugins') setPluginRevision((value) => value + 1)
     else if (kind === 'connectors') setConnectorRevision((value) => value + 1)
     else if (kind === 'skills') setSkillRevision((value) => value + 1)
     else void cache.load(kind, true)
-  }, [cache, kind])
+  }, [cache, kind, applicationsTab])
   useEffect(() => {
     // Only these tabs track access or installation changes on ordinary window activation.
     if (kind === 'experts' || kind === 'applications' || kind === 'skills') return subscribeAppActivation(reload)
@@ -210,11 +220,10 @@ export function CatalogDialog({
       setBusy(false)
     }
   }
-  const open = (item: CatalogItem) => {
+  const open = (item: CatalogListItem) => {
     setNotice('')
     setInstallingTemplate(false)
     if (item.kind === 'experts' && canUseExpert(item)) void use(item.id)
-    else if (item.kind === 'applications' && item.status === 'ready' && item.botId) void use(item.botId)
     else setSelected(item)
   }
   return (
@@ -263,7 +272,7 @@ export function CatalogDialog({
                 : t('Discover resources for {{organization}}', { organization })}
             </DialogDescription>
           </div>
-          {(kind !== 'plugins' || selected) && (
+          {!applicationsTab && (kind !== 'plugins' || selected) && (
             <div className="flex min-w-0 max-w-[45%] shrink-0 flex-col items-end gap-1 text-sm">
               <div className="flex h-9 min-w-0 max-w-full items-center gap-2">
                 <span className="shrink-0 text-muted-foreground">{t('Workspace')}</span>
@@ -350,7 +359,6 @@ export function CatalogDialog({
               const expertsCache = sessionCache ?? cache
               expertsCache.invalidate('experts')
               if (selected.kind === 'templates') onTemplateCreated()
-              if (selected.kind === 'applications') cache.invalidate('applications')
               setPluginRevision((value) => value + 1)
             }}
           />
@@ -383,9 +391,12 @@ export function CatalogDialog({
                     className="shrink-0 px-1 text-base data-[state=active]:text-accent-foreground lg:text-lg"
                   >
                     {t(tab.label)}
-                    {kind === tab.id && isCatalogDataKind(kind) && !loading && (
-                      <span className="ml-1 text-sm font-normal text-muted-foreground">{total ?? items.length}</span>
-                    )}
+                    {kind === tab.id &&
+                      (applicationsTab ? applicationCount !== undefined : isCatalogDataKind(kind) && !loading) && (
+                        <span className="ml-1 text-sm font-normal text-muted-foreground">
+                          {applicationsTab ? applicationCount : (total ?? items.length)}
+                        </span>
+                      )}
                   </TabsTrigger>
                 ))}
             </TabsList>
@@ -419,10 +430,10 @@ export function CatalogDialog({
                 variant="ghost"
                 size="icon"
                 aria-label={t('Refresh catalog')}
-                disabled={loading || busy}
+                disabled={(!applicationsTab && loading) || busy}
                 onClick={() => void reload()}
               >
-                <RefreshCw className={loading ? 'animate-spin' : ''} />
+                <RefreshCw className={!applicationsTab && loading ? 'animate-spin' : ''} />
               </Button>
             </div>
           </TabsHeader>
@@ -480,6 +491,30 @@ export function CatalogDialog({
                 target={target}
                 readOnly={readOnly}
                 writesPaused={writesPaused}
+              />
+            </TabsContent>
+          )}
+          {applicationsTab && (
+            <TabsContent value="applications" className="flex min-h-0 flex-1 flex-col">
+              {error && (
+                <div role="alert" className="px-6 text-sm text-destructive">
+                  {error}
+                </div>
+              )}
+              <ApplicationView
+                key={installationScope}
+                mode="discover"
+                search={search}
+                revision={applicationRevision}
+                onCount={setApplicationCount}
+                onBusy={setRemoteBusy}
+                onModels={onModels}
+                onChanged={onChanged}
+                onUse={use}
+                organizationId={organizationId}
+                installationScope={installationScope}
+                webUrl={webUrl}
+                workspaceId={workspace?.canWrite && !writesPaused ? workspace.id : ''}
               />
             </TabsContent>
           )}
@@ -586,20 +621,7 @@ export function CatalogDialog({
                   {notice}
                 </div>
               )}
-              {loading && !items.length && kind === 'applications' ? (
-                <div
-                  role="status"
-                  aria-label={t('Loading {{section}}…', { section: t('Apps') })}
-                  className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4"
-                >
-                  {Array.from({ length: 6 }, (_, index) => (
-                    <div
-                      key={index}
-                      className="aspect-video min-h-[calc(2*var(--desktop-row-padding,10px)+8.25rem+3px)] animate-pulse rounded-xl bg-muted motion-reduce:animate-none"
-                    />
-                  ))}
-                </div>
-              ) : loading && !items.length ? (
+              {loading && !items.length ? (
                 <div
                   role="status"
                   className="flex h-56 items-center justify-center gap-2 text-sm text-muted-foreground"
@@ -609,71 +631,60 @@ export function CatalogDialog({
                 </div>
               ) : filtered.length ? (
                 <div
-                  className={`grid gap-4 ${kind === 'applications' ? 'grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))]'}`}
+                  className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4"
                   aria-busy={busy || loading || loadingMore}
                 >
-                  {filtered.map((item) =>
-                    item.kind === 'applications' ? (
-                      <ApplicationCard
-                        cache={cache}
-                        key={item.id}
-                        item={item}
-                        busy={busy}
-                        onDetails={() => setSelected(item)}
-                        onUse={() => open(item)}
-                      />
-                    ) : (
-                      <article
-                        key={item.id}
-                        tabIndex={0}
-                        aria-label={item.name}
-                        className="group/catalog relative isolate flex h-44 flex-col overflow-hidden rounded-xl border bg-background p-4 outline-none transition-shadow hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <div className="mb-2 flex shrink-0 items-start gap-3">
-                          <CatalogAvatar item={item} cache={cache} />
-                          <div className="min-w-0 flex-1">
-                            <h3 className="line-clamp-2 text-base leading-5 font-semibold" title={item.name}>
-                              {item.name}
-                            </h3>
-                            <p className="mt-1 truncate text-xs text-muted-foreground" title={item.publisher}>
-                              {item.publisher || 'Xpert'}
-                              {item.kind === 'templates' && ` · ${t(templateSourceLabels[templateSource(item)])}`}
-                            </p>
-                          </div>
+                  {filtered.map((item) => (
+                    <article
+                      key={item.id}
+                      tabIndex={0}
+                      aria-label={item.name}
+                      className="group/catalog relative isolate flex h-44 flex-col overflow-hidden rounded-xl border bg-background p-4 outline-none transition-shadow hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <div className="mb-2 flex shrink-0 items-start gap-3">
+                        <CatalogAvatar item={item} cache={cache} />
+                        <div className="min-w-0 flex-1">
+                          <h3 className="line-clamp-2 text-base leading-5 font-semibold" title={item.name}>
+                            {item.name}
+                          </h3>
+                          <p className="mt-1 truncate text-xs text-muted-foreground" title={item.publisher}>
+                            {item.publisher || 'Xpert'}
+                            {item.kind === 'templates' && ` · ${t(templateSourceLabels[templateSource(item)])}`}
+                          </p>
                         </div>
-                        <p className="mb-2 line-clamp-2 shrink-0 text-sm leading-5 text-muted-foreground">
-                          {item.description || t('Explore this assistant and start a new chat.')}
-                        </p>
-                        <div className="mt-auto flex shrink-0 flex-nowrap gap-1.5 overflow-hidden">
-                          {item.tags.slice(0, 3).map((tag) => (
-                            <span
-                              key={tag}
-                              title={categoryLabel(tag)}
-                              className="min-w-0 truncate rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
-                            >
-                              {categoryLabel(tag)}
-                            </span>
-                          ))}
-                        </div>
-                        <div
-                          data-slot="catalog-card-actions"
-                          className="pointer-events-none absolute bottom-0 left-0 flex w-full translate-y-2 items-center justify-between gap-2 border-t bg-background px-4 py-3 opacity-0 transition-[opacity,transform] duration-150 group-hover/catalog:pointer-events-auto group-hover/catalog:translate-y-0 group-hover/catalog:opacity-100 group-focus-within/catalog:pointer-events-auto group-focus-within/catalog:translate-y-0 group-focus-within/catalog:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100"
-                        >
-                          <span className="text-xs text-muted-foreground">{statusLabel(item)}</span>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="shrink-0 hover:border-primary/50 hover:text-accent-foreground"
-                            disabled={busy || (item.kind === 'experts' && item.access === 'requested')}
-                            onClick={() => open(item)}
+                      </div>
+                      <p className="mb-2 line-clamp-2 shrink-0 text-sm leading-5 text-muted-foreground">
+                        {item.description || t('Explore this assistant and start a new chat.')}
+                      </p>
+                      <div className="mt-auto flex shrink-0 flex-nowrap gap-1.5 overflow-hidden">
+                        {item.tags.slice(0, 3).map((tag) => (
+                          <span
+                            key={tag}
+                            title={categoryLabel(tag)}
+                            className="min-w-0 truncate rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
                           >
-                            {item.kind === 'templates' ? t('View template') : actionLabel(item)}
-                            <ArrowUpRight className="size-3.5" />
-                          </Button>
-                        </div>
-                      </article>
-                    )
-                  )}
+                            {categoryLabel(tag)}
+                          </span>
+                        ))}
+                      </div>
+                      <div
+                        data-slot="catalog-card-actions"
+                        className="pointer-events-none absolute bottom-0 left-0 flex w-full translate-y-2 items-center justify-between gap-2 border-t bg-background px-4 py-3 opacity-0 transition-[opacity,transform] duration-150 group-hover/catalog:pointer-events-auto group-hover/catalog:translate-y-0 group-hover/catalog:opacity-100 group-focus-within/catalog:pointer-events-auto group-focus-within/catalog:translate-y-0 group-focus-within/catalog:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100"
+                      >
+                        <span className="text-xs text-muted-foreground">{statusLabel(item)}</span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="shrink-0 hover:border-primary/50 hover:text-accent-foreground"
+                          disabled={busy || (item.kind === 'experts' && item.access === 'requested')}
+                          onClick={() => open(item)}
+                        >
+                          {item.kind === 'templates' ? t('View template') : actionLabel(item)}
+                          <ArrowUpRight className="size-3.5" />
+                        </Button>
+                      </div>
+                    </article>
+                  ))}
                 </div>
               ) : (
                 <div className="flex h-56 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">

@@ -11,9 +11,12 @@ function title(value: AgentPluginProjectType['title']) {
 export class ListAgentPluginProjectTypesHandler implements IQueryHandler<ListAgentPluginProjectTypesQuery> {
     constructor(private readonly installations: AgentPluginInstallationsService) {}
 
-    async execute(): Promise<InstalledProjectType[]> {
+    async execute(query = new ListAgentPluginProjectTypesQuery()): Promise<InstalledProjectType[]> {
         const result: InstalledProjectType[] = []
-        for (const { binding, pkg } of await this.installations.installedCatalog()) {
+        const current = query.read
+            ? (await this.installations.projectCatalog(query.read)).current
+            : await this.installations.installedCatalog()
+        for (const { binding, pkg } of current) {
             if (!binding.enabled) continue
             const descriptor = pkg.descriptor
             const application = descriptor.appConfig

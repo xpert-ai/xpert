@@ -2,6 +2,7 @@ import { ForbiddenException } from '@nestjs/common'
 import { type IApiPrincipal, type IChatConversation, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { type AuthorizationService, isPublicVisitorSession } from '@xpert-ai/server-core'
+import { t } from 'i18next'
 import { AssistantRuntimeOperations as Operations } from './assistant-operations'
 
 /** Public and enterprise credentials narrow the existing conversation ACL to the current owner. */
@@ -11,6 +12,17 @@ export function requiresConversationOwner(principal: IApiPrincipal | null | unde
         (principal?.principalType === 'client_secret' &&
             principal.clientSecretBindingType === SecretTokenBindingType.ENTERPRISE_XPERT)
     )
+}
+
+/** Restricted sessions must identify a bound Assistant before looking up projects or conversations. */
+export function getPublicXpertSessionAssistantId() {
+    const principal = RequestContext.currentApiPrincipal()
+    if (!requiresConversationOwner(principal)) return null
+
+    const scope = principal?.resourceScope
+    const assistantId = scope?.kind === 'assistant' ? scope.xpertId?.trim() : undefined
+    if (!assistantId) throw new ForbiddenException(t('server-ai:Error.RestrictedAssistantBindingRequired'))
+    return assistantId
 }
 
 /** Neither the visitor nor an explicitly delegated business user can be replaced by a technical account. */

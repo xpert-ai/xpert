@@ -1,5 +1,5 @@
 import { t } from './i18n'
-import type { CatalogItem, ExpertItem } from './catalog-types'
+import type { CatalogListItem, ExpertItem } from './catalog-types'
 
 // Uses the same category identifiers as the platform's Expert marketplace.
 export const businessCategories = [
@@ -49,7 +49,7 @@ const labels = new Map<string, string>([
 ])
 export const categoryLabel = (value: string) => t(labels.get(value) || value)
 export const canUseExpert = (item: ExpertItem) => ['owned', 'accessible', 'approved'].includes(item.access)
-export function statusLabel(item: CatalogItem): string {
+export function statusLabel(item: CatalogListItem): string {
   if (item.kind === 'experts')
     return canUseExpert(item)
       ? t('Available now')
@@ -58,30 +58,8 @@ export function statusLabel(item: CatalogItem): string {
         : item.access === 'rejected'
           ? t('Can request again')
           : t('Access required')
-  if (item.kind === 'templates') return t('Install to workspace')
-  return {
-    ready: t('Installed'),
-    not_installed: t('Available to install'),
-    configuring: t('Configuration in progress'),
-    initializing: t('Installing'),
-    degraded: t('Repair needed'),
-    failed: t('Installation failed')
-  }[item.status]
+  return t('Install to workspace')
 }
-export function actionLabel(item: CatalogItem): string {
-  if (item.kind === 'experts')
-    return canUseExpert(item)
-      ? t('Use now')
-      : item.access === 'requested'
-        ? t('Awaiting approval')
-        : t('Request access')
-  if (item.kind === 'templates') return t('Initialize & install')
-  return {
-    ready: t('Use now'),
-    not_installed: t('Install app'),
-    configuring: t('Continue configuration'),
-    initializing: t('View status'),
-    degraded: t('Repair app'),
-    failed: t('Reinstall')
-  }[item.status]
+export function actionLabel(item: ExpertItem): string {
+  return canUseExpert(item) ? t('Use now') : item.access === 'requested' ? t('Awaiting approval') : t('Request access')
 }

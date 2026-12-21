@@ -181,6 +181,19 @@ export function normalizePluginTemplateId(id?: string) {
     return `${normalizePluginPackageName(pluginName)}:${templateKey}`
 }
 
+export function groupPluginTemplateKeys(ids: string[]) {
+    const keysByPlugin = new Map<string, Set<string>>()
+    for (const id of ids) {
+        const separator = id.indexOf(':')
+        if (separator < 1) continue
+        const name = id.slice(0, separator)
+        const keys = keysByPlugin.get(name) ?? new Set<string>()
+        keys.add(id.slice(separator + 1))
+        keysByPlugin.set(name, keys)
+    }
+    return keysByPlugin
+}
+
 export function matchesTemplateQuery(template: TXpertTemplateDescriptor, query?: TXpertTemplateQuery) {
     const targetApp = normalizeTemplateString(query?.targetApp)
     if (targetApp) {

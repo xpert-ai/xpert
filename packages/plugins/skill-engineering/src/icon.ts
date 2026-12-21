@@ -1,7 +1,9 @@
+import { en } from './locales'
+
 /** Reusable skill manuals surrounded by a continuous improvement cycle. */
 export const skillEngineeringIcon = {
   type: 'svg' as const,
-  value: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Skill Engineering">
+  value: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="${en.appTitle}">
   <path d="M42 74h42v17H42a8.5 8.5 0 0 1 0-17Z" fill="#DEE5DE" stroke="#53615B" stroke-width="3"/>
   <path d="M43 79h41v7H43a3.5 3.5 0 0 1 0-7Z" fill="#FCFCF8"/>
   <path d="M64 45c-9-7-19-9-30-7v32c11-2 21 1 30 8 9-7 19-10 30-8V38c-11-2-21 0-30 7Z" fill="#FCFCF8" stroke="#3E5148" stroke-width="3" stroke-linejoin="round"/>

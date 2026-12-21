@@ -1,6 +1,7 @@
 import { isProjectPipelineOutputRejection } from '@xpert-ai/plugin-sdk'
 import { CommandBus } from '@nestjs/cqrs'
-import { UserType } from '@xpert-ai/contracts'
+import { UserType, type ProjectPipelineConfiguration } from '@xpert-ai/contracts'
+import { ProjectPipelineAppointmentsService, type AppointmentCatalogRead } from './pipeline-appointments.service'
 import { runWithExecutionIdentity } from '@xpert-ai/server-core'
 import { ResolveAssistantPrincipalCommand } from '../../../xpert/assistant-principal/resolve-assistant-principal.command'
 import { Inject, Injectable } from '@nestjs/common'
@@ -41,10 +42,45 @@ export class ProjectPipelineAssistantBridgeService {
         private readonly store: ProjectPipelineOperationStore,
         private readonly adapters: ProjectPipelineRuntimeAdapterRegistry,
         @Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) private readonly capabilities: RuntimeCapabilityRegistry,
-        private readonly commands: CommandBus
+        private readonly commands: CommandBus,
+        private readonly appointments: ProjectPipelineAppointmentsService
     ) {}
 
+    eligible(context: ProjectPipelineContext, config: ProjectPipelineConfiguration, read?: AppointmentCatalogRead) {
+        return this.appointments.eligible(context, config, read)
+    }
+
+    async checkConfiguration(context: ProjectPipelineContext, config: ProjectPipelineConfiguration) {
+        await this.appointments.assertCurrent(context, config)
+        const seen = new Set<string>()
+        for (const executor of Object.values(config.binding.executorBindings ?? {})) {
+            if (executor.kind !== 'assistant') continue
+            if (!executor.selectionKey) throw pipelineProjectionConflict('ASSISTANT_APPOINTMENT_UNAVAILABLE')
+            if (!seen.has(executor.selectionKey)) await this.resolve(context, executor.selectionKey)
+            seen.add(executor.selectionKey)
+        }
+    }
+
+    checkOperation(context: ProjectPipelineContext, operation: ProjectPipelineOperationEntity, xpertId?: string) {
+        return this.appointments.assertOperation(context, operation, xpertId)
+    }
+
+    checkRetry(context: ProjectPipelineContext, operation: ProjectPipelineOperationEntity) {
+        return this.appointments.assertOperation(context, operation, undefined, true)
+    }
+
     async resolve(context: ProjectPipelineContext, selectionKey: string) {
+        const { target } = await this.resolveAuthorizedAssistant(context, selectionKey)
+        return target
+    }
+
+    async candidate(context: ProjectPipelineContext, selectionKey: string) {
+        // Project the name and version from the same authorized publication, even during a concurrent publish.
+        const { target, name } = await this.resolveAuthorizedAssistant(context, selectionKey)
+        return { id: target.xpertId, name, publishedVersion: target.publishedVersion }
+    }
+
+    private async resolveAuthorizedAssistant(context: ProjectPipelineContext, selectionKey: string) {
         // Queue processing restores this actor. An explicit capability actor cannot override a different credential audience.
         if (
             RequestContext.currentUserId() !== context.actor.userId ||
@@ -66,21 +102,16 @@ export class ProjectPipelineAssistantBridgeService {
         )
             throw pipelineProjectionConflict('EXECUTOR_SCOPE_MISMATCH')
         return {
-            userId:
-                RequestContext.currentUser()?.type === UserType.COMMUNICATION ? assistant.userId : context.actor.userId,
-            xpertId: assistant.id,
-            workspaceId: assistant.workspaceId,
-            publishedVersion: assistant.version || assistant.id
-        }
-    }
-
-    async candidate(context: ProjectPipelineContext, selectionKey: string) {
-        const target = await this.resolve(context, selectionKey)
-        const assistant = await this.published.getPublishedXpertInTenant(target.xpertId)
-        return {
-            id: target.xpertId,
-            name: assistant.title || assistant.name || assistant.id,
-            publishedVersion: target.publishedVersion
+            target: {
+                userId:
+                    RequestContext.currentUser()?.type === UserType.COMMUNICATION
+                        ? assistant.userId
+                        : context.actor.userId,
+                xpertId: assistant.id,
+                workspaceId: assistant.workspaceId,
+                publishedVersion: assistant.version || assistant.id
+            },
+            name: assistant.title || assistant.name || assistant.id
         }
     }
 
@@ -88,7 +119,7 @@ export class ProjectPipelineAssistantBridgeService {
         context: ProjectPipelineContext,
         claim: PipelineOperationClaim,
         workerId: string,
-        selectionKey: string
+        selectionKey: string | null
     ): Promise<ProjectPipelineOperationReceipt> {
         const operation = claim.operation,
             scope = projectionScope(context)
@@ -102,6 +133,8 @@ export class ProjectPipelineAssistantBridgeService {
         // Settle the original attempt before allowing the normal, separately authorized technical retry.
         if (claim.mode === 'inspect' && !row.dispatchStartedAt)
             return { status: 'failed', receiptKey: operation.id, code: 'ASSISTANT_PREPARATION_INCOMPLETE' }
+        if (!selectionKey) throw pipelineProjectionConflict('ASSISTANT_APPOINTMENT_UNAVAILABLE')
+        if (claim.mode === 'execute') await this.checkOperation(context, operation, selectionKey)
         const target = await this.resolve(context, selectionKey)
         const adapter = this.adapters.resolve('assistant_operation', operation.handlerRef, context.actor)
         if (claim.mode === 'execute') {
@@ -155,6 +188,7 @@ export class ProjectPipelineAssistantBridgeService {
         if (!api.getTaskStatus) throw pipelineProjectionConflict('EXECUTOR_INSPECTION_UNAVAILABLE')
         let native: AgentMiddlewareAssistantTaskResult | null
         if (claim.mode === 'execute') {
+            await this.checkOperation(context, operation, intent.xpertId)
             if (!(await this.store.beginDispatch(context, operation.id, workerId, claim.fence)))
                 return { status: 'unknown', receiptKey: operation.id }
             native = await this.withExecutor(context, intent, () =>
@@ -255,6 +289,7 @@ export class ProjectPipelineAssistantBridgeService {
         if (native.status === 'unknown') return { status: 'unknown', receiptKey: operation.id, execution }
         if (native.status !== 'succeeded') return { status: 'pending', receiptKey: operation.id, execution }
         try {
+            await this.checkOperation(context, operation, intent.xpertId)
             // Output access uses the persisted executor, as status reads do; the run owner can be another principal.
             const outputs = await this.withExecutor(context, intent, () =>
                 adapter.collect({
@@ -296,8 +331,9 @@ export class ProjectPipelineAssistantBridgeService {
         context: ProjectPipelineContext,
         claim: PipelineOperationClaim,
         workerId: string,
-        selectionKey: string
+        selectionKey: string | null
     ): Promise<ProjectPipelineOperationReceipt> {
+        if (!selectionKey) throw pipelineProjectionConflict('ASSISTANT_APPOINTMENT_UNAVAILABLE')
         await this.resolve(context, selectionKey)
         const row = await this.operations
             .createQueryBuilder('operation')

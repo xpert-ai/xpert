@@ -201,7 +201,8 @@ export function TaskDetail({
                     )}
                     {(tab === 'history' || tab === 'outputs') && (
                         <TaskExecutionHistory
-                            key={task.id}
+                            key={task.id + ':' + tab}
+                            pipeline={task.controlKind === 'pipeline'}
                             taskId={task.id}
                             executionVersion={task.executionVersion ?? graph.cursor}
                             locale={locale}

@@ -1,4 +1,6 @@
-# Agent Middleware
+---
+title: 'Agent Middleware'
+---
 
 Agent middleware lets you inject cross-cutting logic into the Agent lifecycle without changing the core orchestration flow.
 
@@ -57,6 +59,14 @@ With both `assessment` and `evidenceIds` in the input, the expanded row shows on
 | Set only `{ tool: 'order_aftercare_finalize' }` | The tool row remains visible with all input, output, and error details hidden.                                                                     |
 
 Callbacks run synchronously on the server. Returning `undefined`, throwing, or producing an oversized preview omits that phase's details. Once the updated tool is loaded, both live chat and history show the values recorded for new calls. Previously saved messages retain their original details.
+
+## Interactive tools and operation titles
+
+When one tool serves several operations via `op`, set a `ToolDisplayDeclaration` on `metadata.toolDisplay`. Match `tool` to the registered name. Have `title(publicInput)` return a localized label from a participant-visible operation identifier. If using an input allowlist, include that public identifier. Return `undefined` when it is absent or unrecognized. Avoid record names, user content and private identifiers in titles.
+
+Finance gives `overview` and `receivables` different titles under the same tool. The original call ID survives a selection wait. A display label does not create an extra model call.
+
+Choose among [ordinary questions](/en/guides/runtime-user-input), [model-generated widgets](/en/guides/widgets-middleware) and [waiting inside a business tool](/en/guides/blocking-widget-interaction). Once a verified result is in history, `wrapModelCall` can supply locators and let the model choose its own arguments. See [Collect business context in chat](/en/guides/conversation-context-input).
 
 ## MCP App View Tools
 

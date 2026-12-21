@@ -4,6 +4,7 @@
 
 ## 仍有独立方案的工作
 
+- [按调用方绑定 Runtime Capability](./caller-scoped-runtime.md)。第一阶段已验收，见[功能说明](../zh-Hans/guides/caller-scoped-runtime.mdx)。后续评估后台执行器与其余项目操作。
 - [Agent 发件箱产品与实施计划](./2026-12-16-agent-outbox.md)。按通知类型配置收件对象、渠道与发送权限。D1–D7 已通过，第一阶段实施与验证中。
 - Cloud 的 [React 19 远程视图](./PLAN_react_19_remote_view_runtime.md)、[移除 Nx](./PLAN_remove_nx.md) 和 [CRUD Observable 完成语义](./PLAN_finite_observable_crud.md)。
 - [多实例整改](./PLAN_multi_instance_remediation.md)的受控回归与后续阶段。

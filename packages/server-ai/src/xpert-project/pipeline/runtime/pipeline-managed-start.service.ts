@@ -11,6 +11,7 @@ import { Repository } from 'typeorm'
 import {
     isProjectPipelineApplicable,
     projectPipelineConfigureSchema,
+    projectPipelineConfigurationSchema,
     projectPipelineStartSchema,
     projectPipelineJsonSchema,
     projectPipelineSubjectVersionSchema,
@@ -64,6 +65,8 @@ export class ProjectPipelineManagedStartService {
         if (!check.valid) throw pipelineProjectionConflict('PIPELINE_CONFIGURATION_INVALID')
         const { template, binding } = input.configuration
         if (template.executionAuthority !== 'platform') throw pipelineProjectionConflict('PLATFORM_AUTHORITY_REQUIRED')
+        if (Object.values(binding.executorBindings ?? {}).some((item) => item.kind === 'assistant'))
+            await this.assistants.checkConfiguration(context, input.configuration)
         if (binding.parameters?.pipelineTemplate !== undefined) {
             const reference = agentPipelineTemplateReferenceSchema.parse(binding.parameters.pipelineTemplate)
             await this.commands.execute(new RetainAgentPipelineTemplateCommand(reference, input.configuration))
@@ -144,6 +147,14 @@ export class ProjectPipelineManagedStartService {
             throw pipelineProjectionConflict('PIPELINE_PROJECT_TYPE_MISMATCH')
         assertPipelineHostCompatible(template, binding.configuration)
         if (template.executionAuthority !== 'platform') throw pipelineProjectionConflict('PLATFORM_AUTHORITY_REQUIRED')
+        const config = projectPipelineConfigurationSchema.safeParse({
+            schemaVersion: 1,
+            template,
+            binding: binding.configuration
+        })
+        if (!config.success) throw pipelineProjectionConflict('PIPELINE_CONFIGURATION_INVALID')
+        if (Object.values(config.data.binding.executorBindings ?? {}).some((item) => item.kind === 'assistant'))
+            await this.assistants.checkConfiguration(context, config.data)
         // Catalog presence cannot stand in for live runtime adapters.
         for (const node of template.nodes) {
             if (node.kind === 'work') {
@@ -157,7 +168,6 @@ export class ProjectPipelineManagedStartService {
                 if (executor?.kind === 'service') this.adapters.resolve('operation', node.operationRef, context.actor)
                 else if (executor?.kind === 'assistant') {
                     this.adapters.resolve('assistant_operation', node.operationRef, context.actor)
-                    await this.assistants.resolve(context, executor.selectionKey)
                 } else if (executor?.kind === 'runtime_binding') {
                     this.adapters.resolve('runtime_operation', node.operationRef, context.actor)
                     await this.runtimes.resolve(context, executor.selectionKey, executor.workspaceId)

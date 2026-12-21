@@ -8,7 +8,10 @@ export class ListAgentProjectAppsHandler implements IQueryHandler<ListAgentProje
     constructor(private readonly installations: AgentPluginInstallationsService) {}
     async execute(query: ListAgentProjectAppsQuery): Promise<InstalledProjectApp[]> {
         const result: InstalledProjectApp[] = []
-        for (const { binding, pkg } of await this.installations.installedCatalog()) {
+        const current = query.read
+            ? (await this.installations.projectCatalog(query.read)).current
+            : await this.installations.installedCatalog()
+        for (const { binding, pkg } of current) {
             if (!binding.enabled || !pkg.descriptor.projectApps?.length) continue
             if (query.verifyFiles) await assertAgentPluginStorage(pkg)
             for (const app of pkg.descriptor.projectApps)

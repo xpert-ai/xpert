@@ -1,3 +1,21 @@
+@if (allowDefaultRole() && (systemModels().length || defaultRole())) {
+  <div class="mb-2 flex flex-wrap items-center gap-1 text-xs">
+    <span class="mr-1 text-text-secondary">{{ 'XP.Installation.FollowDefault' | translate }}</span>
+    @for (item of systemModels(); track item.role) {
+      <button
+        type="button"
+        class="rounded-md border px-2 py-1 hover:bg-components-panel-bg"
+        [class.text-primary]="defaultRole() === item.role"
+        [attr.aria-pressed]="defaultRole() === item.role"
+        [title]="item.model.model"
+        [disabled]="interactionDisabled()"
+        (click)="defaultRoleChange.emit(item.role)"
+      >
+        {{ 'XP.Installation.Role_' + item.role | translate }}
+      </button>
+    }
+  </div>
+}
 @if (!hiddenLabel()) {
   <div class="flex justify-between items-center">
     <div class="flex items-center h-6">

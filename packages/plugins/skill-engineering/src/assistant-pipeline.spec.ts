@@ -1,9 +1,29 @@
 import { assistantDeliveryConfiguration, assistantDeliveryDescriptors } from './assistant-pipeline'
+import { skillEngineeringApplication } from './application'
+import { SkillEngineeringMiddleware, SkillFeedbackMiddleware } from './middleware'
 import { deliveryConfiguration } from './pipeline'
 import { skillPipelineRefs as refs } from '@xpert-ai/contracts'
 
 describe('Assistant skill delivery topology', () => {
   const config = assistantDeliveryConfiguration
+  it('binds an unassigned maintenance slot to the declared role and reserves only maintenance tools', () => {
+    const [role] = skillEngineeringApplication.appRoles
+    const slots = config.binding.executorBindings
+    expect(slots?.maintainer).toEqual({
+      kind: 'assistant',
+      roleKey: role.key,
+      selectionKey: null,
+      appointmentId: null
+    })
+    expect(slots?.evaluation?.kind).toBe('service')
+    const provider = new SkillEngineeringMiddleware()
+    expect(role.access.tools.map((tool) => tool.toolName).sort()).toEqual([...provider.getToolNames()].sort())
+    for (const tool of role.access.tools) {
+      expect(tool.provider).toBe(provider.meta.name)
+      expect(tool.operations).toEqual(['call'])
+      expect(new SkillFeedbackMiddleware().getToolNames()).not.toContain(tool.toolName)
+    }
+  })
   it('keeps historical observation and new executable delivery as different templates', () => {
     expect(config.binding.templateRef).not.toBe(deliveryConfiguration.binding.templateRef)
     if (deliveryConfiguration.template.executionAuthority !== 'platform') throw new Error('Expected managed topology')

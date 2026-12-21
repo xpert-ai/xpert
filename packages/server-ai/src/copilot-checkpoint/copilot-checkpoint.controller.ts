@@ -22,7 +22,7 @@ import { CopilotCheckpointWritesService } from './writes/writes.service'
 import { CheckpointTuple } from '@langchain/langgraph'
 import { CopilotCheckpointWrites } from './writes/writes.entity'
 import { AssertChatConversationAccessQuery } from '../chat-conversation/queries/conversation-assert-access.query'
-import { assertPublicXpertSessionConversationAccess } from '../ai/public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../authorization/assistant-conversation-access'
 import { t } from 'i18next'
 
 @ApiTags('CopilotCheckpoint')

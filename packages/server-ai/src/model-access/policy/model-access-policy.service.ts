@@ -39,15 +39,17 @@ export class ModelAccessPolicyService {
         private readonly targets: ModelAccessTargetsService
     ) {}
 
-    isPlanIncluded(target: ModelTarget, access: MembershipModelAccess | null) {
-        if (!access) {
-            return false
-        }
-        const scopeMatches =
-            access.organizationId === target.organizationId ||
-            (target.organizationId === null && !!access.organizationId && !!access.membership.plan.catalogSourcePlanId)
+    planCoversScope(access: MembershipModelAccess, organizationId: string | null) {
         return (
-            scopeMatches &&
+            access.organizationId === organizationId ||
+            (organizationId === null && !!access.organizationId && !!access.membership.plan.catalogSourcePlanId)
+        )
+    }
+
+    isPlanIncluded(target: ModelTarget, access: MembershipModelAccess | null) {
+        return (
+            !!access &&
+            this.planCoversScope(access, target.organizationId) &&
             this.membershipService.isModelAllowed(
                 access.membership.plan,
                 target.provider,

@@ -184,7 +184,10 @@ export class PipelineAuthoringMiddleware implements IAgentMiddlewareStrategy<z.o
                         return {
                             ...capabilities,
                             project,
-                            assistants: catalog.assistants,
+                            templates: catalog.items.map(({ configuration, assistants }) => ({
+                                templateRef: configuration.binding.templateRef,
+                                assistants
+                            })),
                             runtimeBindings: catalog.runtimeBindings
                         }
                     }),
@@ -224,7 +227,7 @@ export class PipelineAuthoringMiddleware implements IAgentMiddlewareStrategy<z.o
                                 requestId: input.requestId,
                                 contributionKey: input.contributionKey,
                                 templateRef: input.templateRef,
-                                assistants: input.assistants,
+                                appointmentIds: input.appointmentIds,
                                 parameters: input.parameters,
                                 ...(input.runtimes ? { runtimes: input.runtimes } : {}),
                                 ...(input.nativeModelBudget ? { nativeModelBudget: input.nativeModelBudget } : {})
@@ -244,8 +247,8 @@ export class PipelineAuthoringMiddleware implements IAgentMiddlewareStrategy<z.o
                             templateRef: projectPipelineCatalogConfigureSchema.shape.templateRef.describe(
                                 'Copy configuration.binding.templateRef or form.templateRef exactly from the selected catalog item; this uses the declared template version, not the package content hash.'
                             ),
-                            assistants: projectPipelineCatalogConfigureSchema.shape.assistants.describe(
-                                'Map exactly the form.assistantSlots keys to authorized Assistant IDs. Use {} when assistantSlots is empty.'
+                            appointmentIds: projectPipelineCatalogConfigureSchema.shape.appointmentIds.describe(
+                                'Map each form.assistantSlots key to the appointmentId explicitly chosen by the administrator from this template’s assistants with the matching roleKey. Use {} when assistantSlots is empty.'
                             ),
                             parameters: projectPipelineCatalogConfigureSchema.shape.parameters.describe(
                                 'Supply exactly the form.parameters keys. Use {} when no parameters are declared.'

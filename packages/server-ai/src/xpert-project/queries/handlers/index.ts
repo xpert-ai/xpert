@@ -10,7 +10,7 @@ import { ReadProjectPipelineOperationHandler } from './read-project-pipeline-ope
 
 import { ReadPipelineResultHandler } from './read-pipeline-result.handler'
 
-import { ReadPipelineNotificationHandler } from './read-pipeline-notification.handler'
+import { ReadPipelineNotificationHandler, ReadPipelineNotificationsHandler } from './read-pipeline-notification.handler'
 import { PipelineTemplateProjectsHandler } from './pipeline-template-projects.handler'
 
 export const QueryHandlers = [
@@ -18,6 +18,7 @@ export const QueryHandlers = [
     ResolvePublicProjectHandler,
     PipelineTemplateProjectsHandler,
     ReadPipelineNotificationHandler,
+    ReadPipelineNotificationsHandler,
     ReadPipelineResultHandler,
     ReadProjectPipelineOperationHandler,
     ReadConversationAttemptTargetHandler,

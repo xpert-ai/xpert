@@ -193,6 +193,7 @@ try {
   await engineer.frame.getByRole('option', { name: 'Independent delivery' }).click()
   await triage.getByRole('button', { name: '保存分诊' }).click()
   await expect(triage).toHaveCount(0)
+  assert.deepEqual(engineer.state.actions[0].parameters, { pageKey: 'workbench' })
   assert.equal(engineer.state.actions[0].input.deliveryBindingId, engineer.skill.deliveryBindings[1].id)
   checks++
   await engineer.frame.getByRole('button', { name: '独立评测', exact: true }).click()
@@ -209,6 +210,7 @@ try {
   await engineer.page.screenshot({ animations: 'disabled', path: resolve(output, 'evaluation-light.png') })
   await evaluation.getByRole('button', { name: '冻结这份评测' }).click()
   await expect(evaluation).toHaveCount(0)
+  assert.deepEqual(engineer.state.actions[1].parameters, { pageKey: 'workbench' })
   assert.equal(engineer.state.actions[1].input.expectedRevision, 9)
   checks++
   await engineer.frame.getByRole('button', { name: '返回技能目录', exact: true }).click()

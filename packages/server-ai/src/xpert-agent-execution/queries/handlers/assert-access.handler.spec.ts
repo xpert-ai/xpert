@@ -5,8 +5,11 @@ jest.mock('@xpert-ai/server-core', () => ({
     }
 }))
 
-jest.mock('../../../ai/public-xpert-principal', () => ({
-    assertPublicXpertSessionConversationAccess: jest.fn(),
+jest.mock('../../../authorization/assistant-conversation-access', () => ({
+    assertPublicXpertSessionConversationAccess: jest.fn()
+}))
+
+jest.mock('../../../authorization/assistant-session', () => ({
     getPublicXpertSessionAssistantId: jest.fn()
 }))
 
@@ -16,10 +19,8 @@ jest.mock('../../agent-execution.service', () => ({
 
 import { RequestContext } from '@xpert-ai/server-core'
 import { ForbiddenException } from '@nestjs/common'
-import {
-    assertPublicXpertSessionConversationAccess,
-    getPublicXpertSessionAssistantId
-} from '../../../ai/public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../../authorization/assistant-conversation-access'
+import { getPublicXpertSessionAssistantId } from '../../../authorization/assistant-session'
 import { AssertChatConversationAccessQuery } from '../../../chat-conversation/queries/conversation-assert-access.query'
 import { FindChatConversationQuery } from '../../../chat-conversation/queries/conversation-find.query'
 import { AssertXpertAgentExecutionAccessQuery } from '../assert-access.query'

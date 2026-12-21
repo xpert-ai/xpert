@@ -1,3 +1,4 @@
+import type { XpertAppRoleRef } from '../app-role'
 import { ToolCall as LToolCall } from '@langchain/core/messages/tool'
 import { RunnableToolLike } from '@langchain/core/runnables'
 import { StructuredToolInterface } from '@langchain/core/tools'
@@ -356,6 +357,8 @@ export type TXpertDataXpertOptions = {
 }
 
 export type TXpertOptions = {
+  /** Portable recommendations without runtime authority. */
+  suggestedAppRoles?: XpertAppRoleRef[]
   /** Server-owned activation checkpoint; excluded from reusable template exports/imports. */
   pendingPublication?: { version: string; previousGraph?: TXpertGraph }
   operationPolicy?: import('./assistant-template-setup.model').AssistantOperationPolicy
@@ -368,6 +371,8 @@ export type TXpertOptions = {
   assistantCapabilities?: import('./assistant-configuration.model').AssistantCapabilityState
   /** Runtime-selectable Primary Agent models. The configured Primary model is added automatically. */
   modelSelection?: {
+    /** Default purpose followed by this Assistant instead of an authored model. */
+    defaultModelRole?: import('./default-model-role').LlmDefaultRole
     /** Additional LLM models users may select. */
     allowedModels: TCopilotModel[]
   }
@@ -785,6 +790,13 @@ export type TChatOptions = {
   primaryCopilotModel?: TCopilotModel
   /** Trusted Assistant model selection, also recorded for audit and retry. */
   primaryModelId?: string
+  /** Server-owned, sanitized bindings for this run. They convey no authorization. */
+  defaultModelSnapshots?: Partial<
+    Record<
+      import('./default-model-role').LlmDefaultRole,
+      Pick<import('./copilot-model.model').TCopilotModel, 'copilotId' | 'modelType' | 'model' | 'options'>
+    >
+  >
   /** Published Primary Agent key to which the override is restricted. */
   primaryAgentKey?: string
   /** How the effective Primary Agent model was selected. */

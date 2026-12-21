@@ -193,6 +193,8 @@ export function createMapStreamEvents(
     // Nested tools can inherit call IDs; declarations stay scoped to execution, call and tool name.
     const presentations = new Map<string, Map<string, PublicToolPresentation>>()
 
+    // Retain the original display policy, never intermediate tool output. Scoped to this stream.
+    const attempts = new Map<string, { id: string; name: string; metadata: Record<string, unknown> }>()
     const eventStack: string[] = []
     let prevEvent = ''
 
@@ -209,6 +211,14 @@ export function createMapStreamEvents(
     }
 
     const processFun = ({ event, tags, data, ...rest }: any) => {
+        const final = event === 'on_custom_event' && rest.name === ChatMessageEventTypeEnum.ON_TOOL_END
+        if (final) {
+            const attempt = attempts.get(data?.attemptId)
+            if (!attempt || attempt.id !== data.id) return null
+            attempts.delete(data.attemptId)
+            event = 'on_tool_end'
+            rest = { ...rest, run_id: data.attemptId, name: attempt.name, metadata: attempt.metadata }
+        }
         const metadata = rest?.metadata ?? {}
         if (metadata.internal === true) {
             return null
@@ -410,6 +420,10 @@ export function createMapStreamEvents(
 
                 const tool_call_id = data.id || metadata.tool_call_id
                 if (tool_call_id) {
+                    // Errors skip the physical end, but a middleware can still return a handled result.
+                    if (rest.run_id && rest.run_id === metadata.toolNodeAttempt) {
+                        attempts.set(rest.run_id, { id: tool_call_id, name: rest.name, metadata })
+                    }
                     let input = data.input
                     if (data.input && typeof data.input.input === 'string') {
                         try {
@@ -445,11 +459,10 @@ export function createMapStreamEvents(
                 break
             }
             case 'on_tool_end': {
-                // logger.verbose(data, rest)
-                const _event = eventStack.pop()
-                if (_event !== 'on_tool_start') {
-                    // That shouldn't happen, right?
-                    eventStack.pop()
+                if (!final) {
+                    if (eventStack.pop() !== 'on_tool_start') eventStack.pop()
+                    // Nested tools inherit metadata but always have a different physical run ID.
+                    if (attempts.has(rest.run_id)) break
                 }
 
                 let output = data.output
@@ -459,7 +472,7 @@ export function createMapStreamEvents(
                     if (!isBaseMessage(output) || !isToolMessage(output)) output = undefined
                 }
 
-                const tool_call_id = output?.tool_call_id || data.id || metadata.tool_call_id
+                const tool_call_id = final ? data.id : output?.tool_call_id || data.id || metadata.tool_call_id
                 if (tool_call_id) {
                     const policy = presentationFor(tool_call_id, rest.name, metadata.publicToolPresentation)
                     const message = isBaseMessage(output) && isToolMessage(output) ? output : undefined

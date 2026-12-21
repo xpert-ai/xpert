@@ -1,3 +1,4 @@
+import { ListManagedAppRolesQuery } from '../assistant-appointment/queries/index'
 import { QueryBus } from '@nestjs/cqrs'
 import { tool } from '@langchain/core/tools'
 import { z } from 'zod'
@@ -75,8 +76,13 @@ function fixture() {
         get: jest.fn(() => strategy),
         getSource: jest.fn(() => ({ kind: 'plugin', pluginName: 'test-plugin' }))
     }
+    const managed: string[] = []
     const query = {
-        execute: jest.fn(async () => ({ agent: { key: 'Main', team: { workspaceId: 'workspace' } }, graph }))
+        execute: jest.fn(async (request: unknown) =>
+            request instanceof ListManagedAppRolesQuery
+                ? managed.map((provider) => ({ access: { tools: [{ provider, toolName: 'save' }] } }))
+                : { agent: { key: 'Main', team: { workspaceId: 'workspace' } }, graph }
+        )
     }
     const context = {
         tenantId: 'tenant',
@@ -141,7 +147,20 @@ function fixture() {
         createdAt: Date.now(),
         expiresAt: Date.now() + 60000
     }
-    return { service, context, middleware, snapshot, graph, node, registry, runtime, bundles, submit, strategy }
+    return {
+        service,
+        context,
+        middleware,
+        snapshot,
+        graph,
+        node,
+        registry,
+        runtime,
+        bundles,
+        submit,
+        strategy,
+        managed
+    }
 }
 
 function addConnector(graph: TXpertGraph, key: string, provider: string, bindingId?: string) {
@@ -294,6 +313,13 @@ describe('middleware MCP Apps boundary', () => {
             expect.objectContaining({ projectId: 'project', threadId: 'thread' })
         )
         await expect(app.middleware.readResource('ui://another')).rejects.toThrow()
+    })
+    it('rejects a standalone call when the provider becomes managed', async () => {
+        const f = fixture()
+        const app = await f.service.restore(f.snapshot)
+        f.managed.push('Settings')
+        await expect(app.middleware.callTool('save', { pages: 12 })).rejects.toThrow('APP_TOOL_BINDING_REQUIRED')
+        expect(f.submit).not.toHaveBeenCalled()
     })
     it('revalidates graph access for every call instead of retaining a permanent grant', async () => {
         const f = fixture(),

@@ -1,3 +1,4 @@
+import { llmRoleSchema } from '../../copilot/llm-defaults'
 import { parseDocument, stringify } from 'yaml'
 import { isEqual } from 'lodash'
 import { z } from 'zod'
@@ -24,6 +25,7 @@ const agent = z
         description: z.string().max(32000).default(''),
         prompt: z.string().max(32000).default(''),
         disableMessageHistory: z.boolean().default(false),
+        defaultModelRole: llmRoleSchema.optional(),
         copilotModel: model.nullable().default(null)
     })
     .strict()
@@ -95,7 +97,14 @@ function documentOf(draft: TXpertTeamDraft) {
                 key: n.key,
                 type: 'agent',
                 position: n.position,
-                entity: { title, description, prompt, disableMessageHistory, copilotModel }
+                entity: {
+                    title,
+                    description,
+                    prompt,
+                    disableMessageHistory,
+                    copilotModel,
+                    ...(n.defaultModelRole ? { defaultModelRole: n.defaultModelRole } : {})
+                }
             }
         })
     const workflows = graph.workflows
@@ -213,7 +222,12 @@ export function candidate(source: TXpertTeamDraft, text: string) {
             const value = { ...n.entity }
             const suffix = source.team.options?.assistantCapabilities?.instructions
             if (suffix && key === before.team.agent.key) value.prompt += suffix
-            if (was && isEqual(Reflect.get(was.entity, 'copilotModel'), value.copilotModel)) delete value.copilotModel
+            if (
+                was &&
+                isEqual(Reflect.get(was.entity, 'copilotModel'), value.copilotModel) &&
+                Reflect.get(was.entity, 'defaultModelRole') === value.defaultModelRole
+            )
+                delete value.copilotModel
             if (value.copilotModel) {
                 const m = value.copilotModel
                 if (!m.copilotId || !m.model || m.referencedId || (m.modelType && m.modelType !== 'llm'))

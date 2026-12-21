@@ -1,4 +1,4 @@
-jest.mock('../ai/public-xpert-principal', () => ({
+jest.mock('../authorization/assistant-conversation-access', () => ({
     assertPublicXpertSessionConversationAccess: jest.fn()
 }))
 

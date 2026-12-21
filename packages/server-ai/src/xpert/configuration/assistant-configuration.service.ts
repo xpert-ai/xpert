@@ -1,3 +1,4 @@
+import type { XpertTemplateSetup } from '@xpert-ai/contracts'
 import { creationNode, configure, policy } from '../assistant-creation/policy'
 import { clearLegacyInheritedPrimaryAgentModel } from '../shared/primary-agent-model.util'
 import { draftRevision } from '../shared/draft-revision'
@@ -33,6 +34,15 @@ import {
     updateAssistantPrompt
 } from '../../xpert-template/capabilities/capability-state'
 import { parseCapabilityTemplateId } from '../../xpert-template/capabilities/template-capability-reference'
+
+function configuredPrimary(base: TXpertTeamDraft, setup: XpertTemplateSetup, fallback?: TCopilotModel) {
+    const role = base.team.options?.modelSelection?.defaultModelRole
+    if (role)
+        return role === setup.defaultModelRole
+            ? setup.models.find((item) => item.id === setup.defaultModelId)?.copilotModel
+            : undefined
+    return primaryAgent(base).entity.copilotModel ?? base.team.copilotModel ?? fallback
+}
 
 @Injectable()
 export class AssistantConfigurationService {
@@ -93,8 +103,7 @@ export class AssistantConfigurationService {
             capabilities,
             await this.xperts.getSandboxProviders()
         )
-        const primary = primaryAgent(base).entity
-        const model = primary.copilotModel ?? base.team.copilotModel ?? xpert.copilotModel
+        const model = configuredPrimary(base, setup, xpert.copilotModel)
         return {
             revision,
             realtimeVoice:
@@ -105,7 +114,7 @@ export class AssistantConfigurationService {
                       }
                     : undefined,
             workspace: { id: workspace.id, name: workspace.name },
-            prompt: primary.prompt ?? '',
+            prompt: primaryAgent(base).entity.prompt ?? '',
             capabilities,
             setup,
             modelId: model?.copilotId && model.model ? `${model.copilotId}/${encodeURIComponent(model.model)}` : ''
@@ -123,9 +132,28 @@ export class AssistantConfigurationService {
         const providers = await this.xperts.getSandboxProviders()
         const setup = await this.capabilities.setup(composed, language, input.capabilities, providers)
         const model = setup.models.find((item) => item.id === input.modelId)?.copilotModel
-        await this.capabilities.prepareInstallation(composed, draft, language, input.capabilities, model, providers)
-        const previousModel = primaryAgent(base).entity.copilotModel ?? base.team.copilotModel ?? xpert.copilotModel
-        if (previousModel?.copilotId === model?.copilotId && previousModel?.model === model?.model)
+        const role = base.team.options?.modelSelection?.defaultModelRole
+        // This editor only echoes a concrete ID. Never turn an old preview into an authored override.
+        if (role && (role !== setup.defaultModelRole || input.modelId !== setup.defaultModelId))
+            throw new ConflictException(t('server-ai:Error.AssistantConfigurationStale'))
+        if (setup.requiresModel && !model)
+            throw new BadRequestException(t('server-ai:Error.TemplateCapabilityModelRequired'))
+        await this.capabilities.prepareInstallation(
+            composed,
+            draft,
+            language,
+            input.capabilities,
+            role ? undefined : model,
+            providers,
+            role
+        )
+        const previousModel = configuredPrimary(base, setup, xpert.copilotModel)
+        if (
+            !role &&
+            draft.team.copilotModel &&
+            previousModel?.copilotId === model?.copilotId &&
+            previousModel?.model === model?.model
+        )
             draft.team.copilotModel.options = previousModel?.options
         await this.capabilities.configureRealtimeVoice(draft, input.realtimeVoice)
         if (creation && creationNode(draft)) configure(draft, policy.parse(creation))
@@ -163,7 +191,7 @@ export class AssistantConfigurationService {
         const setup = await this.capabilities.setup(template, language, selection ?? selected, providers)
         // The settings dialog must offer models before the user enables realtime calls.
         setup.realtimeModels ??= await this.capabilities.realtimeModels()
-        const model = primaryAgent(base).entity.copilotModel ?? base.team.copilotModel ?? xpert.copilotModel
+        const model = configuredPrimary(base, setup, xpert.copilotModel)
         const modelId = model?.copilotId && model.model ? `${model.copilotId}/${encodeURIComponent(model.model)}` : ''
         return {
             revision,
@@ -197,6 +225,7 @@ export class AssistantConfigurationService {
         // Workbench can change the primary model and capabilities in the same revision.
         if (selectedModel) {
             base.nodes = clearLegacyInheritedPrimaryAgentModel(base) ?? base.nodes
+            if (base.team.options?.modelSelection) delete base.team.options.modelSelection.defaultModelRole
             base.team.copilotModel = selectedModel
             base.team.copilotModelId = undefined
             if (base.team.agent)
@@ -215,7 +244,7 @@ export class AssistantConfigurationService {
         const providers = await this.xperts.getSandboxProviders()
         const setup = await this.capabilities.setup(template, language, input.capabilities, providers)
         if (!setup.canInstall) throw new BadRequestException(setup.reason)
-        const model = primaryAgent(base).entity.copilotModel ?? base.team.copilotModel ?? xpert.copilotModel
+        const model = configuredPrimary(base, setup, xpert.copilotModel)
         if (
             setup.requiresModel &&
             !setup.models.some(

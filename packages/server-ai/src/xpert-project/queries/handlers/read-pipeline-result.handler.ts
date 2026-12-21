@@ -1,3 +1,4 @@
+import { PipelineConditionReader } from '../../pipeline/events/pipeline-condition-reader'
 import { QueryHandler, IQueryHandler } from '@nestjs/cqrs'
 import { DataSource, JsonContains } from 'typeorm'
 import { RequestContext, ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
@@ -24,9 +25,10 @@ export class ReadPipelineResultHandler implements IQueryHandler<ReadPipelineResu
         private readonly db: DataSource,
         private readonly access: XpertProjectAccessService,
         private readonly evidence: ProjectPipelineEvidenceService,
-        private readonly adapters: ProjectPipelineRuntimeAdapterRegistry
+        private readonly adapters: ProjectPipelineRuntimeAdapterRegistry,
+        private readonly conditions: PipelineConditionReader
     ) {}
-    async execute({ projectId, selection }: ReadPipelineResultQuery): Promise<PipelineResultView> {
+    async execute({ projectId, selection, presentOperationId }: ReadPipelineResultQuery): Promise<PipelineResultView> {
         await this.access.assertCanRead(projectId)
         const context = {
             projectId,
@@ -72,10 +74,16 @@ export class ReadPipelineResultHandler implements IQueryHandler<ReadPipelineResu
             where: { ...scope, roundId: round.id, generation: round.generation, state: 'open' },
             take: 20
         })
+        const details = await this.conditions.read(
+            context,
+            result,
+            attentions.map((item) => item.nodeInstanceId)
+        )
         result.conditions = attentions.map((item) => ({
             code: item.reasonCode,
             nodeInstanceId: item.nodeInstanceId,
-            attentionId: item.id
+            attentionId: item.id,
+            detail: details.get(item.nodeInstanceId)
         }))
         if (selection.eventId) {
             const audit = await this.db.manager.findOneByOrFail(ProjectPipelineEventEntity, {
@@ -95,8 +103,11 @@ export class ReadPipelineResultHandler implements IQueryHandler<ReadPipelineResu
             if (Buffer.byteLength(JSON.stringify(value)) > 24000) result.valueUnavailable = 'EVIDENCE_TOO_LARGE'
             else result.value = value
         }
-        if (selection.presentKeys?.length) {
-            const selected = selection.presentKeys.map((key) => {
+        const presentKeys = presentOperationId
+            ? all.filter((item) => item.operationId === presentOperationId).map((item) => item.key)
+            : selection.presentKeys
+        if (presentKeys?.length) {
+            const selected = presentKeys.map((key) => {
                 const output = all.find((item) => item.key === key)
                 if (!output) throw pipelineProjectionConflict('EVIDENCE_NOT_FOUND')
                 return output

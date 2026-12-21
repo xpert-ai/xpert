@@ -1,3 +1,4 @@
+import { ProjectPipelineAppointmentsService } from '../pipeline-appointments.service'
 import { UserNotificationEntity, NotificationOutbox } from '../../../../user-notification/notification.entities'
 import { z } from 'zod/v3'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -331,6 +332,14 @@ export function managedPipelineFixture() {
                 ProjectPipelineRuntimeAdapterRegistry,
                 ...ProjectPipelineBuiltinAdapters,
                 ProjectPipelineAssistantBridgeService,
+                {
+                    provide: ProjectPipelineAppointmentsService,
+                    useValue: {
+                        assertCurrent: jest.fn(),
+                        assertOperation: jest.fn(),
+                        eligible: jest.fn().mockResolvedValue([])
+                    }
+                },
                 { provide: CommandBus, useValue: commands },
                 { provide: QueryBus, useValue: { execute: async () => [] } },
                 ProjectPipelineOperationStore,
@@ -504,7 +513,8 @@ export function managedPipelineFixture() {
             db.getRepository(ProjectPipelineInstanceEntity),
             authorization,
             catalog,
-            coordinator
+            coordinator,
+            module.get(ProjectPipelineAssistantBridgeService)
         )
     }, 30_000)
     afterAll(async () => {
@@ -679,7 +689,14 @@ export function managedPipelineFixture() {
                     ...configuration.binding,
                     templateRef: 'neutral.assistant@1.0.0',
                     roleBindings: { worker: { kind: 'assistant', selectionKey: assistantId } },
-                    executorBindings: { worker: { kind: 'assistant', selectionKey: assistantId, roleKey: 'worker' } }
+                    executorBindings: {
+                        worker: {
+                            kind: 'assistant',
+                            selectionKey: assistantId,
+                            appointmentId: randomUUID(),
+                            roleKey: 'worker'
+                        }
+                    }
                 }
             })
             const { bindingId } = await start.configure(context, { requestId: randomUUID(), configuration: config })

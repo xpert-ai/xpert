@@ -64,7 +64,7 @@ function App({ init }: { init: RemoteComponentInit }) {
       typeof init.initialQuery?.parameters?.search === 'string' ? init.initialQuery.parameters.search.slice(0, 200) : ''
     setSearch(incomingSearch)
     setDraftSearch(incomingSearch)
-    debug('state applied', { screen: parsed.success ? parsed.data : 'overview' })
+    debug('stateApplied', { screen: parsed.success ? parsed.data : 'overview' })
   }, [init.initialQuery])
   useEffect(() => {
     let live = true
@@ -208,7 +208,7 @@ function App({ init }: { init: RemoteComponentInit }) {
             )}
             {data?.screen === 'overview' && (
               <Section
-                title={`${t('overview')} · ${t('recordCount', { count: data.catalog.total })}`}
+                title={t('recordCount', { title: t('overview'), count: data.catalog.total })}
                 hint={t('reviewHint')}
               >
                 <div className="overflow-x-auto">
@@ -238,7 +238,9 @@ function App({ init }: { init: RemoteComponentInit }) {
                               </div>
                             </div>
                           </td>
-                          <td className="px-4 break-all font-mono text-xs">{skill.publishedVersionId ?? t('draft')}</td>
+                          <td className="px-4 break-all font-mono text-xs">
+                            {skill.publishedVersionId ?? t('status.draft')}
+                          </td>
                           <td>
                             <Button variant="outline" onClick={() => navigate('skill', skill.id)}>
                               {t('inspect')}
@@ -259,11 +261,9 @@ function App({ init }: { init: RemoteComponentInit }) {
                 </Button>
                 <Section title={data.skill.name} hint={data.skill.description}>
                   <div className="flex flex-wrap items-center gap-3">
-                    <Badge variant="secondary">
-                      {t('revision')} {data.skill.revision}
-                    </Badge>
+                    <Badge variant="secondary">{t('revision', { value: data.skill.revision })}</Badge>
                     <span className="min-w-0 break-all text-sm">
-                      {t('publishedVersion')}: {data.skill.publishedVersionId ?? t('draft')}
+                      {t('publishedRevision', { value: data.skill.publishedVersionId ?? t('status.draft') })}
                     </span>
                   </div>
                   <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-[7rem_1fr]">
@@ -303,7 +303,7 @@ function App({ init }: { init: RemoteComponentInit }) {
                       <li className="flex items-center gap-3 py-3 text-sm" key={file.path}>
                         <FileCode2 size={16} className="shrink-0 text-muted-foreground" />
                         <span className="min-w-0 flex-1 break-all">{file.path}</span>
-                        <span className="text-xs text-muted-foreground">{file.size} B</span>
+                        <span className="text-xs text-muted-foreground">{t('fileBytes', { size: file.size })}</span>
                       </li>
                     ))}
                   </ul>
@@ -318,38 +318,38 @@ function App({ init }: { init: RemoteComponentInit }) {
                         </Badge>
                       </div>
                       <p className="mt-3 text-sm leading-6">
-                        <span className="text-muted-foreground">{t('expected')}：</span>
+                        <span className="text-muted-foreground">{t('expectedLabel')}</span>
                         {request.expected}
                       </p>
                       <p className="mt-1 text-sm leading-6">
-                        <span className="text-muted-foreground">{t('actual')}：</span>
+                        <span className="text-muted-foreground">{t('actualLabel')}</span>
                         {request.actual}
                       </p>
                       <p className="mt-3 text-sm font-medium">
-                        {t('progress')}：
-                        {request.verification?.verdict === 'confirmed'
-                          ? t('confirmedByUser')
-                          : request.verification?.verdict === 'still_failing'
-                            ? t('still_failing')
-                            : request.adoptionChoice === 'defer'
-                              ? t('deferred')
-                              : request.adoptedVersionId
-                                ? t('awaitingUserVerification')
-                                : request.changeId
-                                  ? t('linkedCandidate')
-                                  : request.triage
-                                    ? t('triaged')
-                                    : t('untriaged')}
+                        {t('progress', {
+                          value:
+                            request.verification?.verdict === 'confirmed'
+                              ? t('confirmedByUser')
+                              : request.verification?.verdict === 'still_failing'
+                                ? t('status.still_failing')
+                                : request.adoptionChoice === 'defer'
+                                  ? t('status.deferred')
+                                  : request.adoptedVersionId
+                                    ? t('awaitingUserVerification')
+                                    : request.changeId
+                                      ? t('linkedCandidate')
+                                      : request.triage
+                                        ? t('status.triaged')
+                                        : t('untriaged')
+                        })}
                       </p>
                       {request.adoptedVersionId && (
                         <p className="mt-2 break-all font-mono text-xs">
-                          {t('adopted')}：{request.adoptedVersionId}
+                          {t('adoption', { value: request.adoptedVersionId })}
                         </p>
                       )}
                       {request.verification && (
-                        <p className="mt-2 text-sm leading-6">
-                          {t('result')}：{request.verification.summary}
-                        </p>
+                        <p className="mt-2 text-sm leading-6">{t('result', { value: request.verification.summary })}</p>
                       )}
                       {request.changeId && (
                         <Button
@@ -399,14 +399,12 @@ function App({ init }: { init: RemoteComponentInit }) {
                     <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-[8rem_1fr]">
                       <dt className="text-muted-foreground">{t('available')}</dt>
                       <dd className="break-all font-mono text-xs">{request.availableVersionId ?? t('noVersion')}</dd>
-                      <dt className="text-muted-foreground">{t('adopted')}</dt>
+                      <dt className="text-muted-foreground">{t('status.adopted')}</dt>
                       <dd className="break-all font-mono text-xs">{request.adoptedVersionId ?? t('noVersion')}</dd>
                     </dl>
                     <RequestActions item={request} text={t} updated={() => setReload((value) => value + 1)} />
                     {request.verification && (
-                      <p className="mt-4 text-sm">
-                        {t('result')}：{request.verification.summary}
-                      </p>
+                      <p className="mt-4 text-sm">{t('result', { value: request.verification.summary })}</p>
                     )}
                   </article>
                 ))}
@@ -418,7 +416,7 @@ function App({ init }: { init: RemoteComponentInit }) {
         {collection && collection.total > collection.pageSize && (
           <footer className="mt-5 flex items-center justify-end gap-3">
             <span className="text-sm text-muted-foreground">
-              {page} / {Math.ceil(collection.total / collection.pageSize)}
+              {t('pageNumber', { current: page, total: Math.ceil(collection.total / collection.pageSize) })}
             </span>
             <Button
               variant="outline"
@@ -514,7 +512,7 @@ let generation = 0
 connect(
   (init, changed) => {
     configureDebug(init.debug)
-    debug('init received')
+    debug('initReceived')
     applyRemoteComponentTheme(normalizeLocale(init.locale), init.theme)
     if (changed) generation++
     root.render(<App key={generation} init={init} />)

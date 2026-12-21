@@ -43,7 +43,10 @@ import { ActionNotificationSources } from './actions/action-notification.sources
 import { PublishActionNotificationCommand } from './actions/commands/publish-action-notification.command'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { AssertChatConversationAccessQuery } from '../chat-conversation/queries/conversation-assert-access.query'
-import { ReadPipelineNotificationQuery } from '../xpert-project/queries/read-pipeline-notification.query'
+import {
+    ReadPipelineNotificationQuery,
+    ReadPipelineNotificationsQuery
+} from '../xpert-project/queries/read-pipeline-notification.query'
 import { XpertTask } from '../xpert-task/xpert-task.entity'
 import { ScheduledTaskExecution, ScheduledTaskExecutionStatus } from '../xpert-task/scheduled-task-execution.entity'
 import { TypeOrmScheduledTaskExecutionStore } from '../xpert-task/scheduled-task-execution.coordinator'
@@ -270,10 +273,17 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
             const context = new RequestContextMiddleware()
             app.use(context.use.bind(context))
             jest.spyOn(module.get(QueryBus), 'execute').mockImplementation(
-                async (query: AssertChatConversationAccessQuery | ReadPipelineNotificationQuery) => {
-                    if (query instanceof ReadPipelineNotificationQuery) {
-                        const { projectId } = query.source
-                        return {
+                async (
+                    query:
+                        | AssertChatConversationAccessQuery
+                        | ReadPipelineNotificationQuery
+                        | ReadPipelineNotificationsQuery
+                ) => {
+                    if (
+                        query instanceof ReadPipelineNotificationQuery ||
+                        query instanceof ReadPipelineNotificationsQuery
+                    ) {
+                        const projection = ({ projectId }: ReadPipelineNotificationQuery['source']) => ({
                             presentation: {
                                 title: 'Pipeline completed',
                                 eventKind: 'pipeline.ended',
@@ -285,7 +295,10 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
                                 }
                             },
                             action: null
-                        }
+                        })
+                        return query instanceof ReadPipelineNotificationQuery
+                            ? projection(query.source)
+                            : query.sources.map(projection)
                     }
                     const row = await db.getRepository(ChatConversation).findOneBy(query.where)
                     if (denied || !row) throw new ForbiddenException()
@@ -428,8 +441,54 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
         expect((await call('/' + events[51].id + '/read', 'PUT')).status).toBe(200)
     })
 
+    it('pages the latest resolution ahead of newer creations and breaks activity ties by id', async () => {
+        await publishAction()
+        const notices = db.getRepository(UserNotificationEntity)
+        const { id } = (await actionSnapshot()).notifications[0]
+        const yesterday = new Date(Date.now() - 86400000)
+        await notices.update(id, { createdAt: new Date(yesterday.getTime() - 86400000) })
+        const events = Array.from({ length: 30 }, () => ({
+            id: randomUUID(),
+            tenantId: tenant,
+            userId: user,
+            kind: 'pipeline.event' as const,
+            eventKey: 'pipeline:' + randomUUID(),
+            createdAt: yesterday,
+            source: {
+                type: 'project_pipeline' as const,
+                projectId: actionTarget.projectId,
+                auditId: randomUUID(),
+                eventId: randomUUID()
+            }
+        }))
+        await notices.insert(events)
+        actionState = 'handled'
+        await publishAction()
+        const page = async (offset: number) => {
+            const response = await fetch(origins[0] + '/api/user-notifications?offset=' + offset, {
+                headers: { authorization: 'Bearer member', accept: USER_NOTIFICATION_ACCEPT_V4 }
+            })
+            expect(response.status).toBe(200)
+            return response.json()
+        }
+        const expected = [
+            id,
+            ...events
+                .map((event) => event.id)
+                .sort()
+                .reverse()
+        ]
+        const snapshot = await actionSnapshot(USER_NOTIFICATION_ACCEPT_V4)
+        expect(snapshot.notifications.map((notice) => notice.id)).toEqual(expected.slice(0, 30))
+        expect(snapshot.pendingCount).toBe(0)
+        const first = await page(0)
+        expect(first.items.map((notice: { id: string }) => notice.id)).toEqual(expected.slice(0, 30))
+        expect(first.hasMore).toBe(true)
+        expect(await page(first.nextOffset)).toMatchObject({ items: [{ id: expected[30] }], hasMore: false })
+    })
+
     it('retains old pending actions, counts beyond pagination, and negotiates legacy clients', async () => {
-        for (let i = 0; i < 31; i++) await publishAction({ ...actionSource, key: randomUUID() })
+        for (let i = 0; i < 53; i++) await publishAction({ ...actionSource, key: randomUUID() })
         await db
             .getRepository(UserNotificationEntity)
             .createQueryBuilder()
@@ -438,7 +497,7 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
             .execute()
         await apps[0].get(NotificationWorker).tick()
         const result = await actionSnapshot()
-        expect(result.pendingCount).toBe(31)
+        expect(result.pendingCount).toBe(53)
         expect(result.notifications).toHaveLength(30)
         expect(result.hasMoreNotifications).toBe(true)
         expect((await actionSnapshot(USER_NOTIFICATION_ACCEPT_V1)).notifications).toEqual([])

@@ -3,14 +3,13 @@ import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { BosiEntry, type BosiNavigationEntry } from './bosi/BosiEntry'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 import type { DiscoveryWorkspace } from './catalog-types'
-import { DesktopAddMenu } from './groups/DesktopAddMenu'
-import { GroupItem } from './groups/GroupItem'
-import { GroupMembershipNotice } from './groups/GroupMembershipNotice'
-import { useGroupList } from './groups/useGroupList'
-import { conversationGroups, type ConversationRow } from './conversation-list-model'
+import { DirectoryToolbar } from './DirectoryToolbar'
+import { GroupDirectory } from './groups/GroupDirectory'
+import type { useGroupList } from './groups/useGroupList'
+import { assistantSections } from './conversation-list-model'
 import { t } from './i18n'
-import { useEffect, useRef, useState } from 'react'
-import { Button, Input } from '@xpert-ai/shadcn-ui'
+import { useEffect, useState } from 'react'
+import { Button } from '@xpert-ai/shadcn-ui'
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,7 +18,7 @@ import {
   Plus,
   RefreshCw,
   Search,
-  X,
+  UserRound,
   Folder,
   Users
 } from '@/icons/hugeicons'
@@ -34,9 +33,16 @@ import { invoke } from './host'
 import { SidebarAccount } from './SidebarAccount'
 import type { AppState, Bot } from './types'
 
+const tabs = ['experts', 'groups', 'projects'] as const
+export type NavigationTab = (typeof tabs)[number]
+
 export function Sidebar({
+  navigationTab,
+  onNavigationTab,
+  groupList,
   state,
   selectedProject,
+  onProjectDirectory,
   onSelectProject,
   bots,
   bosi,
@@ -57,6 +63,8 @@ export function Sidebar({
   onRefreshOrganizations,
   onInbox,
   onSettings,
+  onUsage,
+  onApplications,
   onBrowse,
   onLogout,
   notice,
@@ -68,7 +76,11 @@ export function Sidebar({
   onSelectGroup,
   onCreateGroup
 }: {
+  navigationTab: NavigationTab
+  onNavigationTab: (tab: NavigationTab) => void
+  groupList: ReturnType<typeof useGroupList>
   selectedProject?: string
+  onProjectDirectory?: (items: ProjectDirectoryItem[]) => void
   onSelectProject?: (project: ProjectDirectoryItem) => void
   canGoBack: boolean
   canGoForward: boolean
@@ -94,6 +106,8 @@ export function Sidebar({
   onRefreshOrganizations: () => void
   onInbox: (opener: HTMLElement | null) => void
   onSettings: () => void
+  onUsage: () => void
+  onApplications?: () => void
   onBrowse: () => void
   onLogout: () => void
   notice?: ConversationNotice
@@ -101,21 +115,17 @@ export function Sidebar({
   onBotRemoved: () => Promise<void>
   onDescriptionSaved: (id: string, description: string) => void
 }) {
-  const [navigationTab, setNavigationTab] = useState<'experts' | 'projects'>('experts')
   const [projectsVisited, setProjectsVisited] = useState(false)
-  const [query, setQuery] = useState('')
-  const [searchOpen, setSearchOpen] = useState(false)
+  const showProjects = navigationTab === 'projects' || !!onProjectDirectory
+  useEffect(() => {
+    if (showProjects) setProjectsVisited(true)
+  }, [showProjects])
+  const [query, setQuery] = useState<string | null>(null)
   const list = useAssistantList(
     `${state.config.apiUrl}:${state.profile?.user.id}:${state.profile?.organizationId}`,
     bots.map((bot) => bot.id).join(','),
     notice
   )
-  const groupList = useGroupList(
-    `${state.config.apiUrl}:${state.profile?.user.id}:${state.profile?.organizationId}`,
-    groupRevision,
-    selectedGroup
-  )
-  const [archivedGroups, setArchivedGroups] = useState(false)
   const collapsed = list.sidebar.collapsed
   const [dialog, setDialog] = useState<{ bot: Bot; mode: 'edit' | 'duplicate' | 'section' } | null>(null)
   const [feedback, setFeedback] = useState('')
@@ -127,23 +137,17 @@ export function Sidebar({
     setLayout(list.sidebar.width, value)
     saveLayout(list.sidebar.width, value)
   }
-  const rows = assistantRows(bots, list.sidebar, list.activities, query)
+  const rows = assistantRows(bots, list.sidebar, list.activities, query ?? '')
   const bosiNavigation = bosi && (!bosi.initialized || !bosi.bot)
   const bosiVisible =
     !!bosiNavigation &&
-    !archivedGroups &&
-    `${bosi.bot?.name ?? 'Bosi'} ${bosi.bot?.description ?? ''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())
-  const visibleGroups = workspaceId ? [] : groupList.items
-  const conversationCount =
-    bots.length +
-    (bosi && !bots.some((bot) => bot.id === bosi.bot?.id) ? 1 : 0) +
-    visibleGroups.filter((group) => !group.archived).length
-  const groups = conversationGroups(
+    `${bosi.bot?.name ?? 'Bosi'} ${bosi.bot?.description ?? ''}`
+      .toLocaleLowerCase()
+      .includes((query ?? '').toLocaleLowerCase())
+  const assistantCount = bots.length + (bosiNavigation && !bots.some((bot) => bot.id === bosi.bot?.id) ? 1 : 0)
+  const groups = assistantSections(
     rows.filter((row) => !bosiNavigation || row.bot.id !== bosi?.bot?.id),
-    visibleGroups,
-    list.sidebar,
-    query,
-    archivedGroups
+    list.sidebar
   )
   const loadingAssistants = pending && bots.length === 0
   const pinned = groups.find((group) => group.kind === 'pinned')?.rows ?? []
@@ -201,36 +205,13 @@ export function Sidebar({
     />
   )
   const renderBosi = (compact = false) => bosiVisible && bosi && <BosiEntry entry={bosi} compact={compact} />
-  const renderConversation = (row: ConversationRow, mode: 'list' | 'pinned' | 'compact' = 'list') =>
-    row.purpose === 'group' ? (
-      <GroupItem
-        key={`group:${row.group.id}`}
-        group={row.group}
-        mode={mode}
-        selected={selectedGroup}
-        onSelect={onSelectGroup}
-        onChange={groupList.change}
-      />
-    ) : (
-      renderRow(row.assistant, mode)
-    )
   const sections = groups.filter((group) => group.kind !== 'pinned')
-  const searchInput = useRef<HTMLInputElement>(null)
-  const searchButton = useRef<HTMLButtonElement>(null)
   const profile = state.profile!
   const isMac = window.xpertDesktop?.platform === 'darwin'
   useEffect(() => {
     window.xpertDesktop?.setSidebarCollapsed?.(collapsed)
   }, [collapsed])
   useEffect(() => () => window.xpertDesktop?.setSidebarCollapsed?.(false), [])
-  useEffect(() => {
-    if (searchOpen && !collapsed) searchInput.current?.focus()
-  }, [searchOpen, collapsed])
-  const closeSearch = () => {
-    setQuery('')
-    setSearchOpen(false)
-    searchButton.current?.focus()
-  }
   return (
     <aside
       aria-label={t('Bot navigation')}
@@ -286,11 +267,11 @@ export function Sidebar({
             size="icon"
             variant="ghost"
             className="mb-2 size-12 shrink-0 text-muted-foreground"
-            aria-label={t('Search conversations')}
-            title={t('Search conversations')}
+            aria-label={t('Search digital experts')}
+            title={t('Search digital experts')}
             onClick={() => {
               setCollapsed(false)
-              setSearchOpen(true)
+              setQuery(query ?? '')
             }}
           >
             <Search className="size-5" />
@@ -316,15 +297,11 @@ export function Sidebar({
                 className="size-12 shrink-0"
                 aria-label={t('Reload assistants')}
                 title={error}
-                onClick={() => {
-                  onRefresh()
-                  groupList.reload()
-                }}
+                onClick={onRefresh}
               >
                 <RefreshCw />
               </Button>
             )}
-            {groupList.membershipRequired && <GroupMembershipNotice compact onRefresh={groupList.reload} />}
             {renderBosi(true)}
             {groups
               .filter((group) => group.rows.length)
@@ -335,17 +312,20 @@ export function Sidebar({
                   className="flex w-full flex-col items-center gap-1"
                 >
                   {index > 0 && <div role="separator" className="my-2 w-8 shrink-0 border-t" />}
-                  {group.rows.map((row) => renderConversation(row, 'compact'))}
+                  {group.rows.map((row) => renderRow(row, 'compact'))}
                 </section>
               ))}
           </SidebarScrollArea>
-          <DesktopAddMenu
-            onBrowse={onBrowse}
-            onCreateGroup={onCreateGroup}
-            archivedGroups={archivedGroups}
-            onArchivedGroups={() => setArchivedGroups(!archivedGroups)}
-            compact={true}
-          />
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-12"
+            aria-label={t('Discover & add')}
+            title={t('Discover & add')}
+            onClick={onBrowse}
+          >
+            <Plus />
+          </Button>
         </div>
       )}
       <div
@@ -361,6 +341,7 @@ export function Sidebar({
         >
           <WorkspaceSwitcher
             mode="organization"
+            onApplications={onApplications}
             profile={profile}
             workspaces={workspaces}
             workspaceId={workspaceId}
@@ -374,43 +355,60 @@ export function Sidebar({
           <div
             role="tablist"
             aria-label={t('Navigation')}
-            className="grid w-full grid-cols-2 gap-1 rounded-lg bg-muted p-0.5"
+            className="grid w-full grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5"
           >
-            {(['experts', 'projects'] as const).map((tab) => (
-              <Button
-                key={tab}
-                role="tab"
-                id={`navigation-${tab}`}
-                aria-selected={navigationTab === tab}
-                tabIndex={navigationTab === tab ? 0 : -1}
-                onKeyDown={(event) => {
-                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-                  event.preventDefault()
-                  const next =
-                    event.key === 'Home'
-                      ? 'experts'
-                      : event.key === 'End'
-                        ? 'projects'
-                        : tab === 'experts'
+            {tabs.map((tab, index) => {
+              const Icon = tab === 'experts' ? UserRound : tab === 'groups' ? Users : Folder
+              const label = t(tab === 'experts' ? 'Experts' : tab === 'groups' ? 'Groups' : 'Projects')
+              return (
+                <Button
+                  key={tab}
+                  role="tab"
+                  id={`navigation-${tab}`}
+                  aria-selected={navigationTab === tab}
+                  tabIndex={navigationTab === tab ? 0 : -1}
+                  onKeyDown={(event) => {
+                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+                    event.preventDefault()
+                    const step = event.key === 'ArrowLeft' ? -1 : 1
+                    const next =
+                      event.key === 'Home'
+                        ? 'experts'
+                        : event.key === 'End'
                           ? 'projects'
-                          : 'experts'
-                  setNavigationTab(next)
-                  if (next === 'projects') setProjectsVisited(true)
-                  document.getElementById(`navigation-${next}`)?.focus()
-                }}
-                aria-controls={`directory-${tab}`}
-                variant="ghost"
-                className={`h-(--desktop-control-size) gap-2 ${navigationTab === tab ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`}
-                onClick={() => {
-                  setNavigationTab(tab)
-                  if (tab === 'projects') setProjectsVisited(true)
-                }}
-              >
-                {tab === 'experts' ? <Users className="size-4" /> : <Folder className="size-4" />}
-                {t(tab === 'experts' ? 'Experts' : 'Projects')}
-              </Button>
-            ))}
+                          : tabs[(index + step + tabs.length) % tabs.length]
+                    onNavigationTab(next)
+                    document.getElementById(`navigation-${next}`)?.focus()
+                  }}
+                  aria-controls={`directory-${tab}`}
+                  variant="ghost"
+                  title={label}
+                  className={`h-(--desktop-control-size) min-w-0 gap-1.5 px-1 ${navigationTab === tab ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`}
+                  onClick={() => onNavigationTab(tab)}
+                >
+                  <Icon className="hidden size-4 shrink-0 @min-[19rem]/sidebar:block" />
+                  <span className="truncate">{label}</span>
+                </Button>
+              )
+            })}
           </div>
+        </div>
+        <div
+          role={collapsed ? undefined : 'tabpanel'}
+          id="directory-groups"
+          aria-labelledby="navigation-groups"
+          className={navigationTab === 'groups' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+          inert={navigationTab !== 'groups'}
+        >
+          <GroupDirectory
+            list={groupList}
+            selected={selectedGroup}
+            revealRevision={groupRevision}
+            compact={collapsed}
+            onExpand={() => setCollapsed(false)}
+            onSelect={onSelectGroup}
+            onCreate={onCreateGroup}
+          />
         </div>
         <div
           role={collapsed ? undefined : 'tabpanel'}
@@ -419,12 +417,13 @@ export function Sidebar({
           className={navigationTab === 'projects' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
           inert={navigationTab !== 'projects'}
         >
-          {projectsVisited && (
+          {(projectsVisited || showProjects) && (
             <ProjectDirectory
               key={profile.organizationId}
               organizationId={profile.organizationId}
               compact={collapsed}
               selected={selectedProject}
+              onLoaded={onProjectDirectory}
               onSelect={(project) => onSelectProject?.(project)}
             />
           )}
@@ -436,89 +435,33 @@ export function Sidebar({
           className={navigationTab === 'experts' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
           inert={navigationTab !== 'experts'}
         >
-          <div className="flex shrink-0 items-center gap-1 px-4 pb-(--desktop-navigation-gap)">
-            {searchOpen ? (
-              <div id="bot-search" className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  ref={searchInput}
-                  aria-label={t('Search conversations')}
-                  placeholder={t('Search conversations')}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') closeSearch()
-                  }}
-                  className="h-(--desktop-control-size) bg-background/60 pl-8 shadow-none"
-                />
-              </div>
-            ) : (
-              <div className="flex min-w-0 flex-1 items-center gap-1">
-                <WorkspaceSwitcher
-                  mode="workspace"
-                  profile={profile}
-                  workspaces={workspaces}
-                  workspaceId={workspaceId}
-                  onWorkspace={onWorkspace}
-                  pending={pending}
-                  error={workspaceError}
-                  onRefreshOrganizations={onRefreshOrganizations}
-                  onRefreshWorkspaces={retryWorkspaces}
-                  onOrganization={onOrganization}
-                />
-                {conversationCount > 0 && (
-                  <span
-                    className="hidden shrink-0 text-xs tabular-nums text-muted-foreground @min-[18rem]/sidebar:inline"
-                    aria-label={`${t('Conversations')} ${conversationCount}`}
-                    title={`${t('Conversations')} ${conversationCount}`}
-                  >
-                    {conversationCount}
-                  </span>
-                )}
-              </div>
-            )}
-            <Button
-              ref={searchButton}
-              size="icon"
-              variant="ghost"
-              className="size-(--desktop-control-size) shrink-0 text-muted-foreground"
-              aria-label={searchOpen ? t('Close search') : t('Search conversations')}
-              title={searchOpen ? t('Close search') : t('Search conversations')}
-              aria-expanded={searchOpen}
-              aria-controls="bot-search"
-              onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-            >
-              {searchOpen ? <X className="size-[18px]" /> : <Search className="size-[18px]" />}
-            </Button>
-            {!searchOpen && (
-              <>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-(--desktop-control-size) shrink-0 text-muted-foreground"
-                  aria-label={t('Refresh Bots')}
-                  title={t('Refresh Bots')}
-                  disabled={pending}
-                  onClick={() => {
-                    onRefresh()
-                    groupList.reload()
-                  }}
-                >
-                  <RefreshCw className={pending ? 'animate-spin' : ''} />
-                </Button>
-                <DesktopAddMenu
-                  onBrowse={onBrowse}
-                  onCreateGroup={onCreateGroup}
-                  archivedGroups={archivedGroups}
-                  onArchivedGroups={() => setArchivedGroups(!archivedGroups)}
-                  compact={false}
-                />
-              </>
-            )}
-          </div>
+          <DirectoryToolbar
+            count={assistantCount}
+            label={t('Experts')}
+            searchLabel={t('Search digital experts')}
+            query={query}
+            onQuery={setQuery}
+            pending={pending}
+            onRefresh={onRefresh}
+            addLabel={t('Discover & add')}
+            onAdd={onBrowse}
+          >
+            <WorkspaceSwitcher
+              mode="workspace"
+              profile={profile}
+              workspaces={workspaces}
+              workspaceId={workspaceId}
+              onWorkspace={onWorkspace}
+              pending={pending}
+              error={workspaceError}
+              onRefreshOrganizations={onRefreshOrganizations}
+              onRefreshWorkspaces={retryWorkspaces}
+              onOrganization={onOrganization}
+            />
+          </DirectoryToolbar>
           <SidebarScrollArea
             kind="assistants"
-            label={t('Conversations')}
+            label={t('Experts')}
             className="space-y-[var(--desktop-row-gap)] px-3 pb-2"
           >
             {loadingAssistants && (
@@ -532,33 +475,8 @@ export function Sidebar({
                 <p role="alert" className="text-sm text-destructive">
                   {error}
                 </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-3"
-                  onClick={() => {
-                    onRefresh()
-                    groupList.reload()
-                  }}
-                >
+                <Button variant="outline" size="sm" className="mt-3" onClick={onRefresh}>
                   {t('Retry')}
-                </Button>
-              </div>
-            )}
-            {groupList.membershipRequired && <GroupMembershipNotice onRefresh={groupList.reload} />}
-            {groupList.error && (
-              <p role="alert" className="px-2 py-2 text-xs text-destructive">
-                {groupList.error}
-                <button className="ml-2 underline" onClick={groupList.reload}>
-                  {t('Retry')}
-                </button>
-              </p>
-            )}
-            {archivedGroups && (
-              <div className="flex items-center justify-between px-2 py-2 text-xs text-muted-foreground">
-                <span>{t('Archived groups')}</span>
-                <Button variant="ghost" size="sm" onClick={() => setArchivedGroups(false)}>
-                  {t('Active groups')}
                 </Button>
               </div>
             )}
@@ -579,7 +497,7 @@ export function Sidebar({
             {pinned.length > 0 && (
               <section aria-label={t('Pinned conversations')} className="mb-3 border-b pb-3">
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-1">
-                  {pinned.map((row) => renderConversation(row, 'pinned'))}
+                  {pinned.map((row) => renderRow(row, 'pinned'))}
                 </div>
               </section>
             )}
@@ -596,19 +514,15 @@ export function Sidebar({
                         {groupLabel(section)}
                       </h3>
                     )}
-                    <div className="space-y-[var(--desktop-row-gap)]">
-                      {section.rows.map((row) => renderConversation(row))}
-                    </div>
+                    <div className="space-y-[var(--desktop-row-gap)]">{section.rows.map((row) => renderRow(row))}</div>
                   </section>
                 )
             )}
             {!pending && !error && !bosiVisible && !groups.some((group) => group.rows.length) && (
               <p className="px-3 py-6 text-sm leading-6 text-muted-foreground">
-                {archivedGroups
-                  ? t('No archived groups')
-                  : query
-                    ? t('No matching conversations.')
-                    : t('No Bots are available in this workspace. Publish an assistant in Xpert, then refresh.')}
+                {query
+                  ? t('No matching results')
+                  : t('No Bots are available in this workspace. Publish an assistant in Xpert, then refresh.')}
               </p>
             )}
           </SidebarScrollArea>
@@ -620,6 +534,7 @@ export function Sidebar({
         compact={collapsed}
         onInbox={onInbox}
         onSettings={onSettings}
+        onUsage={onUsage}
         onLogout={onLogout}
       />
       {dialog && (

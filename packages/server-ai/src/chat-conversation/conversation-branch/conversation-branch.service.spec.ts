@@ -21,7 +21,7 @@ import { branchMessageHash, branchMessagePathHash } from '../../chat-message/mes
 import { threadGraphRevision } from '../thread-run-control.service'
 import { copyBranchCheckpoints } from './branch-checkpoints'
 
-jest.mock('../../ai/public-xpert-principal', () => ({
+jest.mock('../../authorization/assistant-conversation-access', () => ({
     assertPublicXpertSessionConversationAccess: jest.fn().mockResolvedValue(undefined)
 }))
 jest.mock('./branch-checkpoints', () => ({

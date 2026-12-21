@@ -168,7 +168,7 @@ function createApplication(
 
 describe('ExploreAgentSquareComponent', () => {
   let fixture: ComponentFixture<ExploreAgentSquareComponent>
-  let marketplaceService: { findMarketplace: jest.Mock; requestAccess: jest.Mock }
+  let marketplaceService: { findMarketplace: jest.Mock; findMarketplaceCards: jest.Mock; requestAccess: jest.Mock }
   let applicationService: { getCatalog: jest.Mock }
   let templateService: { getSummaries: jest.Mock }
   let dialog: { open: jest.Mock }
@@ -179,6 +179,7 @@ describe('ExploreAgentSquareComponent', () => {
     scope = { key: signal('user:tenant:org-1'), isTenant: signal(false), choose: jest.fn().mockResolvedValue(true) }
     marketplaceService = {
       findMarketplace: jest.fn(() => of(EMPTY_RESPONSE)),
+      findMarketplaceCards: jest.fn(() => of(EMPTY_RESPONSE)),
       requestAccess: jest.fn(() => of({}))
     }
     applicationService = { getCatalog: jest.fn(() => of([])) }
@@ -215,6 +216,7 @@ describe('ExploreAgentSquareComponent', () => {
     fixture = TestBed.createComponent(ExploreAgentSquareComponent)
     fixture.detectChanges()
     await Promise.resolve()
+    marketplaceService.findMarketplaceCards.mockClear()
     marketplaceService.findMarketplace.mockClear()
   })
 
@@ -365,12 +367,14 @@ describe('ExploreAgentSquareComponent', () => {
 
   it('keeps expert totals and review actions available on non-expert catalogs', async () => {
     fixture.componentInstance.catalog.set('applications')
-    marketplaceService.findMarketplace.mockReturnValueOnce(
+    marketplaceService.findMarketplaceCards.mockReturnValueOnce(
       of({ ...EMPTY_RESPONSE, total: 129, reviewableCount: 3, items: [createPublished('featured')] })
     )
 
     await fixture.componentInstance.loadReviewCount()
 
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenCalledWith({ sort: 'updated', take: 1 })
+    expect(marketplaceService.findMarketplace).not.toHaveBeenCalled()
     expect(fixture.componentInstance.expertTotal()).toBe(129)
     expect(fixture.componentInstance.reviewableCount()).toBe(3)
   })
@@ -413,13 +417,40 @@ describe('ExploreAgentSquareComponent', () => {
     expect(dialog.open).not.toHaveBeenCalled()
   })
 
+  it('requests one ranked card page and keeps the returned tags, counts and business areas', async () => {
+    fixture.destroy()
+    const expert = createPublished('support', 'accessible')
+    expert.marketplace.capabilityTags = ['reports']
+    marketplaceService.findMarketplaceCards.mockReturnValueOnce(
+      of({
+        items: [expert],
+        total: 61,
+        reviewableCount: 3,
+        businessAreas: [{ id: 'finance', name: 'Finance' }]
+      })
+    )
+    fixture = TestBed.createComponent(ExploreAgentSquareComponent)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const page = fixture.componentInstance
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenCalledTimes(1)
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: 'match', take: 60 })
+    )
+    expect(marketplaceService.findMarketplace).not.toHaveBeenCalled()
+    expect(page.expertTotal()).toBe(61)
+    expect(page.reviewableCount()).toBe(3)
+    expect(page.groups()[0][0].tags).toEqual(['reports'])
+    expect(page.businessAreas()).toEqual([{ id: 'finance', name: 'Finance' }])
+  })
+
   it('combines business domains and marketplace categories and resets both filters', async () => {
     fixture.componentInstance.selectedBusinessCategories.set(['sales'])
     fixture.componentInstance.toggleBusinessArea('area-sales')
 
     await fixture.componentInstance.loadExperts()
 
-    expect(marketplaceService.findMarketplace).toHaveBeenCalledWith({
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenCalledWith({
       search: '',
       businessAreaIds: ['area-sales'],
       businessCategories: ['sales'],
@@ -438,7 +469,7 @@ describe('ExploreAgentSquareComponent', () => {
     page.selectedCapability.set('workflow')
     await page.loadExperts()
 
-    expect(marketplaceService.findMarketplace).toHaveBeenCalledWith(
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenCalledWith(
       expect.objectContaining({ businessAreaIds: ['area-sales'], technicalCategories: ['workflow'] })
     )
     expect(page.activeExpertFilterCount()).toBe(2)
@@ -458,10 +489,13 @@ describe('ExploreAgentSquareComponent', () => {
     const second = createPublished('second', 'requested')
     page.experts.set([first])
     page.expertTotal.set(2)
-    marketplaceService.findMarketplace.mockReturnValueOnce(response)
+    marketplaceService.findMarketplaceCards.mockReturnValueOnce(response)
     const loading = page.loadExperts(undefined, true)
     await page.loadExperts(undefined, true)
-    expect(marketplaceService.findMarketplace).toHaveBeenCalledTimes(1)
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenCalledTimes(1)
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenCalledWith(
+      expect.objectContaining({ skip: 1, sort: 'match' })
+    )
     expect(page.catalogLoading()).toBe(false)
     expect(page.loadingMoreExperts()).toBe(true)
     expect(page.catalogRows().map((row) => row.key)).toEqual(['expert-first'])
@@ -488,12 +522,13 @@ describe('ExploreAgentSquareComponent', () => {
   it('does not let an older expert request overwrite a newer result', async () => {
     const older = new Subject<IXpertMarketplaceListResponse>()
     const newer = new Subject<IXpertMarketplaceListResponse>()
-    marketplaceService.findMarketplace
+    marketplaceService.findMarketplaceCards
       .mockReturnValueOnce(older.asObservable())
       .mockReturnValueOnce(newer.asObservable())
 
-    const olderLoad = fixture.componentInstance.loadExperts({ search: 'older' })
-    const newerLoad = fixture.componentInstance.loadExperts({ search: 'newer' })
+    const query = { businessAreaIds: [], businessCategories: [], sort: 'match' as const, take: 60 }
+    const olderLoad = fixture.componentInstance.loadExperts({ ...query, search: 'older' })
+    const newerLoad = fixture.componentInstance.loadExperts({ ...query, search: 'newer' })
     const newerItem = createPublished('newer')
     newer.next({ ...EMPTY_RESPONSE, items: [newerItem], total: 1 })
     newer.complete()
@@ -513,6 +548,25 @@ describe('ExploreAgentSquareComponent', () => {
     page.catalog.set('applications')
     expect(page.selectedBusinessCategories()).toEqual([])
     expect(page.expertSort()).toBe('match')
+  })
+
+  it.each(['agent-plugin', 'plugin'] as const)('passes the %s template portrait and category to the grid', (source) => {
+    const page = fixture.componentInstance
+    const template = createTemplate('sales', { source, category: 'sales' })
+    template.avatar = { url: '/api/xpert-template/catalog-avatar/sales?v=portrait' }
+    page.catalog.set('templates')
+    page.templates.set([template])
+    const [row] = page.visibleTemplates()
+    expect(row.avatar).toBe(template.avatar)
+    expect(row.category).toBe('sales')
+    row.details()
+    expect(router.navigate).toHaveBeenCalledWith(['/explore/templates', template.id])
+    expect(dialog.open).not.toHaveBeenCalled()
+    row.run()
+    expect(dialog.open).toHaveBeenCalledWith(
+      XpertNewBlankComponent,
+      expect.objectContaining({ data: expect.objectContaining({ initialTemplateId: template.id }) })
+    )
   })
 
   it('keeps template pagination independent from the other categories', () => {
@@ -559,7 +613,7 @@ describe('ExploreAgentSquareComponent', () => {
     const oldExperts = new Subject<IXpertMarketplaceListResponse>()
     const oldApps = new Subject<PluginApplicationCatalogItem[]>()
     const oldTemplates = new Subject<TXpertTemplate[]>()
-    marketplaceService.findMarketplace.mockReturnValue(oldExperts)
+    marketplaceService.findMarketplaceCards.mockReturnValue(oldExperts)
     applicationService.getCatalog.mockReturnValue(oldApps)
     templateService.getSummaries.mockReturnValue(oldTemplates)
     scope.key.set('user:tenant:org-2')
@@ -569,7 +623,7 @@ describe('ExploreAgentSquareComponent', () => {
     fixture.componentInstance.applications.set([createApplication('old-app')])
     fixture.componentInstance.templates.set([createTemplate('old-template')])
     fixture.componentRef.setInput('search', 'kept search')
-    marketplaceService.findMarketplace.mockReturnValue(of(EMPTY_RESPONSE))
+    marketplaceService.findMarketplaceCards.mockReturnValue(of(EMPTY_RESPONSE))
     applicationService.getCatalog.mockReturnValue(of([]))
     templateService.getSummaries.mockReturnValue(of([]))
     scope.key.set('user:tenant:tenant')
@@ -593,7 +647,7 @@ describe('ExploreAgentSquareComponent', () => {
   it('loads the mixed directory without a second featured query, and honors resource permissions', async () => {
     fixture.destroy()
     const pending = createPublished('waiting', 'requested')
-    marketplaceService.findMarketplace.mockReturnValue(of({ ...EMPTY_RESPONSE, items: [pending], total: 2 }))
+    marketplaceService.findMarketplaceCards.mockReturnValue(of({ ...EMPTY_RESPONSE, items: [pending], total: 2 }))
     applicationService.getCatalog.mockReturnValue(of([createApplication('setup'), createApplication('ready', 'ready')]))
     templateService.getSummaries.mockReturnValue(of([createTemplate('reuse')]))
     fixture = TestBed.createComponent(ExploreAgentSquareComponent)
@@ -601,17 +655,37 @@ describe('ExploreAgentSquareComponent', () => {
     fixture.detectChanges()
     await fixture.whenStable()
     const [experts, applications, templates] = fixture.componentInstance.groups()
-    expect(marketplaceService.findMarketplace).toHaveBeenCalledTimes(1)
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 60, sort: 'match' })
+    )
+    expect(marketplaceService.findMarketplace).not.toHaveBeenCalled()
     expect(experts[0].disabled).toBe(true)
     expect(applications.map((item) => item.title)).toEqual(['Application ready', 'Application setup'])
     expect(templates[0].title).toBe('Template reuse')
+    expect(templateService.getSummaries).toHaveBeenCalledWith({ assistantsOnly: true })
     templates[0].details?.()
     expect(router.navigate).toHaveBeenCalledWith(['/explore/templates', 'reuse'])
-    marketplaceService.findMarketplace.mockReturnValue(
-      of({ ...EMPTY_RESPONSE, items: [createPublished('next')], total: 2 })
-    )
+    const next = createPublished('next', 'accessible')
+    next.xpert.slug = 'support-agent'
+    marketplaceService.findMarketplaceCards.mockReturnValue(of({ items: [next], total: 2, reviewableCount: 3 }))
     await fixture.componentInstance.loadExperts(undefined, true)
-    expect(marketplaceService.findMarketplace).toHaveBeenLastCalledWith(expect.objectContaining({ skip: 1 }))
+    expect(marketplaceService.findMarketplaceCards).toHaveBeenLastCalledWith(
+      expect.objectContaining({ skip: 1, take: 60, sort: 'match' })
+    )
+    expect(fixture.componentInstance.reviewableCount()).toBe(3)
     expect(fixture.componentInstance.groups()[0].map((row) => row.key)).toEqual(['expert-waiting', 'expert-next'])
+    fixture.componentInstance.groups()[0][1].run()
+    expect(router.navigate).toHaveBeenCalledWith(['/chat/x', 'support-agent', 'c'])
+  })
+
+  it('keeps directory searches on the full marketplace query', async () => {
+    fixture.componentRef.setInput('directory', true)
+    fixture.componentRef.setInput('search', 'support')
+    fixture.detectChanges()
+    await fixture.whenStable()
+    expect(marketplaceService.findMarketplaceCards).not.toHaveBeenCalled()
+    expect(marketplaceService.findMarketplace).toHaveBeenCalledWith(
+      expect.objectContaining({ search: 'support', sort: 'match' })
+    )
   })
 })

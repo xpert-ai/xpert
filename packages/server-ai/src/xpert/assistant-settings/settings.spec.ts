@@ -33,6 +33,7 @@ import { ASSISTANT_AUTHORING_FEATURE } from '../../view-extension/hosts/agent-vi
 import { AssistantSettingsAccessPolicy } from './settings-access.policy'
 import { SETTINGS_PROVIDER } from './settings.constants'
 import { XpertPublishCommand } from '../commands/index'
+import { capabilityTemplateId } from '../../xpert-template/capabilities/template-capability-reference'
 
 // Only the injection token is used here. The fixture supplies the middleware catalog.
 jest.mock('../../xpert-agent/xpert-agent.service', () => ({
@@ -172,21 +173,45 @@ describe('Assistant settings Workbench', () => {
         expect(provider.supports({ ...ctx, organizationId: 'other' })).toBe(false)
         expect(provider.supports({ ...ctx, userId: 'someone' })).toBe(false)
     })
+    it('projects the current draft template without exposing its installation data or consulting the latest release', async () => {
+        const { settings, row, commands } = await setup()
+        const read = () => settings.data(ctx, { parameters: { resource: 'templateSetup' } })
+        commands.execute.mockResolvedValue({ assistantId: row.id, routines: [] })
+        await expect(read()).resolves.toMatchObject({ currentTemplate: null })
+        row.draft.team.options = {
+            templateSource: {
+                templateId: capabilityTemplateId('@test/finance:ledger', ['reports']),
+                templateKey: 'ledger',
+                source: 'plugin',
+                pluginDisplayName: 'Finance',
+                pluginVersion: '1.2.0',
+                contentHash: 'internal',
+                baseline: { instructions: 'private' }
+            }
+        }
+        await expect(read()).resolves.toEqual({
+            assistantId: row.id,
+            routines: [],
+            currentTemplate: {
+                catalogId: '@test/finance:ledger',
+                key: 'ledger',
+                source: 'plugin',
+                provider: 'Finance',
+                version: '1.2.0'
+            }
+        })
+        row.draft.team.options = {
+            templateSource: { templateId: 'report', templateKey: 'report', source: 'builtin' },
+            templateDefinition: { schemaVersion: 2, manifest: { schemaVersion: 2, version: '3.0' } }
+        }
+        await expect(read()).resolves.toMatchObject({ currentTemplate: { catalogId: 'report', version: '3.0' } })
+    })
     it('requires both a workspace and the host grant even for an editor', async () => {
         const { provider, settings, xperts } = await setup()
         for (const denied of [
             { ...ctx, workspaceId: null },
             { ...ctx, permissions: [] },
-            { ...ctx, assistant: undefined },
-            {
-                ...ctx,
-                runtimeScope: {
-                    projectId: 'project',
-                    conversationId: null,
-                    dataScopeKey: 'project:project',
-                    workspaceFiles: { catalog: 'projects' as const, scopeId: 'project', projectId: 'project' }
-                }
-            }
+            { ...ctx, assistant: undefined }
         ]) {
             expect(provider.getViewManifests(denied, AGENT_WORKBENCH_SLOT)).toEqual([])
             await expect(settings.data(denied, {})).rejects.toThrow(ForbiddenException)
@@ -194,6 +219,21 @@ describe('Assistant settings Workbench', () => {
         }
         expect(xperts.findOneByIdWithinTenant).not.toHaveBeenCalled()
         expect(xperts.saveSettingsDraft).not.toHaveBeenCalled()
+    })
+    it('keeps the settings view available in an authorized project runtime', async () => {
+        const { provider, settings } = await setup()
+        const projectContext: XpertResolvedViewHostContext = {
+            ...ctx,
+            runtimeScope: {
+                projectId: 'project',
+                conversationId: null,
+                dataScopeKey: 'project:project',
+                workspaceFiles: { catalog: 'projects' as const, scopeId: 'project', projectId: 'project' }
+            }
+        }
+
+        expect(provider.getViewManifests(projectContext, AGENT_WORKBENCH_SLOT)).toHaveLength(1)
+        await expect(settings.data(projectContext, { parameters: { resource: 'assistant' } })).resolves.toBeDefined()
     })
     it('projects localized model display metadata from the authorized catalog and preserves parameter lookup', async () => {
         const { settings, queries } = await setup()
@@ -431,6 +471,35 @@ describe('Assistant settings Workbench', () => {
             nodes: draft.nodes
         })
     })
+    it('stores only the role on the team and can explicitly pin its current model', async () => {
+        const { settings, revision, xperts, queries, row } = await setup()
+        const primary = { copilotId: 'cp', model: 'demo', modelType: 'llm' }
+        queries.execute.mockResolvedValue([
+            {
+                id: 'cp',
+                defaultModels: { primary },
+                providerWithModels: { models: [{ model: 'demo', model_type: 'llm' }] }
+            }
+        ])
+        await settings.action(ctx, 'save', {
+            revision,
+            changes: { models: { primary: null, defaultModelRole: 'primary', allowed: [] } }
+        })
+        row.draft = xperts.saveSettingsDraft.mock.calls[0][1]
+        expect(row.draft.team).toMatchObject({
+            options: { modelSelection: { defaultModelRole: 'primary' } },
+            copilotModel: null,
+            agent: { copilotModel: null }
+        })
+        await settings.action(ctx, 'save', {
+            revision: draftRevision(row),
+            changes: { models: { primary, allowed: [] } }
+        })
+        const pinned = xperts.saveSettingsDraft.mock.calls[1][1]
+        expect(pinned.team.options?.modelSelection?.defaultModelRole).toBeUndefined()
+        expect(pinned.team.copilotModel).toMatchObject(primary)
+    })
+
     it('saves a model change and an agent edit together without replacing unrelated nodes', async () => {
         const { settings, revision, xperts } = await setup()
         const primary = { copilotId: 'cp', model: 'chat', modelType: 'llm' }

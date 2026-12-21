@@ -8,7 +8,7 @@ const focus = {
   pipelineNodeId: '33333333-3333-4333-8333-333333333333'
 }
 const target = { target: 'project.pipelines', projectId: 'project', ...focus }
-function fixture(organizationId = 'org') {
+function fixture(organizationId = 'org', rounds) {
   const calls = []
   let result = {
     projectId: 'project',
@@ -19,6 +19,7 @@ function fixture(organizationId = 'org') {
   const service = new DesktopService({
     fetcher: async (url, options) => {
       calls.push({ url, headers: options.headers, body: options.body && JSON.parse(options.body) })
+      if (new URL(url).pathname.endsWith('/rounds')) return Response.json(rounds(new URL(url)))
       return Response.json(url.includes('/pipelines/workbench-navigation') ? result : { client_secret: 'test-secret' })
     }
   })
@@ -92,12 +93,87 @@ test('invalid destinations, incomplete focus and inaccessible organizations fail
     { ...target, url: 'https://external.example' },
     { ...target, assistantId: 'injected' },
     { ...target, pipelineRoundId: undefined },
+    { ...target, pipelineInstanceId: undefined },
+    { ...target, pipelineInstanceId: 'invalid', pipelineRoundId: undefined, pipelineNodeId: undefined },
+    { ...target, pipelineRoundId: null, pipelineNodeId: undefined },
+    { ...target, pipelineRoundId: 'invalid', pipelineNodeId: undefined },
     { ...target, projectId: '../other' },
     { ...target, organizationId: 'unavailable' }
   ])
     await assert.rejects(service.resolveWorkbenchEntry(input))
   assert.equal(calls.length, 0)
   assert.equal(parseProjectNavigation({ ...target, organizationId: null }).organizationId, null)
+})
+
+const dashboard = { target: 'project.pipelines', projectId: 'project', pipelineInstanceId: focus.pipelineInstanceId }
+const currentRound = { id: focus.pipelineRoundId, current: true }
+
+test('Open run resolves the current round under the selected organization and pins it for session renewal', async () => {
+  const previous = { id: focus.pipelineNodeId, current: false }
+  const { service, result, calls } = fixture('other', () => ({ items: [previous, currentRound], next: null }))
+  delete result.view.parameters.pipelineNodeId
+  const entry = await service.resolveWorkbenchEntry({ ...dashboard, organizationId: 'other' })
+  assert.deepEqual(entry.parameters, result.view.parameters)
+  assert.deepEqual(entry.source, { ...dashboard, organizationId: 'other', pipelineRoundId: currentRound.id })
+  assert.equal(
+    new URL(calls[0].url).pathname,
+    `/api/xpert-project/project/pipelines/${focus.pipelineInstanceId}/rounds`
+  )
+  assert.equal(new URL(calls[1].url).searchParams.get('pipelineRoundId'), currentRound.id)
+  await service.resolveWorkbenchEntry(entry.source)
+  assert.equal(calls.length, 3)
+  assert.equal(new URL(calls[2].url).searchParams.get('pipelineRoundId'), currentRound.id)
+  assert.ok(calls.every((call) => !call.body && call.headers['organization-id'] === 'other'))
+})
+
+test('an instance uses the current marker even when it is on a later page', async () => {
+  const { service, result, calls } = fixture('org', (url) =>
+    url.searchParams.get('after') === focus.pipelineNodeId
+      ? { items: [currentRound], next: null }
+      : { items: [{ id: focus.pipelineNodeId, current: false }], next: focus.pipelineNodeId }
+  )
+  delete result.view.parameters.pipelineNodeId
+  assert.equal((await service.resolveWorkbenchEntry(dashboard)).parameters.pipelineRoundId, currentRound.id)
+  assert.equal(calls.length, 3)
+})
+
+test('missing, malformed and ambiguous current rounds never open an arbitrary project or round', async () => {
+  for (const items of [
+    [],
+    [{ ...currentRound, current: false }],
+    [{ id: 'bad', current: true }],
+    [currentRound, currentRound]
+  ]) {
+    const { service, calls } = fixture('org', () => ({ items, next: null }))
+    await assert.rejects(service.resolveWorkbenchEntry(dashboard), { status: 403 })
+    assert.equal(calls.length, 1)
+  }
+})
+
+test('a workspace change during round selection stops the navigation before routing', async () => {
+  const { service, calls } = fixture('org', () => {
+    service.generation++
+    return { items: [currentRound], next: null }
+  })
+  await assert.rejects(service.resolveWorkbenchEntry(dashboard), { status: 409 })
+  assert.equal(calls.length, 1)
+})
+
+test('a changed routing response cannot replace the resolved current round', async () => {
+  const { service, result, calls } = fixture('org', () => ({ items: [currentRound], next: null }))
+  delete result.view.parameters.pipelineNodeId
+  result.view.parameters.pipelineRoundId = focus.pipelineNodeId
+  await assert.rejects(service.resolveWorkbenchEntry(dashboard), { status: 403 })
+  assert.equal(calls.length, 2)
+})
+
+test('a project-only request does not select a run or read its rounds', async () => {
+  const { service, result, calls } = fixture()
+  result.view.parameters = { initialTab: 'pipeline' }
+  const entry = await service.resolveWorkbenchEntry({ target: 'project.pipelines', projectId: 'project' })
+  assert.deepEqual(entry.parameters, { initialTab: 'pipeline' })
+  assert.equal(calls.length, 1)
+  assert.equal(new URL(calls[0].url).search, '')
 })
 
 test('run-level lifecycle navigation resolves an authorized round without a node', async () => {

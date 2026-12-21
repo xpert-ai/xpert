@@ -23,6 +23,8 @@ import { fmt } from './cycle-metrics'
 import { timelineTexts } from './agent-time-i18n'
 import {
     concurrency,
+    hasLiveInterval,
+    pendingRetry,
     activityDays,
     grouped,
     metrics,
@@ -38,6 +40,7 @@ import {
     type Period
 } from './agent-time'
 import { Summary, Axis, Legend, ExecutionRow, duration, timeRange } from './agent-time-chart'
+import { useTimelineClock } from './agent-time-clock'
 import { ExecutionDetail } from './agent-time-detail'
 
 export type TimelineFocus = { instanceId: string; roundId?: string; lane?: string }
@@ -87,14 +90,16 @@ export function ExecutionTimeline({
     graph,
     focus,
     locale,
-    now,
+    updatedAt,
+    syncFailed,
     onTask,
     onError
 }: {
     graph: Graph
     focus?: TimelineFocus
     locale: string
-    now: number
+    updatedAt: string | null
+    syncFailed: boolean
     onTask: (id: string) => void
     onError: (err: string) => void
 }) {
@@ -117,9 +122,15 @@ export function ExecutionTimeline({
     const ids = useMemo(() => graph.tasks.filter((task) => task.executionCount !== 0).map((t) => t.id), [graph.tasks])
     const history = useExecutionHistory(graph, ids, setFailure, refresh)
     const records = history.graph.executions
+    const observed = useMemo(
+        () => projectExecutions({ tasks: graph.tasks, executions: records }, l, Date.now()),
+        [graph.tasks, records, l]
+    )
+    const active = observed.some((r) => r.openEnded || pendingRetry(r))
+    const { now, fresh } = useTimelineClock(active, visible, updatedAt, syncFailed)
     const rows = useMemo(
-        () => projectExecutions({ tasks: graph.tasks, executions: records }, l, now),
-        [graph.tasks, records, l, now]
+        () => (active ? observed.map((r) => (r.openEnded ? { ...r, end: now } : r)) : observed),
+        [active, observed, now]
     )
     useEffect(() => {
         if (!scope || !visible) return
@@ -166,7 +177,7 @@ export function ExecutionTimeline({
     }
     if (scope && round) pipelines.set(scope.instanceId, round.instance.title)
     const base = scoped.filter((r) => pipe === '*' || (r.pipe ?? '-') === pipe)
-    const recent = bounds(base, true)
+    const recent = bounds(base, true, now)
     const times = new Map<string, string>(
         periods.map((p) => [p, p === 'recent' && recent ? timeRange(recent, locale, false) : l[p]])
     )
@@ -174,15 +185,17 @@ export function ExecutionTimeline({
     const dayFormat = new Intl.DateTimeFormat(locale, { year: 'numeric', month: '2-digit', day: '2-digit' })
     for (const [key, day] of days) times.set(key, fmt(l.dayOf, { date: dayFormat.format(day.start) }))
     const activeDay = filters.date ? days.get(filters.date) : undefined
-    const window = activeDay ?? periodWindow(period, base, now)
+    const window = activeDay ?? (period === 'recent' ? recent : periodWindow(period, base, now))
     const filtered = base.filter(
         (r) =>
             (!window || overlaps(r, window)) &&
             (actor === '*' || r.actorKey === actor) &&
             (state === '*' || (state === 'retry' ? r.retry : state === r.status))
     )
-    const domain = window ?? bounds(filtered) ?? { start: now - 60000, end: now }
+    const domain = window ?? bounds(filtered, false, now) ?? { start: now - 60000, end: now }
     const peak = concurrency(filtered, domain)
+    const marker = fresh && hasLiveInterval(filtered, domain, now) ? now : undefined
+    const stale = !fresh && filtered.some((r) => r.openEnded || pendingRetry(r))
     const ordered = grouped(filtered, group)
     const current = Math.min(page, Math.max(0, Math.ceil(ordered.length / pageSize) - 1))
     const first = current * pageSize,
@@ -203,10 +216,12 @@ export function ExecutionTimeline({
         setPage(0)
     }
     function jump(row: Row) {
-        const i = ordered.indexOf(row)
+        // Linked attempts retain the observed row while a live row advances.
+        const matches = (candidate: Row) => candidate.attempt.id === row.attempt.id
+        const i = ordered.findIndex(matches)
         if (i === -1) {
             update({ ...defaults, period: 'all' })
-            setPage(Math.floor(grouped(rows, group).indexOf(row) / pageSize))
+            setPage(Math.floor(grouped(rows, group).findIndex(matches) / pageSize))
         } else setPage(Math.floor(i / pageSize))
         setSelected(row.attempt.id)
     }
@@ -320,6 +335,11 @@ export function ExecutionTimeline({
                         </Button>
                     </div>
                 )}
+                {stale && (
+                    <p role="status" className="text-xs text-muted-foreground">
+                        {l.stale}
+                    </p>
+                )}
                 <Summary rows={filtered} peak={peak} copy={copy} />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <ToggleGroup
@@ -348,13 +368,13 @@ export function ExecutionTimeline({
                     </ToggleGroup>
                     <Legend
                         copy={copy}
-                        hasDelegates={filtered.some((r) => r.parent)}
-                        hasRetry={filtered.some((r) => r.retry)}
+                        hasRunning={filtered.some((r) => r.status === 'running')}
+                        hasRetry={filtered.some((r) => r.retry || pendingRetry(r))}
                     />
                 </div>
                 {items.length ? (
                     <div ref={list} className="overflow-clip rounded-lg border">
-                        <Axis group={group} w={domain} peak={peak} copy={copy} />
+                        <Axis marker={marker} group={group} w={domain} peak={peak} copy={copy} />
                         {items.map((r, i) => {
                             const id = r.attempt.id,
                                 previous = items[i - 1]
@@ -373,6 +393,8 @@ export function ExecutionTimeline({
                                     <ExecutionRow
                                         r={r}
                                         w={domain}
+                                        marker={marker}
+                                        stale={stale}
                                         copy={copy}
                                         expanded={expanded}
                                         adjacent={!!parent && parent === previous && group !== 'byTask'}

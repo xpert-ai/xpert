@@ -5,7 +5,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { build } from 'esbuild'
 import { createRequire } from 'node:module'
 
-export async function buildRemoteReactComponent(root, outputDir = root) {
+export async function buildRemoteReactComponent(root, outputDir = root, { define } = {}) {
   const workspaceRoot = findWorkspaceRoot(root)
   const sourcePath = join(root, 'src', 'main.tsx')
   const scriptTargetPath = join(outputDir, 'app.js')
@@ -30,6 +30,7 @@ export async function buildRemoteReactComponent(root, outputDir = root) {
         }
       : undefined,
     define: {
+      ...define,
       'process.env.NODE_ENV': '"production"'
     },
     plugins: [xpertRemoteComponentPlugin()]
@@ -245,10 +246,10 @@ function prependAssetLicense(metafile, scriptPath, assetRoot) {
   writeFileSync(scriptPath, '/*!\n' + license + '\n*/\n' + readFileSync(scriptPath, 'utf8'))
 }
 
-export async function verifyRemoteReactComponent(root) {
+export async function verifyRemoteReactComponent(root, options) {
   const temp = mkdtempSync(join(tmpdir(), 'xpert-remote-verify-'))
   try {
-    await buildRemoteReactComponent(root, temp)
+    await buildRemoteReactComponent(root, temp, options)
     for (const file of ['app.js', 'app.css']) {
       if (!existsSync(join(root, file)) || !readFileSync(join(root, file)).equals(readFileSync(join(temp, file)))) {
         throw new Error(`Stale remote asset: ${join(root, file)}. Run its build.mjs before packaging.`)

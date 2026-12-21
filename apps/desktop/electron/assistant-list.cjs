@@ -1,3 +1,4 @@
+const { parseNavigation } = require('./navigation.cjs')
 const randomUUID = () => globalThis.crypto.randomUUID()
 
 const DEFAULT_SIDEBAR = { width: 320, collapsed: false, sections: [], items: [], copies: [] }
@@ -59,6 +60,20 @@ function createAssistantListMethods(ClientError) {
     return { id: value.id, title: text(value.title), threadId: text(value.threadId) }
   }
   return {
+    navigationState() {
+      if (!this.profile?.organizationId || !this.profile.user?.id) return undefined
+      return parseNavigation(this.sidebars[scope(this)]?.navigation)
+    },
+    rememberNavigation(input) {
+      const key = scope(this)
+      if (input?.scope !== key) throw new ClientError('The workspace changed. Please retry.', 409)
+      const navigation = parseNavigation(input.navigation)
+      if (!navigation) throw new ClientError('Unsupported operation.')
+      const value = this.sidebarState()
+      if (JSON.stringify(value.navigation) === JSON.stringify(navigation)) return
+      this.sidebars[key] = { ...value, navigation }
+      this.persist()
+    },
     rememberSession(input) {
       const key = scope(this)
       if (input?.scope !== key) throw new ClientError('The workspace changed. Please retry.', 409)

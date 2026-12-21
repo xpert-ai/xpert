@@ -13,7 +13,7 @@ import {
 import { BadRequestException, Controller, Get, Param, Query, UseGuards, UseInterceptors } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { AssertChatConversationAccessQuery } from '../../chat-conversation/queries/conversation-assert-access.query'
-import { assertPublicXpertSessionConversationAccess } from '../public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../authorization/assistant-conversation-access'
 import { AgentTranscriptService } from './agent-transcript.service'
 import { listQuery, ListQuery, readQuery, TranscriptQuery, BackgroundQuery } from './agent-transcript'
 import { AssistantThreadScopeGuard } from '../assistant-thread-scope.guard'

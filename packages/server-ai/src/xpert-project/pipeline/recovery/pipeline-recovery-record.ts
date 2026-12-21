@@ -6,7 +6,7 @@ import { projectionScope } from '../../services/task-projection/project-task-pro
 import { ProjectPipelineEventEntity, ProjectPipelineOperationEntity } from '../persistence/pipeline.entity'
 import { pipelineDigest, pipelineIdentity } from '../persistence/pipeline-identity'
 
-export const recoveryKeys = ['reconcile-result', 'retry-once'] as const
+export const recoveryKeys = ['reconcile-result', 'retry-once', 'retry-isolated-once'] as const
 export const recoveryRecordSchema = z
     .object({
         mode: z.enum(recoveryKeys),
@@ -45,9 +45,10 @@ export async function hasManualRetry(
         where: { ...projectionScope(c), nodeInstanceId: nodeId, attempt: attempts }
     })
     if (!row || row.state !== 'failed' || row.receipt?.status !== 'failed' || !row.terminalObservedAt) return false
+    const mode = row.receipt.code === 'ASSISTANT_OWNER_LOST_UNCONFIRMED' ? 'retry-isolated-once' : 'retry-once'
     const event = await manager.findOneBy(ProjectPipelineEventEntity, {
         ...projectionScope(c),
-        id: recoveryEventId(c, row.id, 'retry-once')
+        id: recoveryEventId(c, row.id, mode)
     })
     if (!event) return false
     const value = recoveryRecordSchema.parse(event.payload.recovery)
@@ -55,7 +56,7 @@ export async function hasManualRetry(
         event.instanceId === row.instanceId &&
         event.payload.roundId === row.roundId &&
         event.payload.operationId === row.id &&
-        value.mode === 'retry-once' &&
+        value.mode === mode &&
         value.attempt === attempts + 1 &&
         value.bindingDigest === recoveryVersion(row)
     )

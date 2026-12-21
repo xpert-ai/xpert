@@ -97,7 +97,8 @@ export const projectPipelineCatalogConfigureSchema = z
     requestId: z.string().uuid(),
     contributionKey: projectPipelineKeySchema,
     templateRef: projectPipelineRefSchema,
-    assistants: z.record(projectPipelineKeySchema, z.string().uuid()),
+    /** Administrator selections, keyed by the template's Assistant slots. */
+    appointmentIds: z.record(projectPipelineKeySchema, z.string().uuid()),
     runtimes: z.record(projectPipelineKeySchema, projectPipelineRuntimeSelectionSchema).optional(),
     nativeModelBudget: projectPipelineNativeModelBudgetSchema.optional(),
     parameters: z.record(projectPipelineKeySchema, projectPipelineJsonSchema)
@@ -128,12 +129,23 @@ export const projectPipelineCatalogSchema = z
       z
         .object({
           contributionKey: projectPipelineKeySchema,
+          /** Project members whose current appointments belong to this template's application. */
+          assistants: z.array(
+            z
+              .object({
+                id: z.string().uuid(),
+                name: z.string(),
+                publishedVersion: z.string(),
+                roleKey: projectPipelineKeySchema,
+                appointmentId: z.string().uuid()
+              })
+              .strict()
+          ),
           configuration: projectPipelineConfigurationSchema,
           form: projectPipelineConfigurationFormSchema.optional()
         })
         .strict()
     ),
-    assistants: z.array(z.object({ id: z.string().uuid(), name: z.string(), publishedVersion: z.string() }).strict()),
     runtimeBindings: z
       .array(
         z
@@ -222,7 +234,20 @@ export function parseProjectPipelineParameters(
 export function configureProjectPipelineFromForm(
   configuration: ProjectPipelineConfiguration,
   form: ProjectPipelineConfigurationForm,
-  input: Pick<ProjectPipelineCatalogConfigure, 'assistants' | 'runtimes' | 'parameters' | 'nativeModelBudget'>
+  input: Pick<ProjectPipelineCatalogConfigure, 'runtimes' | 'parameters' | 'nativeModelBudget'> & {
+    /** Trusted pairs resolved by the host. Neither identifier alone grants authority. */
+    assistants: Record<string, { xpertId: string; appointmentId: string }>
+  }
+): ProjectPipelineConfiguration {
+  return applyForm(configuration, form, input)
+}
+
+function applyForm(
+  configuration: ProjectPipelineConfiguration,
+  form: ProjectPipelineConfigurationForm,
+  input: Pick<ProjectPipelineCatalogConfigure, 'runtimes' | 'parameters' | 'nativeModelBudget'> & {
+    assistants: Record<string, { xpertId: string; appointmentId: string }> | null
+  }
 ): ProjectPipelineConfiguration {
   if (
     form.templateRef !== configuration.binding.templateRef ||
@@ -252,10 +277,11 @@ export function configureProjectPipelineFromForm(
   )
     throw new Error('PIPELINE_CONFIGURATION_SLOTS_INCOMPLETE')
   if (
-    !sameKeys(
-      Object.keys(input.assistants),
-      form.assistantSlots.map((item) => item.slot)
-    ) ||
+    (input.assistants !== null &&
+      !sameKeys(
+        Object.keys(input.assistants),
+        form.assistantSlots.map((item) => item.slot)
+      )) ||
     !sameKeys(
       Object.keys(runtimes),
       runtimeSlots.map((item) => item.slot)
@@ -283,7 +309,13 @@ export function configureProjectPipelineFromForm(
   for (const item of form.assistantSlots) {
     const executor = binding.executorBindings?.[item.slot]
     if (!executor || executor.kind !== 'assistant') throw new Error('PIPELINE_CONFIGURATION_SLOT_MISMATCH')
-    executor.selectionKey = z.string().uuid().parse(input.assistants[item.slot])
+    if (executor.selectionKey !== null || executor.appointmentId !== null)
+      throw new Error('PIPELINE_CONFIGURATION_TEMPLATE_SLOT_ASSIGNED')
+    if (input.assistants) {
+      const pair = input.assistants[item.slot]
+      executor.selectionKey = z.string().uuid().parse(pair.xpertId)
+      executor.appointmentId = z.string().uuid().parse(pair.appointmentId)
+    }
   }
   for (const item of runtimeSlots) {
     const executor = binding.executorBindings[item.slot]
@@ -300,16 +332,14 @@ export function configureProjectPipelineFromForm(
   return projectPipelineConfigurationSchema.parse({ ...configuration, binding })
 }
 
-/** Registration validates defaults without requiring portable Assistant placeholders to be UUIDs. */
+/** A portable Assistant slot carries no instance or appointment. */
 export function validateProjectPipelineConfigurationForm(
   configuration: ProjectPipelineConfiguration,
   form: ProjectPipelineConfigurationForm
 ) {
-  return configureProjectPipelineFromForm(configuration, form, {
+  return applyForm(configuration, form, {
     ...(form.nativeModelBudget ? { nativeModelBudget: configuration.binding.limits?.nativeModelBudget } : {}),
-    assistants: Object.fromEntries(
-      form.assistantSlots.map((item) => [item.slot, '00000000-0000-4000-8000-000000000001'])
-    ),
+    assistants: null,
     runtimes: Object.fromEntries(
       (form.runtimeSlots ?? []).map((item) => [
         item.slot,

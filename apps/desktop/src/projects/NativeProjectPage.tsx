@@ -22,7 +22,7 @@ import { ProjectConversations } from './ProjectConversations'
 import { ProjectLibrary } from './ProjectLibrary'
 import type { ProjectLeaveGuard } from './content-bridge'
 import { ProjectAssistantPopover } from './ProjectAssistantPopover'
-import type { Bot } from '../types'
+import type { Bot, ProjectPosition } from '../types'
 import { dateLabel, Empty, ResourceState, Status, useProjectResource } from './project-ui'
 import type { ProjectPageData, ProjectScope } from './project-types'
 import { projectTypeTitle } from './project-groups'
@@ -43,8 +43,12 @@ export function NativeProjectPage({
   leaveGuard,
   onExpert,
   onConversation,
+  position,
+  onPosition,
   renderAssistantChat
 }: {
+  position?: ProjectPosition
+  onPosition?: (patch: Partial<Omit<ProjectPosition, 'id'>>) => void
   scope: ProjectScope
   project: ProjectDirectoryItem
   active: boolean
@@ -61,8 +65,8 @@ export function NativeProjectPage({
     else if (target.target === 'external') window.open(target.url, '_blank', 'noopener,noreferrer')
     else setDetail(target)
   }
-  const [tab, setTab] = useState('overview')
-  const [visited, setVisited] = useState(new Set(['overview']))
+  const [tab, setTab] = useState(() => tabs.find((item) => item.id === position?.tab)?.id ?? 'overview')
+  const [visited, setVisited] = useState(() => new Set([tab]))
   const [savedAssistant, setSavedAssistant] = useState<{ page: ProjectPageData; id: string | null } | null>(null)
   const [revision, setRevision] = useState(0)
   // Refresh facts on returning from an Assistant; mounted tabs keep their local navigation and drafts.
@@ -81,6 +85,7 @@ export function NativeProjectPage({
   const selectTab = async (value: string) => {
     if (tab === 'library' && value !== tab && guard.current && !(await guard.current())) return
     setTab(value)
+    onPosition?.({ tab: value })
     setVisited((visited) => new Set([...visited, value]))
   }
   return (
@@ -248,6 +253,8 @@ export function NativeProjectPage({
                   <ProjectWorkbenchView
                     scope={scope}
                     viewKey="platform.project-tasks__timeline"
+                    initialTab={position?.tasks}
+                    onTab={(value) => onPosition?.({ tasks: value })}
                     active={active && tab === 'tasks' && !detail && !resource.error}
                     onNavigate={navigateView}
                   />
@@ -279,6 +286,8 @@ export function NativeProjectPage({
                   <ProjectWorkbenchView
                     scope={scope}
                     viewKey="platform.project-configuration__configuration"
+                    initialTab={position?.settings}
+                    onTab={(value) => onPosition?.({ settings: value })}
                     active={active && tab === 'settings' && !detail && !resource.error}
                     onNavigate={navigateView}
                   />

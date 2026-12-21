@@ -116,7 +116,8 @@ describe('AgentViewHostDefinition', () => {
             {} as any,
             createProfileIdentity(),
             applicationRuntime,
-            { evaluateMany: jest.fn() }
+            { evaluateMany: jest.fn() },
+            { execute: jest.fn().mockResolvedValue([]) }
         )
 
         expect(definition.slots.filter((slot) => slot.key.startsWith('agent.workbench'))).toEqual([
@@ -222,7 +223,8 @@ describe('AgentViewHostDefinition', () => {
             {} as never,
             createProfileIdentity(),
             createApplicationRuntime(),
-            { evaluateMany: jest.fn() }
+            { evaluateMany: jest.fn() },
+            { execute: jest.fn().mockResolvedValue([]) }
         )
 
         try {
@@ -275,7 +277,8 @@ describe('AgentViewHostDefinition', () => {
             {} as never,
             createProfileIdentity(),
             createApplicationRuntime(),
-            { evaluateMany: jest.fn() }
+            { evaluateMany: jest.fn() },
+            { execute: jest.fn().mockResolvedValue([]) }
         )
 
         const resolved = await definition.resolve('agent-host-1', {
@@ -331,7 +334,8 @@ describe('AgentViewHostDefinition', () => {
                 {} as never,
                 createProfileIdentity(),
                 createApplicationRuntime(),
-                { evaluateMany: jest.fn() }
+                { evaluateMany: jest.fn() },
+                { execute: jest.fn().mockResolvedValue([]) }
             )
             const result = definition.resolve(xpert.id, { runtimeScope: { projectId: 'project-1' } })
             expect((await result)?.context.runtimeScope?.projectAccess).toMatchObject({
@@ -357,7 +361,8 @@ describe('AgentViewHostDefinition', () => {
                 volume as never,
                 createProfileIdentity(),
                 createApplicationRuntime(),
-                { evaluateMany: jest.fn() }
+                { evaluateMany: jest.fn() },
+                { execute: jest.fn().mockResolvedValue([]) }
             )
             const failure = new Error('upload limit exceeded')
             const execute = jest.fn().mockRejectedValueOnce(failure)
@@ -394,7 +399,8 @@ describe('AgentViewHostDefinition', () => {
             volume as never,
             createProfileIdentity(),
             createApplicationRuntime(),
-            { evaluateMany: jest.fn() }
+            { evaluateMany: jest.fn() },
+            { execute: jest.fn().mockResolvedValue([]) }
         )
         const request = { input: { businessField: 'value' } }
         await expect(
@@ -428,7 +434,8 @@ describe('AgentViewHostDefinition', () => {
             volume as never,
             createProfileIdentity(),
             createApplicationRuntime(),
-            { evaluateMany: jest.fn() }
+            { evaluateMany: jest.fn() },
+            { execute: jest.fn().mockResolvedValue([]) }
         )
         await expect(
             definition.prepareFileAction(
@@ -522,7 +529,8 @@ describe('AgentViewHostDefinition', () => {
             {} as any,
             createProfileIdentity(),
             createApplicationRuntime(),
-            { evaluateMany: jest.fn() }
+            { evaluateMany: jest.fn() },
+            { execute: jest.fn().mockResolvedValue([]) }
         )
 
         const resolved = await definition.resolve(requester.id)
@@ -622,7 +630,8 @@ describe('AgentViewHostDefinition', () => {
             {} as ConstructorParameters<typeof AgentViewHostDefinition>[6],
             createProfileIdentity(),
             createApplicationRuntime(),
-            { evaluateMany: jest.fn() }
+            { evaluateMany: jest.fn() },
+            { execute: jest.fn().mockResolvedValue([]) }
         )
 
         const published = await definition.resolve('agent-host-1')
@@ -682,7 +691,8 @@ describe('AgentViewHostDefinition', () => {
             {} as ConstructorParameters<typeof AgentViewHostDefinition>[6],
             createProfileIdentity(),
             createApplicationRuntime(),
-            { evaluateMany: jest.fn() }
+            { evaluateMany: jest.fn() },
+            { execute: jest.fn().mockResolvedValue([]) }
         )
         const permission = jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
         const context = { hostId: 'agent-host-1' } as XpertViewHostContext
@@ -721,7 +731,8 @@ describe('AgentViewHostDefinition', () => {
                 {} as never,
                 createProfileIdentity(),
                 createApplicationRuntime(),
-                { evaluateMany: jest.fn() }
+                { evaluateMany: jest.fn() },
+                { execute: jest.fn().mockResolvedValue([]) }
             )
             const permission = jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
             const context = { hostId: 'personal-assistant' } as XpertViewHostContext
@@ -766,7 +777,8 @@ describe('AgentViewHostDefinition', () => {
             volumeClient as never,
             createProfileIdentity(),
             createApplicationRuntime(),
-            { evaluateMany: jest.fn() }
+            { evaluateMany: jest.fn() },
+            { execute: jest.fn().mockResolvedValue([]) }
         )
 
         const commands = {

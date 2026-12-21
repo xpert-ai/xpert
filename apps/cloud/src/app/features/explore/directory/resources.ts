@@ -29,6 +29,12 @@ export interface ExpertRow extends ResourceRow {
   agentCount?: number
 }
 
+export interface TemplateRow extends ResourceRow {
+  kind: 'templates'
+  category: string
+  details: () => void
+}
+
 // Give each resource type a place in the first screen, preserving rank within each source.
 export function interleave<T>(groups: readonly (readonly T[])[]): T[] {
   const rows: T[] = []
@@ -41,7 +47,7 @@ export function interleave<T>(groups: readonly (readonly T[])[]): T[] {
   return rows
 }
 
-export function catalogGroups(catalog: ExploreAgentSquareComponent): [ExpertRow[], ResourceRow[], ResourceRow[]] {
+export function catalogGroups(catalog: ExploreAgentSquareComponent): [ExpertRow[], ResourceRow[], TemplateRow[]] {
   const mixed = catalog.directory()
   const applications = mixed
     ? [...catalog.filteredApplications()].sort(
@@ -83,9 +89,11 @@ export function catalogGroups(catalog: ExploreAgentSquareComponent): [ExpertRow[
       })
     ),
     catalog.filteredTemplates().map(
-      (item): ResourceRow => ({
+      (item): TemplateRow => ({
         key: 'template-' + item.id,
         kind: 'templates',
+        avatar: item.avatar,
+        category: item.category,
         title: catalog.templateTitle(item),
         subtitle: mixed ? undefined : catalog.templateProvider(item),
         description: catalog.templateSummary(item),

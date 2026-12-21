@@ -1,3 +1,4 @@
+import { CodingToolCatalogBinding } from './coding-tool-catalog.binding'
 import { AssistantPrincipalModule } from '../xpert/assistant-principal/assistant-principal.module'
 import { ResolveAssistantExecutionIdentityHandler } from './resolve-assistant-execution-identity.handler'
 import { Xpert } from '../xpert/xpert.entity'
@@ -90,4 +91,8 @@ import { MembershipPointLedger } from '../membership/membership-point-ledger.ent
         ModelExecutionMeteringService
     ]
 })
-export class ModelExecutionModule {}
+export class ModelExecutionModule {
+    constructor(catalog: CodingToolCatalogBinding, policies: ModelExecutionPolicyService) {
+        catalog.connect(policies)
+    }
+}

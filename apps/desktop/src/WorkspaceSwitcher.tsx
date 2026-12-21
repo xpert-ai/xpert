@@ -3,6 +3,7 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
+  Badge,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -14,12 +15,19 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger
 } from '@xpert-ai/shadcn-ui'
-import { Check, ChevronDown } from '@/icons/hugeicons'
-import { t } from './i18n'
+import { Check, ChevronDown, Globe, UserRound, Users } from '@/icons/hugeicons'
+import { cn } from '@/lib/utils'
+import { getLocale, t } from './i18n'
 import type { DiscoveryWorkspace } from './catalog-types'
 import type { Profile } from './types'
 
@@ -46,10 +54,12 @@ function OrganizationSwitcher({
   profile,
   pending,
   onSelect,
+  onApplications,
   onRefresh
 }: {
   profile: Profile
   pending: boolean
+  onApplications?: () => void
   onSelect: (id: string) => void
   onRefresh: () => void
 }) {
@@ -92,8 +102,99 @@ function OrganizationSwitcher({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        {onApplications && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onApplications}>{t('Set up organization apps')}</DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+function workspaceScope(scope: DiscoveryWorkspace['scope']) {
+  switch (scope) {
+    case 'organization':
+      return { label: t('Organization'), Icon: Users }
+    case 'personal':
+      return { label: t('Personal scope'), Icon: UserRound }
+    case 'tenant':
+      return { label: t('Tenant'), Icon: Globe }
+  }
+}
+
+function workspaceDetails(item: DiscoveryWorkspace) {
+  const details = item.disambiguation
+  if (!details) return null
+  const createdAt = details.createdAt
+    ? new Date(details.createdAt).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'medium' })
+    : t('Unknown')
+  return [t('Created by') + ' · ' + (details.creator || t('Unknown')), t('Created at') + ' · ' + createdAt]
+}
+
+function WorkspaceChoice({
+  item,
+  checked,
+  highlighted,
+  select
+}: {
+  item: DiscoveryWorkspace
+  checked: boolean
+  highlighted?: boolean
+  select: (id: string) => void
+}) {
+  const scope = workspaceScope(item.scope)
+  const details = workspaceDetails(item)
+  const [hovered, setHovered] = useState(false)
+  const label = (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      {scope && <scope.Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
+      <span className="min-w-0 flex-1 truncate" title={details ? undefined : item.name}>
+        {item.name}
+      </span>
+      {!item.canWrite && <span className="shrink-0 text-xs text-muted-foreground">{t('Read only')}</span>}
+      {scope && (
+        <Badge
+          aria-hidden="true"
+          variant="secondary"
+          className={cn(
+            'rounded-md font-normal',
+            !highlighted && 'hidden',
+            highlighted === undefined && 'group-hover/command-item:inline-flex'
+          )}
+        >
+          {scope.label}
+        </Badge>
+      )}
+      {checked && <span className="sr-only">{t('Selected')}</span>}
+    </span>
+  )
+  return (
+    <CommandItem
+      value={item.id}
+      keywords={scope ? [item.name, scope.label] : [item.name]}
+      data-checked={checked}
+      className="data-[checked=false]:[&>svg:last-child]:hidden"
+      aria-description={[scope?.label, ...(details ?? [])].filter(Boolean).join(', ') || undefined}
+      onSelect={() => select(item.id)}
+    >
+      {details ? (
+        <Tooltip open={highlighted ?? hovered} onOpenChange={setHovered} delayDuration={250}>
+          <TooltipTrigger asChild>{label}</TooltipTrigger>
+          <TooltipContent side="right" sideOffset={checked ? 32 : 8} className="flex-col items-start break-words">
+            <strong className="max-w-full">{item.name}</strong>
+            {details.map((line) => (
+              <span key={line} className="max-w-full">
+                {line}
+              </span>
+            ))}
+          </TooltipContent>
+        </Tooltip>
+      ) : (
+        label
+      )}
+    </CommandItem>
   )
 }
 
@@ -106,6 +207,7 @@ export function WorkspaceSwitcher({
   error,
   onWorkspace,
   onOrganization,
+  onApplications,
   onRefreshOrganizations,
   onRefreshWorkspaces
 }: {
@@ -117,14 +219,21 @@ export function WorkspaceSwitcher({
   error: string
   onWorkspace: (id: string) => void
   onOrganization: (id: string) => void
+  onApplications?: () => void
   onRefreshOrganizations: () => void
   onRefreshWorkspaces: () => void
 }) {
   const organization = profile.organizations.find((item) => item.id === profile.organizationId)
   const workspace = workspaces.find((item) => item.id === workspaceId)
   const workspaceName = workspace?.name ?? t('All assistants')
-  const scopeLabel = `${organization?.name ?? t('No organization')} / ${workspaceName}`
+  const scope = workspace && workspaceScope(workspace.scope)
+  const scopeLabel = [organization?.name ?? t('No organization'), workspaceName, scope?.label]
+    .filter(Boolean)
+    .join(' / ')
+  const description = [scopeLabel, ...((workspace && workspaceDetails(workspace)) || [])].join('\n')
   const [open, setOpen] = useState(false)
+  const [highlight, setHighlight] = useState('')
+  const [keyboard, setKeyboard] = useState(false)
   const searchInput = useRef<HTMLInputElement>(null)
   function selectWorkspace(id: string) {
     onWorkspace(id)
@@ -136,6 +245,7 @@ export function WorkspaceSwitcher({
         profile={profile}
         pending={pending}
         onSelect={onOrganization}
+        onApplications={onApplications}
         onRefresh={onRefreshOrganizations}
       />
     )
@@ -144,6 +254,8 @@ export function WorkspaceSwitcher({
       open={open}
       onOpenChange={(open) => {
         setOpen(open)
+        setKeyboard(false)
+        setHighlight('')
         // Keep the menu's first paint ahead of the parent refresh and its assistant list render.
         if (open) startTransition(onRefreshWorkspaces)
       }}
@@ -154,9 +266,10 @@ export function WorkspaceSwitcher({
           disabled={pending}
           className="h-(--desktop-control-size) w-full min-w-0 flex-1 gap-1.5 px-2"
           aria-label={t('Search workspaces')}
-          aria-description={scopeLabel}
-          title={scopeLabel}
+          aria-description={description}
+          title={description}
         >
+          {scope && <scope.Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
           <span className="min-w-0 flex-1 truncate text-left text-sm font-normal text-muted-foreground">
             {workspaceName}
           </span>
@@ -171,13 +284,18 @@ export function WorkspaceSwitcher({
           event.preventDefault()
           searchInput.current?.focus()
         }}
-        className="max-h-(--radix-popover-content-available-height) w-72 max-w-(--radix-popover-content-available-width) gap-0 overflow-hidden p-1"
+        className="max-h-(--radix-popover-content-available-height) w-80 max-w-(--radix-popover-content-available-width) gap-0 overflow-hidden p-1"
       >
         <Command
           label={t('Search workspaces')}
           filter={(_value, query, keywords) =>
-            keywords?.[0]?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) ? 1 : 0
+            keywords?.some((keyword) => keyword.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) ? 1 : 0
           }
+          value={highlight}
+          onValueChange={setHighlight}
+          onKeyDownCapture={(event) => setKeyboard(['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key))}
+          onPointerMoveCapture={() => setKeyboard(false)}
+          onBlurCapture={() => setKeyboard(false)}
           className="h-auto min-h-0 p-0"
         >
           <CommandInput ref={searchInput} placeholder={t('Search workspaces')} aria-label={t('Search workspaces')} />
@@ -195,21 +313,17 @@ export function WorkspaceSwitcher({
           </Button>
           <CommandList className="mt-1 min-h-0 max-h-64 overflow-y-auto overscroll-contain border-t py-1 [scrollbar-width:thin] [&::-webkit-scrollbar]:block">
             {!error && <CommandEmpty>{t('No matching results')}</CommandEmpty>}
-            {workspaces.map((item) => (
-              <CommandItem
-                key={item.id}
-                value={item.id}
-                keywords={[item.name]}
-                data-checked={workspaceId === item.id}
-                onSelect={() => selectWorkspace(item.id)}
-              >
-                <span className="min-w-0 truncate" title={item.name}>
-                  {item.name}
-                </span>
-                {!item.canWrite && <span className="shrink-0 text-xs text-muted-foreground">{t('Read only')}</span>}
-                {workspaceId === item.id && <span className="sr-only">{t('Selected')}</span>}
-              </CommandItem>
-            ))}
+            <TooltipProvider>
+              {workspaces.map((item) => (
+                <WorkspaceChoice
+                  key={item.id}
+                  item={item}
+                  checked={workspaceId === item.id}
+                  highlighted={keyboard ? highlight === item.id : undefined}
+                  select={selectWorkspace}
+                />
+              ))}
+            </TooltipProvider>
           </CommandList>
         </Command>
         {error && (

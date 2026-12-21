@@ -14,7 +14,6 @@ jest.mock('../../prompt-workflow/prompt-workflow.service', () => ({
 
 import { RuntimeCapabilitiesService } from './runtime-capabilities.service'
 import { RuntimeCommandService } from './runtime-command.service'
-import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
 import { XpertProjectContentService } from '../../xpert-project/services/project-content.service'
 
 describe('RuntimeCapabilitiesService', () => {
@@ -65,9 +64,9 @@ describe('RuntimeCapabilitiesService', () => {
                 {
                     getUserPreferenceByAssistantId: jest.fn(async () => null)
                 } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[4],
-                { assertCanUseXpert: jest.fn() } as unknown as XpertProjectAccessService,
+                { assertAllowed: jest.fn() } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[5],
                 { listSkills: jest.fn() } as unknown as XpertProjectContentService,
-                {} as never
+                { resolveAssistant: jest.fn().mockResolvedValue(null) } as never
             )
 
             const result = await service.getRuntimeCapabilities({
@@ -148,9 +147,9 @@ describe('RuntimeCapabilitiesService', () => {
             {
                 getUserPreferenceByAssistantId: jest.fn(async () => null)
             } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[4],
-            { assertCanUseXpert: jest.fn() } as unknown as XpertProjectAccessService,
+            { assertAllowed: jest.fn() } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[5],
             { listSkills: jest.fn() } as unknown as XpertProjectContentService,
-            {} as never
+            { resolveAssistant: jest.fn().mockResolvedValue(null) } as never
         )
 
         const result = await service.getRuntimeCapabilities({
@@ -216,9 +215,9 @@ describe('RuntimeCapabilitiesService', () => {
             { getUserPreferenceByAssistantId } as unknown as ConstructorParameters<
                 typeof RuntimeCapabilitiesService
             >[4],
-            { assertCanUseXpert: jest.fn() } as unknown as XpertProjectAccessService,
+            { assertAllowed: jest.fn() } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[5],
             { listSkills: jest.fn() } as unknown as XpertProjectContentService,
-            {} as never
+            { resolveAssistant: jest.fn().mockResolvedValue(null) } as never
         )
 
         await expect(
@@ -288,12 +287,12 @@ describe('RuntimeCapabilitiesService', () => {
                     })
                 } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[4],
                 {
-                    assertCanUseXpert: async () => ({ project: { id: projectId, name: 'Project' } })
-                } as unknown as XpertProjectAccessService,
+                    assertAllowed: async () => ({ project: { id: projectId, name: 'Project' } })
+                } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[5],
                 {
                     listSkills: async () => ({ items: [{ id: 'writing', name: 'writing', enabled: true }] })
                 } as unknown as XpertProjectContentService,
-                {} as never
+                { resolveAssistant: jest.fn().mockResolvedValue(null) } as never
             )
             const result = await service.getRuntimeCapabilities(
                 {
@@ -344,7 +343,7 @@ describe('RuntimeCapabilitiesService', () => {
                 }
             ]
         }))
-        const assertCanUseXpert = jest.fn(async () => ({
+        const assertAllowed = jest.fn(async () => ({
             project: { id: 'project-1', name: 'Workbench 1' },
             role: 'member'
         }))
@@ -384,9 +383,9 @@ describe('RuntimeCapabilitiesService', () => {
             {
                 getUserPreferenceByAssistantId: jest.fn(async () => null)
             } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[4],
-            { assertCanUseXpert } as unknown as XpertProjectAccessService,
+            { assertAllowed } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[5],
             { listSkills } as unknown as XpertProjectContentService,
-            {} as never
+            { resolveAssistant: jest.fn().mockResolvedValue(null) } as never
         )
 
         const result = await service.getRuntimeCapabilities(
@@ -414,7 +413,7 @@ describe('RuntimeCapabilitiesService', () => {
             'project-1'
         )
 
-        expect(assertCanUseXpert).toHaveBeenCalledWith('project-1', 'xpert-1')
+        expect(assertAllowed).toHaveBeenCalledWith('project-1', 'xpert-1')
         expect(listSkills).toHaveBeenCalledWith('project-1')
         expect(getAllByWorkspaceForRuntime.mock.calls[0].slice(0, 3)).toEqual([
             'workspace-1',

@@ -211,6 +211,59 @@ describe('createMapStreamEvents', () => {
         expect(output.artifact).toEqual({ token: 'private token' })
     })
 
+    function toolEvents() {
+        const next = jest.fn()
+        const subscriber = new Subscriber({ next, error: jest.fn(), complete: jest.fn() })
+        return { next, map: createMapStreamEvents(new Logger(), subscriber, { unmutes: [] }) }
+    }
+
+    it.each([true, false])('uses the final result and original presentation (native end emitted: %s)', (nativeEnd) => {
+        const { next, map } = toolEvents()
+        const metadata = {
+            tool_call_id: 'call',
+            toolNodeAttempt: 'run',
+            executionId: 'execution',
+            toolDisplay: { tool: 'inspect', title: () => ({ en_US: 'Inspect evidence' }) },
+            publicToolPresentation: { tool: 'inspect', input: () => ({ op: 'read' }), output: () => 'safe' }
+        }
+        const call = { tags: [], name: 'inspect', run_id: 'run', metadata }
+        map({ ...call, event: 'on_tool_start', data: { input: {} } })
+        const count = next.mock.calls.length
+        if (nativeEnd) map({ ...call, event: 'on_tool_end', data: { output: 'intermediate' } })
+        const complete = (id: string) =>
+            map({
+                tags: [],
+                name: ChatMessageEventTypeEnum.ON_TOOL_END,
+                event: 'on_custom_event',
+                data: { attemptId: 'run', id, output: new ToolMessage({ tool_call_id: id, content: 'private' }) }
+            })
+        complete('unrelated')
+        expect(next).toHaveBeenCalledTimes(count)
+        complete('call')
+        complete('call')
+        expect(next).toHaveBeenCalledTimes(count + 1)
+        expect(next.mock.lastCall[0].data.data).toMatchObject({
+            id: 'call',
+            executionId: 'execution',
+            data: { status: 'success', title: 'Inspect evidence', output: 'safe' }
+        })
+        expect(JSON.stringify(next.mock.calls)).not.toMatch(/intermediate|private/)
+    })
+
+    it('does not delay unrelated tool results with a selection-shaped payload', () => {
+        const { next, map } = toolEvents()
+        const payload = { ok: true, executed: false, status: 'awaiting_selection', widgetId: 'unrelated' }
+        const call = {
+            name: 'inspect',
+            tags: [],
+            run_id: 'other',
+            metadata: { tool_call_id: 'child', toolNodeAttempt: 'parent' }
+        }
+        map({ ...call, event: 'on_tool_start', data: { input: {} } })
+        map({ ...call, event: 'on_tool_end', data: { output: payload } })
+        expect(next.mock.lastCall[0].data.data).toMatchObject({ id: 'child', data: { status: 'success' } })
+    })
+
     it('keeps widget payloads out of the saved tool row when both originate from the same call', () => {
         const history = { id: 'reply', role: 'ai', content: '' } as CopilotChatMessage
         const next = ({ data }) => appendMessageContent(history, data.data)
@@ -915,5 +968,29 @@ describe('createMapStreamEvents', () => {
                 items: []
             }
         })
+    })
+})
+
+it('keeps agent widget actions in the component stream', () => {
+    const next = jest.fn()
+    const map = createMapStreamEvents(new Logger(), new Subscriber({ next, error: jest.fn(), complete: jest.fn() }), {
+        unmutes: []
+    })
+    map({
+        event: 'on_custom_event',
+        name: ChatMessageEventTypeEnum.ON_TOOL_MESSAGE,
+        tags: [],
+        metadata: {},
+        run_id: 'widget-run',
+        data: {
+            id: 'widget-call',
+            category: 'Computer',
+            type: 'Widget',
+            widgets: [{ name: 'example_picker', agentActions: ['select_record'], messages: [] }]
+        }
+    })
+    expect(next.mock.lastCall[0].data).toMatchObject({
+        type: ChatMessageTypeEnum.MESSAGE,
+        data: { data: { widgets: [{ agentActions: ['select_record'] }] } }
     })
 })

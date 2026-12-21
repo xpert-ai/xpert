@@ -10,6 +10,8 @@ export function TemplateRequirements({
   onCapabilities,
   model,
   onModel,
+  following,
+  onFollow,
   realtimeVoice,
   onRealtimeVoice,
   disabled
@@ -18,6 +20,8 @@ export function TemplateRequirements({
   capabilities: string[]
   onCapabilities: (capabilities: string[]) => void
   model: string
+  following?: boolean
+  onFollow?: (follow: boolean) => void
   onModel: (model: string) => void
   realtimeVoice?: VoiceSelection
   onRealtimeVoice?: (selection: VoiceSelection) => void
@@ -42,6 +46,12 @@ export function TemplateRequirements({
           />
         </div>
       ))}
+      {preflight.requiresModel && preflight.defaultModelRole && preflight.defaultModelId && onFollow && (
+        <Label className="flex items-center justify-between gap-3">
+          {t('Follow system default model')}
+          <Switch checked={!!following} onCheckedChange={onFollow} disabled={disabled} />
+        </Label>
+      )}
       {preflight.requiresModel && preflight.models.length > 0 && (
         <ModelCascader
           id="template-model"

@@ -75,7 +75,9 @@ import { KnowledgebaseModule } from '../knowledgebase/management/knowledgebase.m
 import { Knowledgebase } from '../knowledgebase/persistence/knowledgebase.entity'
 import { CopilotModule } from '../copilot/copilot.module'
 import { Xpert } from '../xpert/xpert.entity'
+import { ApplicationRoleSharingController } from './role-sharing/role-sharing.controller'
 import { PluginApplicationController } from './application/plugin-application.controller'
+import { AssistantAppointmentModule } from '../assistant-appointment/assistant-appointment.module'
 import { PluginApplicationInstallation } from './plugin-application-installation.entity'
 import { ApplicationAssistantModelsService } from './application/application-assistant-models.service'
 import { PluginApplicationService } from './application/plugin-application.service'
@@ -129,6 +131,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         EnvironmentModule,
         forwardRef(() => XpertModule),
         XpertTemplateModule,
+        AssistantAppointmentModule,
         forwardRef(() => SkillPackageModule),
         forwardRef(() => XpertToolsetModule),
         forwardRef(() => XpertWorkspaceModule),
@@ -140,6 +143,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         ApplicationModelSetupController,
         PluginResourceController,
         PluginApplicationController,
+        ApplicationRoleSharingController,
         TemplateInstallationController,
         AppPlatformController
     ],

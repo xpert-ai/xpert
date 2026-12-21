@@ -1,3 +1,4 @@
+import type { UsageManagementMethods } from './usage/management'
 import type { Announcement, NotificationSnapshot, UserNotification } from '@xpert-ai/contracts'
 import type { PluginLibrary } from './plugin-library-types'
 import type { CertificateCheck, ConnectionUrlField } from './connection/certificate-types'
@@ -65,7 +66,24 @@ export interface Profile {
   organizations: { id: string; name: string; imageUrl?: string | null }[]
   organizationId: string | null
 }
+export interface ProjectPosition {
+  id: string
+  tab: string
+  tasks?: string
+  settings?: string
+}
+export interface DesktopNavigation {
+  tab: 'experts' | 'groups' | 'projects'
+  workspaceId: string
+  groupId?: string
+  project?: {
+    id: string
+    chat?: { assistantId: string; conversationId?: string; threadId?: string; executionId?: string }
+  }
+  projects: ProjectPosition[]
+}
 export interface AppState {
+  navigation?: DesktopNavigation
   config: ConnectionConfig
   needsComputerSetup: boolean
   needsLanguageSelection: boolean
@@ -131,7 +149,7 @@ export interface WorkbenchSession {
   secret: string
   organizationId?: string
 }
-export interface HostMethods {
+export interface HostMethods extends UsageManagementMethods {
   notificationPreferences: {
     input: void
     output: import('@xpert-ai/contracts').OutputPreferenceForm
@@ -149,6 +167,7 @@ export interface HostMethods {
     output: { read: true; items?: import('@xpert-ai/contracts').AgentOutputItem[]; notification?: UserNotification }
   }
   restoreSession: { input: undefined; output: DesktopLastSession | null }
+  rememberNavigation: { input: { scope: string; navigation: DesktopNavigation }; output: void }
   rememberSession: { input: { scope: string; session: DesktopLastSession }; output: void }
   bosiOnboarding: { input: undefined; output: import('@xpert-ai/contracts').BosiOnboardingCatalog }
   bosiChoose: {
@@ -341,6 +360,10 @@ export interface HostMethods {
     input: { sessionId: string; commandKey: string; payload: unknown }
     output: import('./projects/project-view-types').ProjectViewNavigation
   }
+  organizationEntry: { input: string; output: { allowed: boolean; show: boolean } }
+  openApplicationView: { input: { organizationId: string; mode: 'setup' | 'discover' }; output: ProfileViewSession }
+  closeApplicationView: { input: string; output: { closed: boolean } }
+  applicationViewRequest: { input: ProfileViewRequest; output: unknown }
   openProfileView: {
     input: { botId: string; viewKey: string } | { scope: 'personal-inbox'; viewKey: string }
     output: ProfileViewSession
@@ -476,17 +499,17 @@ export interface HostMethods {
     input: { artifactId: string; artifactVersionId: string }
     output: { base64: string; sha256: string; size: number; mimeType: string; name: string }
   }
-  templateCatalogPage: { input: { offset: number }; output: { items: CatalogItem[]; nextOffset: number | null } }
+  templateCatalogPage: { input: { offset: number }; output: { items: CatalogListItem[]; nextOffset: number | null } }
   expertCatalogPage: {
     input: { offset: number }
-    output: { items: CatalogItem[]; total: number; nextOffset: number | null }
+    output: { items: CatalogListItem[]; total: number; nextOffset: number | null }
   }
   cardImages: {
-    input: { kind: 'experts'; id: string } | { kind: 'applications'; pluginName: string; appName: string }
-    output: { avatar?: string | null; cover?: string; icon?: string }
+    input: { kind: 'experts'; id: string }
+    output: { avatar?: string | null }
   }
   catalogAvatar: { input: string; output: string | null }
-  listCatalog: { input: CatalogItem['kind']; output: CatalogItem[] }
+  listCatalog: { input: CatalogListItem['kind']; output: CatalogListItem[] }
   requestExpertAccess: { input: { id: string; reason: string }; output: ExpertItem }
   applicationSetup: { input: ApplicationInput; output: ApplicationSetup }
   applicationNotificationSettings: {
@@ -549,32 +572,6 @@ export interface HostMethods {
     input: { workspaceId: string; skip: number }
     output: { items: import('@xpert-ai/contracts').TemplateInstallation[]; total: number }
   }
-  templatePublicationPreview: {
-    input: { botId: string }
-    output: import('@xpert-ai/contracts').TemplatePublicationPreview
-  }
-  templateUpgradeSources: { input: { botId: string }; output: import('@xpert-ai/contracts').TemplateUpgradeSource[] }
-  templateUpgradePreview: {
-    input: { botId: string; targetTemplateId?: string }
-    output: import('@xpert-ai/contracts').TemplateUpgradePreview
-  }
-  publishAssistantTemplate: {
-    input: { botId: string; input: import('@xpert-ai/contracts').TemplatePublicationInput }
-    output: NonNullable<import('@xpert-ai/contracts').TemplatePublicationPreview['publication']>
-  }
-  revokeAssistantTemplate: { input: { botId: string }; output: { revoked: boolean } }
-  applyTemplateUpgrade: {
-    input: { botId: string; input: import('@xpert-ai/contracts').TemplateUpgradeInput }
-    output: import('@xpert-ai/contracts').TemplateUpgradeOperation
-  }
-  resumeTemplateUpgrade: {
-    input: { botId: string; operationId: string }
-    output: import('@xpert-ai/contracts').TemplateUpgradeOperation
-  }
-  rollbackTemplateUpgrade: {
-    input: { botId: string; operationId: string }
-    output: import('@xpert-ai/contracts').TemplateUpgradeOperation
-  }
   templateCatalogItem: { input: { id: string }; output: import('./catalog-types').TemplateItem }
   logout: { input: undefined; output: AppState }
 }
@@ -629,7 +626,7 @@ declare global {
 import type {
   ApplicationInput,
   ApplicationSetup,
-  CatalogItem,
+  CatalogListItem,
   WorkspaceConnectorItem,
   WorkspaceTarget,
   DiscoveryWorkspace,

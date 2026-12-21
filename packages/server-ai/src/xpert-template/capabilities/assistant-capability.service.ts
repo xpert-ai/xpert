@@ -1,7 +1,8 @@
+import { assertRoleBinding, bindTeamRole, loadRoleSnapshots, roleSnapshots } from '../../copilot/llm-defaults'
+import { DefaultModelRole, LlmDefaultRole } from '@xpert-ai/contracts'
 import { normalizeAssistantTemplate } from '../definition/normalize-assistant-template'
 import {
     templateManifestSchema,
-    AiModelTypeEnum,
     AssistantCapabilityClient,
     AssistantCapabilityOption,
     AssistantCapabilityToolsetBinding,
@@ -26,7 +27,6 @@ import { RealtimeModelCatalog } from './realtime-voice.capability'
 import { t } from 'i18next'
 import { stringify } from 'yaml'
 import { CopilotWithProviderDto } from '../../copilot/dto/copilot-with-provider'
-import { FindCopilotModelsQuery } from '../../copilot/queries'
 import {
     capabilityTemplateId,
     parseCapabilityTemplateId,
@@ -37,7 +37,7 @@ import { recordCapabilityState, removeCapabilityState } from './capability-state
 import { bindCapabilityToolsets } from './capability-toolsets'
 import { ResolveCapabilityToolsetsQuery } from '../../xpert-toolset/queries/resolve-capability-toolsets.query'
 import { blankAssistantTemplate } from './blank-assistant-template'
-import { templateModelOption } from './template-model-option'
+import { TemplateModelCatalog, templateModelOption } from './template-model-option'
 import { findAvailableLlmSelection, findDefaultLlmSelection } from '../../copilot/llm-selection'
 import { capabilityGuideSchema } from '../../shared/capabilities/guide.schema'
 
@@ -55,6 +55,16 @@ function capabilityMetadata(provider: IAssistantCapabilityProvider, language: La
         ...(guide && { guide }),
         ...(icon?.success ? { icon: icon.data } : {})
     }
+}
+
+function authoredPrimary(draft: TXpertTeamDraft) {
+    const main = draft.nodes.find((node) => node.type === 'agent' && node.key === draft.team.agent?.key)
+    // Portable templates can carry a model name without an actual connection.
+    return [
+        main?.type === 'agent' ? main.entity.copilotModel : undefined,
+        draft.team.agent?.copilotModel,
+        draft.team.copilotModel
+    ].find((value) => value?.copilotId || typeof value?.copilot === 'string')
 }
 
 @Injectable()
@@ -190,8 +200,12 @@ export class AssistantCapabilityService {
     }
 
     /** Resolves model choices before the destination workspace and capability resources exist. */
-    async modelSetup(template: TXpertTemplate, language: LanguagesEnum) {
-        return (await this.resolveSetup(template, language, [], undefined, undefined, undefined, 'models')).setup
+    async modelSetup(
+        template: TXpertTemplate,
+        language: LanguagesEnum,
+        catalog = new TemplateModelCatalog(this.queries)
+    ) {
+        return (await this.resolveSetup(template, language, [], undefined, undefined, undefined, catalog)).setup
     }
 
     private async resolveSetup(
@@ -201,7 +215,7 @@ export class AssistantCapabilityService {
         sandboxProviders?: { type: string }[],
         installationDraft?: TXpertTeamDraft,
         workspaceId?: string,
-        checks: 'installation' | 'models' = 'installation'
+        checks: 'installation' | TemplateModelCatalog = 'installation'
     ): Promise<{ setup: XpertTemplateSetup; copilots: CopilotWithProviderDto[] }> {
         const { active, options } = this.resolve(template, selected)
         let manifestValue = template.manifest
@@ -260,9 +274,8 @@ export class AssistantCapabilityService {
         if (checks === 'installation' && active.some((provider) => provider.key === 'realtime-voice'))
             result.realtimeModels = await this.realtimeCatalog.list()
         if (!result.requiresModel) return { setup: result, copilots: [] }
-        const copilots = await this.queries.execute<FindCopilotModelsQuery, CopilotWithProviderDto[]>(
-            new FindCopilotModelsQuery(AiModelTypeEnum.LLM)
-        )
+        const catalog = checks === 'installation' ? new TemplateModelCatalog(this.queries) : checks
+        const copilots = await catalog.list()
         const eligible = copilots.map(
             (copilot) =>
                 new CopilotWithProviderDto({
@@ -285,8 +298,11 @@ export class AssistantCapabilityService {
                 templateModelOption(copilot, model, RequestContext.getLanguageCode())
             )
         )
-        const preferred =
-            findAvailableLlmSelection(eligible, draft.team.copilotModel) ?? findDefaultLlmSelection(eligible)
+        const authored = authoredPrimary(draft)
+        const fixed = findAvailableLlmSelection(eligible, authored)
+        const role = draft.team.options?.modelSelection?.defaultModelRole ?? DefaultModelRole.Primary
+        const preferred = authored ? fixed : findDefaultLlmSelection(eligible, role)
+        if (!fixed && preferred) result.defaultModelRole = role
         result.defaultModelId = result.models.find(
             (option) =>
                 option.copilotModel.copilotId === preferred?.copilotId && option.copilotModel.model === preferred?.model
@@ -305,8 +321,10 @@ export class AssistantCapabilityService {
         language: LanguagesEnum,
         selected: string[],
         model: TCopilotModel | undefined,
-        sandboxProviders: { type: string }[]
+        sandboxProviders: { type: string }[],
+        requestedRole?: LlmDefaultRole
     ) {
+        assertRoleBinding(requestedRole, model)
         // Re-query runtime and governed models immediately before import. Never trust the UI preflight.
         const { setup: check, copilots } = await this.resolveSetup(
             template,
@@ -324,9 +342,28 @@ export class AssistantCapabilityService {
             throw new BadRequestException(check.reason)
         }
         await this.bindResources(template, draft, selected)
-        if (!check.requiresModel) return
-        const preferred =
-            findAvailableLlmSelection(copilots, draft.team.copilotModel) ?? findDefaultLlmSelection(copilots)
+        const role =
+            requestedRole ??
+            (model === undefined
+                ? (check.defaultModelRole ?? draft.team.options?.modelSelection?.defaultModelRole)
+                : undefined)
+        if (role) {
+            if (check.requiresModel) roleSnapshots(copilots, [role], undefined, check.requiredModelFeatures)
+            else await loadRoleSnapshots(this.queries, new Set([role]))
+            bindTeamRole(draft, role)
+            return
+        }
+        if (model && draft.team.options?.modelSelection) delete draft.team.options.modelSelection.defaultModelRole
+        if (!check.requiresModel) {
+            if (model) {
+                draft.team.copilotModel = model
+                draft.team.copilotModelId = null
+            }
+            return
+        }
+        const preferred = authoredPrimary(draft)
+            ? findAvailableLlmSelection(copilots, authoredPrimary(draft))
+            : findDefaultLlmSelection(copilots)
         const choice = model !== undefined ? findAvailableLlmSelection(copilots, model) : preferred
         if (!choice) {
             this.logger.warn({
@@ -347,8 +384,14 @@ export class AssistantCapabilityService {
         if (
             primary?.type === 'agent' &&
             (model !== undefined || !findAvailableLlmSelection(copilots, primary.entity.copilotModel))
-        )
+        ) {
             primary.entity.copilotModel = null
+            primary.entity.copilotModelId = null
+        }
+        if (model && draft.team.agent) {
+            draft.team.agent.copilotModel = null
+            draft.team.agent.copilotModelId = null
+        }
     }
 
     async configureRealtimeVoice(draft: TXpertTeamDraft, selection?: RealtimeVoiceSelection) {

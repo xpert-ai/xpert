@@ -127,12 +127,25 @@
       </form>
     } @else {
       @if (setup()) {
+        @if (setup()?.defaultModelRole && setup()?.defaultModelId) {
+          <label class="mb-2 flex items-center gap-2 text-sm">
+            <input
+              #follow
+              type="checkbox"
+              [disabled]="checking() || snapshot.busy"
+              [checked]="followDefault()"
+              (change)="setFollowing(follow.checked)"
+            />
+            {{ 'XP.Installation.FollowDefault' | translate: { Default: 'Follow system default model' } }}
+          </label>
+        }
         <xp-assistant-capabilities
           layout="dialog"
           class="block"
           [setup]="setup()"
           [(selected)]="selected"
-          [(modelId)]="modelId"
+          [modelId]="modelId()"
+          (modelIdChange)="followDefault.set(false); modelId.set($event)"
           [unavailable]="unavailable()"
           [disabled]="checking() || snapshot.busy"
         />

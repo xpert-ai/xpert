@@ -1,4 +1,5 @@
 import {
+  Brain,
   Cable,
   ChartNoAxesCombined,
   Palette,
@@ -15,6 +16,7 @@ export type SettingsSection =
   | 'appearance'
   | 'usage'
   | 'connection'
+  | 'model-connections'
   | 'shell'
   | 'island'
   | 'dock'
@@ -108,6 +110,20 @@ export const settingsGroups: { label: string; items: SettingsItem[] }[] = [
         icon: Cable,
         description: 'Manage the services your desktop connects to.',
         keywords: ['API service URL', 'Xpert web URL', 'ChatKit URL', 'Allow untrusted service certificates']
+      },
+      {
+        id: 'model-connections',
+        label: 'Model connections',
+        icon: Brain,
+        description: 'View plan models and manage your personal connections in this organization.',
+        keywords: [
+          'Included in your plan',
+          'Model provider',
+          'API key',
+          'Add connection',
+          'Manage models',
+          'Test connection'
+        ]
       },
       {
         id: 'shell',

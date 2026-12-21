@@ -26,6 +26,9 @@ export interface RuntimeCapabilityRegistry {
   require<T>(key: RuntimeCapabilityKey<T> | string): T
 }
 
+/** Read-only access to capabilities available within a trusted invocation. */
+export type RuntimeCapabilityReader = Pick<RuntimeCapabilityRegistry, 'has' | 'get' | 'require'>
+
 /** Read-only capability view accepted by plugin-side consumers. */
 export type RuntimeCapabilityResolver = Pick<RuntimeCapabilityRegistry, 'get'>
 

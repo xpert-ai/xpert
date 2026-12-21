@@ -154,6 +154,7 @@ class DesktopService {
     recoveryWait,
     localLogin,
     ssoLogin,
+    openPayment,
     certificateProbe,
     defaultConfig = DEFAULT_CONFIG,
     systemLanguages = []
@@ -163,6 +164,7 @@ class DesktopService {
     this.recoveryWait = recoveryWait
     this.localLogin = localLogin
     this.ssoLogin = ssoLogin
+    this.openPayment = openPayment
     this.certificateProbe = certificateProbe
     const saved = this.storage.read()
     const defaults = parseConfig({ ...DEFAULT_CONFIG, ...defaultConfig, locale: resolveSystemLocale(systemLanguages) })
@@ -209,7 +211,9 @@ class DesktopService {
   }
 
   snapshot() {
+    const navigation = this.navigationState()
     return {
+      ...(navigation && { navigation }),
       config: this.config,
       needsLanguageSelection: this.needsLanguageSelection,
       needsComputerSetup: Boolean(this.supportsWindowControl && this.needsComputerSetup),
@@ -697,6 +701,7 @@ Object.assign(
   require('./assistant-management.cjs').createAssistantManagementMethods(ClientError)
 )
 Object.assign(DesktopService.prototype, require('./assistant-list.cjs').createAssistantListMethods(ClientError))
+Object.assign(DesktopService.prototype, require('./application-views.cjs').createApplicationViewMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./assistant-profile.cjs').createAssistantProfileMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./workbench-entry.cjs').createWorkbenchEntryMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./assistant-triggers.cjs').createAssistantTriggerMethods(ClientError))
@@ -709,6 +714,8 @@ Object.assign(
 )
 Object.assign(DesktopService.prototype, require('./plugin-library.cjs').createPluginLibraryMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./artifacts.cjs').createArtifactMethods(ClientError))
+Object.assign(DesktopService.prototype, require('./billing.cjs').createBillingMethods(ClientError))
+Object.assign(DesktopService.prototype, require('./personal-connections.cjs').createConnectionMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./usage.cjs').createUsageMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./shell/methods.cjs').createShellMethods(ClientError))
 

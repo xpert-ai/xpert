@@ -163,6 +163,10 @@
       class="w-full"
       readonly
       hiddenLabel
+      [defaultRole]="
+        xpertAgent()?.options?.defaultModelRole ??
+        (!copilotModel() ? xpert()?.options?.modelSelection?.defaultModelRole : undefined)
+      "
       [inheritModel]="xpertCopilotModel()"
       [modelType]="eModelType.LLM"
       [copilotModel]="copilotModel()"

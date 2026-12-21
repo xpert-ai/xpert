@@ -19,7 +19,7 @@ export function createPipelineConfigurationPreview() {
             ...(template.executionAuthority === 'platform'
                 ? {
                       executorBindings: {
-                          research: { kind: 'assistant', roleKey: 'research', selectionKey: 'select-assistant' }
+                          research: { kind: 'assistant', roleKey: 'research', selectionKey: null, appointmentId: null }
                       },
                       limits: { maxConcurrentExecutions: 2, maxTechnicalAttemptsPerNode: 2, runTimeoutMinutes: 60 }
                   }
@@ -38,13 +38,25 @@ export function createPipelineConfigurationPreview() {
                 'pipeline.provider_projection': [1]
             }
         },
-        assistants: [
-            { id: id('assistant'), name: '技术资料分析助手', publishedVersion: '1.0.0' },
-            { id: id('assistant2'), name: '独立复核助手', publishedVersion: '2.0.0' }
-        ],
         items: [
             {
                 contributionKey: 'neutral.preview',
+                assistants: [
+                    {
+                        id: id('assistant'),
+                        name: '技术资料分析助手',
+                        publishedVersion: '1.0.0',
+                        roleKey: 'research',
+                        appointmentId: id('research-appointment')
+                    },
+                    {
+                        id: id('assistant2'),
+                        name: '独立复核助手',
+                        publishedVersion: '2.0.0',
+                        roleKey: 'research',
+                        appointmentId: id('second-research-appointment')
+                    }
+                ],
                 configuration,
                 ...(template.executionAuthority === 'platform'
                     ? {

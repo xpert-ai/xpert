@@ -1,3 +1,4 @@
+import { loadRoleSnapshots, draftModelRoles } from '../../copilot/llm-defaults'
 // Reserve the invocation before creating task state. Checkpoint replay reuses the pinned
 // dependency/model snapshot and the child graph's own namespace, never the parent's messages.
 import { delegationDisplay, delegationInput } from '../../shared/agent/delegation-title'
@@ -54,7 +55,19 @@ const modelSchema = z
     })
     .strict()
 const snapshotSchema = z
-    .object({ locks: templateDependencyLocksSchema, model: modelSchema.optional(), graphDigest: z.string() })
+    .object({
+        locks: templateDependencyLocksSchema,
+        model: modelSchema.optional(),
+        defaults: z
+            .object({
+                primary: modelSchema.optional(),
+                secondary: modelSchema.optional(),
+                reasoning: modelSchema.optional()
+            })
+            .strict()
+            .optional(),
+        graphDigest: z.string()
+    })
     .strict()
 const json: z.ZodType<AgentJson> = z.lazy(() =>
     z.union([z.null(), z.boolean(), z.number().finite(), z.string(), z.array(json), z.record(json)])
@@ -121,10 +134,13 @@ export class TemplateSubagentRuntimeService {
                         : undefined
                     const { owner, prepared } = await resolve(snapshot?.locks)
                     const draft = structuredClone(prepared.draft)
-                    const model =
-                        snapshot?.model ?? modelSnapshot(draft.team.copilotModel) ?? modelSnapshot(fallbackModel)
+                    const defaults = await loadRoleSnapshots(this.queries, draftModelRoles(draft), snapshot?.defaults)
+                    const role = draft.team.options?.modelSelection?.defaultModelRole
+                    const model = role
+                        ? defaults[role]
+                        : (snapshot?.model ?? modelSnapshot(draft.team.copilotModel) ?? modelSnapshot(fallbackModel))
                     // Keep authored Agent model choices, but never copy a parent's hydrated credential objects.
-                    draft.team.copilotModel = model
+                    if (!role) draft.team.copilotModel = model
                     for (const node of draft.nodes)
                         if (node.type === 'agent') node.entity.copilotModel = modelSnapshot(node.entity.copilotModel)
                     const graphDigest = createHash('sha256').update(JSON.stringify(draft)).digest('hex')
@@ -136,7 +152,12 @@ export class TemplateSubagentRuntimeService {
                             sessionId: invocationId,
                             runId: invocationId,
                             metadata: {
-                                templateSnapshot: JSON.stringify({ locks: prepared.locks, model, graphDigest })
+                                templateSnapshot: JSON.stringify({
+                                    locks: prepared.locks,
+                                    model,
+                                    defaults,
+                                    graphDigest
+                                })
                             }
                         }
                     })
@@ -231,6 +252,7 @@ export class TemplateSubagentRuntimeService {
                                     abort.controller.signal.throwIfAborted()
                                     const { graph } = await this.commands.execute(
                                         new CompileGraphCommand(draft.team.agent.key, draft.team, {
+                                            defaultModelSnapshots: defaults,
                                             // Carry execution infrastructure only; do not inherit tools, environment or dynamic selection.
                                             store: options.store,
                                             subscriber: options.subscriber,

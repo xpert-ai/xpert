@@ -1,8 +1,15 @@
 import type { BasicFields } from '../subagent-dialog'
 import type { Agent, CanvasGeometry, Graph, Point } from './model'
 
-export function basicFields({ title, description, prompt, copilotModel, disableMessageHistory }: Agent): BasicFields {
-    return { title, description, prompt, copilotModel, disableMessageHistory }
+export function basicFields({
+    title,
+    description,
+    prompt,
+    copilotModel,
+    defaultModelRole,
+    disableMessageHistory
+}: Agent): BasicFields {
+    return { title, description, prompt, copilotModel, defaultModelRole, disableMessageHistory }
 }
 
 export function editableFields(a: Agent) {
@@ -47,6 +54,7 @@ export function changesFor(initial: Graph, current: Graph) {
                     ([k, v]) => JSON.stringify(v) !== JSON.stringify(original[k as keyof typeof fields])
                 )
             )
+            if (original.defaultModelRole !== n.defaultModelRole) value.copilotModel = n.copilotModel
             if (Object.keys(value).length) operations.push({ type: 'update', key: n.key, value })
         }
     }

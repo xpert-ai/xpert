@@ -75,7 +75,7 @@ describe('Pipeline configuration HTTP Project permissions', () => {
                 requestId: randomUUID(),
                 contributionKey: 'skill_engineering',
                 templateRef: 'skill_engineering.delivery@1.0.0',
-                assistants: {},
+                appointmentIds: {},
                 parameters: {},
                 ...extra
             })

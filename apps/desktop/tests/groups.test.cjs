@@ -68,7 +68,7 @@ test('group membership denial crosses IPC with its explicit code and localized r
     assert.equal(result.ok, false)
     assert.equal(result.status, 403)
     assert.equal(result.errorCode, 'GROUP_ORGANIZATION_MEMBERSHIP_REQUIRED')
-    assert.equal(result.message, '尚未加入当前组织，暂不可使用群聊。请联系组织管理员添加你为成员。')
+    assert.equal(result.message, '尚未加入当前组织，暂不可使用群组。请联系组织管理员添加你为成员。')
     assert.equal(result.retryAfterMs, undefined)
     assert.doesNotMatch(JSON.stringify(result), /untrusted/)
   }

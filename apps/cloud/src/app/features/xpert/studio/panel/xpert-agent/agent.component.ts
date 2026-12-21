@@ -1,3 +1,4 @@
+import type { LlmDefaultRole } from '@xpert-ai/contracts'
 import { CommonModule } from '@angular/common'
 import {
   ChangeDetectionStrategy,
@@ -482,8 +483,15 @@ export class XpertStudioPanelAgentComponent {
     this.apiService.updateXpertAgent(this.key(), { prompt: event })
   }
 
-  updateCopilotModel(model: ICopilotModel | null) {
+  readonly modelRole = computed(() =>
+    this.key() === this.xpert()?.agent?.key
+      ? this.xpert()?.options?.modelSelection?.defaultModelRole
+      : this.xpertAgent()?.options?.defaultModelRole
+  )
+
+  updateCopilotModel(model: ICopilotModel | null, role?: LlmDefaultRole) {
     this.apiService.updateXpertAgent(this.key(), {
+      options: { ...this.xpertAgent().options, defaultModelRole: role },
       copilotModel: model ?? null,
       copilotModelId: model?.id ?? null
     })

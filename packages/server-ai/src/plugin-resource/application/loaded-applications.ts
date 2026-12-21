@@ -1,5 +1,6 @@
 import {
     getPluginApplicationScopes,
+    type XpertAppRoleDefinition,
     PluginApplicationCatalogMetadata,
     PluginApplicationScope,
     PluginTargetAppMarketplaceMetadata,
@@ -10,6 +11,9 @@ import { resolvePluginApplicationConfigAssets } from './plugin-application-asset
 
 /** Trusted App definition paired with the exact plugin template/version to install. */
 export type ResolvedApplication = ({ source: 'native'; plugin: LoadedPluginRecord } | { source: 'agent-plugin' }) & {
+    appRoles?: readonly XpertAppRoleDefinition[]
+    /** Personal appointments require an explicit project workflow on the same native application. */
+    personalProjectRoles?: boolean
     application: PluginTemplateApplicationSummary
     marketplace: PluginApplicationCatalogMetadata
     pluginVersion: string | null
@@ -61,6 +65,10 @@ export function loadedApplications(
                 }
                 applications.set(id, {
                     source: 'native',
+                    ...(app.appRoles ? { appRoles: app.appRoles } : {}),
+                    ...(app.projectPipelines?.entrypoints.length && scopes.includes('personal')
+                        ? { personalProjectRoles: true }
+                        : {}),
                     plugin,
                     application: {
                         id,

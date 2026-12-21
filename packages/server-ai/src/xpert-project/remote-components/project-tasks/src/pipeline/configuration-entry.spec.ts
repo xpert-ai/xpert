@@ -48,7 +48,7 @@ it('switches parameter, option and Runtime copy together and falls back for old 
     const label = { en_US: 'Review', zh_Hans: '审查', zh_Hant: '審查' }
     const description = { en_US: 'Legacy help', zh_Hans: '旧版说明' }
     const option = { en_US: 'Required', zh_Hans: '必选', zh_Hant: '必選' }
-    const catalog = projectPipelineCatalogSchema.parse({ canManage: true, items: [], assistants: [] })
+    const catalog = projectPipelineCatalogSchema.parse({ canManage: true, items: [] })
     const form = {
         templateRef: 'review@1.0.0',
         description,
@@ -101,7 +101,7 @@ it('opens only on explicit configuration intent and stays closed after dismissal
         success: true,
         data:
             args && 'actionKey' in args && args.actionKey === 'pipeline-catalog'
-                ? { canManage: true, items: [], assistants: [] }
+                ? { canManage: true, items: [] }
                 : { items: [], next: null }
     }))
     const container = document.createElement('div'),

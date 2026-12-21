@@ -64,4 +64,4 @@ export interface UsageQuery {
   threadId?: string
   xpertId?: string
 }
-export type UsageTab = 'overview' | 'analytics' | 'details'
+export type UsageTab = 'overview' | 'analytics' | 'details' | 'plans'

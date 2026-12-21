@@ -47,6 +47,56 @@
             | translate
         }}
       </p>
+      @if (changes().length) {
+        <section class="rounded-xl border border-border bg-muted/30 px-4 py-3" aria-live="polite">
+          <h3 class="text-sm font-medium">{{ 'XP.Copilot.Management.PendingDefaults' | translate }}</h3>
+          @for (change of changes(); track change.row.role) {
+            <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span class="font-medium">{{ label(change.row.role) | translate }}</span>
+              @if (impact().get(change.row.role); as counts) {
+                <span class="text-xs text-muted-foreground">{{
+                  'XP.Copilot.Management.PublishedFollowers' | translate: counts
+                }}</span>
+              }
+              <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 break-all">
+                <span class="text-muted-foreground">
+                  {{ modeLabels[change.before.mode] | translate }}
+                  @if (change.before.binding) {
+                    · {{ change.before.binding.model }}
+                  }
+                </span>
+                <z-icon zType="huge-arrow-right" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span>
+                  {{ modeLabels[change.row.mode] | translate }}
+                  @if (change.row.mode !== 'disabled' && change.row.binding) {
+                    · {{ change.row.binding.model }}
+                  }
+                </span>
+                @if (change.connectionChanged) {
+                  <span class="text-xs text-muted-foreground">{{
+                    'XP.Copilot.Management.ConnectionChanged' | translate
+                  }}</span>
+                }
+                @if (change.parametersChanged && change.row.mode === 'fixed') {
+                  <span class="text-xs text-muted-foreground">{{
+                    'XP.Copilot.Management.ParametersChanged' | translate
+                  }}</span>
+                }
+              </div>
+              <button
+                z-button
+                zType="ghost"
+                zSize="sm"
+                [zDisabled]="saving()"
+                (click)="resetRole(change.row.role)"
+                [attr.aria-label]="('XP.ACTIONS.Reset' | translate) + ' ' + (label(change.row.role) | translate)"
+              >
+                {{ 'XP.ACTIONS.Reset' | translate }}
+              </button>
+            </div>
+          }
+        </section>
+      }
       <div>
         @for (row of settings(); track row.role) {
           <div class="space-y-2 border-b border-border py-3">
@@ -133,12 +183,7 @@
     } @else {
       <button z-button zType="outline" [zDisabled]="saving()" (click)="dialog.close()">
         {{ 'XP.ACTIONS.Cancel' | translate }}</button
-      ><button
-        z-button
-        [zLoading]="saving()"
-        [zDisabled]="loading() || saving() || !settings().length"
-        (click)="save()"
-      >
+      ><button z-button [zLoading]="saving()" [zDisabled]="loading() || saving() || !changes().length" (click)="save()">
         {{ 'XP.ACTIONS.Save' | translate }}
       </button>
     }

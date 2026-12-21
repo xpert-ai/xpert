@@ -1,11 +1,75 @@
 ---
-title: 'MCP App View Tools'
-description: 'When to use McpAppToolsMiddleware, how client execution and approval work, and how this differs from WebMCP.'
+title: 'MCP App messages, context and view tools'
+description: 'How an App submits a selection, updates context and continues after a completed tool, and how an Assistant reads a live view.'
 ---
 
 `McpAppToolsMiddleware` lets an Assistant discover and call **tools exposed by live MCP App views in the current chat**. JavaScript inside the App iframe implements these tools and can access the view's current selection, unsaved form values, or chart settings. These are examples of possible capabilities; the App's declarations determine which tools are available.
 
-## Two tool entry points
+An **App can also submit the user's selection**. Both paths can use a sandboxed iframe. They differ in direction, where execution waits and how a call is authorized. For forms, cards and workbench references see [Collect business context in chat](/en/guides/conversation-context-input).
+
+## Let the App submit a selection
+
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) associate tool results with interactive HTML resources. Typically the entry tool points to a `ui://` resource via `_meta.ui.resourceUri`. The host loads `text/html;profile=mcp-app`, and the App receives input and results after the bridge handshake. Users can edit a grid, select regions on a map or explore a chart in the iframe.
+
+Xpert plugins can declare `definitions` and `tools` in `AgentMiddleware.apps`. The following fragment covers the declaration only. Package the HTML, register the two actual tools and implement server-side authorization separately.
+
+```ts
+import type { MiddlewareMcpApps } from '@xpert-ai/plugin-sdk'
+
+const apps = {
+  definitions: [{ key: 'regions', entry: 'dist/apps/regions.html' }],
+  tools: {
+    choose_regions: { resourceKey: 'regions', visibility: ['model', 'app'] },
+    list_regions: { visibility: ['app'] }
+  }
+} satisfies MiddlewareMcpApps
+```
+
+The model can invoke `choose_regions` as the entry tool. Only the App sees `list_regions`. Visibility controls discovery. The server must still verify the caller's access to the regions. For external exposure see [MCP publication](/en/guides/mcp-publication).
+
+### Return the choice to the Agent
+
+| Request from the App                               | Current Xpert and ChatKit behavior                                                                                                                                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ui/update-model-context`                          | The host validates and updates App instance context. The bridge supports text blocks and `structuredContent`. The update alone does not call the model                                                             |
+| `ui/message` without a continuation                | Provide `role: 'user'` and a `content` array. ChatKit submits new input and can queue it while busy. The bridge attaches the most recent update from this view to that submission at `context.mcpApp.modelContext` |
+| `ui/message` with a matching `tool_after` response | ChatKit checks the entry call and pending interrupt, then resumes the original execution with the message and applicable attachments. The entry tool has already finished                                          |
+
+Use the [official App SDK](https://apps.extensions.modelcontextprotocol.io/api/classes/app.App.html) to send these requests. This example runs after the user confirms, assuming `app` is connected and the host advertises the relevant capabilities.
+
+```ts
+await app.updateModelContext({
+  structuredContent: { regions: ['east', 'north'] }
+})
+await app.sendMessage({
+  role: 'user',
+  content: [{ type: 'text', text: 'Compare the selected East and North regions.' }]
+})
+```
+
+Include essential choices in the submitted content or provide a short reference that the backend can resolve. Do not assume that `structuredContent` becomes part of every manually typed prompt, or that the `tool_after` resume payload includes the entire App context.
+
+### Wait after the entry tool has finished
+
+For an Xpert Middleware App, include the actual entry tool name, such as `choose_regions`, in `team.agentConfig.interruptAfter`. When the tool completes successfully, the Agent waits at a separate checkpoint. On `ui/message` from that App the host can return `continuation.type: 'tool_after'` with the original tool call and execution identifiers. ChatKit resumes the matching wait. The server turns valid submitted content into a `HumanMessage` for the model without repeating the entry tool.
+
+Use this when the tool opens an App before the user edits it. When a query needs a selection before it can produce its first result, consider [waiting inside the tool with A2UI](/en/guides/blocking-widget-interaction). Returning HTML from an external MCP tool does not by itself enable an Xpert post-tool continuation.
+
+Use the host bridge and negotiated capabilities. Restrict CSP and permissions, keep credentials outside the iframe and validate the object, scope, state and revision on the server. Include a text result for clients without App support.
+
+### When an MCP server requests input
+
+[MCP elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation) originates on the MCP server independently of any App. Xpert's MCP Consumer can accept a host input handler. The default ChatKit approval handler supports **one required boolean approval field**. Use a different path for a multi-field ledger picker or an arbitrary form.
+
+### Verify App submissions
+
+1. Update the selection without submitting and check that no conversation turn starts. Submit explicitly from the App and inspect the content and App context.
+2. Enable a post-tool pause for the entry tool. Verify one completed entry call and continuation at the matching checkpoint. A stale card cannot wake another call.
+3. Reload, close the view, switch threads or revoke access. Check that history never triggers an action automatically and that a useful text result remains available.
+
+See `mcp-app-runtime/middleware-mcp-apps.service.ts`, `xpert-toolset/mcp-apps.service.ts`, `shared/agent/interrupt-after.ts` and ChatKit's `useMcpAppBridge.ts` and `lib/tool-after.ts`.
+
+## Two entry points for Agent-initiated view calls
 
 | Tool                 | Purpose                                                                                                                       |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |

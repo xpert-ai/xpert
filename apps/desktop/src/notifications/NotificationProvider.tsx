@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CircleCheck, X } from '@/icons/hugeicons'
+import { CircleAlert, CircleCheck, X } from '@/icons/hugeicons'
 import {
   parseAnnouncement,
   parseNotificationSnapshot,
@@ -12,15 +12,21 @@ import {
   type UserNotification
 } from '@xpert-ai/contracts'
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@xpert-ai/shadcn-ui'
-import { invoke } from '../host'
+import { HostError, invoke } from '../host'
+import { notificationNavigationError, type NavigationError } from './navigation-error'
 import { t } from '../i18n'
 import { NotificationCenter } from './NotificationCenter'
+import { PipelineNoticeTitle, isPipelineAttention } from './PipelineNoticeTitle'
 import { AnnouncementNotice, AnnouncementText } from './AnnouncementNotice'
 
 export type OutputDetails = { id: string; items: AgentOutputItem[] }
 
 const Context = createContext({ open: (_opener?: HTMLElement | null) => {}, count: 0, available: false })
 export const useNotifications = () => useContext(Context)
+
+function canShowHint(item: UserNotification) {
+  return !item.readAt && (item.kind !== 'action.required' || item.presentation.state === 'pending')
+}
 
 export function NotificationProvider({
   children,
@@ -39,8 +45,11 @@ export function NotificationProvider({
   const [center, setCenter] = useState(false)
   const [details, setDetails] = useState<OutputDetails | null>(null)
   const [announcement, setAnnouncement] = useState<{ item: Announcement; automatic: boolean } | null>(null)
-  const [hint, setHint] = useState<UserNotification | null>(null)
-  const [error, setError] = useState('')
+  const [hintId, setHintId] = useState<string | null>(null)
+  const hint = snapshot?.notifications.find((item) => item.id === hintId && canShowHint(item))
+  const refresh = useRef<() => void>(() => {})
+  const [error, setError] = useState<NavigationError | null>(null)
+  const opening = useRef<symbol | null>(null)
   const centerOpener = useRef<HTMLElement | null>(null)
   const announcementOpener = useRef<HTMLElement | null>(null)
   const mounted = useRef(true)
@@ -58,10 +67,12 @@ export function NotificationProvider({
   thread.current = activeThreadId
   useEffect(() => {
     let alive = true
+    let revision = 0
     const read = async (force = false) => {
+      const request = ++revision
       try {
         const raw = await invoke(force ? 'notificationRefresh' : 'notificationSnapshot')
-        if (!alive) return
+        if (!alive || request !== revision) return
         const value = raw && parseNotificationSnapshot(raw)
         if (value) {
           const fresh =
@@ -69,20 +80,26 @@ export function NotificationProvider({
               ? value.notifications.find(
                   (item) =>
                     !seen.current!.has(item.id) &&
-                    !item.readAt &&
+                    canShowHint(item) &&
                     Date.parse(item.createdAt) > lastSync.current - 3000 &&
                     (!thread.current || item.action?.threadId !== thread.current)
                 )
               : null
-          if (fresh) setHint(fresh)
+          setHintId(
+            (previous) =>
+              fresh?.id ?? value.notifications.find((item) => item.id === previous && canShowHint(item))?.id ?? null
+          )
           seen.current = new Set(value.notifications.map((item) => item.id))
           lastSync.current = Date.now()
         }
         if (!value) {
+          opening.current = null
+          setError(null)
           setCenter(false)
           setDetails(null)
           setAnnouncement(null)
-          setHint(null)
+          setHintId(null)
+          seen.current = null
         }
         snapshotRef.current = value
         setSnapshot(value)
@@ -93,6 +110,7 @@ export function NotificationProvider({
         /* Existing content remains available during a temporary outage. */
       }
     }
+    refresh.current = () => void read(true)
     void read()
     const changed = window.xpertDesktop?.onNotificationsChanged?.(() => void read())
     const activated = window.xpertDesktop?.onWindowActivated?.(() => void read(true))
@@ -103,6 +121,7 @@ export function NotificationProvider({
     const timer = setInterval(() => void read(!window.xpertDesktop), window.xpertDesktop ? 25000 : 15000)
     return () => {
       alive = false
+      refresh.current = () => {}
       changed?.()
       activated?.()
       clearInterval(timer)
@@ -159,7 +178,7 @@ export function NotificationProvider({
       .catch(() => {
         if (alive) {
           setAnnouncement(null)
-          setError(t('This result is unavailable. Refresh your workspace and retry.'))
+          setError({ message: 'This result is unavailable. Refresh your workspace and retry.' })
         }
       })
     return () => {
@@ -184,48 +203,102 @@ export function NotificationProvider({
           announcements: snapshotRef.current.announcements.filter((item) => item.id !== current.item.id)
         }
       void invoke('notificationDismiss', current.item.id).catch(() =>
-        setError(t('Could not save dismissal. Please retry.'))
+        setError({ message: 'Could not save dismissal. Please retry.' })
       )
     }
   }
-  const openResult = async (item: UserNotification, memberId?: string) => {
-    setError('')
+  const navigate = async (
+    action: (request: symbol, open: (target: NotificationWorkbench) => Promise<boolean>) => Promise<boolean>,
+    noticeId?: string
+  ) => {
+    if (opening.current) return
+    const request = Symbol()
+    opening.current = request
+    setError(null)
+    let target: NotificationWorkbench | undefined
+    const open = async (destination: NotificationWorkbench) => {
+      if (!onWorkbench) throw new Error(t('Unavailable'))
+      target = destination
+      return onWorkbench(destination)
+    }
     try {
-      const { items = [], notification } = await invoke('notificationRead', item.id)
-      if (!mounted.current) return
-      if (item.kind === 'pipeline.event') {
+      if (!(await action(request, open)) || !mounted.current || request !== opening.current) return
+      setDetails(null)
+      centerOpener.current = null
+      setCenter(false)
+      setHintId((current) => (current === noticeId ? null : current))
+    } catch (cause) {
+      if (!mounted.current || request !== opening.current) return
+      setDetails(null)
+      setError(notificationNavigationError(cause instanceof HostError ? cause.status : undefined, target))
+    } finally {
+      if (request === opening.current) opening.current = null
+    }
+  }
+  const openResult = (item: UserNotification, memberId?: string) =>
+    navigate(async (request, open) => {
+      // Only an unavailable notice is stale. A missing node after a successful read
+      // still offers the independently authorized round fallback.
+      const result = await invoke('notificationRead', item.id).catch((cause) => {
+        if (!(cause instanceof HostError) || (cause.status !== 404 && cause.status !== 410)) throw cause
+        if (mounted.current && request === opening.current) {
+          setHintId((current) => (current === item.id ? null : current))
+          setDetails(null)
+          setError({
+            message:
+              item.kind === 'action.required'
+                ? 'This action has already been handled or is no longer available.'
+                : 'This notification is no longer available.'
+          })
+          refresh.current()
+        }
+        return null
+      })
+      if (!result) return false
+      const { items = [], notification } = result
+      if (!mounted.current || request !== opening.current) return false
+      if (item.kind === 'pipeline.event' || item.kind === 'action.required') {
         const current = parseUserNotification(notification)
-        if (current.kind !== 'pipeline.event') throw new Error(t('Unavailable'))
-        if (current.action) await onOpen(current)
-        else if (!onWorkbench || !(await onWorkbench(current.presentation.workbench))) throw new Error(t('Unavailable'))
-      } else if (item.kind === 'action.required') {
-        const current = parseUserNotification(notification)
-        if (current.kind !== 'action.required' || !onWorkbench || !(await onWorkbench(current.presentation.workbench)))
-          throw new Error(t('Unavailable'))
+        if (current.kind !== item.kind || current.id !== item.id) throw new Error(t('Unavailable'))
+        if (current.kind === 'pipeline.event' && current.action) await onOpen(current)
+        else return open(current.presentation.workbench)
       } else if (item.kind === 'agent.output') {
         setDetails({ id: item.id, items })
         const entry = memberId ? items.find((entry) => entry.id === memberId) : items.length === 1 ? items[0] : null
         if (memberId && !entry) throw new Error(t('Unavailable'))
         if (entry?.workbench && onWorkbench) {
-          if (!(await onWorkbench(outputWorkbenchEntry(entry.workbench)))) throw new Error(t('Unavailable'))
+          return open(outputWorkbenchEntry(entry.workbench))
         } else if (!entry?.action) {
-          setHint(null)
+          setHintId(null)
           setCenter(true)
-          return
+          return false
         } else await onOpen({ ...item, action: entry.action })
       } else {
         await onOpen(item)
       }
-      setDetails(null)
-      centerOpener.current = null
-      setCenter(false)
-      setHint(null)
-      setError('')
-    } catch {
-      setDetails(null)
-      setError(t('This result is unavailable. Refresh your workspace and retry.'))
-    }
-  }
+      return true
+    }, item.id)
+  const fallback = error?.fallback
+  const feedback = error && (
+    <div
+      role="alert"
+      className={
+        center
+          ? 'mb-2 flex flex-wrap items-center gap-2 rounded-md border bg-muted p-2 text-sm'
+          : 'fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border bg-popover p-3 text-popover-foreground'
+      }
+    >
+      <p className="flex-1">{t(error.message)}</p>
+      {fallback && (
+        <Button size="sm" onClick={() => void navigate((_, open) => open(fallback))}>
+          {t('Open project pipeline')}
+        </Button>
+      )}
+      <Button variant="ghost" size="sm" onClick={() => setError(null)}>
+        {t('Close')}
+      </Button>
+    </div>
+  )
   const count =
     (snapshot?.announcements.length ?? 0) +
     (snapshot?.pendingCount ?? 0) +
@@ -241,8 +314,8 @@ export function NotificationProvider({
           centerOpener.current = opener ?? null
           setAnnouncement(null)
           setDetails(null)
-          setError('')
-          setHint(null)
+          setError(null)
+          setHintId(null)
           setCenter(true)
         }
       }}
@@ -266,13 +339,19 @@ export function NotificationProvider({
             className="h-auto min-h-8 min-w-0 flex-1 justify-start gap-2 px-2 py-1 text-start whitespace-normal"
             onClick={() => void openResult(hint)}
           >
-            <CircleCheck className="size-4 text-muted-foreground" aria-hidden="true" />
+            {isPipelineAttention(hint) ? (
+              <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
+            ) : (
+              <CircleCheck className="size-4 text-muted-foreground" aria-hidden="true" />
+            )}
             <span className="min-w-0 break-words">
-              {hint.kind === 'action.required' || hint.kind === 'pipeline.event'
-                ? hint.presentation.title
-                : hint.kind === 'agent.output'
-                  ? hint.titles.join(' · ')
-                  : t('Your scheduled task has completed')}
+              {hint.kind === 'action.required' || hint.kind === 'pipeline.event' ? (
+                <PipelineNoticeTitle key={hint.id} notice={hint} />
+              ) : hint.kind === 'agent.output' ? (
+                hint.titles.join(' · ')
+              ) : (
+                t('Your scheduled task has completed')
+              )}
             </span>
           </Button>
           <Button
@@ -280,23 +359,13 @@ export function NotificationProvider({
             size="icon"
             className="text-muted-foreground hover:text-foreground"
             aria-label={t('Close')}
-            onClick={() => setHint(null)}
+            onClick={() => setHintId(null)}
           >
             <X className="size-4" aria-hidden="true" />
           </Button>
         </div>
       )}
-      {error && (
-        <div
-          role="alert"
-          className="fixed bottom-5 right-5 z-50 rounded-xl border bg-popover p-3 text-popover-foreground"
-        >
-          <p>{error}</p>
-          <Button variant="ghost" onClick={() => setError('')}>
-            {t('Close')}
-          </Button>
-        </div>
-      )}
+      {!center && feedback}
       <Dialog
         open={!!announcement && !announcement.automatic}
         onOpenChange={(open) => {
@@ -337,8 +406,12 @@ export function NotificationProvider({
       </Dialog>
       {center && (
         <NotificationCenter
+          initialSnapshot={snapshot}
+          feedback={feedback}
           details={details}
           onClose={() => {
+            opening.current = null
+            setError(null)
             setCenter(false)
             setDetails(null)
           }}

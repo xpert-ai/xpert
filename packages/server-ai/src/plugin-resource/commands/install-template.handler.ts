@@ -109,7 +109,8 @@ export class PluginTemplateInstallHandler implements ICommandHandler<PluginTempl
             command.language,
             command.capabilities,
             command.basic?.copilotModel,
-            sandboxProviders
+            sandboxProviders,
+            command.basic?.defaultModelRole
         )
         if (
             draft.team.features?.sandbox?.enabled &&
@@ -263,6 +264,7 @@ export class PluginTemplateInstallHandler implements ICommandHandler<PluginTempl
             workspaceDataScope: _workspaceDataScope,
             prompt: _prompt,
             copilotModel: _copilotModel,
+            defaultModelRole: _defaultModelRole,
             ...portableBasic
         } = basic ?? {}
         return new XpertDraftDslDTO({

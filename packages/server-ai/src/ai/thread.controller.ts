@@ -90,7 +90,7 @@ import {
 import { CopilotUserUsageQuery } from '../copilot-user/queries'
 import { formatInUTC0 } from '../shared/utils'
 import { ChatConversationThreadService } from '../chat-conversation'
-import { assertPublicXpertSessionConversationAccess } from './public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../authorization/assistant-conversation-access'
 import { assertSideChatCopy, assertSideChatMutation } from './side-chat-access'
 import { ThreadRunControlService } from '../chat-conversation/thread-run-control.service'
 import { CancelExternalAssistantCommand } from '../chat-conversation/commands/cancel-external-assistant.command'

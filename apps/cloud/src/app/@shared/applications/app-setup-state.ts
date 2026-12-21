@@ -16,6 +16,13 @@ import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { ZardAlertDialogService } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { getErrorMessage, injectToastr, PluginApplicationDetail, PluginApplicationService } from '@cloud/app/@core'
+import type {
+  RoleRecipient,
+  RoleRecipients,
+  RoleSharing,
+  RoleSharingChanges,
+  SharingTarget
+} from '@cloud/app/@core/services/plugin-application.service'
 import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import { SetupApplicationFlowService } from '@cloud/app/@core/services/setup-application-flow.service'
 import {
@@ -125,10 +132,120 @@ export abstract class ApplicationSetupState {
   readonly speechToTextModelId = computed(() => pluginApplicationModelId(this.speechToTextModel()))
   readonly notifications = signal<ApplicationNotificationSettings | null>(null)
   readonly settingsOnly = signal(false)
+  readonly roleSelections = signal<PluginApplicationDetail['roleAssignments']>(undefined)
+  readonly roleSharing = signal<RoleSharing | null>(null)
+  readonly sharingError = signal<string | null>(null)
+  readonly #selected = signal<Record<string, RoleRecipients>>({})
+  readonly assistantRoles = computed(() => {
+    const detail = this.detail()
+    const rows = this.roleSelections()
+    if (!rows || !detail?.roleChoices) return []
+    return (detail.composition ?? [])
+      .filter((member) => member.kind === 'assistant' && !!rows[member.key])
+      .map((member) => {
+        const choices = detail.roleChoices![member.key] ?? []
+        const roleKey = rows[member.key].roleKey
+        return {
+          key: member.key,
+          title: member.title,
+          roleKey,
+          recipients: this.#selected()[member.key] ?? { users: [], groups: [] },
+          replacingRole:
+            !!detail.roleAssignments?.[member.key]?.appointmentId &&
+            roleKey !== detail.roleAssignments?.[member.key]?.roleKey,
+          choices,
+          unavailable: roleKey !== null && !choices.some((choice) => choice.key === roleKey)
+        }
+      })
+  })
+  readonly rolesValid = computed(() => !this.sharingError() && !this.assistantRoles().some((row) => row.unavailable))
+  readonly canReconfigure = computed(
+    () =>
+      this.isReady() &&
+      this.assistantRoles().length > 0 &&
+      !this.settingsOnly() &&
+      !this.initializing() &&
+      !this.loading() &&
+      this.rolesValid()
+  )
+
+  selectResponsibility(key: string, value: string) {
+    const row = this.assistantRoles().find((item) => item.key === key)
+    if (
+      !row ||
+      this.initializing() ||
+      this.loading() ||
+      (value !== '' && !row.choices.some((choice) => choice.key === value))
+    )
+      return
+    if (row.roleKey === (value || null)) return
+    const original = this.detail()?.roleAssignments?.[key]?.roleKey
+    const previous = (value || null) === original ? this.roleSharing()?.rows[key] : undefined
+    this.#selected.update((rows) => ({ ...rows, [key]: previous ?? { users: [], groups: [] } }))
+    this.roleSelections.update(
+      (assignments) =>
+        assignments && {
+          ...assignments,
+          [key]: { ...assignments[key], roleKey: value || null }
+        }
+    )
+  }
+
+  selectRecipients(key: string, target: SharingTarget, recipients: RoleRecipient[]) {
+    const sharing = this.roleSharing()
+    const row = this.assistantRoles().find((member) => member.key === key)
+    if (
+      this.loading() ||
+      this.initializing() ||
+      !row?.roleKey ||
+      !sharing?.canManage ||
+      (target === 'groups' && !sharing.canUseGroups)
+    )
+      return
+    this.#selected.update((rows) => ({ ...rows, [key]: { ...row.recipients, [target]: recipients } }))
+  }
+
+  private sharingChanges() {
+    const sharing = this.roleSharing()
+    const changes: RoleSharingChanges = {}
+    if (!sharing?.canManage || this.application()?.scope !== 'organization') return changes
+    const ids = (values: RoleRecipient[] = []) => values.map(({ value }) => value).sort()
+    for (const { key, roleKey, replacingRole, recipients } of this.assistantRoles()) {
+      if (!roleKey) continue
+      const original = sharing.rows[key]
+      const userIds = ids(recipients.users)
+      const groupIds = ids(recipients.groups)
+      // The server revokes previous grants on a role change, even when no replacement recipients are selected.
+      if (
+        replacingRole
+          ? userIds.length || groupIds.length
+          : userIds.join() !== ids(original?.users).join() || groupIds.join() !== ids(original?.groups).join()
+      )
+        changes[key] = { userIds, groupIds, revision: original?.revision ?? null }
+    }
+    return changes
+  }
+
+  private async loadSharing(version: number) {
+    this.roleSharing.set(null)
+    this.#selected.set({})
+    this.sharingError.set(null)
+    if (this.application()?.scope !== 'organization' || !this.assistantRoles().length) return
+    try {
+      const sharing = await firstValueFrom(this.#applications.roleSharing(this.applicationInput()))
+      if (version !== this.loadVersion) return
+      this.roleSharing.set(sharing)
+      this.#selected.set(sharing.rows)
+    } catch (error) {
+      if (version === this.loadVersion) this.sharingError.set(getErrorMessage(error))
+    }
+  }
+
   readonly organizationSettings = signal<OrganizationApplicationSettings | null>(null)
   readonly needsSettings = computed(() => !!this.application()?.config.organizationSetup?.length)
   readonly canSubmit = computed(
     () =>
+      this.rolesValid() &&
       (!this.application()?.config.notifications || !!this.notifications()) &&
       (!this.needsSettings() || !!this.organizationSettings()) &&
       !!this.detail()?.preflight.canInitialize &&
@@ -161,6 +278,9 @@ export abstract class ApplicationSetupState {
         this.organizationSettings.set(null)
         this.settingsOnly.set(false)
         this.detail.set(null)
+        this.roleSharing.set(null)
+        this.#selected.set({})
+        this.sharingError.set(null)
         this.resetPresentation()
         this.integrationChoices.set(new Map())
         this.toolsetSelections.set([])
@@ -209,7 +329,9 @@ export abstract class ApplicationSetupState {
         return
       }
       this.detail.set(detail)
-      if (detail.status.status === 'ready') this.setupError.set(null)
+      this.roleSelections.set(detail.roleAssignments)
+      await this.loadSharing(version)
+      if (version !== this.loadVersion) return
       this.toolsetSelections.update((previous) =>
         reconcileApplicationToolsets(detail.preflight.toolsetRequirements ?? [], previous)
       )
@@ -317,6 +439,7 @@ export abstract class ApplicationSetupState {
       }, 2000)
     } else if (
       flow.phase === 'configuring' &&
+      !this.assistantRoles().length &&
       this.canSubmit() &&
       !this.needsSettings() &&
       !this.application()?.config.notifications
@@ -333,7 +456,13 @@ export abstract class ApplicationSetupState {
     try {
       const detail = await firstValueFrom(this.#applications.getDetail(app.pluginName, app.appName, app.scope))
       if (version !== this.loadVersion) return
+      const sameAssignments = JSON.stringify(detail.roleAssignments) === JSON.stringify(this.detail()?.roleAssignments)
       this.detail.set(detail)
+      if (!sameAssignments) {
+        this.roleSelections.set(detail.roleAssignments)
+        await this.loadSharing(version)
+        if (version !== this.loadVersion) return
+      }
       if (detail.status.status === 'ready') this.setupError.set(null)
       this.toolsetSelections.update((previous) =>
         reconcileApplicationToolsets(detail.preflight.toolsetRequirements ?? [], previous)
@@ -423,6 +552,8 @@ export abstract class ApplicationSetupState {
       return
     }
     this.setupOpen.set(false)
+    this.roleSelections.set(this.detail()?.roleAssignments)
+    this.#selected.set(this.roleSharing()?.rows ?? {})
     this.settingsOnly.set(false)
     this.organizationSettings.set(null)
     await this.#router.navigate([], {
@@ -498,7 +629,8 @@ export abstract class ApplicationSetupState {
   /** Submits authorized configuration IDs; credentials and target scope remain server-owned. */
   async initialize() {
     const app = this.application()
-    if (!app || !this.canSubmit()) {
+    const reconfigure = this.isReady()
+    if (!app || !(reconfigure ? this.canReconfigure() : this.canSubmit())) {
       return
     }
 
@@ -511,35 +643,51 @@ export abstract class ApplicationSetupState {
       pluginName: app.pluginName,
       appName: app.appName,
       installationScope: app.scope,
-      primaryModelId: this.primaryModelId() ?? undefined,
-      embeddingModelId: this.embeddingModelId() ?? undefined,
-      visionModelId: this.visionModelId() ?? undefined,
-      speechToTextModelId: this.speechToTextModelId() ?? undefined,
-      ...(this.integrationRequirements().length ? { systemIntegrations: this.selectedIntegrations() } : {}),
-      toolsets: this.toolsetSelections(),
-      ...(this.notifications() ? { notifications: this.notifications()! } : {}),
-      ...(this.organizationSettings() ? { organizationSettings: this.organizationSettings()! } : {})
+      ...(this.assistantRoles().length ? { roleAssignments: this.roleSelections() } : {}),
+      ...(reconfigure
+        ? {}
+        : {
+            primaryModelId: this.primaryModelId() ?? undefined,
+            embeddingModelId: this.embeddingModelId() ?? undefined,
+            visionModelId: this.visionModelId() ?? undefined,
+            speechToTextModelId: this.speechToTextModelId() ?? undefined,
+            ...(this.integrationRequirements().length ? { systemIntegrations: this.selectedIntegrations() } : {}),
+            toolsets: this.toolsetSelections(),
+            ...(this.notifications() ? { notifications: this.notifications()! } : {}),
+            ...(this.organizationSettings() ? { organizationSettings: this.organizationSettings()! } : {})
+          })
     }
-    const fingerprint = JSON.stringify(input)
+    const sharing = this.sharingChanges()
+    const sharingChanged = !!Object.keys(sharing).length
+    const fingerprint = JSON.stringify({ input, sharing })
     if (!this.#operationId || this.#operationInput !== fingerprint) {
       this.#operationId = createSecureUuid()
       this.#operationInput = fingerprint
     }
     this.initializing.set(true)
     try {
+      const initialization = { ...input, operationId: flow?.operationId ?? this.#operationId }
       const status = await firstValueFrom(
-        this.#applications.initialize({ ...input, operationId: flow?.operationId ?? this.#operationId })
+        sharingChanged
+          ? this.#applications.initialize(initialization, sharing)
+          : this.#applications.initialize(initialization)
       )
       if (version !== this.loadVersion) return
       this.detail.update((detail) => (detail ? { ...detail, status } : detail))
       if (status.status === 'ready') {
         if (flow) this.#setupFlow.complete(flow)
         this.#toastr.success(
-          this.#translate.instant('XP.Explore.Application.InitializedSuccessfully', {
-            Default: 'The application was initialized successfully.'
-          })
+          sharingChanged
+            ? this.#translate.instant('XP.Explore.Application.AssistantRoles.Saved')
+            : this.#translate.instant('XP.Explore.Application.InitializedSuccessfully', {
+                Default: 'The application was initialized successfully.'
+              })
         )
         this.initializing.set(false)
+        if (this.assistantRoles().length && (reconfigure || !this.isApplicationSetup)) {
+          await this.load({ preserveSetup: true })
+          return
+        }
         if (this.isApplicationSetup) {
           if (!this.setupContext) await this.closeSetup()
           this.openApplication(status)

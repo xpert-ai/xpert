@@ -8,7 +8,7 @@ import {
 } from '../../../chat-conversation'
 import { Optional } from '@nestjs/common'
 import { ThreadDTO } from '../../dto'
-import { assertPublicXpertSessionConversationAccess } from '../../public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../../authorization/assistant-conversation-access'
 import { FindThreadQuery } from '../thread-find.query'
 
 @QueryHandler(FindThreadQuery)

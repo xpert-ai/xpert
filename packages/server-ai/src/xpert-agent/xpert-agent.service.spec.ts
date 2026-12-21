@@ -39,7 +39,11 @@ jest.mock('../shared/agent/middleware-runtime/index', () => ({
 }))
 
 jest.mock('@xpert-ai/plugin-sdk', () => ({
-    AgentMiddlewareRegistry: class AgentMiddlewareRegistry {},
+    AgentMiddlewareRegistry: class AgentMiddlewareRegistry {
+        getSource() {
+            return { kind: 'builtin' }
+        }
+    },
     SandboxWorkspaceMapperStrategy: () => () => undefined,
     RequestContext: {
         currentTenantId: jest.fn().mockReturnValue('tenant-1'),
@@ -298,6 +302,7 @@ describe('XpertAgentService', () => {
         })
         ;(service as any).agentMiddlewareRegistry = {
             list: jest.fn().mockReturnValue([]),
+            getSource: jest.fn(() => ({ kind: 'builtin' })),
             get: jest.fn().mockReturnValue({
                 createMiddleware
             })
@@ -374,6 +379,7 @@ describe('XpertAgentService', () => {
         })
         ;(service as any).agentMiddlewareRegistry = {
             list: jest.fn().mockReturnValue([]),
+            getSource: jest.fn(() => ({ kind: 'builtin' })),
             get: jest.fn().mockReturnValue({
                 createMiddleware
             })
@@ -435,6 +441,21 @@ describe('XpertAgentService', () => {
         expect(queryBus.execute).not.toHaveBeenCalled()
         expect(createMiddleware).not.toHaveBeenCalled()
         expect(agentMiddlewareRuntimeService.createScopedApi).not.toHaveBeenCalled()
+    })
+
+    it('rejects a managed Studio probe before constructing the middleware', async () => {
+        const createMiddleware = jest.fn()
+        Object.defineProperty(service, 'agentMiddlewareRegistry', {
+            value: {
+                get: () => ({ createMiddleware }),
+                getSource: () => ({ kind: 'plugin', pluginName: 'sample' })
+            }
+        })
+        queryBus.execute.mockResolvedValueOnce([{ access: { tools: [{ provider: 'Numbers', toolName: 'records' }] } }])
+        await expect(service.testMiddlewareTool('Numbers', 'records', { parameters: {} })).rejects.toThrow(
+            'APP_TOOL_BINDING_REQUIRED'
+        )
+        expect(createMiddleware).not.toHaveBeenCalled()
     })
 
     describe('middleware configuration parity', () => {

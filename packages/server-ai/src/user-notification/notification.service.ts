@@ -1,4 +1,8 @@
-import { ReadPipelineNotificationQuery } from '../xpert-project/queries/index'
+import {
+    ReadPipelineNotificationQuery,
+    ReadPipelineNotificationsQuery,
+    type PipelineNoticeView
+} from '../xpert-project/queries/index'
 import { pipelineNotificationSourceSchema } from '@xpert-ai/contracts'
 import { OutputDispatch } from './output/output-dispatch'
 import { HttpException, Injectable, Logger } from '@nestjs/common'
@@ -43,7 +47,8 @@ export class UserNotificationService {
         details = false,
         actions = false,
         workbenchViews = false,
-        pipelines = false
+        pipelines = false,
+        countPending = false
     ) {
         const scope = notificationScope()
         const query = this.database
@@ -75,24 +80,97 @@ export class UserNotificationService {
             })
         query
             .orderBy("CASE WHEN n.actionState = 'pending' THEN 0 ELSE 1 END", 'ASC')
-            .addOrderBy('n.createdAt', 'DESC')
+            // Page by the same activity time the notification center displays, before applying offsets.
+            .addOrderBy('COALESCE(n.resolvedAt, n.createdAt)', 'DESC')
             .addOrderBy('n.id', 'DESC')
         // Actions and events obtain their organization from the authorized live target. A different
         // organization's rows must neither consume the first page nor inflate the visible cursor/count.
         const items: UserNotification[] = []
         const batch = Math.max(50, limit + 1)
         let visibleCount = 0
-        for (let skip = 0; ; skip += batch) {
+        let pendingCount = 0
+        let hasMore = false
+        // Pending rows sort first. A snapshot counts them during the same authorized traversal,
+        // continuing beyond the visible page only while there are pending rows left to inspect.
+        scan: for (let skip = 0; ; skip += batch) {
             const rows = await query.skip(skip).take(batch).getMany()
-            for (const row of rows) {
-                const visible = await this.view(row, organizationId, details)
-                if (!visible || !supportsTarget(visible, workbenchViews) || visibleCount++ < offset) continue
-                if (items.length === limit) return { items, hasMore: true, nextOffset: offset + items.length }
-                items.push(visible)
+            for (let start = 0; start < rows.length; ) {
+                if (hasMore && (!countPending || rows[start].actionState !== 'pending')) break scan
+                const size = hasMore ? batch : offset + limit + 1 - visibleCount
+                const window = rows.slice(start, start + size)
+                if (hasMore) {
+                    const end = window.findIndex((row) => row.actionState !== 'pending')
+                    if (end !== -1) window.length = end
+                }
+                const visibleRows = await this.projectPage(window, organizationId, details, scope)
+                for (const [index, visible] of visibleRows.entries()) {
+                    if (!visible || !supportsTarget(visible, workbenchViews)) continue
+                    if (
+                        window[index].actionState === 'pending' &&
+                        visible.kind === 'action.required' &&
+                        visible.presentation.state === 'pending'
+                    )
+                        pendingCount++
+                    if (visibleCount++ < offset) continue
+                    if (items.length === limit) hasMore = true
+                    else items.push(visible)
+                }
+                start += window.length
             }
-            if (rows.length < batch) break
+            if (rows.length < batch || (hasMore && !countPending)) break
         }
-        return { items, hasMore: false, nextOffset: offset + items.length }
+        return { items, hasMore, nextOffset: offset + items.length, ...(countPending ? { pendingCount } : {}) }
+    }
+
+    private async projectPage(
+        rows: UserNotificationEntity[],
+        organizationId: string | null,
+        details: boolean,
+        scope: ReturnType<typeof notificationScope>
+    ) {
+        const result: (UserNotification | null)[] = rows.map(() => null)
+        const events = rows.flatMap((row, index) =>
+            row.kind === 'pipeline.event' ? [{ index, source: pipelineNotificationSourceSchema.parse(row.source) }] : []
+        )
+        const projectEvents = async () => {
+            if (!events.length) return
+            try {
+                const presentations = await this.queries.execute(
+                    new ReadPipelineNotificationsQuery(
+                        scope,
+                        events.map(({ source }) => ({
+                            type: source.type,
+                            projectId: source.projectId,
+                            auditId: source.auditId,
+                            eventId: source.eventId
+                        })),
+                        organizationId
+                    )
+                )
+                for (const [i, { index }] of events.entries()) {
+                    result[index] = this.pipelineNotice(
+                        rows[index],
+                        organizationId,
+                        events[i].source,
+                        presentations[i] ?? null
+                    )
+                }
+            } catch (error) {
+                if (!(error instanceof HttpException && [403, 404].includes(error.getStatus()))) throw error
+            }
+        }
+        // Bound per-provider work independently of the requested page length. Write back by
+        // source index so a slow authorization check cannot reorder pending items or cursors.
+        const others = rows.flatMap((row, index) => (row.kind === 'pipeline.event' ? [] : [index]))
+        let next = 0
+        const worker = async () => {
+            while (next < others.length) {
+                const index = others[next++]
+                result[index] = await this.view(rows[index], organizationId, details)
+            }
+        }
+        await Promise.all([projectEvents(), ...Array.from({ length: Math.min(3, others.length) }, worker)])
+        return result
     }
 
     async snapshot(
@@ -104,14 +182,14 @@ export class UserNotificationService {
     ): Promise<NotificationSnapshot> {
         const [announcements, notifications] = await Promise.all([
             this.announcements.list(client, true),
-            this.list(0, 30, outputs, false, actions, workbenchViews, pipelines)
+            this.list(0, 30, outputs, false, actions, workbenchViews, pipelines, actions)
         ])
         const content = {
             announcements: announcements.items,
             notifications: notifications.items,
             hasMoreAnnouncements: announcements.total > announcements.items.length,
             hasMoreNotifications: notifications.hasMore,
-            ...(actions ? { pendingCount: await this.pendingCount(workbenchViews) } : {})
+            ...(actions ? { pendingCount: notifications.pendingCount ?? 0 } : {})
         }
         return {
             supported: true,
@@ -159,22 +237,22 @@ export class UserNotificationService {
         return items ? { read: true, items } : { read: true, ...(notification ? { notification } : {}) }
     }
 
-    private async pendingCount(workbenchViews: boolean) {
-        const rows = await this.database
-            .getRepository(UserNotificationEntity)
-            .findBy({ ...notificationScope(), actionState: 'pending' })
-        const organizationId = RequestContext.getScope().organizationId ?? null
-        let count = 0
-        for (const row of rows) {
-            const visible = await this.view(row, organizationId)
-            if (
-                visible?.kind === 'action.required' &&
-                visible.presentation.state === 'pending' &&
-                supportsTarget(visible, workbenchViews)
-            )
-                count++
-        }
-        return count
+    private pipelineNotice(
+        row: UserNotificationEntity,
+        organizationId: string | null,
+        source: ReturnType<typeof pipelineNotificationSourceSchema.parse>,
+        presentation: PipelineNoticeView
+    ) {
+        return presentation && presentation.presentation.workbench.organizationId === organizationId
+            ? parseUserNotification({
+                  ...presentation,
+                  id: row.id,
+                  kind: row.kind,
+                  source,
+                  createdAt: row.createdAt.toISOString(),
+                  readAt: row.readAt?.toISOString() ?? null
+              })
+            : null
     }
 
     private async view(
@@ -196,16 +274,7 @@ export class UserNotificationService {
                         }
                     )
                 )
-                return presentation && presentation.presentation.workbench.organizationId === organizationId
-                    ? parseUserNotification({
-                          ...presentation,
-                          id: row.id,
-                          kind: row.kind,
-                          source,
-                          createdAt: row.createdAt.toISOString(),
-                          readAt: row.readAt?.toISOString() ?? null
-                      })
-                    : null
+                return this.pipelineNotice(row, organizationId, source, presentation)
             } catch (error) {
                 if (error instanceof HttpException && [403, 404].includes(error.getStatus())) return null
                 this.logger.warn({

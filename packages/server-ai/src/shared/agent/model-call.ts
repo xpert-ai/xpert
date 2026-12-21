@@ -15,6 +15,7 @@ import { getModelVisionSupport, prepareMessagesForModel } from '../../copilot-mo
 import { ToolSchemaParser } from '../tools/utils'
 import { createParameters } from './parameter'
 import { FakeStreamingChatModel } from './fake-streaming-chat-model'
+import { assertBoundDefinitions, managedAppTool, selectAppTools } from './app-role-tools'
 import { snapshotModelRequirements } from './model-requirements'
 
 type ToolBindableModel = LanguageModelLike & { bindTools: NonNullable<BaseChatModel['bindTools']> }
@@ -65,13 +66,15 @@ export async function prepareModelCall(
     request: Pick<ModelRequest, 'model' | 'messages' | 'systemMessage' | 'tools' | 'toolChoice' | 'requirements'>,
     { registeredTools, agent, resolveFallbackModel }: ModelCallOptions
 ) {
-    const tools = [...request.tools]
+    const requested = [...request.tools]
     const requirements = snapshotModelRequirements(request.requirements)
     const toolChoice: ModelRequest['toolChoice'] =
         typeof request.toolChoice === 'object'
             ? { type: request.toolChoice.type, function: { name: request.toolChoice.function.name } }
             : request.toolChoice
-    validateToolSelection(tools, registeredTools, toolChoice)
+    validateToolSelection(requested, registeredTools, toolChoice)
+    const tools = requested.some(managedAppTool) ? await selectAppTools(requested) : requested
+    if (tools.length !== requested.length) validateToolSelection(tools, registeredTools, toolChoice)
     const requiresToolCall = toolChoice === 'required' || typeof toolChoice === 'object'
     const options = agent.options
     const structuredOutputMethod = tools.length ? undefined : options?.structuredOutputMethod
@@ -136,7 +139,8 @@ export async function prepareModelCall(
             if (typeof options?.parallelToolCalls === 'boolean' && model instanceof BaseChatOpenAI) {
                 bindOptions.parallel_tool_calls = options.parallelToolCalls
             }
-            bound = model.bindTools(tools, bindOptions)
+            assertBoundDefinitions(tools)
+            bound = model.bindTools([...tools], bindOptions)
         } else if (schema) {
             if (!canStructureOutput(model)) {
                 throw new Error(

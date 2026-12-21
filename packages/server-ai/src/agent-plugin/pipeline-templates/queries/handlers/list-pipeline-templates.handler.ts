@@ -12,20 +12,22 @@ export class ListAgentPipelineTemplatesHandler implements IQueryHandler<ListAgen
         private readonly installations: AgentPluginInstallationsService
     ) {}
     async execute(query: ListAgentPipelineTemplatesQuery): Promise<InstalledPipelineTemplate[]> {
-        if (query.reference) return [await this.resources.resolve(query.reference)]
-        const current = await this.installations.installedCatalog()
+        if (query.reference) return [await this.resources.resolve(query.reference, undefined, query.read)]
+        const directory = query.read && (await this.installations.projectCatalog(query.read))
+        const current = directory?.current ?? (await this.installations.installedCatalog())
         const entries = [...current]
         if (query.includeVersions) {
-            const { packages, bindings } = await this.installations.pipelineTemplateInventory()
+            const { packages, bindings } = directory?.versions ?? (await this.installations.pipelineTemplateInventory())
             for (const pkg of packages) {
                 if (
                     !pkg.descriptor.pipelineTemplates?.length ||
-                    !current.some(
-                        (c) =>
-                            c.binding.enabled &&
-                            c.pkg.descriptor.name === pkg.descriptor.name &&
-                            (c.pkg.organizationId ?? null) === (pkg.organizationId ?? null)
-                    )
+                    (!directory &&
+                        !current.some(
+                            (c) =>
+                                c.binding.enabled &&
+                                c.pkg.descriptor.name === pkg.descriptor.name &&
+                                (c.pkg.organizationId ?? null) === (pkg.organizationId ?? null)
+                        ))
                 )
                     continue
                 const binding =

@@ -3,6 +3,7 @@ import type { AuthorizationDecision } from '../authorization/model'
 import {
 	XpertExtensionViewManifest,
 	XpertResolvedViewHostContext,
+	XpertResolvedViewAccess,
 	XpertViewActionRequest,
 	XpertViewHostContext,
 	XpertViewHostState,
@@ -57,7 +58,12 @@ export type ViewHostAccess =
 	| { mode: 'standard'; allowedSlots?: readonly string[] }
 	| RestrictedViewAccess
 
+/** Public View keys mapped to effective access. Null denies access, an absent key leaves the host policy unchanged. */
+export type ViewGrants = ReadonlyMap<string, XpertResolvedViewAccess | null>
+
 export interface ViewHostPermissions {
+	/** Additional per-View restrictions for a registered plugin provider in the authorized host scope. */
+	readonly resolveViewGrants?: (pluginName: string, providerKey: string) => Promise<ViewGrants>
 	readonly levels: readonly XpertViewHostAccessLevel[]
 	readonly scopeKey?: string
 	readonly cacheKey?: string

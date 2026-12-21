@@ -93,6 +93,7 @@ export type WidgetResult = {
     name: string
     messages: A2UIServerToClientMessage[]
     values?: unknown
+    agentActions?: string[]
 }
 
 export function isPlainObject(value: unknown): value is object {

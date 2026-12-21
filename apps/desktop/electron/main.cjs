@@ -304,6 +304,7 @@ else {
       decryptString: (value) => safeStorage.decryptString(value)
     }
     service = new DesktopService({
+      openPayment: (url) => shell.openExternal(url),
       ssoLogin: require('./auth-window.cjs').createSsoLogin({
         BrowserWindow,
         session,

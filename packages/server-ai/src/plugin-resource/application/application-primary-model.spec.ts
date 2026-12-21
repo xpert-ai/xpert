@@ -20,11 +20,13 @@ import {
 import { RequestContext, SYSTEM_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
 import { init } from 'i18next'
 import { FindCopilotModelsQuery, ResolveDefaultModelQuery } from '../../copilot/queries'
+import * as serviceOperation from '../../shared/service-operation'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { ApplicationInstallOptions } from './application-install-options'
 import { PluginApplicationService } from './plugin-application.service'
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
 import { AssistantCapabilityService } from '../../xpert-template/capabilities/assistant-capability.service'
+import type { TemplateModelCatalog } from '../../xpert-template/capabilities/template-model-option'
 import { RealtimeModelCatalog } from '../../xpert-template/capabilities/realtime-voice.capability'
 
 describe('application primary model selection', () => {
@@ -131,33 +133,35 @@ describe('application primary model selection', () => {
             new RealtimeModelCatalog(queryBus as never)
         )
         const templates = {
-            getTemplateModelSetup: jest.fn(async (id: string, language: LanguagesEnum) =>
-                capabilities.modelSetup(
-                    {
-                        id,
-                        name: id,
-                        title: id,
-                        type: XpertTypeEnum.Agent,
-                        description: '',
-                        category: '',
-                        copyright: '',
-                        avatar: {},
-                        manifest: {
-                            schemaVersion: 2,
-                            version: '1',
-                            execution: {
-                                modelFeatures:
-                                    configuration.templateFeatures?.[id] ?? configuration.requiredFeatures ?? []
-                            }
-                        },
-                        export_data: JSON.stringify({
-                            team: { agent: { key: 'Main' } },
-                            nodes: [{ type: 'agent', key: 'Main', entity: { key: 'Main' } }],
-                            connections: []
-                        })
-                    } satisfies TXpertTemplate,
-                    language
-                )
+            getTemplateModelSetup: jest.fn(
+                async (id: string, language: LanguagesEnum, catalog?: TemplateModelCatalog) =>
+                    capabilities.modelSetup(
+                        {
+                            id,
+                            name: id,
+                            title: id,
+                            type: XpertTypeEnum.Agent,
+                            description: '',
+                            category: '',
+                            copyright: '',
+                            avatar: {},
+                            manifest: {
+                                schemaVersion: 2,
+                                version: '1',
+                                execution: {
+                                    modelFeatures:
+                                        configuration.templateFeatures?.[id] ?? configuration.requiredFeatures ?? []
+                                }
+                            },
+                            export_data: JSON.stringify({
+                                team: { agent: { key: 'Main' } },
+                                nodes: [{ type: 'agent', key: 'Main', entity: { key: 'Main' } }],
+                                connections: []
+                            })
+                        } satisfies TXpertTemplate,
+                        language,
+                        catalog
+                    )
             )
         }
         const workspaceRepo = {
@@ -301,6 +305,40 @@ describe('application primary model selection', () => {
         await module.close()
     })
 
+    it('reads one governed model catalog per suite preflight and refreshes it on the next call', async () => {
+        const { service, queryBus, assistantModels } = fixture({ suite: true })
+        const application = await service.getDefinition(input.pluginName, input.appName, 'organization')
+        const catalogs = () => queryBus.execute.mock.calls.filter(([query]) => query instanceof FindCopilotModelsQuery)
+        const first = await assistantModels.preflight(application)
+        expect(first.models).toHaveLength(2)
+        expect(catalogs()).toHaveLength(1)
+        queryBus.execute.mockResolvedValueOnce([])
+        expect((await assistantModels.preflight(application)).models).toEqual([])
+        expect(catalogs()).toHaveLength(2)
+    })
+
+    it('retains the separate subject-scoped application query for a service operation', async () => {
+        const { service, queryBus, assistantModels } = fixture({ suite: true })
+        const application = await service.getDefinition(input.pluginName, input.appName, 'organization')
+        jest.spyOn(serviceOperation, 'currentServiceOperation').mockReturnValue({
+            actorId: 'installer',
+            subjectId: 'subject',
+            tenantId: 'tenant',
+            organizationId: 'organization',
+            application: input
+        })
+        const execute = queryBus.execute.getMockImplementation()
+        queryBus.execute.mockImplementation(async (query) =>
+            query instanceof FindCopilotModelsQuery && query.accessUserId === 'subject' ? [] : execute(query)
+        )
+        expect((await assistantModels.preflight(application)).models).toEqual([])
+        expect(
+            queryBus.execute.mock.calls.flatMap(([query]) =>
+                query instanceof FindCopilotModelsQuery ? [query.accessUserId] : []
+            )
+        ).toEqual([undefined, 'subject'])
+    })
+
     it('returns authorized candidates and the configured default independently of catalog order', async () => {
         const { service } = fixture({ defaultModel: selected })
         await expect(service.getDetail(input.pluginName, input.appName)).resolves.toMatchObject({
@@ -343,19 +381,24 @@ describe('application primary model selection', () => {
         }
     )
 
-    it.each([undefined, 'connection/selected%2Fmodel'])(
-        'preserves default model options for selection %s',
-        async (id) => {
-            const defaultModel = { ...selected, options: { temperature: 0.4, maxRetries: 2 } }
-            const { initialize, commandBus } = fixture({ defaultModel })
-            await expect(initialize(id)).resolves.toMatchObject({ status: 'ready' })
-            expect(commandBus.execute).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    basic: expect.objectContaining({ copilotModel: defaultModel })
-                })
-            )
-        }
-    )
+    it('inherits the primary role without pinning a model when no selection is made', async () => {
+        const { initialize, commandBus } = fixture({ defaultModel: selected })
+        await expect(initialize()).resolves.toMatchObject({ status: 'ready' })
+
+        const { basic } = commandBus.execute.mock.calls[0][0]
+        expect(basic.defaultModelRole).toBe(DefaultModelRole.Primary)
+        expect(basic.copilotModel).toBeUndefined()
+    })
+
+    it('pins the current default and preserves its options when explicitly selected', async () => {
+        const defaultModel = { ...selected, options: { temperature: 0.4, maxRetries: 2 } }
+        const { initialize, commandBus } = fixture({ defaultModel })
+        await expect(initialize('connection/selected%2Fmodel')).resolves.toMatchObject({ status: 'ready' })
+
+        const { basic } = commandBus.execute.mock.calls[0][0]
+        expect(basic.copilotModel).toEqual(defaultModel)
+        expect(basic.defaultModelRole).toBeUndefined()
+    })
 
     it.each([
         { id: undefined, defaultModel: undefined },

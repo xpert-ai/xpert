@@ -10,12 +10,16 @@ export function ProjectWorkbenchView({
   viewKey,
   active,
   query,
+  initialTab,
+  onTab,
   onNavigate
 }: {
   scope: ProjectScope
   viewKey: string
   active: boolean
   query?: ProjectViewQuery
+  initialTab?: string
+  onTab?: (tab: string) => void
   onNavigate: (target: ProjectViewNavigation) => void
 }) {
   const resource = useProjectResource(
@@ -36,6 +40,16 @@ export function ProjectWorkbenchView({
           project={scope}
           manifest={resource.data}
           query={initialQuery}
+          initialViewState={initialTab ? { initialTab } : undefined}
+          onViewState={(state) => {
+            if (!state || typeof state !== 'object' || !('initialTab' in state) || typeof state.initialTab !== 'string')
+              return
+            onTab?.(
+              state.initialTab === 'pipeline' && 'pipelineMode' in state && state.pipelineMode === 'time'
+                ? 'execution'
+                : state.initialTab
+            )
+          }}
           active={active && !Boolean(resource.error)}
           onBusy={idle}
           onClose={idle}

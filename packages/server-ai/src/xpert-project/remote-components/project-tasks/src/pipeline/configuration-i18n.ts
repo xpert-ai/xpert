@@ -1,4 +1,19 @@
 const zh = {
+    setup: {
+        checkAssignments: '请重新核对项目助手和任职。',
+        refresh: '刷新',
+        title: '补齐项目助手',
+        entry: '业务入口',
+        chooseEntry: '选择业务入口',
+        chooseSop: '选择 SOP',
+        additions: '将加入',
+        existing: '已在项目中',
+        chooseAppointment: '请选择任职人选',
+        roleUnavailable: '请管理员在应用中配置有效任职。',
+        scopeMismatch: '请核对组织应用、入口和项目归属。',
+        linkInstallation: '将此项目关联到当前组织的应用',
+        confirm: '确认补齐，继续配置'
+    },
     responsibilities: '执行分工',
     accessFailure: '无法打开项目管理页面。请在平台中打开此项目的“流水线”页面，使用有相应项目权限的用户账号登录后继续。',
     accessDenied:
@@ -36,7 +51,8 @@ const zh = {
     save: '保存配置',
     close: '关闭',
     empty: '当前项目类型暂无可配置的流水线模板',
-    noAssistants: '项目中暂无可用的已发布智能体，请先在项目设置中绑定。',
+    noAssistants: '部分岗位没有符合条件的助手。请核对应用中的任职和项目成员。',
+    invalidConfiguration: '配置不可用，请重新选员',
     chooseAssistant: '选择智能体',
     provider: '此流水线的配置由接入应用管理。',
     saved: '配置已保存，可由接入应用使用此配置发起流水线。',
@@ -57,6 +73,21 @@ const zh = {
         '以下角色的已保存绑定在当前会话中不可选。原配置未更改；请在 Project 管理页面配置，或重新选择当前可用的智能体：'
 }
 const zhHant: typeof zh = {
+    setup: {
+        checkAssignments: '請重新核對專案助理和任職。',
+        refresh: '重新整理',
+        title: '補齊專案助理',
+        entry: '業務入口',
+        chooseEntry: '選擇業務入口',
+        chooseSop: '選擇 SOP',
+        additions: '將加入',
+        existing: '已在專案中',
+        chooseAppointment: '請選擇任職人選',
+        roleUnavailable: '請管理員在應用程式中設定有效任職。',
+        scopeMismatch: '請核對組織應用程式、入口和專案歸屬。',
+        linkInstallation: '將此專案連結至目前組織的應用程式',
+        confirm: '確認補齊，繼續設定'
+    },
     responsibilities: '執行分工',
     accessFailure: '無法開啟專案管理頁面。請在平台開啟此專案的「流水線」頁面，使用具備相應專案權限的帳號登入後繼續。',
     accessDenied:
@@ -94,7 +125,8 @@ const zhHant: typeof zh = {
     save: '儲存設定',
     close: '關閉',
     empty: '目前的專案類型沒有可設定的流水線範本',
-    noAssistants: '專案中沒有可用的已發佈助理，請先在專案設定中綁定。',
+    noAssistants: '部分職位沒有符合條件的助理。請核對應用中的任職和專案成員。',
+    invalidConfiguration: '設定無法使用，請重新選擇人員',
     chooseAssistant: '選擇助理',
     provider: '此流水線的設定由應用程式管理。',
     saved: '設定已儲存，應用程式可使用此設定啟動流水線。',
@@ -114,6 +146,21 @@ const zhHant: typeof zh = {
     unavailableBindings: '下列角色的綁定目前無法選取。原設定未變更，請前往專案管理頁設定，或重新選擇可用的助理。'
 }
 const en: typeof zh = {
+    setup: {
+        checkAssignments: 'Review project assistants and assignments again.',
+        refresh: 'Refresh',
+        title: 'Add missing assistants',
+        entry: 'Entry assistant',
+        chooseEntry: 'Select an entry assistant',
+        chooseSop: 'Select SOP',
+        additions: 'To add',
+        existing: 'Already linked',
+        chooseAppointment: 'Select an appointment',
+        roleUnavailable: 'Ask an administrator to assign the role.',
+        scopeMismatch: 'Check the installation, entry and project scope.',
+        linkInstallation: 'Link this project to the organization installation',
+        confirm: 'Add and continue setup'
+    },
     responsibilities: 'Responsibilities',
     accessFailure:
         'Could not open Project management. Open this Project’s Pipelines page in the platform and sign in with a user account that has the required Project access.',
@@ -156,7 +203,8 @@ const en: typeof zh = {
     save: 'Save configuration',
     close: 'Close',
     empty: 'No pipeline templates are available for this project type',
-    noAssistants: 'No published Assistants are available. Bind Assistants in Project settings first.',
+    noAssistants: 'Some roles have no eligible Assistants. Check application appointments and project membership.',
+    invalidConfiguration: 'Configuration unavailable. Select Assistants again.',
     chooseAssistant: 'Choose an Assistant',
     provider: 'Configure this pipeline in its connected application.',
     saved: 'Configuration saved. The connected application can use it to start a pipeline.',

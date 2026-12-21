@@ -1,9 +1,12 @@
+import { Logger } from '@nestjs/common'
+import { projectDirectory } from '../pipeline/setup/project-directory'
 import { parseProjectConfigurationDefinition } from '../configuration/project-configuration.schema'
 import type { I18nObject, IconDefinition, XpertProjectTypeDefinition } from '@xpert-ai/contracts'
 import { t } from 'i18next'
 
 export interface ProjectApplicationDefinition {
     name: string
+    setupDirectory?: ReturnType<typeof projectDirectory>
     displayName?: string | I18nObject
     projectTypes: XpertProjectTypeDefinition[]
 }
@@ -71,6 +74,13 @@ export function projectApplicationDefinitions(value: unknown): ProjectApplicatio
     const result: ProjectApplicationDefinition[] = []
     for (const item of marketplace.contents) {
         const app: unknown = item
+        if (
+            app &&
+            typeof app === 'object' &&
+            'projectPipelines' in app &&
+            (!('type' in app) || app.type !== 'app' || !('projectTypes' in app))
+        )
+            Logger.warn('Invalid projectPipelines contribution', 'ProjectDirectory')
         if (!app || typeof app !== 'object' || !('type' in app) || app.type !== 'app' || !('projectTypes' in app))
             continue
         if (!('name' in app) || typeof app.name !== 'string' || !app.name.trim() || !Array.isArray(app.projectTypes)) {
@@ -95,10 +105,19 @@ export function projectApplicationDefinitions(value: unknown): ProjectApplicatio
                 throw new Error('Invalid Project type definition')
             }
             const icon = projectTypeIcon('icon' in type ? type.icon : undefined)
-            const configuration = parseProjectConfigurationDefinition('configuration' in type ? type.configuration : undefined)
+            const configuration = parseProjectConfigurationDefinition(
+                'configuration' in type ? type.configuration : undefined
+            )
             const taskConcurrency = projectTaskConcurrency('taskConcurrency' in type ? type.taskConcurrency : undefined)
             if (type.binding.kind === 'project')
-                types.push({ key: type.key, title: type.title, icon, taskConcurrency, configuration, binding: { kind: 'project' } })
+                types.push({
+                    key: type.key,
+                    title: type.title,
+                    icon,
+                    taskConcurrency,
+                    configuration,
+                    binding: { kind: 'project' }
+                })
             else if (
                 type.binding.kind === 'entity' &&
                 'providerKey' in type.binding &&
@@ -115,9 +134,28 @@ export function projectApplicationDefinitions(value: unknown): ProjectApplicatio
                 })
             } else throw new Error('Invalid Project type binding')
         }
+        let setupDirectory: ReturnType<typeof projectDirectory> | undefined
+        if ('projectPipelines' in app && app.projectPipelines !== undefined) {
+            try {
+                setupDirectory = projectDirectory(
+                    app.projectPipelines,
+                    'appConfig' in app ? app.appConfig : undefined,
+                    types.filter((type) => type.binding.kind === 'project').map((type) => type.key)
+                )
+            } catch (error) {
+                Logger.warn(
+                    'Disabled projectPipelines for ' +
+                        app.name +
+                        ': ' +
+                        (error instanceof Error ? error.message : 'Invalid directory'),
+                    'ProjectDirectory'
+                )
+            }
+        }
         result.push({
             name: app.name,
             displayName: 'displayName' in app && isText(app.displayName) ? app.displayName : app.name,
+            ...(setupDirectory ? { setupDirectory } : {}),
             projectTypes: types
         })
     }

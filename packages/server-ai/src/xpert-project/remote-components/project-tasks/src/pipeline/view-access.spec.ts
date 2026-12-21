@@ -81,3 +81,30 @@ it('stops actions and commands removed from the manifest before posting a reques
         disconnect()
     }
 })
+
+it('preserves the host error code for recovery without copying untrusted error fields', async () => {
+    const disconnect = connect(jest.fn(), jest.fn())
+    const send = jest.spyOn(window.parent, 'postMessage')
+    const envelope = { channel: 'xpertai.remote_component', instanceId: 'example' }
+    const deliver = (body: object) =>
+        window.dispatchEvent(new MessageEvent('message', { source: window.parent, data: { ...envelope, ...body } }))
+    try {
+        const actionKey = 'pipeline-operation-action'
+        deliver({ type: 'init', manifest: { actions: [{ key: actionKey }] } })
+        const result = request('executeAction', { actionKey })
+        const posted: unknown = send.mock.calls.at(-1)?.[0]
+        if (!posted || typeof posted !== 'object' || !('requestId' in posted)) throw new Error('Request missing')
+        deliver({
+            type: 'error',
+            requestId: posted.requestId,
+            message: 'Test conflict',
+            code: 'RECOVERY_RESULT_NOT_READY',
+            privateData: 'private'
+        })
+        await expect(result).rejects.toMatchObject({ code: 'RECOVERY_RESULT_NOT_READY' })
+        await expect(result).rejects.not.toHaveProperty('privateData')
+    } finally {
+        send.mockRestore()
+        disconnect()
+    }
+})

@@ -13,7 +13,8 @@ export function initialRuntimeSelections(
 ): Record<string, ProjectPipelineRuntimeSelection> {
     return Object.fromEntries(
         (form.runtimeSlots ?? []).map((field) => {
-            const executor = configuration.binding.executorBindings?.[field.slot]
+            const slot = configuration.binding.executorBindings?.[field.slot]
+            const executor = slot?.kind === 'runtime_binding' ? slot : undefined
             const candidate = catalog.runtimeBindings?.find((item) => item.id === executor?.selectionKey)
             return [
                 field.slot,

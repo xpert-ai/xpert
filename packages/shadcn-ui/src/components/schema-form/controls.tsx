@@ -125,18 +125,58 @@ export function Control(props: ControlProps) {
   const placeholder = local(ui?.placeholder)
   const attrs = { id, disabled, 'aria-label': title, 'aria-invalid': invalid, 'aria-required': required }
   const string = typeof value === 'string' ? value : ''
-  if (component === 'secretInput' || component === 'password' || field.format === 'password' || field.writeOnly) {
+  const stored = ui?.storedSecret
+  if (stored === 'keep' && value === undefined) {
+    return (
+      <div className="flex min-w-0 items-center gap-2">
+        <output
+          id={id}
+          aria-label={title}
+          className="flex h-9 min-w-0 flex-1 items-center gap-3 rounded-lg border bg-muted/40 px-3 text-muted-foreground"
+        >
+          <span aria-hidden className="truncate tracking-widest">
+            ••••••••
+          </span>
+          <span className="shrink-0 text-xs">{t.stored}</span>
+        </output>
+        <Button type="button" variant="outline" disabled={disabled} onClick={() => onChange('')}>
+          {t.replace}
+        </Button>
+      </div>
+    )
+  }
+  if (
+    stored ||
+    component === 'secretInput' ||
+    component === 'password' ||
+    field.format === 'password' ||
+    field.writeOnly
+  ) {
     return (
       <div className="flex min-w-0 gap-2">
         <Input
           {...attrs}
           type={revealed ? 'text' : 'password'}
           autoComplete="new-password"
+          autoFocus={stored === 'keep'}
           className="h-9"
           placeholder={placeholder}
           value={string}
-          onChange={(e) => onChange(e.target.value || undefined)}
+          onChange={(e) => onChange(stored ? e.target.value : e.target.value || undefined)}
         />
+        {stored === 'keep' && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={disabled}
+            onClick={() => {
+              setRevealed(false)
+              onChange(undefined)
+            }}
+          >
+            {t.cancelReplace}
+          </Button>
+        )}
         {ui?.revealable && (
           <Button
             type="button"

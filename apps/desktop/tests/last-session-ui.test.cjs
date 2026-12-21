@@ -1,10 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { readFileSync } = require('node:fs')
-const { join } = require('node:path')
-const { runInNewContext } = require('node:vm')
-const ts = require('typescript')
 const React = require('react')
+const { sessionRenderer } = require('./helpers/session-renderer.cjs')
 const { JSDOM } = require('jsdom')
 
 const defaultBots = [
@@ -17,6 +14,7 @@ async function mount(
   {
     restored = { botId: 'b', threadId: 'previous-thread' },
     waitForRestore,
+    organizationEntry = () => ({ allowed: false, show: false }),
     bots = defaultBots,
     page,
     bosiSetup = { assistantId: null, progress: null }
@@ -31,7 +29,16 @@ async function mount(
     config: { apiUrl: 'https://example.com', webUrl: 'https://web.example.com', locale: 'en', theme: 'light' },
     profile: { user: { id: 'user', tenantId: 'tenant' }, organizationId: 'org', organizations: [] }
   }
+  dom.window.xpertDesktop = {
+    onDockNavigate: (_, callback) => {
+      view.dockNavigate = callback
+      return () => {
+        view.dockNavigate = null
+      }
+    }
+  }
   const scope = () => JSON.stringify([state.config.apiUrl, 'tenant', 'user', state.profile.organizationId])
+  const locations = new Map()
   const saved = new Map([[scope(), restored]])
   const view = {
     notifications: null,
@@ -42,7 +49,14 @@ async function mount(
     listRequests: 0,
     bosiSetup
   }
-  const i18n = { t: (key) => key, useLocale: () => 'en', setLocale() {}, localizeValidation() {}, clearValidation() {} }
+  const i18n = {
+    getLocale: () => 'en',
+    t: (key) => key,
+    useLocale: () => 'en',
+    setLocale() {},
+    localizeValidation() {},
+    clearValidation() {}
+  }
   const imports = {
     './window-history': require('../src/window-history.ts'),
     react: React,
@@ -57,7 +71,21 @@ async function mount(
     './host': {
       HostError: class HostError extends Error {},
       invoke: async (method, input) => {
-        if (method === 'state') return state
+        if (method === 'state') return { ...state, navigation: locations.get(scope()) }
+        if (method === 'rememberNavigation') {
+          assert.equal(input.scope, scope())
+          locations.set(input.scope, structuredClone(input.navigation))
+          return
+        }
+        if (method === 'projectConversations') return view.conversations ?? []
+        if (method === 'projectConversation') return view.conversations.find((item) => item.id === input.conversationId)
+        if (method === 'projectViewManifest' || method === 'openProjectView') {
+          const manifest = { key: input.viewKey, title: { en_US: input.viewKey }, view: { type: 'remote_component' } }
+          return method === 'projectViewManifest'
+            ? manifest
+            : { sessionId: input.viewKey, entryUrl: 'http://localhost/view/' + input.viewKey, manifest }
+        }
+        if (method === 'closeProjectView') return { closed: true }
         if (method === 'projectExpert') return { id: input.assistantId, name: 'Project expert' }
         if (method === 'projectPage')
           return {
@@ -99,15 +127,16 @@ async function mount(
           saved.set(input.scope, input.session)
           return
         }
+        if (method === 'organizationEntry') return organizationEntry(input)
         if (method === 'discoveryWorkspaces') return view.listWorkspaces?.() ?? []
         if (method === 'selectOrganization') {
           state = { ...state, profile: { ...state.profile, organizationId: input } }
-          return state
+          return { ...state, navigation: locations.get(scope()) }
         }
         throw new Error(`Unexpected host call: ${method}`)
       }
     },
-    './catalog/catalog-cache': { createCatalogCache: () => ({}) },
+    './catalog/catalog-cache': { createCatalogCache: () => ({ invalidate: () => {} }) },
     './theme': { applyDesktopTheme() {} },
     './appearance-types': { defaultAppearance: () => ({}) },
     './app-activation': { subscribeAppActivation: () => () => {} },
@@ -122,7 +151,7 @@ async function mount(
     './ChatPanel': {
       ChatPanel: (props) => {
         view.chat = props
-        return React.createElement('div', { id: 'chat' }, `${props.bot.id}:${props.initialThread}`)
+        return React.createElement('div', { id: 'chat' }, `${props.groupId ?? props.bot.id}:${props.initialThread}`)
       }
     },
     './bosi/BosiOnboarding': {
@@ -137,57 +166,30 @@ async function mount(
     './profile/PreviewScope': { AssistantPreviewScope: ({ children }) => children },
     './profile/PersonalEventInbox': { PersonalEventInbox: () => null },
     './voice/VoiceProvider': { VoiceProvider: ({ children }) => children },
-    './groups/CreateGroupDialog': { CreateGroupDialog: () => null },
+    './groups/useGroupList': { useGroupList: () => ({ items: view.groups ?? [], loaded: !view.waitingForGroups }) },
+    './groups/CreateGroupDialog': {
+      CreateGroupDialog: (props) => {
+        view.createGroup = props
+        return null
+      }
+    },
     './ConnectionSettings': { ConnectionSettings: () => null },
     './Login': { Login: () => null },
     './computer-use/ComputerPermissions': { ComputerPermissions: () => null },
     './FirstRunLanguage': { FirstRunLanguage: () => null },
+    './catalog/ApplicationView': {
+      OrganizationApplications: (props) => {
+        view.guide = props
+        return React.createElement('div', { id: 'application-guide' })
+      }
+    },
     './CatalogDialog': { CatalogDialog: () => null }
   }
-  const { projectRenderer } = require('./helpers/project-renderer.cjs')
-  const loadProject = (name) =>
-    projectRenderer(name, {
-      host: imports['./host'],
-      i18n,
-      globals: { window: dom.window, document: dom.window.document },
-      ChatPanel: imports['./ChatPanel'].ChatPanel
-    })
-  imports['./projects/useProjectNavigation'] = loadProject('useProjectNavigation')
-  const { ProjectWorkspace } = loadProject('ProjectWorkspace')
-  imports['./projects/ProjectWorkspace'] = {
-    ProjectWorkspace: (props) => {
-      view.project = props.navigation
-      return React.createElement(ProjectWorkspace, props)
-    }
-  }
-  const hook = {}
-  runInNewContext(
-    ts.transpileModule(readFileSync(join(__dirname, '../src/bosi/useBosiEntry.ts'), 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
-    }).outputText,
-    { exports: hook, require: (id) => (id === 'react' ? React : imports['./host']) }
-  )
-  imports['./bosi/useBosiEntry'] = hook
-  const exports = {}
-  runInNewContext(
-    ts.transpileModule(readFileSync(join(__dirname, '../src/App.tsx'), 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX }
-    }).outputText,
-    {
-      exports,
-      require: (id) => {
-        if (Object.hasOwn(imports, id)) return imports[id]
-        throw new Error(`Unexpected import: ${id}`)
-      },
-      window: dom.window,
-      document: dom.window.document,
-      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
-    }
-  )
+  const { App } = sessionRenderer(imports, view, dom)
   let root
   const open = async () => {
     root = require('react-dom/client').createRoot(document.getElementById('root'))
-    await React.act(() => root.render(React.createElement(React.StrictMode, null, React.createElement(exports.App))))
+    await React.act(() => root.render(React.createElement(React.StrictMode, null, React.createElement(App))))
   }
   const reopen = async () => {
     await React.act(() => root.unmount())
@@ -201,8 +203,38 @@ async function mount(
     global.IS_REACT_ACT_ENVIRONMENT = previous.act
   })
   await open()
-  return { view, saved, scope, reopen }
+  return { view, saved, locations, scope, reopen }
 }
+
+test('the guide opens before personal setup and can be revisited without replacing the selected conversation', async (t) => {
+  const { view } = await mount(t, { organizationEntry: (id) => ({ allowed: id === 'org', show: id === 'org' }) })
+  assert.ok(document.getElementById('application-guide'))
+  assert.equal(view.guide.organizationId, 'org')
+  const chat = view.chat.bot.id
+  await React.act(() => view.guide.onFinish())
+  assert.equal(document.getElementById('application-guide'), null)
+  assert.equal(view.chat.bot.id, chat)
+  await React.act(() => view.sidebar.onApplications())
+  assert.ok(document.getElementById('application-guide'))
+  await React.act(() => view.guide.onFinish())
+  await React.act(() => view.sidebar.onOrganization('other'))
+  assert.equal(view.sidebar.onApplications, undefined)
+  assert.equal(document.getElementById('application-guide'), null)
+})
+
+test('a stale organization lookup cannot open a guide in the next organization', async (t) => {
+  let resolve
+  const wait = new Promise((done) => {
+    resolve = done
+  })
+  const { view } = await mount(t, {
+    organizationEntry: (id) => (id === 'org' ? wait : { allowed: false, show: false })
+  })
+  await React.act(() => view.sidebar.onOrganization('other'))
+  await React.act(() => resolve({ allowed: true, show: true }))
+  assert.equal(view.sidebar.onApplications, undefined)
+  assert.equal(document.getElementById('application-guide'), null)
+})
 
 test('a failed workspace refresh preserves the current conversation until a successful list removes its space', async (t) => {
   const { view } = await mount(t)
@@ -760,4 +792,208 @@ test('opening Bosi leaves workspace filtering and group navigation without savin
   assert.equal(view.sidebar.selectedGroup, null)
   assert.ok(document.getElementById('onboarding'))
   assert.equal(saved.get(scope()).botId, 'b')
+})
+
+test('group navigation keeps the expert workspace and follows history, notifications and Dock targets', async (t) => {
+  const { view } = await mount(t)
+  view.listWorkspaces = () => [{ id: 'b', name: 'Engineering', canWrite: true }]
+  view.groups = [{ purpose: 'group', id: 'meeting' }]
+  await React.act(async () => view.sidebar.retryWorkspaces())
+  await React.act(async () => view.sidebar.onWorkspace('b'))
+  await React.act(async () => view.sidebar.onSelect('b', 'in-b'))
+  assert.equal(view.sidebar.navigationTab, 'experts')
+  await React.act(async () =>
+    view.notifications.onOpen({
+      kind: 'agent.completed',
+      action: { type: 'open_conversation', conversationId: 'meeting', assistantId: 'a', threadId: 'shared' }
+    })
+  )
+  assert.equal(view.sidebar.navigationTab, 'groups')
+  assert.equal(view.chat.groupId, 'meeting')
+  assert.equal(view.sidebar.workspaceId, 'b')
+  await React.act(async () => view.sidebar.onRefresh())
+  assert.equal(view.chat.groupId, 'meeting')
+  await React.act(async () => view.sidebar.onNavigate(-1))
+  assert.equal(view.sidebar.navigationTab, 'experts')
+  assert.equal(view.chat.groupId, null)
+  assert.equal(view.chat.initialThread, 'in-b')
+  await React.act(async () => view.sidebar.onNavigate(1))
+  assert.equal(view.sidebar.navigationTab, 'groups')
+  assert.equal(view.chat.groupId, 'meeting')
+  await React.act(async () => view.sidebar.onNavigationTab('projects'))
+  const revision = view.sidebar.groupRevision
+  await React.act(async () => view.dockNavigate({ kind: 'group', id: 'meeting' }))
+  assert.equal(view.sidebar.navigationTab, 'groups')
+  assert.ok(view.sidebar.groupRevision > revision)
+  assert.equal(view.sidebar.workspaceId, 'b')
+  await React.act(async () => view.sidebar.onCreateGroup())
+  assert.equal(view.sidebar.workspaceId, 'b')
+  await React.act(async () => view.createGroup.onCreated('new-group'))
+  assert.equal(view.chat.groupId, 'new-group')
+  assert.equal(view.sidebar.navigationTab, 'groups')
+  assert.equal(view.sidebar.workspaceId, 'b')
+  await React.act(async () => view.sidebar.onOrganization('next'))
+  assert.equal(view.sidebar.navigationTab, 'experts')
+  assert.equal(view.sidebar.selectedGroup, null)
+})
+
+test('reopening restores the workspace, expert and thread independently of the sidebar tab', async (t) => {
+  const { view, reopen } = await mount(t)
+  view.listWorkspaces = () => [{ id: 'a', name: 'Sales' }]
+  await React.act(async () => view.sidebar.retryWorkspaces())
+  await React.act(async () => view.sidebar.onWorkspace('a'))
+  await React.act(async () => view.sidebar.onSelect('a', 'chosen'))
+  await React.act(async () => view.sidebar.onNavigationTab('projects'))
+  await reopen()
+  assert.equal(view.sidebar.navigationTab, 'projects')
+  assert.equal(view.sidebar.workspaceId, 'a')
+  assert.deepEqual(
+    view.sidebar.bots.map((item) => item.id),
+    ['a']
+  )
+  assert.equal(view.chat.bot.id, 'a')
+  assert.equal(view.chat.initialThread, 'chosen')
+  await React.act(async () => view.sidebar.onOrganization('other'))
+  assert.equal(view.sidebar.workspaceId, '')
+  assert.equal(view.sidebar.navigationTab, 'experts')
+  await React.act(async () => view.sidebar.onOrganization('org'))
+  assert.equal(view.sidebar.workspaceId, 'a')
+  assert.equal(view.chat.initialThread, 'chosen')
+  view.listWorkspaces = () => []
+  await reopen()
+  assert.equal(view.sidebar.workspaceId, '')
+  assert.equal(view.chat.initialThread, 'chosen')
+})
+
+test('a restored group waits for membership, keeps the workspace and falls back if access is lost', async (t) => {
+  const { view, scope, locations, reopen } = await mount(t)
+  view.listWorkspaces = () => [{ id: 'b', name: 'Engineering' }]
+  view.groups = [{ id: 'meeting', purpose: 'group' }]
+  await React.act(async () => view.sidebar.retryWorkspaces())
+  await React.act(async () => view.sidebar.onWorkspace('b'))
+  await React.act(async () => view.sidebar.onSelectGroup('meeting'))
+  await reopen()
+  assert.equal(view.sidebar.selectedGroup, 'meeting')
+  assert.equal(view.sidebar.navigationTab, 'groups')
+  assert.equal(view.sidebar.workspaceId, 'b')
+  assert.equal(view.chat.groupId, 'meeting')
+  view.waitingForGroups = true
+  await reopen()
+  assert.equal(view.sidebar.selectedGroup, null)
+  assert.equal(locations.get(scope()).groupId, 'meeting')
+  view.waitingForGroups = false
+  await React.act(async () => view.sidebar.onSelect('b', 'newer'))
+  assert.equal(view.sidebar.selectedGroup, null)
+  assert.equal(view.chat.initialThread, 'newer')
+  await React.act(async () => view.sidebar.onSelectGroup('meeting'))
+  view.groups = []
+  await reopen()
+  assert.equal(view.sidebar.selectedGroup, null)
+  assert.equal(view.chat.initialThread, 'newer')
+  assert.equal(locations.get(scope()).groupId, undefined)
+})
+
+const projectTab = (label) =>
+  React.act(async () => [...document.querySelectorAll('[role=tab]')].find((tab) => tab.textContent === label).click())
+async function readyProjectView(key) {
+  const frame = [...document.querySelectorAll('iframe')].find((item) => item.src.endsWith(key))
+  assert.ok(frame, key)
+  const sent = []
+  frame.contentWindow.postMessage = (data) => sent.push(data)
+  const send = (data) =>
+    React.act(async () => {
+      window.dispatchEvent(
+        new window.MessageEvent('message', {
+          source: frame.contentWindow,
+          data: { channel: 'xpertai.remote_component', protocolVersion: 1, ...data }
+        })
+      )
+    })
+  await send({ type: 'ready' })
+  const init = sent.find((item) => item.type === 'init')
+  return {
+    tab: init.viewState?.initialTab,
+    save: (initialTab) =>
+      send({ type: 'saveViewState', instanceId: init.instanceId, state: { initialTab, draft: 'not persisted' } })
+  }
+}
+
+test('reopening a project restores its tab and only the selected nested task and configuration tabs', async (t) => {
+  const { view, locations, scope, reopen } = await mount(t)
+  const projects = [
+    { id: 'p', name: 'First' },
+    { id: 'q', name: 'Second' }
+  ]
+  await React.act(async () => view.sidebar.onNavigationTab('projects'))
+  await React.act(async () => view.sidebar.onSelectProject(projects[0]))
+  await projectTab('Tasks')
+  const tasks = await readyProjectView('platform.project-tasks__timeline')
+  await tasks.save('board')
+  await projectTab('Configuration')
+  const settings = await readyProjectView('platform.project-configuration__configuration')
+  await settings.save('members')
+  await tasks.save('pipeline')
+  assert.deepEqual(locations.get(scope()).projects, [{ id: 'p', tab: 'settings', tasks: 'board', settings: 'members' }])
+  await React.act(async () => view.sidebar.onSelectProject(projects[1]))
+  await projectTab('Tasks')
+  const other = await readyProjectView('platform.project-tasks__timeline')
+  assert.equal(other.tab, undefined)
+  await other.save('gantt')
+  await reopen()
+  assert.equal(view.sidebar.selectedProject, undefined)
+  await React.act(async () => view.sidebar.onProjectDirectory(projects))
+  assert.equal(view.sidebar.selectedProject, 'q')
+  assert.equal((await readyProjectView('platform.project-tasks__timeline')).tab, 'gantt')
+  await React.act(async () => view.sidebar.onSelectProject(projects[0]))
+  assert.equal((await readyProjectView('platform.project-configuration__configuration')).tab, 'members')
+  await projectTab('Tasks')
+  assert.equal((await readyProjectView('platform.project-tasks__timeline')).tab, 'board')
+  await React.act(async () => view.sidebar.onNavigationTab('experts'))
+  await reopen()
+  await React.act(async () => view.sidebar.onProjectDirectory(projects))
+  assert.equal(view.sidebar.navigationTab, 'experts')
+  assert.equal(view.sidebar.selectedProject, 'p')
+  assert.equal((await readyProjectView('platform.project-tasks__timeline')).tab, 'board')
+})
+
+test('late or inaccessible directory entries cannot replace a newer selection', async (t) => {
+  const { view, locations, scope, reopen } = await mount(t)
+  const project = { id: 'project', name: 'Example' }
+  await React.act(async () => view.sidebar.onSelectProject(project))
+  await reopen()
+  const delayed = view.sidebar.onProjectDirectory
+  await React.act(async () => view.sidebar.onSelect('a', 'newer'))
+  await React.act(async () => delayed([project]))
+  assert.equal(view.sidebar.selectedProject, undefined)
+  assert.equal(view.chat.initialThread, 'newer')
+  await React.act(async () => view.sidebar.onSelectProject(project))
+  await reopen()
+  await React.act(async () => view.sidebar.onProjectDirectory([]))
+  assert.equal(view.sidebar.selectedProject, undefined)
+  assert.equal(locations.get(scope()).project, undefined)
+  assert.equal(view.chat.initialThread, 'newer')
+})
+
+test('project conversations recover a host-authorized thread independently of the expert sidebar', async (t) => {
+  const { view, reopen } = await mount(t)
+  const project = { id: 'project', name: 'Example' }
+  await React.act(async () => view.sidebar.onSelectProject(project))
+  await React.act(async () => view.project.expert('engineer'))
+  await React.act(async () => view.project.trackThread('new-thread'))
+  view.conversations = [{ id: 'conversation', xpertId: 'engineer', threadId: 'new-thread' }]
+  await reopen()
+  await React.act(async () => view.sidebar.onProjectDirectory([project]))
+  assert.equal(view.project.current.chat, true)
+  assert.equal(view.project.current.conversationId, 'conversation')
+  assert.equal(view.project.current.threadId, 'new-thread')
+  view.conversations[0].threadId = 'authorized'
+  await reopen()
+  await React.act(async () => view.sidebar.onProjectDirectory([project]))
+  assert.equal(view.project.current.threadId, 'authorized')
+  await React.act(async () => view.project.page())
+  await React.act(async () => view.project.leave())
+  await reopen()
+  assert.equal(view.sidebar.onProjectDirectory, undefined)
+  assert.equal(view.chat.bot.id, 'b')
+  assert.equal(view.chat.initialThread, 'previous-thread')
 })

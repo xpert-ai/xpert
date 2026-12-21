@@ -1,7 +1,8 @@
+// Invariants: the thread row owns pause and the single-writer resume claim.
+// A pause is acknowledged only after checkpoints and message finalization.
+// Renewals and each recovery scan run independently. None of them replays work.
 import { requireControlSchema } from '@xpert-ai/server-core'
 import { threadControlSchema } from '../execution-control/control-admission'
-// The thread row owns pause acknowledgement and the single-writer resume claim.
-// A pause is acknowledged only after graph checkpoints and message finalization.
 import {
     TChatCheckpointReference,
     TChatConversationStatus,
@@ -33,12 +34,18 @@ import { ExecutionCancelService } from '../execution-control/execution-cancel.se
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { ChatMessage } from '../chat-message/chat-message.entity'
 import { ChatConversation } from './conversation.entity'
-import { RUN_LEASE_KEY, RUN_LEASE_MS, readRunLease, clearRunLease, stopRecoveryAction } from './thread-run-lease'
+import { RUN_LEASE_KEY, readRunLease, stopRecoveryAction } from './thread-run-lease'
 import { ChatConversationThread } from './conversation-thread.entity'
 import { clearThreadDisplayPause, readThreadDisplayPause } from './thread-display-pause'
 import { recoveryConflict } from './recovery/recovery-error'
 import { threadGraphRevisionMatches } from './thread-graph-revision'
 import { assertAppPlatformRunCapacity } from './app-platform-run-capacity'
+import {
+    LeaseTransition,
+    leaseExecutionKey,
+    ThreadLeaseMaintenance,
+    THREAD_MAINTENANCE_MS
+} from './thread-lease-maintenance'
 import { ThreadMaintenanceScan } from './thread-maintenance-scan'
 import { finalizeInterruptedToolMessages } from './interrupted-tool-messages'
 
@@ -57,118 +64,106 @@ export function threadControlConflict(key: string, defaultValue: string): Confli
 @Injectable()
 export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
     private readonly owner = randomUUID()
-    private readonly owned = new Map<string, string>()
+    private readonly leases: ThreadLeaseMaintenance
     private readonly logger = new Logger(ThreadRunControlService.name)
     private timer?: ReturnType<typeof setInterval>
-    private maintaining = false
+    private readonly scans = new Map<string, Promise<void>>()
     private stopping = false
     private readonly stoppingScan = new ThreadMaintenanceScan()
     private readonly expiredScan = new ThreadMaintenanceScan()
 
     onModuleInit() {
-        this.timer = setInterval(() => void this.maintainLeases(), 15_000)
+        let dueAt = Date.now() + THREAD_MAINTENANCE_MS
+        this.timer = setInterval(() => {
+            void this.maintainLeases(dueAt)
+            dueAt = Date.now() + THREAD_MAINTENANCE_MS
+        }, THREAD_MAINTENANCE_MS)
         this.timer.unref()
     }
 
-    onModuleDestroy() {
+    async onModuleDestroy() {
         this.stopping = true
         clearInterval(this.timer)
-        this.owned.clear()
+        await Promise.allSettled([this.leases.stop(), ...this.scans.values()])
     }
 
     displaySnapshotOwner(threadId: string, executionId: string): string | undefined {
-        return this.owned.get(threadId) === executionId ? this.owner : undefined
+        return this.leases.owns(threadId, executionId) ? this.owner : undefined
     }
 
-    private assignLease(thread: ChatConversationThread, executionId: string) {
-        thread.metadata = {
-            ...thread.metadata,
-            [RUN_LEASE_KEY]: {
-                owner: this.owner,
-                executionId,
-                expiresAt: new Date(Date.now() + RUN_LEASE_MS).toISOString()
-            }
+    private async scan(key: string, work: () => Promise<void>) {
+        if (this.stopping) return
+        if (this.scans.has(key)) {
+            this.logger.debug({ event: 'thread.maintenance.deferred', scan: key, reason: 'previous_scan_active' })
+            return
+        }
+        const active = work()
+        this.scans.set(key, active)
+        try {
+            await active
+        } finally {
+            this.scans.delete(key)
         }
     }
 
-    /** Reconcile expired owners without replaying tools or trusting UI/SSE data. */
-    async maintainLeases() {
-        if (this.maintaining || this.stopping) return
-        this.maintaining = true
-        try {
-            for (const [threadId, executionId] of this.owned) {
-                if (this.stopping) break
-                try {
-                    await this.locked(threadId, async (thread, manager) => {
-                        const lease = readRunLease(thread.metadata)
-                        if (
-                            lease?.owner !== this.owner ||
-                            lease.executionId !== executionId ||
-                            thread.runControl?.executionId !== executionId ||
-                            !['busy', 'pausing'].includes(thread.status)
-                        ) {
-                            this.owned.delete(threadId)
-                            return
-                        }
-                        // An expired owner cannot reclaim work another process may be reconciling.
-                        if (Date.parse(lease.expiresAt) <= Date.now()) return
-                        this.assignLease(thread, executionId)
-                        await manager.save(thread)
-                    })
-                } catch (error) {
-                    if (error instanceof NotFoundException) this.owned.delete(threadId)
-                    else this.logger.warn('Run ownership renewal failed; will retry')
-                }
-            }
-            const failed = (scan: string) => (thread?: ChatConversationThread) =>
-                this.logger.warn({
-                    message: t('server-ai:Error.RunReconciliationDeferred', {
-                        defaultValue: 'Run reconciliation is deferred; the remaining candidates will still be checked.'
-                    }),
-                    scan,
-                    threadId: thread?.threadId,
-                    executionId: thread?.runControl?.executionId,
-                    reason: thread ? 'candidate_failed' : 'scan_failed'
-                })
-            await this.stoppingScan.run(
-                this.threads.createQueryBuilder('thread').where("thread.runControl ->> 'state' IN (:...states)", {
-                    states: ['terminating', 'pausing', 'settling']
+    async maintainLeases(dueAt = Date.now()) {
+        if (this.stopping) return
+        const failed = (scan: string) => (thread?: ChatConversationThread) =>
+            this.logger.warn({
+                message: t('server-ai:Error.RunReconciliationDeferred', {
+                    defaultValue: 'Run reconciliation is deferred; the remaining candidates will still be checked.'
                 }),
-                async (thread) => {
-                    const executionId = thread.runControl.executionId
-                    const drained = await this.dataSource.transaction((manager) =>
-                        this.controls.drainedExecution(manager, executionId)
-                    )
-                    if (drained)
-                        await this.finish(
-                            thread.threadId,
-                            executionId,
-                            'interrupted',
-                            thread.runControl.state === 'terminating' ? 'Canceled by user' : null
-                        )
-                },
-                failed('stopping'),
-                () => this.stopping
-            )
-            await this.expiredScan.run(
-                this.threads
-                    .createQueryBuilder('thread')
-                    .where('thread.status IN (:...statuses)', { statuses: ['busy', 'pausing'] })
-                    .andWhere(`thread.metadata -> :leaseKey ->> 'expiresAt' <= :now`, {
-                        leaseKey: RUN_LEASE_KEY,
-                        now: new Date().toISOString()
-                    })
-                    .andWhere("COALESCE(thread.runControl ->> 'state', '') NOT IN (:...excluded)", {
-                        excluded: ['settling', 'input_wait']
+                scan,
+                ...(thread?.runControl?.executionId
+                    ? { executionKey: leaseExecutionKey(thread.runControl.executionId) }
+                    : {}),
+                reason: thread ? 'candidate_failed' : 'scan_failed'
+            })
+        const tasks = [
+            this.leases.renew(dueAt),
+            this.scan('stopping', async () => {
+                await this.stoppingScan.run(
+                    this.threads.createQueryBuilder('thread').where("thread.runControl ->> 'state' IN (:...states)", {
+                        states: ['terminating', 'pausing', 'settling']
                     }),
-                (thread) => this.recoverExpiredRun(thread.threadId),
-                failed('expired'),
-                () => this.stopping
-            )
-        } catch {
-            this.logger.warn('Run ownership reconciliation failed; will retry without replaying execution')
-        } finally {
-            this.maintaining = false
+                    async (thread) => {
+                        const executionId = thread.runControl.executionId
+                        const drained = await this.dataSource.transaction((manager) =>
+                            this.controls.drainedExecution(manager, executionId)
+                        )
+                        if (drained)
+                            await this.finish(
+                                thread.threadId,
+                                executionId,
+                                'interrupted',
+                                thread.runControl.state === 'terminating' ? 'Canceled by user' : null
+                            )
+                    },
+                    failed('stopping'),
+                    () => this.stopping
+                )
+            }),
+            this.scan('expired', async () => {
+                await this.expiredScan.run(
+                    this.threads
+                        .createQueryBuilder('thread')
+                        .where('thread.status IN (:...statuses)', { statuses: ['busy', 'pausing'] })
+                        .andWhere(`thread.metadata -> :leaseKey ->> 'expiresAt' <= :now`, {
+                            leaseKey: RUN_LEASE_KEY,
+                            now: new Date().toISOString()
+                        })
+                        .andWhere("COALESCE(thread.runControl ->> 'state', '') NOT IN (:...excluded)", {
+                            excluded: ['settling', 'input_wait']
+                        }),
+                    (thread) => this.recoverExpiredRun(thread.threadId),
+                    failed('expired'),
+                    () => this.stopping
+                )
+            })
+        ]
+        for (const result of await Promise.allSettled(tasks)) {
+            if (result.status === 'rejected')
+                this.logger.warn('Run ownership reconciliation failed; will retry without replaying execution')
         }
     }
 
@@ -180,7 +175,8 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
     }
 
     async recoverExpiredRun(threadId: string, forceRunId?: string): Promise<boolean> {
-        const executionId = await this.locked(threadId, async (thread, manager) => {
+        let expiredAt: string | undefined
+        const executionId = await this.locked(threadId, async (thread, manager, transition) => {
             const lease = readRunLease(thread.metadata)
             const current = thread.runControl?.executionId
             if (!current || !['busy', 'pausing'].includes(thread.status)) return null
@@ -190,6 +186,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                 if (!task || (await this.controls.tasks.desired(task.id, manager)) !== 'terminated') return null
             } else if (!lease || Date.parse(lease.expiresAt) > Date.now() || lease.executionId !== current) return null
             if (['settling', 'input_wait'].includes(thread.runControl?.state)) return null
+            expiredAt = lease?.expiresAt
             const interrupted = new Set([current])
             if (!(await this.controls.settleOrphan(manager, thread, current, { force: !!forceRunId, interrupted }))) {
                 if (forceRunId)
@@ -226,7 +223,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
             thread.runControl = null
             thread.encryptedRunContext = null
             thread.runtimeContinuationBlockedAt = new Date()
-            clearRunLease(thread)
+            transition.release(thread)
             clearThreadDisplayPause(thread)
             await manager.save(thread)
             const scope = { tenantId: thread.tenantId, organizationId: thread.organizationId ?? IsNull() }
@@ -272,7 +269,8 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
             return current
         })
         if (!executionId) return false
-        if (this.owned.get(threadId) === executionId) this.owned.delete(threadId)
+        if (!forceRunId)
+            this.logger.warn({ event: 'thread.lease.expired', executionKey: leaseExecutionKey(executionId), expiredAt })
         await this.cancellations?.notifyTermination([executionId], forceRunId ? 'Canceled by user' : 'Run owner lost')
         return true
     }
@@ -282,23 +280,29 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
         private readonly dataSource: DataSource,
         private readonly controls: ExecutionControlStore,
         @Optional() private readonly cancellations?: ExecutionCancelService
-    ) {}
+    ) {
+        this.leases = new ThreadLeaseMaintenance(dataSource, this.owner)
+    }
 
     private async locked<T>(
         threadId: string,
-        work: (thread: ChatConversationThread, manager: EntityManager) => Promise<T>,
+        work: (thread: ChatConversationThread, manager: EntityManager, transition: LeaseTransition) => Promise<T>,
         beforeLock?: (manager: EntityManager) => Promise<void>
     ) {
-        return this.dataSource.transaction(async (manager) => {
-            await beforeLock?.(manager)
-            const thread = await manager.getRepository(ChatConversationThread).findOne({
-                where: { threadId },
-                lock: { mode: 'pessimistic_write' }
+        return this.leases.transition(threadId, (transition) =>
+            this.dataSource.transaction(async (manager) => {
+                await beforeLock?.(manager)
+                const thread = await manager.getRepository(ChatConversationThread).findOne({
+                    where: { threadId },
+                    lock: { mode: 'pessimistic_write' }
+                })
+                if (!thread)
+                    throw new NotFoundException(
+                        t('server-ai:Error.ThreadNotFound', { defaultValue: 'Thread not found' })
+                    )
+                return work(thread, manager, transition)
             })
-            if (!thread)
-                throw new NotFoundException(t('server-ai:Error.ThreadNotFound', { defaultValue: 'Thread not found' }))
-            return work(thread, manager)
-        })
+        )
     }
 
     async get(threadId: string): Promise<TChatThreadRunControl | null> {
@@ -311,7 +315,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
         context?: Record<string, unknown>,
         inputResumeOnly = false
     ): Promise<void> {
-        await this.locked(threadId, async (thread, manager) => {
+        await this.locked(threadId, async (thread, manager, transition) => {
             await requireControlSchema(manager, threadControlSchema)
             const lease = readRunLease(thread.metadata)
             if (
@@ -351,15 +355,14 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
             }
             thread.status = 'busy'
             if (inputResume) thread.operation = null
-            this.assignLease(thread, executionId)
+            transition.claim(thread, executionId)
             thread.encryptedRunContext = encryptSecret(JSON.stringify(context ?? {}), environment.secretsEncryptionKey)
             await manager.save(thread)
         })
-        this.owned.set(threadId, executionId)
     }
 
     async ensureExecution(threadId: string, executionId: string): Promise<void> {
-        await this.locked(threadId, async (thread, manager) => {
+        await this.locked(threadId, async (thread, manager, transition) => {
             if (!thread.runControl) {
                 const record = await this.controls.root(manager, thread, executionId)
                 if (record.desired !== 'running')
@@ -367,9 +370,8 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                 await this.controls.intent(manager, executionId, 'running')
                 thread.runControl = { executionId, state: 'running' }
                 thread.status = 'busy'
-                this.assignLease(thread, executionId)
+                transition.claim(thread, executionId)
                 await manager.save(thread)
-                this.owned.set(threadId, executionId)
             }
             if (
                 thread.runControl.executionId !== executionId ||
@@ -541,7 +543,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
     ): Promise<TChatCheckpointReference> {
         const resumed = await this.locked(
             threadId,
-            async (thread, manager) => {
+            async (thread, manager, transition) => {
                 await requireControlSchema(manager, threadControlSchema)
                 const control = thread.runControl
                 if (
@@ -578,18 +580,17 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                 control.state = 'running'
                 control.resumeClaimed = true
                 control.resumeClaimId = claimId
-                this.assignLease(thread, executionId)
+                transition.claim(thread, executionId)
                 await manager.save(thread)
                 return control.checkpoint
             },
             assertAppPlatformRunCapacity
         )
-        this.owned.set(threadId, executionId)
         return resumed
     }
 
     async releaseResume(threadId: string, executionId: string, pauseId: string, claimId?: string): Promise<void> {
-        await this.locked(threadId, async (thread, manager) => {
+        await this.locked(threadId, async (thread, manager, transition) => {
             if (
                 !thread.runControl ||
                 thread.runControl.pauseId !== pauseId ||
@@ -611,8 +612,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
             delete thread.runControl.resumeClaimed
             delete thread.runControl.resumeClaimId
             thread.status = 'paused'
-            clearRunLease(thread)
-            this.owned.delete(threadId)
+            transition.release(thread)
             await manager.save(thread)
         })
     }
@@ -623,7 +623,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
         executionId: string,
         claimId?: string
     ): Promise<void> {
-        await this.locked(threadId, async (thread, manager) => {
+        await this.locked(threadId, async (thread, manager, transition) => {
             if (
                 thread.runControl?.pauseId !== pauseId ||
                 thread.runControl.state !== 'running' ||
@@ -641,10 +641,9 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
             thread.runControl.executionId = executionId
             delete thread.runControl.resumeClaimed
             clearThreadDisplayPause(thread)
-            this.assignLease(thread, executionId)
+            transition.claim(thread, executionId)
             await manager.save(thread)
         })
-        this.owned.set(threadId, executionId)
     }
 
     async releaseDisplayPause(threadId: string, pauseId: string): Promise<void> {
@@ -690,7 +689,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
         operation?: TSensitiveOperation | null
     ): Promise<TChatConversationStatus> {
         await this.recoverExpiredRun(threadId)
-        return this.locked(threadId, async (thread, manager) => {
+        return this.locked(threadId, async (thread, manager, transition) => {
             const control = thread.runControl
             if (
                 control &&
@@ -732,8 +731,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                 thread.status = 'interrupted'
                 thread.operation = operation
                 thread.error = error ?? null
-                clearRunLease(thread)
-                this.owned.delete(threadId)
+                transition.release(thread)
                 if (task) await this.controls.tasks.receipt(task.id, 'paused', undefined, manager)
                 await manager.save(thread)
                 await manager.update<ConversationControlUpdate>(
@@ -772,8 +770,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                 thread.encryptedRunContext = null
             }
             clearThreadDisplayPause(thread)
-            clearRunLease(thread)
-            if (this.owned.get(threadId) === executionId) this.owned.delete(threadId)
+            transition.release(thread)
             thread.status = status
             thread.error = error ?? null
             thread.operation = operation ?? null

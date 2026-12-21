@@ -86,6 +86,23 @@ describe('Explore resource directory', () => {
     expect(titles()).toEqual(['Write together', 'Docs'])
   })
 
+  it('renders already loaded rows while another source is still loading', () => {
+    const row = {
+      key: 'expert-1',
+      kind: 'experts' as const,
+      title: 'Expert 1',
+      description: 'Available now',
+      action: 'Open',
+      run: jest.fn()
+    }
+    fixture.componentRef.setInput('groups', [[row]])
+    fixture.componentRef.setInput('loading', true)
+    fixture.detectChanges()
+
+    expect(fixture.componentInstance.visibleRows()).toEqual([row])
+    expect(fixture.componentInstance.busy()).toBe(true)
+  })
+
   it('hides stale results during a query and ignores the previous response', async () => {
     const late = new Subject()
     index.getMarketplace.mockReturnValueOnce(late)

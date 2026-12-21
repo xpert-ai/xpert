@@ -1,4 +1,3 @@
-import { TemplateLifecyclePanel } from './TemplateLifecyclePanel'
 import { useEffect, useState } from 'react'
 import { Button, Input, Label } from '@xpert-ai/shadcn-ui'
 import type { AssistantTemplateSetup, TemplateSetupUpdate, TemplateRoutineStatus } from '@xpert-ai/contracts'
@@ -172,7 +171,6 @@ export function TemplateSetupPanel({
           {error ? t('Retry') : t('Refresh configuration')}
         </Button>
       )}
-      <TemplateLifecyclePanel botId={botId} webUrl={webUrl} />
       <TemplateActivityPanel botId={botId} onOpen={onOpen} />
     </div>
   )

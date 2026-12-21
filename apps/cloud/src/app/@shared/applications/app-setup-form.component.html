@@ -59,6 +59,89 @@
     @if (state().setupError() || appDetail.status.errorMessage; as message) {
       <p role="alert" class="mb-4 break-words text-sm text-destructive">{{ message }}</p>
     }
+    @if (!state().settingsOnly() && state().assistantRoles().length) {
+      <section class="@container/roles space-y-3 border-y border-border py-4">
+        <h3 class="text-sm font-semibold">{{ 'XP.Explore.Application.AssistantRoles.Title' | translate }}</h3>
+        <p class="text-sm text-muted-foreground">{{ 'XP.Explore.Application.AssistantRoles.Hint' | translate }}</p>
+        @let sharing = state().roleSharing();
+        @if (state().sharingError(); as message) {
+          <p role="alert" class="text-sm text-destructive">
+            {{ 'XP.Explore.Application.AssistantRoles.LoadFailed' | translate }} {{ message }}
+            <button
+              z-button
+              zType="link"
+              type="button"
+              [zDisabled]="state().loading()"
+              (click)="state().load({ preserveSetup: true })"
+            >
+              {{ 'XP.Sharing.Retry' | translate }}
+            </button>
+          </p>
+        } @else if (sharing) {
+          <p class="text-sm text-muted-foreground">
+            {{
+              (sharing.canManage
+                ? 'XP.Explore.Application.AssistantRoles.AccessHint'
+                : 'XP.Explore.Application.AssistantRoles.NoManage'
+              ) | translate
+            }}
+          </p>
+        }
+        @for (member of state().assistantRoles(); track member.key) {
+          <div class="grid min-w-0 items-center gap-2 border-t border-border pt-3 @[340px]/roles:grid-cols-2">
+            <div class="text-sm font-medium" [id]="'role-label-' + member.key">{{ member.title | i18n }}</div>
+            <z-select
+              class="w-full"
+              [attr.aria-labelledby]="'role-label-' + member.key"
+              [zDisabled]="state().initializing() || state().loading()"
+              [zPlaceholder]="'XP.Explore.Application.AssistantRoles.Unassigned' | translate"
+              [ngModel]="member.roleKey ?? '@unassigned'"
+              (ngModelChange)="state().selectResponsibility(member.key, $event === '@unassigned' ? '' : $event)"
+            >
+              <z-select-item zValue="@unassigned">{{
+                'XP.Explore.Application.AssistantRoles.Unassigned' | translate
+              }}</z-select-item>
+              @for (choice of member.choices; track choice.key) {
+                <z-select-item [zValue]="choice.key">{{ choice.title | i18n }}</z-select-item>
+              }
+            </z-select>
+            @if (member.unavailable) {
+              <p role="alert" class="col-span-full text-sm text-destructive">
+                {{ 'XP.Explore.Application.AssistantRoles.Unavailable' | translate }}
+              </p>
+            }
+            @if (sharing && member.replacingRole) {
+              <p role="status" class="col-span-full text-sm text-muted-foreground">
+                {{ 'XP.Explore.Application.AssistantRoles.Changed' | translate }}
+              </p>
+            }
+            @if (sharing?.canManage && member.roleKey && !member.unavailable) {
+              <div
+                class="col-span-full grid min-w-0 items-start gap-2"
+                [class]="sharing.canUseGroups ? '@[480px]/roles:grid-cols-2' : ''"
+              >
+                <xp-app-role-recipients
+                  [app]="state().applicationInput()"
+                  target="users"
+                  [disabled]="state().initializing() || state().loading()"
+                  [value]="member.recipients.users"
+                  (valueChange)="state().selectRecipients(member.key, 'users', $event)"
+                />
+                @if (sharing.canUseGroups) {
+                  <xp-app-role-recipients
+                    [app]="state().applicationInput()"
+                    target="groups"
+                    [disabled]="state().initializing() || state().loading()"
+                    [value]="member.recipients.groups"
+                    (valueChange)="state().selectRecipients(member.key, 'groups', $event)"
+                  />
+                }
+              </div>
+            }
+          </div>
+        }
+      </section>
+    }
     @if (!state().setupComplete() && appDetail.application.config.notifications; as notificationConfig) {
       <xp-app-notifications
         [app]="state().applicationInput()"
@@ -375,12 +458,25 @@
       >
         {{ 'XP.Explore.Application.OrganizationSetup.Save' | translate }}
       </button>
-    } @else if (state().isReady() && !inline()) {
-      <button z-button type="button" (click)="state().openApplication()">
-        {{ 'XP.Explore.Application.Action.Open' | translate }}
-        <z-icon zType="huge-arrow-right" />
-      </button>
-    } @else if (!state().isReady()) {
+    } @else if (state().isReady()) {
+      @if (state().assistantRoles().length) {
+        <button
+          z-button
+          type="button"
+          [zLoading]="state().initializing()"
+          [zDisabled]="!state().canReconfigure()"
+          (click)="state().initialize()"
+        >
+          {{ 'XP.Explore.Application.AssistantRoles.Reconfigure' | translate }}
+        </button>
+      }
+      @if (!inline()) {
+        <button z-button type="button" (click)="state().openApplication()">
+          {{ 'XP.Explore.Application.Action.Open' | translate }}
+          <z-icon zType="huge-arrow-right" />
+        </button>
+      }
+    } @else {
       <button
         z-button
         type="button"
@@ -394,7 +490,9 @@
         [zDisabled]="!state().canSubmit()"
         (click)="state().initialize()"
       >
-        @if (
+        @if (state().assistantRoles().length && !state().initializing() && state().status() !== 'initializing') {
+          {{ 'XP.Explore.Application.AssistantRoles.Initialize' | translate }}
+        } @else if (
           organizationPage() &&
           state().status() === 'not_installed' &&
           !state().initializing() &&

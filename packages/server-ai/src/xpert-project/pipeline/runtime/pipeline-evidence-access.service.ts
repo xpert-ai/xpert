@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../../shared/runtime/capability-method'
 import { ForbiddenException, Injectable } from '@nestjs/common'
 import {
     ProjectPipelineEvidenceRuntimeCapability,
@@ -9,6 +10,8 @@ import { projectPipelineEvidenceRefSchema, type ProjectPipelineEvidenceRef } fro
 import { ProjectAccessRuntimeService } from '../../services/project-access-runtime.service'
 import { ProjectPipelineEvidenceService } from './pipeline-evidence.service'
 
+const CapabilityMethod = capabilityMethodFor(ProjectPipelineEvidenceRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(ProjectPipelineEvidenceRuntimeCapability)
 export class ProjectPipelineEvidenceAccessService implements ProjectPipelineEvidenceApi {
@@ -16,6 +19,7 @@ export class ProjectPipelineEvidenceAccessService implements ProjectPipelineEvid
         private readonly access: ProjectAccessRuntimeService,
         private readonly evidence: ProjectPipelineEvidenceService
     ) {}
+    @CapabilityMethod({ access: 'read' })
     async read(context: ProjectPipelineContext, reference: ProjectPipelineEvidenceRef) {
         const readable = await this.access.listReadable({ actor: context.actor, projectIds: [context.projectId] })
         if (!readable.length) throw new ForbiddenException()

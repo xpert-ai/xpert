@@ -39,7 +39,10 @@ export class AgentPluginTemplateService {
             return result
         const packageName = id?.slice('agent-plugin/'.length, separator)
         // Every role may supply templates, including assistant-only packages hidden from ChatKit.
-        for (const { binding, pkg } of await this.installations.installedCatalog(undefined, packageName)) {
+        const catalog = packageName
+            ? await this.installations.installedCatalog(undefined, packageName)
+            : await this.installations.installedCatalog(undefined, undefined, 'templates')
+        for (const { binding, pkg } of catalog) {
             if (
                 !binding.enabled ||
                 !(pkg.descriptor.templates ?? []).some(

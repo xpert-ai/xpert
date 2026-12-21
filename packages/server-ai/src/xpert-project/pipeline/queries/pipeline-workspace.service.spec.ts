@@ -98,6 +98,22 @@ async function fixture() {
     }
 }
 
+it('checks the pinned node workbench declaration without requiring a resolver on generic subjects', async () => {
+    const f = await fixture()
+    const hasEntry = () => f.service.hasNodeWorkbench(context, { definitionId: 'definition' }, f.round)
+    f.resolve.mockReturnValue({})
+    await expect(hasEntry()).resolves.toBe(false)
+    const declaration = { definitionKey: definition.key, version: definition.version }
+    f.resolve.mockReturnValue({ resolveEntry: f.entry, nodeWorkbenches: [{ ...declaration, version: 'other' }] })
+    await expect(hasEntry()).resolves.toBe(false)
+    f.resolve.mockReturnValue({ nodeWorkbenches: [declaration] })
+    await expect(hasEntry()).resolves.toBe(true)
+    await expect(f.service.entry(context, { instanceId: 'instance' })).rejects.toThrow()
+    f.read.mockResolvedValueOnce(null)
+    await expect(hasEntry()).rejects.toThrow()
+    expect(f.entry).not.toHaveBeenCalled()
+})
+
 it('opens the exact persisted subject through its actor-scoped adapter and checks Assistant assignment', async () => {
     const f = await fixture()
     await expect(f.service.entry(context, { instanceId: 'instance', xpertId: 'assistant' })).resolves.toMatchObject({

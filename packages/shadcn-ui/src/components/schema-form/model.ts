@@ -62,6 +62,7 @@ export function activeField(field: SchemaFormField, value: unknown) {
 }
 
 export function initialValue(field: SchemaFormField): unknown {
+  if (field['x-ui']?.storedSecret) return undefined
   if (field.const !== undefined) return field.const
   if (field.default !== undefined) return structuredClone(field.default)
   if (field.type === 'object' || field.properties) return {}
@@ -84,6 +85,10 @@ function defaults(schema: SchemaFormField, values: SchemaFormValues, context: Sc
   const siblings = { ...values }
   for (const [name, field] of fields) {
     if (!Object.prototype.hasOwnProperty.call(values, name) || values[name] === undefined) {
+      if (field['x-ui']?.storedSecret) {
+        delete output[name]
+        continue
+      }
       const initial = field.const !== undefined ? field.const : field.default
       if (initial !== undefined) Object.defineProperty(siblings, name, { value: initial, enumerable: true })
     }
@@ -118,6 +123,11 @@ export function numericBounds(field: SchemaFormField) {
 
 function validate(field: SchemaFormField, value: unknown, required: boolean): Issue | undefined {
   if (value instanceof InvalidJson) return { code: 'json' }
+  const secret = field['x-ui']?.storedSecret
+  if (secret) {
+    if (secret === 'keep' && value === undefined) return
+    if (typeof value !== 'string' || !value.trim()) return { code: 'required' }
+  }
   if (required && field.isEmpty?.(value)) return { code: 'required' }
   if (value == null || (typeof value === 'string' && !value.trim())) {
     if (required) return { code: 'required' }

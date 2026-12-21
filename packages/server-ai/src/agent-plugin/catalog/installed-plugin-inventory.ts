@@ -1,5 +1,5 @@
 // Keep version/scope precedence intact before paging; template snapshots and images are page details.
-import { In, type Repository } from 'typeorm'
+import { In, Raw, type Repository } from 'typeorm'
 import type { AgentPluginXpertExtension } from '@xpert-ai/contracts'
 import type { AgentPluginPackage } from '../persistence/agent-plugin.entity'
 import { visibleAgentPluginScopes, type AgentPluginScope } from '../shared/agent-plugin-scope'
@@ -51,11 +51,24 @@ export function readInstalledPluginInventory(repository: Repository<AgentPluginP
 export function readInstalledPluginDetails(
     repository: Repository<AgentPluginPackage>,
     scope: AgentPluginScope,
-    ids: string[]
-) {
-    return ids.length
-        ? repository.find({
-              where: visibleAgentPluginScopes(scope).map((where) => ({ ...where, id: In([...new Set(ids)]) }))
-          })
-        : Promise.resolve([])
+    ids: string[],
+    contribution?: 'appConfig' | 'templates' | 'project'
+): Promise<AgentPluginPackage[]> {
+    if (!ids.length) return Promise.resolve([])
+    const id = In([...new Set(ids)])
+    const filter =
+        contribution === 'project'
+            ? {
+                  descriptor: Raw(
+                      (alias) =>
+                          `(jsonb_exists(${alias}, 'pipelineTemplates') OR jsonb_exists(${alias}, 'projectApps') OR jsonb_exists(jsonb_extract_path(${alias}, 'extension'), 'projectTypes'))`
+                  )
+              }
+            : contribution
+              ? { descriptor: Raw((alias) => `jsonb_exists(${alias}, :contribution)`, { contribution }) }
+              : {}
+    return repository.find({
+        where: visibleAgentPluginScopes(scope).map((where) => ({ ...where, id, ...filter })),
+        ...(contribution === 'project' ? { order: { createdAt: 'DESC' as const, id: 'ASC' as const } } : {})
+    })
 }

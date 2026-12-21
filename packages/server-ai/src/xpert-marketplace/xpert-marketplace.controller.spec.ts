@@ -38,19 +38,37 @@ describe('XpertMarketplaceController', () => {
     })
 })
 
-it('uses the paged card query only for the unfiltered updated catalog', async () => {
-    const service = { findCards: jest.fn(), findMarketplace: jest.fn() }
-    const controller = new XpertMarketplaceController(service as never)
-    await controller.findMarketplace(LanguagesEnum.English, {
-        view: 'cards',
-        sort: 'updated',
-        skip: '100',
-        take: '120'
-    })
-    expect(service.findCards).toHaveBeenCalledWith(100, 100)
-    await controller.findMarketplace(LanguagesEnum.English, { view: 'cards', sort: 'updated', status: 'accessible' })
-    expect(service.findMarketplace).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'accessible' }),
-        LanguagesEnum.English
-    )
-})
+it.each(['match', 'updated'])(
+    'pages %s cards with square filters and falls back for status filtering',
+    async (sort) => {
+        const service = { findCards: jest.fn(), findMarketplace: jest.fn() }
+        const controller = new XpertMarketplaceController(service as never)
+        await controller.findMarketplace(LanguagesEnum.English, {
+            view: 'cards',
+            sort,
+            search: 'sales',
+            businessAreaIds: '3ad87d56-feb7-49e1-85ec-4b4c4fbbaa0d',
+            businessCategories: 'business-operations',
+            technicalCategories: 'workflow,code',
+            skip: '100',
+            take: '120'
+        })
+        expect(service.findCards).toHaveBeenCalledWith(
+            expect.objectContaining({
+                skip: 100,
+                take: 100,
+                sort,
+                search: 'sales',
+                businessAreaIds: ['3ad87d56-feb7-49e1-85ec-4b4c4fbbaa0d'],
+                businessCategories: ['business-operations'],
+                technicalCategories: ['workflow', 'code']
+            })
+        )
+        await controller.findMarketplace(LanguagesEnum.English, { view: 'cards', sort, status: 'accessible' })
+        expect(service.findCards).toHaveBeenCalledTimes(1)
+        expect(service.findMarketplace).toHaveBeenCalledWith(
+            expect.objectContaining({ sort, status: 'accessible' }),
+            LanguagesEnum.English
+        )
+    }
+)

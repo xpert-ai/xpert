@@ -99,9 +99,6 @@ export * from './application-scope.service'
 export * from './plugin-runtime-restart.service'
 export * from './chat-group.service'
 export * from './template-installation.service'
-export * from './assistant-template-setup.service'
-
-export * from './template-lifecycle.service'
 
 export * from './personal-api-keys.service'
 

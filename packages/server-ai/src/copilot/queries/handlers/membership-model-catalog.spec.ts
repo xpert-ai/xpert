@@ -75,7 +75,7 @@ function fixture(copilots = [copilot('primary')]) {
         service as never,
         providers as never,
         access as never,
-        { resolve: async () => ({ configured: false, binding: null }) } as never
+        { resolveMany: async () => new Map() } as never
     )
     Object.defineProperty(handler, 'configService', { value: { get: () => 'http://localhost:3000' } })
     return {

@@ -587,3 +587,26 @@ test('only the active project tasks view can update a history viewport', async (
   assert.equal((await handler(request)).success, true)
   assert.deepEqual(JSON.parse(JSON.stringify(updates)), [['3', { pipelineScale: 0.75, scrollLeft: 180 }]])
 })
+
+test('the project setup action opens only the explicitly chosen and authorized project assistant', async () => {
+  const { service, sessions, changes } = fixture()
+  const handle = createHandler(service, (session) => changes.push(session), undefined, {
+    assistantId: () => 'assistant-A'
+  })
+  const request = {
+    ...navigation({ target: 'assistant.project', projectId: 'project-B', xpertId: 'assistant-B' }),
+    hostId: 'assistant-A',
+    viewKey: 'chatkit.project-setup',
+    userActivated: true
+  }
+  assert.equal((await handle({ ...request, userActivated: false })).success, false)
+  assert.equal((await handle({ ...request, hostId: 'assistant-C' })).success, false)
+  assert.equal((await handle({ ...request, payload: { ...request.payload, threadId: 'other' } })).success, false)
+  assert.equal(sessions.length, 0)
+  assert.equal((await handle({ ...request, payload: { ...request.payload, projectId: 'forbidden' } })).success, false)
+  assert.equal(changes.length, 0)
+  assert.equal((await handle(request)).success, true)
+  assert.equal(changes[0].assistantId, 'assistant-B')
+  assert.equal(changes[0].projectId, 'project-B')
+  assert.deepEqual(sessions.at(-1), { assistant: { id: 'assistant-B' }, project: { id: 'project-B' } })
+})

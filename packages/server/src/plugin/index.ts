@@ -17,3 +17,5 @@ export * from './types'
 
 export * from './plugin-startup-state'
 export * from './plugin-startup-step'
+
+export * from './plugin-caller'

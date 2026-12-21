@@ -1,3 +1,4 @@
+import type { ProjectPluginRead } from '../../catalog/project-plugin-read'
 import type { AgentPipelineTemplateReference } from '@xpert-ai/contracts'
 export type { InstalledPipelineTemplate } from '../template-contribution'
 
@@ -5,6 +6,7 @@ export type { InstalledPipelineTemplate } from '../template-contribution'
 export class ListAgentPipelineTemplatesQuery {
     constructor(
         readonly reference?: AgentPipelineTemplateReference,
-        readonly includeVersions = false
+        readonly includeVersions = false,
+        readonly read?: ProjectPluginRead
     ) {}
 }

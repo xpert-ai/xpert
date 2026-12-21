@@ -1,3 +1,4 @@
+import { ProjectApplicationService } from './services/project-application.service'
 jest.mock('./project.service', () => ({ XpertProjectService: class XpertProjectService {} }))
 
 import { RequestContext } from '@xpert-ai/plugin-sdk'
@@ -5,8 +6,9 @@ import type { ConversationProjectMoveService } from './services/conversation-pro
 import { XpertProjectWorkspaceFilesService } from './services/project-workspace-files.service'
 import { XpertProjectInvitationService } from './services/project-invitation.service'
 import { XpertProjectTypeService } from './services/project-type.service'
-import { AIPermissionsEnum } from '@xpert-ai/contracts'
+import { AIPermissionsEnum, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { CommandBus } from '@nestjs/cqrs'
+import { ForbiddenException } from '@nestjs/common'
 import { VolumeClient } from '../shared/volume'
 import { XPERT_PROJECT_PERMISSION } from './guards'
 import { XpertProjectController } from './project.controller'
@@ -161,6 +163,77 @@ describe('XpertProjectController collaboration endpoints', () => {
         })
     })
 
+    it('uses the Assistant credential scope for the public Project directory and rejects forged scopes', async () => {
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
+            type: UserType.COMMUNICATION,
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC,
+            resourceScope: { kind: 'assistant', xpertId: ' assistant-public ' }
+        })
+        const service = {
+            findPublicAssistantProjects: jest.fn().mockResolvedValue({
+                items: [{ id: 'public-project', name: 'Public dashboard' }],
+                total: 1
+            })
+        }
+        const controller = createController(service)
+
+        await expect(
+            controller.findAvailable(
+                undefined,
+                'archived',
+                '10',
+                '500',
+                undefined,
+                undefined,
+                undefined,
+                'true',
+                'true'
+            )
+        ).resolves.toEqual({
+            items: [{ id: 'public-project', name: 'Public dashboard' }],
+            total: 1
+        })
+        expect(service.findPublicAssistantProjects).toHaveBeenCalledWith({
+            xpertId: 'assistant-public',
+            filter: { applicationKey: undefined, projectTypeKey: undefined, search: undefined, unclassified: true },
+            skip: 10,
+            take: 100
+        })
+
+        await expect(controller.findAvailable('assistant-forged')).rejects.toThrow(ForbiddenException)
+        expect(service.findPublicAssistantProjects).toHaveBeenCalledTimes(1)
+    })
+
+    it('rejects a restricted session without a bound Assistant before either directory lookup', async () => {
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
+            type: UserType.COMMUNICATION,
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
+            resourceScope: { kind: 'assistant', xpertId: ' ' }
+        })
+        const service = { findPublicAssistantProjects: jest.fn(), findAvailableForXpert: jest.fn() }
+        await expect(createController(service).findAvailable('requested')).rejects.toThrow(ForbiddenException)
+        expect(service.findPublicAssistantProjects).not.toHaveBeenCalled()
+        expect(service.findAvailableForXpert).not.toHaveBeenCalled()
+    })
+
+    it('keeps delegated users on the member directory with their project permissions', async () => {
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
+            type: UserType.USER,
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
+            resourceScope: { kind: 'assistant', xpertId: 'assistant' }
+        })
+        const service = {
+            findPublicAssistantProjects: jest.fn(),
+            findAvailableForXpert: jest.fn().mockResolvedValue({ items: [], total: 0 })
+        }
+        await createController(service).findAvailable('assistant')
+        expect(service.findAvailableForXpert).toHaveBeenCalledWith(expect.objectContaining({ xpertId: 'assistant' }))
+        expect(service.findPublicAssistantProjects).not.toHaveBeenCalled()
+    })
+
     it('reports a member as read-only and delegates membership mutations', async () => {
         const accessService = {
             assertCanRead: jest.fn().mockResolvedValue({
@@ -226,6 +299,14 @@ function createController(
         {} as XpertProjectInvitationService,
         {} as XpertProjectWorkspaceFilesService,
         {} as VolumeClient,
-        conversationMoves as ConversationProjectMoveService
+        conversationMoves as ConversationProjectMoveService,
+        new ProjectApplicationService(
+            service as XpertProjectService,
+            planService as XpertProjectPlanService,
+            activityService as XpertProjectActivityService,
+            membershipService as XpertProjectMembershipService,
+            {} as VolumeClient,
+            conversationMoves as ConversationProjectMoveService
+        )
     )
 }

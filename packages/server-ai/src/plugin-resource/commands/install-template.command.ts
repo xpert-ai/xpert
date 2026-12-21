@@ -16,6 +16,7 @@ export type PluginTemplateInstallBasic = {
     title?: string
     description?: string
     avatar?: TAvatar
+    defaultModelRole?: import('@xpert-ai/contracts').LlmDefaultRole
     copilotModel?: TCopilotModel
     speechToTextModel?: TCopilotModel
     /** Trusted App provisioning binding; not a portable template credential. */

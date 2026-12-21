@@ -10,6 +10,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { createExecutionIdentity } from '@xpert-ai/server-core'
 import { ProjectPipelineRecoveryService } from './pipeline-recovery.service'
+import { pipelineProjectionConflict } from '../projection/pipeline-projection.errors'
 import { ProjectPipelineRecoveryStore } from './pipeline-recovery.store'
 import { ProjectPipelineEvidenceService } from '../runtime/pipeline-evidence.service'
 import { ProjectPipelineAssistantBridgeService } from '../runtime/pipeline-assistant-bridge.service'
@@ -39,15 +40,29 @@ it('allows only a live human manager and validates original execution identity b
         context: { ...context, actor: { ...actor, userId: originalUserId }, subjects: [] },
         assistantIntent: intent
     })
-    const request = jest.fn(async (_c, _input, _mode, authorize: () => Promise<void>) => {
-        await authorize()
-        return operation
-    })
+    let canReviewIsolation = false
+    const request = jest.fn(
+        async (
+            _c,
+            _input,
+            mode,
+            authorize: () => Promise<void>,
+            assistant: (row: ProjectPipelineOperationEntity) => Promise<void>,
+            checked?: ProjectPipelineOperationEntity
+        ) => {
+            await authorize()
+            if (mode === 'retry-isolated-once') await assistant(operation)
+            return checked ? null : operation
+        }
+    )
     const complete = jest.fn(async (_c, _claim, _receipt, _completion, authorize: () => Promise<void>) => {
         await authorize()
     })
     const release = jest.fn()
-    const reconcile = jest.fn(async () => ({}))
+    const recoveredInterruption = jest.fn()
+    const reconcile = jest.fn(async (): Promise<object | null> => ({}))
+    const collect = jest.fn(async (): Promise<object | null> => null)
+    const adapter: { reconcile?: typeof reconcile; collect: typeof collect } = { reconcile, collect }
     const assertEdit = jest.fn(async () => ({}))
     const assertManage = jest.fn(async () => ({ role: 'manager' }))
     const verifyOutputs = jest.fn()
@@ -81,12 +96,23 @@ it('allows only a live human manager and validates original execution identity b
                     request,
                     complete,
                     release,
+                    recoveredInterruption,
                     operation: async () => operation,
-                    current: async () => ({
-                        canReplay: true,
-                        run: { bindingSnapshot: { executorBindings: { worker: executor } } },
+                    current: jest.fn(async () => ({
+                        canReviewIsolation,
+                        canReplay:
+                            operation.receipt?.status !== 'failed' ||
+                            operation.receipt.code !== 'ASSISTANT_OWNER_LOST_UNCONFIRMED',
+                        instance: { id: 'instance', title: 'Delivery' },
+                        round: { id: 'round', runId: 'run' },
+                        node: { roundId: 'round', projection: { title: 'Verify' } },
+                        run: {
+                            id: 'run',
+                            instanceId: 'instance',
+                            bindingSnapshot: { executorBindings: { worker: executor } }
+                        },
                         spec: { executorSlot: 'worker' }
-                    })
+                    }))
                 }
             },
             { provide: ProjectAccessRuntimeService, useValue: { assertEdit, assertManage } },
@@ -95,7 +121,7 @@ it('allows only a live human manager and validates original execution identity b
                 useValue: {
                     resolve: (kind: string) =>
                         kind === 'assistant_operation'
-                            ? { reconcile }
+                            ? adapter
                             : { evaluate: async () => ({ status: 'accepted', evidence: [] }) }
                 }
             },
@@ -104,7 +130,10 @@ it('allows only a live human manager and validates original execution identity b
                 provide: ProjectPipelineEvidenceService,
                 useValue: { inputs: jest.fn(), outputs: verifyOutputs, verify: jest.fn() }
             },
-            { provide: ProjectPipelineAssistantBridgeService, useValue: { resolve: target } },
+            {
+                provide: ProjectPipelineAssistantBridgeService,
+                useValue: { resolve: target, checkOperation: jest.fn(), checkRetry: jest.fn() }
+            },
             { provide: CommandBus, useValue: { execute: commands } }
         ]
     }).compile()
@@ -152,14 +181,105 @@ it('allows only a live human manager and validates original execution identity b
         expect(request).toHaveBeenCalledTimes(previousRequests)
         expect(await service.describe(context, operation)).toMatchObject({
             recoveryState: 'available',
+            notificationLabel: { run: 'Delivery', node: 'Verify' },
             items: [{ key: 'reconcile-result' }]
         })
+        const current = jest.mocked(module.get(ProjectPipelineRecoveryStore).current)
+        current.mockRejectedValueOnce(pipelineProjectionConflict('RECOVERY_EXECUTION_NOT_SETTLED'))
+        const waiting = await service.describe(context, operation)
+        expect(waiting).toMatchObject({ recoveryState: 'unavailable', items: [] })
+        expect(waiting.messages[0].zh_Hans).toContain('尚未确认结束')
+        reconcile.mockResolvedValueOnce(null)
+        await expect(service.submit(context, operation, input)).rejects.toMatchObject({
+            response: { code: 'RECOVERY_RESULT_NOT_READY' }
+        })
+        expect(complete).toHaveBeenCalledTimes(1)
+        expect(release).toHaveBeenCalledTimes(3)
+        const failedRead = new Error('unavailable')
+        reconcile.mockRejectedValueOnce(failedRead)
+        await expect(service.submit(context, operation, input)).rejects.toBe(failedRead)
+        expect(complete).toHaveBeenCalledTimes(1)
+        expect(release).toHaveBeenCalledTimes(4)
+        canReviewIsolation = true
+        const isolated = { ...input, key: 'retry-isolated-once' }
+        expect((await service.describe(context, operation)).items.map((item) => item.key)).toEqual([
+            'reconcile-result',
+            isolated.key
+        ])
+        const external = () => [
+            {
+                descriptors: [
+                    {
+                        kind: 'operation',
+                        ref: operation.handlerRef,
+                        effects: 'external_write',
+                        idempotency: 'keyed_receipt',
+                        retry: 'after_confirmed_failure'
+                    }
+                ]
+            }
+        ]
+        catalog.mockImplementationOnce(external)
+        expect((await service.describe(context, operation)).items.map((item) => item.key)).toEqual(['reconcile-result'])
+        catalog.mockImplementationOnce(external)
+        await expect(service.submit(context, operation, isolated)).rejects.toThrow()
+        const grants = () => request.mock.calls.filter((call) => call[5] === operation).length
+        reconcile.mockResolvedValueOnce({})
+        await expect(service.submit(context, operation, isolated)).rejects.toThrow()
+        expect(collect).not.toHaveBeenCalled()
+        reconcile.mockResolvedValueOnce(null)
+        collect.mockRejectedValueOnce(failedRead)
+        await expect(service.submit(context, operation, isolated)).rejects.toBe(failedRead)
+        reconcile.mockResolvedValueOnce(null)
+        collect.mockResolvedValueOnce({})
+        await expect(service.submit(context, operation, isolated)).rejects.toThrow()
+        expect(grants()).toBe(0)
+        reconcile.mockResolvedValueOnce(null)
+        await service.submit(context, operation, isolated)
+        expect(grants()).toBe(1)
+        expect(complete).toHaveBeenCalledTimes(1)
+        canReviewIsolation = false
+        delete adapter.reconcile
+        const missing = await service.describe(context, operation)
+        expect(missing).toMatchObject({ recoveryState: 'unavailable', items: [] })
+        expect(missing.messages.some((message) => message.zh_Hans?.includes('暂不支持核验'))).toBe(true)
+        expect(missing.messages.some((message) => message.zh_Hans?.includes('禁止重新派发'))).toBe(true)
         executor.kind = 'service'
         const unavailable = await service.describe(context, operation)
         expect(unavailable).toMatchObject({ recoveryState: 'unavailable', items: [] })
         expect(unavailable.messages).not.toHaveLength(0)
         operation.leaseExpiresAt = new Date(Date.now() + 120_000)
         expect(await service.describe(context, operation)).toMatchObject({ recoveryState: 'checking', items: [] })
+        operation.state = 'pending'
+        operation.receipt = { status: 'pending', code: 'ASSISTANT_OWNER_LOST_PENDING', receiptKey: operation.id }
+        const pending = await service.describe(context, operation)
+        expect(pending.items).toEqual([])
+        expect(pending.messages[0].zh_Hans).toContain('尚未确认结束')
+        assertManage.mockResolvedValueOnce({ role: 'assistant' })
+        expect(await service.describe(context, operation)).toMatchObject({ items: [], messages: [] })
+        operation.state = 'accepted'
+        operation.receipt = { status: 'succeeded', receiptKey: operation.id, outputs: {} }
+        expect(await service.describe(context, operation)).toMatchObject({ items: [], messages: [] })
+        expect(recoveredInterruption).not.toHaveBeenCalled()
+        operation.receipt.control = {
+            version: 1,
+            source: 'platform',
+            subject: { kind: 'execution', id: operation.id },
+            scope: 'owned_subtree',
+            state: 'settled',
+            desired: 'terminated',
+            taskId: randomUUID(),
+            rootId: randomUUID(),
+            revision: 1,
+            executionId: operation.id,
+            threadId: 'thread',
+            observedAt: new Date().toISOString()
+        }
+        recoveredInterruption.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+        expect(await service.describe(context, operation)).toMatchObject({ items: [], messages: [] })
+        const recovered = await service.describe(context, operation)
+        expect(recovered.items).toEqual([])
+        expect(recovered.messages[0].zh_Hans).toContain('交付证据已核验通过')
     } finally {
         jest.restoreAllMocks()
         await module.close()

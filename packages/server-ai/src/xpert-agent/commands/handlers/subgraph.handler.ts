@@ -96,6 +96,7 @@ import { I18nService } from 'nestjs-i18n'
 import { t } from 'i18next'
 import { randomUUID } from 'crypto'
 import { CopilotCheckpointSaver } from '../../../copilot-checkpoint'
+import { managedAppTool } from '../../../shared/agent/app-role-tools'
 import { exposeModelProfile, prepareModelCall } from '../../../shared/agent/model-call'
 import { withModelRequirements } from '../../../shared/agent/model-requirements'
 import { streamMiddlewareReply } from '../../../shared/agent/stream-text'
@@ -162,7 +163,7 @@ import {
     createInvalidToolCallErrorMessage,
     createInvalidToolCallRepairContext
 } from './invalid-tool-call-diagnostics'
-import { resolveEffectiveCopilotModel } from '../../effective-copilot-model'
+import { resolveRunModel } from '../../effective-copilot-model'
 import { resolveToolRuntimeScope } from '../../../tool-runtime/workspace-scope'
 import { connectorRuntimeMiddlewareProvider } from '../../../xpert-middleware/connector.middleware'
 import { getAppConnectorGrants, getChatConnectorMiddlewareScope } from '../../../shared/agent/connector-runtime'
@@ -325,7 +326,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         let chatModel: BaseChatModel
         let effectiveCopilotModel = agent.copilotModel ?? team.copilotModel
         if (!hiddenAgent) {
-            effectiveCopilotModel = resolveEffectiveCopilotModel(team, agent, options)
+            effectiveCopilotModel = await resolveRunModel(this.queryBus, team, agent, options)
             chatModel = await this.queryBus.execute<GetXpertChatModelQuery, BaseChatModel>(
                 new GetXpertChatModelQuery(agent.team, agent, {
                     copilotModel: effectiveCopilotModel,
@@ -1084,7 +1085,8 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                           isDraft: options.isDraft,
                           connectorGrants
                       })
-                    : middleware
+                    : middleware,
+            this.queryBus
         )
         const effectiveVisibleAgentMiddlewares = visibleMiddlewareEntries.map(({ middleware }) => middleware)
         const shouldEnableTitleMiddleware = Boolean(
@@ -1146,7 +1148,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             .filter((middleware) => middleware?.tools?.length)
             .flatMap((middleware) =>
                 middleware.tools.filter(allowTool).map((tool) => {
-                    if (team.agentConfig?.tools?.[tool.name]?.description) {
+                    if (!managedAppTool(tool) && team.agentConfig?.tools?.[tool.name]?.description) {
                         tool.description = team.agentConfig.tools[tool.name].description
                     }
                     toolMap.set(tool.name, tool)

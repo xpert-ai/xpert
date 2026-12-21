@@ -19,7 +19,7 @@ import { avatarForChat } from '../../shared/avatar'
 import { RunDisplaySnapshotStore } from '../../shared/stream/display-snapshot/display-snapshot.store'
 import { XpertAgent } from '../../xpert-agent/xpert-agent.entity'
 import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
-import { assertPublicXpertSessionConversationAccess } from '../public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../authorization/assistant-conversation-access'
 import { runtimeContentPart } from '../runtime-presentation'
 import { transcriptPage, TranscriptItem, BackgroundQuery } from './agent-transcript'
 

@@ -125,6 +125,41 @@ describe('Assistant dependency authorization', () => {
         }
         expect(rules.load).not.toHaveBeenCalled()
     })
+
+    it('grants only the scoped Assistant public Project directory read action', () => {
+        const policy = new AssistantPolicy()
+        const http = {
+            method: 'GET',
+            endpointPermission: AIPermissionsEnum.CHAT_VIEW,
+            params: {},
+            queryKeys: [],
+            headerNames: []
+        }
+        expect(
+            policy.resolve({
+                subject,
+                resource,
+                action: AssistantOperations.ReadProjectDirectory,
+                context: { organizationId: org, http }
+            })
+        ).toEqual({ resourceId: resource.xpertId, role: 'visitor', permission: AIPermissionsEnum.CHAT_VIEW })
+        expect(
+            policy.resolve({
+                subject,
+                resource: { kind: 'assistant', xpertId: 'other-assistant' },
+                action: AssistantOperations.ReadProjectDirectory,
+                context: { organizationId: org, http }
+            })
+        ).toBeUndefined()
+        expect(
+            policy.resolve({
+                subject,
+                resource,
+                action: AssistantOperations.ReadProjectDirectory,
+                context: { organizationId: org, http: { ...http, method: 'POST' } }
+            })
+        ).toBeUndefined()
+    })
     it('looks up workspace actions together and enforces changed rules without falling back to membership', async () => {
         await expect(assistantWorkspaceAccess(authorization)).resolves.toEqual({
             ...binding,

@@ -1,4 +1,5 @@
 import { applicationNotificationSettingsSchema, type ApplicationNotificationSettings } from '@xpert-ai/contracts'
+import { roleSharingReceipts, type RoleSharingReceipts } from './role-sharing/receipt.schema'
 import { organizationSettingsSchema } from './application-setup/organization-settings.schema'
 import { applicationReleaseSchema, type ApplicationRelease } from './application-update/application-update.schema'
 import {
@@ -38,6 +39,17 @@ export class PluginApplicationInstallation
         }
     })
     updateRelease?: ApplicationRelease | null
+
+    @Column({
+        type: 'jsonb',
+        nullable: true,
+        select: false,
+        transformer: {
+            to: (value: RoleSharingReceipts | null) => value,
+            from: (value: unknown) => (value == null ? null : roleSharingReceipts.parse(value))
+        }
+    })
+    roleSharing?: RoleSharingReceipts | null
 
     @Column({
         type: 'jsonb',

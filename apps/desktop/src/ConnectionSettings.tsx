@@ -7,6 +7,7 @@ import { defaultAppearance, type ColorMode } from './appearance-types'
 import { AppearanceSettings } from './AppearanceSettings'
 import { ChatKitAppearance } from './ChatKitAppearance'
 import { ConnectionFields } from './ConnectionFields'
+import { apiRootUrl } from '../electron/connection/urls.mjs'
 import officialConnectionDefaults from '../electron/connection/defaults.json'
 import { ShellSettings } from './shell/ShellSettings'
 import { GeneralSettings } from './settings/GeneralSettings'
@@ -15,6 +16,9 @@ import { ComputerPermissions } from './computer-use/ComputerPermissions'
 import { ThemeModeChoice } from './settings/ThemeModeChoice'
 import { SettingsSidebar } from './settings/SettingsSidebar'
 import { settingsItems, type SettingsSection } from './settings/sections'
+const ModelConnections = lazy(() =>
+  import('./model-connections/ModelConnections').then(({ ModelConnections }) => ({ default: ModelConnections }))
+)
 const UsageSettings = lazy(() =>
   import('./usage/UsageSettings').then(({ UsageSettings }) => ({ default: UsageSettings }))
 )
@@ -143,7 +147,13 @@ export function ConnectionSettings({
               >
                 {t(current.label)}
               </h2>
-              <p className="mt-2 text-[0.8125rem] leading-5 text-muted-foreground">{t(current.description)}</p>
+              <p className="mt-2 text-[0.8125rem] leading-5 text-muted-foreground">
+                {section === 'model-connections' && usageContext?.organizationName
+                  ? t('View plan models and manage your personal connections in {{organization}}.', {
+                      organization: usageContext.organizationName
+                    })
+                  : t(current.description)}
+              </p>
             </header>
             <fieldset disabled={busy} className="min-w-0">
               {section === 'usage' && (
@@ -161,6 +171,26 @@ export function ConnectionSettings({
                   />
                 </Suspense>
               )}
+              {section === 'model-connections' &&
+                (!signedIn || usageContext?.organizationName === undefined ? (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {t(signedIn ? 'Select an organization first.' : 'Please sign in first.')}
+                  </p>
+                ) : (
+                  <Suspense
+                    fallback={
+                      <p role="status" className="text-sm text-muted-foreground">
+                        {t('Loading connections…')}
+                      </p>
+                    }
+                  >
+                    <ModelConnections
+                      key={usageContext.key}
+                      apiBase={apiRootUrl(config.apiUrl) + '/api'}
+                      onUsage={() => selectSection('usage')}
+                    />
+                  </Suspense>
+                ))}
               {section === 'island' && <IslandSettings draft={draft} onChange={updateDraft} />}
               {section === 'dock' && <DockSettings draft={draft} onChange={updateDraft} signedIn={signedIn} />}
               {section === 'computer' && <ComputerPermissions />}
@@ -223,7 +253,7 @@ export function ConnectionSettings({
             )}
           </div>
         </div>
-        {(!['usage', 'computer'].includes(section) || unsaved || error) && (
+        {(!['usage', 'model-connections', 'computer'].includes(section) || unsaved || error) && (
           <footer className="shrink-0 border-t bg-background px-6 py-4 lg:px-8">
             {error && (
               <p role="alert" className="mb-3 text-sm text-destructive">
