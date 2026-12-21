@@ -1,5 +1,6 @@
+import { WorkspaceRuntimeAccessService } from '../../xpert-workspace/runtime/workspace-runtime-access.service'
 import { ProjectAccessRuntimeService } from '../../xpert-project/services/project-access-runtime.service'
-import { readWorkspaceFile } from '../volume/workspace-file-io'
+import { checkedWorkspacePath, readWorkspaceFile } from '../volume/workspace-file-io'
 import { ContentFileOwnershipService } from '../volume/content-file-ownership.service'
 import {
     normalizeOptionalString,
@@ -58,6 +59,7 @@ import { EnqueueFileParseCommand } from '../../file-understanding/commands/enque
 import {
     isWorkspaceFileCatalog,
     resolveFileAssetWorkspaceRelativePath,
+    resolveFileAssetWorkspaceVolumeScope,
     resolveWorkspaceVolumeScope,
     type WorkspaceVolumeScopeResolution
 } from '../../file-understanding/domain/workspace-file'
@@ -72,7 +74,13 @@ import { GetFileUnderstandingStatusQuery } from '../../file-understanding/querie
 import { ResolveAuthorizedFileAssetQuery } from '../../file-understanding/queries/resolve-authorized-file-asset.query'
 import { SearchFileChunksQuery } from '../../file-understanding/queries/search-file-chunks.query'
 import { ValidateFileUnderstandingReferencesQuery } from '../../file-understanding/queries/validate-file-understanding-references.query'
-import { isProjectGovernedContentPath, VOLUME_CLIENT, VolumeClient, VolumeSubtreeClient } from '../volume'
+import {
+    assertWorkspaceSkillsProtected,
+    isProjectGovernedContentPath,
+    VOLUME_CLIENT,
+    VolumeClient,
+    VolumeSubtreeClient
+} from '../volume'
 
 import { createWorkspaceAppData, authorizeAssistantWorkspace } from './workspace-files-app-data'
 import { assertPublicWorkspacePath } from '../volume/workspace-managed-path'
@@ -116,6 +124,8 @@ export type WorkspaceReadOnlyFileSource = {
 export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi {
     readonly api: WorkspaceFilesApi = this
 
+    @Inject(WorkspaceRuntimeAccessService)
+    private readonly workspaceAccess: WorkspaceRuntimeAccessService
     constructor(
         @Inject(CommandBus)
         private readonly commandBus: Pick<CommandBus, 'execute'>,
@@ -148,6 +158,7 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
     createScopedApi(defaults: WorkspaceFilesRuntimeDefaults): WorkspaceFilesApi {
         defaults = Object.freeze({ ...defaults })
         const binding = applyRuntimeScopeDefaults<WorkspaceFileScope>({}, defaults)
+        const defaultWorkspaceId = normalizeOptionalString(defaults.workspaceId)
         return {
             appData: (options) =>
                 createWorkspaceAppData(
@@ -163,6 +174,11 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
                 organizationId: binding.organizationId,
                 userId: binding.userId,
                 catalog: binding.catalog,
+                ...(binding.catalog === 'workspaces'
+                    ? { workspaceId: binding.workspaceId }
+                    : !binding.projectId && defaultWorkspaceId
+                      ? { workspaceId: defaultWorkspaceId }
+                      : {}),
                 scopeId: binding.scopeId,
                 projectId: binding.projectId,
                 xpertId: binding.xpertId,
@@ -200,19 +216,72 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
     }
 
     async uploadBuffer(input: WorkspaceUploadBufferInput): Promise<WorkspaceFile> {
+        return this.withWorkspaceScope(input, 'write', (scope) => this.upload(input, scope))
+    }
+
+    // Keep the restored identity active through quota checks, asset registration, and upload dispatch.
+    private async withWorkspaceScope<T>(
+        input: WorkspaceFileScope,
+        operation: 'read' | 'write' | 'delete',
+        work: (scope: WorkspaceVolumeScopeResolution) => Promise<T>
+    ): Promise<T> {
+        return normalizeOptionalString(input.catalog) === 'workspaces'
+            ? this.runAuthorizedWorkspace(input, operation, work)
+            : work(await this.resolveVolumeScope(input, operation))
+    }
+
+    private async runAuthorizedWorkspace<T>(
+        input: WorkspaceFileScope,
+        operation: 'read' | 'write' | 'delete',
+        work: (scope: WorkspaceVolumeScopeResolution) => Promise<T>
+    ): Promise<T> {
+        const actorTenantId = RequestContext.currentTenantId(),
+            requestedTenantId = normalizeOptionalString(input.tenantId)
+        if (requestedTenantId && actorTenantId && requestedTenantId !== actorTenantId)
+            throw new ForbiddenException('Workspace file tenant is outside the current actor scope')
+        const actorOrgId = RequestContext.getOrganizationId(),
+            requestedOrgId = normalizeOptionalString(input.organizationId)
+        if (requestedOrgId && actorOrgId && requestedOrgId !== actorOrgId)
+            throw new ForbiddenException(t('server-ai:Error.WorkspaceFileAccessDenied'))
+        const actorUserId = RequestContext.currentUserId(),
+            requestedUserId = normalizeOptionalString(input.userId)
+        if (requestedUserId && actorUserId && requestedUserId !== actorUserId)
+            throw new ForbiddenException('Workspace user scope is outside the current actor scope')
+        const tenantId = actorTenantId ?? requestedTenantId,
+            organizationId = actorOrgId ?? requestedOrgId,
+            userId = actorUserId ?? requestedUserId,
+            workspaceId = normalizeOptionalString(input.workspaceId)
+        const scope = tenantId
+            ? resolveWorkspaceVolumeScope({ ...input, organizationId, workspaceId }, { tenantId, userId })
+            : null
+        if (!this.workspaceAccess || !tenantId || !userId || !organizationId || !workspaceId || !scope)
+            throw new ForbiddenException(t('server-ai:Error.WorkspaceFileAccessDenied'))
+        return this.workspaceAccess.run(
+            { actor: { tenantId, organizationId, userId }, workspaceId },
+            operation === 'read' ? 'read' : 'write',
+            () => work(scope)
+        )
+    }
+
+    private async upload(
+        input: WorkspaceUploadBufferInput,
+        { volumeScope, catalog, scopeId }: WorkspaceVolumeScopeResolution
+    ): Promise<WorkspaceFile> {
         if (!Buffer.isBuffer(input.buffer) || !input.buffer.length) {
             throw new BadRequestException('workspace file buffer is required')
         }
         const originalName =
             normalizeOptionalString(input.originalName) ?? normalizeOptionalString(input.fileName) ?? 'workspace-file'
-        const { volumeScope, catalog, scopeId } = await this.resolveVolumeScope(input, 'write')
         await this.assertCanMutateVolume(volumeScope)
+        if (catalog === 'workspaces')
+            checkedWorkspacePath([input.folder, input.fileName || originalName].filter(Boolean).join('/'))
         const targetPath = path.posix.join(
             normalizeOptionalString(input.folder) ?? '',
             normalizeOptionalString(input.fileName) ?? originalName
         )
         await this.contentOwnership?.assertUnmanaged(volumeScope.tenantId, volumeScope.projectId, targetPath)
         assertPublicWorkspacePath(targetPath)
+        assertWorkspaceSkillsProtected(catalog, targetPath)
         if (catalog === 'projects' && isProjectGovernedContentPath(targetPath)) {
             throw new BadRequestException(
                 t('server-ai:Error.ProjectGovernedContentRuntimeReadOnly', {
@@ -265,57 +334,69 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
     async understandFile(input: WorkspaceUnderstandFileInput): Promise<WorkspaceUnderstoodFile> {
         const filePath = normalizeRequiredWorkspaceFilePath(input.filePath)
         assertPublicWorkspacePath(filePath)
-        const { volumeScope, catalog, scopeId } = await this.resolveVolumeScope(input)
-        const fileAsset = await this.commandBus.execute<CreateWorkspaceFileAssetCommand, FileAsset>(
-            new CreateWorkspaceFileAssetCommand({
-                ...input,
-                ...volumeScope,
-                scopeId,
+        return this.withWorkspaceScope(input, 'read', async ({ volumeScope, catalog, scopeId }) => {
+            const fileAsset = await this.commandBus.execute<CreateWorkspaceFileAssetCommand, FileAsset>(
+                new CreateWorkspaceFileAssetCommand({
+                    ...input,
+                    ...volumeScope,
+                    scopeId,
+                    filePath
+                })
+            )
+            const metadata = readWorkspaceMetadata(fileAsset.metadata)
+            const fileUrl = this.volumeClient.resolve(volumeScope).exposesDirectFileUrls()
+                ? (normalizeOptionalString(input.fileUrl) ?? normalizeOptionalString(input.url) ?? metadata.fileUrl)
+                : undefined
+            const originalName =
+                normalizeOptionalString(input.originalName) ??
+                normalizeOptionalString(fileAsset.originalName) ??
+                filePath.split('/').filter(Boolean).pop() ??
                 filePath
-            })
-        )
-        const metadata = readWorkspaceMetadata(fileAsset.metadata)
-        const fileUrl = this.volumeClient.resolve(volumeScope).exposesDirectFileUrls()
-            ? (normalizeOptionalString(input.fileUrl) ?? normalizeOptionalString(input.url) ?? metadata.fileUrl)
-            : undefined
-        const originalName =
-            normalizeOptionalString(input.originalName) ??
-            normalizeOptionalString(fileAsset.originalName) ??
-            filePath.split('/').filter(Boolean).pop() ??
-            filePath
-        const mimeType = normalizeOptionalString(fileAsset.mimeType) ?? metadata.mimeType
-        const size =
-            typeof input.size === 'number' && Number.isFinite(input.size)
-                ? input.size
-                : typeof fileAsset.size === 'number'
-                  ? fileAsset.size
-                  : metadata.size
+            const mimeType = normalizeOptionalString(fileAsset.mimeType) ?? metadata.mimeType
+            const size =
+                typeof input.size === 'number' && Number.isFinite(input.size)
+                    ? input.size
+                    : typeof fileAsset.size === 'number'
+                      ? fileAsset.size
+                      : metadata.size
 
-        return {
-            id: fileAsset.id,
-            fileId: fileAsset.id,
-            fileAssetId: fileAsset.id,
-            ...(fileAsset.storageFileId ? { storageFileId: fileAsset.storageFileId } : {}),
-            name: originalName,
-            originalName,
-            filePath,
-            workspacePath: fileAsset.workspacePath ?? filePath,
-            ...(fileUrl ? { fileUrl, url: fileUrl } : {}),
-            ...(mimeType ? { mimeType } : {}),
-            ...(typeof size === 'number' ? { size } : {}),
-            catalog,
-            scopeId,
-            status: fileAsset.status,
-            parseStatus: fileAsset.status,
-            purpose: fileAsset.purpose,
-            parseMode: fileAsset.parseMode,
-            capabilities: fileAsset.capabilities ?? [],
-            summary: fileAsset.summary,
-            metadata: fileAsset.metadata
-        }
+            return {
+                id: fileAsset.id,
+                fileId: fileAsset.id,
+                fileAssetId: fileAsset.id,
+                ...(fileAsset.storageFileId ? { storageFileId: fileAsset.storageFileId } : {}),
+                name: originalName,
+                originalName,
+                filePath,
+                workspacePath: fileAsset.workspacePath ?? filePath,
+                ...(fileUrl ? { fileUrl, url: fileUrl } : {}),
+                ...(mimeType ? { mimeType } : {}),
+                ...(typeof size === 'number' ? { size } : {}),
+                catalog,
+                scopeId,
+                status: fileAsset.status,
+                parseStatus: fileAsset.status,
+                purpose: fileAsset.purpose,
+                parseMode: fileAsset.parseMode,
+                capabilities: fileAsset.capabilities ?? [],
+                summary: fileAsset.summary,
+                metadata: fileAsset.metadata
+            }
+        })
+    }
+
+    // Restore the job actor for the full query or retry, including FileAsset authorization.
+    private withUnderstandingActor<T>(input: WorkspaceFileScope, work: () => Promise<T>) {
+        return normalizeOptionalString(input.catalog) === 'workspaces'
+            ? this.runAuthorizedWorkspace(input, 'read', work)
+            : work()
     }
 
     async getUnderstandingStatus(input: WorkspaceUnderstandingStatusInput): Promise<WorkspaceUnderstandingStatus> {
+        return this.withUnderstandingActor(input, () => this.understandingStatus(input))
+    }
+
+    private async understandingStatus(input: WorkspaceUnderstandingStatusInput) {
         const queryBus = this.requireQueryBus()
         await this.assertUnderstandingAssetVisible(input, 'read')
         const status = await queryBus.execute(
@@ -329,78 +410,86 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
     }
 
     async retryUnderstanding(input: WorkspaceRetryUnderstandingInput): Promise<WorkspaceUnderstandingStatus> {
-        const current = await this.getUnderstandingStatus(input)
-        if (
-            current.status !== 'failed' &&
-            current.vectorIndexStatus !== 'failed' &&
-            current.vectorIndexStatus !== 'unavailable'
-        ) {
-            throw new BadRequestException('Only failed or unavailable file understanding can be retried')
-        }
-        await this.assertUnderstandingAssetVisible(input, 'parse')
-        await this.commandBus.execute(new EnqueueFileParseCommand(input.fileAssetId))
-        return this.getUnderstandingStatus(input)
+        return this.withUnderstandingActor(input, async () => {
+            const current = await this.understandingStatus(input)
+            if (
+                current.status !== 'failed' &&
+                current.vectorIndexStatus !== 'failed' &&
+                current.vectorIndexStatus !== 'unavailable'
+            ) {
+                throw new BadRequestException('Only failed or unavailable file understanding can be retried')
+            }
+            await this.assertUnderstandingAssetVisible(input, 'parse')
+            await this.commandBus.execute(new EnqueueFileParseCommand(input.fileAssetId))
+            return this.understandingStatus(input)
+        })
     }
 
     async validateUnderstandingReferences(
         input: WorkspaceValidateUnderstandingReferencesInput
     ): Promise<WorkspaceValidatedUnderstandingReference[]> {
-        if (!Array.isArray(input.references) || !input.references.length || input.references.length > 120) {
-            throw new BadRequestException('references must contain between 1 and 120 items')
-        }
-        const excerptLength = Math.min(Math.max(input.excerptLength ?? 320, 80), 800)
-        await Promise.all(
-            [...new Set(input.references.map((reference) => reference.fileAssetId))].map((fileAssetId) =>
-                this.assertUnderstandingAssetVisible({ ...input, fileAssetId }, 'read')
+        return this.withUnderstandingActor(input, async () => {
+            if (!Array.isArray(input.references) || !input.references.length || input.references.length > 120) {
+                throw new BadRequestException('references must contain between 1 and 120 items')
+            }
+            const excerptLength = Math.min(Math.max(input.excerptLength ?? 320, 80), 800)
+            await Promise.all(
+                [...new Set(input.references.map((reference) => reference.fileAssetId))].map((fileAssetId) =>
+                    this.assertUnderstandingAssetVisible({ ...input, fileAssetId }, 'read')
+                )
             )
-        )
-        return this.requireQueryBus().execute(
-            new ValidateFileUnderstandingReferencesQuery(
-                input.references,
-                excerptLength,
-                this.resolveUnderstandingScope(input)
+            return this.requireQueryBus().execute(
+                new ValidateFileUnderstandingReferencesQuery(
+                    input.references,
+                    excerptLength,
+                    this.resolveUnderstandingScope(input)
+                )
             )
-        )
+        })
     }
 
     /** Page the existing parsed chunks after verifying FileAsset workspace visibility. */
     async listUnderstandingChunks(
         input: WorkspaceListUnderstandingChunksInput
     ): Promise<WorkspaceUnderstandingChunkPage> {
-        await this.assertUnderstandingAssetVisible(input)
-        const page = Math.max(input.page ?? 1, 1)
-        const pageSize = Math.min(Math.max(input.pageSize ?? 50, 1), 100)
-        const chunks = await this.requireQueryBus().execute(
-            new SearchFileChunksQuery({
-                fileId: input.fileAssetId,
-                limit: pageSize + 1,
-                offset: (page - 1) * pageSize
-            })
-        )
-        const hasMore = chunks.length > pageSize
-        return {
-            fileAssetId: input.fileAssetId,
-            items: chunks.slice(0, pageSize).map((chunk) => this.toUnderstandingChunk(chunk, input.contentLength)),
-            page,
-            pageSize,
-            hasMore
-        }
+        return this.withUnderstandingActor(input, async () => {
+            await this.assertUnderstandingAssetVisible(input)
+            const page = Math.max(input.page ?? 1, 1)
+            const pageSize = Math.min(Math.max(input.pageSize ?? 50, 1), 100)
+            const chunks = await this.requireQueryBus().execute(
+                new SearchFileChunksQuery({
+                    fileId: input.fileAssetId,
+                    limit: pageSize + 1,
+                    offset: (page - 1) * pageSize
+                })
+            )
+            const hasMore = chunks.length > pageSize
+            return {
+                fileAssetId: input.fileAssetId,
+                items: chunks.slice(0, pageSize).map((chunk) => this.toUnderstandingChunk(chunk, input.contentLength)),
+                page,
+                pageSize,
+                hasMore
+            }
+        })
     }
 
     /** Search the platform FileChunk index; no plugin-side embeddings are created. */
     async searchUnderstandingChunks(
         input: WorkspaceSearchUnderstandingChunksInput
     ): Promise<WorkspaceUnderstandingChunk[]> {
-        const query = normalizeOptionalString(input.query)
-        if (!query) {
-            throw new BadRequestException('query is required for file understanding search')
-        }
-        await this.assertUnderstandingAssetVisible(input)
-        const limit = Math.min(Math.max(input.limit ?? 8, 1), 30)
-        const chunks = await this.requireQueryBus().execute(
-            new SearchFileChunksQuery({ fileId: input.fileAssetId, query, limit })
-        )
-        return chunks.map((chunk) => this.toUnderstandingChunk(chunk, input.contentLength))
+        return this.withUnderstandingActor(input, async () => {
+            const query = normalizeOptionalString(input.query)
+            if (!query) {
+                throw new BadRequestException('query is required for file understanding search')
+            }
+            await this.assertUnderstandingAssetVisible(input)
+            const limit = Math.min(Math.max(input.limit ?? 8, 1), 30)
+            const chunks = await this.requireQueryBus().execute(
+                new SearchFileChunksQuery({ fileId: input.fileAssetId, query, limit })
+            )
+            return chunks.map((chunk) => this.toUnderstandingChunk(chunk, input.contentLength))
+        })
     }
 
     /** Resolve a locator without Agent-specific defaults. Prefer scoped APIs in middleware runtimes. */
@@ -511,10 +600,14 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
     }
 
     async deleteFile(input: WorkspaceFileReference): Promise<void> {
+        return this.withWorkspaceScope(input, 'delete', (scope) => this.removeFile(input, scope))
+    }
+
+    private async removeFile(input: WorkspaceFileReference, { volumeScope, catalog }: WorkspaceVolumeScopeResolution) {
         const filePath = normalizeRequiredWorkspaceFilePath(input.filePath)
         assertPublicWorkspacePath(filePath)
-        const { volumeScope, catalog } = await this.resolveVolumeScope(input, 'delete')
         await this.assertCanMutateVolume(volumeScope)
+        assertWorkspaceSkillsProtected(catalog, filePath)
         if (catalog === 'projects' && isProjectGovernedContentPath(filePath)) {
             throw new BadRequestException(
                 t('server-ai:Error.ProjectGovernedContentRuntimeReadOnly', {
@@ -567,6 +660,7 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
             ...(normalizeOptionalString(scopedInput.organizationId)
                 ? { organizationId: normalizeOptionalString(scopedInput.organizationId) }
                 : {}),
+            ...(volumeScope.catalog === 'workspaces' ? { workspaceId: volumeScope.workspaceId } : {}),
             ...(volumeScope.userId ? { userId: volumeScope.userId } : {}),
             catalog,
             ...(scopeId ? { scopeId } : {}),
@@ -638,7 +732,20 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
         defaults: WorkspaceFilesRuntimeDefaults
     ): Promise<WorkspaceRuntimeFileBuffer> {
         const reference = await this.resolveRuntimeReferenceWithDefaults(input, defaults)
-        const file = await this.readBuffer(reference)
+        const file = await this.readBuffer(
+            reference.catalog === 'workspaces'
+                ? applyRuntimeScopeDefaults(
+                      {
+                          ...reference,
+                          userId:
+                              defaults.userId ??
+                              readRuntimeScope(toWorkspaceRuntimeDescriptor(input)).userId ??
+                              RequestContext.currentUserId()
+                      },
+                      defaults
+                  )
+                : reference
+        )
         return {
             ...file,
             workspacePath: reference.workspacePath,
@@ -732,6 +839,9 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
         const catalog = normalizeOptionalString(input.catalog)
         if (catalog && !isWorkspaceFileCatalog(catalog)) {
             throw new BadRequestException(`Unsupported workspace file catalog: ${catalog}`)
+        }
+        if (catalog === 'workspaces') {
+            return this.runAuthorizedWorkspace(input, operation, async (scope) => scope)
         }
         const actorUserId = RequestContext.currentUserId()
         const requestedUserId = normalizeOptionalString(input.userId)
@@ -831,6 +941,14 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
             )
             if (!authorized?.asset) {
                 throw new Error('File asset access was not resolved')
+            }
+            const assetScope = resolveFileAssetWorkspaceVolumeScope(authorized.asset)
+            const shared = normalizeOptionalString(input.catalog) === 'workspaces'
+            if (
+                shared !== (assetScope?.catalog === 'workspaces') ||
+                (shared && assetScope.workspaceId !== normalizeOptionalString(input.workspaceId))
+            ) {
+                throw new Error('File asset is outside the requested workspace')
             }
         } catch {
             throw new BadRequestException('File understanding asset was not found in the current workspace')

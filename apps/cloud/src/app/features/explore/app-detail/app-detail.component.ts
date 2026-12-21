@@ -2,6 +2,7 @@ import { A11yModule } from '@angular/cdk/a11y'
 import { Dialog, DialogModule, DialogRef } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
 import {
+  computed,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -13,17 +14,23 @@ import {
   viewChild
 } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { RouterLink } from '@angular/router'
+import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { firstValueFrom } from 'rxjs'
 import { injectPluginAPI, IPluginComponentDefinition } from '@cloud/app/@core/state'
 import { IconComponent } from '@cloud/app/@shared/avatar'
 import { AppNotificationsComponent } from '@cloud/app/@shared/applications/app-notifications.component'
 import { ApplicationConnectorsComponent } from '@cloud/app/@shared/applications/app-connectors.component'
-import { ApplicationSetupFormComponent } from '@cloud/app/@shared/applications/app-setup-form.component'
-import { ApplicationSetupState } from '@cloud/app/@shared/applications/app-setup-state'
+import { ApplicationManagementHostComponent } from '@cloud/app/@shared/applications/application-management-host.component'
 import {
-  XpDialogFrameImports,
+  getPluginApplicationScopes,
+  type PluginApplicationDetail,
+  type PluginApplicationScope
+} from '@xpert-ai/contracts'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
+import { PluginApplicationService } from '@cloud/app/@core/services/plugin-application.service'
+import { injectToastr, getErrorMessage } from '@cloud/app/@core'
+import {
   XpI18nPipe,
   ZardAccordionImports,
   ZardButtonComponent,
@@ -48,7 +55,7 @@ import { ExploreScopeComponent } from '../explore-scope.component'
   imports: [
     A11yModule,
     DialogModule,
-    ApplicationSetupFormComponent,
+    ApplicationManagementHostComponent,
     ApplicationConnectorsComponent,
     AppNotificationsComponent,
     ApplicationUpdateComponent,
@@ -58,7 +65,7 @@ import { ExploreScopeComponent } from '../explore-scope.component'
     TranslateModule,
     IconComponent,
     XpI18nPipe,
-    ...XpDialogFrameImports,
+
     ...ZardAccordionImports,
     ZardButtonComponent,
     ZardIconComponent,
@@ -70,16 +77,55 @@ import { ExploreScopeComponent } from '../explore-scope.component'
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block w-full min-h-full bg-background' }
 })
-export class ApplicationDetailComponent extends ApplicationSetupState {
+export class ApplicationDetailComponent {
+  private readonly route = inject(ActivatedRoute)
+  private readonly router = inject(Router)
+  private readonly scope = inject(ApplicationScopeService)
+  private readonly api = inject(PluginApplicationService)
+  private readonly toastr = injectToastr()
+  private readonly installationScope = signal<PluginApplicationScope | undefined>(undefined)
+  private loadVersion = 0
+  private timer?: ReturnType<typeof setTimeout>
+  readonly detail = signal<PluginApplicationDetail | null>(null)
+  readonly application = computed(() => this.detail()?.application)
+  readonly installationScopes = computed(() => getPluginApplicationScopes(this.application()?.config.scope))
+  readonly applicationInput = computed(() => {
+    const app = this.application()
+    return { pluginName: app?.pluginName ?? '', appName: app?.appName ?? '', installationScope: app?.scope }
+  })
+  readonly loading = signal(true)
+  readonly presentation = computed(() => this.application()?.config.presentation)
+  readonly status = computed(() => this.detail()?.status.status ?? 'not_installed')
+  readonly isReady = computed(() => this.status() === 'ready')
+  readonly connectorRequirements = computed(() => this.detail()?.preflight.connectorRequirements ?? [])
+  readonly configuringConnectors = signal(false)
+  readonly setupOpen = signal(false)
+  readonly settingsOnly = signal(false)
+  private requested = this.route.snapshot.queryParamMap.get('setup') === '1'
+  private selecting = false
+
   readonly #dialog = inject(Dialog)
   readonly setupTemplate = viewChild<TemplateRef<unknown>>('setupDialog')
   #setupDialogRef: DialogRef | undefined
   #destroyed = false
 
   constructor() {
-    super()
+    effect(() => {
+      this.scope.key()
+      this.installationScope()
+      untracked(() => {
+        if (this.setupOpen() && this.route.snapshot.queryParamMap.has('setup')) void this.clearSetupParam()
+        this.setupOpen.set(false)
+        this.detail.set(null)
+        this.mcpProviders.set([])
+        this.configuringConnectors.set(false)
+        void this.load()
+      })
+    })
     inject(DestroyRef).onDestroy(() => {
       this.#destroyed = true
+      this.loadVersion++
+      clearTimeout(this.timer)
       this.#setupDialogRef?.close()
     })
     effect(() => {
@@ -88,17 +134,15 @@ export class ApplicationDetailComponent extends ApplicationSetupState {
       untracked(() => {
         if (open && template && !this.#setupDialogRef) {
           const ref = this.#dialog.open(template, {
+            width: 'min(52rem, calc(100vw - 1.5rem))',
+            height: 'min(42rem, calc(100dvh - 1.5rem))',
             panelClass: 'xp-overlay-pane-dialog',
             backdropClass: 'backdrop-blur-xs-black',
-            maxWidth: 'calc(100vw - 32px)',
-            ariaLabelledBy: 'application-setup-title',
+            maxWidth: '100vw',
+            ariaLabel: this.#translate.instant('XP.Onboarding.ApplicationConfiguration'),
             disableClose: true
           })
           this.#setupDialogRef = ref
-          ref.backdropClick.subscribe(() => void this.closeSetup())
-          ref.keydownEvents.subscribe((event) => {
-            if (event.key === 'Escape') void this.closeSetup()
-          })
           ref.closed.subscribe(() => {
             if (this.#setupDialogRef === ref) this.#setupDialogRef = undefined
             if (!this.#destroyed) this.setupOpen.set(false)
@@ -114,12 +158,160 @@ export class ApplicationDetailComponent extends ApplicationSetupState {
   readonly #translate = inject(TranslateService)
   readonly mcpProviders = signal<IPluginComponentDefinition[]>([])
 
-  protected override resetPresentation() {
-    this.mcpProviders.set([])
+  async load() {
+    const version = ++this.loadVersion
+    clearTimeout(this.timer)
+    const plugin = this.route.snapshot.queryParamMap.get('plugin')?.trim()
+    const name = this.route.snapshot.paramMap.get('appName')?.trim()
+    this.loading.set(true)
+    try {
+      if (!plugin || !name) throw new Error(this.#translate.instant('XP.Explore.Application.MissingIdentifier'))
+      const detail = await firstValueFrom(this.api.getDetail(plugin, name, this.installationScope()))
+      if (version !== this.loadVersion) return
+      if (
+        !this.installationScope() &&
+        detail.application.scope !== 'personal' &&
+        getPluginApplicationScopes(detail.application.config.scope).includes('personal')
+      ) {
+        this.installationScope.set('personal')
+        return
+      }
+      this.detail.set(detail)
+      void this.loadMcpProviders(plugin, version)
+      if (this.requested) {
+        this.requested = false
+        await this.showSetup(false)
+      }
+      if (version === this.loadVersion && detail.status.status === 'initializing' && !this.setupOpen())
+        this.timer = setTimeout(() => void this.load(), 3000)
+    } catch (error) {
+      if (version === this.loadVersion) this.toastr.error(getErrorMessage(error))
+    } finally {
+      if (version === this.loadVersion) this.loading.set(false)
+    }
   }
 
-  protected override loadPresentation(pluginName: string, version: number) {
-    return this.loadMcpProviders(pluginName, version)
+  selectInstallationScope(scope: PluginApplicationScope) {
+    if (!this.configuringConnectors() && this.installationScopes().includes(scope)) this.installationScope.set(scope)
+  }
+
+  async primaryAction() {
+    const status = this.detail()?.status
+    if (this.isReady()) {
+      if (status?.assistantSlug) await this.router.navigate(['/chat/x', status.assistantSlug, 'c'])
+      return
+    }
+    await this.showSetup(false)
+  }
+
+  async showSetup(settingsOnly: boolean) {
+    if (this.selecting || this.#destroyed || !this.detail()) return
+    if (this.detail()?.preflight.reason === 'organization_scope_required') {
+      this.selecting = true
+      try {
+        if (!(await this.scope.choose(true)) || this.#destroyed) return
+        this.requested = true
+        void this.load()
+      } finally {
+        this.selecting = false
+      }
+      return
+    }
+    clearTimeout(this.timer)
+    this.settingsOnly.set(settingsOnly)
+    this.setupOpen.set(true)
+    if (!settingsOnly && this.route.snapshot.queryParamMap.get('setup') !== '1') {
+      await this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { setup: '1' },
+        queryParamsHandling: 'merge',
+        replaceUrl: true
+      })
+    }
+  }
+
+  private clearSetupParam() {
+    return this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { setup: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    })
+  }
+
+  async closeSetup(changed: boolean) {
+    this.setupOpen.set(false)
+    if (changed) this.api.refreshResources()
+    if (this.route.snapshot.queryParamMap.has('setup')) await this.clearSetupParam()
+    if (!this.#destroyed) void this.load()
+  }
+
+  primaryActionLabel() {
+    if (this.isReady()) {
+      return this.#translate.instant('XP.Explore.Application.Action.Open', { Default: 'Open application' })
+    }
+    if (this.detail()?.preflight.reason === 'role_required') {
+      return this.#translate.instant('XP.Explore.Application.Action.ContactAdministrator', {
+        Default: 'Contact administrator'
+      })
+    }
+    if (this.detail()?.preflight.reason === 'organization_scope_required') {
+      return this.#translate.instant('XP.Explore.Application.Action.SwitchOrganization', {
+        Default: 'Switch organization'
+      })
+    }
+    if (this.detail()?.preflight.reason === 'scope_not_supported') {
+      return this.#translate.instant('XP.Explore.Application.Action.NotSupported', { Default: 'Not supported yet' })
+    }
+    if (this.status() === 'configuring') {
+      return this.#translate.instant('XP.Explore.Application.Action.ContinueConfiguration')
+    }
+    if (this.status() === 'degraded') {
+      return this.#translate.instant('XP.Explore.Application.Action.Repair', { Default: 'Repair application' })
+    }
+    if (this.status() === 'initializing') {
+      return this.#translate.instant('XP.Explore.Application.Action.Initializing', { Default: 'Initializing…' })
+    }
+    if (this.application()?.scope === 'personal')
+      return this.#translate.instant('XP.Explore.Application.Action.ApplyToPersonal')
+    return this.#translate.instant('XP.Explore.Application.Action.ApplyToOrganization', {
+      Default: 'Apply to current organization'
+    })
+  }
+
+  statusLabel() {
+    switch (this.status()) {
+      case 'configuring':
+        return this.#translate.instant('XP.Explore.Application.Status.Configuring')
+      case 'ready':
+        return this.#translate.instant('XP.Explore.Application.Status.Ready', { Default: 'Enabled' })
+      case 'initializing':
+        return this.#translate.instant('XP.Explore.Application.Status.Initializing', { Default: 'Initializing' })
+      case 'failed':
+        return this.#translate.instant('XP.Explore.Application.Status.Failed', { Default: 'Initialization failed' })
+      case 'degraded':
+        return this.#translate.instant('XP.Explore.Application.Status.Degraded', { Default: 'Needs repair' })
+      default:
+        return this.#translate.instant('XP.Explore.Application.Status.NotInstalled', { Default: 'Setup required' })
+    }
+  }
+
+  scopeLabel(scope = this.application()?.scope) {
+    switch (scope) {
+      case 'tenant':
+        return this.#translate.instant('XP.Explore.Application.Scope.Tenant', { Default: 'Tenant' })
+      case 'personal':
+        return this.#translate.instant('XP.Explore.Application.Scope.Personal', { Default: 'Personal' })
+      default:
+        return this.#translate.instant('XP.Explore.Application.Scope.Organization', { Default: 'Organization' })
+    }
+  }
+
+  screenshotAlt(appName: string | null | undefined) {
+    return this.#translate.instant('XP.Explore.Application.ScreenshotAlt', {
+      Default: 'Screenshot of {{app}}',
+      app: appName ?? ''
+    })
   }
 
   readonly reloadMcpProviders = () => {

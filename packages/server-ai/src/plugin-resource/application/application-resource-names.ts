@@ -1,8 +1,6 @@
 import { ConflictException } from '@nestjs/common'
 import { LanguagesEnum, resolveI18nText } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import type { Repository } from 'typeorm'
-import type { Knowledgebase } from '../../knowledgebase/persistence/knowledgebase.entity'
 import type { XpertService } from '../../xpert/xpert.service'
 
 export function localized(value: unknown, fallback: string) {
@@ -19,17 +17,6 @@ export function requireResourceId(id: string | undefined, resource: string): str
 export function requestLanguage(): LanguagesEnum {
     const language = RequestContext.getLanguageCode()
     return language?.toLowerCase().startsWith('zh') ? LanguagesEnum.SimplifiedChinese : LanguagesEnum.English
-}
-
-export async function uniqueKnowledgebaseName(
-    knowledgebaseRepo: Repository<Knowledgebase>,
-    baseName: string,
-    installationId: string
-) {
-    const tenantId = RequestContext.currentTenantId()
-    const organizationId = RequestContext.getOrganizationId()
-    const existing = await knowledgebaseRepo.findOne({ where: { tenantId, organizationId, name: baseName } })
-    return existing ? `${baseName} (${installationId})` : baseName
 }
 
 export async function uniqueAssistantName(

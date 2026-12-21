@@ -7,7 +7,7 @@ import fsPromises, { type FileHandle } from 'fs/promises'
 import { t } from 'i18next'
 import { basename, isAbsolute, relative, resolve } from 'path'
 import { extractOfficePreviewText, getMediaTypeWithCharset } from '../utils'
-import { isProjectGovernedContentPath } from './project-content-path'
+import { assertWorkspaceSkillsProtected, isProjectGovernedContentPath } from './project-content-path'
 import { listVolumeFiles, VolumeHandle } from './volume'
 
 const EDITABLE_SUBTREE_EXTENSIONS = new Set([
@@ -485,6 +485,7 @@ export class VolumeSubtreeClient {
                 })
             )
         }
+        assertWorkspaceSkillsProtected(this.volume.scope.catalog, canonicalRelativePath)
         if (this.volume.scope.catalog === 'projects' && isProjectGovernedContentPath(canonicalRelativePath)) {
             throw new ForbiddenException(
                 t('server-ai:Error.ProjectContentGenericWriteForbidden', {

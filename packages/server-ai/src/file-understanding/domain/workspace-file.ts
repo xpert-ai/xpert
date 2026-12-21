@@ -37,7 +37,7 @@ export function resolveFileAssetWorkspaceRelativePath(
 }
 
 export function resolveFileAssetWorkspaceVolumeScope(
-    fileAsset?: Pick<FileAsset, 'metadata' | 'tenantId' | 'userId' | 'projectId' | 'xpertId'> | null,
+    fileAsset?: Pick<FileAsset, 'metadata' | 'organizationId' | 'tenantId' | 'userId' | 'projectId' | 'xpertId'> | null,
     defaults: FileAssetWorkspaceScopeDefaults = {}
 ): VolumeScope | null {
     const tenantId = normalizeOptionalString(fileAsset?.tenantId) ?? normalizeOptionalString(defaults.tenantId)
@@ -68,6 +68,18 @@ export function resolveFileAssetWorkspaceVolumeScope(
     const scopeId = normalizeOptionalString(workspaceRecord.scopeId)
     const projectId = normalizeOptionalString(fileAsset?.projectId)
     const xpertId = normalizeOptionalString(fileAsset?.xpertId)
+    if (catalog === 'workspaces') {
+        const organizationId = normalizeOptionalString(fileAsset?.organizationId)
+        if (
+            !organizationId ||
+            !scopeId ||
+            projectId ||
+            (workspaceRecord.workspaceId && workspaceRecord.workspaceId !== scopeId) ||
+            (workspaceRecord.organizationId && workspaceRecord.organizationId !== organizationId)
+        )
+            return null
+        return { tenantId, catalog, organizationId, workspaceId: scopeId }
+    }
     if (catalog === 'projects' && (!scopeId || !projectId || scopeId !== projectId)) {
         return null
     }
@@ -127,6 +139,21 @@ export function resolveWorkspaceVolumeScope(
 
     const scopeId = normalizeOptionalString(input?.scopeId)
     switch (catalog) {
+        case 'workspaces': {
+            const workspaceId = normalizeOptionalString(input?.workspaceId)
+            const organizationId = normalizeOptionalString(input?.organizationId)
+            if (
+                !workspaceId ||
+                !organizationId ||
+                (scopeId && workspaceId !== scopeId) ||
+                input.projectId ||
+                input.knowledgeId ||
+                input.rootId ||
+                input.isolateByUser
+            )
+                return null
+            return { volumeScope: { tenantId, catalog, organizationId, workspaceId }, catalog, scopeId: workspaceId }
+        }
         case 'projects': {
             const projectId = normalizeOptionalString(input?.projectId) ?? scopeId
             if (scopeId && projectId !== scopeId) return null
@@ -274,7 +301,7 @@ export function resolveWorkspaceFileCatalog(
 }
 
 export function isWorkspaceFileCatalog(value: string): value is WorkspaceFileCatalog {
-    return ['projects', 'users', 'knowledges', 'skills', 'xperts', 'user-xperts'].includes(value)
+    return ['projects', 'users', 'knowledges', 'skills', 'xperts', 'user-xperts', 'workspaces'].includes(value)
 }
 
 function readWorkspaceMetadataRecord(metadata?: Record<string, unknown>) {

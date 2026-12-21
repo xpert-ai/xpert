@@ -1,3 +1,4 @@
+import { AssistantAppointmentModule } from '../../assistant-appointment/assistant-appointment.module'
 import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
 import { TypeOrmModule } from '@nestjs/typeorm'
@@ -17,10 +18,11 @@ const shared = [OrganizationOnboardingScopeService, OrganizationOnboardingServic
         CqrsModule,
         TypeOrmModule.forFeature([Organization, OrganizationOnboarding, UserOrganizationOnboarding]),
         PluginResourceModule,
+        AssistantAppointmentModule,
         XpertTemplateModule
     ],
     controllers: [ApplicationViewController],
     providers: [...shared, OrganizationViewHost, ApplicationViewProvider],
-    exports: shared
+    exports: [...shared, ApplicationViewProvider]
 })
 export class ApplicationManagementPluginModule {}

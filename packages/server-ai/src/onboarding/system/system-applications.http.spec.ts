@@ -1,3 +1,8 @@
+import {
+    MarketplaceApplicationViewController,
+    SystemApplicationViewController
+} from '../plugins/embedded-application-view.controller'
+import { ApplicationViewProvider } from '../plugins/application-view.provider'
 import { OnboardingApplicationCatalogService } from '../applications/onboarding-application-catalog.service'
 import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
 import { INestApplication } from '@nestjs/common'
@@ -27,6 +32,12 @@ describe('application onboarding ownership and HTTP boundary', () => {
     const organizations = { find: jest.fn() }
     const commands = { execute: jest.fn() }
     const queries = { execute: jest.fn() }
+    const views = {
+        embeddedManifest: jest.fn((mode: string) => ({ key: mode })),
+        systemDirectory: jest.fn(() => ({ items: [] })),
+        embeddedAction: jest.fn(() => ({ success: true })),
+        getRemoteComponentEntry: jest.fn(() => ({ html: '<main></main>' }))
+    }
     const applications = {
         getDefinitions: jest.fn(),
         getCatalog: jest.fn(),
@@ -51,8 +62,14 @@ describe('application onboarding ownership and HTTP boundary', () => {
     beforeAll(async () => {
         await init({ lng: 'en' })
         const module = await Test.createTestingModule({
-            controllers: [SystemApplicationsContextController, SystemApplicationsController],
+            controllers: [
+                SystemApplicationsContextController,
+                SystemApplicationsController,
+                SystemApplicationViewController,
+                MarketplaceApplicationViewController
+            ],
             providers: [
+                { provide: ApplicationViewProvider, useValue: views },
                 { provide: QueryBus, useValue: queries },
                 OnboardingApplicationCatalogService,
                 SystemApplicationsScopeService,
@@ -94,6 +111,40 @@ describe('application onboarding ownership and HTTP boundary', () => {
     })
     afterEach(() => jest.restoreAllMocks())
     afterAll(async () => app?.close())
+
+    it('serves a fixed system view and directory through the default organization guard', async () => {
+        expect(await (await call('view/manifest')).json()).toEqual({ key: 'system' })
+        const entry = await call('view/entry')
+        expect(entry.headers.get('cache-control')).toContain('no-store')
+        expect(await entry.json()).toEqual({ html: '<main></main>' })
+        expect(await (await call('view/data')).json()).toEqual({ items: [] })
+        expect((await call('view/action', { actionKey: 'initialize', input })).status).toBe(201)
+        expect(views.embeddedAction).toHaveBeenCalledWith('system', 'initialize', input)
+    })
+    it('rejects the wrong default organization and a missing install permission before serving the view', async () => {
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('other')
+        for (const part of ['manifest', 'entry', 'data']) expect((await call('view/' + part)).status).toBe(403)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(organization.id)
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
+        expect((await call('view/action', { actionKey: 'initialize', input })).status).toBe(403)
+        expect(views.embeddedAction).not.toHaveBeenCalled()
+        expect(views.getRemoteComponentEntry).not.toHaveBeenCalled()
+    })
+    it('selects single-app mode by route, rejects extra request fields and exposes no onboarding directory', async () => {
+        const url = origin + '/plugin-applications/view/'
+        const post = (body: object) =>
+            fetch(url + 'action', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(body)
+            })
+        expect(await (await fetch(url + 'manifest')).json()).toEqual({ key: 'single' })
+        expect((await fetch(url + 'data')).status).toBe(404)
+        expect((await post({ actionKey: 'detail', input, mode: 'system' })).status).toBe(400)
+        expect((await post({ actionKey: 'detail', input })).status).toBe(201)
+        expect(views.embeddedAction).toHaveBeenCalledTimes(1)
+        expect(views.embeddedAction).toHaveBeenCalledWith('single', 'detail', input)
+    })
 
     it('resolves the tenant default even when the selected organization is different', async () => {
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('other-organization')

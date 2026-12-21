@@ -1,3 +1,4 @@
+import { ApplicationKnowledgebasesService } from './application-knowledgebases.service'
 import { BadRequestException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { QueryBus } from '@nestjs/cqrs'
@@ -180,10 +181,9 @@ describe('application primary model selection', () => {
             { validate: jest.fn(), save: jest.fn() } as never,
             installationRepo as never,
             workspaceRepo as never,
-            {} as never,
+            new ApplicationKnowledgebasesService(installationRepo as never, {} as never),
             xpertRepo as never,
             workspaceService as never,
-            {} as never,
             { validateName: jest.fn().mockResolvedValue(true) } as never,
             commandBus as never,
             queryBus as never,

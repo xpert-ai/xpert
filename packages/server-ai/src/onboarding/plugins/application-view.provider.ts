@@ -37,6 +37,12 @@ import {
 import { OrganizationOnboardingService } from '../organization/organization-onboarding.service'
 import { applicationProvider, applicationSlot, parseInput } from './application-view.schema'
 import { z } from 'zod/v3'
+import { ApplicationRoleSharingService } from '../../plugin-resource/role-sharing/role-sharing.service'
+import {
+    initializeWithSharing,
+    roleSharingQuery,
+    recipientSearchQuery
+} from '../../plugin-resource/role-sharing/role-sharing.schema'
 
 const common = [
     'cover',
@@ -50,6 +56,7 @@ const common = [
     'save-settings',
     'save-notifications'
 ]
+const single = ['role-sharing', 'share-users', 'share-groups', 'initialize-with-sharing']
 const onboarding = ['ensure-plugin', 'progress', 'defer', 'complete']
 const notificationsInput = applicationSetupSchema
     .innerType()
@@ -66,7 +73,8 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
         private readonly settings: OrganizationSettingsService,
         private readonly notifications: ApplicationNotificationsService,
         private readonly templates: XpertTemplateService,
-        private readonly queries: QueryBus
+        private readonly queries: QueryBus,
+        private readonly sharing: ApplicationRoleSharingService
     ) {}
 
     supports(context: XpertResolvedViewHostContext) {
@@ -83,11 +91,18 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
 
     getViewManifests(context: XpertResolvedViewHostContext, slot: string): XpertExtensionViewManifest[] {
         if (!this.supports(context) || slot !== applicationSlot) return []
-        return (getConfig().appPlatform ? ['discover'] : ['setup', 'discover']).map((key) => ({
+        const modes = getConfig().appPlatform ? (['discover'] as const) : (['setup', 'discover'] as const)
+        return modes.map((key) => this.manifest(key))
+    }
+
+    private manifest(key: 'setup' | 'discover' | 'system' | 'single'): XpertExtensionViewManifest {
+        const actions =
+            key === 'setup' ? onboarding : key === 'system' ? ['ensure-plugin'] : key === 'single' ? single : []
+        return {
             key,
             title,
-            slot,
-            hostType: context.hostType,
+            slot: applicationSlot,
+            hostType: key === 'system' || key === 'single' ? key : 'organization',
             source: { provider: applicationProvider },
             view: {
                 type: 'remote_component',
@@ -97,15 +112,50 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
                 dataSource: { mode: 'platform' }
             },
             dataSource: { mode: 'platform', cache: { enabled: false } },
-            clientCommands: ['changed', 'open', 'finished', 'models', 'advanced', 'count', 'busy'].map((key) => ({
-                key
-            })),
-            actions: [...common, ...(key === 'setup' ? onboarding : [])].map((action) => ({
+            clientCommands: [
+                'changed',
+                'open',
+                'finished',
+                'models',
+                'advanced',
+                'count',
+                'busy',
+                ...(key === 'discover' ? [] : ['integrations']),
+                ...(key === 'system' ? ['restart'] : [])
+            ].map((key) => ({ key })),
+            actions: [...common, ...actions].map((action) => ({
                 key: action,
                 label: { en_US: action },
                 actionType: 'invoke'
             }))
-        }))
+        }
+    }
+
+    // Embedded hosts use fixed controllers. Their actions must not be addressable through a generic View key.
+    embeddedManifest(mode: 'system' | 'single') {
+        return { ...this.manifest(mode), key: applicationProvider + '__' + mode }
+    }
+
+    async systemDirectory() {
+        return { items: await this.setupCards(await this.catalog.catalog({ setup: true })) }
+    }
+
+    async embeddedAction(mode: 'system' | 'single', action: string, input: unknown) {
+        if (!this.manifest(mode).actions?.some((item) => item.key === action)) throw new ForbiddenException()
+        if (mode === 'single' && single.includes(action)) {
+            if (action === 'initialize-with-sharing') {
+                const { initialization, sharing } = parseInput(initializeWithSharing, input)
+                return { success: true, data: await this.applications.initialize(initialization, {}, sharing) }
+            }
+            if (action === 'role-sharing') {
+                const app = await this.applications.resolveSharingApplication(parseInput(roleSharingQuery, input))
+                return { success: true, data: await this.sharing.form(app) }
+            }
+            const query = parseInput(recipientSearchQuery, input)
+            await this.applications.resolveSharingApplication(query)
+            return { success: true, data: await this.sharing.candidates(query, action === 'share-groups') }
+        }
+        return { success: true, data: await this.run(mode === 'system', action, input) }
     }
 
     getRemoteComponentEntry() {
@@ -176,21 +226,22 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
             this.catalog.catalog({ setup: true }),
             this.onboarding.applicationContext()
         ])
-        return {
-            items: await this.withPortraits(
-                items.map(({ application: item, availability, errorMessage, dependenciesMissing, ...identity }) => ({
-                    ...(item
-                        ? applicationCard(item.application, true)
-                        : { application: { ...identity, scope: 'organization', config: { scope: 'organization' } } }),
-                    marketplace: item?.marketplace,
-                    status: item?.status,
-                    availability,
-                    errorMessage,
-                    dependenciesMissing
-                }))
-            ),
-            summary
-        }
+        return { items: await this.setupCards(items), summary }
+    }
+
+    private setupCards(items: Awaited<ReturnType<OnboardingApplicationCatalogService['catalog']>>) {
+        return this.withPortraits(
+            items.map(({ application: item, availability, errorMessage, dependenciesMissing, ...identity }) => ({
+                ...(item
+                    ? applicationCard(item.application, true)
+                    : { application: { ...identity, scope: 'organization', config: { scope: 'organization' } } }),
+                marketplace: item?.marketplace,
+                status: item?.status,
+                availability,
+                errorMessage,
+                dependenciesMissing
+            }))
+        )
     }
 
     async executeViewAction(

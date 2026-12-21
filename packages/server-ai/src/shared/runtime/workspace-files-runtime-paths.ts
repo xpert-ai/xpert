@@ -40,6 +40,7 @@ export function readRuntimeScope(descriptor: RuntimeFileDescriptor): WorkspaceFi
         userId: normalizeOptionalString(descriptor.userId),
         catalog: normalizeOptionalString(descriptor.catalog) as WorkspaceFileScope['catalog'],
         scopeId: normalizeOptionalString(descriptor.scopeId),
+        workspaceId: normalizeOptionalString(descriptor.workspaceId),
         projectId: normalizeOptionalString(descriptor.projectId),
         knowledgeId: normalizeOptionalString(descriptor.knowledgeId),
         rootId: normalizeOptionalString(descriptor.rootId),

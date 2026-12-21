@@ -1,7 +1,7 @@
 import { PlatformStorageUsageService } from './storage/platform-storage-usage.service'
 import { PlatformResourceBinding } from './platform-resource-binding.entity'
-import { preparationFailureCode } from './platform-error'
-import { platformFailure } from './platform-error'
+import { platformFailure, preparationFailureCode } from './platform-error'
+import { configuredForApp, platformSystemIntegrations } from './platform-system-integrations'
 import { Injectable, Logger } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { DataSource, QueryFailedError } from 'typeorm'
@@ -9,11 +9,12 @@ import {
     appPlatformAppOrder,
     AiModelTypeEnum,
     AppPlatformApp,
+    PluginApplicationDetail,
     PluginTemplateApplicationSummary
 } from '@xpert-ai/contracts'
 import { PluginApplicationService } from '../application/plugin-application.service'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
-import { AppPlatformDelivery } from './app-platform-delivery.entity'
+import { AppPlatformDelivery, type PlatformAppState } from './app-platform-delivery.entity'
 import { PlatformMaintenanceActorService } from './platform-maintenance-actor.service'
 import { PlatformModelsService } from './platform-models.service'
 import { platformReady } from './platform-delivery-state'
@@ -185,12 +186,21 @@ export class PlatformProvisionerService {
                                         installOptions
                                     )
                                 } else {
+                                    const operationId = `platform-${delivery.id}-${app.key}`
+                                    const systemIntegrations = await this.systemIntegrations(
+                                        delivery,
+                                        app,
+                                        state,
+                                        detail,
+                                        operationId
+                                    )
                                     await this.applications.initialize(
                                         {
                                             ...app.appRef,
                                             installationScope: 'organization',
-                                            operationId: `platform-${delivery.id}-${app.key}`,
+                                            operationId,
                                             ...choices,
+                                            ...(systemIntegrations ? { systemIntegrations } : {}),
                                             toolsets
                                         },
                                         installOptions
@@ -255,6 +265,50 @@ export class PlatformProvisionerService {
             if (delivery.apps.some((state) => state.status === 'failed' || state.status === 'blocked'))
                 throw platformFailure('application_preparation_incomplete')
         })
+    }
+
+    private async systemIntegrations(
+        delivery: AppPlatformDelivery,
+        app: AppPlatformApp,
+        state: PlatformAppState,
+        detail: PluginApplicationDetail,
+        operationId: string
+    ) {
+        const { definition, environment } = delivery.configuration
+        const configured = await configuredForApp(
+            detail,
+            environment.configurations[app.configurationRef].systemIntegrations,
+            app,
+            definition.apps,
+            (ref) => this.applications.getDefinition(ref.pluginName, ref.appName, 'organization')
+        )
+        const needsChoice = detail.preflight.systemIntegrationRequirements?.some(
+            (item) => !item.optional && !item.selected && !Object.hasOwn(configured, item.key)
+        )
+        const status = detail.status
+        if (
+            !needsChoice ||
+            status?.status !== 'failed' ||
+            !status.installationId ||
+            state.appliedDigest ||
+            state.installationId
+        )
+            return platformSystemIntegrations(detail, configured)
+
+        // Only an unfinished first attempt by this delivery can infer a choice on retry.
+        const retry = await this.database.getRepository(PluginApplicationInstallation).findOne({
+            where: {
+                id: status.installationId,
+                status: 'failed',
+                operationId,
+                tenantId: delivery.tenantId,
+                organizationId: delivery.organizationId,
+                ...app.appRef,
+                scopeKey: delivery.organizationId
+            },
+            select: { id: true, resourceRefs: true }
+        })
+        return platformSystemIntegrations(detail, configured, retry)
     }
 
     private async bindings(delivery: AppPlatformDelivery, app: AppPlatformApp) {

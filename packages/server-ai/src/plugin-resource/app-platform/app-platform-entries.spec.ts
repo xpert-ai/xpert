@@ -3,6 +3,7 @@ import { getQueueToken } from '@nestjs/bull'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { DataSource } from 'typeorm'
 import { APP_PLATFORM_QUEUE, AppPlatformService } from './app-platform.service'
+import { PlatformStorageUsageService } from './storage/platform-storage-usage.service'
 import { AppPlatformDelivery } from './app-platform-delivery.entity'
 import { platformConfigurationSnapshotSchema } from './platform-configuration-snapshot'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
@@ -79,6 +80,7 @@ describe('installed App Assistant entries', () => {
         const module = await Test.createTestingModule({
             providers: [
                 AppPlatformService,
+                { provide: PlatformStorageUsageService, useValue: { limit: jest.fn(), snapshot: jest.fn() } },
                 {
                     provide: DataSource,
                     useValue: {

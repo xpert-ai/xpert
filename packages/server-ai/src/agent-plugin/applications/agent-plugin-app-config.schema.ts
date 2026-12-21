@@ -1,9 +1,11 @@
 import {
     applicationNotificationDeclarationSchema,
     AiModelTypeEnum,
+    IntegrationFeatureEnum,
     type AgentPluginAppConfig
 } from '@xpert-ai/contracts'
 import { z } from 'zod/v3'
+import { invalidDocumentTransformer } from '../../shared/application-document-transformers'
 
 const text = z.union([
     z.string().trim().min(1).max(20000),
@@ -13,6 +15,36 @@ const key = z
     .string()
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
     .max(64)
+const integrationName = z.string().trim().min(1)
+const integrationFields = {
+    key: integrationName.max(64).refine((value) => value !== '__proto__' && !/:(transformer|integration)$/.test(value)),
+    label: text,
+    description: text.optional(),
+    optional: z.boolean().optional()
+}
+const systemIntegrations = z
+    .array(
+        z.discriminatedUnion('kind', [
+            z
+                .object({
+                    ...integrationFields,
+                    kind: z.literal('integration'),
+                    provider: z.union([integrationName, z.array(integrationName).min(1)]).optional(),
+                    features: z.array(z.nativeEnum(IntegrationFeatureEnum)).optional()
+                })
+                .strict(),
+            z
+                .object({
+                    ...integrationFields,
+                    kind: z.literal('document-transformer'),
+                    fileTypes: z.array(integrationName).min(1).optional(),
+                    providesImageText: z.boolean().optional()
+                })
+                .strict()
+        ])
+    )
+    .refine((items) => new Set(items.map((item) => item.key)).size === items.length)
+
 const scope = z.enum(['personal', 'organization'])
 
 /** Screenshots are package files or public HTTPS URLs, never host filesystem paths. */
@@ -34,7 +66,7 @@ export const applicationImageSchema = z
         )
     }, 'Use a package-relative image path or an HTTPS URL without credentials')
 
-export const agentPluginAppConfigSchema = z
+const appConfig = z
     .object({
         scope: z.union([
             scope,
@@ -62,6 +94,9 @@ export const agentPluginAppConfigSchema = z
                         name: text,
                         description: text.optional(),
                         permission: z.enum(['organization', 'private']),
+                        documentTransformers: z
+                            .record(z.string().regex(/^[a-z0-9]+$/), integrationFields.key)
+                            .optional(),
                         applicationTags: z.array(z.string().min(1).max(100)).max(30).optional(),
                         graphRag: z.object({ enabled: z.boolean() }).strict().optional()
                     })
@@ -70,6 +105,7 @@ export const agentPluginAppConfigSchema = z
             .max(30)
             .refine((items) => new Set(items.map(({ key }) => key)).size === items.length)
             .optional(),
+        systemIntegrations: systemIntegrations.optional(),
         modelRequirements: z
             .object({
                 primary: z.boolean().optional(),
@@ -128,3 +164,5 @@ export const agentPluginAppConfigSchema = z
             .optional()
     })
     .strict() as z.ZodType<AgentPluginAppConfig>
+
+export const agentPluginAppConfigSchema = appConfig.refine((config) => invalidDocumentTransformer(config) === undefined)

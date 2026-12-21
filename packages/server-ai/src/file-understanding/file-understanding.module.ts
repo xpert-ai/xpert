@@ -20,6 +20,7 @@ import { FileAssetAccessService } from './file-asset-access.service'
 import { ChatConversationModule } from '../chat-conversation'
 import { XpertProjectAccessModule } from '../xpert-project/project-access.module'
 import { XpertModule } from '../xpert/xpert.module'
+import { WorkspaceRuntimeModule } from '../xpert-workspace/runtime/workspace-runtime.module'
 import { FileRuntimeModule } from './runtime/file-runtime.module'
 
 @Module({
@@ -35,6 +36,7 @@ import { FileRuntimeModule } from './runtime/file-runtime.module'
             XpertProject
         ]),
         CqrsModule,
+        WorkspaceRuntimeModule,
         FileRuntimeModule,
         TenantModule,
         UserModule,

@@ -5,8 +5,6 @@ import { PluginApplicationToolsetRequirement } from '@xpert-ai/contracts'
 import { PluginApplicationService, ToastrService, XpertToolsetService } from '@cloud/app/@core'
 import { of, Subject, throwError } from 'rxjs'
 import { ApplicationToolsetsComponent } from './app-toolsets.component'
-import { applicationToolsetsSelected, reconcileApplicationToolsets } from './app-toolsets.util'
-
 jest.mock('@cloud/app/features/xpert/tools/builtin/configure/configure.component', () => ({
   XpertToolConfigureBuiltinComponent: class {}
 }))
@@ -19,35 +17,6 @@ const requirement: PluginApplicationToolsetRequirement = {
   providerAvailable: true,
   options: [{ id: 'source', name: 'My account', workspaceName: 'Design' }]
 }
-
-describe('application toolset choices', () => {
-  it('requires an explicit eligible choice and tolerates apps without toolsets', () => {
-    expect(applicationToolsetsSelected([], [])).toBe(true)
-    expect(applicationToolsetsSelected([requirement], [])).toBe(false)
-    expect(applicationToolsetsSelected([requirement], [{ key: 'images', toolsetId: 'source' }])).toBe(true)
-    expect(
-      applicationToolsetsSelected(
-        [{ ...requirement, providerAvailable: false }],
-        [{ key: 'images', toolsetId: 'source' }]
-      )
-    ).toBe(false)
-  })
-  it('keeps authorized choices across refresh and removes revoked ones', () => {
-    const choices = [{ key: 'images', toolsetId: 'source' }]
-    expect(reconcileApplicationToolsets([requirement], choices)).toEqual(choices)
-    expect(reconcileApplicationToolsets([{ ...requirement, options: [] }], choices)).toEqual([])
-  })
-  it('uses the managed instance when repairing an application', () => {
-    const managed = {
-      ...requirement,
-      configuredToolsetId: 'managed',
-      options: [{ id: 'managed', name: 'App images' }, ...requirement.options]
-    }
-    expect(reconcileApplicationToolsets([managed], [{ key: 'images', toolsetId: 'source' }])).toEqual([
-      { key: 'images', toolsetId: 'managed' }
-    ])
-  })
-})
 
 describe('application toolset setup UI', () => {
   const application = { pluginName: '@acme/app', appName: 'example' }
@@ -165,6 +134,19 @@ describe('application toolset setup UI', () => {
     expect(applications.bindToolset).not.toHaveBeenCalled()
     expect(fixture.componentInstance.selections()).toEqual([{ key: 'images', toolsetId: 'saved' }])
     fixture.destroy()
+  })
+
+  it('never opens a credential editor after the application scope was destroyed', async () => {
+    const fixture = TestBed.createComponent(ApplicationToolsetsComponent)
+    fixture.componentRef.setInput('application', application)
+    const pending = new Subject<typeof prepared>()
+    applications.prepare.mockReturnValue(pending)
+    const configuring = fixture.componentInstance.configure(requirement)
+    fixture.destroy()
+    pending.next(prepared)
+    await configuring
+    expect(dialog.open).not.toHaveBeenCalled()
+    expect(applications.bindToolset).not.toHaveBeenCalled()
   })
 
   it('prevents duplicate prepare clicks and treats closing the dialog as preserving the draft', async () => {

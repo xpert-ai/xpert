@@ -1,9 +1,11 @@
 import { AuthorizationService } from '@xpert-ai/server-core'
 import { DataSource } from 'typeorm'
+import { WorkspaceAccessRuntimeService } from '../../xpert-workspace/runtime/workspace-access-runtime.service'
 import { Global, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import {
     ProjectAccessRuntimeCapability,
+    WorkspaceAccessRuntimeCapability,
     WorkspaceFilesRuntimeCapability,
     StrategyBus,
     XPERT_RUNTIME_CAPABILITIES_TOKEN,
@@ -36,6 +38,7 @@ describe('Workspace files runtime module', () => {
         try {
             await module.init()
             const registry = module.get<RuntimeCapabilityRegistry>(XPERT_RUNTIME_CAPABILITIES_TOKEN)
+            expect(registry.get(WorkspaceAccessRuntimeCapability)).toBe(module.get(WorkspaceAccessRuntimeService))
             expect(registry.get(ProjectAccessRuntimeCapability)).toBeDefined()
             expect(registry.get(WorkspaceFilesRuntimeCapability)).toBe(
                 module.get(WorkspaceFilesRuntimeCapabilityService)

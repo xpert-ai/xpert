@@ -2,7 +2,14 @@ import type { WorkspaceAppDataOptions, WorkspaceStorage } from './workspace-stor
 import { createRuntimeCapability } from '../../core/runtime-capability'
 
 /** Logical workspace volume catalog supported by plugin-facing file APIs. */
-export type WorkspaceFileCatalog = 'projects' | 'users' | 'knowledges' | 'skills' | 'xperts' | 'user-xperts'
+export type WorkspaceFileCatalog =
+  | 'projects'
+  | 'users'
+  | 'knowledges'
+  | 'skills'
+  | 'xperts'
+  | 'user-xperts'
+  | 'workspaces'
 
 /** Stable source identifier for portable workspace file references. */
 export const WORKSPACE_FILES_SOURCE = 'platform.workspace.files' as const
@@ -19,6 +26,7 @@ export type WorkspaceFileScope = {
   tenantId?: string | null
   organizationId?: string | null
   userId?: string | null
+  workspaceId?: string | null
   catalog?: WorkspaceFileCatalog | null
   scopeId?: string | null
   projectId?: string | null

@@ -86,7 +86,7 @@
                   [attr.aria-label]="'XP.Explore.Application.InstallationTarget' | translate"
                   [ngModel]="application()?.scope"
                   (ngModelChange)="selectInstallationScope($event)"
-                  [zDisabled]="initializing() || configuringToolsets() || discarding()"
+                  [zDisabled]="loading() || configuringConnectors()"
                 >
                   @for (scope of installationScopes(); track scope) {
                     <z-select-item [zValue]="scope">{{ scopeLabel(scope) }}</z-select-item>
@@ -97,28 +97,16 @@
 
             <ng-template #applicationActions>
               @if (
-                needsSettings() &&
+                appDetail.application.config.organizationSetup?.length &&
                 (isReady() || status() === 'degraded') &&
                 appDetail.status.xpertId &&
                 appDetail.status.initializationAccess === 'allowed'
               ) {
-                <button
-                  z-button
-                  zType="outline"
-                  zSize="lg"
-                  type="button"
-                  (click)="settingsOnly.set(true); setupOpen.set(true)"
-                >
+                <button z-button zType="outline" zSize="lg" type="button" (click)="showSetup(true)">
                   {{ 'XP.Explore.Application.OrganizationSetup.Complete' | translate }}
                 </button>
               }
-              <button
-                z-button
-                zType="ghost"
-                zSize="lg"
-                type="button"
-                (click)="settingsOnly.set(false); setupOpen.set(true)"
-              >
+              <button z-button zType="ghost" zSize="lg" type="button" (click)="showSetup(false)">
                 {{ 'XP.Explore.Application.ViewSetupDetails' | translate: { Default: 'View setup details' } }}
               </button>
               <button
@@ -324,49 +312,19 @@
         [workspaceId]="appDetail.status.workspaceId"
         [canManage]="appDetail.status.initializationAccess === 'allowed'"
         [(configuring)]="configuringConnectors"
-        [disabled]="initializing() || refreshingToolsets() || discarding() || status() === 'initializing'"
-        (refresh)="refreshToolsets()"
+        [disabled]="loading() || status() === 'initializing'"
+        (refresh)="load()"
       />
     }
     <ng-template #setupDialog>
-      <section
-        [xpDialogLayout]="setupComplete() ? 'standard' : 'wide'"
-        class="max-h-[min(84dvh,800px)]"
-        [class]="setupComplete() ? 'w-[min(480px,calc(100vw-32px))]' : 'w-[min(640px,calc(100vw-32px))]'"
-      >
-        <header xpDialogHeader>
-          <div class="flex items-center gap-3">
-            <div class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted">
-              <xp-icon [icon]="appDetail.application.icon ?? null" [size]="32" />
-            </div>
-            <div class="min-w-0 space-y-1.5">
-              <h2 xpDialogHeading id="application-setup-title">
-                {{
-                  settingsOnly()
-                    ? ('XP.Explore.Application.OrganizationSetup.Complete' | translate)
-                    : setupComplete()
-                      ? (appDetail.application.displayName | i18n)
-                      : enableApplicationLabel(appDetail.application.displayName | i18n)
-                }}
-              </h2>
-              <p xpDialogDescription>{{ setupScopeName() }}</p>
-            </div>
-          </div>
-          <button
-            xpDialogCloseButton
-            z-button
-            zType="ghost"
-            zSize="icon"
-            cdkFocusInitial
-            type="button"
-            [attr.aria-label]="'XP.ACTIONS.Close' | translate"
-            (click)="closeSetup()"
-          >
-            <z-icon zType="huge-close" />
-          </button>
-        </header>
-        <xp-application-setup-form class="flex min-h-0 flex-1 flex-col" [state]="this" />
-      </section>
+      <xp-application-management-host
+        class="h-full w-full"
+        mode="single"
+        [application]="applicationInput()"
+        [hostId]="appDetail.application.id"
+        [settingsOnly]="settingsOnly()"
+        (finished)="closeSetup($event)"
+      />
     </ng-template>
   </main>
 } @else {
@@ -374,7 +332,11 @@
     <h1 class="text-2xl font-semibold text-foreground">
       {{ 'XP.Explore.Application.DetailsUnavailable' | translate: { Default: 'Application details are unavailable' } }}
     </h1>
-    <a [routerLink]="backRoute" [queryParams]="backQueryParams" class="text-primary hover:underline">
+    <a
+      routerLink="/explore"
+      [queryParams]="{ tab: 'agent-square', catalog: 'applications' }"
+      class="text-primary hover:underline"
+    >
       {{ 'XP.Explore.Application.BackToMarketplace' | translate: { Default: 'Back to application marketplace' } }}
     </a>
   </div>

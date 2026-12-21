@@ -60,6 +60,9 @@ export function resolveVolumeTarget(
     return volumeClient.resolve({
         tenantId,
         catalog: target.catalog,
+        ...(target.catalog === 'workspaces'
+            ? { workspaceId: target.workspaceId, organizationId: target.organizationId }
+            : {}),
         knowledgeId: target.knowledgeId,
         projectId: target.projectId,
         rootId: target.metadata?.rootId,

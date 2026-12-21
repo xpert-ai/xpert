@@ -38,6 +38,7 @@ import { CommandHandlers } from '../commands/handlers'
 import { KnowledgebaseController } from './knowledgebase.controller'
 import { Knowledgebase } from '../persistence/knowledgebase.entity'
 import { KnowledgebaseService } from './knowledgebase.service'
+import { KnowledgebaseApplicationService } from './knowledgebase-application.service'
 import { KnowledgebaseRebuildEmbeddingConsumer } from '../embedding/knowledgebase-rebuild-embedding.job'
 import { QueryHandlers } from '../queries/handlers'
 import { XpertModule } from '../../xpert/xpert.module'
@@ -136,6 +137,7 @@ import { KeywordTitleSubscriber } from '../analyzer/keyword-title.subscriber'
         KnowledgeParserSettingsService,
         KnowledgeTableContextService,
         KnowledgebaseService,
+        KnowledgebaseApplicationService,
         KnowledgeResourceAccessService,
         AssistantKnowledgeRetrievalService,
         ProjectKnowledgeRuntimeService,
@@ -183,6 +185,7 @@ import { KeywordTitleSubscriber } from '../analyzer/keyword-title.subscriber'
         KnowledgeTagService,
         KnowledgeParserSettingsService,
         KnowledgebaseService,
+        KnowledgebaseApplicationService,
         KnowledgebaseTaskService,
         DocumentSourceRegistry,
         RetrieverRegistry,

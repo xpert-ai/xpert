@@ -19,6 +19,7 @@ jest.mock('@xpert-ai/server-config', () => ({
 }))
 
 import {
+    VolumeClient,
     DockerVolumeClient,
     DevVolumeClient,
     LocalShellWorkspacePathMapper,
@@ -38,6 +39,31 @@ describe('Volume runtime clients', () => {
         mockEnvironment.env.SANDBOX_VOLUME_LAYOUT = undefined
         mockEnvironment.envName = 'prod'
         mockEnvironment.sandboxConfig.volume = '/mnt/sandbox'
+    })
+
+    it('keeps the shared workspace mount isolated across layouts, tenants and workspaces', () => {
+        const scope = {
+            tenantId: 't',
+            organizationId: 'o',
+            workspaceId: 'w',
+            catalog: 'workspaces' as const
+        }
+        const volume = new DockerVolumeClient().resolve(scope)
+        for (const change of [{ workspaceId: '../ws' }, { tenantId: 'a/b' }])
+            expect(() => new DockerVolumeClient().resolve({ ...scope, ...change })).toThrow()
+        expect(volume.hostRoot).toBe('/mnt/sandbox/t/workspaces/w')
+        expect(volume.serverRoot).toBe('/sandbox/t/workspaces/w')
+        expect(volume.exposesDirectFileUrls()).toBe(false)
+        mockEnvironment.envName = 'dev'
+        mockEnvironment.env.SANDBOX_VOLUME_LAYOUT = 'legacy-flat'
+        mockEnvironment.sandboxConfig.volume = ''
+        const dev = new DevVolumeClient()
+        const root = dev.resolve(scope).serverRoot
+        expect(root).toMatch(/\/t\/workspaces\/w$/)
+        for (const change of [{ tenantId: 'b' }, { workspaceId: 'b' }])
+            expect(dev.resolve({ ...scope, ...change }).serverRoot).not.toBe(root)
+        expect(() => dev.resolve({ ...scope, workspaceId: '../other' })).toThrow()
+        expect(VolumeClient._getWorkspaceRoot(scope.tenantId, 'workspaces', scope.workspaceId)).toBe(root)
     })
 
     it('resolves docker project volumes as distinct server and host roots', () => {

@@ -50,6 +50,21 @@ describe('Shared Files View volume binding', () => {
         await files.delete('docs/notes.md')
         expect(await files.list('docs')).toEqual([])
     })
+    it('keeps workspace skills read-only while allowing ordinary documents', async () => {
+        const files = binding('workspaces')
+        await mkdir(join(root, 'skills'))
+        await writeFile(join(root, 'skills/x.md'), 'authored')
+        const file = { originalname: 'x.md', buffer: Buffer.from('document') }
+        await expect(files.uploadToFolder('skills', file)).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(files.save('skills/x.md', 'overwrite')).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(files.delete('skills/x.md')).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(files.delete('skills')).rejects.toBeInstanceOf(ForbiddenException)
+        expect(await readFile(join(root, 'skills/x.md'), 'utf8')).toBe('authored')
+        await files.uploadToFolder('docs', file)
+        expect(await readFile(join(root, 'docs/x.md'), 'utf8')).toBe('document')
+        await files.delete('docs/x.md')
+    })
+
     it('rechecks permission after a successful list and rejects a revoked mutation', async () => {
         let canWrite = true
         const files = binding('users', async () => canWrite)

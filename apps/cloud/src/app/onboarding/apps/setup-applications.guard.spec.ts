@@ -3,8 +3,6 @@ import { Component } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { provideRouter } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
-import { of, throwError } from 'rxjs'
-import { SetupApplicationsService } from '../../@core/services/setup-applications.service'
 import { Store } from '../../@core/state'
 import { ToastrService } from '../../@core'
 import { setupApplicationsGuard } from './setup-applications.guard'
@@ -19,18 +17,18 @@ describe('default organization onboarding guard', () => {
   const toastr = { error: jest.fn() }
   beforeEach(() => {
     jest.clearAllMocks()
-    api.context.mockReturnValue(of({ organization }))
+    api.context.mockResolvedValue({ organization })
     TestBed.configureTestingModule({
       providers: [
         {
           provide: OnboardingProgressService,
           useValue: {
+            applicationContext: api.context,
             restore: jest.fn().mockResolvedValue({ step: 'apps' }),
             finish: jest.fn().mockResolvedValue({ step: 'complete' })
           }
         },
         provideRouter([{ path: 'onboarding/apps', canActivate: [setupApplicationsGuard], component: SetupPage }]),
-        { provide: SetupApplicationsService, useValue: api },
         { provide: Store, useValue: store },
         { provide: ToastrService, useValue: toastr }
       ]
@@ -43,7 +41,7 @@ describe('default organization onboarding guard', () => {
     expect(harness.routeNativeElement?.textContent).toContain('Applications')
   })
   it('blocks setup when default organization access cannot be established', async () => {
-    api.context.mockReturnValue(throwError(() => new Error('Default organization unavailable')))
+    api.context.mockRejectedValue(new Error('Default organization unavailable'))
     const harness = await RouterTestingHarness.create()
     await harness.navigateByUrl('/onboarding/apps')
     expect(store.setOrganizationScope).not.toHaveBeenCalled()

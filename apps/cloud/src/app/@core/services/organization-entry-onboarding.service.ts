@@ -4,8 +4,6 @@ import { firstValueFrom } from 'rxjs'
 import type {
   DeferEntryOnboardingTask,
   MenuOnboardingProgress,
-  OnboardingApplicationIdentity,
-  OrganizationApplicationOnboardingProgress,
   OrganizationOnboardingContext,
   PersonalBosiOnboardingProgress,
   PersonalEntryOnboardingProgress
@@ -110,34 +108,6 @@ export class OrganizationEntryOnboardingService {
       this.#key === key
     )
       this.context.update((current) => (current ? { ...current, ...value } : current))
-  }
-
-  saveApplications(
-    selectedApplications: OnboardingApplicationIdentity[],
-    currentApplication: OnboardingApplicationIdentity | null
-  ) {
-    return this.enqueue(async (context, key, generation) => {
-      const progress = await firstValueFrom(
-        this.#http.put<OrganizationApplicationOnboardingProgress>(`${this.#url}/progress`, {
-          revision: context.applications.revision,
-          selectedApplications,
-          currentApplication
-        })
-      )
-      this.update(context, { applications: progress }, key, generation)
-      return progress
-    })
-  }
-
-  completeApplications() {
-    return this.enqueue(async (context, key, generation) => {
-      const progress = await firstValueFrom(
-        this.#http.post<OrganizationApplicationOnboardingProgress>(`${this.#url}/complete`, {
-          revision: context.applications.revision
-        })
-      )
-      this.update(context, { applications: progress }, key, generation)
-    })
   }
 
   saveBosi(progress: PersonalBosiOnboardingProgress) {

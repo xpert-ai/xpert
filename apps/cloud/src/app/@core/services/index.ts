@@ -92,9 +92,6 @@ export * from './file-change-review.service'
 
 export * from './ai-workspace-files.service'
 
-export * from './setup-applications.service'
-export * from './setup-application-coordinator.service'
-export * from './setup-application-flow.service'
 export * from './application-scope.service'
 export * from './plugin-runtime-restart.service'
 export * from './chat-group.service'

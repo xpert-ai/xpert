@@ -13,11 +13,8 @@ import { KnowledgeResourceAccessService } from '../runtime/knowledge-resource-ac
 import { KnowledgeKeywordAnalyzerService } from '../analyzer/keyword-analyzer.service'
 import { VectorStoreSettingsService } from '../../rag-vstore/vector-store-settings.service'
 import { environment } from '@xpert-ai/server-config'
-
 import { prepareAutomaticTaggingConfig } from '../tags/automatic-tagging-config'
-
 import { KnowledgeParserSettingsService } from '../parser/parser-settings.service'
-
 import {
     DEFAULT_KNOWLEDGEBASE_FAQ_CONFIG,
     IKnowledgebase,
@@ -535,9 +532,6 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
         return this.pipelineOperations().searchExternalKnowledgebase(...args)
     }
 
-    /**
-     * To solve the problem that Update cannot create OneToOne relation, it is uncertain whether using save to update might pose risks
-     */
     // Isolate TypeORM's recursive update type; business callers use the shallow method to keep ts-node inference bounded.
     async update(id: string, entity: QueryDeepPartialEntity<Knowledgebase> & Partial<Knowledgebase>) {
         return this.updateKnowledgebase(id, entity)
@@ -909,6 +903,10 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
         ...args: Parameters<KnowledgebaseTaskOperations['transformDocuments']>
     ): ReturnType<KnowledgebaseTaskOperations['transformDocuments']> {
         return this.taskOperations().transformDocuments(...args)
+    }
+
+    prepareApplicationParser(id: string, parserConfig: Knowledgebase['parserConfig']) {
+        return this.updateOperations().prepareApplicationParser(id, parserConfig)
     }
 
     private updateOperations(): KnowledgebaseUpdateOperations {

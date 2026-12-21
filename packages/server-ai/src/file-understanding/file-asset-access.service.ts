@@ -1,6 +1,7 @@
+import { WorkspaceRuntimeAccessService } from '../xpert-workspace/runtime/workspace-runtime-access.service'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { StorageFile, StorageFileService } from '@xpert-ai/server-core'
-import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common'
+import { Inject, ConflictException, ForbiddenException, Injectable, Optional } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { t } from 'i18next'
 import { In, IsNull, Repository } from 'typeorm'
@@ -49,6 +50,48 @@ export type AuthorizedFileAsset = {
 
 @Injectable()
 export class FileAssetAccessService {
+    @Optional()
+    @Inject(WorkspaceRuntimeAccessService)
+    private readonly workspaceAccess?: WorkspaceRuntimeAccessService
+
+    async assertSharedWorkspace(
+        input: {
+            tenantId?: string | null
+            workspaceId?: string | null
+            organizationId?: string | null
+            projectId?: string | null
+        },
+        write = false
+    ) {
+        const actor = this.currentActor()
+        const organizationId = input.organizationId?.trim() || actor.organizationId
+        const workspaceId = input.workspaceId?.trim()
+        if (
+            !this.workspaceAccess ||
+            input.projectId ||
+            !organizationId ||
+            !workspaceId ||
+            (input.tenantId && input.tenantId !== actor.tenantId) ||
+            (actor.organizationId && organizationId !== actor.organizationId)
+        ) {
+            throw this.accessDenied()
+        }
+        try {
+            return await this.workspaceAccess.run(
+                { actor: { tenantId: actor.tenantId, organizationId, userId: actor.userId }, workspaceId },
+                write ? 'write' : 'read',
+                async () => ({
+                    tenantId: actor.tenantId,
+                    catalog: 'workspaces' as const,
+                    organizationId,
+                    workspaceId
+                })
+            )
+        } catch {
+            throw this.accessDenied()
+        }
+    }
+
     constructor(
         @InjectRepository(FileAsset)
         private readonly fileAssetRepository: Repository<FileAsset>,
@@ -74,6 +117,31 @@ export class FileAssetAccessService {
         }
         if (input.locator.storageFileId && asset.storageFileId !== input.locator.storageFileId) {
             throw this.accessDenied()
+        }
+        const scope = resolveFileAssetWorkspaceVolumeScope(asset)
+        if (scope?.catalog === 'workspaces') {
+            await this.assertSharedWorkspace(
+                scope,
+                input.operation === 'write' || input.operation === 'delete' || input.operation === 'attach'
+            )
+            const storageFile = await this.resolveStorageFile(asset, actor)
+            const authorizedAsset = {
+                asset,
+                ...(storageFile ? { storageFile } : {})
+            }
+            if (input.authority.kind === 'current-owner') {
+                return authorizedAsset
+            }
+            const conversation = await this.resolveConversation(input.authority, input.operation)
+            this.assertConversationScope(asset, conversation)
+            this.assertUserIsolatedConversationActor(conversation, actor.userId)
+            if (
+                conversation.projectId ||
+                (conversation.xpert?.workspaceId && conversation.xpert.workspaceId !== scope.workspaceId)
+            ) {
+                throw this.accessDenied()
+            }
+            return { ...authorizedAsset, conversation }
         }
         const storageFile = await this.resolveStorageFile(asset, actor)
         const authorizedAsset = {
