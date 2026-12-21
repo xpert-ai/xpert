@@ -10,7 +10,7 @@ import { ExecutionControl } from '../../../execution-control/execution-control.e
 import { XpertProjectTaskExecution } from '../../entities/project-task-execution.entity'
 
 type PlatformControl = Extract<ExecutionControlEvidence, { source?: 'platform' }>
-type Interruption = 'stopped' | 'observing' | 'reconcile_only' | 'failed'
+type Interruption = 'stopped' | 'observing' | 'reconcile_only' | 'tool_interrupted' | 'failed'
 
 /** Inspect only host-owned records for the interrupted attempt. The public cancellation
  * receipt alone neither proves owner loss nor authorizes a second execution. */
@@ -93,15 +93,21 @@ export async function inspectPipelineInterruption(
             ids.delete(call.id)
         }
         if (ids.size) return 'observing'
-        // Closing an orphaned tool is not a callback. A child result may also need to be
-        // recovered by its owning adapter. Neither case is permission to replay it.
-        if (
-            calls.length ||
-            children.length ||
-            task.attempts.length !== 1 ||
-            record.work.some((work) => !work.settled || work.resolution !== 'callback' || !work.settledAt)
-        )
+        // Never extend a human decision about a local tool to delegated work or other executions.
+        if (calls.length || children.length || dispatches.length || task.attempts.length !== 1) return 'reconcile_only'
+        const missing = record.work.filter((work) => !work.settled || work.resolution !== 'callback' || !work.settledAt)
+        if (missing.length) {
+            // A fenced tool has no completion receipt. Only explicit review of an isolated
+            // operation may permit a new attempt. Historical or ambiguous evidence stays blocked.
+            if (
+                missing.length === 1 &&
+                missing[0].resolution === 'owner_lost' &&
+                !missing[0].settledAt &&
+                record.work.every((work) => work.executionId === executionId && work.startedAt && work.settled)
+            )
+                return 'tool_interrupted'
             return 'reconcile_only'
+        }
         return 'failed'
     }
     return manager.queryRunner?.isTransactionActive ? inspect(manager) : manager.transaction('REPEATABLE READ', inspect)
@@ -113,7 +119,7 @@ export async function pipelineRecoveryAccess(
     manager: EntityManager,
     c: ProjectPipelineContext,
     row: ProjectPipelineOperationEntity
-): Promise<'ready' | 'reconcile_only' | 'unavailable'> {
+): Promise<'ready' | 'review_isolated' | 'reconcile_only' | 'unavailable'> {
     const receipt = row.receipt
     if (
         receipt?.status !== 'failed' ||
@@ -144,5 +150,15 @@ export async function pipelineRecoveryAccess(
         return 'unavailable'
     const result = await inspectPipelineInterruption(manager, c, receipt.control, conversationId)
     if (result === 'stopped' || result === 'observing') return 'unavailable'
+    if (
+        result === 'tool_interrupted' &&
+        receipt.code === 'ASSISTANT_OWNER_LOST_UNCONFIRMED' &&
+        receipt.execution.status === 'failed' &&
+        receipt.control.executionId === row.id &&
+        row.assistantIntent?.executionId === row.id &&
+        row.assistantIntent.xpertId === receipt.execution.xpertId &&
+        row.assistantIntent.publishedVersion === receipt.execution.publishedVersion
+    )
+        return 'review_isolated'
     return result === 'failed' && receipt.code === 'ASSISTANT_OWNER_LOST' ? 'ready' : 'reconcile_only'
 }

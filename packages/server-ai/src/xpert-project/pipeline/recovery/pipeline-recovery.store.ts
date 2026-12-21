@@ -122,7 +122,15 @@ export class ProjectPipelineRecoveryStore {
         const spec = definition.definition.nodes.find((item) => item.key === node.nodeKey)
         if (spec?.kind !== 'work' || spec.operationRef !== row.handlerRef || spec.completionRef !== row.completionRef)
             throw pipelineProjectionConflict('RECOVERY_STATE_CONFLICT')
-        return { instance, run, round, node, spec, canReplay: access === 'ready' }
+        return {
+            instance,
+            run,
+            round,
+            node,
+            spec,
+            canReplay: access === 'ready',
+            canReviewIsolation: access === 'review_isolated'
+        }
     }
 
     async request(
@@ -130,36 +138,63 @@ export class ProjectPipelineRecoveryStore {
         input: ProjectPipelineOperationAction,
         mode: PipelineRecoveryRecord['mode'],
         authorize: () => Promise<void>,
-        authorizeAssistant: (row: ProjectPipelineOperationEntity) => Promise<void>
+        authorizeAssistant: (row: ProjectPipelineOperationEntity) => Promise<void>,
+        checkedClaim?: ProjectPipelineOperationEntity
     ) {
         return this.db.transaction(async (manager) => {
             await lockManagedProject(manager, c)
             await authorize()
             const row = await this.operation(c, input.operationId, manager)
             if (input.version !== recoveryVersion(row)) throw pipelineProjectionConflict('RECOVERY_STATE_CONFLICT')
+            if (input.key !== mode) throw pipelineProjectionConflict('RECOVERY_STATE_CONFLICT')
             const id = recoveryEventId(c, row.id, mode)
             const completedId = pipelineIdentity(c, 'recovery-completed', id)
             if (await manager.existsBy(ProjectPipelineEventEntity, { ...projectionScope(c), id: completedId }))
                 return null
             assertPipelineDispatchEnabled()
             const current = await this.current(c, row, manager)
-            if (current.run.bindingSnapshot?.executorBindings?.[current.spec.executorSlot]?.kind === 'assistant')
-                await authorizeAssistant(row)
+            const assistant =
+                current.run.bindingSnapshot?.executorBindings?.[current.spec.executorSlot]?.kind === 'assistant'
+            if (mode === 'retry-isolated-once' && (!assistant || !current.canReviewIsolation || row.attempt >= 20))
+                throw pipelineProjectionConflict('OPERATION_RETRY_UNSAFE')
+            if (assistant) await authorizeAssistant(row)
             if (mode === 'retry-once' && !current.canReplay) throw pipelineProjectionConflict('OPERATION_RETRY_UNSAFE')
             const now = ((await manager.query('SELECT clock_timestamp() AS now')) as Array<{ now: Date }>)[0].now
-            if (row.leaseExpiresAt && row.leaseExpiresAt > now) throw pipelineProjectionConflict('RECOVERY_IN_PROGRESS')
+            if (checkedClaim) {
+                // Repeat all live checks under the project lock. Never write a retry grant
+                // before the adapter has confirmed absence of accepted output under this lease.
+                if (
+                    mode !== 'retry-isolated-once' ||
+                    !row.leaseOwner ||
+                    row.id !== checkedClaim.id ||
+                    row.leaseOwner !== checkedClaim.leaseOwner ||
+                    row.leaseFence !== checkedClaim.leaseFence ||
+                    !row.leaseExpiresAt ||
+                    row.leaseExpiresAt <= now ||
+                    recoveryVersion(checkedClaim) !== input.version
+                )
+                    throw pipelineProjectionConflict('OPERATION_LEASE_EXPIRED')
+                row.leaseOwner = null
+                row.leaseExpiresAt = null
+                row.leaseFence += 1
+                await manager.save(row)
+            } else {
+                if (row.leaseExpiresAt && row.leaseExpiresAt > now)
+                    throw pipelineProjectionConflict('RECOVERY_IN_PROGRESS')
+                if (mode === 'retry-isolated-once') return this.claim(manager, row, now)
+            }
             const record = recoveryRecordSchema.parse({
                 mode,
                 actorId: c.actor.userId,
                 bindingDigest: input.version,
-                attempt: mode === 'retry-once' ? row.attempt + 1 : row.attempt,
+                attempt: mode === 'reconcile-result' ? row.attempt : row.attempt + 1,
                 previousReceipt: row.receipt,
                 previousCompletion: row.completion,
                 requestedAt: now.toISOString()
             })
             if (!(await manager.existsBy(ProjectPipelineEventEntity, { ...projectionScope(c), id })))
                 await this.event(manager, c, row, id, 'operation.recovery_requested', record)
-            if (mode === 'retry-once') {
+            if (mode !== 'reconcile-result') {
                 current.node.projection = {
                     ...current.node.projection,
                     state: {
@@ -175,12 +210,16 @@ export class ProjectPipelineRecoveryStore {
                 await this.event(manager, c, row, completedId, 'operation.recovered', record)
                 return null
             }
-            row.leaseOwner = randomUUID()
-            row.leaseFence += 1
-            row.leaseExpiresAt = new Date(now.getTime() + 120_000)
-            await manager.save(row)
-            return row
+            return this.claim(manager, row, now)
         })
+    }
+
+    private async claim(manager: EntityManager, row: ProjectPipelineOperationEntity, now: Date) {
+        row.leaseOwner = randomUUID()
+        row.leaseFence += 1
+        row.leaseExpiresAt = new Date(now.getTime() + 120_000)
+        await manager.save(row)
+        return row
     }
 
     async complete(

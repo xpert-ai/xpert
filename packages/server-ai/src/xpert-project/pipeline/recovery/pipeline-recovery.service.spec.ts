@@ -40,10 +40,21 @@ it('allows only a live human manager and validates original execution identity b
         context: { ...context, actor: { ...actor, userId: originalUserId }, subjects: [] },
         assistantIntent: intent
     })
-    const request = jest.fn(async (_c, _input, _mode, authorize: () => Promise<void>) => {
-        await authorize()
-        return operation
-    })
+    let canReviewIsolation = false
+    const request = jest.fn(
+        async (
+            _c,
+            _input,
+            mode,
+            authorize: () => Promise<void>,
+            assistant: (row: ProjectPipelineOperationEntity) => Promise<void>,
+            checked?: ProjectPipelineOperationEntity
+        ) => {
+            await authorize()
+            if (mode === 'retry-isolated-once') await assistant(operation)
+            return checked ? null : operation
+        }
+    )
     const complete = jest.fn(async (_c, _claim, _receipt, _completion, authorize: () => Promise<void>) => {
         await authorize()
     })
@@ -88,6 +99,7 @@ it('allows only a live human manager and validates original execution identity b
                     recoveredInterruption,
                     operation: async () => operation,
                     current: jest.fn(async () => ({
+                        canReviewIsolation,
                         canReplay:
                             operation.receipt?.status !== 'failed' ||
                             operation.receipt.code !== 'ASSISTANT_OWNER_LOST_UNCONFIRMED',
@@ -120,7 +132,7 @@ it('allows only a live human manager and validates original execution identity b
             },
             {
                 provide: ProjectPipelineAssistantBridgeService,
-                useValue: { resolve: target, checkOperation: jest.fn() }
+                useValue: { resolve: target, checkOperation: jest.fn(), checkRetry: jest.fn() }
             },
             { provide: CommandBus, useValue: { execute: commands } }
         ]
@@ -188,6 +200,45 @@ it('allows only a live human manager and validates original execution identity b
         await expect(service.submit(context, operation, input)).rejects.toBe(failedRead)
         expect(complete).toHaveBeenCalledTimes(1)
         expect(release).toHaveBeenCalledTimes(4)
+        canReviewIsolation = true
+        const isolated = { ...input, key: 'retry-isolated-once' }
+        expect((await service.describe(context, operation)).items.map((item) => item.key)).toEqual([
+            'reconcile-result',
+            isolated.key
+        ])
+        const external = () => [
+            {
+                descriptors: [
+                    {
+                        kind: 'operation',
+                        ref: operation.handlerRef,
+                        effects: 'external_write',
+                        idempotency: 'keyed_receipt',
+                        retry: 'after_confirmed_failure'
+                    }
+                ]
+            }
+        ]
+        catalog.mockImplementationOnce(external)
+        expect((await service.describe(context, operation)).items.map((item) => item.key)).toEqual(['reconcile-result'])
+        catalog.mockImplementationOnce(external)
+        await expect(service.submit(context, operation, isolated)).rejects.toThrow()
+        const grants = () => request.mock.calls.filter((call) => call[5] === operation).length
+        reconcile.mockResolvedValueOnce({})
+        await expect(service.submit(context, operation, isolated)).rejects.toThrow()
+        expect(collect).not.toHaveBeenCalled()
+        reconcile.mockResolvedValueOnce(null)
+        collect.mockRejectedValueOnce(failedRead)
+        await expect(service.submit(context, operation, isolated)).rejects.toBe(failedRead)
+        reconcile.mockResolvedValueOnce(null)
+        collect.mockResolvedValueOnce({})
+        await expect(service.submit(context, operation, isolated)).rejects.toThrow()
+        expect(grants()).toBe(0)
+        reconcile.mockResolvedValueOnce(null)
+        await service.submit(context, operation, isolated)
+        expect(grants()).toBe(1)
+        expect(complete).toHaveBeenCalledTimes(1)
+        canReviewIsolation = false
         delete adapter.reconcile
         const missing = await service.describe(context, operation)
         expect(missing).toMatchObject({ recoveryState: 'unavailable', items: [] })

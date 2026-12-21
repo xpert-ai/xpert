@@ -132,7 +132,7 @@ export class ProjectPipelineRecoveryService {
                 return result
             }
             const row = await this.store.operation(c, operation.id)
-            const { instance, run, round, node, spec, canReplay } = await this.store.current(c, row)
+            const { instance, run, round, node, spec, canReplay, canReviewIsolation } = await this.store.current(c, row)
             if (run.instanceId === instance.id && round.runId === run.id && node.roundId === round.id)
                 result.notificationLabel = { run: instance.title, node: node.projection.title }
             result.messages.push(
@@ -146,7 +146,8 @@ export class ProjectPipelineRecoveryService {
                 result.messages.push(label('A recovery check is in progress.', '正在核验恢复结果，请稍候。'))
                 return result
             }
-            if (!canReplay)
+            const isolated = canReviewIsolation && this.supportsIsolatedReview(c, row)
+            if (!canReplay && !isolated)
                 result.messages.push(
                     label(
                         'The execution owner was lost. Existing work may be recovered, but replay is unsafe.',
@@ -169,6 +170,24 @@ export class ProjectPipelineRecoveryService {
                         '确认重新核验已有交付证据，仅在完成条件满足时推进流程。此操作不会启动新的执行。'
                     )
                 })
+                if (isolated) {
+                    await this.assistants.checkRetry(c, row)
+                    result.messages.push(
+                        label(
+                            'The original execution stopped with one tool result unconfirmed. Check its effects before authorizing a new attempt. Existing results take priority.',
+                            '原执行已终止，有一条工具调用未收到回执。请先核对执行记录和工具影响。已有结果应优先核验。'
+                        )
+                    )
+                    result.items.push({
+                        key: 'retry-isolated-once',
+                        version: recoveryVersion(row),
+                        title: label('Authorize one isolated retry', '授权同轮重试一次'),
+                        confirmation: label(
+                            'I checked the interrupted tool and confirmed that a new isolated attempt is safe. If no result exists, run this node once more in this round, including model costs.',
+                            '我已核对中断工具的影响，确认可安全重新执行。若无已提交结果，授权在本轮重新执行此节点一次，并承担模型费用。'
+                        )
+                    })
+                }
             } else if (!canReplay && executor?.kind === 'assistant') {
                 result.messages.push(
                     label(
@@ -208,6 +227,27 @@ export class ProjectPipelineRecoveryService {
             )
     }
 
+    private supportsIsolatedReview(c: ProjectPipelineContext, row: ProjectPipelineOperationEntity) {
+        if (
+            row.attempt >= 20 ||
+            row.receipt?.status !== 'failed' ||
+            row.receipt.code !== 'ASSISTANT_OWNER_LOST_UNCONFIRMED'
+        )
+            return false
+        const matches = this.catalog
+            .listForActor(c.actor)
+            .flatMap((entry) => entry.descriptors)
+            .filter((item) => item.kind === 'operation' && item.ref === row.handlerRef)
+        const descriptor = matches[0]
+        return (
+            matches.length === 1 &&
+            descriptor.kind === 'operation' &&
+            descriptor.retry === 'after_confirmed_failure' &&
+            descriptor.effects === 'isolated_write' &&
+            descriptor.idempotency === 'keyed_receipt'
+        )
+    }
+
     async submit(
         c: ProjectPipelineContext,
         operation: ProjectPipelineOperationEntity,
@@ -218,13 +258,23 @@ export class ProjectPipelineRecoveryService {
         if (!mode || operation.id !== input.operationId) throw pipelineProjectionConflict('RECOVERY_STATE_CONFLICT')
         if (mode === 'retry-once' && (operation.attempt >= 20 || !this.retrySupported(c, operation)))
             throw pipelineProjectionConflict('OPERATION_RETRY_UNSAFE')
-        const claim = await this.store.request(
-            c,
-            input,
-            mode,
-            () => this.authorize(c),
-            (row) => this.assistants.checkOperation(c, row)
-        )
+        const request = (checkedClaim?: ProjectPipelineOperationEntity) =>
+            this.store.request(
+                c,
+                input,
+                mode,
+                () => this.authorize(c),
+                async (row) => {
+                    await this.assistants.checkOperation(c, row)
+                    if (mode === 'retry-isolated-once') {
+                        if (!this.supportsIsolatedReview(c, row))
+                            throw pipelineProjectionConflict('OPERATION_RETRY_UNSAFE')
+                        await this.assistants.checkRetry(c, row)
+                    }
+                },
+                checkedClaim
+            )
+        const claim = await request()
         if (!claim) return
         try {
             const intent = pipelineAssistantIntentSchema.parse(claim.assistantIntent)
@@ -265,6 +315,14 @@ export class ProjectPipelineRecoveryService {
                 const adapter = this.adapters.resolve('assistant_operation', claim.handlerRef, actor)
                 if (!adapter.reconcile) throw pipelineProjectionConflict('RECOVERY_UNSUPPORTED')
                 const outputs = await adapter.reconcile(context)
+                if (mode === 'retry-isolated-once') {
+                    // Only an explicit absence from both domain reads permits a fresh operation.
+                    // Existing evidence must go through ordinary reconciliation, never replay.
+                    if (outputs !== null || (await adapter.collect(context)) !== null)
+                        throw pipelineProjectionConflict('OPERATION_RETRY_UNSAFE')
+                    await current()
+                    return null
+                }
                 if (!outputs) throw pipelineProjectionConflict('RECOVERY_RESULT_NOT_READY')
                 const receipt = projectPipelineOperationReceiptSchema.parse({
                     status: 'succeeded',
@@ -283,6 +341,10 @@ export class ProjectPipelineRecoveryService {
                 await current()
                 return { receipt, completion }
             })
+            if (outcome === null) {
+                await request(claim)
+                return
+            }
             await this.store.complete(c, claim, outcome.receipt, outcome.completion, () => this.authorize(c))
         } finally {
             await this.store.release(c, claim)

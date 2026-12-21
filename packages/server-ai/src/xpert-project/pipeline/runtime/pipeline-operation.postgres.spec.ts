@@ -491,7 +491,12 @@ integration('durable pipeline operation outbox', () => {
                       ...run.bindingSnapshot,
                       roleBindings: { worker: { kind: 'assistant' as const, selectionKey: assistantId } },
                       executorBindings: {
-                          worker: { kind: 'assistant' as const, selectionKey: assistantId, roleKey: 'worker' }
+                          worker: {
+                              kind: 'assistant' as const,
+                              selectionKey: assistantId,
+                              appointmentId: randomUUID(),
+                              roleKey: 'worker'
+                          }
                       }
                   }
                 : run.bindingSnapshot

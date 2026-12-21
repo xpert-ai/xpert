@@ -251,7 +251,65 @@ integration('manual pipeline recovery transactions', () => {
         }
     )
 
-    it('allows passive evidence recovery but no replay for a lost tool callback', async () => {
+    it('requires a fresh fenced review before one isolated same-round successor, even on concurrent confirmation', async () => {
+        const { current, retry } = await interruptAssistant('tool')
+        const mode = 'retry-isolated-once'
+        const input = action(current, mode)
+        const request = (checked?: ProjectPipelineOperationEntity) =>
+            store.request(f.context, input, mode, authorize, authorize, checked)
+        expect(await store.current(f.context, current)).toMatchObject({ canReplay: false, canReviewIsolation: true })
+        const claim = await request()
+        if (!claim) throw new Error('Expected an isolation review lease')
+        await expect(retry()).rejects.toThrow()
+        await expect(request()).rejects.toMatchObject({ response: { code: 'RECOVERY_IN_PROGRESS' } })
+        expect(await hasManualRetry(f.db.manager, f.context, current.nodeInstanceId, current.attempt)).toBe(false)
+        await store.release(f.context, claim)
+        const next = await request()
+        if (!next) throw new Error('Expected a replacement isolation review lease')
+        await expect(request(claim)).rejects.toMatchObject({ response: { code: 'OPERATION_LEASE_EXPIRED' } })
+        await Promise.all([request(next), request(next)])
+        const attempts = (await f.operations()).filter((row) => row.nodeInstanceId === current.nodeInstanceId)
+        expect(attempts).toHaveLength(2)
+        expect(attempts.find((row) => row.attempt === 2)).toMatchObject({
+            instanceId: current.instanceId,
+            runId: current.runId,
+            roundId: current.roundId,
+            context: { work: { inputDigest: current.context.work.inputDigest } }
+        })
+        expect(await hasManualRetry(f.db.manager, f.context, current.nodeInstanceId, current.attempt)).toBe(true)
+        expect((await store.operation(f.context, current.id)).receipt).toEqual(current.receipt)
+        expect(f.nativeStart).toHaveBeenCalledTimes(1)
+    })
+
+    it('rejects a late dispatch while an isolated review is reading evidence', async () => {
+        const { current } = await interruptAssistant('tool')
+        const mode = 'retry-isolated-once'
+        const input = action(current, mode)
+        const claim = await store.request(f.context, input, mode, authorize, authorize)
+        if (!claim) throw new Error('Expected an isolation review lease')
+        await f.db.manager.update(
+            XpertProjectTaskExecution,
+            { sourceKey: current.id },
+            {
+                conversationId: current.assistantIntent.conversationId,
+                dispatchState: 'pending'
+            }
+        )
+        await expect(store.request(f.context, input, mode, authorize, authorize, claim)).rejects.toThrow()
+        expect(await hasManualRetry(f.db.manager, f.context, current.nodeInstanceId, current.attempt)).toBe(false)
+    })
+
+    it('does not infer a lost tool from an ordinary settled termination', async () => {
+        const { current } = await interruptAssistant('clean')
+        const mode = 'retry-isolated-once'
+        await expect(store.request(f.context, action(current, mode), mode, authorize, authorize)).rejects.toMatchObject(
+            {
+                response: { code: 'OPERATION_RETRY_UNSAFE' }
+            }
+        )
+    })
+
+    it('allows passive evidence recovery but no regular replay for a lost tool callback', async () => {
         const { current, retry } = await interruptAssistant('tool')
         expect(current.receipt).toMatchObject({ status: 'failed', code: 'ASSISTANT_OWNER_LOST_UNCONFIRMED' })
         await expect(retry()).rejects.toThrow()
