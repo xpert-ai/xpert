@@ -51,11 +51,12 @@ export function supportsAssignments(resolved: ResolvedApplication) {
 
 export function checkAssignmentInput(resolved: ResolvedApplication, input: Assignments | undefined, initial: boolean) {
     const definitions = resolved.appRoles ?? []
-    if (!definitions.length || resolved.application.scope !== 'organization') {
+    if (!supportsAssignments(resolved)) {
         if (input !== undefined) throw invalid()
         return
     }
-    if (input === undefined && !initial) return
+    // Older personal installation clients can still initialize without assigning any roles.
+    if (input === undefined && (!initial || resolved.application.scope === 'personal')) return
     const keys = assistantRows(resolved).map((row) => row.key)
     const roleKeys = new Set(definitions.map((role) => role.key))
     if (

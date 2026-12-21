@@ -29,10 +29,13 @@ import {
     appointmentConflict,
     assistantRows,
     planAssignments,
+    supportsAssignments,
     type Assignments,
     type Eligibility
 } from './assistant-appointment-policy'
 import { AssistantAppointment } from './assistant-appointment.entity'
+import { installationBoundary } from '../plugin-resource/application/application-scope'
+import { serviceApplicationScopeAllows } from '../shared/service-operation'
 import { eligibleAppRoles } from '../plugin-resource/application/assistant-role-eligibility'
 
 type Scope = ListManagedAppRolesQuery['scope']
@@ -76,8 +79,9 @@ export class AssistantAppointmentService {
                 scope.pluginName
         )
         return loadedApplications(plugins, 'organization', false).filter(
-            ({ application, appRoles }) =>
-                appRoles?.length && getPluginApplicationScopes(application.config.scope).includes('organization')
+            ({ application, appRoles, personalProjectRoles }) =>
+                appRoles?.length &&
+                (personalProjectRoles || getPluginApplicationScopes(application.config.scope).includes('organization'))
         )
     }
 
@@ -91,15 +95,28 @@ export class AssistantAppointmentService {
             (item) => !scope.appName || item.application.appName === scope.appName
         )
         if (!apps.length) return []
-        const rows = await this.installations.findBy({
-            tenantId: scope.tenantId,
-            organizationId: scope.organizationId,
-            declaredScope: 'organization',
-            pluginName: scope.pluginName,
-            scopeKey: scope.organizationId,
-            status: Status.READY,
-            appName: In(apps.map((item) => item.application.appName))
+        const userId = RequestContext.currentUserId()
+        const where = apps.flatMap(({ application, personalProjectRoles }) => {
+            const base = {
+                tenantId: scope.tenantId,
+                organizationId: scope.organizationId,
+                pluginName: scope.pluginName,
+                appName: application.appName,
+                status: Status.READY
+            }
+            return [
+                ...(getPluginApplicationScopes(application.config.scope).includes('organization')
+                    ? [{ ...base, ...installationBoundary(scope.organizationId) }]
+                    : []),
+                ...(personalProjectRoles &&
+                userId &&
+                serviceApplicationScopeAllows({ ...application, scope: 'personal' })
+                    ? [{ ...base, ...installationBoundary(scope.organizationId, userId) }]
+                    : [])
+            ]
         })
+        if (!where.length) return []
+        const rows = await this.installations.findBy(where)
         const result: EffectiveAppointment[] = []
         for (const row of rows) {
             const active = await this.installations.manager.findBy(AssistantAppointment, {
@@ -236,17 +253,22 @@ export class AssistantAppointmentService {
             row.tenantId !== tenantId ||
             row.organizationId !== organizationId ||
             row.status !== Status.READY ||
-            row.declaredScope !== 'organization'
+            !supportsAssignments(resolved) ||
+            (sharing && row.declaredScope !== 'organization') ||
+            row.declaredScope !== resolved.application.scope ||
+            (row.declaredScope === 'personal' &&
+                (row.ownerUserId !== userId || !serviceApplicationScopeAllows(resolved.application)))
         )
             throw appointmentConflict()
+        const boundary = installationBoundary(organizationId, row.declaredScope === 'personal' ? userId : undefined)
+        if (row.scopeKey !== boundary.scopeKey) throw appointmentConflict()
         await this.installations.manager.transaction(async (manager) => {
             const stored = await manager.findOne(PluginApplicationInstallation, {
                 where: {
                     id: row.id,
                     tenantId,
                     organizationId,
-                    declaredScope: 'organization',
-                    scopeKey: organizationId,
+                    ...boundary,
                     appName: resolved.application.appName,
                     pluginName: resolved.application.pluginName
                 },

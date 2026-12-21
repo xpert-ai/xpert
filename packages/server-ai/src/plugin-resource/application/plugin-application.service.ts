@@ -172,9 +172,7 @@ export class PluginApplicationService {
         await this.applicationAccess.assertMembership()
         const resolved = await this.resolveApplication(pluginName, appName, installationScope, !options.setup)
         return {
-            ...(resolved.application.scope === 'organization' &&
-            resolved.appRoles?.length &&
-            applicationInitializationAccess(resolved.application) === 'allowed'
+            ...(supportsAssignments(resolved) && applicationInitializationAccess(resolved.application) === 'allowed'
                 ? await this.appointments.form(resolved, await this.findCurrentInstallation(resolved.application))
                 : {}),
             canUpdate:

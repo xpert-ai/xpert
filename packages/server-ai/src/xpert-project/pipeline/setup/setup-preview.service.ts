@@ -23,6 +23,7 @@ import {
 } from '@xpert-ai/contracts'
 import { ProjectPipelineContributionRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
 import { normalizePluginName } from '@xpert-ai/server-core'
+import { installationBoundary } from '../../../plugin-resource/application/application-scope'
 import { PluginApplicationInstallation } from '../../../plugin-resource/plugin-application-installation.entity'
 import { PublishedXpertAccessService } from '../../../xpert/published-access/index'
 import { XpertProject } from '../../entities/project.entity'
@@ -118,23 +119,38 @@ export class ProjectSetupPreviewService {
         const declared = directory.entrypoints.filter((row) => row.projectTypeKey === type.projectTypeKey)
         if (!declared.length) return result()
         const scope = { tenantId, organizationId, pluginName, appName }
+        const base = {
+            ...scope,
+            status: 'ready' as const,
+            ...(project?.applicationInstallationId ? { id: project.applicationInstallationId } : {})
+        }
         const installs = await manager.find(PluginApplicationInstallation, {
-            where: { ...scope, declaredScope: 'organization', status: 'ready' },
-            take: 2,
+            where: [
+                { ...base, ...installationBoundary(organizationId) },
+                { ...base, ...installationBoundary(organizationId, actor.userId) }
+            ],
+            order: { id: 'ASC' },
             ...(transaction ? { lock: { mode: 'pessimistic_read' as const } } : {})
         })
-        const install = installs[0]
-        if (
-            installs.length !== 1 ||
-            (project?.applicationInstallationId && project.applicationInstallationId !== install.id)
-        ) {
-            preview.issues.push({ code: installs.length ? 'INSTALLATION_CONFLICT' : 'INSTALLATION_UNRESOLVED' })
+        // Match an exact published entry in the caller's installations. Never pick one by name or priority.
+        const candidates = installs.map((installation) => {
+            const installedId = (item: ProjectPipelineEntryAssistant) =>
+                'primary' in item ? installation.xpertId : installation.resourceRefs?.['role:' + item.memberKey]
+            const ids = declared.map((item) => installedId(item.assistant)).filter(Boolean)
+            return { installation, installedId, ids }
+        })
+        const matches = candidates.filter(({ ids }) => !input.entryXpertId || ids.includes(input.entryXpertId))
+        if (!matches.length) {
+            preview.issues.push({
+                code:
+                    project?.applicationInstallationId && installs.length
+                        ? 'INSTALLATION_CONFLICT'
+                        : 'INSTALLATION_UNRESOLVED'
+            })
             return result()
         }
-        const installedId = (item: ProjectPipelineEntryAssistant) =>
-            'primary' in item ? install.xpertId : install.resourceRefs?.['role:' + item.memberKey]
-        const ids = declared.map((item) => installedId(item.assistant)).filter(Boolean)
-        if (new Set(ids).size !== ids.length) {
+        const ids = matches.flatMap((match) => match.ids)
+        if ((input.entryXpertId && matches.length !== 1) || new Set(ids).size !== ids.length) {
             preview.issues.push({ code: 'INSTALLATION_CONFLICT' })
             return result()
         }
@@ -156,6 +172,7 @@ export class ProjectSetupPreviewService {
             return result()
         }
         if (!input.entryXpertId) return result()
+        const { installation: install, installedId } = matches[0]
         const root = visible.get(input.entryXpertId)
         if (!root) {
             preview.issues.push({ code: 'INSTALLATION_UNRESOLVED' })

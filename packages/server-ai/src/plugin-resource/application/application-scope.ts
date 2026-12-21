@@ -23,6 +23,13 @@ export function applicationInitializationAccess(
         : ('role_required' as const)
 }
 
+/** Exact installation boundaries within an organization. The owner is never taken from client input. */
+export function installationBoundary(organizationId: string, ownerUserId?: string) {
+    return ownerUserId
+        ? { declaredScope: 'personal' as const, ownerUserId, scopeKey: `personal:${organizationId}:${ownerUserId}` }
+        : { declaredScope: 'organization' as const, scopeKey: organizationId }
+}
+
 export function applicationInstallationIdentity(
     application: Pick<PluginTemplateApplicationSummary, 'pluginName' | 'appName' | 'scope'>
 ) {
@@ -40,7 +47,8 @@ export function applicationInstallationIdentity(
         organizationId,
         pluginName: application.pluginName,
         appName: application.appName,
-        scopeKey: application.scope === 'personal' ? `personal:${organizationId}:${userId}` : organizationId,
-        ...(application.scope === 'personal' ? { ownerUserId: userId, declaredScope: 'personal' as const } : {})
+        ...(application.scope === 'personal'
+            ? installationBoundary(organizationId, userId)
+            : { scopeKey: organizationId })
     }
 }

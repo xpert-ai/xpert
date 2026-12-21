@@ -162,6 +162,41 @@ describe('Assistant appointments in organization app configuration', () => {
         ).toThrow()
         expect(() => checkAssignmentInput(resolved, undefined, false)).not.toThrow()
     })
+    it('binds explicit personal appointments to the installation owner and locks the same installation', async () => {
+        const { service, resolved, row, manager, repo, terms } = fixture(true)
+        expect(() => checkAssignmentInput(resolved, undefined, true)).not.toThrow()
+        expect((await service.form(resolved, row)).roleAssignments[key].roleKey).toBeNull()
+        expect(terms).toHaveLength(0)
+        await service.save(resolved, row, settings)
+        expect(manager.findOne).toHaveBeenCalledWith(
+            PluginApplicationInstallation,
+            expect.objectContaining({
+                where: expect.objectContaining({
+                    id: row.id,
+                    declaredScope: 'personal',
+                    ownerUserId: user,
+                    scopeKey: row.scopeKey
+                }),
+                lock: { mode: 'pessimistic_write' }
+            })
+        )
+        expect(await service.list(scope)).toEqual([
+            expect.objectContaining({ installationId: row.id, appointmentId: terms[0].id })
+        ])
+        expect(repo.findBy).toHaveBeenCalledWith(
+            expect.arrayContaining([
+                expect.objectContaining({ declaredScope: 'organization', scopeKey: scope.organizationId }),
+                expect.objectContaining({ declaredScope: 'personal', ownerUserId: user, scopeKey: row.scopeKey })
+            ])
+        )
+    })
+    it('does not let another user, a mismatched scope, or a mismatched owner key assign personal roles', async () => {
+        const { service, resolved, row, manager } = fixture(true)
+        await expect(service.save(resolved, { ...row, ownerUserId: randomUUID() }, settings)).rejects.toThrow()
+        await expect(service.save(resolved, { ...row, declaredScope: 'organization' }, settings)).rejects.toThrow()
+        await expect(service.save(resolved, { ...row, scopeKey: scope.organizationId }, settings)).rejects.toThrow()
+        expect(manager.transaction).not.toHaveBeenCalled()
+    })
     it('offers only the matching template suggestion before confirmation and never silently refills a cleared choice', async () => {
         const { service, resolved, row, manager, tools } = fixture()
         const initial = await service.form(resolved, null)
