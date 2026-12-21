@@ -40,6 +40,9 @@ const setup = (status: 'ready' | 'expired'): AssistantTemplateSetup => ({
 
 describe('template selection to runtime tool construction', () => {
     const registry = Object.create(AgentMiddlewareRegistry.prototype) as AgentMiddlewareRegistry
+    beforeEach(() => {
+        jest.spyOn(registry, 'getSource').mockReturnValue({ kind: 'builtin', scopeKey: 'test' })
+    })
     afterEach(() => jest.restoreAllMocks())
     it('passes the same selected binding into both tool construction and credential scope', async () => {
         const createMiddleware = jest.fn(() => ({ name: 'Fixture' }))

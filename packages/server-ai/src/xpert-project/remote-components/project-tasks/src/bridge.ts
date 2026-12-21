@@ -58,6 +58,7 @@ const envelope = z
             })
             .optional(),
         message: z.string().optional(),
+        code: z.string().optional(),
         theme: z
             .object({
                 mode: z.string().optional(),
@@ -155,8 +156,9 @@ export function connect(
         if (!request) return
         pending.delete(message.requestId)
         window.clearTimeout(request.timer)
-        if (message.type === 'error') request.reject(Error(message.message ?? 'Request failed'))
-        else request.resolve(message.data ?? message.result)
+        if (message.type === 'error') {
+            request.reject(Object.assign(Error(message.message ?? 'Request failed'), { code: message.code }))
+        } else request.resolve(message.data ?? message.result)
     }
     window.addEventListener('message', listener)
     send('ready')

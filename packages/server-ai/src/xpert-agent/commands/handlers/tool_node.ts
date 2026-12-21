@@ -1,4 +1,4 @@
-import { authorizeAppTool } from '../../../shared/agent/app-role-tools'
+import { runToolCall } from '../../../shared/agent/app-role-hooks'
 import { randomUUID } from 'node:crypto'
 import { toolErrorEvent } from '../../tool-presentation'
 import { AgentInvocationAuthorizationError, AgentInvocationError } from '../../../agent-invocation/invocation-errors'
@@ -104,17 +104,6 @@ export class ToolNode<T = any> extends Runnable<T, T> {
                     let attemptId: string | undefined
                     const defaultHandler: ToolCallHandler = async (request) => {
                         const runtime = (request.runtime ?? config) as RunnableConfig
-                        if (!(await authorizeAppTool(tool, request.toolCall.name, request.toolCall.args))) {
-                            return new ToolMessage({
-                                name: tool.name,
-                                tool_call_id: request.toolCall.id,
-                                content: JSON.stringify({
-                                    error: 'APP_TOOL_NOT_AUTHORIZED',
-                                    executed: false,
-                                    reason: 'The appointment, tool source or operation is not authorized for this assistant.'
-                                })
-                            })
-                        }
                         // Each attempt still has its own LangChain trace. Only the outer handler owns completion.
                         attemptId = this.wrapToolCall && call.id ? randomUUID() : undefined
                         const output = await tool.invoke(
@@ -146,9 +135,7 @@ export class ToolNode<T = any> extends Runnable<T, T> {
                             tool_call_id: request.toolCall.id
                         })
                     }
-                    const output = this.wrapToolCall
-                        ? await this.wrapToolCall(toolRequest, defaultHandler)
-                        : await defaultHandler(toolRequest)
+                    const output = await runToolCall(toolRequest, this.wrapToolCall, defaultHandler)
 
                     // Interrupts unwind before this point. Client tools that bypass invoke own their events.
                     if (attemptId && call.id) {

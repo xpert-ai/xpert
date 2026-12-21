@@ -26,6 +26,29 @@ import { ProjectPipelineRecoveryStore } from './pipeline-recovery.store'
 import { recoveryKeys, recoveryVersion } from './pipeline-recovery-record'
 
 const label = (en_US: string, zh_Hans: string) => ({ en_US, zh_Hans })
+const waitingForSettlement = label(
+    'The original execution or its child tasks have not confirmed termination. Wait for confirmation before checking results.',
+    '原执行或子任务尚未确认结束。请等待状态更新，暂不能核验或重新派发。'
+)
+
+function recoveryBlocker(error: ConflictException) {
+    const response = error.getResponse()
+    if (typeof response !== 'object' || !('code' in response)) return
+    switch (response.code) {
+        case 'RECOVERY_EXECUTION_NOT_SETTLED':
+            return waitingForSettlement
+        case 'RUN_TIME_LIMIT_EXCEEDED':
+            return label(
+                'This run has reached its time limit. Recovery is unavailable.',
+                '本次运行已超过时限，无法恢复。'
+            )
+        case 'RECOVERY_STATE_CONFLICT':
+            return label(
+                'Recovery is unavailable for this attempt. Check the current round and latest execution.',
+                '此执行记录当前不符合恢复条件。请核对当前轮次与最新执行记录。'
+            )
+    }
+}
 
 /** Host-only availability; presentation text must not determine whether recovery needs attention. */
 export interface PipelineRecoveryActions extends ProjectPipelineOperationActions {
@@ -82,9 +105,32 @@ export class ProjectPipelineRecoveryService {
             items: [],
             recoveryState: 'unavailable'
         }
-        if (operation.state !== 'failed') return result
+        const pendingLoss =
+            operation.state === 'pending' &&
+            operation.receipt?.status === 'pending' &&
+            operation.receipt.code === 'ASSISTANT_OWNER_LOST_PENDING'
+        const acceptedAfterStop =
+            operation.state === 'accepted' &&
+            operation.receipt?.status === 'succeeded' &&
+            operation.receipt.control?.source === 'platform' &&
+            operation.receipt.control.desired === 'terminated'
+        if (operation.state !== 'failed' && !pendingLoss && !acceptedAfterStop) return result
         try {
             await this.authorize(c)
+            if (acceptedAfterStop) {
+                if (await this.store.recoveredInterruption(c, operation))
+                    result.messages.push(
+                        label(
+                            'The original execution was interrupted. Delivery evidence was verified without dispatching another execution. The interruption remains on record.',
+                            '原执行已中断，交付证据已核验通过。系统保留了中断记录，未重新派发。'
+                        )
+                    )
+                return result
+            }
+            if (pendingLoss) {
+                result.messages.push(waitingForSettlement)
+                return result
+            }
             const row = await this.store.operation(c, operation.id)
             const { instance, run, round, node, spec, canReplay } = await this.store.current(c, row)
             if (run.instanceId === instance.id && round.runId === run.id && node.roundId === round.id)
@@ -123,6 +169,13 @@ export class ProjectPipelineRecoveryService {
                         '确认重新核验已有交付证据，仅在完成条件满足时推进流程。此操作不会启动新的执行。'
                     )
                 })
+            } else if (!canReplay && executor?.kind === 'assistant') {
+                result.messages.push(
+                    label(
+                        'This step has no verifier for the original result. Ask the application administrator to check the original delivery.',
+                        '此节点暂不支持核验原结果。请联系应用管理员核对原任务的交付记录。'
+                    )
+                )
             }
             if (canReplay && row.attempt < 20 && this.retrySupported(c, row))
                 result.items.push({
@@ -136,7 +189,10 @@ export class ProjectPipelineRecoveryService {
                 })
             if (result.items.length) result.recoveryState = 'available'
         } catch (error) {
-            if (!(error instanceof ForbiddenException || error instanceof ConflictException)) throw error
+            if (error instanceof ForbiddenException) return result
+            if (!(error instanceof ConflictException)) throw error
+            const reason = recoveryBlocker(error)
+            if (reason) result.messages.push(reason)
         }
         return result
     }

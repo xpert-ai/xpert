@@ -229,6 +229,7 @@ export function createInputGraphFixture(
     }
     Object.defineProperty(handler, 'agentMiddlewareRegistry', {
         value: {
+            getSource: () => ({ kind: 'builtin' }),
             get: (name: string) => {
                 const additional = options.additionalMiddlewareStrategies?.find(
                     (strategy) => strategy.meta.name === name

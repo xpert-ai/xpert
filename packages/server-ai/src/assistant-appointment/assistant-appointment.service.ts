@@ -1,3 +1,5 @@
+import { ApplicationRoleSharingService } from '../plugin-resource/role-sharing/role-sharing.service'
+import type { SharingInput } from '../plugin-resource/role-sharing/role-sharing.schema'
 import { Injectable, Inject } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import {
@@ -51,6 +53,9 @@ function sourceOf(resolved: ResolvedApplication, organizationId: string) {
 
 @Injectable()
 export class AssistantAppointmentService {
+    @Inject(ApplicationRoleSharingService)
+    private readonly roleSharing: ApplicationRoleSharingService
+
     constructor(
         @InjectRepository(PluginApplicationInstallation) private readonly installations: Repository<Application>,
         @Inject(LOADED_PLUGINS) private readonly plugins: LoadedPluginRecord[],
@@ -214,7 +219,13 @@ export class AssistantAppointmentService {
     }
 
     /** Serialize configuration writes across workers. Commit readiness and new terms together on first provision. */
-    async save(resolved: ResolvedApplication, row: Application, input: Assignments, initialize = false) {
+    async save(
+        resolved: ResolvedApplication,
+        row: Application,
+        input: Assignments,
+        initialize = false,
+        sharing?: SharingInput
+    ) {
         const userId = RequestContext.currentUserId()
         const tenantId = RequestContext.currentTenantId()
         const organizationId = RequestContext.getOrganizationId()
@@ -239,6 +250,22 @@ export class AssistantAppointmentService {
                     appName: resolved.application.appName,
                     pluginName: resolved.application.pluginName
                 },
+                select: {
+                    id: true,
+                    status: true,
+                    operationId: true,
+                    tenantId: true,
+                    organizationId: true,
+                    ownerUserId: true,
+                    declaredScope: true,
+                    scopeKey: true,
+                    pluginName: true,
+                    appName: true,
+                    workspaceId: true,
+                    xpertId: true,
+                    resourceRefs: true,
+                    roleSharing: true
+                },
                 lock: { mode: 'pessimistic_write' }
             })
             if (
@@ -253,6 +280,17 @@ export class AssistantAppointmentService {
             const current = await manager.findBy(AssistantAppointment, scope)
             const eligible = await this.published(manager, resolved, target)
             const { start, end } = planAssignments(resolved, target, input, current, eligible)
+            if (sharing || (stored.roleSharing && end.length)) {
+                await this.roleSharing.apply(
+                    manager,
+                    resolved,
+                    target,
+                    input,
+                    end.map((term) => term.xpertId),
+                    sharing,
+                    stored.roleSharing ?? {}
+                )
+            }
             const now = new Date()
             if (end.length) {
                 const result = await manager.update(

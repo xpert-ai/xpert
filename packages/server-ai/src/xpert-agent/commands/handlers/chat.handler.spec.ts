@@ -1,6 +1,7 @@
 import { IXpertAgentExecution, XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
-import type { CommandBus, QueryBus } from '@nestjs/cqrs'
-import { lastValueFrom, Observable, of, toArray } from 'rxjs'
+import { Test } from '@nestjs/testing'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import { lastValueFrom, Observable, of, throwError, toArray } from 'rxjs'
 import { XpertAgentExecutionUpsertCommand } from '../../../xpert-agent-execution/commands'
 import { XpertAgentExecutionOneQuery } from '../../../xpert-agent-execution/queries'
 import { XpertAgentChatCommand } from '../chat.command'
@@ -21,6 +22,41 @@ function createChatCommand(execution: IXpertAgentExecution) {
 }
 
 describe('XpertAgentChatHandler', () => {
+    it('retains the root failure reason alongside the display-only missing receipt warning', async () => {
+        const execution: IXpertAgentExecution = { id: 'execution-1', threadId: 'thread-1' }
+        const updates: Array<Partial<IXpertAgentExecution>> = []
+        const module = await Test.createTestingModule({
+            providers: [
+                {
+                    provide: CommandBus,
+                    useValue: {
+                        execute: async (command: unknown) => {
+                            if (command instanceof XpertAgentInvokeCommand) {
+                                command.options.onUnconfirmedToolResults?.('unconfirmed tools')
+                                return throwError(() => new Error('limit reached'))
+                            }
+                            if (command instanceof XpertAgentExecutionUpsertCommand) {
+                                updates.push(command.execution)
+                                return { ...execution, ...command.execution }
+                            }
+                            throw new Error('Unexpected command')
+                        }
+                    }
+                },
+                { provide: QueryBus, useValue: { execute: async () => execution } }
+            ]
+        }).compile()
+        const handler = new XpertAgentChatHandler(module.get(CommandBus), module.get(QueryBus))
+        const stream = await handler.execute(createChatCommand(execution))
+        await lastValueFrom(stream.pipe(toArray()))
+        expect(updates).toContainEqual(
+            expect.objectContaining({
+                status: XpertAgentExecutionStatusEnum.ERROR,
+                error: 'limit reached\nunconfirmed tools'
+            })
+        )
+    })
+
     it('does not overwrite persisted usage when finalizing the root execution', async () => {
         const execution = {
             id: 'execution-1',

@@ -1,4 +1,9 @@
-import type { ApplicationNotificationForm, ApplicationNotificationSettings } from '@xpert-ai/contracts'
+import type {
+  ApplicationNotificationForm,
+  ApplicationNotificationSettings,
+  AssistantSharingGroup,
+  AssistantSharingUser
+} from '@xpert-ai/contracts'
 import { HttpClient, HttpParams } from '@angular/common/http'
 import { inject, Injectable, InjectionToken } from '@angular/core'
 import {
@@ -37,6 +42,28 @@ export const PLUGIN_APPLICATION_API = new InjectionToken<string>('Plugin applica
   providedIn: 'root',
   factory: () => `${API_PREFIX}/plugin-applications`
 })
+
+export type SharingTarget = 'users' | 'groups'
+export type RoleRecipient = { value: string; label: string }
+export type RoleRecipients = Record<SharingTarget, RoleRecipient[]>
+export type RoleSharing = {
+  canManage: boolean
+  canUseGroups: boolean
+  rows: Record<string, RoleRecipients & { revision: string | null }>
+}
+export type RoleSharingChanges = Record<string, { userIds: string[]; groupIds: string[]; revision: string | null }>
+
+function memberOptions(users: AssistantSharingUser[]): RoleRecipient[] {
+  return users.flatMap((user) => {
+    const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username
+    const label = [name, user.email].filter(Boolean).join(' · ')
+    return user.id && label ? [{ value: user.id, label }] : []
+  })
+}
+
+function groupOptions(groups: AssistantSharingGroup[]): RoleRecipient[] {
+  return groups.map(({ id, name }) => ({ value: id, label: name }))
+}
 
 /** Typed client for the host-governed plugin application control plane. */
 @Injectable({ providedIn: 'root' })
@@ -145,8 +172,54 @@ export class PluginApplicationService {
     })
   }
 
-  initialize(input: PluginApplicationInitializeInput) {
-    return this.#http.post<PluginApplicationStatusSummary>(`${this.#baseUrl}/initialize`, input).pipe(
+  roleSharing({ pluginName, appName }: PluginApplicationSetupInput) {
+    type Row = { users: AssistantSharingUser[]; groups: AssistantSharingGroup[]; revision: string | null }
+    return this.#http
+      .get<{ canManage: boolean; canUseGroups: boolean; rows: Record<string, Row> }>(`${this.#baseUrl}/role-sharing`, {
+        params: { pluginName, appName, installationScope: 'organization' }
+      })
+      .pipe(
+        map(
+          ({ canManage, canUseGroups, rows }): RoleSharing => ({
+            canManage,
+            canUseGroups,
+            rows: Object.fromEntries(
+              Object.entries(rows).map(([key, row]) => [
+                key,
+                { users: memberOptions(row.users), groups: groupOptions(row.groups), revision: row.revision }
+              ])
+            )
+          })
+        )
+      )
+  }
+
+  roleSharingCandidates(
+    { pluginName, appName }: PluginApplicationSetupInput,
+    target: SharingTarget,
+    search: string,
+    skip: number
+  ) {
+    const params = { pluginName, appName, installationScope: 'organization', search, skip }
+    const url = `${this.#baseUrl}/role-sharing/${target}`
+    return target === 'users'
+      ? this.#http
+          .get<{ items: AssistantSharingUser[]; total: number }>(url, { params })
+          .pipe(map(({ items, total }) => ({ items: memberOptions(items), total })))
+      : this.#http
+          .get<{ items: AssistantSharingGroup[]; total: number }>(url, { params })
+          .pipe(map(({ items, total }) => ({ items: groupOptions(items), total })))
+  }
+
+  initialize(input: PluginApplicationInitializeInput, sharing?: RoleSharingChanges) {
+    const request =
+      sharing && Object.keys(sharing).length
+        ? this.#http.post<PluginApplicationStatusSummary>(`${this.#baseUrl}/initialize-with-sharing`, {
+            initialization: input,
+            sharing
+          })
+        : this.#http.post<PluginApplicationStatusSummary>(`${this.#baseUrl}/initialize`, input)
+    return request.pipe(
       tap((status) => {
         if (status.status === 'ready') {
           this.#workspaces.refresh()

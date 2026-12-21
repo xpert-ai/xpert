@@ -56,6 +56,7 @@ export class ApplicationSetupInlineComponent extends ApplicationSetupState {
   }
 
   override async initialize() {
+    if (this.isReady()) return super.initialize()
     const app = this.application()
     if (!app || !this.canSubmit() || !this.setupContext) return
     const flow = this.#flows.begin(app.pluginName, app.appName)

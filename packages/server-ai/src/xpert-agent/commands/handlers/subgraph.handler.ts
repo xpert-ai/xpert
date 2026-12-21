@@ -96,6 +96,7 @@ import { I18nService } from 'nestjs-i18n'
 import { t } from 'i18next'
 import { randomUUID } from 'crypto'
 import { CopilotCheckpointSaver } from '../../../copilot-checkpoint'
+import { managedAppTool } from '../../../shared/agent/app-role-tools'
 import { exposeModelProfile, prepareModelCall } from '../../../shared/agent/model-call'
 import { withModelRequirements } from '../../../shared/agent/model-requirements'
 import { streamMiddlewareReply } from '../../../shared/agent/stream-text'
@@ -1147,7 +1148,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             .filter((middleware) => middleware?.tools?.length)
             .flatMap((middleware) =>
                 middleware.tools.filter(allowTool).map((tool) => {
-                    if (team.agentConfig?.tools?.[tool.name]?.description) {
+                    if (!managedAppTool(tool) && team.agentConfig?.tools?.[tool.name]?.description) {
                         tool.description = team.agentConfig.tools[tool.name].description
                     }
                     toolMap.set(tool.name, tool)

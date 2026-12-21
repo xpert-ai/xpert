@@ -1,3 +1,5 @@
+import { AssistantSharingModule } from '../xpert/sharing/sharing.module'
+import { ApplicationRoleSharingService } from '../plugin-resource/role-sharing/role-sharing.service'
 import { forwardRef, Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
 import { TypeOrmModule } from '@nestjs/typeorm'
@@ -11,11 +13,12 @@ import { QueryHandlers } from './queries/handlers/index'
 @Module({
     imports: [
         CqrsModule,
+        AssistantSharingModule,
         forwardRef(() => XpertAgentModule),
         TypeOrmModule.forFeature([AssistantAppointment, PluginApplicationInstallation]),
         XpertTemplateModule
     ],
-    providers: [AssistantAppointmentService, ...QueryHandlers],
-    exports: [AssistantAppointmentService]
+    providers: [ApplicationRoleSharingService, AssistantAppointmentService, ...QueryHandlers],
+    exports: [AssistantAppointmentService, ApplicationRoleSharingService]
 })
 export class AssistantAppointmentModule {}

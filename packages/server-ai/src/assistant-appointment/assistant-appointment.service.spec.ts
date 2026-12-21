@@ -1,3 +1,6 @@
+import { ApplicationRoleSharingService } from '../plugin-resource/role-sharing/role-sharing.service'
+import { AssistantSharingModule } from '../xpert/sharing/sharing.module'
+import { AssistantSharingService } from '../xpert/sharing/sharing.service'
 import { randomUUID } from 'node:crypto'
 import { Test } from '@nestjs/testing'
 import { Global, Module } from '@nestjs/common'
@@ -38,26 +41,39 @@ const scope = { tenantId: randomUUID(), organizationId: randomUUID(), pluginName
 const user = randomUUID()
 const selection = { roleKey: role.key, appointmentId: null }
 const settings = { [key]: selection }
-function fixture() {
+function fixture(personal = false) {
     const app = {
         type: 'app',
         name: appName,
         appRoles: [role],
-        appConfig: { scope: 'organization', workspace: { name: 'Ledger' }, assistantTemplateKey: 'primary' }
+        ...(personal
+            ? {
+                  projectPipelines: {
+                      entrypoints: [{ assistant: { primary: true }, projectTypeKey: 'demo', sopKeys: ['review'] }],
+                      scenarios: []
+                  }
+              }
+            : {}),
+        appConfig: {
+            scope: personal ? ['organization', 'personal'] : 'organization',
+            workspace: { name: 'Ledger' },
+            assistantTemplateKey: 'primary'
+        }
     }
     const plugin = {
         scopeKey: SYSTEM_GLOBAL_SCOPE,
         packageName: pluginName,
         instance: { meta: { name: pluginName, targetAppMeta: { xpert: { marketplace: { contents: [app] } } } } }
     } as unknown as LoadedPluginRecord
-    const resolved = loadedApplications([plugin], 'organization', false)[0]
+    const resolved = loadedApplications([plugin], personal ? 'personal' : 'organization', false)[0]
     const row = Object.assign(new PluginApplicationInstallation(), {
         ...scope,
         id: randomUUID(),
         operationId: randomUUID(),
-        scopeKey: scope.organizationId,
+        scopeKey: personal ? `personal:${scope.organizationId}:${user}` : scope.organizationId,
         status: Status.READY,
-        declaredScope: 'organization',
+        declaredScope: personal ? 'personal' : 'organization',
+        ownerUserId: personal ? user : null,
         xpertId: randomUUID(),
         workspaceId: randomUUID()
     })
@@ -99,8 +115,8 @@ function fixture() {
         insert: jest.fn(async (_, values) =>
             terms.push(...values.map((term) => Object.assign(new AssistantAppointment(), term, { id: randomUUID() })))
         ),
-        update: jest.fn(async (_, __, values) => {
-            Object.assign(terms[0], values)
+        update: jest.fn(async (entity, __, values) => {
+            Object.assign(entity === PluginApplicationInstallation ? row : terms[0], values)
             return { affected: 1 }
         }),
         save: jest.fn(),
@@ -238,6 +254,77 @@ describe('Assistant appointments in organization app configuration', () => {
         expect(manager.save).toHaveBeenCalledWith(PluginApplicationInstallation, row)
         expect(manager.insert).toHaveBeenCalledTimes(1)
     })
+    it('installs the active appointment and its access together, preserves it on retry and clears only its own grants on removal', async () => {
+        const { service, row, resolved, terms, manager, repo } = fixture()
+        const person = randomUUID(),
+            group = randomUUID()
+        const selected = { userIds: [person], groupIds: [group] }
+        const receipt = { ...selected, addedUserIds: [person], addedGroupIds: [] }
+        const sharing = {
+            setupCapabilities: () => ({ canManage: true, canUseGroups: true }),
+            load: jest.fn(async () => ({ capabilities: { canManageAccess: true } })),
+            setupRecipients: jest.fn(async () => ({ users: [{ id: person }], groups: [{ id: group }] })),
+            orderedSetupTargets: jest.fn(async (_, ids) => ids),
+            syncSetupSharing: jest.fn(async () => receipt)
+        }
+        Object.assign(repo, { findOne: jest.fn(async () => row) })
+        const access = new ApplicationRoleSharingService(repo as never, sharing as never)
+        Object.assign(service, { roleSharing: access })
+        const changes = { [key]: { ...selected, revision: null } }
+        manager.findOne.mockResolvedValueOnce({ ...row, status: Status.INITIALIZING })
+        await service.save(resolved, row, settings, true, changes)
+        expect(sharing.syncSetupSharing).toHaveBeenCalledWith(
+            manager,
+            row.xpertId,
+            expect.objectContaining({ addedUserIds: [] }),
+            selected
+        )
+        expect(terms).toHaveLength(1)
+        const form = await access.form(resolved)
+        expect(form.rows[key]).toMatchObject({
+            users: [{ id: person }],
+            groups: [{ id: group }],
+            revision: expect.any(String)
+        })
+        expect(JSON.stringify(form)).not.toContain('addedUserIds')
+        const current = { [key]: { roleKey: role.key, appointmentId: terms[0].id } }
+        await service.save(resolved, row, current)
+        expect(sharing.syncSetupSharing).toHaveBeenCalledTimes(1)
+        await expect(service.save(resolved, row, current, false, changes)).rejects.toThrow()
+        expect(sharing.syncSetupSharing).toHaveBeenCalledTimes(1)
+        await service.save(resolved, row, { [key]: { roleKey: null, appointmentId: terms[0].id } })
+        expect(sharing.syncSetupSharing).toHaveBeenLastCalledWith(
+            manager,
+            row.xpertId,
+            expect.objectContaining(receipt),
+            { userIds: [], groupIds: [] }
+        )
+        expect(terms[0].endsAt).toBeTruthy()
+        expect(row.roleSharing).toEqual({})
+    })
+
+    it('never issues a term or a ready installation when the share target is unauthorized', async () => {
+        const { service, row, resolved, manager } = fixture()
+        manager.findOne.mockResolvedValueOnce({ ...row, status: Status.INITIALIZING })
+        const apply = jest.fn().mockRejectedValue(new Error('not authorized'))
+        Object.assign(service, { roleSharing: { apply } })
+        await expect(
+            service.save(resolved, row, settings, true, {
+                [key]: { revision: null, userIds: [randomUUID()], groupIds: [] }
+            })
+        ).rejects.toThrow('not authorized')
+        expect(manager.insert).not.toHaveBeenCalled()
+        expect(manager.save).not.toHaveBeenCalled()
+    })
+    it('does not apply organization sharing in a personal installation', async () => {
+        const { service, row, resolved, manager } = fixture(true)
+        await expect(
+            service.save(resolved, row, settings, false, {
+                [key]: { revision: null, userIds: [randomUUID()], groupIds: [] }
+            })
+        ).rejects.toThrow()
+        expect(manager.transaction).not.toHaveBeenCalled()
+    })
     it('resolves the same trusted declarations and active appointments through both server CQRS handlers', async () => {
         const { repo, plugin, registry, templates, resolved, row } = fixture()
         @Global()
@@ -256,7 +343,11 @@ describe('Assistant appointments in organization app configuration', () => {
         })
         class TemplateStubModule {}
 
+        @Module({ providers: [{ provide: AssistantSharingService, useValue: {} }], exports: [AssistantSharingService] })
+        class SharingStubModule {}
         const module = await Test.createTestingModule({ imports: [LoadedPluginsModule, AssistantAppointmentModule] })
+            .overrideModule(AssistantSharingModule)
+            .useModule(SharingStubModule)
             .overrideModule(XpertAgentModule)
             .useModule(AgentStubModule)
             .overrideModule(XpertTemplateModule)

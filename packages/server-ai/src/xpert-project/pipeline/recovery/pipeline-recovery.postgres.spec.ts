@@ -273,7 +273,11 @@ integration('manual pipeline recovery transactions', () => {
             { status: 'accepted', evidence: [] },
             authorize
         )
-        expect((await store.operation(f.context, current.id)).state).toBe('accepted')
+        const recovered = await store.operation(f.context, current.id)
+        expect(recovered.state).toBe('accepted')
+        expect(await store.recoveredInterruption(f.context, recovered)).toBe(true)
+        recovered.attempt += 1
+        expect(await store.recoveredInterruption(f.context, recovered)).toBe(false)
         expect(f.nativeStart).toHaveBeenCalledTimes(1)
     })
 
@@ -301,6 +305,7 @@ integration('manual pipeline recovery transactions', () => {
         )
         const updated = await store.operation(f.context, row.id)
         expect(updated.state).toBe('accepted')
+        expect(await store.recoveredInterruption(f.context, updated)).toBe(false)
         expect(updated.terminalObservedAt).toEqual(row.terminalObservedAt)
         expect(
             (await f.db.manager.findOneByOrFail(ProjectPipelineNodeEntity, { id: row.nodeInstanceId })).projection.state

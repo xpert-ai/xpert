@@ -40,6 +40,7 @@ jest.mock('@xpert-ai/headless-ui', () => ({
   ZardIconComponent: class ZardIconComponent {},
   ZardInputDirective: class ZardInputDirective {},
   ZardSelectImports: [],
+  ZardTagSelectComponent: class ZardTagSelectComponent {},
   XpDialogFrameImports: []
 }))
 jest.mock('../../setting/plugins/marketplace/marketplace-mcp-provider.component', () => ({

@@ -37,6 +37,7 @@ import {
 } from '../xpert-toolset/provider/mcp/app-support'
 import { mcpConsumerCallToolResultSchema } from '../mcp-consumer/tools/mcp-consumer-call-tool-result'
 import { readMcpAppExecutionContext } from './mcp-app-execution-context'
+import { rejectUnboundProvider } from '../shared/agent/app-role-tools'
 import type { McpAppInstanceSnapshot } from './mcp-app-instance-store.service'
 import type { MiddlewareAppBackend, MiddlewareAppSource } from './middleware-app-source'
 
@@ -220,7 +221,7 @@ export class MiddlewareMcpAppsService {
                 }
             },
             callTool: async (name, args) => {
-                const { middleware } = await this.resolve(source, identity)
+                const { middleware } = await this.resolve(source, identity, name)
                 const tool = middleware.tools?.find((item) => item.name === name)
                 if (!tool || !middleware.apps.tools[name]?.visibility.includes('app')) throw this.denied()
                 const output = await tool.invoke(args, {
@@ -231,7 +232,7 @@ export class MiddlewareMcpAppsService {
         }
     }
 
-    private async resolve(source: MiddlewareAppSource, identity: AppContext) {
+    private async resolve(source: MiddlewareAppSource, identity: AppContext, toolName?: string) {
         if (
             identity.userId !== RequestContext.currentUserId() ||
             identity.tenantId !== RequestContext.currentTenantId() ||
@@ -256,6 +257,16 @@ export class MiddlewareMcpAppsService {
         const strategy = this.registry.get(source.provider, identity.organizationId)
         const provenance = this.registry.getSource(strategy)
         if (provenance.kind !== 'plugin' || provenance.pluginName !== source.pluginName) throw this.denied()
+        await rejectUnboundProvider(
+            this.queryBus,
+            {
+                tenantId: identity.tenantId,
+                organizationId: identity.organizationId ?? '',
+                pluginName: provenance.pluginName
+            },
+            source.provider,
+            toolName
+        )
         const runtimeScope = resolveToolRuntimeScope(identity, agent.team.workspaceDataScope)
         const graphConnectors = getConnectorMiddlewareScope(middlewareNodes, [])
         // Never expand an old App's grants when optional nodes or graph pins change.

@@ -121,11 +121,18 @@ describe('PluginApplicationService', () => {
         expect(save).toHaveBeenCalledWith(
             expect.objectContaining({ appRoles: [{ key: 'reviewer' }] }),
             row,
-            assignments
+            assignments,
+            false,
+            undefined
         )
+        const sharing = {
+            'assistant:primary': { userIds: ['00000000-0000-4000-8000-000000000001'], groupIds: [], revision: null }
+        }
+        await service.initialize({ ...input, roleAssignments: assignments }, {}, sharing)
+        expect(save).toHaveBeenLastCalledWith(expect.anything(), row, assignments, false, sharing)
         await service.initialize(input)
-        expect(save).toHaveBeenCalledTimes(1)
-        expect(refreshHealth).toHaveBeenCalledTimes(2)
+        expect(save).toHaveBeenCalledTimes(2)
+        expect(refreshHealth).toHaveBeenCalledTimes(3)
     })
 
     it('projects authorized model metadata while preserving connection identity and excluding secrets', async () => {

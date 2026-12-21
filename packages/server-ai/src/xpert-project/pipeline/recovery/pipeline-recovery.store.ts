@@ -53,6 +53,28 @@ export class ProjectPipelineRecoveryStore {
             .getOneOrFail()
     }
 
+    /** An accepted operation may have finished normally. Only a matching recovery event proves reconciliation. */
+    async recoveredInterruption(c: ProjectPipelineContext, row: ProjectPipelineOperationEntity) {
+        const requestId = recoveryEventId(c, row.id, 'reconcile-result')
+        const event = await this.db.manager.findOneBy(ProjectPipelineEventEntity, {
+            ...projectionScope(c),
+            instanceId: row.instanceId,
+            id: pipelineIdentity(c, 'recovery-completed', requestId),
+            type: 'operation.recovered'
+        })
+        if (!event || event.payload.roundId !== row.roundId || event.payload.operationId !== row.id) return false
+        const parsed = recoveryRecordSchema.safeParse(event.payload.recovery)
+        if (!parsed.success) return false
+        const { previousReceipt, mode, attempt, bindingDigest } = parsed.data
+        return (
+            mode === 'reconcile-result' &&
+            attempt === row.attempt &&
+            bindingDigest === recoveryVersion(row) &&
+            previousReceipt.status === 'failed' &&
+            ['ASSISTANT_OWNER_LOST', 'ASSISTANT_OWNER_LOST_UNCONFIRMED'].includes(previousReceipt.code)
+        )
+    }
+
     async current(c: ProjectPipelineContext, row: ProjectPipelineOperationEntity, manager = this.db.manager) {
         const scope = projectionScope(c)
         const instance = await manager.findOneByOrFail(ProjectPipelineInstanceEntity, { ...scope, id: row.instanceId })
@@ -78,11 +100,12 @@ export class ProjectPipelineRecoveryStore {
             row.receipt?.status !== 'failed' ||
             !row.terminalObservedAt ||
             row.cancelRequestedAt ||
-            (row.receipt.control && row.receipt.control.state !== 'settled') ||
             node.projection.state.lifecycle !== 'failed' ||
             node.projection.state.freshness !== 'current'
         )
             throw pipelineProjectionConflict('RECOVERY_STATE_CONFLICT')
+        if (row.receipt.control && row.receipt.control.state !== 'settled')
+            throw pipelineProjectionConflict('RECOVERY_EXECUTION_NOT_SETTLED')
         if (
             !run.bindingSnapshot?.limits ||
             pipelineRunTimedOut(run.createdAt, new Date(), run.bindingSnapshot.limits.runTimeoutMinutes)

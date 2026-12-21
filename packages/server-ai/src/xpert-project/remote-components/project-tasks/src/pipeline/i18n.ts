@@ -246,6 +246,12 @@ const zh = {
     evidenceSummary: '摘要',
     evidenceMarkdown: '说明',
     actionFailed: '操作未完成，请刷新后重试。',
+    nodeActions: '节点操作',
+    recoveryNoResult: '未找到满足完成条件的交付证据。请先核对原任务的交付记录。流程未推进，也未重新派发。',
+    recoveryWaiting: '原执行或子任务尚未确认结束。请等待状态更新，暂不能核验或重新派发。',
+    recoveryChanged: '原执行的版本或输入已变化。请核对本轮记录，不能用其他版本的结果恢复。',
+    recoveryChecking: '已有核验正在进行，请等待状态更新。',
+    recoveryUnknown: '未能确认操作结果。请刷新并核对原任务记录，避免重复提交。',
     empty: '尚无流水线执行记录',
     unconfiguredEmpty: '项目尚未配置流水线',
     configuredEmpty: '流水线已配置，尚未启动',
@@ -590,6 +596,15 @@ const en: { [K in keyof typeof zh]: string } = {
     evidenceSummary: 'Summary',
     evidenceMarkdown: 'Description',
     actionFailed: 'Action did not finish. Refresh and try again.',
+    nodeActions: 'Node actions',
+    recoveryNoResult:
+        'No evidence meeting the completion requirements was found. Check the original delivery. The pipeline did not advance or dispatch another execution.',
+    recoveryWaiting:
+        'The original execution or its child tasks have not confirmed termination. Wait for a status update.',
+    recoveryChanged:
+        'The original version or inputs changed. Check the current round. A different version cannot be used for recovery.',
+    recoveryChecking: 'A recovery check is already in progress. Wait for a status update.',
+    recoveryUnknown: 'Could not verify the outcome. Refresh and check the original task before submitting again.',
     empty: 'No pipeline executions yet',
     unconfiguredEmpty: 'No pipeline configured for this project',
     configuredEmpty: 'Pipeline configured, not started yet',

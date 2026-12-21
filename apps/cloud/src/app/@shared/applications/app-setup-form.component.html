@@ -60,11 +60,35 @@
       <p role="alert" class="mb-4 break-words text-sm text-destructive">{{ message }}</p>
     }
     @if (!state().settingsOnly() && state().assistantRoles().length) {
-      <section class="space-y-3 border-y border-border py-4">
+      <section class="@container/roles space-y-3 border-y border-border py-4">
         <h3 class="text-sm font-semibold">{{ 'XP.Explore.Application.AssistantRoles.Title' | translate }}</h3>
         <p class="text-sm text-muted-foreground">{{ 'XP.Explore.Application.AssistantRoles.Hint' | translate }}</p>
+        @let sharing = state().roleSharing();
+        @if (state().sharingError(); as message) {
+          <p role="alert" class="text-sm text-destructive">
+            {{ 'XP.Explore.Application.AssistantRoles.LoadFailed' | translate }} {{ message }}
+            <button
+              z-button
+              zType="link"
+              type="button"
+              [zDisabled]="state().loading()"
+              (click)="state().load({ preserveSetup: true })"
+            >
+              {{ 'XP.Sharing.Retry' | translate }}
+            </button>
+          </p>
+        } @else if (sharing) {
+          <p class="text-sm text-muted-foreground">
+            {{
+              (sharing.canManage
+                ? 'XP.Explore.Application.AssistantRoles.AccessHint'
+                : 'XP.Explore.Application.AssistantRoles.NoManage'
+              ) | translate
+            }}
+          </p>
+        }
         @for (member of state().assistantRoles(); track member.key) {
-          <div class="grid items-center gap-2 sm:grid-cols-2">
+          <div class="grid min-w-0 items-center gap-2 border-t border-border pt-3 @[340px]/roles:grid-cols-2">
             <div class="text-sm font-medium" [id]="'role-label-' + member.key">{{ member.title | i18n }}</div>
             <z-select
               class="w-full"
@@ -82,9 +106,37 @@
               }
             </z-select>
             @if (member.unavailable) {
-              <p role="alert" class="text-sm text-destructive sm:col-span-2">
+              <p role="alert" class="col-span-full text-sm text-destructive">
                 {{ 'XP.Explore.Application.AssistantRoles.Unavailable' | translate }}
               </p>
+            }
+            @if (sharing && member.replacingRole) {
+              <p role="status" class="col-span-full text-sm text-muted-foreground">
+                {{ 'XP.Explore.Application.AssistantRoles.Changed' | translate }}
+              </p>
+            }
+            @if (sharing?.canManage && member.roleKey && !member.unavailable) {
+              <div
+                class="col-span-full grid min-w-0 items-start gap-2"
+                [class]="sharing.canUseGroups ? '@[480px]/roles:grid-cols-2' : ''"
+              >
+                <xp-app-role-recipients
+                  [app]="state().applicationInput()"
+                  target="users"
+                  [disabled]="state().initializing() || state().loading()"
+                  [value]="member.recipients.users"
+                  (valueChange)="state().selectRecipients(member.key, 'users', $event)"
+                />
+                @if (sharing.canUseGroups) {
+                  <xp-app-role-recipients
+                    [app]="state().applicationInput()"
+                    target="groups"
+                    [disabled]="state().initializing() || state().loading()"
+                    [value]="member.recipients.groups"
+                    (valueChange)="state().selectRecipients(member.key, 'groups', $event)"
+                  />
+                }
+              </div>
             }
           </div>
         }

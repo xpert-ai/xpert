@@ -41,6 +41,14 @@ export function assistantRows(resolved: ResolvedApplication, installation?: Plug
         }))
 }
 
+export function supportsAssignments(resolved: ResolvedApplication) {
+    return (
+        !!resolved.appRoles?.length &&
+        (resolved.application.scope === 'organization' ||
+            (resolved.application.scope === 'personal' && resolved.personalProjectRoles === true))
+    )
+}
+
 export function checkAssignmentInput(resolved: ResolvedApplication, input: Assignments | undefined, initial: boolean) {
     const definitions = resolved.appRoles ?? []
     if (!definitions.length || resolved.application.scope !== 'organization') {

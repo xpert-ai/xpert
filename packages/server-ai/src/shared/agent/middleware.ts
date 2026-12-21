@@ -151,7 +151,8 @@ export async function createAgentMiddlewareEntries(
             continue
         }
 
-        const source = roleQueries && agentMiddlewareRegistry.getSource(strategy)
+        const source = agentMiddlewareRegistry.getSource(strategy)
+        if (source.kind === 'plugin' && !roleQueries) throw new Error('APP_TOOL_BINDING_REQUIRED')
         const scope =
             source?.kind === 'plugin'
                 ? await resolveMiddlewareRole(roleQueries, context, source.pluginName, provider, () => {

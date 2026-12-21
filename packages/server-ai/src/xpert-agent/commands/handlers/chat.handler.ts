@@ -88,6 +88,7 @@ export class XpertAgentChatHandler implements ICommandHandler<XpertAgentChatComm
             RunnableLambda.from(async (state: TXpertChatState) => {
                 let status = XpertAgentExecutionStatusEnum.SUCCESS
                 let error = null
+                let toolWarning: string | undefined
                 let result = ''
                 const agentStream = await this.commandBus.execute<
                     XpertAgentInvokeCommand,
@@ -100,7 +101,10 @@ export class XpertAgentChatHandler implements ICommandHandler<XpertAgentChatComm
                         thread_id,
                         execution,
                         subscriber,
-                        resume: options.resume
+                        resume: options.resume,
+                        onUnconfirmedToolResults: (warning) => {
+                            toolWarning = warning
+                        }
                     })
                 )
                 concat(
@@ -122,6 +126,7 @@ export class XpertAgentChatHandler implements ICommandHandler<XpertAgentChatComm
                                 console.error(err)
                                 status = XpertAgentExecutionStatusEnum.ERROR
                                 error = getErrorMessage(err)
+                                if (toolWarning) error = [error, toolWarning].filter(Boolean).join('\n')
                             }
                             return EMPTY
                         })

@@ -54,6 +54,50 @@ describe('PluginApplicationService initialization refresh', () => {
     jest.restoreAllMocks()
   })
 
+  it('loads only the current organization’s role grants and pages through human and group candidates', () => {
+    const result = jest.fn()
+    const user = { id: 'u1', firstName: 'Review', email: 'review@example.invalid' }
+    const group = { id: 'g1', name: 'Finance reviewers' }
+    service.roleSharing(input).subscribe(result)
+    const state = http.expectOne((req) => req.url === '/api/plugin-applications/role-sharing')
+    expect(state.request.method).toBe('GET')
+    expect(state.request.params.get('installationScope')).toBe('organization')
+    expect(state.request.params.get('pluginName')).toBe(input.pluginName)
+    expect(state.request.params.get('appName')).toBe(input.appName)
+    state.flush({
+      canManage: true,
+      canUseGroups: true,
+      rows: { key: { users: [user], groups: [group], revision: 'v1' } }
+    })
+    const users = [{ value: user.id, label: 'Review · review@example.invalid' }]
+    const groups = [{ value: group.id, label: group.name }]
+    expect(result).toHaveBeenCalledWith({
+      canManage: true,
+      canUseGroups: true,
+      rows: { key: { users, groups, revision: 'v1' } }
+    })
+    for (const kind of ['users', 'groups'] as const) {
+      service.roleSharingCandidates(input, kind, 'review', 30).subscribe(result)
+      const request = http.expectOne((req) => req.url === '/api/plugin-applications/role-sharing/' + kind)
+      expect(request.request.params.get('installationScope')).toBe('organization')
+      expect(request.request.params.get('skip')).toBe('30')
+      expect(request.request.params.get('search')).toBe('review')
+      request.flush({ items: kind === 'users' ? [user] : [group], total: 31 })
+      expect(result).toHaveBeenLastCalledWith({ items: kind === 'users' ? users : groups, total: 31 })
+    }
+  })
+
+  it('sends the access delta with initialization and refreshes available Assistants only on success', () => {
+    const sharing = { 'assistant:primary': { userIds: ['reviewer'], groupIds: ['finance'], revision: null } }
+    service.initialize(input, sharing).subscribe()
+    const request = http.expectOne({ method: 'POST', url: '/api/plugin-applications/initialize-with-sharing' })
+    expect(request.request.body).toEqual({ initialization: input, sharing })
+    expect(xpertAPI.refresh).not.toHaveBeenCalled()
+    request.flush(ready)
+    expect(workspaceRefresh).toHaveBeenCalledTimes(1)
+    expect(xpertAPI.refresh).toHaveBeenCalledTimes(1)
+  })
+
   it('loads lightweight directory cards and the separate marketplace projection without fetching full catalogs', () => {
     service.getCards().subscribe()
     service.getMarketplaceApplications().subscribe()

@@ -1303,6 +1303,13 @@
       },
       "Application": {
         "AssistantRoles": {
+          "NoManage": "Only users with permission to manage Assistant sharing can select people here.",
+          "People": "People with access",
+          "AccessHint": "Give members permission to use each Assistant. Editing and business permissions stay separate. Access granted elsewhere remains in place.",
+          "Changed": "Changing or removing the role will withdraw access granted here for the previous role. Select recipients again for the new role.",
+          "Saved": "The application and Assistant access settings have been saved.",
+          "LoadFailed": "Could not load Assistant access. Retry before saving.",
+          "NoMatches": "No matching results.",
           "Title": "Assistant responsibilities",
           "Hint": "Select one responsibility for each Assistant. Unassigned Assistants cannot use this app’s protected pages or tools.",
           "Unassigned": "Unassigned",

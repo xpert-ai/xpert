@@ -30,7 +30,10 @@ describe('getAgentMiddlewares', () => {
                 tools: { [provider]: { enabled: true, requiresProject: true } }
             }
         })) as TXpertTeamNode[]
-        const registry = { get: (name: string) => ({ createMiddleware: () => ({ name, tools: [{ name }] }) }) }
+        const registry = {
+            getSource: () => ({ kind: 'builtin' }),
+            get: (name: string) => ({ createMiddleware: () => ({ name, tools: [{ name }] }) })
+        }
         const build = (projectId?: string) =>
             createAgentMiddlewareEntries(nodes, registry as never, { projectId } as never)
         for (const projectId of [undefined, 'project']) {
@@ -62,6 +65,7 @@ describe('getAgentMiddlewares', () => {
             tools: [{ name: 'shared', metadata: { toolIcon } }, { name: 'xpertOff' }, { name: 'userOff' }]
         }))
         const registry = {
+            getSource: () => ({ kind: 'builtin' }),
             get: jest.fn(() => ({
                 meta: {
                     name: 'provider-a',
@@ -164,6 +168,7 @@ describe('getAgentMiddlewares', () => {
             tools: []
         }))
         const registry = {
+            getSource: () => ({ kind: 'builtin' }),
             get: jest.fn((provider: string) => ({
                 createMiddleware
             }))
@@ -219,6 +224,7 @@ describe('getAgentMiddlewares', () => {
             tools: []
         }))
         const registry = {
+            getSource: () => ({ kind: 'builtin' }),
             get: jest.fn((provider: string) => ({
                 createMiddleware
             }))
@@ -275,6 +281,7 @@ describe('getAgentMiddlewares', () => {
             tools: []
         }))
         const registry = {
+            getSource: () => ({ kind: 'builtin' }),
             get: jest.fn((provider: string) => ({
                 createMiddleware
             }))
