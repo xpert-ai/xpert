@@ -61,7 +61,7 @@ COPY --chown=node:node packages ./packages
 COPY --chown=node:node tools/remote-components ./tools/remote-components
 COPY --chown=node:node apps/api ./apps/api
 COPY --chown=node:node .deploy/api/build.mjs .deploy/api/dependencies.cjs .deploy/api/package.json .deploy/api/package-prod.json .deploy/api/pnpm-lock.build.yaml .deploy/api/pnpm-lock.production.yaml .deploy/api/database-migrations.json ./.deploy/api/
-RUN rm -rf packages/angular packages/ui packages/sandbox-runtime packages/nsjail-runner packages/plugins/local-shell-sandbox packages/plugins/coding-project
+RUN rm -rf packages/angular packages/ui packages/sandbox-runtime packages/nsjail-runner packages/plugins/local-shell-sandbox
 
 # All package manifests were installed above; reject any source-layout drift.
 RUN node .deploy/api/dependencies.cjs check && \
@@ -94,7 +94,7 @@ ENV NODE_OPTIONS="--max-old-space-size=2048" \
     DEMO=false \
     LOG_LEVEL=
 
-# Native dependencies need build tools; Coding Project delivery uses Git over HTTPS.
+# Keep Git over HTTPS available to independently installed plugins.
 RUN apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update && \
     apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 install -y --no-install-recommends \
       sudo \
