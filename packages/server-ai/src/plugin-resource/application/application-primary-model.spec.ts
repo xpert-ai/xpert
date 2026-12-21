@@ -381,19 +381,24 @@ describe('application primary model selection', () => {
         }
     )
 
-    it.each([undefined, 'connection/selected%2Fmodel'])(
-        'preserves default model options for selection %s',
-        async (id) => {
-            const defaultModel = { ...selected, options: { temperature: 0.4, maxRetries: 2 } }
-            const { initialize, commandBus } = fixture({ defaultModel })
-            await expect(initialize(id)).resolves.toMatchObject({ status: 'ready' })
-            expect(commandBus.execute).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    basic: expect.objectContaining({ copilotModel: defaultModel })
-                })
-            )
-        }
-    )
+    it('inherits the primary role without pinning a model when no selection is made', async () => {
+        const { initialize, commandBus } = fixture({ defaultModel: selected })
+        await expect(initialize()).resolves.toMatchObject({ status: 'ready' })
+
+        const { basic } = commandBus.execute.mock.calls[0][0]
+        expect(basic.defaultModelRole).toBe(DefaultModelRole.Primary)
+        expect(basic.copilotModel).toBeUndefined()
+    })
+
+    it('pins the current default and preserves its options when explicitly selected', async () => {
+        const defaultModel = { ...selected, options: { temperature: 0.4, maxRetries: 2 } }
+        const { initialize, commandBus } = fixture({ defaultModel })
+        await expect(initialize('connection/selected%2Fmodel')).resolves.toMatchObject({ status: 'ready' })
+
+        const { basic } = commandBus.execute.mock.calls[0][0]
+        expect(basic.copilotModel).toEqual(defaultModel)
+        expect(basic.defaultModelRole).toBeUndefined()
+    })
 
     it.each([
         { id: undefined, defaultModel: undefined },
