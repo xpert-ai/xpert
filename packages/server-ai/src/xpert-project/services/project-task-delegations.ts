@@ -235,3 +235,30 @@ function authorizedDispatches(
         .andWhere("record.invocation #>> '{scope,organizationId}' = :organizationId", { organizationId })
         .andWhere("record.invocation #>> '{scope,projectId}' = :projectId", projectScope)
 }
+
+// An error notification needs only the exact delegation IDs, never the task's prompt or result.
+export async function readOperationDispatchTasks(
+    manager: EntityManager,
+    context: ProjectTaskContext,
+    operationId: string,
+    taskIds: string[]
+) {
+    const { tenantId, organizationId, userId } = context.actor
+    if (!tenantId || !organizationId || !userId || !taskIds.length) return []
+    const scope = { tenantId, organizationId, projectId: context.projectId }
+    const parents = await manager.find(XpertProjectTaskExecution, {
+        where: { ...scope, taskId: In(taskIds), agentExecutionId: operationId, sourceKey: operationId },
+        select: ['id', 'conversationId'],
+        take: 2,
+        loadEagerRelations: false
+    })
+    if (parents.length !== 1 || !parents[0].conversationId) return []
+    const rows = await authorizedDispatches(manager, scope, userId)
+        .andWhere("record.invocation #>> '{scope,parentExecutionId}' = :operationId", { operationId })
+        .andWhere('attempt."conversationId" = :conversationId', { conversationId: parents[0].conversationId })
+        .select('attempt."taskId"', 'taskId')
+        .distinct(true)
+        .limit(20)
+        .getRawMany<{ taskId: string }>()
+    return rows.map((item) => item.taskId)
+}

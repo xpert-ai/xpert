@@ -1,3 +1,4 @@
+import { PipelineConditionReader } from '../../pipeline/events/pipeline-condition-reader'
 import { QueryHandler, IQueryHandler } from '@nestjs/cqrs'
 import { DataSource, JsonContains } from 'typeorm'
 import { RequestContext, ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
@@ -24,7 +25,8 @@ export class ReadPipelineResultHandler implements IQueryHandler<ReadPipelineResu
         private readonly db: DataSource,
         private readonly access: XpertProjectAccessService,
         private readonly evidence: ProjectPipelineEvidenceService,
-        private readonly adapters: ProjectPipelineRuntimeAdapterRegistry
+        private readonly adapters: ProjectPipelineRuntimeAdapterRegistry,
+        private readonly conditions: PipelineConditionReader
     ) {}
     async execute({ projectId, selection, presentOperationId }: ReadPipelineResultQuery): Promise<PipelineResultView> {
         await this.access.assertCanRead(projectId)
@@ -72,10 +74,16 @@ export class ReadPipelineResultHandler implements IQueryHandler<ReadPipelineResu
             where: { ...scope, roundId: round.id, generation: round.generation, state: 'open' },
             take: 20
         })
+        const details = await this.conditions.read(
+            context,
+            result,
+            attentions.map((item) => item.nodeInstanceId)
+        )
         result.conditions = attentions.map((item) => ({
             code: item.reasonCode,
             nodeInstanceId: item.nodeInstanceId,
-            attentionId: item.id
+            attentionId: item.id,
+            detail: details.get(item.nodeInstanceId)
         }))
         if (selection.eventId) {
             const audit = await this.db.manager.findOneByOrFail(ProjectPipelineEventEntity, {

@@ -11,7 +11,9 @@ import {
     RuntimeLifecycleService
 } from '@xpert-ai/server-core'
 import { userNotificationSchema, XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
-import { ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
+import { projectAuthorization } from '../../../authorization/project-authorization.test-fixture'
+import { PipelineConditionReader } from './pipeline-condition-reader'
+import { ProjectPipelineContributionRegistry, ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
 import { AssertProjectAssistantAccessCommand } from '../../commands/assert-project-assistant-access.command'
 import { PipelineEventWorker } from './pipeline-event-worker'
 import { PipelineEventIdentity } from './pipeline-event-identity'
@@ -39,6 +41,13 @@ import { UserNotificationEntity, NotificationOutbox } from '../../../user-notifi
 const integration = process.env.XPERT_PIPELINE_TEST_DATABASE_URL ? describe : describe.skip
 integration('generic Pipeline lifecycle facts and independent delivery', () => {
     const f = managedPipelineFixture()
+    const conditions = () =>
+        new PipelineConditionReader(
+            f.db,
+            f.module.get(ProjectAccessRuntimeService),
+            f.module.get(ProjectPipelineContributionRegistry),
+            projectAuthorization
+        )
     async function launch(scoped = false) {
         const { bindingId } = await f.start.configure(f.context, {
             requestId: randomUUID(),
@@ -171,6 +180,30 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
                 errorCode: 'REPORT_FAILED'
             })
         ])
+        f.access.listReadable.mockResolvedValueOnce([])
+        const [event] = await facts(receipt.instanceId)
+        const read = (generation: number) =>
+            f.request(() =>
+                conditions().read(
+                    f.context,
+                    { instanceId: receipt.instanceId, runId: receipt.runId, roundId: operation.roundId, generation },
+                    [operation.nodeInstanceId]
+                )
+            )
+        await expect(read(event.generation)).rejects.toThrow(ForbiddenException)
+        const member = { projectId: f.context.projectId, role: 'owner', canManage: true, archived: false }
+        f.access.listReadable.mockResolvedValueOnce([member]).mockResolvedValueOnce([member])
+        expect((await read(event.generation + 1)).size).toBe(0)
+        const detail = (await read(event.generation)).get(operation.nodeInstanceId)
+        expect(detail).toMatchObject({
+            operationId: operation.id,
+            attempt: 1,
+            operationState: 'failed',
+            failureCode: 'REPORT_FAILED',
+            sameRoundRetry: true,
+            delegatedTaskIds: []
+        })
+        expect(detail.taskIds).not.toContain(operation.nodeInstanceId)
     })
     it('notifies cancellation only after the Run has converged', async () => {
         const { receipt } = await launch()
@@ -261,7 +294,8 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
                     Object.assign(Object.create(RuntimeLifecycleService.prototype) as RuntimeLifecycleService, {
                         getDrainState: () => null
                     }),
-                    new PipelineEventIdentity(commands, queries)
+                    new PipelineEventIdentity(commands, queries),
+                    conditions()
                 )
             if (missingGrant) {
                 await f.db.getRepository(ProjectPipelineRunEntity).update(receipt.runId, {
@@ -401,7 +435,8 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
                 assertCanRead: async () => undefined
             }),
             new ProjectPipelineEvidenceService(f.module.get(ProjectPipelineRuntimeAdapterRegistry)),
-            f.module.get(ProjectPipelineRuntimeAdapterRegistry)
+            f.module.get(ProjectPipelineRuntimeAdapterRegistry),
+            conditions()
         )
         const result = await f.request(() =>
             handler.execute(

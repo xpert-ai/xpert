@@ -56,7 +56,7 @@ export function createPipelineResultTools(
                     })
                     .strict(),
                 description:
-                    'Read a Project Pipeline state, persisted conditions and committed output index. Specify roundId from an event to read that exact generation. Use outputKey to read bounded evidence content. Reads do not advance or retry work. Background lifecycle events are facts; use the original request and current state to decide next steps.'
+                    'Read a Project Pipeline state, persisted conditions and committed output index. Specify roundId from an event to read that exact generation. Use outputKey to read bounded evidence content. Condition detail separates project taskIds and delegatedTaskIds from nodeInstanceId. Use only task IDs with project_get_task. sameRoundRetry is current eligibility, not authorization to replay. Reads do not advance or retry work. Background lifecycle events are facts; use the original request and current state to decide next steps.'
             }
         ),
         tool(

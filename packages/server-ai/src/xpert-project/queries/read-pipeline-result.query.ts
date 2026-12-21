@@ -1,3 +1,4 @@
+import type { PipelineConditionDetail } from '../pipeline/events/pipeline-condition-reader'
 import { Query } from '@nestjs/cqrs'
 import type {
     ConversationResourceCard,
@@ -28,7 +29,7 @@ export interface PipelineResultView {
     nextOffset: number | null
     value?: ProjectPipelineJsonValue
     valueUnavailable?: string
-    conditions: Array<{ code: string; nodeInstanceId: string; attentionId: string }>
+    conditions: Array<{ code: string; nodeInstanceId: string; attentionId: string; detail?: PipelineConditionDetail }>
     cards: ConversationResourceCard[]
     presentationUnavailable: string[]
 }

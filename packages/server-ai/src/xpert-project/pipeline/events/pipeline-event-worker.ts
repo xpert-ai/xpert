@@ -5,6 +5,7 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { Interval } from '@nestjs/schedule'
 import { DataSource, In, IsNull, LessThanOrEqual } from 'typeorm'
 import { randomUUID } from 'node:crypto'
+import { PipelineConditionReader } from './pipeline-condition-reader'
 import { PipelineCallbackDenied, PipelineEventIdentity } from './pipeline-event-identity'
 import { RuntimeLifecycleService } from '@xpert-ai/server-core'
 import { parseProjectPipelineLifecycleEvent, XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
@@ -38,7 +39,8 @@ export class PipelineEventWorker implements OnModuleDestroy {
         private readonly queries: QueryBus,
         private readonly access: ProjectAccessRuntimeService,
         private readonly lifecycle: RuntimeLifecycleService,
-        private readonly identity: PipelineEventIdentity
+        private readonly identity: PipelineEventIdentity,
+        private readonly conditions: PipelineConditionReader
     ) {}
     onModuleDestroy() {
         this.stopping = true
@@ -178,7 +180,13 @@ export class PipelineEventWorker implements OnModuleDestroy {
                 ])
                 const operation = event.nodeInstanceId
                     ? await this.db.getRepository(ProjectPipelineOperationEntity).findOne({
-                          where: { ...scope, nodeInstanceId: event.nodeInstanceId },
+                          where: {
+                              ...scope,
+                              instanceId: instance.id,
+                              runId: run.id,
+                              roundId: round.id,
+                              nodeInstanceId: event.nodeInstanceId
+                          },
                           order: { attempt: 'DESC' }
                       })
                     : null
@@ -188,6 +196,39 @@ export class PipelineEventWorker implements OnModuleDestroy {
                         take: 20
                     })
                 ).map((item) => item.id)
+                const stale =
+                    event.generation !== round.generation ||
+                    instance.currentRunId !== run.id ||
+                    instance.currentRoundId !== round.id ||
+                    (event.kind === 'pipeline.error' &&
+                        (run.state !== event.runState ||
+                            round.state !== event.roundState ||
+                            (operation &&
+                                (operation.id !== event.operationId ||
+                                    ['accepted', 'succeeded', 'cancelled', 'superseded'].includes(operation.state))) ||
+                            (event.attentionRefs.length > 0 &&
+                                !event.attentionRefs.some((id) => openAttentionIds.includes(id)))))
+                const details =
+                    !stale && event.kind === 'pipeline.error' && event.nodeInstanceId && event.operationId
+                        ? await this.conditions.read(
+                              { actor, projectId: row.projectId },
+                              {
+                                  instanceId: instance.id,
+                                  runId: run.id,
+                                  roundId: round.id,
+                                  generation: round.generation
+                              },
+                              [event.nodeInstanceId]
+                          )
+                        : undefined
+                const currentDetail = event.nodeInstanceId ? details?.get(event.nodeInstanceId) : undefined
+                const detail =
+                    currentDetail &&
+                    currentDetail.operationId === event.operationId &&
+                    currentDetail.attempt === event.attempt &&
+                    currentDetail.operationState === operation?.state
+                        ? currentDetail
+                        : undefined
                 const input =
                     t('server-ai:PipelineEvent.Context', {
                         defaultValue:
@@ -208,19 +249,12 @@ export class PipelineEventWorker implements OnModuleDestroy {
                             },
                             openAttentionIds
                         },
-                        stale:
-                            instance.currentRunId !== run.id ||
-                            instance.currentRoundId !== round.id ||
-                            (event.kind === 'pipeline.error' &&
-                                (run.state !== event.runState ||
-                                    round.state !== event.roundState ||
-                                    (operation &&
-                                        (operation.id !== event.operationId ||
-                                            ['accepted', 'succeeded', 'cancelled', 'superseded'].includes(
-                                                operation.state
-                                            ))) ||
-                                    (event.attentionRefs.length > 0 &&
-                                        !event.attentionRefs.some((id) => openAttentionIds.includes(id))))),
+                        stale,
+                        failure: detail,
+                        guidance:
+                            event.kind === 'pipeline.error'
+                                ? 'Use taskIds or delegatedTaskIds for project_get_task, never nodeInstanceId. Restricted task observation only exposes saved status. Explain the confirmed cause and any available same-round retry to the user. Recheck current conditions for a stale event. A notification never authorizes replay.'
+                                : undefined,
                         tools: ['project_get_pipeline', 'project_present_pipeline_results']
                     })
                 if (this.stopping || this.lifecycle.getDrainState()) return

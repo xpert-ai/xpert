@@ -1,3 +1,4 @@
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { projectAuthorization } from '../../authorization/project-authorization.test-fixture'
 import { ControlProjectTaskExecutionCommand } from '../commands/control-project-task-execution.command'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
@@ -30,7 +31,14 @@ function fixture(status = 'succeeded', executionBudget?: { maxDurationSeconds: n
         id: invocationId,
         status,
         revision: 4,
-        scope: { callerType: 'xpert' },
+        scope: {
+            callerType: 'xpert',
+            callerXpertId: 'worker',
+            projectId,
+            tenantId: 'tenant',
+            organizationId: 'organization',
+            userId: 'owner'
+        },
         request: {
             input: { prompt: 'Pinned requirements and additional delegation instructions.' },
             target: { provider: 'codex-computer' },
@@ -301,7 +309,7 @@ describe('direct child task summaries', () => {
             order: { createdAt: 'ASC', id: 'ASC' },
             loadEagerRelations: false
         })
-        expect(f.inspect).toHaveBeenCalledTimes(1)
+        expect(f.inspect).not.toHaveBeenCalled()
     })
 
     it('reuses the direct-child query for standalone implementation reviews', async () => {
@@ -325,7 +333,7 @@ describe('direct child task summaries', () => {
         expect(result.reviewTasks).toHaveLength(1)
         expect(result.childTasks[0]).not.toHaveProperty('reviewSubject')
         expect(f.repository.find).toHaveBeenCalledTimes(1)
-        expect(f.inspect).toHaveBeenCalledTimes(1)
+        expect(f.inspect).not.toHaveBeenCalled()
     })
 
     it('scopes the query to the authorized parent and omits child requirements and execution results', async () => {
@@ -365,8 +373,7 @@ describe('direct child task summaries', () => {
             loadEagerRelations: false
         })
         // Only the requested task's invocation is inspected; child IDs do not grant result access.
-        expect(f.inspect).toHaveBeenCalledTimes(1)
-        expect(f.inspect).toHaveBeenCalledWith(invocationId)
+        expect(f.inspect).not.toHaveBeenCalled()
         expect(f.findOneBy).toHaveBeenCalledTimes(1)
     })
 
@@ -555,4 +562,68 @@ it.each([
     expect(await f.service.control(projectId, taskId, attemptId, viewAction)).toBe(receipt)
     expect(f.execute).toHaveBeenCalledWith(new ControlProjectTaskExecutionCommand(projectId, taskId, attemptId, action))
     expect(f.inspect).not.toHaveBeenCalled()
+})
+
+describe('project task read with a delegated Assistant audience', () => {
+    afterEach(() => jest.restoreAllMocks())
+    function audience(xpertId: string) {
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
+            id: 'owner',
+            tenantId: 'tenant',
+            requestedOrganizationId: 'organization',
+            principalType: 'client_secret',
+            resourceScope: { kind: 'assistant', xpertId }
+        })
+    }
+
+    it.each(['failed', 'running'])('reports only persisted %s state across assistants', async (status) => {
+        audience('entry')
+        const f = fixture(status)
+        f.invocation.result.text = 'private report'
+        f.inspect.mockRejectedValue(new Error('Forbidden'))
+        const detail = await f.service.get(projectId, taskId)
+        expect(projectTaskModelView(detail)).toMatchObject({
+            executions: [
+                {
+                    id: attemptId,
+                    invocationStatus: status,
+                    executionSettled: status === 'failed',
+                    observation: 'restricted'
+                }
+            ]
+        })
+        expect(JSON.stringify(detail)).not.toContain('private report')
+        expect(detail.executions[0]).not.toHaveProperty('result')
+        for (const source of ['prompt', 'result'] as const) {
+            await expect(
+                f.service.readResult(projectId, {
+                    taskId,
+                    executionId: attemptId,
+                    expectedRevision: 4,
+                    offset: 0,
+                    limit: 6000,
+                    ...(source === 'prompt' ? { source } : {})
+                })
+            ).rejects.toMatchObject({ status: 404 })
+        }
+        expect(f.inspect).not.toHaveBeenCalled()
+    })
+
+    it('skips settled refresh but propagates live authorization failures for the same assistant', async () => {
+        audience('worker')
+        const f = fixture('failed')
+        await f.service.get(projectId, taskId)
+        expect(f.inspect).not.toHaveBeenCalled()
+        f.invocation.status = 'running'
+        f.inspect.mockRejectedValue(new Error('live authorization denied'))
+        await expect(f.service.get(projectId, taskId)).rejects.toThrow('live authorization denied')
+    })
+
+    it('checks stored ownership before projecting a cross-assistant summary', async () => {
+        audience('entry')
+        const f = fixture('failed')
+        f.invocation.scope.userId = 'other'
+        await expect(f.service.get(projectId, taskId)).rejects.toThrow()
+        expect(f.inspect).not.toHaveBeenCalled()
+    })
 })

@@ -205,6 +205,7 @@ import { ProjectPipelineProviderActionWorkerService } from './pipeline/provider-
 import { ProjectPipelineProviderActionsController } from './pipeline/provider-actions/provider-actions.controller'
 
 import { PipelineEventIdentity } from './pipeline/events/pipeline-event-identity'
+import { PipelineConditionReader } from './pipeline/events/pipeline-condition-reader'
 import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
 
 @Module({
@@ -290,6 +291,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
     ],
     providers: [
         PipelineEventWorker,
+        PipelineConditionReader,
         PipelineEventIdentity,
         ProjectManagedSkillStore,
         ProjectConfigurationService,
