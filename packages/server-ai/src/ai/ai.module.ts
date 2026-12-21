@@ -1,5 +1,5 @@
-import { BackgroundTaskService } from './agent-transcript/background-task.service'
 import { AIProjectsModule } from './projects/ai-projects.module'
+import { BackgroundTaskService } from './agent-transcript/background-task.service'
 import { AIWidgetsModule } from './widgets/ai-widgets.module'
 import { ToolDetailsController } from './tool-details/tool-details.controller'
 import { ConversationSidebarController } from './conversation-sidebar/sidebar.controller'
