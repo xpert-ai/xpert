@@ -1,5 +1,17 @@
 # @xpert-ai/plugin-draft
 
+## 12.1.8
+
+### Patch Changes
+
+- 84c4161: Upgrade the shared ChatKit packages to 0.33.0. Users can follow the assistant's
+  default model and preview project setup before creation. Deploy the matching
+  project APIs and enable the Office preview views for document previews.
+- Updated dependencies [84c4161]
+- Updated dependencies [9865f01]
+  - @xpert-ai/contracts@3.44.1
+  - @xpert-ai/plugin-sdk@3.44.1
+
 ## 12.1.7
 
 ### Patch Changes

@@ -1,5 +1,26 @@
 # @xpert-ai/server-ai
 
+## 3.44.1
+
+### Patch Changes
+
+- bbb1179: Show remaining usage in the sidebar, support membership purchases on Pro servers, and manage personal model provider connections in Desktop. View platform-managed plan connections, included models and their availability alongside personal connections. SchemaForm can retain or replace stored keys. Private connection edits keep saved keys on the server and require new keys when the destination changes.
+- 84c4161: Upgrade the shared ChatKit packages to 0.33.0. Users can follow the assistant's
+  default model and preview project setup before creation. Deploy the matching
+  project APIs and enable the Office preview views for document previews.
+- 9865f01: Declare application system integrations, configure knowledgebase parsers during setup, and add workspace permissions, member lookup, and `workspaces` volume catalog support to plugin runtime capabilities.
+- Updated dependencies [bbb1179]
+- Updated dependencies [84c4161]
+- Updated dependencies [9865f01]
+    - @xpert-ai/shadcn-ui@0.3.0
+    - @xpert-ai/contracts@3.44.1
+    - @xpert-ai/plugin-sdk@3.44.1
+    - @xpert-ai/desktop-protocol@0.5.15
+    - @xpert-ai/server-core@3.44.1
+    - @xpert-ai/server-auth@3.44.1
+    - @xpert-ai/server-common@3.44.1
+    - @xpert-ai/server-config@3.44.1
+
 ## 3.44.0
 
 ### Minor Changes
