@@ -81,6 +81,9 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
     async function cancel(expired: boolean) {
         await f.db.transaction((manager) => f.execution.end(manager, f.executionId))
         await f.control.cancel(f.threadId, [f.executionId])
+        await setLeaseExpiry(expired)
+    }
+    async function setLeaseExpiry(expired: boolean) {
         await f.db.manager.update(
             ChatConversationThread,
             { threadId: f.threadId },
@@ -171,6 +174,20 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
         expect((await f.tasks.read(rows[1].childId)).state).toBe('queued')
     })
 
+    it('records lost ownership without inventing a callback when cancellation outlives the lease', async () => {
+        await f.execution.admit(f.executionId, 'tool-run')
+        await cancel(true)
+        await service.maintainLeases()
+        expect(await status()).toBe('error')
+        const receipt = async () =>
+            (await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).work[0]
+        const lost = await receipt()
+        expect(lost).toMatchObject({ settled: true, resolution: 'owner_lost' })
+        expect(lost.settledAt).toBeUndefined()
+        await f.execution.settle(f.executionId, 'tool-run')
+        expect(await receipt()).toEqual(lost)
+    })
+
     it('projects a late tool exit after cancellation even when the message already says success', async () => {
         await f.execution.admit(f.executionId, 'tool-run')
         const component = {
@@ -199,13 +216,15 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
             { id: f.executionId },
             { status: XpertAgentExecutionStatusEnum.INTERRUPTED, completedAt: priorCompletion }
         )
-        await cancel(true)
+        // A callback can only settle work before recovery records owner_lost.
+        await cancel(false)
         await service.maintainLeases()
         expect(await status()).toBe('busy')
         expect((await f.db.manager.findOneByOrFail(ChatMessage, { executionId: f.executionId })).content).toEqual([
             component
         ])
         await f.execution.settle(f.executionId, 'tool-run')
+        await setLeaseExpiry(true)
         const record = await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })
         const endedAt = record.work[0].settledAt
         expect(endedAt).toEqual(expect.any(String))

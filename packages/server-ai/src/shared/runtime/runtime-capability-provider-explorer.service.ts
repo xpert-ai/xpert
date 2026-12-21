@@ -1,10 +1,7 @@
+import { RUNTIME_ROOT } from './runtime-root'
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { DiscoveryService, Reflector } from '@nestjs/core'
-import {
-    type RuntimeCapabilityKey,
-    type RuntimeCapabilityRegistry,
-    XPERT_RUNTIME_CAPABILITIES_TOKEN
-} from '@xpert-ai/plugin-sdk'
+import { type RuntimeCapabilityKey, type RuntimeCapabilityRegistry } from '@xpert-ai/plugin-sdk'
 import { RUNTIME_CAPABILITY_PROVIDER } from './runtime-capability-provider.decorator'
 
 /** Discovers platform capability providers after Nest has instantiated the application graph. */
@@ -15,7 +12,7 @@ export class RuntimeCapabilityProviderExplorer implements OnModuleInit {
     constructor(
         private readonly discoveryService: DiscoveryService,
         private readonly reflector: Reflector,
-        @Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN)
+        @Inject(RUNTIME_ROOT)
         private readonly capabilities: RuntimeCapabilityRegistry
     ) {}
 

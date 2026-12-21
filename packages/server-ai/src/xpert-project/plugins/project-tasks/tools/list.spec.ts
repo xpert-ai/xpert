@@ -9,7 +9,7 @@ it('distinguishes an ordinary summary from a provider-managed stage in task disc
             kind: 'task',
             type: 'pipeline.work',
             controlKind: 'pipeline',
-            providerKey: 'coding_project',
+            providerKey: 'example_pipeline',
             pipelineInstanceId: 'pipeline',
             executions: []
         },
@@ -26,7 +26,7 @@ it('distinguishes an ordinary summary from a provider-managed stage in task disc
             id: 'stage',
             kind: 'task',
             controlKind: 'pipeline',
-            providerKey: 'coding_project',
+            providerKey: 'example_pipeline',
             pipelineInstanceId: 'pipeline'
         }),
         expect.objectContaining({ id: 'summary', kind: 'summary', controlKind: 'ordinary' })

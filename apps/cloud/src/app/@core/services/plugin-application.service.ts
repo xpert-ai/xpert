@@ -2,16 +2,14 @@ import type { ApplicationNotificationForm, ApplicationNotificationSettings } fro
 import { HttpClient, HttpParams } from '@angular/common/http'
 import { inject, Injectable, InjectionToken } from '@angular/core'
 import {
-  OrganizationApplicationSettings,
-  OrganizationApplicationSetupForm,
   PluginApplicationUpdateInput,
   PluginApplicationUpdateProgress,
   PluginApplicationScope,
   getPluginApplicationScopes,
   PluginApplicationCatalogItem,
   PluginMarketplaceResponse,
+  IPluginInstallResult,
   PluginApplicationDetail,
-  PluginApplicationInitializeInput,
   PluginApplicationSetupInput,
   PluginApplicationBindToolsetInput,
   PluginApplicationBindConnectorInput,
@@ -31,7 +29,7 @@ export type ApplicationCard = Pick<PluginApplicationCatalogItem, 'marketplace' |
   }
 }
 
-export const MARKETPLACE_APPLICATIONS_API = `${API_PREFIX}/plugin/marketplace/applications`
+const MARKETPLACE_APPLICATIONS_API = `${API_PREFIX}/plugin/marketplace/applications`
 
 export const PLUGIN_APPLICATION_API = new InjectionToken<string>('Plugin application API', {
   providedIn: 'root',
@@ -58,6 +56,14 @@ export class PluginApplicationService {
 
   getMarketplaceApplications() {
     return this.#http.get<PluginMarketplaceResponse>(`${MARKETPLACE_APPLICATIONS_API}/catalog`)
+  }
+
+  ensureMarketplacePlugin(pluginName: string, appName: string) {
+    return this.#http.post<IPluginInstallResult>(MARKETPLACE_APPLICATIONS_API + '/ensure-plugin', {
+      pluginName,
+      appName,
+      installationScope: 'organization'
+    })
   }
 
   getStatuses(installationScope?: PluginApplicationScope) {
@@ -128,32 +134,9 @@ export class PluginApplicationService {
     })
   }
 
-  organizationSettings(app: PluginApplicationSetupInput) {
-    const params = this.scopeParams(app.installationScope).set('pluginName', app.pluginName).set('appName', app.appName)
-    return this.#http.get<OrganizationApplicationSetupForm>(`${this.#baseUrl}/organization-settings`, {
-      params
-    })
-  }
-
-  completeOrganizationSettings(
-    app: PluginApplicationSetupInput,
-    organizationSettings: OrganizationApplicationSettings
-  ) {
-    return this.#http.put<{ revision: number }>(`${this.#baseUrl}/organization-settings`, {
-      ...app,
-      organizationSettings
-    })
-  }
-
-  initialize(input: PluginApplicationInitializeInput) {
-    return this.#http.post<PluginApplicationStatusSummary>(`${this.#baseUrl}/initialize`, input).pipe(
-      tap((status) => {
-        if (status.status === 'ready') {
-          this.#workspaces.refresh()
-          this.#xperts.refresh()
-        }
-      })
-    )
+  refreshResources() {
+    this.#workspaces.refresh()
+    this.#xperts.refresh()
   }
 
   prepare(input: PluginApplicationSetupInput) {
@@ -166,11 +149,5 @@ export class PluginApplicationService {
 
   bindConnector(input: PluginApplicationBindConnectorInput) {
     return this.#http.post<PluginApplicationStatusSummary>(`${this.#baseUrl}/bind-connector`, input)
-  }
-
-  discardConfiguration(input: PluginApplicationSetupInput) {
-    return this.#http
-      .post<PluginApplicationStatusSummary>(`${this.#baseUrl}/discard-configuration`, input)
-      .pipe(tap(() => this.#workspaces.refresh()))
   }
 }

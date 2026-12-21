@@ -1,4 +1,5 @@
 import type {
+  CodingToolCatalogItem,
   ModelExecutionModel,
   ModelExecutionLimits,
   ModelExecutionProtocol,
@@ -79,6 +80,8 @@ export interface CliModelProfile {
 }
 export interface CliModelProfiles {
   get(id: string): CliModelProfile | undefined
+  /** The public CLI directory in the authorized scope, without profile or execution access. */
+  listCatalog?(): Promise<readonly CodingToolCatalogItem[]>
 }
 export const CliModelProfilesCapability = createRuntimeCapability<CliModelProfiles>('platform.cli_model_profiles')
 

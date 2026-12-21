@@ -14,7 +14,7 @@ export function SidebarScrollArea({
 }: {
   children: ReactNode
   label: string
-  kind: 'assistants' | 'projects'
+  kind: 'assistants' | 'groups' | 'projects'
   viewportRef?: RefObject<HTMLElement | null>
   className?: string
 }) {
@@ -58,7 +58,9 @@ export function SidebarScrollArea({
         aria-label={
           kind === 'projects'
             ? t(direction === -1 ? 'Scroll projects up' : 'Scroll projects down')
-            : t(direction === -1 ? 'Scroll assistants up' : 'Scroll assistants down')
+            : kind === 'groups'
+              ? t(direction === -1 ? 'Scroll group chats up' : 'Scroll group chats down')
+              : t(direction === -1 ? 'Scroll assistants up' : 'Scroll assistants down')
         }
         aria-controls={id}
         className="h-6 w-full shrink-0 touch-none rounded-none text-muted-foreground"

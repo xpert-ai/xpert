@@ -53,6 +53,13 @@ docker pull ghcr.io/xpert-ai/xpert-nsjail-runner:main
 docker pull ghcr.io/xpert-ai/xpert-olap:develop-candidate
 ```
 
+## Check a multi-instance deployment
+
+- **Schema synchronization.** The repository's Compose files set `DB_SCHEMA_SYNC_MODE` to `external` for the API. A separate `schema-sync` service runs `node main.js --command schema-sync`. Check for a successful exit before checking API readiness on each replica. If synchronization fails, check the image versions and job logs.
+- **Login sessions.** The API stores Express sessions in Redis. Use the same Redis store and `EXPRESS_SESSION_SECRET` on every replica. Production cookies require a secure connection. If HTTPS terminates at a reverse proxy, set `TRUST_PROXY` to match the trusted proxy chain. Verify login continuity across replicas. Test terminal and chat reconnection separately.
+- **Scheduled tasks.** Replicas claim a recurring XpertTask by task and scheduled UTC minute. An active lease prevents another replica from taking over. Recovery can reclaim an unfinished occurrence with an expired lease if the task is still scheduled. Completed and failed occurrences are skipped. Before intervening, compare the scheduled time, execution record, attempt and linked conversation. [One-time follow-ups](./event-inbox) have separate due-time and recovery rules.
+- **NsJail.** With the companion installer, check how many Compose API replicas the probe discovers. Verify the authenticated Runner health check from each replica. One ready API cannot establish sandbox availability across the deployment.
+
 ## Release npm Packages
 
 This repository now uses Changesets for npm releases.
@@ -66,27 +73,25 @@ Current automation scope:
 ## Create a changeset
 
 ```bash
-pnpm changeset
+corepack pnpm changeset
 ```
 
 Select only the public packages whose source or public API changed.
 
 ## Push the changeset to `main`
 
-When a changeset reaches `main`, GitHub Actions opens or updates a release PR named `chore: version packages`.
+When a changeset reaches `main`, GitHub Actions runs `changeset:version` to update package versions, changelogs and the lockfile. It opens or updates a release PR named `chore: version packages`.
 
 ## Merge the release PR
 
-After the release PR is merged:
-
-- `pnpm changeset:version` updates the package version and changelog
-- the workflow builds each changed package into its configured publish directory
-- npm publishing runs from the built output through trusted publishing
+After merge, the workflow runs `release:publish` and skips versions already on npm. Packages with an Nx build target still use Nx for that step. The script resolves each publish directory, prepares the manifest and publishes the built output through trusted publishing.
 
 ## Local verification commands
 
+Run this from the repository root to build and inspect the output and manifests without publishing to npm.
+
 ```bash
-pnpm release:verify
-pnpm changeset:version
-pnpm release:publish
+corepack pnpm run release:publish --prepare-only
 ```
+
+`changeset:version` modifies version files. Running the publish script without `--prepare-only` can publish real versions.

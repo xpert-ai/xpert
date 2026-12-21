@@ -1,7 +1,7 @@
 import { IXpert } from '@xpert-ai/contracts'
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { IsNull, Not, Repository } from 'typeorm'
+import { IsNull, Not, Repository, type EntityManager } from 'typeorm'
 import { Xpert } from '../../xpert/xpert.entity'
 import { isSameXpertFamily } from '../../xpert/shared/index'
 import { XpertProject } from '../entities/project.entity'
@@ -70,23 +70,43 @@ export class XpertProjectXpertBindingService {
         return resolveInitialProjectAssistants(roots, scope, (id) => this.resolveCurrentById(id, scope))
     }
 
+    async changeMembers<T>(id: string, change: (project: XpertProject, manager: EntityManager) => Promise<T>) {
+        return this.projectRepository.manager.transaction(async (manager) => {
+            await manager.findOneOrFail(XpertProject, {
+                select: { id: true },
+                where: { id },
+                lock: { mode: 'pessimistic_write' }
+            })
+            const current = await manager.findOneOrFail(XpertProject, { where: { id }, relations: ['xperts'] })
+            return change(current, manager)
+        })
+    }
+
     async normalize(project: XpertProject, options: { persist?: boolean } = {}): Promise<XpertProject> {
+        if (options.persist) {
+            project.xperts = await this.changeMembers(project.id, async (fresh, manager) => {
+                const ids = fresh.xperts.map((x) => x.id)
+                await this.normalize(fresh)
+                if (ids.length !== fresh.xperts.length || fresh.xperts.some((x, i) => x.id !== ids[i]))
+                    await manager
+                        .getRepository(XpertProject)
+                        .save({ id: project.id, xperts: fresh.xperts, updatedAt: new Date() })
+                return fresh.xperts
+            })
+            return project
+        }
         const linkedXperts = project.xperts ?? []
         const currentXperts: IXpert[] = []
-        let changed = false
 
         for (const linkedXpert of linkedXperts) {
             const currentXpert = await this.resolveCurrent(linkedXpert)
-            if (currentXpert.id !== linkedXpert.id) changed = true
             if (currentXperts.some((item) => this.isSameXpert(item, currentXpert))) {
-                changed = true
                 continue
             }
             currentXperts.push(currentXpert)
         }
 
         project.xperts = currentXperts
-        if (changed && options.persist) await this.projectRepository.save({ id: project.id, xperts: project.xperts })
         return project
     }
 }

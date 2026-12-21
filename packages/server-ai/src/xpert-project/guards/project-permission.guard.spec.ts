@@ -6,6 +6,8 @@ import { XpertProjectAccessService } from '../services/project-access.service'
 import { XpertProjectPermissionGuard } from './project-permission.guard'
 import { ProjectPermission } from './project-permission.decorator'
 import { PERMISSIONS_METADATA } from '@xpert-ai/server-common'
+import { AssistantOperations } from '../../authorization/assistant-operations'
+import { recordRequestAuthorization } from '../../../../server/src/shared/guards/request-authorization.context'
 
 describe('XpertProjectPermissionGuard', () => {
     const accessService = {
@@ -116,5 +118,44 @@ describe('XpertProjectPermissionGuard', () => {
 
         await expect(guard.canActivate(context)).resolves.toBe(true)
         expect(accessService.assertCanRead).toHaveBeenCalledWith('project-1')
+    })
+
+    it('allows a public Assistant directory request when xpertId is omitted or matches the credential', async () => {
+        reflector.getAllAndOverride.mockReturnValue(AIPermissionsEnum.XPERT_PROJECT_VIEW)
+        const resource = { kind: 'assistant', xpertId: 'assistant-public' } as const
+        const principal = {
+            id: 'visitor',
+            principalType: 'client_secret',
+            resourceScope: resource
+        } as never
+        const handler = () => undefined
+        const controller = class PublicProjectController {}
+        const request = { user: principal, query: {} }
+        const endpointContext = {
+            ...context,
+            getHandler: () => handler,
+            getClass: () => controller,
+            switchToHttp: () => ({ getRequest: () => request })
+        } as unknown as ExecutionContext
+        recordRequestAuthorization(request, {
+            action: AssistantOperations.ReadProjectDirectory,
+            endpointPermission: 'chat.view',
+            handler,
+            controller,
+            params: {},
+            resource,
+            subject: principal,
+            grant: { allowed: true, permission: AIPermissionsEnum.XPERT_PROJECT_VIEW, resourceId: resource.xpertId }
+        } as never)
+        const guard = new XpertProjectPermissionGuard(
+            reflector as unknown as Reflector,
+            accessService as unknown as XpertProjectAccessService
+        )
+
+        await expect(guard.canActivate(endpointContext)).resolves.toBe(true)
+        request.query = { xpertId: resource.xpertId }
+        await expect(guard.canActivate(endpointContext)).resolves.toBe(true)
+        request.query = { xpertId: 'other-assistant' }
+        await expect(guard.canActivate(endpointContext)).resolves.toBe(false)
     })
 })

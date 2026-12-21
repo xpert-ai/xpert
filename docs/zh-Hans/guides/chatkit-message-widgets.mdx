@@ -60,11 +60,21 @@ Content-Type: application/json
 
 两种方式都要求 handler 校验表单值、目标资源权限和业务状态，并处理重复提交。ChatKit 会阻止同一卡片上的并发点击。surface 可以设置 `requiresIdleThread: true`，让界面在当前执行结束后才可操作。客户端的这些限制只控制交互，服务端仍需独立检查状态。
 
-Handler 返回 `{ refresh: 'thread' }` 时，如果用户仍停留在发起操作的卡片上，ChatKit 会重新加载原线程。返回 `{}` 时无需刷新。若动作未列入 `serverActions`，但列入了 `agentActions`，ChatKit 会将它作为用户输入提交给助手。其余动作由宿主的 A2UI `onAction` 回调处理。
+### 动作交给谁，刷新到哪里
+
+ChatKit 先匹配同一 surface 的 `serverActions`，再匹配 `agentActions`。都未声明的动作交给宿主的 A2UI `onAction` 回调。`agentActions` 把绑定的值作为新用户输入提交，不能用来证明后端已经确认决定。业务服务端动作返回的 `refresh` 只说明原界面哪些部分已失效。
+
+| Handler 返回值          | ChatKit 行为                                                                       | 使用场景                               |
+| ----------------------- | ---------------------------------------------------------------------------------- | -------------------------------------- |
+| `{ refresh: 'widget' }` | `conversations.getMessage` 重读原消息，按 `messageId` 和 `widgetId` 只替换目标卡片 | 搜索、分页、改选、将卡片变成确认摘要   |
+| `{ refresh: 'thread' }` | 仍在原会话时重载线程                                                               | 项目移入等影响其他消息、会话状态的变更 |
+| `{}`                    | 保持现有视图                                                                       | 操作没有改变可见内容                   |
+
+单卡刷新失败时只重试读取。动作可能已成功，重复提交前应核实结果。切换会话或卡片后丢弃旧读取结果。如果原工具尚未执行，需要等用户选择，参阅[阻塞式 A2UI 的状态与回执](/zh-Hans/guides/blocking-widget-interaction)。仅注册动作不会暂停 Agent。
 
 ### 提交状态与授权窗口
 
-在支持按钮加载状态的 ChatKit 版本中，`WidgetActions` 提交服务端或助手动作时会禁用当前表单。只有用户点击的按钮显示加载指示，即使多个按钮共用同一个动作名也能区分。按钮标识仅在客户端使用。服务端要求刷新时，加载状态持续到原线程刷新结束。切换会话后，旧请求的结果不会改变新卡片的状态。
+`WidgetActions` 提交服务端或助手动作时禁用当前表单。只有被点击的按钮显示加载指示，即使多个按钮共用同名动作也能区分。按钮标识留在客户端。需要重读时，加载状态持续到相应的卡片或线程刷新结束。
 
 以[工作空间 MCP 接入](/zh-Hans/guides/workspace-mcp)为例，服务端处理配置、检查授权、保存和取消。需要打开登录窗口或连接器界面时，宿主处理 `mcp.access.login`。返回对话后，服务端再次核对用户、会话和授权状态，确认成功后才恢复原任务。
 
@@ -73,6 +83,37 @@ Handler 返回 `{ refresh: 'thread' }` 时，如果用户仍停留在发起操�
 以项目选择为例，项目模块负责选择申请、移入条件、目标权限、确认回执和续跑。它通过消息 provider 发出和恢复卡片，通过动作 provider 处理确认与取消。通用 `request_user_input` 工具继续负责澄清。能力配置、使用流程和当前限制见[将对话移入项目](/zh-Hans/guides/conversation-project-move)。
 
 其他插件的业务卡片也使用同一套消息和动作机制。统一入口不决定项目策略，也不自行开始项目工作。各 provider 校验自己的业务状态，并在需要时返回通用刷新结果。
+
+## 插件卡片如何跟随 ChatKit 主题
+
+ChatKit 的 A2UI 渲染器和基础控件使用宿主主题。优先通过 `Text.usageHint` 表达标题、正文和说明层级，例如 `h2`、`h3`、`body`、`caption`。保留默认 `Card` 和 `Button` 样式。插件提供者自行构造布局时，在支持 `style` 的组件上引用主题变量。
+
+| 属性       | 推荐用法                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| 间距与密度 | `gap: 'var(--density-gap)'`、`padding: 'var(--density-padding)'`                                  |
+| 圆角       | 整体面板用 `--chat-panel-radius`，内层项用 `--chat-item-radius`                                   |
+| 前景与背景 | 成对使用 `--foreground` 与 `--background`、`--accent-foreground` 与 `--accent`，边框用 `--border` |
+
+下面是插件构造的 A2UI `component` 片段，用于显示账期。
+
+```json
+{
+  "Text": {
+    "text": { "literalString": "2026-11" },
+    "usageHint": "caption",
+    "style": {
+      "color": "var(--accent-foreground)",
+      "backgroundColor": "var(--accent)",
+      "borderRadius": "var(--chat-item-radius)",
+      "padding": "calc(var(--density-gap) / 2) var(--density-gap)"
+    }
+  }
+}
+```
+
+这个例子适用于插件提供者。模型调用 `render_a2ui_surface` 时使用严格组件目录，组件内部的 `style` 会被拒绝，应使用 `usageHint` 与布局组件。两条路径都能使用 ChatKit 默认主题。显式固定值会覆盖默认值，历史快照中的旧值仍可能有效。
+
+在卡片打开时切换明暗主题、字号、密度和圆角，再用窄屏检查换行与按钮可达性。检查输入控件的弹层是否也继承主题。修改主题无需重新查询业务数据。
 
 ## 注册与模块边界
 
@@ -184,4 +225,4 @@ export class DashboardPluginModule {}
 
 动作提供者按 Widget 类型注册一次，卡片实例仍通过 `widgetId` 区分。每个 `actions` 成员实现 `IWidgetActionHandler`，本地名称只能包含字母、数字、下划线或连字符；全名为“提供者名称.本地动作名”。注册表只分发显式声明的自有成员，不调用任意类方法或继承属性。插件刷新、卸载影响整组动作。示例卡片仅声明 `publish`；即使 Provider 注册了 `cancel`，也必须在卡片当前的 `serverActions` 中提供该操作才能调用。消息恢复与动作处理保持两个独立契约。
 
-如果需要让正在执行的模型等待用户补充一组字段，再把答案交回同一次执行，可参阅[运行中用户输入](/zh-Hans/guides/runtime-user-input)。
+更多示例见[对话中收集业务上下文](/zh-Hans/guides/conversation-context-input)，包括工作台引用、模型生成的建议、普通表单、消息内选账和 MCP App。

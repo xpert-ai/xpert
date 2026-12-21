@@ -1,3 +1,4 @@
+import { agentViewGrants } from './agent-view-grants'
 import { projectHostPermissions } from './project-view-access'
 import { agentViewFeatures } from './agent-view-features'
 import { toProjectViewAccess } from '../../xpert-project/services/project-view-access'
@@ -30,12 +31,13 @@ import {
     ViewHostDefinition,
     ViewHostDefinitionContract,
     ViewHostResolution,
+    type ViewHostPermissions,
     ViewHostResolutionOptions
 } from '@xpert-ai/server-core'
 import { authorizeAgentViewHost, currentViewActorAccess, assistantViewPermissions } from './agent-view-access'
 import { normalizeUploadedFileName } from '@xpert-ai/server-common'
 import { ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common'
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
 import { XpertProfileIdentityService } from '../../xpert/profile/index'
@@ -86,6 +88,7 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         private readonly applicationRuntime: Pick<ApplicationRuntimeService, 'resolveInstallation'>,
         @Inject(AuthorizationService)
         private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>,
+        @Inject(QueryBus) private readonly queries: Pick<QueryBus, 'execute'>,
         @Optional() private readonly pluginViews?: PublicPluginViews
     ) {}
 
@@ -145,8 +148,16 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         const permissions = assistantViewPermissions(canAuthor)
         const agentContext = await this.resolveAgentContext(runtimeXpert)
         return {
-            permissions: (context: XpertResolvedViewHostContext) =>
-                projectHostPermissions(context, this.authorization, this.pluginViews),
+            permissions: async (context: XpertResolvedViewHostContext): Promise<ViewHostPermissions> => {
+                const project = await projectHostPermissions(context, this.authorization, this.pluginViews)
+                const { tenantId, organizationId, hostId, hostType } = context
+                const scope = { tenantId, organizationId, hostId, hostType }
+                return {
+                    ...(project ?? { levels: [] }),
+                    resolveViewGrants: (pluginName, providerKey) =>
+                        agentViewGrants(this.queries, scope, pluginName, providerKey)
+                }
+            },
             workspaceId: runtimeXpert.workspaceId ?? null,
             hostSnapshot: {
                 id: runtimeXpert.id,

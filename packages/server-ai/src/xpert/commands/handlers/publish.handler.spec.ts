@@ -2,7 +2,7 @@ jest.mock('../../publication/publication-persistence', () => ({
     XpertPublicationPersistence: class XpertPublicationPersistence {}
 }))
 import { BadRequestException, ConflictException } from '@nestjs/common'
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { EventEmitter2 } from '@nestjs/event-emitter'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
@@ -71,7 +71,8 @@ describe('XpertPublishHandler', () => {
                     getRepositoryToken(BusinessArea),
                     PromptWorkflowService,
                     XpertPrincipalService,
-                    XpertPublicationPersistence
+                    XpertPublicationPersistence,
+                    QueryBus
                 ].map((provide) => ({ provide, useValue: {} }))
             ]
         }).compile()

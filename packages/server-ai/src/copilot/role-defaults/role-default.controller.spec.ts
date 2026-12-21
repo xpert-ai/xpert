@@ -8,6 +8,7 @@ import { CopilotRoleDefaultService } from './role-default.service'
 describe('default model HTTP validation', () => {
     let app: INestApplication
     let url: string
+    const canActivate = jest.fn(() => true)
     const service = { save: jest.fn().mockResolvedValue([]) }
     const defaults = DEFAULT_MODEL_DEFINITIONS.map(({ role }) => ({ role, mode: 'disabled' }))
     beforeAll(async () => {
@@ -16,7 +17,7 @@ describe('default model HTTP validation', () => {
             providers: [{ provide: CopilotRoleDefaultService, useValue: service }]
         })
             .overrideGuard(PermissionGuard)
-            .useValue({ canActivate: () => true })
+            .useValue({ canActivate })
             .compile()
         app = module.createNestApplication()
         await app.listen(0, '127.0.0.1')
@@ -24,6 +25,14 @@ describe('default model HTTP validation', () => {
     })
     afterAll(async () => {
         await app?.close()
+    })
+    it('checks management permissions without loading settings, the catalog or impact counts', async () => {
+        const access = () => fetch(url + '/role-defaults/access')
+        canActivate.mockReturnValueOnce(false)
+        expect((await access()).status).toBe(403)
+        const response = await access()
+        expect(response.status).toBe(200)
+        expect(await response.json()).toEqual({ canManage: true })
     })
     const put = (body: unknown) =>
         fetch(`${url}/role-defaults`, {

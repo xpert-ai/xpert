@@ -121,3 +121,28 @@ test('typed enums, numeric bounds and array limits are checked without coercion'
   assert.equal(resolveSchemaForm(schema, { mode: false, rate: 0, list: [] }).valid, true)
   assert.equal(resolveSchemaForm(schema, { mode: 'false', rate: 101, list: [1, 2] }).errors.size, 3)
 })
+
+test('stored secrets remain absent until changed, cancellation omits them and forced replacement cannot be skipped', () => {
+  const field = {
+    type: 'string',
+    writeOnly: true,
+    default: 'never-use',
+    maxLength: 8,
+    'x-ui': { storedSecret: 'keep' }
+  }
+  const schema = { properties: { token: field }, required: ['token'] }
+  const retained = resolveSchemaForm(schema, { token: undefined })
+  assert.equal(retained.valid, true)
+  assert.deepEqual(retained.values, {})
+  assert.equal(resolveSchemaForm(schema, { token: '' }).valid, false)
+  assert.equal(resolveSchemaForm(schema, { token: 'too-many-characters' }).valid, false)
+  const next = resolveSchemaForm(schema, { token: 'new' })
+  assert.equal(next.valid, true)
+  assert.deepEqual(next.values, { token: 'new' })
+  assert.deepEqual(resolveSchemaForm(schema, change(next.values, 'token', undefined)).values, {})
+  schema.required = []
+  assert.equal(resolveSchemaForm(schema, { token: '  ' }).valid, false)
+  field['x-ui'].storedSecret = 'replace'
+  assert.equal(resolveSchemaForm(schema, {}).valid, false)
+  assert.equal(resolveSchemaForm(schema, { token: 'new' }).valid, true)
+})

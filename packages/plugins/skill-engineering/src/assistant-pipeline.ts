@@ -4,6 +4,8 @@ import {
   skillPipelineRefs as refs,
   type ProjectPipelineExtensionDescriptor
 } from '@xpert-ai/contracts'
+import { MAINTAINER } from './constants'
+import { zh } from './locales'
 import { deliveryConfiguration } from './delivery-configuration'
 
 const base = deliveryConfiguration.template
@@ -14,22 +16,22 @@ export const assistantDeliveryConfiguration = projectPipelineConfigurationDeclar
   template: {
     ...base,
     key: 'skill_engineering.assistant-delivery',
-    title: '技能工程 · Assistant 协作交付',
+    title: zh.assistantPipelineTitle,
     hostRequirements: {
       protocol: 1,
       features: { 'pipeline.core': 1, 'pipeline.managed': 1, 'pipeline.native_model_budget': 1 }
     },
     roles: [
-      { key: 'maintainer', allowedKinds: ['assistant'] },
+      { key: MAINTAINER, allowedKinds: ['assistant'] },
       { key: 'evaluation', allowedKinds: ['service'] },
       { key: 'reviewer', allowedKinds: ['human'] },
       { key: 'user', allowedKinds: ['human'] }
     ],
     lanes: [
-      { key: 'maintainer', roleKey: 'maintainer', label: '维护 Assistant', order: 0 },
-      { key: 'evaluation', roleKey: 'evaluation', label: '独立评测服务', order: 1 },
-      { key: 'reviewer', roleKey: 'reviewer', label: '独立审核与发布负责人', order: 2 },
-      { key: 'user', roleKey: 'user', label: '反馈用户 · 采用与验证', order: 3 }
+      { key: 'maintainer', roleKey: MAINTAINER, label: zh.maintainerLane, order: 0 },
+      { key: 'evaluation', roleKey: 'evaluation', label: zh.evaluationLane, order: 1 },
+      { key: 'reviewer', roleKey: 'reviewer', label: zh.reviewerLane, order: 2 },
+      { key: 'user', roleKey: 'user', label: zh.userLane, order: 3 }
     ],
     nodes: [
       ...base.nodes.map((node) => {
@@ -74,7 +76,7 @@ export const assistantDeliveryConfiguration = projectPipelineConfigurationDeclar
     ...deliveryConfiguration.binding,
     templateRef: refs.assistantTemplate,
     executorBindings: {
-      maintainer: { kind: 'assistant', roleKey: 'maintainer', selectionKey: 'configure-maintainer' },
+      maintainer: { kind: 'assistant', roleKey: MAINTAINER, selectionKey: null, appointmentId: null },
       evaluation: { kind: 'service', roleKey: 'evaluation', selectionKey: 'skill_engineering.independent-evaluation' }
     },
     limits: {

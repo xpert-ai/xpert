@@ -260,3 +260,25 @@ describe('file-understanding workspace file helpers', () => {
         ).toBeNull()
     })
 })
+
+it('reconstructs a shared workspace only with matching scope, organization and workspace IDs', () => {
+    const scope = { tenantId: 't', catalog: 'workspaces' as const, workspaceId: 'ws', organizationId: 'org' }
+    const asset = {
+        tenantId: 't',
+        organizationId: 'org',
+        metadata: { workspace: { catalog: scope.catalog, scopeId: 'ws' } }
+    }
+    expect(resolveWorkspaceVolumeScope(scope)).toEqual({ volumeScope: scope, catalog: scope.catalog, scopeId: 'ws' })
+    expect(resolveFileAssetWorkspaceVolumeScope(asset)).toEqual(scope)
+    for (const change of [
+        { workspaceId: '' },
+        { organizationId: '' },
+        { projectId: 'p' },
+        { scopeId: 'other' },
+        { isolateByUser: true }
+    ]) {
+        expect(resolveWorkspaceVolumeScope({ ...scope, ...change })).toBeNull()
+    }
+    expect(resolveFileAssetWorkspaceVolumeScope({ ...asset, organizationId: null })).toBeNull()
+    expect(resolveFileAssetWorkspaceVolumeScope({ ...asset, projectId: 'p' })).toBeNull()
+})

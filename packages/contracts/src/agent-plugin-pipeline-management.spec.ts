@@ -13,7 +13,7 @@ const configuration = {
   requestId: randomUUID(),
   contributionKey: 'file-sops',
   templateRef: 'agent-plugin:example:delivery@1.0.0',
-  assistants: {},
+  appointmentIds: { reviewer: randomUUID() },
   parameters: {}
 }
 it('keeps an exact historical resource separate from validated configuration', () => {
@@ -26,7 +26,13 @@ it('rejects undeclared configuration fields and malformed resource identity', ()
     pipelineTemplateConfigureInput.safeParse({ ...configuration, reference: { ...reference, digest: 'invalid' } })
       .success
   ).toBe(false)
-  expect(pipelineTemplateConfigureInput.safeParse({ ...configuration, assistants: undefined }).success).toBe(false)
+})
+it.each([
+  ['missing appointment IDs', { appointmentIds: undefined }],
+  ['an invalid appointment ID', { appointmentIds: { reviewer: 'invalid' } }],
+  ['the legacy assistants field', { assistants: {} }]
+])('rejects %s', (_, fields) => {
+  expect(pipelineTemplateConfigureInput.safeParse({ ...configuration, ...fields }).success).toBe(false)
 })
 it('rejects scope spoofing and escaping workarea copy destinations', () => {
   const input = { reference, projectId: randomUUID(), xpertId: randomUUID(), directory: 'sops/copy' }

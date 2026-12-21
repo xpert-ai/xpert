@@ -1,3 +1,5 @@
+import { projectSetupApplyInputSchema, projectSetupPreviewInputSchema } from '@xpert-ai/contracts'
+import { ProjectPipelineSetupService } from '../pipeline/setup/project-setup.service'
 import { timeline, TASKS_VIEW_PROVIDER } from './project-views'
 import { resolveTaskViewQuery, useCompactPipelineGraph } from '../services/project-task-read-access'
 import { projectHostAccess, taskOperations } from '../services/project-action.policy'
@@ -6,6 +8,9 @@ import { ProjectPipelineOperationActionsService } from '../pipeline/operation-ac
 import { projectPipelineParticipantUpdateSchema, projectPipelineOperationActionSchema } from '@xpert-ai/contracts'
 import { executionSummaryDto, taskIndexDto } from './task-data/task-view.dto'
 import { projectTaskDecisionToolInputSchema } from '@xpert-ai/contracts'
+import { NotFoundException } from '@nestjs/common'
+import type { XpertViewFileAccessRequest } from '@xpert-ai/contracts'
+import { PipelineTaskFilesService } from './task-data/pipeline-task-files.service'
 import { readTaskView } from './task-data/task-view.reader'
 import { projectTaskPlanSchema } from '../project-task-plan.schema'
 import { compactTaskAvatars } from './project-task-avatars'
@@ -45,8 +50,8 @@ import { ProjectPipelineEvidenceAccessService } from '../pipeline/runtime/pipeli
 import { ProjectPipelineWorkspaceService } from '../pipeline/queries/pipeline-workspace.service'
 import { CommandBus } from '@nestjs/cqrs'
 import { ConfigureProjectPipelineParticipantCommand, ResolveProjectTaskExecutionCommand } from '../commands/index'
+import { projectTaskLabels } from './project-tasks.i18n'
 
-const text = (en_US: string, zh_Hans: string) => ({ en_US, zh_Hans })
 /** Built-in project management View provider; other task Views share the same runtime API. */
 @ViewExtensionProvider(TASKS_VIEW_PROVIDER)
 export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
@@ -62,7 +67,9 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         private readonly pipelineAnalytics: ProjectPipelineAnalyticsService,
         private readonly operationActions: ProjectPipelineOperationActionsService,
         private readonly workspaces: ProjectPipelineWorkspaceService,
-        private readonly commands: CommandBus
+        private readonly commands: CommandBus,
+        private readonly setup?: ProjectPipelineSetupService,
+        private readonly files?: PipelineTaskFilesService
     ) {}
     supports(context: XpertResolvedViewHostContext) {
         return context.hostType === 'project' || context.hostType === 'agent'
@@ -74,7 +81,8 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         return [
             {
                 key: 'timeline',
-                title: text('Project tasks', '项目任务'),
+                fileAccess: { purposes: ['download'] },
+                title: projectTaskLabels.title,
                 hostType: context.hostType,
                 // Workbench can run in an isolated ChatKit iframe without the host icon font.
                 icon: {
@@ -100,33 +108,49 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 },
                 dataSource: { mode: 'platform', querySchema: { supportsParameters: true }, cache: { enabled: false } },
                 clientCommands: [
-                    { key: 'workbench.navigation.open', label: text('Open execution', '打开执行') },
+                    { key: 'workbench.navigation.open', label: projectTaskLabels.openExecution },
                     ...(agent
                         ? [
-                              { key: 'assistant.context.set', label: text('Set pipeline context', '设置流水线上下文') },
+                              { key: 'assistant.context.set', label: projectTaskLabels.setContext },
                               {
                                   key: 'project.pipeline.history.update',
-                                  label: text('Remember pipeline position', '记住流水线浏览位置')
+                                  label: projectTaskLabels.rememberPosition
                               }
                           ]
                         : [])
                 ],
                 actions: [
+                    ...(!agent
+                        ? [
+                              {
+                                  key: 'pipeline-setup-preview',
+                                  label: projectTaskLabels.previewAssistants,
+                                  actionType: 'invoke' as const,
+                                  requiredHostAccess: 'manage' as const
+                              },
+                              {
+                                  key: 'pipeline-setup-apply',
+                                  label: projectTaskLabels.addAssistants,
+                                  actionType: 'invoke' as const,
+                                  requiredHostAccess: 'manage' as const
+                              }
+                          ]
+                        : []),
                     {
                         key: 'pipeline-configure',
-                        label: text('Save pipeline configuration', '保存流水线配置'),
+                        label: projectTaskLabels.configurePipeline,
                         actionType: 'invoke',
                         requiredHostAccess: 'manage'
                     },
                     {
                         key: 'pipeline-participant-configure',
-                        label: text('Configure responsibility', '配置执行分工'),
+                        label: projectTaskLabels.configureResponsibility,
                         actionType: 'invoke',
                         requiredHostAccess: 'manage'
                     },
                     {
                         key: 'pipeline-configurations',
-                        label: text('Saved pipeline configurations', '已保存配置'),
+                        label: projectTaskLabels.savedConfigurations,
                         actionType: 'invoke',
                         requiredHostAccess: 'manage'
                     },
@@ -156,27 +180,27 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                     ].map((key) => ({
                         key,
                         requiredHostAccess: projectHostAccess(taskOperations, key),
-                        label: text('Task result', '任务结果'),
+                        label: projectTaskLabels.taskResult,
                         actionType: 'invoke' as const,
                         placement: 'toolbar' as const
                     })),
                     {
                         key: 'pipeline-operation-action',
                         requiredHostAccess: 'manage',
-                        label: text('Task result', '任务结果'),
+                        label: projectTaskLabels.taskResult,
                         actionType: 'invoke',
                         placement: 'toolbar'
                     },
                     {
                         key: 'execution-target',
-                        label: text('Open execution', '打开执行'),
+                        label: projectTaskLabels.openExecution,
                         actionType: 'invoke',
                         placement: 'toolbar'
                     },
                     {
                         key: 'change',
                         requiredHostAccess: projectHostAccess(taskOperations, 'change'),
-                        label: text('Update task plan', '更新任务计划'),
+                        label: projectTaskLabels.updatePlan,
                         actionType: 'invoke',
                         placement: 'toolbar'
                     }
@@ -192,10 +216,14 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
             actor: { tenantId: context.tenantId, organizationId: context.organizationId, userId: context.userId }
         }
     }
+    async resolveViewFile(context: XpertResolvedViewHostContext, key: string, input: XpertViewFileAccessRequest) {
+        if (key !== 'timeline' || !this.files) throw new NotFoundException()
+        return this.files.download(this.context(context), input)
+    }
     async getViewData(context: XpertResolvedViewHostContext, _viewKey?: string, query?: XpertViewQuery) {
         const taskContext = this.context(context)
         const input = resolveTaskViewQuery(taskContext.projectId, query?.parameters)
-        if (input) return readTaskView(this.tasks, this.runtime, taskContext, input)
+        if (input) return readTaskView(this.tasks, this.runtime, taskContext, input, this.files)
         const graph = await this.tasks.graph(taskContext)
         if (query?.parameters?.compactAvatars !== true) return { item: graph }
         const versions = z
@@ -210,6 +238,59 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         actionKey: string,
         request: XpertViewActionRequest
     ) {
+        if (
+            context.hostType === 'project' &&
+            this.setup &&
+            (actionKey === 'pipeline-setup-preview' || actionKey === 'pipeline-setup-apply')
+        ) {
+            const { projectId } = this.context(context)
+            if (actionKey === 'pipeline-setup-preview') {
+                const { choice, projectType, entryXpertId, appointmentIds } = projectSetupPreviewInputSchema.parse(
+                    request.input
+                )
+                return {
+                    success: true,
+                    data: await this.setup.preview(
+                        {
+                            projectType: {
+                                applicationKey: projectType.applicationKey,
+                                projectTypeKey: projectType.projectTypeKey
+                            },
+                            entryXpertId,
+                            appointmentIds,
+                            choice: choice
+                                ? {
+                                      sopKey: choice.sopKey,
+                                      templateRef: choice.templateRef,
+                                      contributionKey: choice.contributionKey
+                                  }
+                                : undefined
+                        },
+                        projectId
+                    )
+                }
+            }
+            const { choice, projectType, entryXpertId, appointmentIds, previewDigest, confirmInstallationLink } =
+                projectSetupApplyInputSchema.parse(request.input)
+            return {
+                success: true,
+                data: await this.setup.apply(projectId, {
+                    projectType: {
+                        applicationKey: projectType.applicationKey,
+                        projectTypeKey: projectType.projectTypeKey
+                    },
+                    entryXpertId,
+                    appointmentIds,
+                    previewDigest,
+                    confirmInstallationLink,
+                    choice: {
+                        sopKey: choice.sopKey,
+                        templateRef: choice.templateRef,
+                        contributionKey: choice.contributionKey
+                    }
+                })
+            }
+        }
         if (actionKey === 'pipeline-operation-actions') {
             const input = z
                 .object({ instanceId: z.string().uuid(), nodeInstanceId: z.string().uuid() })
@@ -329,11 +410,20 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         if (actionKey === 'pipeline-configurations')
             return {
                 success: true,
-                data: await this.pipelineCatalog.bindings(
+                data: await this.pipelineCatalog.bindingView(
                     this.context(context),
                     pipelineBindingsPageInput.parse(request.input)
                 )
             }
+        if (
+            actionKey === 'pipeline-analytics' &&
+            request.input &&
+            typeof request.input === 'object' &&
+            'window' in request.input
+        ) {
+            const { window } = z.object({ window: projectPipelineAnalyticsInputSchema }).strict().parse(request.input)
+            return { success: true, data: await this.pipelineAnalytics.dashboard(this.context(context), window) }
+        }
         if (actionKey === 'pipeline-analytics')
             return {
                 success: true,
@@ -364,28 +454,32 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 .object({
                     instanceId: z.string().uuid(),
                     roundId: z.string().uuid().optional(),
+                    includeClock: z.literal(true).optional(),
                     contractVersion: z.literal(2).optional()
                 })
                 .strict()
                 .parse(request.input)
             const taskContext = this.context(context)
             const compact = useCompactPipelineGraph(taskContext.projectId, input.contractVersion)
-            const graph = await this.pipelines.graph(taskContext, input.instanceId, {
-                roundId: input.roundId,
-                ...(compact ? { compact: true } : {})
-            })
+            const options = { roundId: input.roundId, ...(compact ? { compact: true } : {}) }
+            const { graph, clock } = input.includeClock
+                ? await this.pipelines.graphView(taskContext, input.instanceId, options)
+                : { graph: await this.pipelines.graph(taskContext, input.instanceId, options), clock: null }
             return {
                 success: true,
                 data: compact
                     ? {
                           ...graph,
+                          clock,
                           tasks: {
                               ...graph.tasks,
                               tasks: taskIndexDto(graph.tasks),
                               executions: graph.tasks.executions.map(executionSummaryDto)
                           }
                       }
-                    : graph
+                    : input.includeClock
+                      ? { ...graph, clock }
+                      : graph
             }
         }
         if (actionKey === 'pipeline-refresh') {

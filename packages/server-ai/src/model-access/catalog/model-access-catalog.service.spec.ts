@@ -8,6 +8,7 @@ import {
     UserModelGrantStatusEnum,
     UserType
 } from '@xpert-ai/contracts'
+import { In } from 'typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { CopilotModelCatalogMode, FindCopilotModelsQuery } from '../../copilot/queries/copilot-model-find.query'
 import { ModelAccessEvent } from '../model-access-event.entity'
@@ -52,8 +53,96 @@ describe('ModelAccessService organization model configuration', () => {
 })
 
 describe('ModelAccessService catalog', () => {
+    function catalogFixture() {
+        const fixture = createFixture()
+        fixture.copilotRepository.find.mockResolvedValue([
+            {
+                id: 'copilot-1',
+                tenantId: 'tenant-1',
+                organizationId: null,
+                name: 'Primary',
+                enabled: true,
+                modelProvider: { id: 'provider-1', providerName: 'openai', isValid: true }
+            }
+        ])
+        return fixture
+    }
+
     afterEach(() => {
         jest.restoreAllMocks()
+    })
+
+    it.each([null, { organizationId: 'org-1', membership: { plan: {} } }])(
+        'skips catalog queries when the user has no platform plan (%j)',
+        async (access) => {
+            jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')
+            jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('creator-user')
+            jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org-1')
+            const { membershipService, service, queryBus, copilotRepository, lifecycle } = createFixture()
+            membershipService.findModelAccess.mockResolvedValue(access)
+            await expect(service.getPlanCatalog()).resolves.toEqual({ items: [] })
+            expect(membershipService.findModelAccess).toHaveBeenCalledWith({
+                tenantId: 'tenant-1',
+                userId: 'creator-user',
+                organizationId: 'org-1'
+            })
+            expect(queryBus.execute).not.toHaveBeenCalled()
+            expect(copilotRepository.find).not.toHaveBeenCalled()
+            expect(lifecycle.processDueGrants).not.toHaveBeenCalled()
+        }
+    )
+
+    it('batches overlapping catalogs and checks quota only once for an inherited platform plan', async () => {
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('creator-user')
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org-1')
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
+        const { membershipService, queryBus, service, copilotRepository, providerModelRepository, providersService } =
+            catalogFixture()
+        copilotRepository.find.mockResolvedValueOnce([]) // No organization-owned models.
+        membershipService.findModelAccess.mockResolvedValue({
+            organizationId: 'org-1',
+            membership: { plan: { catalogSourcePlanId: 'inherited', allowedModels: [] } }
+        })
+        membershipService.isModelAllowed.mockReturnValue(true)
+        membershipService.hasConsumableBalance.mockResolvedValue(false)
+        const models = Array.from({ length: 350 }, (_, index) => ({
+            model: 'model-' + index,
+            model_type: AiModelTypeEnum.LLM,
+            deprecated: index === 0
+        }))
+        providersService.getProvider.mockReturnValue({
+            getProviderModels: () => models,
+            getProviderSchema: () => ({ provider: 'openai' })
+        })
+        queryBus.execute.mockImplementation(async (query: FindCopilotModelsQuery) =>
+            query.type === AiModelTypeEnum.LLM
+                ? [
+                      { id: 'copilot-1', organizationId: null, providerWithModels: { models } },
+                      { id: 'another-tenant-connection', organizationId: 'org-other', providerWithModels: { models } }
+                  ]
+                : []
+        )
+        const { items } = await service.getPlanCatalog()
+        expect(items).toHaveLength(models.length)
+        expect(items[0]).toMatchObject({
+            model: 'model-0',
+            allowed: false,
+            unavailableReason: ModelAccessUnavailableReasonEnum.ModelDisabled
+        })
+        expect(items[1]).toMatchObject({
+            model: 'model-1',
+            allowed: true,
+            unavailableReason: ModelAccessUnavailableReasonEnum.QuotaExhausted
+        })
+        expect(items[1]).not.toHaveProperty('grant')
+        expect(items[1]).not.toHaveProperty('pendingRequest')
+        expect(copilotRepository.find).toHaveBeenCalledTimes(2)
+        expect(copilotRepository.find.mock.calls[1][0].where.id).toEqual(In(['copilot-1']))
+        expect(providerModelRepository.find).toHaveBeenCalledTimes(1)
+        expect(copilotRepository.findOne).not.toHaveBeenCalled()
+        expect(providerModelRepository.findOne).not.toHaveBeenCalled()
+        expect(membershipService.hasConsumableBalance).toHaveBeenCalledTimes(1)
     })
 
     it('exposes organization models as direct access when organization membership is disabled', async () => {
@@ -62,18 +151,20 @@ describe('ModelAccessService catalog', () => {
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org-1')
         jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
         const { copilotRepository, membershipService, queryBus, service } = createFixture()
-        copilotRepository.findOne.mockResolvedValue({
-            id: 'copilot-1',
-            tenantId: 'tenant-1',
-            organizationId: 'org-1',
-            name: 'Organization Provider',
-            enabled: true,
-            modelProvider: {
-                id: 'provider-1',
-                providerName: 'openai',
-                isValid: true
+        copilotRepository.find.mockResolvedValue([
+            {
+                id: 'copilot-1',
+                tenantId: 'tenant-1',
+                organizationId: 'org-1',
+                name: 'Organization Provider',
+                enabled: true,
+                modelProvider: {
+                    id: 'provider-1',
+                    providerName: 'openai',
+                    isValid: true
+                }
             }
-        })
+        ])
         membershipService.findModelAccess.mockResolvedValue(null)
         membershipService.isMembershipPlanEnabled.mockImplementation(async ({ organizationId }) => !organizationId)
         queryBus.execute.mockImplementation(async (query: FindCopilotModelsQuery) =>
@@ -118,7 +209,7 @@ describe('ModelAccessService catalog', () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('creator-user')
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(null)
-        const { membershipService, publicationRepository, queryBus, service, userRepository } = createFixture()
+        const { membershipService, publicationRepository, queryBus, service, userRepository } = catalogFixture()
         userRepository.findOne.mockResolvedValue({
             id: 'creator-user',
             type: UserType.USER,
@@ -179,7 +270,7 @@ describe('ModelAccessService catalog', () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('creator-user')
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(null)
-        const { grantQueryBuilder, membershipService, queryBus, service, userRepository } = createFixture()
+        const { grantQueryBuilder, membershipService, queryBus, service, userRepository } = catalogFixture()
         userRepository.findOne.mockResolvedValue({
             id: 'creator-user',
             type: UserType.USER,
@@ -408,11 +499,15 @@ describe('ModelAccessService catalog', () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('creator-user')
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(null)
-        const { providerModelRepository, queryBus, service } = createFixture()
-        providerModelRepository.findOne.mockResolvedValue({
-            modelName: 'invalid-custom',
-            isValid: false
-        })
+        const { providerModelRepository, queryBus, service } = catalogFixture()
+        providerModelRepository.find.mockResolvedValue([
+            {
+                providerId: 'provider-1',
+                modelType: AiModelTypeEnum.LLM,
+                modelName: 'invalid-custom',
+                isValid: false
+            }
+        ])
         queryBus.execute.mockImplementation(async (query: FindCopilotModelsQuery) =>
             query.type === AiModelTypeEnum.LLM
                 ? [
@@ -447,12 +542,14 @@ describe('ModelAccessService catalog', () => {
             ],
             canRequest: false
         })
-        expect(providerModelRepository.findOne).toHaveBeenCalledWith({
+        expect(providerModelRepository.findOne).not.toHaveBeenCalled()
+        expect(providerModelRepository.find).toHaveBeenCalledTimes(1)
+        expect(providerModelRepository.find).toHaveBeenCalledWith({
             where: {
                 tenantId: 'tenant-1',
-                providerId: 'provider-1',
-                modelType: AiModelTypeEnum.LLM,
-                modelName: 'invalid-custom'
+                providerId: In(['provider-1']),
+                modelType: In([AiModelTypeEnum.LLM]),
+                modelName: In(['invalid-custom'])
             }
         })
         expect(
@@ -469,17 +566,19 @@ describe('ModelAccessService catalog', () => {
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('creator-user')
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(null)
         const { copilotRepository, providersService, queryBus, service, userRepository } = createFixture()
-        copilotRepository.findOne.mockResolvedValue({
-            id: 'copilot-1',
-            tenantId: 'tenant-1',
-            organizationId: null,
-            enabled: true,
-            modelProvider: {
-                id: 'provider-1',
-                providerName: 'siliconflow',
-                isValid: true
+        copilotRepository.find.mockResolvedValue([
+            {
+                id: 'copilot-1',
+                tenantId: 'tenant-1',
+                organizationId: null,
+                enabled: true,
+                modelProvider: {
+                    id: 'provider-1',
+                    providerName: 'siliconflow',
+                    isValid: true
+                }
             }
-        })
+        ])
         providersService.getProvider.mockReturnValue({
             getProviderModels: jest.fn().mockReturnValue([
                 {
@@ -553,22 +652,24 @@ describe('ModelAccessService catalog', () => {
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('creator-user')
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(null)
         const { copilotRepository, membershipService, providersService, queryBus, service } = createFixture()
-        copilotRepository.findOne.mockResolvedValue({
-            id: 'copilot-1',
-            tenantId: 'tenant-1',
-            organizationId: null,
-            name: 'Primary',
-            enabled: true,
-            copilotModel: {
-                model: 'configured-candidate',
-                modelType: AiModelTypeEnum.LLM
-            },
-            modelProvider: {
-                id: 'provider-1',
-                providerName: 'openai',
-                isValid: true
+        copilotRepository.find.mockResolvedValue([
+            {
+                id: 'copilot-1',
+                tenantId: 'tenant-1',
+                organizationId: null,
+                name: 'Primary',
+                enabled: true,
+                copilotModel: {
+                    model: 'configured-candidate',
+                    modelType: AiModelTypeEnum.LLM
+                },
+                modelProvider: {
+                    id: 'provider-1',
+                    providerName: 'openai',
+                    isValid: true
+                }
             }
-        })
+        ])
         providersService.getProvider.mockReturnValue({
             getProviderModels: jest.fn().mockReturnValue([
                 {
@@ -620,6 +721,13 @@ describe('ModelAccessService catalog', () => {
             ]
         })
 
+        await expect(service.getPlanCatalog()).resolves.toMatchObject({
+            items: [{ model: 'plan-model', planIncluded: true, allowed: true }]
+        })
+        expect(membershipService.hasConsumableBalance).toHaveBeenCalledTimes(1)
+        expect(membershipService.findModelAccess).toHaveBeenCalledTimes(1)
+        expect(copilotRepository.find).toHaveBeenCalledTimes(1)
+        expect(copilotRepository.findOne).not.toHaveBeenCalled()
         await expect(service.getCatalog()).resolves.toMatchObject({
             items: expect.arrayContaining([
                 expect.objectContaining({
@@ -645,7 +753,7 @@ describe('ModelAccessService catalog', () => {
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org-1')
         jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
         const { copilotRepository, membershipService, providersService, queryBus, service } = createFixture()
-        copilotRepository.findOne.mockResolvedValue({
+        const tenantCopilot = {
             id: 'copilot-1',
             tenantId: 'tenant-1',
             organizationId: null,
@@ -656,7 +764,7 @@ describe('ModelAccessService catalog', () => {
                 providerName: 'openai',
                 isValid: true
             }
-        })
+        }
         providersService.getProvider.mockReturnValue({
             getProviderModels: jest.fn().mockReturnValue([
                 {
@@ -679,19 +787,23 @@ describe('ModelAccessService catalog', () => {
                 }
             }
         })
-        copilotRepository.find.mockResolvedValue([
-            {
-                id: 'organization-copilot',
-                tenantId: 'tenant-1',
-                organizationId: 'org-1',
-                enabled: true,
-                modelProvider: {
-                    id: 'organization-provider',
-                    providerName: 'openai',
-                    isValid: true
-                }
-            }
-        ])
+        copilotRepository.find.mockImplementation(({ where }) =>
+            where.organizationId
+                ? [
+                      {
+                          id: 'organization-copilot',
+                          tenantId: 'tenant-1',
+                          organizationId: 'org-1',
+                          enabled: true,
+                          modelProvider: {
+                              id: 'organization-provider',
+                              providerName: 'openai',
+                              isValid: true
+                          }
+                      }
+                  ]
+                : [tenantCopilot]
+        )
         membershipService.isModelAllowed.mockReturnValue(true)
         queryBus.execute.mockImplementation(async (query: FindCopilotModelsQuery) =>
             query.type === AiModelTypeEnum.LLM
@@ -713,6 +825,8 @@ describe('ModelAccessService catalog', () => {
                 : []
         )
 
+        await expect(service.getPlanCatalog()).resolves.toEqual({ items: [] })
+        expect(queryBus.execute).not.toHaveBeenCalled()
         await expect(service.getCatalog()).resolves.toMatchObject({
             items: [
                 expect.objectContaining({

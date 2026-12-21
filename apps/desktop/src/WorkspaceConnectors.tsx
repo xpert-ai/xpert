@@ -19,12 +19,14 @@ export function WorkspaceConnectors({
   target,
   webUrl,
   search,
-  revision
+  revision,
+  binding
 }: {
   target: WorkspaceTarget
   webUrl: string
   search: string
   revision: number
+  binding?: { provider: string; busy: boolean; onUse: (bindingId: string) => void }
 }) {
   const { workspaceId, organizationId } = target
   const [items, setItems] = useState<WorkspaceConnectorItem[]>([])
@@ -66,9 +68,11 @@ export function WorkspaceConnectors({
   }, [workspaceId, organizationId, revision, refresh])
   const reload = () => setRefresh((value) => value + 1)
   const detail = items.find((item) => item.provider === selected)
-  const filtered = items.filter((item) =>
-    (item.name + ' ' + item.description + ' ' + item.provider).toLowerCase().includes(search.trim().toLowerCase())
-  )
+  const filtered = binding
+    ? items.filter((item) => item.provider === binding.provider)
+    : items.filter((item) =>
+        (item.name + ' ' + item.description + ' ' + item.provider).toLowerCase().includes(search.trim().toLowerCase())
+      )
   if (error)
     return (
       <p role="alert" className="flex items-center gap-2 text-sm text-destructive">
@@ -121,14 +125,20 @@ export function WorkspaceConnectors({
             <span className="text-xs text-muted-foreground">
               {t(item.available ? statusLabels[item.status] : 'Unavailable')}
             </span>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!item.available || (!item.keyMethods.length && !item.hasWebMethods)}
-              onClick={() => setSelected(item.provider)}
-            >
-              {t('Configure connector')}
-            </Button>
+            {binding && item.status === 'active' && item.available && item.bindingId ? (
+              <Button size="sm" disabled={binding.busy} onClick={() => item.bindingId && binding.onUse(item.bindingId)}>
+                {t('Use this connection')}
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!item.available || (!item.keyMethods.length && !item.hasWebMethods)}
+                onClick={() => setSelected(item.provider)}
+              >
+                {t('Configure connector')}
+              </Button>
+            )}
           </div>
         </article>
       ))}

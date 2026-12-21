@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common'
 import { DiscoveryService, Reflector } from '@nestjs/core'
 import { QueryBus } from '@nestjs/cqrs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -5,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RequestContext, ProjectTypeProviderRegistry, type IProjectTypeProvider } from '@xpert-ai/plugin-sdk'
 import { type LoadedPluginRecord } from '@xpert-ai/server-core'
-import { projectTaskConfigurationSchema, RolesEnum, type IXpert, type IUser } from '@xpert-ai/contracts'
+import { projectTaskConfigurationSchema, RolesEnum, type I18nText, type IXpert, type IUser } from '@xpert-ai/contracts'
 import type { Repository } from 'typeorm'
 import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
 import { PublishedXpertAccessService } from '../../xpert/published-access/index'
@@ -36,7 +37,8 @@ const definition = {
 }
 const xpert = { id: 'assistant', organizationId: 'org', slug: 'automotive' } as IXpert
 
-function fixture(queryBus?: QueryBus) {
+function fixture(queryBus?: QueryBus, title: I18nText = definition.projectTypes[0].title) {
+    const app = { ...definition, projectTypes: [{ ...definition.projectTypes[0], title }] }
     const registry = new ProjectTypeProviderRegistry({} as DiscoveryService, new Reflector())
     const provider: IProjectTypeProvider = {
         resolve: jest.fn(async () => ({ ...desired, viewKey: 'automotive__cases', selectionId: 'case' })),
@@ -51,7 +53,7 @@ function fixture(queryBus?: QueryBus) {
         {
             packageName: '@example/automotive',
             scopeKey: 'org',
-            instance: { meta: { targetAppMeta: { xpert: { marketplace: { contents: [definition] } } } } }
+            instance: { meta: { targetAppMeta: { xpert: { marketplace: { contents: [app] } } } } }
         }
     ] as LoadedPluginRecord[]
     const installations = Object.assign({} as Repository<PluginApplicationInstallation>, {
@@ -203,6 +205,21 @@ describe('application Project types', () => {
             })
         ).toThrow()
     })
+    it('preserves plugin translations in the public Project type catalog and display snapshot', async () => {
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
+        const title = { en_US: 'Automotive Case', zh_Hans: '汽车案例', zh_Hant: '汽車案例' }
+        const { service } = fixture(undefined, title)
+        const { items } = await service.list()
+        expect(items.find((item) => item.projectTypeKey === ref.projectTypeKey)?.title).toEqual(title)
+        expect((await service.classification(ref)).projectTypeSnapshot?.title).toEqual(title)
+    })
+    it.each([
+        { title: ' Single language ', expected: 'Single language' },
+        { title: '  ', expected: 'case' },
+        { title: { en_US: '', zh_Hans: ' ' }, expected: 'case' }
+    ])('retains the fallback for plugin title $title', async ({ title, expected }) => {
+        expect((await fixture(undefined, title).service.resolve(ref)).title).toBe(expected)
+    })
     it('publishes business capacity in the type catalog without configuring an Agent', async () => {
         expect((await fixture().service.catalog()).find((type) => type.projectTypeKey === 'case')).toMatchObject({
             taskConcurrency: { maxConcurrentTasks: 4 }
@@ -214,6 +231,33 @@ describe('application Project types', () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
         jest.spyOn(RequestContext, 'getScope').mockReturnValue(undefined)
+    })
+
+    it('rejects an unregistered Assistant type without redirecting to the application primary', async () => {
+        const f = fixture()
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
+        const retired = { ...ref, projectTypeKey: 'retired' }
+        f.xperts.getAccessiblePublishedXpert.mockResolvedValue({
+            ...xpert,
+            options: { workspaceScope: { mode: 'project-required', projectType: retired } }
+        })
+        jest.spyOn(f.service, 'catalog').mockResolvedValue([
+            {
+                applicationKey: ref.applicationKey,
+                projectTypeKey: 'main',
+                applicationTitle: 'Cases',
+                title: 'App',
+                binding: { kind: 'project' },
+                available: true,
+                setupDirectory: {
+                    scenarios: [],
+                    entrypoints: [{ assistant: { primary: true }, projectTypeKey: 'main', sopKeys: ['one@1'] }]
+                }
+            }
+        ])
+        await expect(f.service.list(xpert.id)).rejects.toThrow(NotFoundException)
+        await expect(f.service.resolve(retired)).rejects.toThrow(NotFoundException)
+        await expect(f.service.forCreate(retired)).rejects.toThrow(NotFoundException)
     })
 
     it('limits application users to types declared by their authorized published assistants', async () => {

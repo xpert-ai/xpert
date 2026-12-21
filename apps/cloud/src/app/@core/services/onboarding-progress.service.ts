@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http'
 import { inject, Injectable } from '@angular/core'
-import { SystemOnboardingProgress } from '@xpert-ai/contracts'
+import type { SystemOnboardingProgress, SetupApplicationsContext } from '@xpert-ai/contracts'
 import { firstValueFrom } from 'rxjs'
 import { API_PREFIX, Store } from '../state'
 
@@ -14,6 +14,10 @@ export class OnboardingProgressService {
     const progress = await firstValueFrom(this.#http.get<SystemOnboardingProgress>(this.#url))
     this.#store.setOrganizationScope(progress.organization)
     return progress
+  }
+
+  applicationContext() {
+    return firstValueFrom(this.#http.get<SetupApplicationsContext>(API_PREFIX + '/system/setup/apps/context'))
   }
 
   completeModel() {

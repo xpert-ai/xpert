@@ -38,13 +38,13 @@ const providers: AssistantTriggerProvider[] = [
         mentions: {
           type: 'boolean',
           default: true,
-          title: label('Respond to @mentions in groups', '响应群聊中的 @提及')
+          title: label('Respond to @mentions in groups', '响应群组中的 @提及')
         },
         replies: { type: 'boolean', default: true, title: label('Respond to replies', '响应回复') },
         allGroupMessages: {
           type: 'boolean',
           default: false,
-          title: label('Receive all group messages', '接收所有群聊消息')
+          title: label('Receive all group messages', '接收所有群组消息')
         }
       }
     }

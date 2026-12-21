@@ -1,3 +1,4 @@
+import { llmRole } from '../../../../shared/remote-components/model-role'
 import { useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { Button } from '@xpert-ai/shadcn-ui'
@@ -5,7 +6,13 @@ import { SlidersHorizontal, ChevronDown, Plus } from '@/icons/hugeicons'
 import { identity, label, move, type Model, type Values, type Patch } from './model'
 import { Choice, Group, Num, Pending, Sort, Text, Toggle, useData } from './ui'
 import { useText } from './i18n'
-import { ModelCascader, display } from './model-cascader'
+import {
+    ModelCascader,
+    display,
+    distinguishConnections,
+    type Role,
+    type CatalogEntry
+} from '../../../../shared/remote-components/model-cascader'
 
 const catalogs = z.array(
     z.object({
@@ -15,6 +22,7 @@ const catalogs = z.array(
         model: z.string(),
         modelType: z.string(),
         label,
+        defaultRoles: z.array(llmRole).optional(),
         display: display.optional()
     })
 )
@@ -33,24 +41,18 @@ const rules = z.array(
 type PickerProps = {
     title: string
     value: Model | null
+    follow?: { role?: Role; select: (role: Role) => void }
     set: (value: Model | null) => void
     type?: string
     inherit?: boolean
     actions?: ReactNode
 }
 
-type CatalogEntry = {
-    id: string
-    label: string
-    model: string
-    copilotId: string
-    display: z.output<typeof display>
-}
-
 export function useCatalog(type: string) {
     const { local, t } = useText()
     const source = useData('models', catalogs, { modelType: type })
     const items = source.data?.map<CatalogEntry>((m) => ({
+        defaultRoles: m.defaultRoles,
         id: identity(m),
         label: local(m.label, m.model) || m.model,
         model: m.model,
@@ -60,26 +62,7 @@ export function useCatalog(type: string) {
             connectionName: m.provider
         }
     }))
-    // A provider can expose the same model through multiple unnamed connections.
-    const rows = new Map<string, CatalogEntry[]>()
-    for (const item of items ?? []) {
-        const key = JSON.stringify([item.display.provider?.id, item.label, item.display.connectionName?.trim() || ''])
-        const group = rows.get(key) ?? []
-        group.push(item)
-        rows.set(key, group)
-    }
-    for (const group of rows.values()) {
-        if (group.length < 2) continue
-        const connections = new Set(group.map((item) => item.copilotId))
-        const uniquePrefixes = new Set([...connections].map((id) => id.slice(0, 8))).size === connections.size
-        for (const item of group) {
-            const name = item.display.connectionName?.trim() || t('modelConnection')
-            const suffix = uniquePrefixes ? item.copilotId.slice(0, 8) : item.copilotId
-            const connectionName = connections.size > 1 ? [name, suffix].join(' · ') : name
-            const detail = connections.size < group.length ? [connectionName, item.model].join(' / ') : connectionName
-            item.display = { ...item.display, connectionName: detail }
-        }
-    }
+    if (items) distinguishConnections(items, t('modelConnection'))
     return { ...source, data: items }
 }
 
@@ -90,6 +73,7 @@ export function ModelPicker({ type = 'llm', ...props }: PickerProps) {
 
 function ModelField({
     title,
+    follow,
     value,
     set,
     type = 'llm',
@@ -110,14 +94,23 @@ function ModelField({
     return (
         <div className="grid min-w-0 grid-cols-1 content-start gap-1.5">
             <ModelCascader
+                t={t}
                 title={title}
+                follow={
+                    follow && {
+                        ...follow,
+                        options: Object.fromEntries(
+                            catalog.flatMap((m) => (m.defaultRoles ?? []).map((role) => [role, m.id]))
+                        )
+                    }
+                }
                 value={id}
                 unavailableName={value?.model}
                 inherit={inherit}
                 actions={actions}
                 models={catalog}
                 set={(key) => {
-                    if (key === id) return
+                    if (!follow?.role && key === id) return
                     const item = catalog.find((m) => m.id === key)
                     set(item ? { model: item.model, copilotId: item.copilotId, modelType: type } : null)
                     expand(false)
@@ -193,7 +186,11 @@ export function Models({ models, patch }: { models: Values['models']; patch: Pat
                 catalog={items}
                 title={t('primaryModel')}
                 value={models.primary}
-                set={(primary) => patch('models', { ...models, primary })}
+                follow={{
+                    role: models.defaultModelRole,
+                    select: (defaultModelRole) => patch('models', { ...models, primary: null, defaultModelRole })
+                }}
+                set={(primary) => patch('models', { primary, allowed: models.allowed })}
             />
             <Group
                 title={t('alternativeModels')}

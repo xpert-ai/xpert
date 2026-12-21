@@ -17,7 +17,9 @@ import { ChatConversationThreadService } from './conversation-thread.service'
 import { readThreadSchema } from './thread-reference.contract'
 import { ThreadReferenceService } from './thread-reference.service'
 
-jest.mock('../ai/public-xpert-principal', () => ({ assertPublicXpertSessionConversationAccess: jest.fn() }))
+jest.mock('../authorization/assistant-conversation-access', () => ({
+    assertPublicXpertSessionConversationAccess: jest.fn()
+}))
 
 const integration = process.env.THREAD_REFERENCE_TEST_DATABASE_URL ? describe : describe.skip
 const id = (value: number) => `00000000-0000-4000-8000-${String(value).padStart(12, '0')}`

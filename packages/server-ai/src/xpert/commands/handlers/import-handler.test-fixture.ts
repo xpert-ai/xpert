@@ -10,6 +10,7 @@ jest.mock('@xpert-ai/contracts', () => ({
         TTS: 'tts'
     },
     DefaultModelRole: { Primary: 'primary' },
+    defaultModelDefinition: jest.requireActual('@xpert-ai/contracts').defaultModelDefinition,
     AiProviderRole: {
         Primary: 'primary'
     },

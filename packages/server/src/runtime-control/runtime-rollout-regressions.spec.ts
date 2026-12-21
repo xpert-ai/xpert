@@ -74,8 +74,9 @@ describe('Plugin rollout availability regressions', () => {
 		expect(replacement.lifecycle.readiness().status).toBe('ready')
 		expect(replacement.signaler.signal).not.toHaveBeenCalled()
 		await expect(replacement.coordinator.getPluginConvergenceStatus(queued.generation)).resolves.toMatchObject({
-			status: 'in_progress'
+			status: 'awaiting_restart'
 		})
+		expect(await redis.get('xpert:system:runtime:restart:active')).toBeNull()
 	})
 
 	it('cancels termination if its healthy peer disappears while requests drain', async () => {

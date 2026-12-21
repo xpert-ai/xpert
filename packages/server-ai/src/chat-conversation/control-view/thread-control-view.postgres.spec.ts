@@ -13,6 +13,8 @@ import { CopilotCheckpoint } from '../../copilot-checkpoint/copilot-checkpoint.e
 import { ThreadControlProjection } from './thread-control-projection.entity'
 import { threadGraphRevision } from '../thread-graph-revision'
 import { ExecutionControlEvidenceService } from '../../execution-control/execution-control-evidence.service'
+import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
+import { XpertAgentExecutionStatusEnum as ExecutionStatus } from '@xpert-ai/contracts'
 
 const url = process.env.XPERT_PAUSE_TEST_DATABASE_URL
 const integration = url ? describe : describe.skip
@@ -40,6 +42,156 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
         } finally {
             reader.mockRestore()
         }
+    })
+
+    it('exposes termination for an active pipeline execution without a thread run-control row', async () => {
+        await f.db.manager.update(
+            ChatConversationThread,
+            { threadId: f.threadId },
+            { runControl: null, status: 'busy' }
+        )
+        await f.db.manager.update(
+            XpertAgentExecution,
+            { id: f.executionId },
+            { status: ExecutionStatus.RUNNING, metadata: {} }
+        )
+
+        const { controlView } = await f.views.read(f.threadId)
+        expect(controlView).toMatchObject({
+            runId: f.executionId,
+            actions: { canPause: false, canTerminate: true }
+        })
+    })
+
+    it('exposes termination for an active external Assistant execution without a thread run-control row', async () => {
+        await f.db.manager.update(
+            ChatConversationThread,
+            { threadId: f.threadId },
+            { runControl: null, status: 'busy' }
+        )
+        await f.db.manager.update(
+            XpertAgentExecution,
+            { id: f.executionId },
+            { status: ExecutionStatus.PENDING, metadata: { invocationKind: 'external_assistant' } }
+        )
+
+        const { controlView } = await f.views.read(f.threadId)
+        expect(controlView).toMatchObject({
+            runId: f.executionId,
+            actions: { canPause: false, canTerminate: true }
+        })
+    })
+
+    it('exposes termination for an active root even when the thread status is stale idle', async () => {
+        await f.db.manager.update(
+            ChatConversationThread,
+            { threadId: f.threadId },
+            { runControl: null, status: 'idle' }
+        )
+        await f.db.manager.update(
+            XpertAgentExecution,
+            { id: f.executionId },
+            { status: ExecutionStatus.RUNNING, metadata: {} }
+        )
+
+        const { controlView } = await f.views.read(f.threadId)
+        expect(controlView).toMatchObject({
+            runId: f.executionId,
+            actions: { canPause: false, canTerminate: true }
+        })
+    })
+
+    it('keeps the active root execution ahead of an active child Assistant execution', async () => {
+        await f.db.manager.update(
+            ChatConversationThread,
+            { threadId: f.threadId },
+            { runControl: null, status: 'busy' }
+        )
+        const childId = randomUUID()
+        await f.db.manager.insert(XpertAgentExecution, {
+            ...f.tenant,
+            id: childId,
+            threadId: f.threadId,
+            parentId: f.executionId,
+            status: ExecutionStatus.RUNNING,
+            metadata: { invocationKind: 'external_assistant' }
+        })
+
+        const { controlView } = await f.views.read(f.threadId)
+        expect(controlView).toMatchObject({
+            runId: f.executionId,
+            actions: { canPause: false, canTerminate: true }
+        })
+    })
+
+    it('does not retarget a stale run-control view to a replacement root execution', async () => {
+        const replacementId = randomUUID()
+        await f.db.manager.update(XpertAgentExecution, { id: f.executionId }, { status: ExecutionStatus.SUCCESS })
+        await f.db.manager.insert(XpertAgentExecution, {
+            ...f.tenant,
+            id: replacementId,
+            threadId: f.threadId,
+            status: ExecutionStatus.RUNNING,
+            metadata: {}
+        })
+
+        const { controlView } = await f.views.read(f.threadId)
+        expect(controlView.runId).toBe(f.executionId)
+        expect(controlView.actions.canTerminate).toBe(false)
+    })
+
+    it.each(['paused', 'input_wait', 'pausing'] as const)(
+        'keeps termination for an interrupted execution in %s control state',
+        async (state) => {
+            if (state === 'paused') await f.pause()
+            else if (state === 'input_wait') {
+                await f.control.stageInput(f.threadId, f.executionId, ['input'])
+                await f.control.finish(f.threadId, f.executionId, 'interrupted', null, { tasks: [] })
+            } else await f.control.requestPause(f.threadId, f.executionId)
+            await f.db.manager.update(
+                XpertAgentExecution,
+                { id: f.executionId },
+                { status: ExecutionStatus.INTERRUPTED }
+            )
+
+            const { controlView } = await f.views.read(f.threadId)
+            expect(controlView.actions.canPause).toBe(false)
+            expect(controlView.actions.canTerminate).toBe(true)
+        }
+    )
+
+    it('does not retain termination for a settling control with no attached work', async () => {
+        await f.db.manager.update(XpertAgentExecution, { id: f.executionId }, { status: ExecutionStatus.SUCCESS })
+        await f.db.manager.update(
+            ChatConversationThread,
+            { threadId: f.threadId },
+            { status: 'busy', runControl: { executionId: f.executionId, state: 'settling' } }
+        )
+
+        const { controlView } = await f.views.read(f.threadId)
+        expect(controlView.state).toBe('settling')
+        expect(controlView.actions.canTerminate).toBe(false)
+    })
+
+    it('keeps termination while settling attached work is still active', async () => {
+        const parent = await f.tasks.execution(f.executionId)
+        const child = await f.tasks.register({
+            ...f.tenant,
+            kind: 'mcp-operation',
+            resourceId: randomUUID(),
+            parent: { version: 2, targetId: parent.id }
+        })
+        await f.tasks.claim(child.id)
+        await f.db.manager.update(XpertAgentExecution, { id: f.executionId }, { status: ExecutionStatus.SUCCESS })
+        await f.db.manager.update(
+            ChatConversationThread,
+            { threadId: f.threadId },
+            { status: 'busy', runControl: { executionId: f.executionId, state: 'settling' } }
+        )
+
+        const { controlView } = await f.views.read(f.threadId)
+        expect(controlView.state).toBe('settling')
+        expect(controlView.actions.canTerminate).toBe(true)
     })
 
     it('keeps accepted termination visible across refresh/replicas until the actual tool exits', async () => {

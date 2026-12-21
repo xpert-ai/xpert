@@ -28,7 +28,7 @@ import { In, Repository } from 'typeorm'
 import { AssertChatConversationAccessQuery } from '../../chat-conversation/queries/conversation-assert-access.query'
 import { ChatMessage } from '../../chat-message/chat-message.entity'
 import { messageOffersWidgetAction, widgetActionFields } from './message-widget-action.schema'
-import { assertPublicXpertSessionConversationAccess } from '../public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../authorization/assistant-conversation-access'
 
 @Public()
 @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT)

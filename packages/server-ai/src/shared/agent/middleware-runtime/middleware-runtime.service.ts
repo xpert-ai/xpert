@@ -1,6 +1,7 @@
 import { ICopilotModel, IXpertAgentExecution } from '@xpert-ai/contracts'
 import { Inject, Injectable } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
+import { bindWorkspaceAccess, isWorkspaceAccessCapability } from './workspace-access'
 import { scopedPipelineCommands } from './pipeline-commands'
 import { ProjectPipelineCommandsRuntimeCapability } from '@xpert-ai/plugin-sdk'
 import {
@@ -168,12 +169,14 @@ export class AgentMiddlewareRuntimeService {
                 // The parent factory accepts trusted host scopes only. Never expose it to middleware.
                 get: <T>(key: RuntimeCapabilityKey<T> | string) => {
                     const id = typeof key === 'string' ? key : key.id
-                    return id === ConnectorRuntimeFactoryCapability.id
+                    return id === ConnectorRuntimeFactoryCapability.id || isWorkspaceAccessCapability(id)
                         ? undefined
                         : this.platformCapabilities.get<T>(id)
                 }
             }
         )
+        if (connectorAuthority === 'host' && !authorizedView?.draftConnectors)
+            bindWorkspaceAccess(capabilities, this.platformCapabilities, scope)
         const pipelines = this.platformCapabilities.get(ProjectPipelineCommandsRuntimeCapability)
         if (pipelines && scope.projectId)
             capabilities.register(

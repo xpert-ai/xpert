@@ -5,7 +5,9 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({ RequestContext: { currentApiPrincipal
 jest.mock('../../../artifacts/artifacts.service', () => ({ ArtifactsService: class {} }))
 jest.mock('../../conversation.service', () => ({ ChatConversationService: class {} }))
 jest.mock('../../../chat-message/chat-message.service', () => ({ ChatMessageService: class {} }))
-jest.mock('../../../ai/public-xpert-principal', () => ({ assertPublicXpertSessionConversationAccess: jest.fn() }))
+jest.mock('../../../authorization/assistant-conversation-access', () => ({
+    assertPublicXpertSessionConversationAccess: jest.fn()
+}))
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ApiKeyBindingType, SecretTokenBindingType, type IApiPrincipal } from '@xpert-ai/contracts'
 import { Test, type TestingModule } from '@nestjs/testing'
@@ -16,7 +18,7 @@ import { ReadConversationArtifactCommand } from '../read-conversation-artifact.c
 import { ChatConversationService } from '../../conversation.service'
 import { ChatMessageService } from '../../../chat-message/chat-message.service'
 import { ArtifactsService } from '../../../artifacts/artifacts.service'
-import { assertPublicXpertSessionConversationAccess } from '../../../ai/public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../../authorization/assistant-conversation-access'
 
 @Injectable()
 class ArtifactConsumer {

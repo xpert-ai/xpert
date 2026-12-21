@@ -15,6 +15,7 @@ import { AssistantOperations, AssistantRuntimeOperations as Runtime } from './as
 
 const assistantActions = new Set<ActionKey>([
     AssistantOperations.Read,
+    AssistantOperations.ReadProjectDirectory,
     AssistantOperations.Chat,
     AssistantOperations.CreateConversation,
     AssistantOperations.ManageOwnConversation,
@@ -101,6 +102,11 @@ export class AssistantPolicy implements ResourceAccessPolicy {
             }
             return { resourceId: resource.xpertId, role: 'visitor' }
         }
+        if (
+            action === AssistantOperations.ReadProjectDirectory &&
+            (!context.http || !['GET', 'HEAD'].includes(context.http.method))
+        )
+            return
         if (workbenchActions.has(action)) {
             const { hostType, hostId } = context.http.params
             if (hostType !== 'agent' || hostId !== resource.xpertId) return

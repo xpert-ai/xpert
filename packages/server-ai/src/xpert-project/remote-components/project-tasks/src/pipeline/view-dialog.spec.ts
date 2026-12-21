@@ -162,7 +162,6 @@ jest.mock('./swimlane', () => ({
         )
     ]
 }))
-jest.mock('./timeline', () => ({ ExecutionTimeline: () => null }))
 
 describe('node workbench navigation', () => {
     const graph = approvalGraphFixture()
@@ -391,7 +390,11 @@ it('restores approval expansion, the service lane filter and its selection when 
     const open = async (focus: PipelineFocus) => {
         await act(async () =>
             root.render(
-                React.createElement(PipelineView, { locale: 'en-US', initialFocus: focus, onTask: () => undefined })
+                React.createElement(PipelineView, {
+                    locale: 'en-US',
+                    initialFocus: focus,
+                    onTask: () => undefined
+                })
             )
         )
     }
@@ -422,6 +425,7 @@ it('restores approval expansion, the service lane filter and its selection when 
         await close()
         await open(restoreTaskView(saved, { pipelineInstanceId: id }))
         expectExpanded()
+        expect(button('Execution timeline')).toBeUndefined()
         await act(async () => button('Expand approval steps')!.click())
         const collapsed = getTaskViewState()
         expect(collapsed).toMatchObject({ showApprovalSteps: false, pipelineLane: '', selectedLane: '' })

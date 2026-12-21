@@ -1,4 +1,6 @@
 import { projectOverviewAction } from './services/project-action.policy'
+import { AssistantOperations } from '../authorization/assistant-operations'
+import { type CreateProjectInput, ProjectApplicationService } from './services/project-application.service'
 import { projectReadScope } from '../authorization/project.policy'
 import { ConversationProjectMoveService } from './services/conversation-project-move'
 import { runtimeProject } from './dto/runtime-project'
@@ -8,13 +10,11 @@ import { XpertProjectTypeService } from './services/project-type.service'
 import {
     AIPermissionsEnum,
     SecretTokenBindingType,
-    type ConversationProjectMoveConfirmation,
     IKnowledgebase,
     IPagination,
     IXpertProject,
     IXpertProjectAsset,
     IXpertProjectAutomation,
-    IXpertProjectCreateInput,
     IXpertToolset,
     TXpertProjectMemberRole,
     TXpertProjectSkillFile
@@ -113,7 +113,8 @@ export class XpertProjectController extends XpertProjectPlanningController {
         private readonly projectWorkspaceFilesService: XpertProjectWorkspaceFilesService,
         @Inject(VOLUME_CLIENT)
         private readonly volumeClient: VolumeClient,
-        private readonly conversationMoves: ConversationProjectMoveService
+        private readonly conversationMoves: ConversationProjectMoveService,
+        private readonly projectApplication: ProjectApplicationService
     ) {
         super(service, planService, activityService, automationService)
     }
@@ -181,58 +182,8 @@ export class XpertProjectController extends XpertProjectPlanningController {
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_CREATE)
     @HttpCode(HttpStatus.CREATED)
     @Post()
-    async create(
-        @Body() entity: IXpertProjectCreateInput & Partial<Omit<ConversationProjectMoveConfirmation, 'target'>>
-    ): Promise<XpertProject> {
-        if ('moveFromConversationId' in entity) {
-            const { projectId } = await this.conversationMoves.confirm({
-                requestId: entity.requestId,
-                threadId: entity.threadId,
-                shareHistory: entity.shareHistory,
-                moveFromConversationId: entity.moveFromConversationId,
-                target: { mode: 'create', name: entity.name }
-            })
-            return this.service.findOne(projectId, { relations: ['owner', 'members', 'xperts', 'copilotModel'] })
-        }
-        const { xpertIds, toolsetIds, knowledgebaseIds, memberIds, ...projectInput } = entity
-        void toolsetIds
-        void knowledgebaseIds
-        const project = await this.service.createProject({
-            ...projectInput,
-            xpertIds,
-            status: projectInput.status ?? 'active',
-            settings: {
-                instruction: projectInput.settings?.instruction ?? '',
-                mode: projectInput.settings?.mode,
-                managementMode: projectInput.settings?.managementMode ?? 'simple'
-            }
-        })
-
-        const initialMemberIds = [
-            ...new Set(
-                (memberIds ?? []).map((id) => id?.trim()).filter((id): id is string => !!id && id !== project.ownerId)
-            )
-        ]
-
-        for (const memberId of initialMemberIds) await this.membershipService.add(project.id, memberId, 'member')
-
-        await this.planService.ensureDefaults(project.id)
-        await this.activityService.record(project.id, {
-            type: 'project.created',
-            summary: `Project ${project.name} created`,
-            entityType: 'project',
-            entityId: project.id,
-            payload: {
-                xpertCount: project.xperts?.length ?? 0,
-                // Deprecated direct capability selections are intentionally ignored.
-                toolsetCount: 0,
-                knowledgebaseCount: 0,
-                memberCount: initialMemberIds.length
-            }
-        })
-        return this.service.findOne(project.id, {
-            relations: ['owner', 'members', 'xperts', 'copilotModel']
-        })
+    async create(@Body() entity: CreateProjectInput): Promise<XpertProject> {
+        return this.projectApplication.create(entity)
     }
 
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
@@ -261,9 +212,12 @@ export class XpertProjectController extends XpertProjectPlanningController {
     }
 
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
+    @AllowClientSecretBindings(SecretTokenBindingType.PUBLIC)
+    @ResourceEndpointPermission(AIPermissionsEnum.CHAT_VIEW)
+    @ResourceAction(AssistantOperations.ReadProjectDirectory)
     @Get('available')
     async findAvailable(
-        @Query('xpertId') xpertId: string,
+        @Query('xpertId') xpertId?: string,
         @Query('status') status?: 'active' | 'archived' | 'all',
         @Query('skip') skip?: string,
         @Query('take') take?: string,
@@ -273,28 +227,17 @@ export class XpertProjectController extends XpertProjectPlanningController {
         @Query('unclassified') unclassified?: string,
         @Query('manageableOnly') manageableOnly?: string
     ) {
-        if (!xpertId?.trim()) {
-            throw new BadRequestException(
-                t('server-ai:Error.ProjectXpertIdRequired', { defaultValue: 'A Project Xpert ID is required' })
-            )
-        }
-        const page = await this.service.findAvailableForXpert({
-            xpertId: xpertId.trim(),
-            ...(manageableOnly === 'true' ? { manageableOnly: true } : {}),
-            filter: { applicationKey, projectTypeKey, search, unclassified: unclassified === 'true' },
+        return this.projectApplication.available({
+            xpertId,
             status,
-            skip: Math.max(Number(skip) || 0, 0),
-            take: Math.min(Math.max(Number(take) || 25, 1), 100)
+            skip,
+            take,
+            applicationKey,
+            projectTypeKey,
+            search,
+            unclassified,
+            manageableOnly
         })
-        return {
-            ...page,
-            items: page.items.map((project) => ({
-                ...runtimeProject(project),
-                myRole: project.myRole,
-                canEdit: project.canEdit,
-                canManage: project.canManage
-            }))
-        }
     }
 
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
@@ -407,10 +350,7 @@ export class XpertProjectController extends XpertProjectPlanningController {
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
     @UseGuards(XpertProjectGuard)
     async getXpertProject(@Param('id') id: string) {
-        const project = await this.service.findOne(id, {
-            relations: ['createdBy', 'owner', 'members', 'xperts', 'copilotModel']
-        })
-        return runtimeProject(new XpertProjectDto(project))
+        return this.projectApplication.get(id)
     }
 
     @Post(':id/duplicate')
@@ -883,17 +823,7 @@ export class XpertProjectController extends XpertProjectPlanningController {
     @Get(':id/files')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
     async readFiles(@Param('id') id: string, @Query('deepth') deepth: number, @Query('path') path: string) {
-        const project = await this.service.findOne(id, { relations: ['createdBy'] })
-        const client = await this.volumeClient
-            .resolve({
-                tenantId: project.tenantId,
-                userId: project.ownerId,
-                catalog: 'projects',
-                projectId: project.id
-            })
-            .ensureRoot()
-
-        return await client.list({ path, deepth })
+        return this.projectApplication.files(id, deepth, path)
     }
 
     @Post(':id/file/upload')

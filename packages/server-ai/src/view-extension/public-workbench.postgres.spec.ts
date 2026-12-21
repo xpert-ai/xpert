@@ -88,7 +88,8 @@ integration('public Workbench conversation ownership / PostgreSQL', () => {
                 resolve: async () => ({ instanceId: 'assistant', currentId: 'assistant', versionIds: ['assistant'] })
             } as never,
             { resolveInstallation: async () => null } as never,
-            { evaluateMany: jest.fn() }
+            { evaluateMany: jest.fn() },
+            { execute: jest.fn().mockResolvedValue([]) }
         )
     })
     beforeEach(() => {

@@ -9,19 +9,54 @@ const {
   installation,
   templateResult
 } = require('./fixtures/discovery-catalog.cjs')
-const { mountCatalog } = require('./helpers/catalog-renderer.cjs')
+const { mountCatalog, mountApplicationEditor } = require('./helpers/catalog-renderer.cjs')
 
-test('expert access and application status still refresh when returning to Bosi', async (t) => {
+test('discovery embeds one live application view and forwards search and refresh without a second catalog load', async (t) => {
+  let props,
+    mounts = 0
+  function View(input) {
+    props = input
+    React.useEffect(() => {
+      mounts++
+      input.onCount(24)
+    }, [])
+    return React.createElement('div', { 'data-remote-apps': '' })
+  }
+  const ui = await mountCatalog(t, defaultResult, undefined, View)
+  await ui.click('Apps')
+  const initial = mounts
+  assert.equal(props.mode, 'discover')
+  assert.equal(props.organizationId, 'organization-one')
+  assert.equal(ui.count('listCatalog', 'applications'), 0)
+  assert.match(document.body.textContent, /Apps\s*24/)
+  const input = document.querySelector('[aria-label="Search catalog"]')
+  await React.act(() => {
+    Object.getOwnPropertyDescriptor(ui.dom.window.HTMLInputElement.prototype, 'value').set.call(input, 'finance')
+    input.dispatchEvent(new ui.dom.window.Event('input', { bubbles: true }))
+  })
+  assert.equal(props.search, 'finance')
+  await ui.activate()
+  assert.equal(props.revision, 1)
+  assert.equal(mounts, initial)
+  assert.equal(ui.count('listCatalog', 'applications'), 0)
+  await React.act(() => props.onBusy(true))
+  assert.equal(document.querySelector('[aria-label="Close discovery"]').disabled, true)
+})
+test('activation refreshes expert access and leaves application refresh to the remote view', async (t) => {
   const view = await mountCatalog(t, defaultResult)
   await view.activate()
   assert.equal(view.count('listCatalog', 'experts'), 2)
   await view.click('Apps')
   await view.activate()
-  assert.equal(view.count('listCatalog', 'applications'), 2)
+  assert.equal(view.count('listCatalog', 'applications'), 0)
 })
 
-test('dialog caches the installation catalog without workspace controls, refreshes explicitly, and resets with organization', async (t) => {
-  const view = await mountCatalog(t, defaultResult)
+test('dialog caches plugins, refreshes explicitly, and resets with organization', async (t) => {
+  let props
+  const view = await mountCatalog(t, defaultResult, undefined, (input) => {
+    props = input
+    return null
+  })
   assert.equal(view.count('listCatalog', 'experts'), 1, 'StrictMode replay shares the pending load')
   await view.click('Apps')
   await view.click('Plugins')
@@ -33,59 +68,64 @@ test('dialog caches the installation catalog without workspace controls, refresh
   await view.click('Plugins')
   assert.equal(document.querySelector('[aria-label="Installed plugins"]'), section)
   assert.equal(view.count('pluginLibrary'), 1, 'returning to the plugin tab does not reload')
-  assert.equal(view.count('listCatalog', 'applications'), 1)
+  assert.equal(view.count('listCatalog', 'applications'), 0)
   await view.click('Refresh catalog')
   assert.equal(view.count('pluginLibrary'), 2)
   await view.click('Apps')
   await view.click('Refresh catalog')
-  assert.equal(view.count('listCatalog', 'applications'), 2)
+  assert.equal(view.count('listCatalog', 'applications'), 0)
+  assert.equal(props.revision, 1)
   await view.render('organization-two')
   assert.equal(view.count('listCatalog', 'experts'), 2)
   assert.equal(document.querySelector('[aria-label="Installed plugins"]'), null)
   await view.click('Apps')
-  assert.equal(view.count('listCatalog', 'applications'), 3)
+  assert.equal(props.organizationId, 'organization-two')
+  assert.equal(props.revision, 0)
+  assert.equal(view.count('listCatalog', 'applications'), 0)
 })
 
-test('refreshing application settings updates its cached status without reloading or remounting the list', async (t) => {
+test('refreshing advanced settings reports the new installation status to its host', async (t) => {
+  let status
   let ready = false
-  const view = await mountCatalog(t, (method, input) =>
-    method === 'applicationSetup'
-      ? {
-          application: { ...app, status: ready ? 'ready' : 'initializing', botId: ready ? 'bot' : null },
-          canInitialize: false,
-          reason: '',
-          defaultEmbeddingModelId: '',
-          defaultVisionModelId: '',
-          requireEmbedding: false,
-          requireVision: false,
-          embeddingModels: [],
-          visionModels: [],
-          toolsetRequirements: []
-        }
-      : defaultResult(method, input)
+  const view = await mountApplicationEditor(
+    t,
+    app,
+    (method, input) =>
+      method === 'applicationSetup'
+        ? {
+            application: { ...app, status: ready ? 'ready' : 'initializing', botId: ready ? 'bot' : null },
+            canInitialize: false,
+            reason: '',
+            defaultEmbeddingModelId: '',
+            defaultVisionModelId: '',
+            requireEmbedding: false,
+            requireVision: false,
+            embeddingModels: [],
+            visionModels: [],
+            toolsetRequirements: []
+          }
+        : defaultResult(method, input),
+    {
+      onItemUpdated: (item) => {
+        status = item.status
+      }
+    }
   )
-  await view.click('Apps')
-  const card = document.querySelector('[data-app="meetings"]')
-  await view.click('Meetings')
-  assert.equal(card.querySelector('[data-status]').dataset.status, 'initializing')
+  assert.equal(status, 'initializing')
   ready = true
   await view.click('Refresh settings')
   assert.ok(document.querySelector('form').textContent.includes('Installation complete.'))
-  await view.click('Back to catalog')
-  assert.equal(document.querySelector('[data-app="meetings"]'), card)
-  assert.equal(card.querySelector('[data-status]').dataset.status, 'ready')
-  assert.equal(view.count('listCatalog', 'applications'), 1)
+  assert.equal(status, 'ready')
+  assert.equal(view.count('listCatalog', 'applications'), 0)
 })
 
-test('a completed installation invalidates catalogs even if opening the assistant fails', async (t) => {
-  let installed = false
-  const view = await mountCatalog(
+test('the host is notified of installation even if opening the assistant fails', async (t) => {
+  let installed = 0
+  const view = await mountApplicationEditor(
     t,
+    app,
     (method, input) => {
-      if (method === 'initializeApplication') {
-        installed = true
-        return { botId: 'bot' }
-      }
+      if (method === 'initializeApplication') return { botId: 'bot' }
       if (method === 'applicationSetup')
         return {
           application: app,
@@ -99,26 +139,21 @@ test('a completed installation invalidates catalogs even if opening the assistan
           visionModels: [],
           toolsetRequirements: []
         }
-      if (method === 'listCatalog' && input === 'applications')
-        return [{ ...app, status: installed ? 'ready' : 'not_installed', botId: installed ? 'bot' : null }]
       return defaultResult(method, input)
     },
-    async () => {
-      throw new Error('Assistant not published yet')
+    {
+      onInstalled: () => {
+        installed++
+      },
+      onUse: async () => {
+        throw new Error('Assistant not published yet')
+      }
     }
   )
-  await view.click('Plugins')
-  await view.click('Apps')
-  await view.click('Meetings')
   await view.click('Install & use')
   assert.ok(document.querySelector('form').textContent.includes('Assistant not published yet'))
   assert.equal(view.count('initializeApplication'), 1)
-  assert.equal(view.count('pluginLibrary'), 2, 'installation refreshes the previously visited plugin catalog')
-  await view.click('Back to catalog')
-  assert.equal(document.querySelector('[data-status]').dataset.status, 'ready')
-  assert.equal(view.count('listCatalog', 'applications'), 2)
-  await view.click('Digital experts')
-  assert.equal(view.count('listCatalog', 'experts'), 2)
+  assert.equal(installed, 1)
 })
 
 test('app tool selection blocks installation, survives refresh and submits only the selected configuration', async (t) => {
@@ -144,13 +179,11 @@ test('app tool selection blocks installation, survives refresh and submits only 
       }
     ]
   })
-  const view = await mountCatalog(t, (method, input) => {
+  const view = await mountApplicationEditor(t, app, (method, input) => {
     if (method === 'applicationSetup') return setup()
     if (method === 'initializeApplication') return { botId: 'installed' }
     return defaultResult(method, input)
   })
-  await view.click('Apps')
-  await view.click('Meetings')
   const submit = () => document.querySelector('button[type="submit"]')
   assert.equal(submit().disabled, true)
   await React.act(async () => {
@@ -182,7 +215,7 @@ test('app tool selection blocks installation, survives refresh and submits only 
 
 test('App primary model requires a choice, prefills the default, and preserves selection after initialization failure', async (t) => {
   let defaultPrimaryModelId = ''
-  const view = await mountCatalog(t, (method, input) => {
+  const view = await mountApplicationEditor(t, app, (method, input) => {
     if (method === 'applicationSetup')
       return {
         application: app,
@@ -206,8 +239,6 @@ test('App primary model requires a choice, prefills the default, and preserves s
     if (method === 'initializeApplication') throw new Error('The selected primary model is no longer available.')
     return defaultResult(method, input)
   })
-  await view.click('Apps')
-  await view.click('Meetings')
   const submit = () => document.querySelector('button[type="submit"]')
   const selector = () => document.getElementById('primary-model')
   assert.equal(selector().value, '')
@@ -232,7 +263,7 @@ test('App primary model requires a choice, prefills the default, and preserves s
 
 test('native tool configuration requires an enabled tool and refreshes the saved app binding', async (t) => {
   let saved = false
-  const view = await mountCatalog(t, (method, input) => {
+  const view = await mountApplicationEditor(t, app, (method, input) => {
     if (method === 'applicationSetup')
       return {
         application: { ...app, status: saved ? 'configuring' : 'not_installed' },
@@ -269,8 +300,6 @@ test('native tool configuration requires an enabled tool and refreshes the saved
     }
     return defaultResult(method, input)
   })
-  await view.click('Apps')
-  await view.click('Meetings')
   await view.click('New configuration')
   assert.equal(document.querySelector('button[type="submit"]').disabled, true)
   const save = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Save configuration')
@@ -401,6 +430,45 @@ test('template installation preselects an authorized tenant default without a Pr
   await view.click('Install & use')
   assert.deepEqual(JSON.parse(JSON.stringify(submitted.basic.copilotModel)), selected)
 })
+for (const follow of [true, false])
+  test('template installation preserves model follow intent: ' + follow, async (t) => {
+    const selected = { copilotId: 'tenant-connection', model: 'eligible', modelType: 'llm' }
+    let submitted
+    const view = await mountCatalog(t, (method, input) => {
+      if (method === 'createTemplateInstallation') {
+        submitted = input
+        return installation
+      }
+      const result = templateResult(method, input)
+      if (method === 'templateSetup')
+        return {
+          ...result,
+          hasPrimaryLanguageModel: false,
+          preflight: {
+            ...result.preflight,
+            requiresModel: true,
+            defaultModelId: 'tenant-default',
+            defaultModelRole: 'primary',
+            models: [{ id: 'tenant-default', label: 'Eligible', copilotModel: selected }]
+          }
+        }
+      return result
+    })
+    await view.click('Agent templates')
+    await view.click('View template')
+    await view.click('Import Assistant')
+    const button = [...document.querySelectorAll('button')].find((item) => item.textContent.includes('Install & use'))
+    assert.equal(button.disabled, false)
+    if (!follow) {
+      const label = [...document.querySelectorAll('label')].find((el) =>
+        el.textContent.includes('Follow system default model')
+      )
+      await React.act(async () => label.querySelector('button,input').click())
+    }
+    await view.click('Install & use')
+    if (follow) assert.equal(submitted.basic.copilotModel, undefined)
+    else assert.deepEqual(submitted.basic.copilotModel, selected)
+  })
 test('template setup resumes the same failed operation and restores it when reopened without reinstalling', async (t) => {
   let current = installation
   let opened
@@ -660,8 +728,7 @@ test('language changes replace cached catalog metadata without reinstalling temp
 
 test('App setup defaults to personal and rechecks the selected installation when its radio changes', async (t) => {
   const scoped = { ...app, installationScopes: ['organization', 'personal'], installationScope: 'personal' }
-  const view = await mountCatalog(t, (method, input) => {
-    if (method === 'listCatalog' && input === 'applications') return [scoped]
+  const view = await mountApplicationEditor(t, scoped, (method, input) => {
     if (method === 'applicationSetup')
       return {
         application: { ...scoped, installationScope: input.installationScope },
@@ -676,8 +743,6 @@ test('App setup defaults to personal and rechecks the selected installation when
       }
     return defaultResult(method, input)
   })
-  await view.click('Apps')
-  await view.click('Meetings')
   assert.equal(document.querySelector('input[value="personal"]').checked, true)
   await React.act(async () => document.querySelector('input[value="organization"]').click())
   assert.equal(document.querySelector('input[value="organization"]').checked, true)
@@ -752,4 +817,4 @@ test('workspace discovery gates writes and sends each resource action to the sel
 
 require('./fixtures/discovery-permissions.cjs')(mountCatalog)
 
-require('./fixtures/catalog-organization-settings.cjs')(mountCatalog)
+require('./fixtures/catalog-organization-settings.cjs')(mountApplicationEditor)

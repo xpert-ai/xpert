@@ -1,4 +1,4 @@
-// A focused multi-Assistant run uses its registered subject entry to select the Workbench host.
+// Dedicated node entries take precedence over the trusted initiating Assistant of a platform run.
 // Role names, the current client Bot and notification payloads never select an Assistant.
 import { NotFoundException } from '@nestjs/common'
 import { Query, QueryHandler, IQueryHandler } from '@nestjs/cqrs'
@@ -70,11 +70,22 @@ export class ProjectPipelineWorkbenchHandler implements IQueryHandler<ProjectPip
                     id: focus.pipelineNodeId,
                     roundId: round.id
                 }))
-            if (!instance || !run || (focus.pipelineNodeId && !node)) throw missing()
+            if (!instance || !round || !run || (focus.pipelineNodeId && !node)) throw missing()
             const origin = pipelineOriginSchema.safeParse(run.origin)
-            if (!focus.pipelineNodeId && instance.authority === 'platform' && origin.success && origin.data.assistant) {
-                // A lifecycle notice focuses the round on its trusted initiating host. Current access is rechecked below.
-                candidates = [origin.data.assistant.xpertId]
+            if (instance.authority === 'platform' && origin.success && origin.data.assistant) {
+                // The node selects the focus, not necessarily the host. Never fall back after a
+                // declared domain entry fails its own authorization or resolution.
+                if (node && (await this.workspace.hasNodeWorkbench(context, run, round))) {
+                    const entry = await this.workspace.entry(context, {
+                        instanceId: instance.id,
+                        roundId: round.id,
+                        pipelineNodeId: node.id
+                    })
+                    if (entry.kind !== 'assistant') throw missing()
+                    candidates = [entry.xpertId]
+                } else {
+                    candidates = [origin.data.assistant.xpertId]
+                }
             } else if (instance.authority === 'provider') {
                 // The registered application owns this pipeline. Resolve its persisted Project binding.
                 const entry = await this.projectTypes.entryForProject(context.projectId)

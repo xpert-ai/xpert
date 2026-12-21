@@ -4,6 +4,7 @@ import { applicationDetailQuerySchema } from '../../plugin-resource/application/
 import { applicationInitializeSchema } from '../../plugin-resource/application-toolsets/application-initialize.schema'
 import {
     applicationBindToolsetSchema,
+    applicationBindConnectorSchema,
     applicationSetupSchema
 } from '../../plugin-resource/application-setup/application-setup.schema'
 import { saveOrganizationSettingsSchema } from '../../plugin-resource/application-setup/organization-settings.schema'
@@ -20,6 +21,9 @@ export const setupApplicationsQuery = z.object({ installationScope: organization
 export const setupApplicationDetailQuery = applicationDetailQuerySchema.extend({ installationScope: organizationScope })
 export const setupApplicationInitialize = applicationInitializeSchema.refine(isOrganization).transform(inOrganization)
 export const setupApplicationPrepare = applicationSetupSchema.refine(isOrganization).transform(inOrganization)
+export const setupApplicationBindConnector = applicationBindConnectorSchema
+    .refine(isOrganization)
+    .transform(inOrganization)
 export const setupApplicationBindToolset = applicationBindToolsetSchema.refine(isOrganization).transform(inOrganization)
 export const setupApplicationSettings = saveOrganizationSettingsSchema
     .extend({ installationScope: organizationScope })

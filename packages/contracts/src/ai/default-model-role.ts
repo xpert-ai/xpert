@@ -17,6 +17,8 @@ export const DefaultModelRole = {
 } as const
 export const defaultModelRoleSchema = z.nativeEnum(DefaultModelRole)
 export type DefaultModelRole = z.output<typeof defaultModelRoleSchema>
+/** Purposes whose default binding is a language model. */
+export type LlmDefaultRole = Extract<DefaultModelRole, 'primary' | 'secondary' | 'reasoning'>
 export const legacyProviderRoleSchema = z.enum(['primary', 'secondary', 'reasoning', 'embedding'])
 export type LegacyProviderRole = z.output<typeof legacyProviderRoleSchema>
 

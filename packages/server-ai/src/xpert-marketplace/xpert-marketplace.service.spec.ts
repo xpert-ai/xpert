@@ -191,7 +191,10 @@ function createService(options?: {
             )
     }
 
-    const publishedAccess = { countAccessiblePublishedXperts: jest.fn().mockResolvedValue(0) }
+    const publishedAccess = {
+        countAccessiblePublishedXperts: jest.fn().mockResolvedValue(0),
+        accessiblePublishedIds: jest.fn().mockResolvedValue(new Set<string>())
+    }
     const commandBus = { execute: jest.fn().mockResolvedValue({ groupId: options?.managedGroup?.id ?? 'group-1' }) }
     const service = new XpertMarketplaceService(
         asRepository<Xpert>(xpertRepository),
@@ -236,6 +239,106 @@ describe('XpertMarketplaceService', () => {
     afterEach(() => {
         jest.restoreAllMocks()
     })
+
+    it.each(['match', 'updated'] as const)(
+        'orders cards by %s before paging and returns the chat slug',
+        async (sort) => {
+            const { service, xpertRepository, publishedAccess, workspaceAccessService, requestQueryBuilder } =
+                createService()
+            const base = new DataSource({ type: 'postgres' }).createQueryBuilder().from('xpert', 'xpert')
+            xpertRepository.createQueryBuilder.mockReturnValue(base)
+            jest.spyOn(base, 'leftJoin').mockReturnThis()
+            const plans: (typeof base)[] = []
+            const clone = base.clone.bind(base)
+            jest.spyOn(base, 'clone').mockImplementation(() => {
+                const plan = clone()
+                plans.push(plan)
+                jest.spyOn(plan, 'leftJoin').mockReturnThis()
+                jest.spyOn(plan, 'getRawMany').mockResolvedValue(
+                    plans.length === 1
+                        ? [
+                              { id: 'area-2', name: ' Services ' },
+                              { id: 'area-1', name: 'Finance' }
+                          ]
+                        : [
+                              {
+                                  id: 'xpert-1',
+                                  slug: 'support-agent',
+                                  owner: 'owner-1',
+                                  active: true,
+                                  workspaceId: 'workspace-1',
+                                  marketplace: {
+                                      capabilityTags: ['support'],
+                                      technical: { categories: ['workflow'], agentCount: 2 }
+                                  }
+                              },
+                              { id: 'inactive', owner: 'owner-1', active: false, workspaceId: 'workspace-2' },
+                              { id: 'owned', owner: 'user-1', active: false },
+                              { id: 'pending', owner: 'owner-2', active: true }
+                          ]
+                )
+                return plan
+            })
+            jest.spyOn(base, 'getCount').mockResolvedValue(64)
+            const capabilities = jest
+                .spyOn(workspaceAccessService, 'getResourceCapabilities')
+                .mockResolvedValue(
+                    new Map([['workspace-1', { canRead: true, canWrite: true, canRun: true, canManage: true }]])
+                )
+            requestQueryBuilder.getMany.mockResolvedValue([createRequest({ xpertId: 'pending' })])
+            publishedAccess.accessiblePublishedIds.mockResolvedValue(new Set(['xpert-1']))
+            jest.spyOn(service, 'findReviewableRequests').mockResolvedValue([createRequest()])
+
+            const result = await service.findCards({
+                skip: 60,
+                take: 60,
+                sort,
+                search: 'support',
+                businessAreaIds: ['area-1'],
+                businessCategories: ['sales'],
+                technicalCategories: ['workflow']
+            })
+
+            const [areas, page] = plans
+            expect(areas.getQuery()).toContain('LOWER(xpert.slug)')
+            expect(areas.getQuery()).not.toContain('businessAreaIds')
+            expect(areas.getQuery()).not.toContain('LIMIT')
+            const sql = page.getQuery().replace(/\s+/g, ' ')
+            expect(sql).toContain('xpert.slug AS "slug"')
+            expect(sql).toContain('area.id IN (:...businessAreaIds)')
+            expect(sql).toContain('ARRAY[:...technicalCategories]')
+            expect(sql).toContain('ARRAY[:...businessCategories]')
+            if (sort === 'match') {
+                expect(sql).toMatch(
+                    /ORDER BY .*featured.* DESC, .*businessCategories.*capabilityTags.*categories.*agentCount.* DESC,/
+                )
+            } else {
+                expect(sql).toContain("ORDER BY date_trunc('milliseconds', xpert.updatedAt) DESC,")
+            }
+            expect(sql).toContain('xpert.publishAt DESC, xpert.id ASC LIMIT 60 OFFSET 60')
+            expect(publishedAccess.accessiblePublishedIds).toHaveBeenCalledWith(['xpert-1', 'pending'])
+            expect(capabilities).toHaveBeenCalledWith(['workspace-1', 'workspace-2'])
+            expect(result).toMatchObject({
+                total: 64,
+                reviewableCount: 1,
+                businessAreas: [
+                    { id: 'area-1', name: 'Finance' },
+                    { id: 'area-2', name: 'Services' }
+                ],
+                items: [
+                    {
+                        xpert: { id: 'xpert-1', slug: 'support-agent' },
+                        accessStatus: 'accessible',
+                        canReview: true,
+                        marketplace: { capabilityTags: ['support'], technical: { agentCount: 2 } }
+                    },
+                    { accessStatus: 'not_requested', canReview: false },
+                    { accessStatus: 'owned', canReview: true },
+                    { accessStatus: 'requested', canReview: false }
+                ]
+            })
+        }
+    )
 
     it('returns configured agent templates in order without replacing published agents', async () => {
         const xperts = [createDiscoverableXpert({ id: 'published-agent', marketplace: { featured: true } })]

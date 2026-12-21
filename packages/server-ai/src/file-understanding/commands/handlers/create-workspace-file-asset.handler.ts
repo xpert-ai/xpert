@@ -58,7 +58,7 @@ export class CreateWorkspaceFileAssetHandler implements ICommandHandler<CreateWo
         if (conversation) {
             await this.fileAssetAccessService.assertConversationInputScope(conversation, command.input)
             await this.fileAssetAccessService.assertCanCreateConversationAsset(conversation, 'understand')
-        } else {
+        } else if (command.input.catalog !== 'workspaces') {
             await this.fileAssetAccessService.assertUnderstandingScope({
                 projectId: command.input.projectId,
                 xpertId: command.input.xpertId
@@ -70,8 +70,18 @@ export class CreateWorkspaceFileAssetHandler implements ICommandHandler<CreateWo
             userId: actorUserId,
             conversationId: conversation?.id ?? command.input.conversationId,
             threadId: conversation?.threadId ?? command.input.threadId,
-            projectId: conversation?.projectId ?? command.input.projectId,
-            xpertId: conversation?.xpertId ?? command.input.xpertId
+            projectId:
+                command.input.catalog === 'workspaces'
+                    ? undefined
+                    : (conversation?.projectId ?? command.input.projectId),
+            xpertId:
+                command.input.catalog === 'workspaces' ? undefined : (conversation?.xpertId ?? command.input.xpertId)
+        }
+        if (input.catalog === 'workspaces') {
+            const scope = await this.fileAssetAccessService.assertSharedWorkspace(command.input)
+            input.workspaceId = scope.workspaceId
+            input.organizationId = scope.organizationId
+            input.scopeId = scope.workspaceId
         }
         const filePath = normalizeWorkspaceFilePath(input.filePath)
         const originalName = normalizeOptionalString(input.originalName) ?? path.posix.basename(filePath)
@@ -102,10 +112,17 @@ export class CreateWorkspaceFileAssetHandler implements ICommandHandler<CreateWo
         const purpose = resolvePurpose(input.purpose)
         const parseMode = resolveParseMode(input.parseMode)
         const tenantId = actorTenantId
-        const organizationId = conversation?.organizationId ?? RequestContext.getOrganizationId()
+        const organizationId =
+            catalog === 'workspaces'
+                ? volumeScope.organizationId
+                : (conversation?.organizationId ?? RequestContext.getOrganizationId())
         const userId = actorUserId
         const fileUrl =
-            normalizeOptionalString(input.fileUrl) ?? normalizeOptionalString(input.url) ?? volume.publicUrl(filePath)
+            catalog === 'workspaces'
+                ? undefined
+                : (normalizeOptionalString(input.fileUrl) ??
+                  normalizeOptionalString(input.url) ??
+                  volume.publicUrl(filePath))
         const workspacePath = filePath
         const metadata = buildWorkspaceFileAssetMetadata(input, {
             catalog,

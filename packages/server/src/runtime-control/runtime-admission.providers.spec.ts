@@ -25,6 +25,9 @@ describe('admission provider lifecycle', () => {
 			instanceId: 'api',
 			bootId: 'boot',
 			getPluginState: () => emptyPluginState(),
+			getRestartableInstances: async () => [],
+			getLeaseEpoch: () => 1,
+			ownsLiveLease: async () => true,
 			getReadyInstances: async () => [],
 			isLeaseValid: () => true,
 			setReady: jest.fn(async () => undefined)

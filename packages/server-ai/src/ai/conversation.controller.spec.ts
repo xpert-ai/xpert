@@ -124,7 +124,7 @@ jest.mock('./dto', () => ({
     }
 }))
 
-jest.mock('./public-xpert-principal', () => ({
+jest.mock('../authorization/assistant-conversation-access', () => ({
     assertPublicXpertSessionConversationAccess: jest.fn(),
     getPublicXpertSessionConversationScope: jest.fn()
 }))
@@ -133,7 +133,7 @@ import { ALLOWED_CLIENT_SECRET_BINDINGS_METADATA } from '../../../server/src/sha
 import { SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException } from '@nestjs/common'
-import { getPublicXpertSessionConversationScope } from './public-xpert-principal'
+import { getPublicXpertSessionConversationScope } from '../authorization/assistant-conversation-access'
 import { ConversationsController } from './conversation.controller'
 
 it('admits a public visitor when ChatKit searches the messages in their conversation', () => {

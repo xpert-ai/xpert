@@ -12,16 +12,23 @@ import { CopilotWithProviderDto } from '../../copilot/dto'
 import { FindCopilotModelsQuery, CopilotModelCatalogMode, ResolveDefaultModelQuery } from '../../copilot/queries'
 import { currentServiceOperation } from '../../shared/service-operation'
 import { modelSelectionMetadata } from '../../copilot-model/model-selection-metadata'
+import type { TemplateModelCatalog } from '../../xpert-template/capabilities/template-model-option'
 
 /** Returns only models visible through the current request's governed model query. */
 export async function applicationModelOptions(
     queries: QueryBus,
     modelType: AiModelTypeEnum,
-    requiredFeature?: ModelFeature
+    requiredFeature?: ModelFeature,
+    templateCatalog?: TemplateModelCatalog
 ): Promise<PluginApplicationModelOption[]> {
-    const copilots = await queries.execute<FindCopilotModelsQuery, CopilotWithProviderDto[]>(
-        new FindCopilotModelsQuery(modelType, CopilotModelCatalogMode.Available, currentServiceOperation()?.subjectId)
-    )
+    const subjectId = currentServiceOperation()?.subjectId
+    // A service operation additionally restricts private connections to its subject.
+    const copilots =
+        templateCatalog && modelType === AiModelTypeEnum.LLM && subjectId === undefined
+            ? await templateCatalog.list()
+            : await queries.execute<FindCopilotModelsQuery, CopilotWithProviderDto[]>(
+                  new FindCopilotModelsQuery(modelType, CopilotModelCatalogMode.Available, subjectId)
+              )
     return copilots.flatMap((copilot) =>
         copilot.providerWithModels.models
             .filter(

@@ -64,11 +64,57 @@ export class ModelAccessCatalogService {
         private readonly commands: CommandBus
     ) {}
 
-    async getCatalog(): Promise<IModelAccessCatalog> {
+    private async catalogReader() {
         const tenantId = requireTenant()
         const userId = requireUser()
         const organizationId = RequestContext.getOrganizationId()
         const user = await this.policy.requireNormalUser(tenantId, userId, false)
+        return { tenantId, userId, organizationId, user }
+    }
+
+    async getCatalog(): Promise<IModelAccessCatalog> {
+        return this.buildCatalog(await this.catalogReader())
+    }
+
+    async getPlanCatalog() {
+        const reader = await this.catalogReader()
+        const { tenantId, userId, organizationId } = reader
+        const access = await this.membershipService.findModelAccess({ tenantId, organizationId, userId })
+        // A platform plan may also be inherited by an organization. An empty model allowlist means all models.
+        if (!access || !this.policy.planCoversScope(access, null)) return { items: [] }
+        if (organizationId && (await this.targets.hasConfiguredOrganizationModels(tenantId, organizationId))) {
+            return { items: [] }
+        }
+
+        const catalog = await this.buildCatalog(reader, access)
+        const items = catalog.items
+            .filter((item) => item.ownershipScope === ModelAccessOwnershipScopeEnum.Tenant && item.planIncluded)
+            .map((item) => ({
+                channel: item.channel,
+                ownershipScope: item.ownershipScope,
+                planIncluded: item.planIncluded,
+                copilotId: item.copilotId,
+                copilotName: item.copilotName,
+                provider: item.provider,
+                providerLabel: item.providerLabel,
+                model: item.model,
+                modelType: item.modelType,
+                modelLabel: item.modelLabel,
+                allowed: item.allowed,
+                unavailableReason: item.unavailableReason
+            }))
+        return { items }
+    }
+
+    private async buildCatalog(
+        {
+            tenantId,
+            userId,
+            organizationId,
+            user
+        }: { tenantId: string; userId: string; organizationId: string | null; user: IUser },
+        platformPlan?: MembershipModelAccess
+    ): Promise<IModelAccessCatalog> {
         await this.lifecycle.processDueGrants({ tenantId, userId })
 
         const [
@@ -83,10 +129,10 @@ export class ModelAccessCatalogService {
             organizationPlanConfigured,
             organizationModelsConfigured
         ] = await Promise.all([
-            this.targets.loadVisibleCatalogTargets(organizationId),
+            this.targets.loadVisibleCatalogTargets(organizationId, !!platformPlan),
             this.records.findUserRequestsForCurrentContext(tenantId, userId, organizationId),
             this.records.findUserGrantsForCurrentContext(tenantId, userId, organizationId),
-            this.membershipService.findModelAccess({ tenantId, organizationId, userId }),
+            platformPlan ?? this.membershipService.findModelAccess({ tenantId, organizationId, userId }),
             this.policy.isModelAccessFeatureEnabled({
                 tenantId,
                 organizationId: null
@@ -101,7 +147,7 @@ export class ModelAccessCatalogService {
             organizationId
                 ? this.membershipService.hasActiveMembershipPlan({ tenantId, organizationId })
                 : Promise.resolve(false),
-            organizationId
+            organizationId && !platformPlan
                 ? this.targets.hasConfiguredOrganizationModels(tenantId, organizationId)
                 : Promise.resolve(false)
         ])
@@ -140,9 +186,13 @@ export class ModelAccessCatalogService {
             ? await this.records.findUserRequestsForCurrentContext(tenantId, userId, organizationId)
             : requests
 
+        // Quota belongs to the membership, not to a model. Resolve it lazily once per request.
+        let quota: Promise<ModelAccessUnavailableReasonEnum | null> | undefined
+        const quotaReason = () => (quota ??= this.policy.resolveQuotaReason(membershipAccess))
         const items = await Promise.all(
             targets.map((target) =>
                 this.toCatalogItem(target, user, effectiveRequests, grants, membershipAccess, {
+                    quotaReason,
                     tenantFeatureEnabled,
                     organizationFeatureEnabled,
                     tenantMembershipEnabled,
@@ -590,6 +640,7 @@ export class ModelAccessCatalogService {
         grants: UserModelGrant[],
         membershipAccess: MembershipModelAccess | null,
         features: {
+            quotaReason: () => Promise<ModelAccessUnavailableReasonEnum | null>
             tenantFeatureEnabled: boolean
             organizationFeatureEnabled: boolean
             tenantMembershipEnabled: boolean
@@ -625,10 +676,7 @@ export class ModelAccessCatalogService {
                 ? features.tenantFeatureEnabled
                 : features.organizationFeatureEnabled
         const manager = canManageTargetScope(target)
-        const quotaReason =
-            accessMode === ModelTargetAccessMode.Membership
-                ? await this.policy.resolveQuotaReason(membershipAccess)
-                : null
+        const quotaReason = accessMode === ModelTargetAccessMode.Membership ? await features.quotaReason() : null
         const grantUnavailableReason = effectiveGrant
             ? accessMode === ModelTargetAccessMode.Blocked || !featureEnabled
                 ? ModelAccessUnavailableReasonEnum.FeatureDisabled

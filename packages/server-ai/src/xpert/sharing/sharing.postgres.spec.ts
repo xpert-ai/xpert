@@ -33,6 +33,7 @@ import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { PublishedXpertAccessService } from '../published-access/index'
 import { AssistantSharingService } from './sharing.service'
+import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
 
 const postgres = process.env.XPERT_SHARING_TEST_DATABASE_URL ? describe : describe.skip
 const schema = `sharing_${randomUUID().replace(/-/g, '')}`
@@ -82,6 +83,20 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
             schema,
             extra: { options: `-c search_path=${schema},public` },
             entities: [
+                new EntitySchema<PluginApplicationInstallation>({
+                    name: 'PluginApplicationInstallation',
+                    target: PluginApplicationInstallation,
+                    tableName: 'plugin_application_installation',
+                    columns: {
+                        ...scopeColumns,
+                        workspaceId: { type: 'text' },
+                        resourceRefs: { type: 'jsonb', nullable: true },
+                        pluginName: { type: 'text' },
+                        appName: { type: 'text' },
+                        declaredScope: { type: 'varchar', default: 'organization' },
+                        roleSharing: { type: 'jsonb', nullable: true, select: false }
+                    }
+                }),
                 new EntitySchema<User>({
                     name: 'User',
                     target: User,
@@ -207,9 +222,6 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
         await db.synchronize()
         await db.query(
             `CREATE TABLE app_platform_delivery ("userId" uuid, "tenantId" uuid, "organizationId" uuid, apps jsonb, configuration jsonb, "readyAt" timestamptz)`
-        )
-        await db.query(
-            `CREATE TABLE plugin_application_installation (id uuid, "tenantId" uuid, "organizationId" uuid, "workspaceId" text, "resourceRefs" jsonb, "pluginName" text, "appName" text)`
         )
         await db.query(
             `CREATE TABLE role_permission ("roleId" uuid, "tenantId" uuid, permission text, enabled boolean)`

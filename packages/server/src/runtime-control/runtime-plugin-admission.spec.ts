@@ -17,7 +17,7 @@ describe('RuntimePluginAdmission', () => {
 	let admission: RuntimePluginAdmission
 	const readDesired = jest.fn<ReturnType<PluginRuntimeGenerationStore['readDesired']>, []>()
 	const readRequirements = jest.fn<ReturnType<PluginRuntimeGenerationStore['readRequirements']>, [number]>()
-	const generations = { readDesired, readRequirements }
+	const generations = { readDesired, readRequirements, readActive: async () => null }
 	const state: RuntimePluginState = {
 		reportedAt: '',
 		plugins: [{ scopeKey: 'global', pluginName: 'test', version: '1' }],
@@ -39,6 +39,9 @@ describe('RuntimePluginAdmission', () => {
 			instanceId: 'api',
 			bootId: 'boot',
 			getPluginState: jest.fn(() => state),
+			getRestartableInstances: async () => [],
+			getLeaseEpoch: () => 1,
+			ownsLiveLease: async () => true,
 			getReadyInstances: jest.fn(async () => []),
 			isLeaseValid: jest.fn(() => true),
 			setReady: jest.fn(async () => undefined)

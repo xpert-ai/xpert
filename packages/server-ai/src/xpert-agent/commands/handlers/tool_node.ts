@@ -1,3 +1,5 @@
+import { runToolCall } from '../../../shared/agent/app-role-hooks'
+import { randomUUID } from 'node:crypto'
 import { toolErrorEvent } from '../../tool-presentation'
 import { AgentInvocationAuthorizationError, AgentInvocationError } from '../../../agent-invocation/invocation-errors'
 import { ExecutionCancelledError } from '../../../execution-control/execution-cancelled.error'
@@ -19,6 +21,19 @@ import { setContextVariable } from '@langchain/core/context'
 import type { AgentBuiltInState, ToolCallHandler, ToolCallRequest, WrapToolCallHook } from '@xpert-ai/plugin-sdk'
 import { resolveAgentToolInput } from './agent-tool-input'
 import { isStorageCapacityFailure } from '../../../plugin-resource/app-platform/platform-error'
+
+// Command updates can contain unrelated graph state. Publish only this call's final message.
+function finalToolMessage(output: ToolMessage | Command, id: string) {
+    if (!isCommand(output)) return output.tool_call_id === id ? output : undefined
+    const update = output.update
+    if (!update || Array.isArray(update)) return
+    const messages = update.messages
+    if (!Array.isArray(messages)) return
+    for (let i = messages.length - 1; i >= 0; i--) {
+        const message = messages[i]
+        if (isBaseMessage(message) && isToolMessage(message) && message.tool_call_id === id) return message
+    }
+}
 
 export type ToolNodeOptions = {
     name?: string
@@ -86,13 +101,18 @@ export class ToolNode<T = any> extends Runnable<T, T> {
                         state: Array.isArray(input) ? { messages } : input,
                         runtime: config
                     }
+                    let attemptId: string | undefined
                     const defaultHandler: ToolCallHandler = async (request) => {
                         const runtime = (request.runtime ?? config) as RunnableConfig
+                        // Each attempt still has its own LangChain trace. Only the outer handler owns completion.
+                        attemptId = this.wrapToolCall && call.id ? randomUUID() : undefined
                         const output = await tool.invoke(
                             { ...request.toolCall, type: 'tool_call' },
                             {
                                 ...runtime,
+                                ...(attemptId ? { runId: attemptId } : {}),
                                 metadata: {
+                                    ...(attemptId ? { toolNodeAttempt: attemptId } : {}),
                                     toolName: this.toolName
                                 },
                                 configurable: {
@@ -115,9 +135,16 @@ export class ToolNode<T = any> extends Runnable<T, T> {
                             tool_call_id: request.toolCall.id
                         })
                     }
-                    const output = this.wrapToolCall
-                        ? await this.wrapToolCall(toolRequest, defaultHandler)
-                        : await defaultHandler(toolRequest)
+                    const output = await runToolCall(toolRequest, this.wrapToolCall, defaultHandler)
+
+                    // Interrupts unwind before this point. Client tools that bypass invoke own their events.
+                    if (attemptId && call.id) {
+                        await dispatchCustomEvent(ChatMessageEventTypeEnum.ON_TOOL_END, {
+                            attemptId,
+                            id: call.id,
+                            output: finalToolMessage(output, call.id)
+                        })
+                    }
                     if (isBaseMessage(output) && output.getType() === 'tool') {
                         // TODO: Support portable multimodal tool content after provider-specific
                         // role conversion and checkpoint policies are defined and verified.

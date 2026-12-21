@@ -224,6 +224,7 @@ test('sidebar ignores DOM focus and keeps rows and conversation mounted during n
   const { App } = renderer(
     'App.tsx',
     {
+      './useLastNavigation': renderer('useLastNavigation.ts', { './host': host }, globals),
       './projects/useProjectNavigation': renderer('projects/useProjectNavigation.ts', { '../host': host }, globals),
       './projects/ProjectWorkspace': require('./helpers/project-renderer.cjs').projectRenderer('ProjectWorkspace', {
         host,
@@ -260,6 +261,7 @@ test('sidebar ignores DOM focus and keeps rows and conversation mounted during n
         BosiOnboarding: ({ onReady }) =>
           React.createElement('button', { id: 'ready', onClick: () => onReady('bosi', null) }, 'Ready')
       },
+      './groups/useGroupList': { useGroupList: () => ({ items: [] }) },
       './groups/CreateGroupDialog': { CreateGroupDialog: () => null },
       './groups/GroupChatPanel': { GroupChatPanel: () => null },
       './ChatPanel': { ChatPanel: () => React.createElement('iframe', { title: 'Chat', id: 'chat' }) },
@@ -270,6 +272,17 @@ test('sidebar ignores DOM focus and keeps rows and conversation mounted during n
       './Login': { Login: () => null },
       './computer-use/ComputerPermissions': { ComputerPermissions: () => null },
       './FirstRunLanguage': { FirstRunLanguage: () => null },
+      './catalog/ApplicationView': { OrganizationApplications: () => null },
+      './catalog/useDiscoveryWorkspaces': renderer('catalog/useDiscoveryWorkspaces.ts', { '../host': host }, globals),
+      './catalog/useDesktopCatalog': renderer(
+        'catalog/useDesktopCatalog.ts',
+        {
+          '../host': host,
+          '../i18n': { t: (key) => key },
+          './catalog-cache': renderer('catalog/catalog-cache.ts', {}, globals)
+        },
+        globals
+      ),
       './CatalogDialog': { CatalogDialog: () => null }
     },
     globals

@@ -3,7 +3,7 @@ import { IXpertProjectTaskExecution } from '@xpert-ai/contracts'
 import { AgentInvocation } from '@xpert-ai/plugin-sdk'
 import { EntityManager } from 'typeorm'
 import { AgentInvocationEntity } from '../../agent-invocation/invocation.entity'
-import { observeProjectTaskInvocations, projectTaskInvocationView } from './project-task-invocation-view'
+import { observeProjectTaskInvocations, projectTaskInvocationView, runtimeToolId } from './project-task-invocation-view'
 
 const attempt: IXpertProjectTaskExecution = {
     id: 'attempt',
@@ -59,6 +59,15 @@ describe('Project task invocation read projection', () => {
         delete observed.completedAt
         expect(projectTaskInvocationView(attempt, observed).runtimeCompletedAt).toBeNull()
     })
+    it('projects the provider-neutral tool ID from runtime handle metadata', () => {
+        const observed = {
+            ...invocation('running'),
+            handle: { sessionId: 'session', runId: 'run', metadata: { codingToolId: 'codex' } }
+        }
+        expect(runtimeToolId(observed.handle)).toBe('codex')
+        expect(projectTaskInvocationView(attempt, observed).runtimeToolId).toBe('codex')
+    })
+
     it('does not manufacture a process start from an admitted running invocation', () => {
         expect(projectTaskInvocationView(attempt, invocation('running')).runtimeProvider).toBe('test')
         expect(projectTaskInvocationView(attempt, invocation('running'))).toMatchObject({

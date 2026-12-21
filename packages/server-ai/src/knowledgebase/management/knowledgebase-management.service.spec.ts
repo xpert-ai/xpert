@@ -592,6 +592,69 @@ describe('Knowledgebase management', () => {
     })
 })
 
+describe('Application parser updates', () => {
+    const parserConfig = { chunkSize: 100, chunkOverlap: 0, delimiter: null }
+    function setup() {
+        const repository = { findOne: jest.fn(), delete: jest.fn(), save: jest.fn() }
+        const service = createService({
+            repository,
+            commandBus: { execute: jest.fn() },
+            xpertService: { updateXpert: jest.fn() },
+            documentService: {
+                findAll: jest.fn(async () => ({ total: 1, items: [{ id: 'doc', type: 'txt' }] })),
+                findAncestors: jest.fn(),
+                findOne: jest.fn(),
+                save: jest.fn()
+            }
+        })
+        const current = Object.assign(new Knowledgebase(), {
+            id: 'kb',
+            type: KnowledgebaseTypeEnum.Standard,
+            structure: KnowledgeStructureEnum.General,
+            updatedAt: new Date(),
+            parserConfig: { ...parserConfig, chunkSize: 200 }
+        })
+        const authorize = jest.fn()
+        const validateSettings = jest.fn().mockResolvedValue(KnowledgeStructureEnum.General)
+        const write = jest.spyOn(service, 'assertKnowledgebaseWriteAccess').mockResolvedValue(current)
+        Object.assign(service, { resourceAccess: { authorize }, parserSettings: { validateSettings } })
+        return { service, repository, current, authorize, write, validateSettings }
+    }
+
+    it('prepares only a validated change without writing before the installation transaction', async () => {
+        const { service, authorize, write, validateSettings, repository, current } = setup()
+        const change = await runInRequestContext(() => service.prepareApplicationParser('kb', parserConfig))
+        expect(authorize).toHaveBeenCalledWith('kb', 'manage')
+        expect(write).toHaveBeenCalledWith('kb')
+        expect(validateSettings).toHaveBeenCalledWith(parserConfig)
+        expect(change).toMatchObject({
+            id: 'kb',
+            previous: current.parserConfig,
+            previousStructure: current.structure,
+            updatedAt: current.updatedAt,
+            parserConfig,
+            structure: KnowledgeStructureEnum.General
+        })
+        expect(repository.save).not.toHaveBeenCalled()
+    })
+
+    it.each(['manage', 'write'])('stops before validation on %s denial', async (permission) => {
+        const { service, authorize, write, validateSettings } = setup()
+        const denied = new Error('access denied')
+        if (permission === 'manage') authorize.mockRejectedValue(denied)
+        else write.mockRejectedValue(denied)
+        await expect(service.prepareApplicationParser('kb', parserConfig)).rejects.toBe(denied)
+        expect(validateSettings).not.toHaveBeenCalled()
+    })
+
+    it('protects existing chunks when a parser implies a different structure', async () => {
+        const { service, validateSettings, repository } = setup()
+        validateSettings.mockResolvedValue(KnowledgeStructureEnum.ParentChild)
+        await expect(service.prepareApplicationParser('kb', parserConfig)).rejects.toThrow()
+        expect(repository.save).not.toHaveBeenCalled()
+    })
+})
+
 describe('Knowledgebase chunk structure ownership', () => {
     function setup(structure: KnowledgeStructureEnum | null, documentStructure: KnowledgeStructureEnum) {
         const repository = { findOne: jest.fn(), delete: jest.fn(), update: jest.fn() }

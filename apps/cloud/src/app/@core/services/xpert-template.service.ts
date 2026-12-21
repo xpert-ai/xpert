@@ -37,6 +37,7 @@ export class XpertTemplateService {
   getCatalog(query: TXpertTemplateCatalogQuery = {}) {
     return this.#httpClient.get<TXpertTemplateCatalogPage>(API_PREFIX + '/xpert-template/catalog', {
       params: {
+        ...(query.assistantsOnly ? { assistantsOnly: true } : {}),
         ...(query.search ? { search: query.search } : {}),
         ...(query.category ? { category: query.category } : {}),
         ...(query.pluginName ? { pluginName: query.pluginName } : {}),
@@ -47,11 +48,13 @@ export class XpertTemplateService {
   }
 
   /** Fetch lightweight pages for the existing client-side category/search controls. */
-  getSummaries() {
-    return this.getCatalog({ limit: 48 }).pipe(
+  getSummaries({ assistantsOnly = false } = {}) {
+    // Explore filters and sorts the whole catalog locally. Avoid rebuilding it once per screen.
+    const query = { assistantsOnly, limit: assistantsOnly ? 500 : 48 }
+    return this.getCatalog(query).pipe(
       expand((page) =>
         page.items.length && page.offset + page.items.length < page.total
-          ? this.getCatalog({ offset: page.offset + page.items.length, limit: page.limit })
+          ? this.getCatalog({ ...query, offset: page.offset + page.items.length, limit: page.limit })
           : EMPTY
       ),
       scan((items: TXpertTemplateSummary[], page) => [...items, ...page.items], [])

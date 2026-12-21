@@ -166,7 +166,7 @@ test('a saved character color carries through a preset to the default avatar', a
   assert.deepEqual(JSON.parse(JSON.stringify(ui.calls.at(-1).input.avatar)), { background: '#123456' })
 })
 
-for (const first of [null, 'Instructions', 'Model & capabilities']) {
+for (const first of [null, 'Instructions']) {
   test('profile persists locally ' + (first ? 'while loading ' + first : 'without opening shared tabs'), async (t) => {
     const pending = Promise.withResolvers()
     const ui = mount(t, () => pending.promise)
@@ -174,7 +174,6 @@ for (const first of [null, 'Instructions', 'Model & capabilities']) {
     if (first) {
       ui.tab(first)
       assert.ok(ui.document.querySelector('[role="tabpanel"][data-state="active"] [role="status"]'))
-      ui.tab(first === 'Instructions' ? 'Model & capabilities' : 'Instructions')
       ui.tab('Profile')
       assert.deepEqual(
         ui.calls.map(({ method }) => method),
@@ -195,6 +194,17 @@ for (const first of [null, 'Instructions', 'Model & capabilities']) {
     )
   })
 }
+
+test('does not expose model and capability editing in desktop assistant settings', async (t) => {
+  const ui = mount(t, async () => configuration)
+  assert.deepEqual(
+    [...ui.document.querySelectorAll('[role="tab"]')].map((item) => item.textContent),
+    ['Management', 'Profile', 'Instructions']
+  )
+  ui.tab('Instructions')
+  await t.waitFor(() => assert.ok(ui.document.getElementById('edit-assistant-prompt')))
+  assert.equal(ui.document.querySelector('#template-model'), null)
+})
 
 test('saving a local description keeps pending prompt edits for explicit publication', async (t) => {
   const ui = mount(t, async () => configuration)

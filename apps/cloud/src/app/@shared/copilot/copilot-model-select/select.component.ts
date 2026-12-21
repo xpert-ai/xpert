@@ -1,3 +1,4 @@
+import type { LlmDefaultRole } from '@xpert-ai/contracts'
 import { ModelTypeIconComponent } from '../model-presentation/model-type-icon.component'
 import { ZardIconComponent, ZardBadgeComponent } from '@xpert-ai/headless-ui'
 import { ZardMenuImports, ZardMenuDirective } from '@xpert-ai/headless-ui'
@@ -17,6 +18,7 @@ import {
   inject,
   input,
   model,
+  output,
   signal,
   viewChildren
 } from '@angular/core'
@@ -102,6 +104,21 @@ export class CopilotModelSelectComponent implements ControlValueAccessor {
 
   // Inputs
   readonly showManagementLink = input(true)
+  readonly allowDefaultRole = input(false)
+  readonly defaultRole = input<LlmDefaultRole>()
+  readonly defaultRoleChange = output<LlmDefaultRole>()
+  readonly systemModels = computed(() => {
+    const catalog = this.modelCatalog.value() ?? []
+    const roles: LlmDefaultRole[] = ['primary', 'secondary', 'reasoning']
+    return roles.flatMap((role) => {
+      const entry = catalog.find((item) => item.defaultModels?.[role] && item.visibility !== 'private')
+      const current = entry?.defaultModels?.[role]
+      return current?.model &&
+        entry.providerWithModels?.models?.some((m) => m.model === current.model && m.model_type === 'llm')
+        ? [{ role, model: current }]
+        : []
+    })
+  })
   readonly modelType = input<AiModelTypeEnum>()
   readonly features = input<ModelFeature[]>()
   /** Undefined uses the shared catalog; an empty list allows no models. */
@@ -138,7 +155,11 @@ export class CopilotModelSelectComponent implements ControlValueAccessor {
 
   // States
   readonly __copilotModel = computed(() => this.value$() ?? this.copilotModel())
-  readonly _copilotModel = computed(() => this.__copilotModel() ?? this.inheritModel())
+  readonly _copilotModel = computed(
+    () =>
+      this.__copilotModel() ??
+      (this.defaultRole() ? this.systemModels().find((m) => m.role === this.defaultRole())?.model : this.inheritModel())
+  )
 
   readonly modelCatalog = myRxResource({
     request: () => ({ type: this.modelType() }),

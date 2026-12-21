@@ -4,6 +4,7 @@ import { DataSource, IsNull } from 'typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { IsPublishedXpertInFamilyQuery } from '../../../xpert/queries'
+import { capturePipelineCallback } from '../../pipeline/events/pipeline-origin'
 import { StartConversationPipelineCommand } from '../start-conversation-pipeline.command'
 import { ProjectPipelineManagedStartService } from '../../pipeline/runtime/pipeline-managed-start.service'
 import { assertConversationTurnAccess } from '../../../chat-conversation/conversation-turn'
@@ -63,11 +64,17 @@ export class StartConversationPipelineHandler implements ICommandHandler<StartCo
             !(await this.queries.execute(new IsPublishedXpertInFamilyQuery(conversation.xpertId, execution.xpertId)))
         )
             throw denied()
-        const principal = RequestContext.currentApiPrincipal()
-        if (principal?.principalType === 'client_secret' && !principal.clientSecretId) throw denied()
+        const callback = capturePipelineCallback(RequestContext.currentApiPrincipal(), context.projectId, turn.userId)
+        if (!callback) throw denied()
+        if (
+            callback.kind === 'assistant' &&
+            callback.audience !== execution.xpertId &&
+            !(await this.queries.execute(new IsPublishedXpertInFamilyQuery(execution.xpertId, callback.audience)))
+        )
+            throw denied()
         return this.launch.start(context, request, {
             userId: turn.userId,
-            credentialRef: RequestContext.currentApiPrincipal()?.clientSecretId ?? undefined,
+            callback,
             assistant: {
                 xpertId: execution.xpertId,
                 agentKey: execution.agentKey,

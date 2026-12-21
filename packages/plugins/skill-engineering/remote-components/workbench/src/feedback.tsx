@@ -31,9 +31,9 @@ export function Feedback({ text: t, updated }: { text: Labels; updated: () => vo
     [requestKey, setRequestKey] = useState(() => createSecureUuid())
   const selectedRead = reads[index]
   function readSummary(read: (typeof reads)[number], i: number) {
-    const name = read.name.length > 24 ? `${read.name.slice(0, 24)}…` : read.name
+    const name = read.name.length > 24 ? t('shortName', { name: read.name.slice(0, 24) }) : read.name
     const time = t.formatDate(read.loadedAt)
-    return `${i + 1}. ${name} · ${time}`
+    return t('readOption', { index: i + 1, name, time })
   }
   async function show() {
     setOpen(true)

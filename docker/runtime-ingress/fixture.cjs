@@ -48,6 +48,7 @@ const { RuntimeAdmissionMonitor } = load('runtime-admission-monitor')
 const admission = new RuntimePluginAdmission(
   {
     isLeaseValid: () => true,
+    getLeaseEpoch: () => 1,
     getLeaseRemainingMs: () => 45000,
     getPluginState: () => ({ reportedAt: '', plugins: [], failures: [] }),
     setReady: async () => {}
@@ -67,13 +68,19 @@ http
       res.end(JSON.stringify(value))
     }
     if (req.url === '/__test/install') {
+      const startedAt = Date.now()
       try {
         await require('/fixture/registry.cjs').installOrganizationPlugins('org-1', ['@test/slow@1.0.0'], {
           rootDir: '/fixture/plugins'
         })
-        return res.json({ ok: true })
+        return res.json({ ok: true, elapsedMs: Date.now() - startedAt })
       } catch (error) {
-        return res.status(500).json({ error: error.message })
+        return res.status(500).json({
+          elapsedMs: Date.now() - startedAt,
+          code: error.code,
+          error: error.message || error.name,
+          stack: error.stack?.split('\n').slice(0, 5)
+        })
       }
     }
     if (req.url === '/__test/withdraw') {
@@ -112,7 +119,10 @@ http
         res.on('close', () => clearInterval(timer))
         return
       }
-      if (req.url === '/api/plugin/refresh' && req.headers.authorization !== 'Bearer test')
+      if (
+        ['/api/plugin/refresh', '/api/system/runtime/plugin-state', '/api/system/runtime/restart'].includes(req.url) &&
+        req.headers.authorization !== 'Bearer test'
+      )
         return res.status(401).json({ error: 'unauthorized' })
       const id = req.headers['x-test-request']
       if (req.method === 'POST' && id) fs.appendFileSync(`/fixture/receipts-${process.env.TEST_NODE}`, id + '\n')

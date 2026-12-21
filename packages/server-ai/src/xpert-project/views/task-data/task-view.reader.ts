@@ -1,3 +1,4 @@
+import type { PipelineTaskFilesService } from './pipeline-task-files.service'
 import { createHash } from 'node:crypto'
 import { instanceToPlain } from 'class-transformer'
 import type { ProjectTaskViewQuery } from '@xpert-ai/contracts'
@@ -13,7 +14,8 @@ export async function readTaskView(
     tasks: ProjectTaskGraphService,
     runtime: ProjectTaskRuntimeReadService,
     context: ProjectTaskContext,
-    input: ProjectTaskViewQuery
+    input: ProjectTaskViewQuery,
+    files?: PipelineTaskFilesService
 ) {
     if (input.resource === 'execution-result') {
         const { taskId, executionId, expectedRevision, offset, limit } = input
@@ -46,7 +48,13 @@ export async function readTaskView(
             executionId: input.resource === 'task-detail' ? undefined : input.executionId,
             includeDecisions: input.resource === 'execution-detail'
         })
-        payload = { item: input.resource === 'execution-artifacts' ? taskArtifactsDto(detail) : taskDetailDto(detail) }
+        payload =
+            input.resource === 'execution-artifacts'
+                ? {
+                      item: taskArtifactsDto(detail),
+                      ...(files ? { pipelineFiles: await files.list(context, detail, input.executionId) } : {})
+                  }
+                : { item: taskDetailDto(detail) }
     }
     // Serialize before hashing: entity-only changes cannot invalidate a view representation.
     const plain = instanceToPlain(payload)

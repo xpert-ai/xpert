@@ -110,7 +110,22 @@ entitlements:
 | `bindings`                    | Explicit sharing, currently `knowledgebase`; the source must export the resource                                                           |
 | `entitlements.defaultPlanRef` | Trial-plan configuration for platform accounts                                                                                             |
 
-Environment `configurations` support `primary`, `embedding`, `vision`, `agentVision`, `speechToText`, `auxiliaryModels`, and `tools`. Models reference provider and model names; auxiliary models also specify `modelType`. Tools reference provider and source-configuration names. Definitions contain no database primary keys, organization IDs, or secrets. Environment files may use `copilotId` to select an existing tenant or organization model connection; they do not contain credentials.
+Environment `configurations` support `primary`, `embedding`, `vision`, `agentVision`, `speechToText`, `auxiliaryModels`, `tools`, and `systemIntegrations`. Models reference provider and model names; auxiliary models also specify `modelType`. Tools reference provider and source-configuration names. Definitions contain no database primary keys, organization IDs, or secrets. Environment files may use `copilotId` to select an existing tenant or organization model connection; they do not contain credentials.
+
+During initialization the platform reads `configurations.<name>.systemIntegrations` by the requirement keys declared by the App. Place this optional block alongside `primary`. Replace the example keys, connection UUIDs and transformer name with values for the App. When Apps share a `configurationRef`, each receives only the keys it declares. Initialization rejects keys that no App sharing that configuration declares.
+
+```yaml
+systemIntegrations:
+  data:
+    kind: integration
+    integrationId: '<connection-uuid>'
+  reader:
+    kind: document-transformer
+    transformerType: '<transformer-name>'
+    transformerIntegration: '<parser-connection-uuid>'
+```
+
+Explicit selections take precedence. Otherwise the platform reuses valid bindings. On first installation, the platform automatically selects the sole eligible option for a required item. This also applies when retrying that same installation before the binding was saved. Replacing a binding that has become unavailable requires an explicit choice. Multiple options require an explicit choice (`system_integration_required`). No eligible option or an invalid choice yields `system_integration_unavailable`. The server rechecks visibility, binding permissions and transformer eligibility in the current organization. Optional items are never selected automatically.
 
 `agentVision` selects the fallback for Agent turns that explicitly require image understanding. Text-only turns keep the primary model; image turns use the configured visual model when the primary model lacks vision. It is separate from `vision`, which binds knowledge-resource parsing. Adopting `agentVision` updates and publishes the existing Assistant suite without replacing knowledge resources. Connection access, capability checks, and usage accounting still apply. Use an explicit `copilotId` when selecting one provider connection; do not combine it with a legacy `role` selector. Template refresh preserves an installed fallback selection, including its disabled state, unless the operator explicitly adopts a platform model change.
 

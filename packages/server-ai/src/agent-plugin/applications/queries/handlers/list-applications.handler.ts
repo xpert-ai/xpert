@@ -25,7 +25,10 @@ export class ListAgentPluginApplicationsHandler implements IQueryHandler<ListAge
         if (query.target && !query.target.pluginName.startsWith('agent-plugin/')) return []
         const packageName = query.target?.pluginName.slice('agent-plugin/'.length)
         const result: ResolvedApplication[] = []
-        for (const { binding, pkg } of await this.installations.installedCatalog(undefined, packageName)) {
+        const catalog = packageName
+            ? await this.installations.installedCatalog(undefined, packageName)
+            : await this.installations.installedCatalog(undefined, undefined, 'appConfig')
+        for (const { binding, pkg } of catalog) {
             if (!binding.enabled) continue
             const application = agentPluginApplication(pkg.descriptor, query.scope)
             if (

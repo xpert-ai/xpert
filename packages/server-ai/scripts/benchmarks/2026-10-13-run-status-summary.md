@@ -79,7 +79,7 @@ corepack pnpm exec jest --config packages/server-ai/jest.config.ts --runInBand -
   packages/server-ai/src/ai/thread.controller.spec.ts \
   packages/server-ai/src/xpert-agent-execution/queries/handlers/get-run-summary.handler.spec.ts \
   packages/server-ai/src/ai/conversation-agent-runs.service.spec.ts \
-  packages/server-ai/src/ai/public-xpert-principal.spec.ts \
+  packages/server-ai/src/authorization/assistant-conversation-access.spec.ts \
   packages/server-ai/src/ai/assistant-thread-scope.guard.spec.ts \
   packages/server-ai/src/chat-conversation/conversation.service.spec.ts \
   packages/server-ai/src/xpert-agent-execution/agent-execution.controller.spec.ts

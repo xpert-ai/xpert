@@ -26,6 +26,8 @@ import { User, UserGroup, UserOrganization } from '@xpert-ai/server-core'
 import { t } from 'i18next'
 import { EntityManager, In, IsNull, Not, Repository } from 'typeorm'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
+import { lockSetupReceipts, releaseSetupGrants } from '../../plugin-resource/role-sharing/released-grants'
+import type { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
 import { Xpert } from '../xpert.entity'
 import { SharingSearch } from './sharing.schema'
 
@@ -38,6 +40,9 @@ const revision = (ids: string[]) =>
         .update([...new Set(ids)].sort().join(','))
         .digest('hex')
 const managedSources = [UserGroupManagedByEnum.XPERT_SHARING, UserGroupManagedByEnum.XPERT_MARKETPLACE]
+
+type Selection = { userIds: string[]; groupIds: string[] }
+export type SetupSharingReceipt = Selection & { addedUserIds: string[]; addedGroupIds: string[] }
 
 @Injectable()
 export class AssistantSharingService {
@@ -64,6 +69,40 @@ export class AssistantSharingService {
     private denied(): never {
         throw new ForbiddenException(t('server-ai:Error.AssistantSharingForbidden'))
     }
+
+    setupCapabilities() {
+        const canManage = !!(
+            RequestContext.currentTenantId() &&
+            RequestContext.getOrganizationId() &&
+            RequestContext.currentUserId() &&
+            !RequestContext.currentApiPrincipal() &&
+            RequestContext.currentUser()?.type === UserType.USER &&
+            RequestContext.hasPermission(AIPermissionsEnum.XPERT_VIEW) &&
+            RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT)
+        )
+        return { canManage, canUseGroups: canManage && RequestContext.hasPermission(PermissionsEnum.ORG_USERS_VIEW) }
+    }
+
+    // Installation permission can include tenant administrators without an active directory membership.
+    async setupDirectoryCapabilities() {
+        const capabilities = this.setupCapabilities()
+        if (!capabilities.canManage) return capabilities
+        const { tenantId, organizationId, userId } = this.scope()
+        const member = await this.repository.manager.getRepository(UserOrganization).existsBy({
+            tenantId,
+            organizationId,
+            userId,
+            isActive: true
+        })
+        return member ? capabilities : { canManage: false, canUseGroups: false }
+    }
+
+    private async assertSetupDirectory(groups: boolean) {
+        const capabilities = await this.setupDirectoryCapabilities()
+        if (!capabilities.canManage || (groups && !capabilities.canUseGroups)) this.denied()
+        return capabilities
+    }
+
     private activeUsers(manager: EntityManager) {
         const { tenantId, organizationId } = this.scope()
         return manager
@@ -187,6 +226,15 @@ export class AssistantSharingService {
 
     async candidates(id: string, query: SharingSearch, groups = false) {
         await this.assertManage(id, this.repository.manager, groups)
+        return this.directoryCandidates(query, groups)
+    }
+
+    async setupCandidates(query: SharingSearch, groups = false) {
+        await this.assertSetupDirectory(groups)
+        return this.directoryCandidates(query, groups, true)
+    }
+
+    private async directoryCandidates(query: SharingSearch, groups: boolean, setup = false) {
         const { tenantId, organizationId } = this.scope()
         const search = query.search.replace(/[\\%_]/g, '\\$&')
         if (groups) {
@@ -209,6 +257,7 @@ export class AssistantSharingService {
             return { items: items.map(publicGroup), total }
         }
         const qb = this.activeUsers(this.repository.manager)
+        if (setup) qb.andWhere({ isActive: true })
         if (search)
             qb.andWhere(
                 '(user.email ILIKE :search OR user.firstName ILIKE :search OR user.lastName ILIKE :search OR user.username ILIKE :search)',
@@ -223,69 +272,178 @@ export class AssistantSharingService {
         return { items: items.map(publicUser), total }
     }
 
-    private async write<T>(id: string, groups: boolean, action: (manager: EntityManager, xpert: Xpert) => Promise<T>) {
-        const { xpert } = await this.assertManage(id, this.repository.manager, groups)
+    private async recipients(manager: EntityManager, userIds: string[], groupIds: string[]) {
+        const { tenantId, organizationId } = this.scope()
+        const users = userIds.length
+            ? await this.activeUsers(manager)
+                  .andWhere({ id: In(userIds), isActive: true })
+                  .getMany()
+            : []
+        const groups = groupIds.length
+            ? await manager.getRepository(UserGroup).find({
+                  where: { id: In(groupIds), tenantId, organizationId, managedBy: IsNull() }
+              })
+            : []
+        return { users: users.map(publicUser), groups: groups.map(publicGroup) }
+    }
+
+    async setupRecipients(userIds: string[], groupIds: string[]) {
+        const { canUseGroups } = await this.assertSetupDirectory(false)
+        return this.recipients(this.repository.manager, userIds, canUseGroups ? groupIds : [])
+    }
+
+    async orderedSetupTargets(manager: EntityManager, ids: string[]): Promise<string[]> {
+        const families = new Map<string, string>()
+        for (const id of ids) {
+            const { xpert } = await this.assertManage(id, manager)
+            const key = assistantSharingLock(xpert)
+            if (families.has(key)) throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
+            families.set(key, id)
+        }
+        return [...families.keys()].sort().map((key) => families.get(key)!)
+    }
+
+    private async lock(manager: EntityManager, xpert: Xpert, groups: boolean) {
+        await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [assistantSharingLock(xpert)])
+        // Recheck inside the write boundary; do not trust a prior page load or the generic XpertGuard cache.
+        const current = await this.assertManage(xpert.id, manager, groups)
+        if (assistantSharingLock(current.xpert) !== assistantSharingLock(xpert))
+            throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
+        return current.xpert
+    }
+
+    private async editShares(
+        id: string,
+        groups: boolean,
+        action: (manager: EntityManager, xpert: Xpert, installs: PluginApplicationInstallation[]) => Promise<void>
+    ) {
         return this.repository.manager.transaction(async (manager) => {
-            await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [assistantSharingLock(xpert)])
-            // Recheck inside the write boundary; do not trust a prior page load or the generic XpertGuard cache.
-            const current = await this.assertManage(id, manager, groups)
-            if (assistantSharingLock(current.xpert) !== assistantSharingLock(xpert))
-                throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
-            return action(manager, current.xpert)
+            const { xpert } = await this.assertManage(id, manager, groups)
+            const installs = await lockSetupReceipts(manager, [xpert])
+            await action(manager, await this.lock(manager, xpert, groups), installs)
         })
     }
 
     async grantUsers(id: string, userIds: string[], source = UserGroupManagedByEnum.XPERT_SHARING) {
-        return this.write(id, false, async (manager, xpert) => {
+        return this.repository.manager.transaction(async (manager) => {
+            const xpert = await this.lock(manager, (await this.assertManage(id, manager)).xpert, false)
             const ids = [...new Set(userIds)]
             if (!ids.length) throw new BadRequestException(t('server-ai:Error.InvalidUserGroupMembers'))
             const users = await this.activeUsers(manager).andWhere('user.id IN (:...ids)', { ids }).getMany()
             if (users.length !== ids.length) throw new BadRequestException(t('server-ai:Error.InvalidUserGroupMembers'))
             const { family } = await this.familyGroups(xpert, manager)
-            const repo = manager.getRepository(UserGroup)
-            let group = await repo.findOne({
-                where: {
+            const { groupId } = await this.grantPersonal(manager, xpert, family, ids, source)
+            return { groupId }
+        })
+    }
+
+    private async grantPersonal(
+        manager: EntityManager,
+        xpert: Xpert,
+        family: Xpert[],
+        ids: string[],
+        source: UserGroupManagedByEnum
+    ) {
+        const repo = manager.getRepository(UserGroup)
+        let group = await repo.findOne({
+            where: {
+                tenantId: xpert.tenantId,
+                organizationId: xpert.organizationId,
+                managedBy: source,
+                managedEntityType: UserGroupManagedEntityTypeEnum.XPERT,
+                managedEntityId: In(family.map((row) => row.id))
+            },
+            relations: ['members']
+        })
+        if (!group)
+            group = await repo.save(
+                repo.create({
                     tenantId: xpert.tenantId,
                     organizationId: xpert.organizationId,
                     managedBy: source,
                     managedEntityType: UserGroupManagedEntityTypeEnum.XPERT,
-                    managedEntityId: In(family.map((row) => row.id))
-                },
-                relations: ['members']
-            })
-            if (!group)
-                group = await repo.save(
-                    repo.create({
-                        tenantId: xpert.tenantId,
-                        organizationId: xpert.organizationId,
-                        managedBy: source,
-                        managedEntityType: UserGroupManagedEntityTypeEnum.XPERT,
-                        managedEntityId: xpert.id,
-                        name: `Assistant access - ${xpert.name}`.slice(0, 100),
-                        createdById: RequestContext.currentUserId(),
-                        members: []
-                    })
-                )
-            const existing = new Set(group.members?.map((user) => user.id))
-            const added = ids.filter((id) => !existing.has(id))
-            if (added.length) await manager.createQueryBuilder().relation(UserGroup, 'members').of(group.id).add(added)
-            for (const row of family) {
-                if (!row.userGroups?.some((item) => item.id === group.id))
-                    await manager.createQueryBuilder().relation(Xpert, 'userGroups').of(row.id).add(group.id)
-            }
-            await repo.update(group.id, { updatedById: RequestContext.currentUserId() })
-            return { groupId: group.id }
-        })
+                    managedEntityId: xpert.id,
+                    name: `Assistant access - ${xpert.name}`.slice(0, 100),
+                    createdById: RequestContext.currentUserId(),
+                    members: []
+                })
+            )
+        const existing = new Set(group.members?.map((user) => user.id))
+        const added = ids.filter((id) => !existing.has(id))
+        if (added.length) await manager.createQueryBuilder().relation(UserGroup, 'members').of(group.id).add(added)
+        for (const row of family) {
+            if (!row.userGroups?.some((item) => item.id === group.id))
+                await manager.createQueryBuilder().relation(Xpert, 'userGroups').of(row.id).add(group.id)
+        }
+        if (added.length) await repo.update(group.id, { updatedById: RequestContext.currentUserId() })
+        return { groupId: group.id, added }
+    }
+
+    private async removePersonal(manager: EntityManager, groups: UserGroup[], ids: string[]) {
+        if (!ids.length) return
+        for (const group of groups) {
+            await manager.createQueryBuilder().relation(UserGroup, 'members').of(group.id).remove(ids)
+            await manager.getRepository(UserGroup).update(group.id, { updatedById: RequestContext.currentUserId() })
+        }
     }
 
     async revokeUser(id: string, userId: string) {
-        await this.write(id, false, async (manager, xpert) => {
-            const { personal } = await this.familyGroups(xpert, manager)
-            for (const group of personal) {
-                await manager.createQueryBuilder().relation(UserGroup, 'members').of(group.id).remove(userId)
-                await manager.getRepository(UserGroup).update(group.id, { updatedById: RequestContext.currentUserId() })
-            }
+        await this.editShares(id, false, async (manager, xpert, installs) => {
+            const { personal, family } = await this.familyGroups(xpert, manager)
+            await this.removePersonal(manager, personal, [userId])
+            await releaseSetupGrants(manager, installs, family, { userId })
         })
+    }
+
+    /** Runs in the installation transaction. Only the grants contributed by this setup can be removed. */
+    async syncSetupSharing(
+        manager: EntityManager,
+        id: string,
+        previous: SetupSharingReceipt,
+        desired: Selection
+    ): Promise<SetupSharingReceipt> {
+        const { canManage, canUseGroups } = this.setupCapabilities()
+        const userIds = [...new Set(desired.userIds)]
+        const groupIds = [...new Set(desired.groupIds)]
+        const changingGroups = revision(groupIds) !== revision(previous.groupIds)
+        if (!canManage || (changingGroups && !canUseGroups)) this.denied()
+        const xpert = await this.lock(
+            manager,
+            (await this.assertManage(id, manager, changingGroups)).xpert,
+            changingGroups
+        )
+        const { users, groups } = await this.recipients(manager, userIds, canUseGroups ? groupIds : [])
+        if (users.length !== userIds.length) throw new BadRequestException(t('server-ai:Error.InvalidUserGroupMembers'))
+        if (canUseGroups && groups.length !== groupIds.length)
+            throw new BadRequestException(t('server-ai:Error.AssistantSharingInvalidGroups'))
+
+        const current = await this.familyGroups(xpert, manager)
+        const personal = current.personal.filter((group) => group.managedBy === UserGroupManagedByEnum.XPERT_SHARING)
+        const added = userIds.length
+            ? (await this.grantPersonal(manager, xpert, current.family, userIds, UserGroupManagedByEnum.XPERT_SHARING))
+                  .added
+            : []
+        await this.removePersonal(
+            manager,
+            personal,
+            previous.addedUserIds.filter((user) => !userIds.includes(user))
+        )
+        const addedUserIds = userIds.filter((user) => added.includes(user) || previous.addedUserIds.includes(user))
+        if (!canUseGroups) return { userIds, groupIds, addedUserIds, addedGroupIds: previous.addedGroupIds }
+
+        const existing = new Set(current.groups.map((group) => group.id))
+        const addedGroupIds = groupIds.filter((group) => !existing.has(group) || previous.addedGroupIds.includes(group))
+        const removed = previous.addedGroupIds.filter((group) => !groupIds.includes(group) && existing.has(group))
+        for (const row of current.family) {
+            const attached = new Set(row.userGroups?.map((group) => group.id))
+            const add = groupIds.filter((group) => !attached.has(group))
+            const remove = removed.filter((group) => attached.has(group))
+            if (add.length || remove.length) {
+                await manager.createQueryBuilder().relation(Xpert, 'userGroups').of(row.id).addAndRemove(add, remove)
+                await manager.getRepository(Xpert).update(row.id, { updatedById: RequestContext.currentUserId() })
+            }
+        }
+        return { userIds, groupIds, addedUserIds, addedGroupIds }
     }
 
     async getGroupAuthorizations(groupId?: string) {
@@ -331,6 +489,10 @@ export class AssistantSharingService {
             (item) => selected.has(item.id) !== current.selectedXpertIds.includes(item.id)
         )
         await this.repository.manager.transaction(async (manager) => {
+            const installs = await lockSetupReceipts(
+                manager,
+                changes.filter((item) => !selected.has(item.id))
+            )
             const locks = [...new Set(changes.map(assistantSharingLock))].sort()
             for (const key of locks) await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [key])
             // Authorize every changed resource before performing the first relation write.
@@ -343,6 +505,7 @@ export class AssistantSharingService {
             }
             for (const item of authorized) {
                 const { family } = await this.familyGroups(item, manager)
+                if (!selected.has(item.id)) await releaseSetupGrants(manager, installs, family, { groupIds: [groupId] })
                 for (const row of family) {
                     const exists = row.userGroups?.some((group) => group.id === groupId)
                     const relation = manager.createQueryBuilder().relation(Xpert, 'userGroups').of(row.id)
@@ -356,7 +519,7 @@ export class AssistantSharingService {
     }
 
     async setGroups(id: string, ids: string[], expectedRevision?: string) {
-        await this.write(id, true, async (manager, xpert) => {
+        await this.editShares(id, true, async (manager, xpert, installs) => {
             const unique = [...new Set(ids)]
             const groups = unique.length
                 ? await manager.getRepository(UserGroup).find({
@@ -373,6 +536,8 @@ export class AssistantSharingService {
             const current = await this.familyGroups(xpert, manager)
             if (expectedRevision && expectedRevision !== revision(current.groups.map((group) => group.id)))
                 throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
+            const removed = current.groups.filter((group) => !unique.includes(group.id)).map((group) => group.id)
+            if (removed.length) await releaseSetupGrants(manager, installs, current.family, { groupIds: removed })
             for (const row of current.family) {
                 const previous = (row.userGroups ?? []).filter(
                     (group) => !group.managedBy && group.organizationId === xpert.organizationId

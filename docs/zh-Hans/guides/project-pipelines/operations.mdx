@@ -40,7 +40,7 @@ Assistant 启动准备失败会在原执行上保留稳定错误码。持久化�
 | 有账号通知但没有 Assistant 回复              | 两条链路独立；检查 `xpert_project_pipeline_event_delivery` 和原会话是否仍可访问                                    |
 | `pending` / `thread_busy`                    | 尚未准入；会话空闲后由 Worker 重试，不创建替代执行                                                                 |
 | `admitted`                                   | 使用记录中的 `executionId` 检查已有执行；重启后继续核对，不重放已准入回合                                          |
-| `blocked` / `target_unavailable`             | 检查用户、组织、凭证有效期与授权范围，以及项目、Assistant、会话和用户停止屏障；消除原因不等于自动重新排队          |
+| `blocked` / `target_unavailable`             | 核对原运行的回调依据、发起人、组织、当前授权、目标助手、项目和会话访问权及用户停止状态。恢复权限不会自动重新排队。 |
 | `blocked` / `consumer_outcome_unknown`       | 已记录准入但找不到对应执行，先核对原结果，不能盲目重新唤醒                                                         |
 | `settled` / `consumer_ended_without_success` | 消费回合失败、超时或中断；已收敛，不会自动再次调用模型；账号通知仍独立保留                                         |
 | 事件已过时                                   | 核对事件的 Run/Round、generation 与当前实例；Assistant 会收到 `stale` 标记，应读取当前状态                         |

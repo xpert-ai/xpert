@@ -64,7 +64,7 @@
     }
   </div>
 }
-@if (hasMore()) {
+@if (!busy() && hasMore()) {
   <div class="mt-5 flex justify-center">
     <button
       type="button"

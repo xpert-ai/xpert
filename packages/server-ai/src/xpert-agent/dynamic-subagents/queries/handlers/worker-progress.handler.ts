@@ -17,7 +17,7 @@ export class WorkerProgressHandler {
         private readonly reader: NativeAgentInvocationReader,
         private readonly activity: InvocationActivityService
     ) {}
-    async execute({ id, threadId, restricted }: WorkerProgressQuery) {
+    async execute({ id, threadId, restricted, page: request }: WorkerProgressQuery) {
         const owner = {
             tenantId: RequestContext.currentTenantId(),
             organizationId: RequestContext.getOrganizationId(),
@@ -44,21 +44,32 @@ export class WorkerProgressHandler {
                 state === 'processed' ? 'received' : state === 'failed' || state === 'blocked' ? 'blocked' : 'pending'
         }
         // Never return the private job, tool arguments, outputs, model thinking or prompt to this endpoint.
-        const page = await this.activity.page(invocation, 0, 100)
+        const after = request?.latest
+            ? Math.max(0, (await this.activity.recorder(invocation).readCheckpoint()).seq - 1)
+            : (request?.after ?? 0)
+        const page = await this.activity.page(invocation, after, request?.limit ?? 100)
         const items = page.items
             .sort((a, b) => a.firstSeq - b.firstSeq)
-            .map(({ id, content }) => {
+            .map(({ id, content, seq, firstSeq, observedAt }) => {
+                const position = request ? { seq, firstSeq, observedAt } : {}
                 if (content.kind === 'tool')
                     return {
                         id,
-                        kind: 'tool',
+                        ...position,
+                        kind: 'tool' as const,
                         name: restricted ? 'Tool' : (content.name ?? 'Tool'),
                         status: content.status
                     }
-                if (content.kind === 'message' && !restricted) return { id, kind: 'message', text: content.text }
+                if (content.kind === 'message' && !restricted)
+                    return { id, ...position, kind: 'message' as const, text: content.text }
                 return null
             })
             .filter(Boolean)
-        return { notification, items, incomplete: page.hasMore || page.state === 'expired' || page.gaps.length > 0 }
+        return {
+            notification,
+            items,
+            ...(request ? { nextCursor: page.nextCursor, hasMore: page.hasMore } : {}),
+            incomplete: (!request && page.hasMore) || page.state === 'expired' || page.gaps.length > 0
+        }
     }
 }

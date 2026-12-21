@@ -4,6 +4,8 @@ title: '聊天中的 A2UI 小部件'
 
 `WidgetsMiddleware` 让 Agent 按回答内容生成聊天卡片。普通问答使用文本；比较多条数据、收集输入或探索参数时，可调用 `a2ui_catalog` 查看组件契约，再调用 `render_a2ui_surface`。
 
+先看卡片要完成的任务。模型生成对比方案，让用户修改参数并发起下一轮提问，适合用本页的 `WidgetsMiddleware`。由业务插件控制候选、权限、刷新和回执时，使用[消息提供者与服务端动作](/zh-Hans/guides/chatkit-message-widgets)。业务工具还需要等待用户做出选择时，再挂载 [BlockingWidgetMiddleware](/zh-Hans/guides/blocking-widget-interaction)。完整路径见[对话中收集业务上下文](/zh-Hans/guides/conversation-context-input)。
+
 ## 启用
 
 在 Assistant Studio 中为目标 Agent 添加“小部件中间件”，连接后发布 Assistant。无需填写模板。若希望每次对话都具备此能力，将中间件设为必需；否则需要在聊天的能力选择中启用它。
@@ -31,6 +33,8 @@ entity:
 实现按职责拆到 `widgets/`，原文件保留中间件和兼容导出。跨仓库同步时须一起同步该目录、原文件、回归测试和 `Widgets` 翻译资源，避免只复制入口文件。
 
 ## 消息与交互
+
+生成式卡片使用严格目录。用 `Text.usageHint` 表达层级，用 `Row`、`Column` 和 `Card` 组织内容。`render_a2ui_surface` 不接受组件内部的 `style`。由插件提供者构造的卡片可以在受支持的组件上选用[ChatKit 主题变量](/zh-Hans/guides/chatkit-message-widgets)。
 
 - 沿用 ChatKit 的 A2UI **0.8** 原生渲染器。参考 dsh-a2ui 的按需目录、工具输出和 action 回传方式，没有切换为其 1.0 协议。
 - 每次工具调用产生完整、独立的 surface 快照。结构、组件字段、引用、大小和深度先经过后端校验；错误作为工具结果交给模型修正。

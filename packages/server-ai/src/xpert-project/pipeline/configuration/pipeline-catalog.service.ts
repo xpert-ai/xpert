@@ -1,3 +1,5 @@
+import { capabilityMethodFor } from '../../../shared/runtime/capability-method'
+import { ProjectPluginRead } from '../../../agent-plugin/catalog/project-plugin-read'
 import type { IXpert } from '@xpert-ai/contracts'
 import type { XpertProject } from '../../entities/project.entity'
 import { XpertProjectTypeService } from '../../services/project-type.service'
@@ -39,9 +41,10 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { pipelineHostCapabilities } from './pipeline-host-capabilities'
 import { pipelineCommandCapability } from '../runtime/pipeline-command-authority'
 import { pipelineConfigurationDefaults } from './pipeline-configuration-defaults'
-import { pipelineIdentity } from '../persistence/pipeline-identity'
 import { pipelineConfigurationError } from './pipeline-configuration-error'
 import { z } from 'zod/v3'
+
+const CapabilityMethod = capabilityMethodFor(ProjectPipelineCatalogRuntimeCapability)
 
 @Injectable()
 @RuntimeCapabilityProvider(ProjectPipelineCatalogRuntimeCapability)
@@ -61,13 +64,14 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
     private async catalog(
         context: ProjectPipelineContext,
         reference?: AgentPipelineTemplateReference,
-        includeVersions = false
+        includeVersions = false,
+        read?: ProjectPluginRead
     ) {
         const apps = await this.queryBus.execute<ListAgentProjectAppsQuery, InstalledProjectApp[]>(
-            new ListAgentProjectAppsQuery()
+            new ListAgentProjectAppsQuery(false, read)
         )
         const templates = await this.queryBus.execute<ListAgentPipelineTemplatesQuery, InstalledPipelineTemplate[]>(
-            new ListAgentPipelineTemplatesQuery(reference, includeVersions)
+            new ListAgentPipelineTemplatesQuery(reference, includeVersions, read)
         )
         return [
             ...this.contributions.listForActor(context.actor).map((contribution) => ({
@@ -88,16 +92,26 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         ]
     }
 
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
     bindings(
         context: ProjectPipelineContext,
         input?: ProjectPipelineCatalogRequest & { after?: string; limit?: number }
     ) {
         return this.saved.list(context, input)
     }
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 3 })
     binding(context: ProjectPipelineContext, bindingId: string, input?: ProjectPipelineCatalogRequest) {
         return this.saved.get(context, bindingId, input)
     }
 
+    bindingView(
+        context: ProjectPipelineContext,
+        input: ProjectPipelineCatalogRequest & { after?: string; limit?: number }
+    ) {
+        return this.saved.view(context, input)
+    }
+
+    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
     async list(
         context: ProjectPipelineContext,
         request: ProjectPipelineCatalogRequest = {},
@@ -108,15 +122,36 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         if (!access) throw new ForbiddenException(t('server-ai:Error.ProjectManagerRequired'))
         const capability = pipelineCommandCapability('configure')
         const commandMetadata = input.protocol === 3 ? { commandCapability: capability } : {}
-        if (!access.canManage) return { canManage: false, items: [], assistants: [], ...commandMetadata }
-        const assistants: ProjectPipelineCatalog['assistants'] = []
-        for (const id of new Set(access.assistantIds)) {
-            try {
-                const target = await this.assistants.candidate(context, id)
-                if (!assistants.some((item) => item.id === target.id)) assistants.push(target)
-            } catch (error) {
-                // A bound Assistant may have been unpublished or revoked. Other failures must remain visible.
-                if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) throw error
+        if (!access.canManage) return { canManage: false, items: [], ...commandMetadata }
+        const candidates = new Map<string, Awaited<ReturnType<typeof this.assistants.candidate>> | null>()
+        const items: ProjectPipelineCatalog['items'] = []
+        const members = new Set(access.assistantIds)
+        const read = { context, plugins: new ProjectPluginRead(includeVersions) }
+        for (const { contribution } of await this.catalog(context, undefined, includeVersions, read.plugins)) {
+            for (const declaration of contribution.configurations) {
+                if (!isProjectPipelineApplicable(declaration.template, access)) continue
+                const entry = pipelineConfigurationDefaults(
+                    declaration,
+                    contribution.forms?.find((form) => form.templateRef === declaration.binding.templateRef)
+                )
+                if (!canReadProjectPipelineConfiguration(entry.configuration, input, entry.form)) continue
+                const assistants: ProjectPipelineCatalog['items'][number]['assistants'] = []
+                for (const row of await this.assistants.eligible(context, entry.configuration, read)) {
+                    if (!members.has(row.xpertId)) continue
+                    if (!candidates.has(row.xpertId)) {
+                        try {
+                            candidates.set(row.xpertId, await this.assistants.candidate(context, row.xpertId))
+                        } catch (error) {
+                            if (!(error instanceof ForbiddenException || error instanceof NotFoundException))
+                                throw error
+                            candidates.set(row.xpertId, null)
+                        }
+                    }
+                    const target = candidates.get(row.xpertId)
+                    if (target && target.id === row.xpertId)
+                        assistants.push({ ...target, roleKey: row.roleKey, appointmentId: row.appointmentId })
+                }
+                items.push({ contributionKey: contribution.key, assistants, ...entry })
             }
         }
         const runtimeBindings =
@@ -126,25 +161,13 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         return {
             canManage: true,
             ...commandMetadata,
-            assistants,
             runtimeBindings,
             ...(input.protocol !== undefined ? { hostCapabilities: pipelineHostCapabilities() } : {}),
-            items: (await this.catalog(context, undefined, includeVersions)).flatMap(({ contribution }) =>
-                contribution.configurations
-                    .filter((configuration) => isProjectPipelineApplicable(configuration.template, access))
-                    .map((configuration) => ({
-                        contributionKey: contribution.key,
-                        ...pipelineConfigurationDefaults(
-                            configuration,
-                            contribution.forms?.find((form) => form.templateRef === configuration.binding.templateRef)
-                        )
-                    }))
-                    .filter((item) => canReadProjectPipelineConfiguration(item.configuration, input, item.form))
-            )
+            items
         }
     }
 
-    /** Configure declared defaults during Project creation; existing Projects use explicit configuration. */
+    /** New projects never appoint an Assistant implicitly, even with exactly one candidate. */
     async configureApplicationDefaults(
         project: Pick<XpertProject, 'id' | 'applicationInstallationId' | 'applicationKey' | 'projectTypeKey'>,
         initialAssistants: readonly Pick<IXpert, 'id'>[]
@@ -171,42 +194,10 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         )
         if (!installation || installation.id !== project.applicationInstallationId) return { status: 'unchanged' }
         if ((await this.saved.list(context, { protocol: 3, limit: 1 })).items.length) return { status: 'configured' }
-        const access = await this.access.assertManage(context)
-        const apps = await this.queryBus.execute<ListAgentProjectAppsQuery, InstalledProjectApp[]>(
-            new ListAgentProjectAppsQuery()
-        )
-        const candidates = apps.filter(
-            ({ packageName, app }) =>
-                installation.pluginName === `agent-plugin/${packageName}` &&
-                installation.templateId === `agent-plugin/${packageName}/${app.declaration.assistantTemplateKey}` &&
-                isProjectPipelineApplicable(app.configuration.template, access)
-        )
-        if (candidates.length !== 1) return { status: 'configuration_required' }
-        const selected = candidates[0]
-        const contribution = projectAppContribution(selected)
-        const defaults = pipelineConfigurationDefaults(contribution.configurations[0], selected.app.form)
-        const { configuration, form } = defaults
-        if (form.assistantSlots.length !== 1 || form.runtimeSlots?.length) return { status: 'configuration_required' }
-        const input = {
-            requestId: pipelineIdentity(context, 'application-default', configuration.template.key),
-            contributionKey: contribution.key,
-            templateRef: configuration.binding.templateRef,
-            assistants: { [form.assistantSlots[0].slot]: xpertId },
-            parameters: Object.fromEntries(
-                form.parameters.map(({ key }) => [key, configuration.binding.parameters?.[key]])
-            ),
-            ...(form.nativeModelBudget ? { nativeModelBudget: configuration.binding.limits?.nativeModelBudget } : {})
-        }
-        // A missing business choice remains an explicit configuration requirement; never invent values.
-        try {
-            configureProjectPipelineFromForm(configuration, form, input)
-        } catch {
-            return { status: 'configuration_required' }
-        }
-        const receipt = await this.configure(context, input, true)
-        return { status: 'configured', ...receipt }
+        return { status: 'configuration_required' }
     }
 
+    @CapabilityMethod({ access: 'write', maxArgs: 2 })
     async configure(
         context: ProjectPipelineContext,
         request: ProjectPipelineCatalogConfigure,
@@ -246,15 +237,35 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
             )
         if (!isProjectPipelineApplicable(source.template, access))
             throw new BadRequestException(t('server-ai:Error.ProjectPipelineProjectTypeMismatch'))
+        const current = await this.assistants.eligible(context, source)
+        const assistants = Object.fromEntries(
+            Object.entries(input.appointmentIds).map(([slot, id]) => {
+                const executor = source.binding.executorBindings?.[slot]
+                const row = current.find((candidate) => candidate.appointmentId === id)
+                if (
+                    !row ||
+                    executor?.kind !== 'assistant' ||
+                    row.roleKey !== executor.roleKey ||
+                    !access.assistantIds.includes(row.xpertId)
+                )
+                    throw pipelineConfigurationError('ASSISTANT_APPOINTMENT_UNAVAILABLE', [
+                        { code: 'ASSISTANT_APPOINTMENT_UNAVAILABLE', path: ['appointmentIds', slot] }
+                    ])
+                return [slot, { xpertId: row.xpertId, appointmentId: id }]
+            })
+        )
         let configuration: ReturnType<typeof configureProjectPipelineFromForm>
         try {
             const defaults = pipelineConfigurationDefaults(source, form)
-            configuration = configureProjectPipelineFromForm(defaults.configuration, defaults.form, input)
+            configuration = configureProjectPipelineFromForm(defaults.configuration, defaults.form, {
+                ...input,
+                assistants
+            })
         } catch (error) {
             const fields = [
                 {
-                    path: 'assistants',
-                    actual: Object.keys(input.assistants),
+                    path: 'appointmentIds',
+                    actual: Object.keys(input.appointmentIds),
                     expected: form.assistantSlots.map(({ slot }) => slot)
                 },
                 {
@@ -295,7 +306,8 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
                       : [{ code, path: [] }]
             )
         }
-        for (const id of new Set(Object.values(input.assistants))) await this.assistants.resolve(context, id)
+        for (const id of new Set(Object.values(assistants).map((row) => row.xpertId)))
+            await this.assistants.resolve(context, id)
         for (const selection of Object.values(input.runtimes ?? {}))
             await this.runtimes.resolve(context, selection.bindingId, selection.workspaceId)
         if (selected.appReference)

@@ -25,6 +25,22 @@ describe('plugin bundle manifest', () => {
 		}
 	})
 
+	it('preserves system integration declarations in native marketplace metadata', () => {
+		root = createPluginRoot()
+		const appConfig = {
+			scope: 'organization',
+			assistantTemplateKey: 'reader',
+			workspace: { mode: 'dedicated', name: 'Reader' },
+			systemIntegrations: [
+				{ kind: 'document-transformer', key: 'ocr', label: 'OCR', providesImageText: true },
+				{ kind: 'integration', key: 'data', label: 'Data', provider: 'data' }
+			]
+		}
+		const targetAppMeta = { xpert: { marketplace: { contents: [{ type: 'app', name: 'reader', appConfig }] } } }
+		writeJson(join(root, 'plugin.json'), { name: 'reader', version: '1.0.0', targetAppMeta })
+		expect(readPluginBundleManifest(root)?.manifest.targetAppMeta).toMatchObject(targetAppMeta)
+	})
+
 	it('keeps the Xpert installation entry when a portable client manifest shares its skills', () => {
 		root = createPluginRoot()
 		mkdirSync(join(root, '.xpertai-plugin'), { recursive: true })

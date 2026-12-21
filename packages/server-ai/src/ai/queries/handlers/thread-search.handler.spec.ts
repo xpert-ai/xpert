@@ -9,13 +9,13 @@ jest.mock('@xpert-ai/plugin-sdk', () => {
     }
 })
 
-jest.mock('../../public-xpert-principal', () => ({
+jest.mock('../../../authorization/assistant-conversation-access', () => ({
     getPublicXpertSessionConversationScope: jest.fn()
 }))
 
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { QueryBus } from '@nestjs/cqrs'
-import { getPublicXpertSessionConversationScope } from '../../public-xpert-principal'
+import { getPublicXpertSessionConversationScope } from '../../../authorization/assistant-conversation-access'
 import { PublishedXpertAccessService } from '../../../xpert'
 import { SearchThreadsQuery } from '../thread-search.query'
 import { SearchThreadsHandler } from './thread-search.handler'

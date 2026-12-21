@@ -26,6 +26,26 @@ the client reconciles persisted conversation messages. Message revisions allow
 the client to reconcile final messages even if execution completion becomes
 visible before the last message update. Discovery never admits a new model run.
 
+## Delegated executions
+
+Clients that opt in with `X-Xpert-Agent-Transcript: 1` receive a complete
+`agentRuns` index on each snapshot. An empty array means there are no visible
+child executions. Servers that omit the field require the list fallback.
+This index is separate from `runs`, so a child cannot trigger a root stream join.
+Only the open detail needs to read its transcript after the last acknowledged
+cursor when `transcriptVersion` advances. Reconnect replaces the index.
+
+For an asynchronous worker, `worker.continuationExecutionId` identifies the root
+turn that started consuming its result. Clients can link that turn back to the
+original transcript without creating another invocation. A reservation, a wait
+in the original turn or an unrelated thread does not supply this link.
+
+Each subscription owns its preview cache. Every tick checks conversation access,
+visible root identities, thread membership and delivery state. Changed roots and
+active display snapshots are projected in batches. Worker previews use the
+authorized, unexpired activity at the committed sequence. Copied history stays
+sealed. The index does not contain task inputs or model reasoning.
+
 ## Task cards
 
 The project middleware emits a `resource_card` after explicit delegation. Task
@@ -90,3 +110,25 @@ For manual verification, keep the conversation open after delegating a task.
 When the runtime finishes, its card should leave Running and the Assistant's
 next turn should appear without a page refresh. Repeat after disconnecting and
 reconnecting; completion must be reconciled without starting another execution.
+
+## Background tasks and indexed transport
+
+An opted-in transcript client also receives `backgroundTasks`. Each entry is a private
+job with its own execution, thread and conversation. The source link comes from
+server-owned task correlation. A branch mismatch cannot fall back to legacy lookup.
+The query checks each destination's owner, scope, purpose and branch. The remaining
+project and Assistant read checks are shared only within a single poll. Opening a
+transcript always authorizes the exact destination again.
+
+With `activity_index=1`, the stream sends `thread.index`. Without this option the
+version 1 `thread.snapshot` wire format is unchanged. Each connection starts with
+a self-contained frame. Its `avatars` array holds unique static avatars. A numeric
+avatar in a row is a zero-based reference to this table. A new table starts a new
+self-contained frame. The event ID hashes the complete indexed state.
+
+A subsequent frame can omit the table and supply `baseId` equal to the preceding
+event ID. In `runs`, `agentRuns` and `backgroundTasks`, the number at position i
+must equal i and retains that previous row. An object replaces the whole row.
+Lengths, omitted indexes, cards and control state are authoritative. Clients
+discard mismatched frames and reconnect without reusing old rows. SDK
+`watchActivity` exposes complete snapshots in both modes.

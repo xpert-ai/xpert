@@ -38,7 +38,7 @@ function contentStorage(volume: VolumeHandle, provider: IFileStorageProvider, or
         organizationId ?? null,
         scope.catalog,
         scope.projectId ?? null,
-        scope.xpertId ?? null,
+        scope.catalog === 'workspaces' ? scope.workspaceId : (scope.xpertId ?? null),
         scope.catalog === 'users' || scope.catalog === 'user-xperts' || scope.isolateByUser ? scope.userId : null,
         scope.knowledgeId ?? null,
         scope.rootId ?? null

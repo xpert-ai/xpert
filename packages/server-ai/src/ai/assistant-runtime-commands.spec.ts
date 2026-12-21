@@ -35,9 +35,9 @@ function createController(
         runtimeCommandService,
         promptWorkflowService as ConstructorParameters<typeof RuntimeCapabilitiesService>[3],
         assistantBindingService as ConstructorParameters<typeof RuntimeCapabilitiesService>[4],
-        { assertCanUseXpert: jest.fn() } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[5],
+        { assertAllowed: jest.fn() } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[5],
         { listSkills: jest.fn() } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[6],
-        {} as never
+        { resolveAssistant: jest.fn().mockResolvedValue(null) } as never
     )
 
     const handler = new GetRuntimeCapabilitiesHandler(runtimeCapabilitiesService)

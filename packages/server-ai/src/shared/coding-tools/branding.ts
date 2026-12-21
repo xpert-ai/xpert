@@ -11,9 +11,12 @@ const toolBrands = {
 } as const satisfies Record<string, BrandIconId>
 export type CodingToolId = keyof typeof toolBrands
 export type CodingToolBrand = { id: CodingToolId; brandId: BrandIconId; name: string; svg: string }
-const runtimeTools: Readonly<Record<string, CodingToolId>> = {
+// Provider IDs are plugin-owned and opaque. Keep this table only for legacy records
+// that predate an explicit codingToolId in the runtime handle metadata.
+const legacyProviderToolIds: Readonly<Record<string, CodingToolId>> = {
     codex: 'codex',
     'codex-computer': 'codex',
+    'loopfactory-codex': 'codex',
     opencode: 'opencode',
     'qwen-computer': 'qwen',
     claude: 'claude'
@@ -24,7 +27,7 @@ export function codingToolBrand(identity: {
     toolId?: string | null
     provider?: string | null
 }): CodingToolBrand | undefined {
-    const id = identity.toolId ?? (identity.provider ? runtimeTools[identity.provider] : undefined)
+    const id = identity.toolId ?? (identity.provider ? legacyProviderToolIds[identity.provider] : undefined)
     if (!id || !Object.prototype.hasOwnProperty.call(toolBrands, id)) return undefined
     const key = id as CodingToolId
     const brand = getBrandIcon(toolBrands[key])

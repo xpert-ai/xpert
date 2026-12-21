@@ -1,3 +1,5 @@
+import { realpath } from 'node:fs/promises'
+import path from 'node:path'
 import { writeWorkspaceFile } from '../../volume/workspace-file-io'
 import { IFileAssetDestination, IUploadFileVolumeTarget } from '@xpert-ai/contracts'
 import {
@@ -8,7 +10,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { Inject, Injectable, Optional } from '@nestjs/common'
 import { ContentFileOwnershipService } from '../../volume/content-file-ownership.service'
-import { VOLUME_CLIENT, VolumeClient } from '../../volume'
+import { assertWorkspaceSkillsProtected, VOLUME_CLIENT, VolumeClient } from '../../volume'
 import { normalizeFileName, normalizeRelativePath, resolveVolumeTarget } from '../utils'
 
 @Injectable()
@@ -29,11 +31,33 @@ export class VolumeTargetStrategy implements IFileUploadTargetStrategy<IUploadFi
         const fileName = normalizeFileName(target.fileName || source.originalName)
         const filePath = normalizeRelativePath(target.folder, fileName)
         const absolutePath = volume.path(filePath)
-        const verifyOwnership = () => this.contentOwnership?.assertUnmanaged(volume.scope.tenantId, volume.scope.projectId, filePath)
+        const verifyOwnership = () =>
+            this.contentOwnership?.assertUnmanaged(volume.scope.tenantId, volume.scope.projectId, filePath)
+        const authorizeWorkspaceWrite = async () => {
+            if (volume.scope.catalog !== 'workspaces') return
+            assertWorkspaceSkillsProtected(volume.scope.catalog, filePath)
+            const canonicalRoot = await realpath(volume.serverRoot).catch(() => null)
+            if (!canonicalRoot) return
+            const parts = filePath.split('/').filter(Boolean)
+            for (let length = parts.length; length > 0; length--) {
+                const canonical = await realpath(path.resolve(volume.serverRoot, ...parts.slice(0, length))).catch(
+                    () => null
+                )
+                if (!canonical) continue
+                const resolvedRelative = [
+                    path.relative(canonicalRoot, canonical).replace(/\\/g, '/'),
+                    ...parts.slice(length)
+                ]
+                    .filter(Boolean)
+                    .join('/')
+                assertWorkspaceSkillsProtected(volume.scope.catalog, resolvedRelative)
+                break
+            }
+        }
         await writeWorkspaceFile(volume, filePath, source.buffer, {
             assertUnmanaged: verifyOwnership,
             // This strategy receives a resolved upload target; the caller owns human/Assistant authorization.
-            authorize: async () => undefined
+            authorize: authorizeWorkspaceWrite
         })
         const url = volume.exposesDirectFileUrls() ? volume.publicUrl(filePath) : undefined
         const { fileUrl: _fileUrl, url: _url, ...targetMetadata } = target.metadata ?? {}
@@ -48,7 +72,9 @@ export class VolumeTargetStrategy implements IFileUploadTargetStrategy<IUploadFi
                 catalog: target.catalog,
                 filePath,
                 ...(url ? { fileUrl: url } : {}),
-                absolutePath,
+                ...(target.catalog === 'workspaces'
+                    ? { workspaceId: target.workspaceId, organizationId: target.organizationId }
+                    : { absolutePath }),
                 mimeType: source.mimeType
             }
         }

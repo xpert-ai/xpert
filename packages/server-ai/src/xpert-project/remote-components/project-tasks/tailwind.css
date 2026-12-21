@@ -8,3 +8,68 @@ body,
     margin: 0;
     overflow: hidden;
 }
+
+/* Size the pattern independently of elapsed time. Tiny intervals keep only the live head. */
+[data-execution-live] {
+    container: execution-bar / inline-size;
+}
+.execution-stripes {
+    --execution-stride: calc(var(--spacing) * 2);
+    background-image: repeating-linear-gradient(135deg, transparent 0 37.5%, var(--background) 37.5% 50%);
+    background-size: var(--execution-stride) var(--execution-stride);
+    opacity: 0.32;
+}
+[data-xui-density='compact'] .execution-stripes {
+    --execution-stride: calc(var(--spacing) * 1.75);
+}
+[data-execution-live] .execution-stripes {
+    left: calc(-1 * var(--execution-stride));
+}
+@container execution-bar (width < 1.5rem) {
+    .execution-stripes {
+        display: none;
+    }
+}
+
+.execution-retry {
+    background: linear-gradient(to right, currentColor 55%, transparent 55%) repeat-x 0 50% / calc(var(--spacing) * 3)
+        100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-execution-live] .execution-stripes {
+        animation: execution-flow 1.2s linear infinite;
+    }
+    .execution-pulse {
+        animation: execution-beat 1.8s ease-out infinite;
+    }
+    .execution-retry {
+        animation: execution-march 1.2s linear infinite;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .execution-pulse {
+        display: none;
+    }
+}
+@keyframes execution-flow {
+    to {
+        transform: translateX(var(--execution-stride));
+    }
+}
+@keyframes execution-beat {
+    from {
+        opacity: 0.5;
+        transform: scale(1);
+    }
+    85%,
+    to {
+        opacity: 0;
+        transform: scale(2.2);
+    }
+}
+@keyframes execution-march {
+    to {
+        background-position-x: calc(var(--spacing) * 3);
+    }
+}

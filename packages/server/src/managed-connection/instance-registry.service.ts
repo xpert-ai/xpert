@@ -26,9 +26,16 @@ const INSTANCE_HEARTBEAT_INTERVAL_MS = 15_000
 const INSTANCE_MEMBERS_KEY = 'managed-connection:instances'
 const WRITE_INSTANCE_SCRIPT = `
 -- xpert-write-instance
-redis.call('setex', KEYS[2], tonumber(ARGV[3]), ARGV[2])
-redis.call('hset', KEYS[1], ARGV[1], ARGV[2])
-return 1
+local previous = redis.call('get', KEYS[2])
+local continued = previous and cjson.decode(previous)['bootId'] == ARGV[4]
+-- A superseded boot must not reclaim a replacement's live lease with a delayed refresh.
+if previous and not continued and ARGV[6] == 'renew' then return -1 end
+-- Use the caller's serialized fenced payload to preserve empty arrays in control capabilities.
+local payload = continued and ARGV[2] or ARGV[5]
+redis.call('setex', KEYS[2], tonumber(ARGV[3]), payload)
+redis.call('hset', KEYS[1], ARGV[1], payload)
+if continued then return 1 end
+return 0
 `
 const REMOVE_INSTANCE_SCRIPT = `
 -- xpert-remove-instance
@@ -91,6 +98,8 @@ export class InstanceRegistryService implements OnModuleInit, OnModuleDestroy {
 	private ready = false
 	private readyUntil = 0
 	private leaseExpiresAt = 0
+	private leaseEpoch = 0
+	private pluginBlockedUntil = 0
 	private executionControl?: ExecutionControlCapabilities
 
 	constructor(
@@ -132,8 +141,16 @@ export class InstanceRegistryService implements OnModuleInit, OnModuleDestroy {
 		return (await this.readMembers()).map(({ instanceId, bootId }) => ({ instanceId, bootId }))
 	}
 
-	/** Historical members remain auditable; only the matching live, ready boot can join a rollout. */
-	async getReadyInstances(): Promise<RuntimeInstance[]> {
+	getReadyInstances(): Promise<RuntimeInstance[]> {
+		return this.selectInstances(false)
+	}
+
+	/** Only explicitly approved restarts may include fresh, plugin-blocked boots. */
+	getRestartableInstances(): Promise<RuntimeInstance[]> {
+		return this.selectInstances(true)
+	}
+
+	private async selectInstances(includePluginBlocked: boolean): Promise<RuntimeInstance[]> {
 		const result: RuntimeInstance[] = []
 		for (const member of await this.readMembers()) {
 			const value = await this.redisClient.get?.(this.key(member.instanceId))
@@ -144,11 +161,15 @@ export class InstanceRegistryService implements OnModuleInit, OnModuleDestroy {
 				live !== null &&
 				'bootId' in live &&
 				live.bootId === member.bootId &&
-				'ready' in live &&
-				live.ready === true &&
-				'readyUntil' in live &&
-				typeof live.readyUntil === 'number' &&
-				live.readyUntil > Date.now()
+				(('ready' in live &&
+					live.ready === true &&
+					'readyUntil' in live &&
+					typeof live.readyUntil === 'number' &&
+					live.readyUntil > Date.now()) ||
+					(includePluginBlocked &&
+						'pluginBlockedUntil' in live &&
+						typeof live.pluginBlockedUntil === 'number' &&
+						live.pluginBlockedUntil > Date.now()))
 			)
 				result.push({ instanceId: member.instanceId, bootId: member.bootId })
 		}
@@ -217,6 +238,17 @@ export class InstanceRegistryService implements OnModuleInit, OnModuleDestroy {
 		return Math.max(0, this.leaseExpiresAt - Date.now())
 	}
 
+	getLeaseEpoch(): number {
+		return this.leaseEpoch
+	}
+
+	async ownsLiveLease(epoch: number): Promise<boolean> {
+		const value = await this.redisClient.get?.(this.key(this.instanceId))
+		if (!value || epoch !== this.leaseEpoch || !this.isLeaseValid()) return false
+		const live: unknown = JSON.parse(value)
+		return typeof live === 'object' && live !== null && 'bootId' in live && live.bootId === this.bootId
+	}
+
 	isLeaseValid(): boolean {
 		return Date.now() < this.leaseExpiresAt
 	}
@@ -225,8 +257,19 @@ export class InstanceRegistryService implements OnModuleInit, OnModuleDestroy {
 		return this.isLeaseValid() && (necessaryContinuation || (this.ready && Date.now() < this.readyUntil))
 	}
 
-	async setReady(ready: boolean, validUntil = Date.now() + INSTANCE_HEARTBEAT_TTL_SECONDS * 1_000): Promise<void> {
-		if (this.ready === ready && (!ready || this.readyUntil === validUntil)) return
+	async setReady(
+		ready: boolean,
+		validUntil = Date.now() + INSTANCE_HEARTBEAT_TTL_SECONDS * 1_000,
+		pluginBlocked = false
+	): Promise<void> {
+		const blockedUntil = !ready && pluginBlocked ? validUntil : 0
+		if (
+			this.ready === ready &&
+			(!ready || this.readyUntil === validUntil) &&
+			this.pluginBlockedUntil === blockedUntil
+		)
+			return
+		this.pluginBlockedUntil = blockedUntil
 		this.ready = ready
 		this.readyUntil = ready ? validUntil : 0
 		await this.heartbeatInFlight
@@ -320,7 +363,7 @@ export class InstanceRegistryService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	private async heartbeat(): Promise<void> {
-		const payload = JSON.stringify({
+		const payload = {
 			instanceId: this.instanceId,
 			bootId: this.bootId,
 			host: hostname(),
@@ -328,14 +371,28 @@ export class InstanceRegistryService implements OnModuleInit, OnModuleDestroy {
 			lastSeenAt: new Date().toISOString(),
 			ready: this.ready && Date.now() < this.readyUntil,
 			readyUntil: this.readyUntil,
+			pluginBlockedUntil: this.pluginBlockedUntil,
 			...(this.executionControl ? { executionControl: this.executionControl } : {})
-		})
+		}
+		const fenced = JSON.stringify({ ...payload, ready: false, readyUntil: 0, pluginBlockedUntil: 0 })
 		const startedAt = Date.now()
-		await this.redisClient.eval(WRITE_INSTANCE_SCRIPT, {
+		const continued = await this.redisClient.eval(WRITE_INSTANCE_SCRIPT, {
 			keys: [INSTANCE_MEMBERS_KEY, this.key(this.instanceId)],
-			arguments: [this.instanceId, payload, `${INSTANCE_HEARTBEAT_TTL_SECONDS}`]
+			arguments: [
+				this.instanceId,
+				this.isLeaseValid() ? JSON.stringify(payload) : fenced,
+				`${INSTANCE_HEARTBEAT_TTL_SECONDS}`,
+				this.bootId,
+				fenced,
+				this.leaseEpoch === 0 ? 'register' : 'renew'
+			]
 		})
-		this.leaseExpiresAt = startedAt + INSTANCE_HEARTBEAT_TTL_SECONDS * 1_000
+		if (continued !== 1 || !this.isLeaseValid()) {
+			this.leaseEpoch++
+			this.ready = false
+			this.readyUntil = this.pluginBlockedUntil = 0
+		}
+		this.leaseExpiresAt = continued === -1 ? 0 : startedAt + INSTANCE_HEARTBEAT_TTL_SECONDS * 1_000
 	}
 
 	private key(instanceId: string): string {

@@ -5,7 +5,7 @@ import {
     TXpertTemplate,
     WorkflowNodeTypeEnum
 } from '@xpert-ai/contracts'
-import { yaml } from '@xpert-ai/server-common'
+import { parseTemplateDsl } from '../../xpert-template/utils/template-dsl'
 
 const CONNECTOR_MIDDLEWARE_NAME = 'ConnectorMiddleware'
 
@@ -63,7 +63,7 @@ export function extractTemplateConnectorProviders(exportData: string | null | un
     if (!exportData?.trim()) return []
     let parsed: unknown
     try {
-        parsed = yaml.parse(exportData)
+        parsed = parseTemplateDsl(exportData)
     } catch {
         return []
     }

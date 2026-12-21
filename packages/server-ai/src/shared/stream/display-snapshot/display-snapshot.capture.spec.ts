@@ -101,6 +101,32 @@ describe('display snapshot projection', () => {
         expect(snapshot?.messages[0].agentRuns).toEqual([{ id: 'agent', status: 'running' }])
         expect(JSON.stringify(snapshot)).not.toContain('secret')
     })
+    it('keeps the configured Assistant avatar while dropping the execution object', () => {
+        const capture = new DisplaySnapshotCapture()
+        capture.capture(start())
+        capture.capture({
+            type: 'event',
+            event: 'on_agent_start',
+            data: {
+                id: 'agent',
+                status: 'running',
+                xpert: { id: 'assistant', avatar: { url: '/assistant.webp' } },
+                metadata: { invocationKind: 'sub_agent', taskTitle: 'Review bond' }
+            }
+        })
+
+        const snapshot = capture.capture({ type: 'complete' })
+        expect(snapshot?.messages[0].agentRuns).toEqual([
+            {
+                id: 'agent',
+                status: 'running',
+                avatar: { url: '/assistant.webp' },
+                taskTitle: 'Review bond',
+                invocationKind: 'sub_agent'
+            }
+        ])
+        expect(JSON.stringify(snapshot)).not.toContain('"xpert"')
+    })
     it('merges tool and reasoning updates using the same persistence reducers', () => {
         const capture = new DisplaySnapshotCapture()
         capture.capture(start())

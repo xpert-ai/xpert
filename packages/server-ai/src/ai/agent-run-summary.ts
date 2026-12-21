@@ -1,3 +1,4 @@
+import { publicTaskTitle } from '../shared/agent/delegation-title'
 import type { TChatAgentRunSummary } from '@xpert-ai/contracts'
 import type { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { avatarForChat } from '../shared/avatar'
@@ -19,6 +20,7 @@ export function toAgentRunSummary(
         xpertName: metadata?.assistantName,
         avatar: avatarForChat(metadata?.assistantAvatar ?? execution.xpert?.avatar),
         title: execution.title,
+        taskTitle: publicTaskTitle(metadata?.taskTitle),
         ...runtimeSubAgentIdentity(metadata),
         invocationKind: metadata?.invocationKind,
         sourceToolCallId: metadata?.sourceToolCallId,
@@ -46,6 +48,7 @@ export function runtimeAgentRunSummary(run: TChatAgentRunSummary): TChatAgentRun
         xpertName: run.xpertName,
         avatar: run.avatar,
         title: run.title,
+        taskTitle: publicTaskTitle(run.taskTitle),
         ...runtimeSubAgentIdentity(run),
         status: run.status,
         businessOutcome: run.businessOutcome,

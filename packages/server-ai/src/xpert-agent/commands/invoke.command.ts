@@ -44,6 +44,9 @@ export class XpertAgentInvokeCommand implements ICommand {
                 /** Verified execution input boundary; never a pause/resume loop checkpoint. */
                 retryInputCheckpointId?: string
 
+                /** Display-only warning for this invocation's failed execution record. */
+                onUnconfirmedToolResults?: (warning: string) => void
+
                 resume?: {
                     decision: TXpertChatResumeDecision
                     patch?: TXpertChatInterruptPatch

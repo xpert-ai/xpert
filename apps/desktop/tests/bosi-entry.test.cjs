@@ -21,6 +21,15 @@ async function mount(t, { compact = false, membershipRequired = false } = {}) {
   const ui = {
     Button: ({ variant, size, ...props }) => React.createElement('button', props),
     Input: 'input',
+    DropdownMenu: fragment,
+    DropdownMenuTrigger: fragment,
+    DropdownMenuContent: fragment,
+    DropdownMenuItem: noop,
+    DropdownMenuRadioGroup: ({ children, onValueChange }) =>
+      React.Children.map(children, (child) =>
+        React.cloneElement(child, { onClick: () => onValueChange(child.props.value) })
+      ),
+    DropdownMenuRadioItem: 'button',
     ContextMenu: fragment,
     ContextMenuTrigger: ({ children }) => React.cloneElement(children, { 'data-context-trigger': true }),
     ContextMenuContent: noop,
@@ -41,21 +50,14 @@ async function mount(t, { compact = false, membershipRequired = false } = {}) {
       }
     },
     WorkspaceSwitcher: { WorkspaceSwitcher: noop },
-    'groups/DesktopAddMenu': { DesktopAddMenu: noop },
-    'groups/GroupItem': { GroupItem: noop },
-    'groups/useGroupList': {
-      useGroupList: () => ({
-        items: [],
-        membershipRequired,
-        reload() {
-          calls.push(['reloadGroups'])
-        },
-        change() {}
-      })
-    },
+    'projects/ProjectDirectory': { ProjectDirectory: () => React.createElement('div', null, 'Project directory') },
+    'groups/GroupAvatar': { GroupAvatar: noop },
     AssistantPreview: { AssistantPreview: fragment },
     AssistantDialog: { AssistantDialog: noop },
-    SidebarScrollArea: { SidebarScrollArea: ({ children }) => React.createElement('div', null, children) },
+    SidebarScrollArea: {
+      SidebarScrollArea: ({ children, viewportRef, kind }) =>
+        React.createElement('nav', { ref: viewportRef, 'data-sidebar-scroll': kind }, children)
+    },
     SidebarResizer: { SidebarResizer: noop },
     SidebarAccount: { SidebarAccount: noop },
     useAssistantList: {
@@ -107,6 +109,17 @@ async function mount(t, { compact = false, membershipRequired = false } = {}) {
     pending: false,
     error: '',
     groupRevision: 0,
+    selectedGroup: null,
+    groupList: {
+      items: [],
+      membershipRequired,
+      loading: false,
+      error: '',
+      reload: () => calls.push(['reloadGroups']),
+      change() {}
+    },
+    onSelectGroup: (id) => calls.push(['openGroup', id]),
+    onCreateGroup: () => calls.push(['createGroup']),
     bosi: {
       bot: null,
       initialized: false,
@@ -118,7 +131,11 @@ async function mount(t, { compact = false, membershipRequired = false } = {}) {
     onSelect: (id) => selections.push(id)
   }
   const root = require('react-dom/client').createRoot(document.getElementById('root'))
-  const render = () => React.act(async () => root.render(React.createElement(Sidebar, props)))
+  function TestSidebar() {
+    const [navigationTab, onNavigationTab] = React.useState('experts')
+    return React.createElement(Sidebar, { ...props, navigationTab, onNavigationTab })
+  }
+  const render = () => React.act(async () => root.render(React.createElement(TestSidebar)))
   const visibleRoot = () =>
     compact
       ? document.getElementById('bot-sidebar-content').previousElementSibling
@@ -139,19 +156,21 @@ async function mount(t, { compact = false, membershipRequired = false } = {}) {
 for (const compact of [false, true]) {
   test(`organization membership notice keeps Bosi available (${compact ? 'collapsed' : 'expanded'})`, async (t) => {
     const view = await mount(t, { compact, membershipRequired: true })
-    const root = compact
-      ? document.getElementById('bot-sidebar-content').previousElementSibling
-      : document.getElementById('bot-sidebar-content')
+    assert.ok(view.buttons('Bosi')[0])
+    assert.equal(document.getElementById('directory-experts').querySelector('[role="status"]'), null)
+    await React.act(() => document.getElementById('navigation-groups').click())
+    const root = document.getElementById('directory-groups')
     const refresh = [...root.querySelectorAll('button')].find((button) =>
       (button.getAttribute('aria-label') || button.textContent).includes('Refresh after joining')
     )
     assert.ok(refresh)
-    assert.ok(view.buttons('Bosi')[0])
+    assert.equal(root.querySelector('[aria-label="Bosi"]'), null)
     assert.equal(root.querySelector('[role="alert"]'), null)
     if (!compact)
       assert.match(root.querySelector('[role="status"]').textContent, /You have not joined this organization/)
     await React.act(async () => refresh.click())
     assert.deepEqual(view.calls, [['reloadGroups']])
+    await React.act(() => document.getElementById('navigation-experts').click())
     await React.act(async () => view.buttons('Bosi')[0].click())
     assert.equal(view.opened(), 1)
   })
@@ -191,3 +210,69 @@ for (const compact of [false, true]) {
     assert.deepEqual(view.selections, ['bosi-real'])
   })
 }
+
+test('separate directories keep their search, archive filter and scroll position when navigating tabs', async (t) => {
+  const view = await mount(t)
+  const team = { purpose: 'group', id: 'design', title: 'Design', pinned: true, archived: false, unread: true }
+  view.props.workspaceId = 'workspace'
+  view.props.groupList.items = [team, { ...team, id: 'old', title: 'Old', archived: true }]
+  await view.render()
+  const tab = (key) => document.getElementById('navigation-' + key)
+  const panel = (key) => document.getElementById('directory-' + key)
+  const experts = panel('experts')
+  const groups = panel('groups')
+  const click = (el) => React.act(() => el.click())
+  const key = (target, key) =>
+    React.act(async () => {
+      target.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }))
+    })
+  assert.equal(document.querySelectorAll('[role="tab"]').length, 3)
+  assert.equal(experts.querySelector('[data-conversation-kind="group"]'), null)
+  assert.ok(experts.querySelector('[aria-label="Experts 2"]'))
+  await click(experts.querySelector('[aria-label="Search digital experts"]'))
+  const expertInput = experts.querySelector('input')
+  experts.querySelector('nav').scrollTop = 71
+  await key(tab('experts'), 'ArrowRight')
+  assert.equal(document.activeElement, tab('groups'))
+  assert.equal(tab('groups').getAttribute('aria-selected'), 'true')
+  assert.equal(groups.hasAttribute('inert'), false)
+  assert.equal(experts.hasAttribute('inert'), true)
+  assert.ok(groups.querySelector('[aria-label="All group chats 1"]'))
+  assert.ok(groups.querySelector('[aria-label="Pinned conversations"] [aria-label="Design"]'))
+  assert.equal(groups.querySelector('[aria-label="Other"]'), null)
+  assert.equal(groups.querySelector('[aria-label="Old"]'), null)
+  await click(groups.querySelector('[aria-label="Design"]'))
+  await click(groups.querySelector('[aria-label="Refresh"]'))
+  await click(groups.querySelector('[aria-label="New group"]'))
+  assert.deepEqual(view.calls, [['openGroup', 'design'], ['reloadGroups'], ['createGroup']])
+  await click(groups.querySelector('[value="archived"]'))
+  assert.ok(groups.querySelector('[aria-label="Old"]'))
+  assert.equal(groups.querySelector('[aria-label="Design"]'), null)
+  await click(groups.querySelector('[aria-label="Search group chats"]'))
+  const groupInput = groups.querySelector('input')
+  assert.notEqual(groupInput, expertInput)
+  groups.querySelector('nav').scrollTop = 52
+  await key(tab('groups'), 'End')
+  assert.ok(panel('projects').textContent.includes('Project directory'))
+  await key(tab('projects'), 'ArrowRight')
+  assert.equal(tab('experts').getAttribute('aria-selected'), 'true')
+  assert.equal(experts.querySelector('nav').scrollTop, 71)
+  assert.equal(experts.querySelector('input'), expertInput)
+  await key(tab('experts'), 'ArrowLeft')
+  assert.equal(tab('projects').getAttribute('aria-selected'), 'true')
+  await click(tab('groups'))
+  assert.equal(groups.querySelector('input'), groupInput)
+  assert.equal(groups.querySelector('nav').scrollTop, 52)
+  assert.ok(groups.querySelector('[aria-label="Old"]'))
+  view.props.selectedGroup = team.id
+  view.props.groupRevision++
+  await view.render()
+  assert.ok(groups.querySelector('[aria-label="Design"][aria-current="page"]'))
+  assert.equal(groups.querySelector('input'), null)
+  await click(groups.querySelector('[value="archived"]'))
+  view.props.groupList.items = [...view.props.groupList.items]
+  await view.render()
+  assert.ok(groups.querySelector('[aria-label="Old"]'), 'polling must not change the current archive filter')
+  await key(tab('groups'), 'Home')
+  assert.equal(tab('experts').getAttribute('aria-selected'), 'true')
+})

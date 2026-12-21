@@ -28,7 +28,7 @@ function fixture() {
         if (name !== REQUEST_USER_INPUT_MIDDLEWARE_NAME) throw new Error(`Unexpected provider: ${name}`)
         return strategy
     })
-    const registry = { get } as unknown as AgentMiddlewareRegistry
+    const registry = { get, getSource: () => ({ kind: 'builtin' }) } as unknown as AgentMiddlewareRegistry
     const context: Omit<IAgentMiddlewareContext, 'node'> = {
         tenantId: 'tenant',
         userId: 'user',

@@ -4,7 +4,8 @@ import {
     GENERAL_PROJECT_TYPE,
     type IXpert,
     type XpertProjectListFilter,
-    type XpertProjectTypeRef
+    type XpertProjectTypeRef,
+    type TXpertProjectAccessRole
 } from '@xpert-ai/contracts'
 import { applyWhereToQueryBuilder, PaginationParams } from '@xpert-ai/server-core'
 import { Brackets, Repository, SelectQueryBuilder } from 'typeorm'
@@ -16,6 +17,12 @@ export type GroupProjectAvailability = {
     id: string
     usage: 'independent' | 'reuse'
     projectType: XpertProjectTypeRef
+}
+
+export type AvailableProject = XpertProject & {
+    myRole: TXpertProjectAccessRole | 'owner'
+    canEdit: boolean
+    canManage: boolean
 }
 
 /** Add classification and literal-text search predicates to an already access-scoped query. */
@@ -212,7 +219,7 @@ export async function findAvailableProjects(
     repository: Repository<XpertProject>,
     xpert: IXpert,
     input: AvailableProjectQuery
-) {
+): Promise<{ items: AvailableProject[]; total: number }> {
     const query = availableProjectQuery(repository, xpert, input)
     query.leftJoin('project.createdBy', 'creator', 'creator.tenantId = project.tenantId')
     query.addSelect(['creator.id', 'creator.firstName', 'creator.lastName', 'creator.username', 'creator.imageUrl'])
@@ -222,13 +229,51 @@ export async function findAvailableProjects(
     const [projects, total] = await query.getManyAndCount()
     const userId = RequestContext.currentUserId()
     const items = projects.map((project) => {
-        const myRole = project.ownerId === userId ? 'owner' : project.memberships?.[0]?.role
-        if (!myRole) throw new Error('Missing scoped Project membership')
+        const role = project.ownerId === userId ? 'owner' : project.memberships?.[0]?.role
+        if (!role) throw new Error('Missing scoped Project membership')
+        const myRole = role as AvailableProject['myRole']
         const { canEdit, canManage } = toProjectViewAccess(myRole, project.status)
         // The joined membership is an internal projection, not a list of Project members.
         delete project.memberships
         return Object.assign(project, { myRole, canEdit, canManage })
     })
+    return { items, total }
+}
+
+/** Page only active, public Projects bound to the exact Assistant in a PUBLIC Assistant credential. */
+export async function findPublicAssistantProjects(
+    repository: Repository<XpertProject>,
+    xpert: IXpert,
+    input: Pick<AvailableProjectQuery, 'filter' | 'skip' | 'take'>
+) {
+    const tenantId = RequestContext.currentTenantId()
+    const organizationId = RequestContext.getOrganizationId()
+    if (!tenantId || !organizationId) return { items: [], total: 0 }
+
+    const query = repository
+        .createQueryBuilder('project')
+        .innerJoin('project.xperts', 'linkedXpert', 'linkedXpert.id = :linkedXpertId', {
+            linkedXpertId: xpert.id
+        })
+        .select([
+            'project.id',
+            'project.name',
+            'project.description',
+            'project.avatar',
+            'project.applicationKey',
+            'project.projectTypeKey',
+            'project.projectTypeSnapshot',
+            'project.updatedAt'
+        ])
+        .where('project.tenantId = :tenantId', { tenantId })
+        .andWhere('project.organizationId = :organizationId', { organizationId })
+        .andWhere('project.isPublic = :isPublic', { isPublic: true })
+        .andWhere("project.status = 'active'")
+        .orderBy({ 'project.updatedAt': 'DESC', 'project.id': 'DESC' })
+
+    applyProjectListFilter(query, input.filter ?? {})
+    query.skip(Math.max(input.skip ?? 0, 0)).take(Math.min(Math.max(input.take ?? 25, 1), 100))
+    const [items, total] = await query.getManyAndCount()
     return { items, total }
 }
 

@@ -1,40 +1,7 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { ChevronLeft, ChevronRight, ImageOff } from '@/icons/hugeicons'
 import { t } from './i18n'
-
-export function ApplicationCardBackground({
-  screenshots,
-  children,
-  blurred = false
-}: {
-  screenshots: string[]
-  children: ReactNode
-  blurred?: boolean
-}) {
-  const [failed, setFailed] = useState<string[]>([])
-  const source = screenshots.find((url) => !failed.includes(url))
-  return (
-    <div
-      aria-hidden="true"
-      className={`pointer-events-none absolute ${blurred ? 'inset-x-0 bottom-0 h-[100cqh] blur-[0.25rem]' : 'inset-0 -z-10 overflow-hidden rounded-[inherit]'}`}
-    >
-      {children}
-      {source && (
-        <img
-          key={source}
-          src={source}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 size-full object-cover object-center"
-          onError={() => setFailed((urls) => [...urls, source])}
-        />
-      )}
-    </div>
-  )
-}
 
 export function ApplicationScreenshots({ name, screenshots }: { name: string; screenshots: string[] }) {
   const slideId = useId()

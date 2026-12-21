@@ -8,6 +8,7 @@ import { Annotation, END, isGraphInterrupt, Send, START, StateGraph } from '@lan
 import { t } from 'i18next'
 import z from 'zod'
 import type { ToolCallHandler, WrapToolCallHook } from '@xpert-ai/plugin-sdk'
+import { runToolCall } from '../shared/agent/app-role-hooks'
 import { AgentStateAnnotation } from '../shared/agent/state'
 import { ExecutionCancelledError } from '../execution-control/execution-cancelled.error'
 import { AgentInvocationAuthorizationError, AgentInvocationError } from './invocation-errors'
@@ -114,7 +115,7 @@ export function parallelDelegationTool(targets: readonly ParallelDelegationTarge
                     return reply
                 }
                 const request = { toolCall: childState.toolCall, tool: target.tool, state: childState, runtime: config }
-                const reply = wrapToolCall ? await wrapToolCall(request, invoke) : await invoke(request)
+                const reply = await runToolCall(request, wrapToolCall, invoke)
                 if (!isBaseMessage(reply) || !isToolMessage(reply)) throw invocationError('Unsupported')
                 if (reply.status === 'error') result.status = 'failed'
                 result.result = typeof reply.content === 'string' ? reply.content : JSON.stringify(reply.content)

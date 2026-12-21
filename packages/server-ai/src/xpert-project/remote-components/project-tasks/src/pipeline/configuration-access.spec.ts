@@ -5,6 +5,7 @@ import { act } from 'react-dom/test-utils'
 import { serialize, deserialize } from 'node:v8'
 import { projectPipelineCatalogSchema, type ProjectPipelineCatalog } from '@xpert-ai/contracts'
 import { PipelineConfiguration } from './configuration'
+import { ProjectSetup } from './project-setup'
 import { ProviderTemplateDialog } from './provider-template'
 import { request } from '../bridge'
 import { localizePipelineGraph, summarySchema } from './bridge'
@@ -132,9 +133,40 @@ async function fill() {
         container.querySelector('select')!,
         JSON.stringify([item.contributionKey, item.configuration.binding.templateRef])
     )
-    await select(container.querySelectorAll('select')[1], catalog.assistants[0].id)
+    await select(container.querySelectorAll('select')[1], catalog.items[0].assistants[0].appointmentId)
     expect(button('保存配置').disabled).toBe(false)
 }
+
+it('localizes assistant setup and its assignment warning without requesting another preview', async () => {
+    const item = catalog.items[0]
+    item.configuration.template.projectTypes = [{ applicationKey: 'demo', projectTypeKey: 'project' }]
+    jest.mocked(request).mockResolvedValueOnce({
+        success: true,
+        data: {
+            projectId,
+            entries: [],
+            requiresInstallationLink: false,
+            scenarios: [],
+            slots: [],
+            appointmentIds: {},
+            existing: [],
+            additions: [],
+            issues: [{ code: 'APPOINTMENT_REQUIRED' }]
+        }
+    })
+    for (const [locale, title, warning] of [
+        ['zh-Hans', '补齐项目助手', '请选择任职人选'],
+        ['zh-Hant', '補齊專案助理', '請選擇任職人選'],
+        ['en-US', 'Add missing assistants', 'Select an appointment']
+    ]) {
+        await act(async () =>
+            root.render(React.createElement(ProjectSetup, { item, locale, locked: false, refresh: onConfigured }))
+        )
+        expect(container.textContent).toContain(title)
+        expect(container.textContent).toContain(warning)
+    }
+    expect(request).toHaveBeenCalledTimes(1)
+})
 
 it('renders the localized template, form and Assistant slot without changing the selected template', async () => {
     const item = catalog.items[0]
@@ -146,7 +178,7 @@ it('renders the localized template, form and Assistant slot without changing the
     const key = JSON.stringify([item.contributionKey, item.configuration.binding.templateRef])
     await mount('zh-Hant')
     await select(container.querySelector('select')!, key)
-    await select(container.querySelectorAll('select')[1], catalog.assistants[0].id)
+    await select(container.querySelectorAll('select')[1], catalog.items[0].assistants[0].appointmentId)
     expect(container.querySelector('button[aria-label="關閉"]')).not.toBeNull()
     for (const phrase of ['專案審查', '流程設定', '分析助理', '讀取檔案', '儲存設定']) {
         expect(container.textContent).toContain(phrase)
@@ -160,7 +192,7 @@ it('renders the localized template, form and Assistant slot without changing the
     await mount('en')
     expect(container.querySelector('button[aria-label="Close"]')).not.toBeNull()
     expect(container.querySelector('select')?.value).toBe(key)
-    expect(container.querySelectorAll('select')[1].value).toBe(catalog.assistants[0].id)
+    expect(container.querySelectorAll('select')[1].value).toBe(catalog.items[0].assistants[0].appointmentId)
     expect(button('Save configuration').disabled).toBe(false)
     expect(onConfigured).not.toHaveBeenCalled()
 })
@@ -186,7 +218,7 @@ it('discovers historical file versions and saves their exact reference without a
         container.querySelector('select')!,
         JSON.stringify([item.contributionKey, item.configuration.binding.templateRef])
     )
-    await select(container.querySelectorAll('select')[1], catalog.assistants[0].id)
+    await select(container.querySelectorAll('select')[1], catalog.items[0].assistants[0].appointmentId)
     await act(async () => button('保存配置').click())
     expect(request).toHaveBeenCalledWith('executeAction', {
         actionKey: 'pipeline-configure',

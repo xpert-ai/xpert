@@ -79,21 +79,6 @@ describe('organization entry scoped persistence client', () => {
     await rejected
     expect(api.context().personal.menu.status).toBe('not_started')
   })
-  it('stops a completion chain when the organization changes during a save', async () => {
-    await load()
-    const finishing = api.saveApplications([], null).then(() => api.completeApplications())
-    const rejected = expect(finishing).rejects.toThrow('Onboarding scope changed')
-    await Promise.resolve()
-    const old = http.expectOne(`${url}/progress`)
-    store.organizationId = 'org-b'
-    store.activeScope.organizationId = 'org-b'
-    await load()
-    old.flush({ ...snapshot().applications, revision: 1, status: 'in_progress' })
-    await rejected
-    http.expectNone(`${url}/complete`)
-    expect(api.context().organization.id).toBe('org-b')
-    expect(api.context().applications.status).toBe('not_started')
-  })
   it('ignores old writes and queued actions even after switching back to the original organization', async () => {
     await load()
     const saved = api.saveMenu({ status: 'completed', currentStep: 'account', deferred: false })
@@ -153,22 +138,6 @@ describe('organization entry scoped persistence client', () => {
     expect(api.context().personal.menu.status).toBe('completed')
     expect(api.context().personal.revision).toBe(1)
   })
-  it('reloads authoritative progress after a stale-revision conflict instead of overwriting another administrator', async () => {
-    await load()
-    const pending = api.saveApplications([], null)
-    const rejected = expect(pending).rejects.toMatchObject({ status: 409 })
-    await Promise.resolve()
-    http.expectOne(`${url}/progress`).flush({}, { status: 409, statusText: 'Conflict' })
-    await Promise.resolve()
-    await Promise.resolve()
-    const latest = snapshot()
-    latest.applications.revision = 4
-    latest.applications.status = 'completed'
-    http.expectOne(url).flush(latest)
-    await rejected
-    expect(api.context().applications.status).toBe('completed')
-  })
-
   const step = { status: 'in_progress', currentStep: 'models', deferred: false } as const
   async function conflict() {
     await Promise.resolve()

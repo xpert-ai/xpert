@@ -1,3 +1,4 @@
+import { taskSpan, elapsed, fmt } from './cycle-metrics'
 import type { ApprovalStep } from './approval-steps'
 import { pipelineExecutions } from './executions'
 import { type PipelineFocus } from '../bridge'
@@ -401,6 +402,8 @@ export function Swimlane({
                     const projection = node.projection,
                         state = projection.state
                     const nodeAttempts = pipelineExecutions(graph, [node])
+                    const span = taskSpan(nodeAttempts)
+                    const retries = nodeAttempts.filter((a) => a.pipelineAttemptKind === 'technical_retry').length
                     const stageIcon = graph.definition.stages.find((stage) => stage.key === projection.stageKey)?.icon
                     const Icon =
                         projection.kind === 'work' && stageIcon ? pipelineStageIcons[stageIcon] : icons[projection.kind]
@@ -508,6 +511,14 @@ export function Swimlane({
                                         <Icon className="size-4 shrink-0" />
                                         {projection.kind === 'human_gate' && t.humanRole}
                                     </span>
+                                    {retries > 0 && (
+                                        <span
+                                            className="mr-auto truncate text-xs font-medium text-warning"
+                                            title={fmt(t.retryBadge, { count: retries })}
+                                        >
+                                            {fmt(t.retryBadge, { count: retries })}
+                                        </span>
+                                    )}
                                     <span
                                         title={t[label]}
                                         className={cn(
@@ -528,7 +539,7 @@ export function Swimlane({
                                     {projection.title}
                                 </span>
                                 <span
-                                    className="w-full truncate text-xs"
+                                    className="flex w-full items-center gap-1 text-xs"
                                     title={
                                         owner ??
                                         (projection.kind === 'human_gate'
@@ -537,11 +548,19 @@ export function Swimlane({
                                             : graph.instance.title)
                                     }
                                 >
-                                    {owner ??
-                                        (projection.kind === 'human_gate'
-                                            ? graph.definition.lanes.find((row) => row.key === projection.laneKey)
-                                                  ?.label
-                                            : graph.instance.title)}
+                                    <span className="truncate">
+                                        {owner ??
+                                            (projection.kind === 'human_gate'
+                                                ? graph.definition.lanes.find((row) => row.key === projection.laneKey)
+                                                      ?.label
+                                                : graph.instance.title)}
+                                    </span>
+                                    {span && (
+                                        <span className="shrink-0 text-muted-foreground">
+                                            {' '}
+                                            · {elapsed(span.ms, { t, locale }, span.ms > 1000)}
+                                        </span>
+                                    )}
                                 </span>
                                 <span
                                     className={cn(

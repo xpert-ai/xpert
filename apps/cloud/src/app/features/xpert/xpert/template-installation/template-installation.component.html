@@ -30,6 +30,18 @@
             <p role="status" class="text-sm text-text-destructive">{{ setup.reason }}</p>
           }
           @if (setup.models.length) {
+            @if (setup.defaultModelRole && setup.defaultModelId) {
+              <label class="flex items-center gap-2 text-sm">
+                <input
+                  #follow
+                  type="checkbox"
+                  [checked]="followDefault()"
+                  [disabled]="state().busy || loading()"
+                  (change)="setFollowDefault(follow.checked)"
+                />
+                {{ 'XP.Installation.FollowDefault' | translate: { Default: 'Follow system default model' } }}
+              </label>
+            }
             <copilot-model-select
               class="block min-w-0"
               [label]="'XP.Installation.Model' | translate: { Default: 'Language model' }"

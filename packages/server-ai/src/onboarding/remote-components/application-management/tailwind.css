@@ -1,0 +1,18 @@
+@import '@xpert-ai/shadcn-ui/styles.css';
+@source "./src/**/*.{ts,tsx}";
+@source "../../../shared/remote-components/model-cascader.tsx";
+html,
+body,
+#root {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0s !important;
+        transition-duration: 0s !important;
+    }
+}

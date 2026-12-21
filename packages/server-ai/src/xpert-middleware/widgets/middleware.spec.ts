@@ -144,4 +144,32 @@ describe('WidgetsMiddleware', () => {
         expect(JSON.stringify(event)).toContain('Revenue')
         expect(JSON.stringify(event)).not.toContain('agentActions')
     })
+
+    it('allows a manual template to declare actions that return to the Assistant', async () => {
+        const middleware = await new WidgetsMiddleware().createMiddleware({
+            widgets: [
+                {
+                    name: 'picker',
+                    agentActions: ['select_item'],
+                    value: '{"title":"Example"}',
+                    widget: JSON.stringify([{ id: 'root', component: { Text: { text: { path: '/title' } } } }])
+                }
+            ]
+        })
+        await middleware.wrapToolCall!(
+            {
+                toolCall: { id: 'picker-call', name: 'picker', args: { title: 'Ledger' } },
+                tool: middleware.tools![2],
+                state: { messages: [] },
+                runtime: {}
+            },
+            jest.fn()
+        )
+        const event = jest.mocked(dispatchCustomEvent).mock.calls[0][1]
+        expect(event).toEqual(
+            expect.objectContaining({
+                widgets: [expect.objectContaining({ agentActions: ['select_item'] })]
+            })
+        )
+    })
 })

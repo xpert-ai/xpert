@@ -1,0 +1,54 @@
+---
+title: 'Caller-scoped runtime capabilities'
+description: 'Read projects from plugin views within the authority of the current user and application.'
+---
+
+A user can work on software delivery and bids in the same organization. The LoopFactory operations dashboard lists only projects the user can read whose types belong to LoopFactory. Access to a bid in the platform project list does not grant the dashboard access to it.
+
+## How the host determines access
+
+| Identity      | Trusted source                                                                                | When the host checks it                                                   |
+| ------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `actor`       | Tenant, organization and user from the authenticated view request                             | Bound on entry and checked on project access                              |
+| `caller`      | Provider, plugin name, version, installation scope and load generation recorded by the loader | Associated on entry and checked again when a protected capability is used |
+| `application` | The selected view's role grant or installation context                                        | Resolved per view. Inference requires exactly one application             |
+
+Project reads require membership or an effective Assistant binding and match both the application key and the project type key. Separate applications can use the same type key. A project ID, filter or Assistant ID can only narrow the results. Nested calls retain all enclosing restrictions. Generic extensions without registered project types can check a single known project under their existing authority. They cannot enumerate the directory.
+
+## Read projects in a view
+
+The host supplies `runtime` as the optional fourth argument to `IXpertViewExtensionProvider.getViewData`. Pass `tenantId`, `organizationId` and `userId` from the callback context as `actor` to the following function. Return only the project fields the client needs. Keep capabilities on the server within the current invocation.
+
+```ts
+import {
+  ProjectAccessRuntimeCapability,
+  type ProjectAccessActor,
+  type XpertViewProviderRuntime
+} from '@xpert-ai/plugin-sdk'
+
+async function listProjects(actor: ProjectAccessActor, runtime?: XpertViewProviderRuntime) {
+  if (!runtime) throw new Error('scoped_runtime_required')
+  const access = runtime.capabilities.require(ProjectAccessRuntimeCapability)
+  const projects = await access.listReadable({ actor })
+  return projects.map(({ projectId, name }) => ({ projectId, name }))
+}
+```
+
+`XpertViewProviderRuntime.capabilities` is a `RuntimeCapabilityReader` with `has`, `get` and `require`. It has no registration method. The host determines which operations are available. Views can read the pipeline catalog, validate configurations and inspect analytics and runs. Saving a configuration, refreshing a run or synchronizing state requires a separately authorized path.
+
+Do not retain the reader, resolved API, method references or earlier project lists on a singleton. The grant expires on return, error, unload or replacement. Clear stale data and selections when access is denied. Never retry the same read against a global registry.
+
+## Read the coding tool catalog in a View
+
+An account View can use the optional `listCatalog()` on its scoped `CliModelProfilesCapability`. The host returns tools in tenant policy order with the tool ID, policy version, display name and any bundled icon. Unknown brands display the tool ID. The View cannot retrieve the underlying adapter through `get`.
+
+`profileKnown` indicates a recognized profile. `nativeLoginSupported` and `backgroundSupported` indicate protocol compatibility for the policy version. Check login authorization, installed version, account status and runtime availability separately. If the catalog is unavailable, report that limitation. An icon alone cannot establish login support.
+
+## Compatibility and troubleshooting
+
+- Deploy the host before upgrading plugins that require the fourth parameter. Existing three-argument views continue to work. During supported callbacks, legacy dependency injection applies project checks using the active invocation. The `ProjectAccessApi` contract and client request format are unchanged.
+- LoopFactory reports `loopfactory_scoped_runtime_required` when the required scope is missing. Check the loaded host version and compile against matching SDK declarations.
+- For an empty list, check the organization, project membership, application and type keys, Assistant binding and appointment. A readable project may still need a saved pipeline configuration before an SOP can start.
+- Caller scoping applies only to view callbacks. Agent tools and background workers keep their existing authorization rules. Native plugins share the host process. Install only trusted plugins.
+
+See [plugin installation and updates](/en/guides/plugin-installation-publication).

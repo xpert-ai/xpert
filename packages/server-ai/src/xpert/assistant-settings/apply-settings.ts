@@ -1,7 +1,7 @@
+import { bindTeamRole } from '../../copilot/llm-defaults'
 import { setFileMemoryEnabled } from './settings-middleware.utils'
 import { isEqual } from 'lodash'
 import { normalizeXpertAgentConfig, type TXpertFeatures, type TXpertTeamDraft } from '@xpert-ai/contracts'
-import { clearLegacyInheritedPrimaryAgentModel } from '../shared/primary-agent-model.util'
 import type { Edits } from './settings.schema'
 type XpertSettingsValue = Omit<Edits, 'capabilities'>
 type XpertDraftSettingsSection = keyof XpertSettingsValue
@@ -36,17 +36,33 @@ export function applyXpertSettingsChanges(
             Object.assign(team, delta(before.general, after.general))
             break
         case 'models': {
-            if (!isEqual(before.models.primary, after.models.primary)) {
-                result.nodes = clearLegacyInheritedPrimaryAgentModel(draft) ?? draft.nodes
+            if (after.models.defaultModelRole) {
+                result.nodes = structuredClone(draft.nodes)
+                team.agent = structuredClone(team.agent)
+                bindTeamRole(result, after.models.defaultModelRole)
+            } else if (!isEqual(before.models.primary, after.models.primary) || before.models.defaultModelRole) {
+                // Only an explicit primary edit supersedes a legacy, separately configured main node.
+                result.nodes = draft.nodes.map((node) =>
+                    node.type === 'agent' && node.key === team.agent?.key
+                        ? { ...node, entity: { ...node.entity, copilotModel: null, copilotModelId: null } }
+                        : node
+                )
                 team.copilotModel = after.models.primary
                 team.copilotModelId = undefined
                 if (team.agent)
                     team.agent = { ...team.agent, copilotModel: after.models.primary, copilotModelId: undefined }
             }
-            if (!isEqual(before.models.allowed, after.models.allowed)) {
+            if (
+                before.models.defaultModelRole !== after.models.defaultModelRole ||
+                !isEqual(before.models.allowed, after.models.allowed)
+            ) {
                 team.options = {
                     ...team.options,
-                    modelSelection: { ...team.options?.modelSelection, allowedModels: after.models.allowed }
+                    modelSelection: {
+                        ...team.options?.modelSelection,
+                        defaultModelRole: after.models.defaultModelRole,
+                        allowedModels: after.models.allowed
+                    }
                 }
             }
             break

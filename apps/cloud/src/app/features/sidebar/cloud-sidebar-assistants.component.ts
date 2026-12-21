@@ -1,6 +1,7 @@
 import { ACTIVITY_VIEW_KEY, ActivityCenterService } from '../../@core/services/activity-center.service'
 import { SidebarSearchResultsComponent } from './search/sidebar-search-results.component'
 import { WorkbenchViewNavigation } from '../../@core/services/workbench-view-navigation.service'
+import { injectWorkbenchPermissions } from '../chat/bosi/conversation-detail/chatkit/views'
 import { injectWorkbenchMenu, openAssistantView, workbenchTarget } from './cloud-sidebar-workbench'
 import { CloudSidebarGroupsComponent } from './cloud-sidebar-groups.component'
 import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
@@ -161,7 +162,7 @@ export class CloudSidebarAssistantsComponent {
   readonly #store = inject(Store)
   readonly #viewExtensionApi = inject(ViewExtensionApiService, { optional: true })
   readonly #xpertAPI = inject(XpertAPIService)
-  private readonly rolePermissions = toSignal(this.#store.userRolePermissions$)
+  private readonly rolePermissions = injectWorkbenchPermissions()
   readonly #bosiDefinition = getAssistantRegistryItem(AssistantCode.BOSI)
   readonly organizationId = toSignal(this.#store.selectOrganizationId(), {
     initialValue: this.#store.organizationId ?? null

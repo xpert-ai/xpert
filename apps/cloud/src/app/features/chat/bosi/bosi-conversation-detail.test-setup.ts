@@ -6,6 +6,7 @@ import type { CreateChatKitOptions } from '@xpert-ai/chatkit-angular'
 import {
   XpertWorkbenchInitialLayoutEnum,
   type IconDefinition,
+  type IRolePermission,
   type TXpertProjectAccessSummary,
   type XpertExtensionViewManifest,
   type XpertViewQuery
@@ -248,6 +249,7 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
     loading: ReturnType<typeof signal<boolean>>
     loadingUserPreference: ReturnType<typeof signal<boolean>>
     viewState: ReturnType<typeof signal<'ready' | 'wizard' | 'error' | 'organization-required'>>
+    viewErrorMessage: ReturnType<typeof signal<string | null>>
     resolvedPreference: ReturnType<typeof signal<{ assistantId: string } | null>>
     xpertId: ReturnType<typeof signal<string | null>>
     group: ReturnType<typeof signal<{ id: string } | null>>
@@ -308,10 +310,14 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
   }
   let hostEvents: ViewHostEventBus
   let projectApi: { availableForXpert: jest.Mock; create: jest.Mock }
-  let projectPermissions: { userRolePermissions$: BehaviorSubject<[]>; hasPermission: jest.Mock }
+  type Permission = Pick<IRolePermission, 'permission' | 'enabled'>
+  let projectPermissions: { userRolePermissions$: BehaviorSubject<Permission[]>; hasPermission: jest.Mock }
   beforeEach(async () => {
     clearWorkbenchLayoutTestStorage()
-    projectPermissions = { userRolePermissions$: new BehaviorSubject<[]>([]), hasPermission: jest.fn(() => true) }
+    projectPermissions = {
+      userRolePermissions$: new BehaviorSubject<Permission[]>([]),
+      hasPermission: jest.fn(() => true)
+    }
     skillTrialIntent = {
       peek: jest.fn(() => null),
       consume: jest.fn(() => null),
@@ -355,6 +361,7 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
       loading: signal(false),
       loadingUserPreference: signal(false),
       viewState: signal('ready'),
+      viewErrorMessage: signal<string | null>(null),
       resolvedPreference: signal({ assistantId: 'assistant-1' }),
       xpertId: signal('assistant-1'),
       group: signal<{ id: string } | null>(null),
@@ -462,7 +469,10 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
       imports: [TranslateModule.forRoot(), BosiConversationDetailComponent],
       providers: [
         provideRouter([]),
-        { provide: Store, useValue: projectPermissions },
+        {
+          provide: Store,
+          useValue: { ...projectPermissions, user$: of({ id: 'user-1' }), selectOrganizationId: () => of('org-1') }
+        },
         {
           provide: BosiFacade,
           useValue: facade

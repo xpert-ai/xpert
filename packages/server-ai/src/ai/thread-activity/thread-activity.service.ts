@@ -1,6 +1,8 @@
+import { BackgroundTaskService } from '../agent-transcript/background-task.service'
 // Discovery reads committed facts. Every reconnect receives a complete snapshot;
 // no ephemeral notification or client cursor can cause a short run to disappear.
-import { Injectable } from '@nestjs/common'
+import { AgentTranscriptService, type AgentDiscoveryCache } from '../agent-transcript/agent-transcript.service'
+import { Injectable, Logger, Optional } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { DataSource, In, IsNull } from 'typeorm'
 import { IChatConversation, parseResourceCardContent, ThreadActivitySnapshot } from '@xpert-ai/contracts'
@@ -15,11 +17,17 @@ import {
 export class ThreadActivityService {
     constructor(
         private readonly dataSource: DataSource,
-        private readonly commandBus: CommandBus
+        private readonly commandBus: CommandBus,
+        @Optional() private readonly transcripts?: AgentTranscriptService,
+        @Optional() private readonly tasks?: BackgroundTaskService
     ) {}
 
     /** Caller re-authorizes the conversation before each read, including a live subscription. */
-    async snapshot(conversation: IChatConversation, threadId: string): Promise<ThreadActivitySnapshot> {
+    async snapshot(
+        conversation: IChatConversation,
+        threadId: string,
+        cache?: AgentDiscoveryCache
+    ): Promise<ThreadActivitySnapshot> {
         const scope = { tenantId: conversation.tenantId, organizationId: conversation.organizationId ?? IsNull() }
         const runs = await this.dataSource.getRepository(XpertAgentExecution).find({
             where: { ...scope, threadId, parentId: IsNull() },
@@ -57,6 +65,16 @@ export class ThreadActivityService {
                 messageRevision: messageVersions.get(run.id)?.revision ?? ''
             })),
             cards: []
+        }
+        if (cache && this.transcripts)
+            result.agentRuns = await this.transcripts.discover({ conversation, threadId }, cache)
+        if (cache && this.tasks) {
+            try {
+                result.backgroundTasks = await this.tasks.discover({ conversation, threadId })
+            } catch {
+                // An unavailable job index must not disconnect the primary thread. Retry on the next snapshot.
+                Logger.warn('Background task discovery unavailable', ThreadActivityService.name)
+            }
         }
         if (!runs.length) return result
         const messages = await this.dataSource

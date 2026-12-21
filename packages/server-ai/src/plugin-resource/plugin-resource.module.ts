@@ -6,7 +6,9 @@ import { BusinessAreaModule } from '@xpert-ai/server-core'
 import { ApplicationModelSetupController } from './application-setup/application-model-setup.controller'
 import { ApplicationModelSetupService } from './application-setup/application-model-setup.service'
 import { AnalyticsDefinitionModule } from '../analytics/analytics-definition.module'
-import { AnalyticsModule, Integration } from '@xpert-ai/server-core'
+import { ApplicationKnowledgebasesService } from './application/application-knowledgebases.service'
+import { ApplicationSystemIntegrationService } from './application/application-system-integration.service'
+import { AnalyticsModule, Integration, IntegrationModule } from '@xpert-ai/server-core'
 import { PlatformUpdateService } from './app-platform/platform-update.service'
 import { PlatformEmbeddingMigrationService } from './app-platform/platform-embedding-migration.service'
 import { ApplicationUpdateService } from './application-update/application-update.service'
@@ -74,7 +76,9 @@ import { KnowledgebaseModule } from '../knowledgebase/management/knowledgebase.m
 import { Knowledgebase } from '../knowledgebase/persistence/knowledgebase.entity'
 import { CopilotModule } from '../copilot/copilot.module'
 import { Xpert } from '../xpert/xpert.entity'
+import { ApplicationRoleSharingController } from './role-sharing/role-sharing.controller'
 import { PluginApplicationController } from './application/plugin-application.controller'
+import { AssistantAppointmentModule } from '../assistant-appointment/assistant-appointment.module'
 import { PluginApplicationInstallation } from './plugin-application-installation.entity'
 import { ApplicationAssistantModelsService } from './application/application-assistant-models.service'
 import { PluginApplicationService } from './application/plugin-application.service'
@@ -97,6 +101,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         NotificationChannelsModule,
         BusinessAreaModule,
         AnalyticsModule,
+        forwardRef(() => IntegrationModule),
         AnalyticsDefinitionModule,
         TypeOrmModule.forFeature([Integration]),
         BullModule.registerQueue({ name: APP_PLATFORM_QUEUE }),
@@ -127,6 +132,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         EnvironmentModule,
         forwardRef(() => XpertModule),
         XpertTemplateModule,
+        AssistantAppointmentModule,
         forwardRef(() => SkillPackageModule),
         forwardRef(() => XpertToolsetModule),
         forwardRef(() => XpertWorkspaceModule),
@@ -138,6 +144,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         ApplicationModelSetupController,
         PluginResourceController,
         PluginApplicationController,
+        ApplicationRoleSharingController,
         TemplateInstallationController,
         AppPlatformController
     ],
@@ -173,6 +180,8 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         TemplateInstallationService,
         TemplateInstallationLocks,
         OrganizationSettingsService,
+        ApplicationKnowledgebasesService,
+        ApplicationSystemIntegrationService,
         PluginApplicationSetupService,
         PluginApplicationConnectorsService,
         PluginApplicationToolsetsService,

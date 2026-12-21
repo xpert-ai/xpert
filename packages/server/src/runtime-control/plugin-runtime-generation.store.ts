@@ -6,15 +6,44 @@
  * - Pending publications retain their frozen manifest until terminal. Catch-up never replays an old publication.
  */
 import type { IRuntimePluginRequirement, RuntimeRestartStatus } from '@xpert-ai/contracts'
-import type { PluginGenerationChange, PluginGenerationState, RuntimeRestartRedisClient } from './runtime-restart.types'
+import type {
+	PluginGenerationChange,
+	PluginGenerationState,
+	RestartOperationMetadata,
+	RestartTargetState,
+	RuntimeRestartRedisClient
+} from './runtime-restart.types'
 import { stalePluginRestart } from './plugin-restart-conflict'
 
 export const PLUGIN_GENERATION_KEY = 'xpert:system:plugin-runtime:generation'
 const PLUGIN_GENERATION_PREFIX = 'xpert:system:plugin-runtime:generation:'
 const PLUGIN_GENERATION_TTL_SECONDS = 24 * 60 * 60
 const PUBLICATIONS_KEY = 'xpert:system:plugin-runtime:publications'
+const ACTIVE_PLUGINS_KEY = 'xpert:system:plugin-runtime:active'
 const DESIRED_PLUGINS_KEY = 'xpert:system:plugin-runtime:desired'
 export const REPLICA_ATTEMPTS_KEY = 'xpert:system:plugin-runtime:attempts'
+const SNAPSHOT_SCRIPT = `
+local function manifest(key)
+  local desired = redis.call('hgetall', key)
+  local requirements = {}
+  for i = 1, #desired, 2 do
+    if desired[i] ~= 'generation' and desired[i] ~= 'status' then
+      table.insert(requirements, cjson.decode(desired[i + 1]))
+    end
+  end
+  return cjson.encode(requirements)
+end
+-- A completed legacy manifest can outlive its generation history. Preserve it before changing its status.
+local function preserveCompleted(desired, active)
+  local previous = redis.call('hget', desired, 'generation')
+  if previous and redis.call('hget', desired, 'status') == 'completed' and
+     tonumber(previous) > tonumber(redis.call('hget', active, 'generation') or '-1') then
+    local snapshot = manifest(desired)
+    redis.call('del', active)
+    redis.call('hset', active, 'generation', previous, 'requirements', snapshot)
+  end
+end
+`
 const PUBLISH_PLUGIN_GENERATION_SCRIPT = `
 -- xpert-publish-plugin-generation
 local change = cjson.decode(ARGV[1])
@@ -40,6 +69,12 @@ if change['publicationId'] then
     if previous['id'] == change['publicationId'] then return previous['generation'] end
   end
 end
+${SNAPSHOT_SCRIPT}
+if not redis.call('get', KEYS[1]) and not redis.call('hget', KEYS[2], 'generation') then
+  redis.call('hset', KEYS[4], 'generation', '0', 'requirements', '[]')
+else
+  preserveCompleted(KEYS[2], KEYS[4])
+end
 local generation = redis.call('incr', KEYS[1])
 change['generation'] = generation
 local state = { generation = generation, status = 'in_progress' }
@@ -49,14 +84,7 @@ for _, requirement in ipairs(change['requirements']) do
   redis.call('hset', KEYS[2], cjson.encode({requirement['scopeKey'], requirement['pluginName']}), cjson.encode(requirement))
 end
 redis.call('hset', KEYS[2], 'generation', tostring(generation), 'status', 'in_progress')
-local desired = redis.call('hgetall', KEYS[2])
-local requirements = {}
-for i = 1, #desired, 2 do
-  if desired[i] ~= 'generation' and desired[i] ~= 'status' then
-    table.insert(requirements, cjson.decode(desired[i + 1]))
-  end
-end
-redis.call('set', ARGV[2] .. generation .. ':requirements', cjson.encode(requirements))
+redis.call('set', ARGV[2] .. generation .. ':requirements', manifest(KEYS[2]))
 if publicationKey then
   redis.call('hset', KEYS[3], publicationKey, cjson.encode({id = change['publicationId'], generation = generation}))
 end
@@ -87,6 +115,27 @@ if next['status'] == 'awaiting_restart' then
   if previous['restartId'] or
      (previous['status'] ~= 'in_progress' and previous['status'] ~= 'awaiting_restart') then return 0 end
 end
+-- A batch may acknowledge several complete published manifests. Only replace the previous
+-- set at its head, without completing or granting downtime to any queued publication.
+if next['status'] == 'completed' and ARGV[2] == ARGV[6] then
+  local previous = redis.call('hget', KEYS[6], 'generation') or '-1'
+  local settled = redis.call('hget', KEYS[6], 'rollout') or previous
+  if not ARGV[7] then return redis.error_reply('Missing acknowledged plugin generation') end
+  if (tonumber(ARGV[6]) > tonumber(settled) and tonumber(ARGV[7]) >= tonumber(previous)) or
+     (ARGV[5] == 'serving-only' and tonumber(ARGV[7]) > tonumber(previous)) then
+    local fields = {'rollout', ARGV[6], 'generation', ARGV[7]}
+    for i = 7, #ARGV do
+      local manifest = ARGV[i] == '0' and '[]' or redis.call('get', KEYS[i])
+      if not manifest and ARGV[i] == previous then manifest = redis.call('hget', KEYS[6], 'requirements') end
+      if not manifest then return redis.error_reply('Missing completed plugin manifest') end
+      table.insert(fields, i == 7 and 'requirements' or 'manifest:' .. ARGV[i])
+      table.insert(fields, manifest)
+    end
+    redis.call('del', KEYS[6])
+    redis.call('hset', KEYS[6], unpack(fields))
+  end
+end
+if ARGV[5] == 'serving-only' then return 1 end
 redis.call('set', KEYS[1], ARGV[1])
 if next['status'] == 'completed' or next['status'] == 'failed' then
   for _, key in ipairs({KEYS[1], KEYS[4], KEYS[5]}) do redis.call('expire', key, tonumber(ARGV[3])) end
@@ -98,10 +147,18 @@ end
 if current then redis.call('hset', KEYS[2], 'status', next['status']) end
 return 1
 `
+const CLAIM_RESTART_SCRIPT = `
+-- xpert-claim-runtime-restart
+if (redis.call('get', KEYS[1]) or '0') ~= ARGV[1] then return -1 end
+if redis.call('set', KEYS[2], ARGV[2], 'NX', 'PX', tonumber(ARGV[3])) then return 1 end
+return 0
+`
 const START_CATCH_UP_SCRIPT = `
 -- xpert-start-plugin-catch-up
 if redis.call('hget', KEYS[1], 'generation') ~= ARGV[1] or
    redis.call('hget', KEYS[1], 'status') ~= 'completed' then return 0 end
+${SNAPSHOT_SCRIPT}
+preserveCompleted(KEYS[1], KEYS[4])
 if not redis.call('set', KEYS[2], ARGV[2], 'NX', 'PX', tonumber(ARGV[3])) then return 0 end
 redis.call('hset', KEYS[1], 'status', 'in_progress')
 redis.call('set', KEYS[3], cjson.encode({generation = tonumber(ARGV[1]), status = 'in_progress',
@@ -119,7 +176,7 @@ export class PluginRuntimeGenerationStore {
 		}
 		const generation = Number(
 			await this.redis.eval(PUBLISH_PLUGIN_GENERATION_SCRIPT, {
-				keys: [PLUGIN_GENERATION_KEY, DESIRED_PLUGINS_KEY, PUBLICATIONS_KEY],
+				keys: [PLUGIN_GENERATION_KEY, DESIRED_PLUGINS_KEY, PUBLICATIONS_KEY, ACTIVE_PLUGINS_KEY],
 				arguments: [
 					JSON.stringify(change),
 					PLUGIN_GENERATION_PREFIX,
@@ -156,6 +213,20 @@ export class PluginRuntimeGenerationStore {
 		return { generation, status, requirements }
 	}
 
+	async readActive(verifiedGeneration?: number) {
+		const active = await this.redis.hGetAll(ACTIVE_PLUGINS_KEY)
+		if (active.generation === undefined || !active.requirements) return null
+		const generation = verifiedGeneration === undefined ? active.generation : String(verifiedGeneration)
+		const requirements = generation === active.generation ? active.requirements : active[`manifest:${generation}`]
+		if (!requirements) return null
+		const id = Number(generation)
+		if (!Number.isSafeInteger(id) || id < 0 || String(id) !== generation)
+			throw new Error('Invalid active plugin generation')
+		const manifest = this.parseManifest(requirements)
+		if ((id === 0) !== (manifest.length === 0)) throw new Error('Invalid active plugin manifest')
+		return { generation: id, requirements: manifest }
+	}
+
 	async hasAttempted(replicaId: string, generation: number): Promise<boolean> {
 		const attempts = await this.redis.hGetAll(REPLICA_ATTEMPTS_KEY)
 		return Number(attempts[replicaId] ?? 0) >= generation
@@ -168,6 +239,10 @@ export class PluginRuntimeGenerationStore {
 			const desired = await this.readDesired()
 			return desired?.generation === generation ? desired.requirements : undefined
 		}
+		return this.parseManifest(value)
+	}
+
+	private parseManifest(value: string): IRuntimePluginRequirement[] {
 		const parsed: unknown = JSON.parse(value)
 		if (!Array.isArray(parsed) || !parsed.every((item) => this.isRuntimePluginRequirement(item)))
 			throw new Error('Invalid plugin generation admission manifest')
@@ -220,6 +295,10 @@ export class PluginRuntimeGenerationStore {
 
 		return {
 			generation: value.generation,
+			...('approvalId' in value && typeof value.approvalId === 'string' ? { approvalId: value.approvalId } : {}),
+			...('requestedAt' in value && typeof value.requestedAt === 'string'
+				? { requestedAt: value.requestedAt }
+				: {}),
 			requirements,
 			source: 'source' in value && value.source === 'interactive' ? 'interactive' : 'plugin-change',
 			...('allowDowntime' in value && value.allowDowntime === true ? { allowDowntime: true } : {}),
@@ -249,11 +328,48 @@ export class PluginRuntimeGenerationStore {
 		)
 	}
 
-	async writeState(state: PluginGenerationState): Promise<void> {
-		await this.updateState(state, 'normal')
+	async finishRollout(
+		{
+			pluginGenerations,
+			pluginGeneration,
+			restartId
+		}: Pick<RestartOperationMetadata, 'pluginGenerations' | 'pluginGeneration' | 'restartId'>,
+		targets: RestartTargetState[],
+		status: 'completed' | 'failed',
+		error?: string
+	): Promise<void> {
+		// Older coordinators did not record the generation on acknowledgements.
+		const verified = [...new Set(targets.map((target) => target.verifiedGeneration ?? pluginGeneration))].sort(
+			(a, b) => b - a
+		)
+		if (!pluginGenerations.length && status === 'completed' && verified[0] > pluginGeneration) {
+			await this.updateState(
+				{ generation: pluginGeneration, status, restartId },
+				'serving-only',
+				pluginGeneration,
+				verified
+			)
+		}
+		for (const generation of pluginGenerations) {
+			await this.updateState(
+				{ generation, status, restartId, ...(error ? { error } : {}) },
+				'normal',
+				pluginGeneration,
+				generation === pluginGeneration && status === 'completed' ? verified : []
+			)
+		}
 	}
 
-	private async updateState(state: PluginGenerationState, mode: 'normal' | 'lost-catch-up'): Promise<void> {
+	async writeState(state: PluginGenerationState, rolloutGeneration = state.generation): Promise<void> {
+		await this.updateState(state, 'normal', rolloutGeneration)
+	}
+
+	private async updateState(
+		state: PluginGenerationState,
+		mode: 'normal' | 'lost-catch-up' | 'serving-only',
+		rolloutGeneration = state.generation,
+		verified = state.status === 'completed' && state.generation === rolloutGeneration ? [rolloutGeneration] : []
+	): Promise<void> {
 		if (!this.redis.eval) throw new Error('Redis scripting is required for durable plugin outcomes')
 		await this.redis.eval(WRITE_GENERATION_STATE_SCRIPT, {
 			keys: [
@@ -261,16 +377,32 @@ export class PluginRuntimeGenerationStore {
 				DESIRED_PLUGINS_KEY,
 				ACTIVE_RESTART_KEY,
 				this.pluginChangeKey(state.generation),
-				`${PLUGIN_GENERATION_PREFIX}${state.generation}:requirements`
+				`${PLUGIN_GENERATION_PREFIX}${state.generation}:requirements`,
+				ACTIVE_PLUGINS_KEY,
+				...verified.map((generation) => `${PLUGIN_GENERATION_PREFIX}${generation}:requirements`)
 			],
 			arguments: [
 				JSON.stringify(state),
 				`${state.generation}`,
 				`${PLUGIN_GENERATION_TTL_SECONDS}`,
 				state.restartId ?? '',
-				mode
+				mode,
+				String(rolloutGeneration),
+				...verified.map(String)
 			]
 		})
+	}
+
+	async claimRestart(generation: number, restartId: string, ttlMs: number): Promise<boolean> {
+		if (!this.redis.eval) throw new Error('Redis scripting is required for guarded runtime restart')
+		const result = Number(
+			await this.redis.eval(CLAIM_RESTART_SCRIPT, {
+				keys: [PLUGIN_GENERATION_KEY, ACTIVE_RESTART_KEY],
+				arguments: [String(generation), restartId, String(ttlMs)]
+			})
+		)
+		if (result === -1) throw stalePluginRestart()
+		return result === 1
 	}
 
 	async claimCatchUp(generation: number, restartId: string, ttlMs: number): Promise<boolean> {
@@ -278,7 +410,12 @@ export class PluginRuntimeGenerationStore {
 		return (
 			Number(
 				await this.redis.eval(START_CATCH_UP_SCRIPT, {
-					keys: [DESIRED_PLUGINS_KEY, ACTIVE_RESTART_KEY, this.pluginGenerationStateKey(generation)],
+					keys: [
+						DESIRED_PLUGINS_KEY,
+						ACTIVE_RESTART_KEY,
+						this.pluginGenerationStateKey(generation),
+						ACTIVE_PLUGINS_KEY
+					],
 					arguments: [`${generation}`, restartId, `${ttlMs}`]
 				})
 			) === 1

@@ -34,7 +34,6 @@ const bindingId = '00000000-0000-4000-8000-000000000001',
 const catalog: ProjectPipelineCatalog = {
     canManage: true,
     items: [],
-    assistants: [],
     runtimeBindings: [
         {
             id: bindingId,

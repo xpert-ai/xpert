@@ -187,7 +187,10 @@ export function RequestActions({
                   onValueChange={setExecutionId}
                   options={executions.map((execution) => ({
                     value: execution.executionId,
-                    label: `${t.formatDate(execution.createdAt)} · ${execution.executionId.slice(0, 8)}`
+                    label: t('executionOption', {
+                      time: t.formatDate(execution.createdAt),
+                      id: execution.executionId.slice(0, 8)
+                    })
                   }))}
                 />
                 <Label htmlFor={`outcome-${item.id}`}>{t('outcome')}</Label>

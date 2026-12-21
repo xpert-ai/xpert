@@ -643,6 +643,7 @@ describe('XpertAgentSubgraphHandler model image preparation', () => {
         )
         Object.defineProperty(handler, 'agentMiddlewareRegistry', {
             value: {
+                getSource: () => ({ kind: 'builtin' }),
                 get: jest.fn().mockReturnValue({
                     createMiddleware: jest.fn().mockReturnValue({
                         name: 'test-model-replacement',
@@ -1003,6 +1004,7 @@ describe('XpertAgentSubgraphHandler hidden agent graph', () => {
         )
         Object.defineProperty(handler, 'agentMiddlewareRegistry', {
             value: {
+                getSource: () => ({ kind: 'builtin' }),
                 get: jest.fn().mockReturnValue({
                     createMiddleware: jest.fn().mockReturnValue({
                         name: 'ClientToolMiddleware',
@@ -1135,6 +1137,7 @@ describe('XpertAgentSubgraphHandler hidden agent graph', () => {
         )
         Object.defineProperty(handler, 'agentMiddlewareRegistry', {
             value: {
+                getSource: () => ({ kind: 'builtin' }),
                 get: jest.fn().mockReturnValue({
                     createMiddleware: jest.fn().mockReturnValue({
                         name: 'ClientToolMiddleware',
@@ -1318,6 +1321,7 @@ describe('XpertAgentSubgraphHandler file understanding middleware', () => {
         )
         Object.defineProperty(handler, 'agentMiddlewareRegistry', {
             value: {
+                getSource: () => ({ kind: 'builtin' }),
                 get: registryGet
             }
         })
@@ -1619,6 +1623,7 @@ describe('XpertAgentSubgraphHandler invalid tool call diagnostics', () => {
         )
         Object.defineProperty(handler, 'agentMiddlewareRegistry', {
             value: {
+                getSource: () => ({ kind: 'builtin' }),
                 get: jest.fn()
             }
         })

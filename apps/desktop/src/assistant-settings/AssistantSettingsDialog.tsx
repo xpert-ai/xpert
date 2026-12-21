@@ -16,14 +16,12 @@ import {
   TabsTrigger,
   TabsContent
 } from '@xpert-ai/shadcn-ui'
-import { ExternalLink, LoaderCircle } from '@/icons/hugeicons'
+import { LoaderCircle } from '@/icons/hugeicons'
 import { t } from '../i18n'
 import { invoke } from '../host'
-import { TemplateRequirements } from '../catalog/TemplateRequirements'
 import type { Bot } from '../types'
 import type { AssistantSettings } from './types'
 import { AssistantAppearanceDialog } from '../avatar/AssistantAppearanceDialog'
-import { platformCommandUrl } from '../../electron/workbench-platform.mjs'
 
 export function AssistantSettingsDialog({
   bot,
@@ -43,11 +41,10 @@ export function AssistantSettingsDialog({
   onRemoved: () => Promise<void>
 }) {
   const [tab, setTab] = useState('profile')
-  const sharedTab = tab === 'configuration' || tab === 'prompt'
+  const sharedTab = tab === 'prompt'
   const [description, setDescription] = useState(bot.description)
   const [savedDescription, setSavedDescription] = useState(bot.description)
   const [settings, setSettings] = useState<AssistantSettings | null>(null)
-  const [capabilities, setCapabilities] = useState<string[] | undefined>()
   const [model, setModel] = useState('')
   const [realtimeVoice, setRealtimeVoice] = useState<import('../catalog-types').VoiceSelection>()
   const [prompt, setPrompt] = useState('')
@@ -66,7 +63,7 @@ export function AssistantSettingsDialog({
     let active = true
     setLoading(true)
     setConfigurationError('')
-    invoke('assistantConfiguration', { botId: bot.id, capabilities })
+    invoke('assistantConfiguration', { botId: bot.id })
       .then((result) => {
         if (!active) return
         if (result.canEdit) {
@@ -94,11 +91,10 @@ export function AssistantSettingsDialog({
     return () => {
       active = false
     }
-  }, [bot.id, capabilities, configurationRequest])
+  }, [bot.id, configurationRequest])
   const disabled = busy || loading
-  const studioUrl = platformCommandUrl(webUrl, { target: 'assistant.studio', assistantId: bot.assistantId || bot.id })
   const voiceConfigured =
-    !(capabilities ?? (settings?.canEdit ? settings.capabilities : [])).includes('realtime-voice') ||
+    !(settings?.canEdit ? settings.capabilities : []).includes('realtime-voice') ||
     !!(realtimeVoice?.modelId && realtimeVoice.voice)
   const publish = sharedTab && configurationDirty
   const canSave =
@@ -114,9 +110,7 @@ export function AssistantSettingsDialog({
   const configurationFeedback = (
     <>
       {settings?.canEdit === false && (
-        <p className="text-sm text-muted-foreground">
-          {t('Editing models, capabilities and instructions requires workspace edit access.')}
-        </p>
+        <p className="text-sm text-muted-foreground">{t('Editing instructions requires workspace edit access.')}</p>
       )}
       {loading && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -134,7 +128,6 @@ export function AssistantSettingsDialog({
             onClick={() => {
               initialRevision.current = null
               setSettings(null)
-              setCapabilities(undefined)
               setConfigurationDirty(false)
               setConfigurationRequest((value) => value + 1)
             }}
@@ -193,10 +186,8 @@ export function AssistantSettingsDialog({
                     revision: settings.revision,
                     prompt,
                     modelId: model,
-                    realtimeVoice: (capabilities ?? settings.capabilities).includes('realtime-voice')
-                      ? realtimeVoice
-                      : undefined,
-                    capabilities: capabilities ?? settings.capabilities
+                    realtimeVoice: settings.capabilities.includes('realtime-voice') ? realtimeVoice : undefined,
+                    capabilities: settings.capabilities
                   })
                 } catch (error) {
                   setConfigurationError(
@@ -226,7 +217,7 @@ export function AssistantSettingsDialog({
             value={tab}
             onValueChange={(next) => {
               setTab(next)
-              if (!configurationRequest && (next === 'configuration' || next === 'prompt')) setConfigurationRequest(1)
+              if (!configurationRequest && next === 'prompt') setConfigurationRequest(1)
             }}
             className="flex min-h-0 flex-col"
           >
@@ -236,9 +227,6 @@ export function AssistantSettingsDialog({
               </TabsTrigger>
               <TabsTrigger value="profile" disabled={busy}>
                 {t('Profile')}
-              </TabsTrigger>
-              <TabsTrigger value="configuration" disabled={busy}>
-                {t('Model & capabilities')}
               </TabsTrigger>
               <TabsTrigger value="prompt" disabled={busy}>
                 {t('Instructions')}
@@ -290,48 +278,6 @@ export function AssistantSettingsDialog({
                     disabled={busy}
                   />
                 </div>
-              </TabsContent>
-              <TabsContent value="configuration" className="space-y-5">
-                {settings?.canEdit && (
-                  <>
-                    <p className="text-sm text-muted-foreground">
-                      {t('Workspace')}: {settings.workspace.name}
-                    </p>
-                    <TemplateRequirements
-                      preflight={settings.preflight}
-                      capabilities={capabilities ?? settings.capabilities}
-                      onCapabilities={(value) => {
-                        setConfigurationDirty(true)
-                        setCapabilities(value)
-                      }}
-                      realtimeVoice={realtimeVoice}
-                      onRealtimeVoice={(value) => {
-                        setConfigurationDirty(true)
-                        setRealtimeVoice(value)
-                      }}
-                      model={model}
-                      onModel={(value) => {
-                        setConfigurationDirty(true)
-                        setModel(value)
-                      }}
-                      disabled={disabled}
-                    />
-                    <div className="space-y-2">
-                      <p className="text-xs text-muted-foreground">
-                        {t('Capabilities built into the original workflow are kept.')}
-                      </p>
-                      {studioUrl && (
-                        <Button asChild variant="link" className="h-auto p-0 text-sm">
-                          <a href={studioUrl} target="_blank" rel="noopener noreferrer">
-                            {t('Edit workflow in Xpert Studio')}
-                            <ExternalLink className="size-3.5" aria-hidden="true" />
-                          </a>
-                        </Button>
-                      )}
-                    </div>
-                  </>
-                )}
-                {configurationFeedback}
               </TabsContent>
               <TabsContent value="prompt" className="space-y-3">
                 {settings?.canEdit && (

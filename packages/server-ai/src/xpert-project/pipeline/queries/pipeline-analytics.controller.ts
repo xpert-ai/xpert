@@ -16,6 +16,19 @@ import { ProjectPipelineAnalyticsService } from './pipeline-analytics.service'
 @Permissions(AIPermissionsEnum.XPERT_PROJECT_VIEW)
 export class ProjectPipelineAnalyticsController {
     constructor(private readonly analytics: ProjectPipelineAnalyticsService) {}
+    @Get(':id/pipelines/overview')
+    @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
+    overview(@Param('id') projectId: string) {
+        return this.analytics.overview({
+            projectId,
+            actor: {
+                tenantId: RequestContext.currentTenantId(),
+                organizationId: RequestContext.getOrganizationId(),
+                userId: RequestContext.currentUserId()
+            }
+        })
+    }
+
     @Get(':id/pipelines/analytics')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
     read(

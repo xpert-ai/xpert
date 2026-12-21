@@ -57,7 +57,9 @@ export class ConversationAgentRunsService {
 
     async forMessages(
         messages: HistoryMessage[],
-        allowedThreadIds: string[]
+        allowedThreadIds: string[],
+        transcripts = false,
+        includeInputs = true
     ): Promise<Map<string, TChatAgentRunSummary[]>> {
         const rootIds = [
             ...new Set(
@@ -100,7 +102,7 @@ export class ConversationAgentRunsService {
                     metadata: true,
                     status: true,
                     elapsedTime: true,
-                    inputs: true,
+                    inputs: includeInputs,
                     error: true,
                     createdAt: true,
                     updatedAt: true,
@@ -122,7 +124,14 @@ export class ConversationAgentRunsService {
                 if (isRuntimeAgentExecution(child)) continue
                 if (!child.metadata?.presentation && child.channelName === STATE_VARIABLE_TITLE_CHANNEL) continue
                 const runs = runsByRoot.get(rootId) ?? []
-                runs.push(toAgentRunSummary(child))
+                const summary = toAgentRunSummary(child)
+                // Only the negotiated display protocol needs an external call identity.
+                // Never restore inputs, model information or configuration after runtime redaction.
+                if (transcripts && child.metadata?.invocationKind === 'external_assistant') {
+                    summary.invocationKind = 'external_assistant'
+                    summary.sourceToolCallId = child.metadata.sourceToolCallId
+                }
+                runs.push(summary)
                 runsByRoot.set(rootId, runs)
             }
         }

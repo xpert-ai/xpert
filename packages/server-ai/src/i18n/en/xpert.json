@@ -14,6 +14,7 @@
         "ForbiddenDeleteLatest": "You cannot delete the latest version directly, please delete other versions first",
         "XpertCopilotNotFound": "The ai model for the Digital Expert or Agent node is not configured",
         "XpertBasicModelNotFound": "The basic model for the Digital Expert is not configured",
+        "UnconfirmedToolResults": "Some tool requests returned no result. It is unknown whether they ran.",
         "RecursionLimitReached": "Recursion limit of {value} reached without hitting a stop condition. You can increase the limit by setting the \"Recursion Limit\" in agent settings in xpert studio. Troubleshooting URL: https://docs.xpertai.cn/en/ai/troubleshooting/errors/recursion-limit",
         "NoAgentInGraph": "Agent node '{value}' was not found in the Graph",
         "AgentMissingKey": "Agent is missing Key: ",

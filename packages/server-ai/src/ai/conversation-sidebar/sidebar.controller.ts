@@ -34,7 +34,7 @@ import { ConversationDTO } from '../dto/conversation.dto'
 import {
     assertPublicXpertSessionConversationAccess,
     getPublicXpertSessionConversationScope
-} from '../public-xpert-principal'
+} from '../../authorization/assistant-conversation-access'
 import {
     invalidSidebar,
     sidebarListSchema,

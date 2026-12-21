@@ -39,6 +39,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { linkedModel, ZardButtonComponent, ZardIconComponent, ZardMenuImports } from '@xpert-ai/headless-ui'
 import { injectQueryParams } from 'ngxtension/inject-query-params'
 import { ExpertDirectoryComponent } from './expert-directory.component'
+import { TemplateDirectoryComponent } from './template-directory.component'
 import { ExploreDirectoryComponent } from '../directory/directory.component'
 import { DEFAULT_CATALOG, normalizeAgentSquareCatalog, type AgentSquareCatalog } from '../explore-navigation'
 import { localizedCatalogText } from './catalog-text'
@@ -67,6 +68,7 @@ const TEMPLATE_SOURCES: TemplateSource[] = ['agent-plugin', 'plugin', 'builtin',
     TranslateModule,
     ExploreDirectoryComponent,
     ExpertDirectoryComponent,
+    TemplateDirectoryComponent,
     ExploreResourceListComponent,
     ...ZardMenuImports,
     ZardButtonComponent,
@@ -179,15 +181,16 @@ export class ExploreAgentSquareComponent {
       this.selectedTemplateTypes().length
   )
 
+  readonly visibleTemplates = computed(() => this.groups()[2].slice(0, this.visibleTemplateCount()))
   readonly catalogRows = computed(() => {
-    const [experts, applications, templates] = this.groups()
+    const [experts, applications] = this.groups()
     switch (this.catalog()) {
       case 'experts':
         return experts
       case 'applications':
         return applications
       case 'templates':
-        return templates.slice(0, this.visibleTemplateCount())
+        return this.visibleTemplates()
     }
   })
 
@@ -435,9 +438,11 @@ export class ExploreAgentSquareComponent {
     this.loadingMoreExperts.set(append)
     this.expertLoadError.set(null)
     try {
-      const result = await firstValueFrom(
-        this.#marketplaceService.findMarketplace(append ? { ...query, skip: this.experts().length } : query)
-      )
+      const useCards = !this.directory() || this.canLoadExpertCards(query)
+      const page = append ? { ...query, skip: this.experts().length } : query
+      const result = useCards
+        ? await firstValueFrom(this.#marketplaceService.findMarketplaceCards(page))
+        : await firstValueFrom(this.#marketplaceService.findMarketplace(page))
       if (version !== this.#expertQueryVersion) {
         return
       }
@@ -477,7 +482,7 @@ export class ExploreAgentSquareComponent {
   async loadReviewCount() {
     const version = ++this.#expertQueryVersion
     try {
-      const response = await firstValueFrom(this.#marketplaceService.findMarketplace({ take: 1 }))
+      const response = await firstValueFrom(this.#marketplaceService.findMarketplaceCards({ sort: 'updated', take: 1 }))
       if (version !== this.#expertQueryVersion) return
       this.reviewableCount.set(response.reviewableCount ?? 0)
       this.expertTotal.set(response.total ?? 0)
@@ -525,7 +530,7 @@ export class ExploreAgentSquareComponent {
     this.templateLoadError.set(null)
     try {
       await lastValueFrom(
-        this.#templateService.getSummaries().pipe(
+        this.#templateService.getSummaries({ assistantsOnly: true }).pipe(
           tap((items) => {
             if (version === this.#scopeVersion) {
               this.templates.set(items)
@@ -943,6 +948,15 @@ export class ExploreAgentSquareComponent {
       sort: this.expertSort(),
       take: 60
     }
+  }
+
+  private canLoadExpertCards(query: ReturnType<ExploreAgentSquareComponent['currentExpertQuery']>) {
+    return ![
+      query.search,
+      query.businessAreaIds?.length,
+      query.businessCategories?.length,
+      query.technicalCategories?.length
+    ].some(Boolean)
   }
 
   private catalogUpdatedAt(value?: string) {

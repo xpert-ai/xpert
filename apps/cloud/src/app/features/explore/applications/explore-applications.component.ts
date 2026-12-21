@@ -1,5 +1,15 @@
 import { AsyncPipe, NgClass, NgTemplateOutlet } from '@angular/common'
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal
+} from '@angular/core'
 import { rxResource, toSignal } from '@angular/core/rxjs-interop'
 import { Router } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
@@ -14,12 +24,8 @@ import {
 import { catchError, firstValueFrom, map, type Observable, of, shareReplay, tap } from 'rxjs'
 import { injectLanguage } from '@cloud/app/@core/providers/translate'
 import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
-import {
-  MARKETPLACE_APPLICATIONS_API,
-  PluginApplicationService
-} from '@cloud/app/@core/services/plugin-application.service'
-import { SetupApplicationCoordinator } from '@cloud/app/@core/services/setup-application-coordinator.service'
-import { SETUP_APPLICATIONS_API, SetupApplicationsService } from '@cloud/app/@core/services/setup-applications.service'
+import { PluginApplicationService } from '@cloud/app/@core/services/plugin-application.service'
+import { MarketplacePluginActivation } from './marketplace-plugin-activation'
 import { Store } from '@cloud/app/@core/state'
 import { IconComponent } from '@cloud/app/@shared/avatar'
 import {
@@ -45,11 +51,7 @@ import {
     ...ZardMenuImports,
     ...ZardCardImports
   ],
-  providers: [
-    SetupApplicationsService,
-    SetupApplicationCoordinator,
-    { provide: SETUP_APPLICATIONS_API, useValue: MARKETPLACE_APPLICATIONS_API }
-  ],
+  providers: [MarketplacePluginActivation],
   templateUrl: './explore-applications.component.html',
   host: { class: 'block min-w-0 pt-3 @4xl/explore:pt-6' }
 })
@@ -65,7 +67,7 @@ export class ExploreApplicationsComponent {
   private readonly destroy = inject(DestroyRef)
   private readonly language = injectLanguage()
   private readonly permissions = toSignal(this.store.userRolePermissions$)
-  readonly setup = inject(SetupApplicationCoordinator)
+  readonly activation = inject(MarketplacePluginActivation)
   private readonly canInitialize = computed(() => {
     this.permissions()
     return this.store.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL)
@@ -79,6 +81,14 @@ export class ExploreApplicationsComponent {
         this.store.hasPermission(PermissionsEnum.SUPER_ADMIN_EDIT))
     )
   })
+  private scopeVersion = 0
+  constructor() {
+    effect(() => {
+      this.scope.key()
+      this.canInstall()
+      this.scopeVersion++
+    })
+  }
   readonly cards = rxResource({
     params: () => this.scope.key(),
     stream: () => this.api.getCards()
@@ -128,7 +138,7 @@ export class ExploreApplicationsComponent {
   readonly busy = computed(() => this.cards.isLoading() || (this.canInstall() && this.market.isLoading()))
   readonly progress = computed(() =>
     this.rows().flatMap((row) => {
-      const pending = this.setup.progress()[row.item.id]
+      const pending = this.activation.progress()[row.item.id]
       return pending && (pending.busy || pending.error) ? [{ row, pending }] : []
     })
   )
@@ -162,9 +172,19 @@ export class ExploreApplicationsComponent {
     this.clearSearch.emit()
   }
 
+  canReconfigure(row: DirectoryApplication) {
+    return row.state === 'ready' && this.canInitialize() && row.card?.status.initializationAccess === 'allowed'
+  }
+
   details(row: DirectoryApplication, setup = false) {
+    const installationScope =
+      setup && row.state === 'ready' ? (row.card?.status.installationScope ?? row.card?.application.scope) : undefined
     void this.router.navigate(['/explore/apps', row.item.appName], {
-      queryParams: { plugin: row.item.pluginName, ...(setup ? { setup: 1 } : {}) }
+      queryParams: {
+        plugin: row.item.pluginName,
+        ...(setup ? { setup: 1 } : {}),
+        ...(installationScope ? { installationScope } : {})
+      }
     })
   }
 
@@ -203,9 +223,11 @@ export class ExploreApplicationsComponent {
 
   private async install(row: DirectoryApplication) {
     const item = row.item
-    if (!this.canInstall() || this.confirming() || this.setup.progress()[item.id]?.busy) return
+    if (!this.canInstall() || this.confirming() || this.activation.progress()[item.id]?.busy) return
     const key = this.scope.key()
-    const active = () => !this.destroy.destroyed && this.canInstall() && this.scope.key() === key
+    const version = this.scopeVersion
+    const active = () =>
+      version === this.scopeVersion && !this.destroy.destroyed && this.canInstall() && this.scope.key() === key
     this.confirming.set(item.id)
     try {
       const accepted = await firstValueFrom(
@@ -225,12 +247,10 @@ export class ExploreApplicationsComponent {
     } finally {
       this.confirming.set(null)
     }
-    await this.setup.prepare(item)
+    const activated = await this.activation.install(item, active)
     if (!active()) return
-    const stage = this.setup.progress()[item.id]?.stage
-    if (stage === 'configuring') await this.setup.configure(item)
-    if (!active() || stage === 'failed') return
     this.cards.reload()
     this.market.reload()
+    if (activated) this.details(row, true)
   }
 }

@@ -1,0 +1,134 @@
+---
+title: 'Wait for A2UI inside a tool call'
+description: 'Publish an inline picker from a business tool, refresh it in place and resume the same call using a server-side receipt.'
+---
+
+A tool may know which operation to perform but still need an authorized object selected by the user. An operating summary, for example, may need a ledger and accounting period.
+
+The user chooses **inside the assistant message containing that tool call**. The composer shows a waiting state. One tool entry moves from paused to complete without an extra user question. For ordinary fields see [Runtime user input](/en/guides/runtime-user-input). To compare options see [Collect business context in chat](/en/guides/conversation-context-input).
+
+## Locate the pause
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant A as Agent
+    participant T as Tool and plugin
+    participant X as Xpert
+    participant C as ChatKit
+    A->>T: Query an operating summary, call K
+    T->>T: Check identity and scope, ledger missing
+    T->>X: Save pending choice and publishWidget for this message
+    T-->>X: awaiting_selection, operation not executed
+    X->>X: Verify reference and card, checkpoint K
+    X-->>C: Render the card inline and wait
+    loop Search, page or edit
+        U->>C: Interact with card
+        C->>T: Submit server action through host
+        T-->>C: Update pending choice and return refresh widget
+        C->>X: Read original message and replace one card
+    end
+    U->>C: Confirm or cancel
+    C->>T: Submit terminal action
+    T-->>C: Save decision and refresh read-only summary
+    C->>X: Wake K via widget_interaction
+    X->>T: Resume original call and read server decision
+    alt Confirmed and authorized
+        T-->>A: Return actual scope and figures
+    else Cancelled or invalid
+        T-->>A: Return reason without reading figures
+    end
+```
+
+The tool call ID stays the same. The runtime can re-enter the tool function on resume, so **one timeline entry does not guarantee a single function invocation**. Before waiting, limit work to checking access, preparing choices and publishing the card. Posting, payments and other business writes need their own authorization and idempotency controls.
+
+## 1. Enable waiting on the business Agent
+
+Add this node to the Assistant DSL and connect the target Agent to it with a `workflow` edge. Keep the middleware that exposes the business tool. Publish the Assistant in use. Plugin loading and Assistant publication are separate steps.
+
+```yaml
+type: workflow
+key: Middleware_ChooseScope
+entity:
+  type: middleware
+  key: Middleware_ChooseScope
+  provider: BlockingWidgetMiddleware
+  required: true
+  options: {}
+```
+
+`BlockingWidgetMiddleware` observes tool results. `widget_interaction` identifies an interrupt between the host and client. It is internal to the runtime. Leave it out of the model's `tools`. Plugin-authored cards do not require generative `WidgetsMiddleware`. Ordinary `request_user_input` can be enabled independently.
+
+## 2. Look up the receipt before publishing
+
+Register `@MessageWidgetProvider` and `@WidgetActionProvider` as described in [Message widgets and server actions](/en/guides/chatkit-message-widgets). The plugin owns authorized options, choice state and revisions. The host binds providers to messages.
+
+Resolve `ConversationRuntimeCapability` in the current execution. Save a recoverable pending record bound to the caller, organization, conversation, execution and business role. Track the original tool call ID. Both first entry and re-entry must find this record. In this fragment inside the message provider, `widgetId` identifies that saved record.
+
+```ts
+await capabilities.require(ConversationRuntimeCapability).publishWidget(this, {
+  provider,
+  widgetId
+})
+```
+
+After publication succeeds, the tool returns the following JSON as `ToolMessage.content`. Substitute the actual published `widgetId`.
+
+```json
+{
+  "ok": true,
+  "executed": false,
+  "status": "awaiting_selection",
+  "widgetId": "selection-example"
+}
+```
+
+`executed: false` means the intended operation has not run. String content must be parseable JSON. The current recognizer accepts up to 4,096 characters and a `widgetId` of 1 to 128 characters. Keep options and components in the provider. The current call must have an ID and the result must carry the same `tool_call_id`.
+
+Check three paths before deploying.
+
+- A unique authorized scope allows a direct read. Return a clear reason if no candidates or interactive session are available.
+- While pending, reuse the request and widget reference. Read the receipt first on resume to avoid issuing another card.
+- On a terminal receipt, validate the original call, user, role, target and revision. Read the confirmed scope. Cancellation returns an explicit unexecuted outcome without selecting a default.
+
+## 3. Resolve one surface for each state
+
+The platform checks for a unique issued reference within the current thread, conversation, assistant message and execution, then invokes the provider's `resolve`. These conditions apply to the **one surface** in `widget.data.widgets`.
+
+| State     | `name` and action declarations                                                                                                                  | Behavior                                                                                          |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Pending   | `serverActions` must include `<provider>.cancel` for the issuing provider and may include currently valid actions. Omit or empty `agentActions` | Set `requiresIdleThread: true` to wait until the active stream has paused before accepting clicks |
+| Submitted | `name: 'submitted'` and both action lists absent or empty                                                                                       | Return a read-only summary filtered for the current viewer                                        |
+| Cancelled | `name: 'cancelled'` and both action lists absent or empty                                                                                       | Show cancellation and remove submission controls                                                  |
+
+Use the same full name in a button's `action.name` and action declaration. The cancel action for `@example/orders:picker` is `@example/orders:picker.cancel`. A terminal state depends on the surface `name`. Changing its title or `surfaceId` alone is insufficient. Keep the outer `widgetId` stable. An internal `surfaceId` can vary by revision.
+
+## 4. Refresh in place and resume
+
+Search, pagination, object selection, period changes, confirmation and cancellation can all use `serverActions`. Validate provenance, fields, permissions and revision in the handler. Finance uses a conditional versioned update so concurrent clicks cannot both take effect. Only a terminal decision such as confirmation or cancellation ends the wait.
+
+- For a card-only change, return `{ refresh: 'widget' }`. ChatKit reads the message with `conversations.getMessage` and replaces the matching message and widget fragment. It preserves neighboring content, tool steps and the scroll container. Retry the read after a refresh failure without repeating the action.
+- Return `{ refresh: 'thread' }` for wider changes such as project membership. Omitting `refresh` leaves the current view intact. Refresh scope does not control continuation.
+- When the original card becomes a read-only terminal summary, ChatKit matches the thread, message, widget, execution and call before waking the run. The signal identifies the wait. Only the server can verify the choice, amounts and permissions.
+
+An invalid or ambiguous reference can return `widget_unavailable`. Waking the run while the card is still pending can return `widget_still_pending`. Neither indicates business success. Read the authorized record first when the outcome is unknown.
+
+## 5. Return to the Agent and support follow-ups
+
+Use `ToolDisplayDeclaration.title(input)` in `metadata.toolDisplay` to map public operations such as `op` to localized titles. Avoid interpolating ledger names or user content. [Tool field visibility](/en/guides/agent-middleware) controls details separately.
+
+Finance returns the actual ledger and period in the result. For a follow-up in another month, the model can use locators from the latest successful result and query the requested month. Each query still requires server authorization. See [Follow-up questions](/en/guides/conversation-context-input).
+
+## Verify and troubleshoot
+
+| Symptom                                               | First check                                                                                                   |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| A generic form appears near the composer              | Check whether `request_user_input` was called and inspect the published Agent graph                           |
+| The card works but the original tool already finished | Check the middleware, pending marker, call ID and execution owning the reference                              |
+| A page change reloads the whole history               | Inspect `refresh` and the client's single-message read support                                                |
+| A click creates another user question                 | Check whether the submit button was included in `agentActions`                                                |
+| The run keeps waiting after confirmation              | Check terminal name, remaining actions, message identity and the server receipt. Read state before proceeding |
+
+Cover confirmation, cancellation, reload recovery, duplicate clicks, stale revisions, revoked access and cross-thread mismatches. A successful single-card test provides no coverage for multiple concurrent waits.
+
+Start with `packages/server-ai/src/xpert-middleware/blocking-widget.middleware.ts`, `packages/server-ai/src/chat-message/widgets/inline-widget-wait.ts` and ChatKit's `providers/stream/interrupts/inline-widget.ts`. The Finance examples are `finance/general-ledger/src/lib/platform/ledger-picker.ts` and `ledger-widget.ts`.

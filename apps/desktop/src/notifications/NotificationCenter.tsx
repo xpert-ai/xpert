@@ -1,19 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
-  Archive,
   Bell,
   Box,
   Calendar,
   CalendarClock,
   ChevronLeft,
-  CircleCheck,
-  Clock,
   LoaderCircle,
   Megaphone,
   Settings,
   X
 } from '@/icons/hugeicons'
 import {
+  Badge,
   Button,
   Dialog,
   DialogContent,
@@ -32,20 +30,27 @@ import {
 import {
   parseAnnouncement,
   parseUserNotification,
-  type ActionNotificationPresentation,
-  type AgentOutputItem,
   type Announcement,
+  type NotificationSnapshot,
   type UserNotification
 } from '@xpert-ai/contracts'
 import { invoke } from '../host'
 import { t, useLocale } from '../i18n'
 import { localizedText } from '../../electron/i18n/index.mjs'
+import { NotificationActivity } from './NotificationActivity'
+import {
+  groupNotifications,
+  isPending,
+  notificationCategory,
+  type NotificationRowData as Row
+} from './notification-groups'
 import { OutputPreferences } from './OutputPreferences'
 import type { OutputDetails } from './NotificationProvider'
 import { formatDisplayTime } from '../../../../libs/utils/date-time'
 
 const filters = {
   all: 'All',
+  pipeline: 'Pipelines',
   assistant: 'Assistant notifications',
   scheduled: 'Scheduled tasks',
   announcements: 'Announcements'
@@ -62,10 +67,20 @@ const queryAnnouncements = async (offset: number) => {
 
 function usePages<T>(
   query: (offset: number) => Promise<{ items: T[]; nextOffset: number; hasMore: boolean }>,
-  revision: number
+  revision: number,
+  initialItems: T[] = [],
+  initialHasMore = false,
+  snapshotVersion?: string
 ) {
   const [pages, setPages] = useState(1)
-  const [result, setResult] = useState({ items: [] as T[], hasMore: false, busy: true, failed: false })
+  // The provider is scoped to the signed-in account and organization. Only seed the first
+  // render. The authorized page replaces the snapshot, including empty and failed responses.
+  const [result, setResult] = useState(() => ({
+    items: initialItems,
+    hasMore: initialHasMore,
+    busy: true,
+    failed: false
+  }))
   useEffect(() => {
     let current = true
     async function read() {
@@ -89,44 +104,16 @@ function usePages<T>(
     return () => {
       current = false
     }
-  }, [query, pages, revision])
+  }, [query, pages, revision, snapshotVersion])
   return { ...result, more: () => setPages((p) => p + 1) }
 }
 
-type Row = { notice: UserNotification; item?: AgentOutputItem }
-const actionStatuses = {
-  pending: { label: 'Awaiting decision', icon: Clock, className: 'text-warning' },
-  handled: { label: 'Handled', icon: CircleCheck, className: 'text-success' },
-  closed: { label: 'Closed', icon: Archive, className: 'text-muted-foreground' }
-} as const
-
-function NotificationStatus({ state }: { state: ActionNotificationPresentation['state'] }) {
-  const status = actionStatuses[state]
-  const Icon = status.icon
-  return (
-    <p className={`flex items-center gap-1.5 text-sm font-medium ${status.className}`}>
-      <Icon className="size-4 shrink-0" aria-hidden="true" />
-      {t(status.label)}
-    </p>
-  )
-}
-
-function NotificationTitle({
-  title,
-  className = 'font-medium',
-  focusable = false
-}: {
-  title: string
-  className?: string
-  focusable?: boolean
-}) {
+function NotificationTitle({ title, className = 'font-medium' }: { title: string; className?: string }) {
   return (
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span tabIndex={focusable ? 0 : undefined} className={`block min-w-0 truncate ${className}`}>
-            {title}
-          </span>
+          <span className={`block min-w-0 truncate ${className}`}>{title}</span>
         </TooltipTrigger>
         <TooltipContent>{title}</TooltipContent>
       </Tooltip>
@@ -159,54 +146,25 @@ function NotificationRow({
   onOpen: (notice: UserNotification, id?: string) => void
 }) {
   const locale = useLocale()
-  if (notice.kind === 'action.required')
-    return (
-      <article className="space-y-2 rounded-lg border p-3">
-        <NotificationTitle title={notice.presentation.title} focusable />
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <NotificationStatus state={notice.presentation.state} />
-          {notice.presentation.state !== 'pending' && notice.resolvedAt && (
-            <NotificationTime timestamp={notice.resolvedAt} className="text-xs text-muted-foreground" />
-          )}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button
-            size="sm"
-            variant={notice.presentation.state === 'pending' ? 'default' : 'outline'}
-            onClick={() => onOpen(notice)}
-          >
-            {t(notice.presentation.state === 'pending' ? 'View and act' : 'View details')}
-          </Button>
-          <NotificationTime
-            timestamp={notice.createdAt}
-            className="ms-auto whitespace-nowrap text-xs text-muted-foreground"
-          />
-        </div>
-      </article>
-    )
+  if (notice.kind === 'action.required' || notice.kind === 'pipeline.event') return null
   const target = item?.workbench
   const isOutput = notice.kind === 'agent.output'
   const title = target
     ? localizedText(target.title, locale)
-    : (item?.title ??
-      (notice.kind === 'pipeline.event'
-        ? notice.presentation.title
-        : isOutput
-          ? notice.titles.join(' · ')
-          : t('Your scheduled task has completed')))
+    : (item?.title ?? (isOutput ? notice.titles.join(' · ') : t('Your scheduled task has completed')))
   const Icon = target ? CalendarClock : isOutput ? Box : Calendar
   const open = () => onOpen(notice, item?.id)
   const summary = (
     <>
       <span
         aria-hidden="true"
-        className={`grid size-10 shrink-0 place-items-center rounded-lg ${target?.state === 'pending' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}
+        className={`grid size-9 shrink-0 place-items-center rounded-lg ${target?.state === 'pending' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}
       >
         <Icon className="size-5" />
       </span>
       <span className="min-w-0 flex-1 text-start">
         <span className="flex items-center gap-2">
-          <NotificationTitle title={title} className="flex-1 font-semibold" />
+          <NotificationTitle title={title} className="flex-1 text-sm font-medium" />
           {target?.state === 'pending' && (
             <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
               {t('Awaiting decision')}
@@ -271,12 +229,16 @@ function NotificationRow({
 }
 
 export function NotificationCenter({
+  initialSnapshot,
+  feedback,
   details,
   onClose,
   onRestoreFocus,
   onOpen,
   onAnnouncement
 }: {
+  initialSnapshot: NotificationSnapshot | null
+  feedback?: ReactNode
   details: OutputDetails | null
   onClose: () => void
   onRestoreFocus: () => void
@@ -289,7 +251,13 @@ export function NotificationCenter({
   const [revision, setRevision] = useState(0)
   const [actionError, setActionError] = useState(false)
   const refresh = () => setRevision((v) => v + 1)
-  const notifications = usePages(queryNotifications, revision)
+  const notifications = usePages(
+    queryNotifications,
+    revision,
+    initialSnapshot?.notifications,
+    initialSnapshot?.hasMoreNotifications,
+    initialSnapshot?.version
+  )
   const announcements = usePages(queryAnnouncements, revision)
   useEffect(() => {
     const visible = () => {
@@ -305,28 +273,31 @@ export function NotificationCenter({
   const showAnnouncements = filter === 'all' || filter === 'announcements'
   const showResults = filter !== 'announcements'
   const rows = notifications.items.flatMap((notice): Row[] => {
-    if (
-      !showResults ||
-      (filter === 'assistant' && notice.kind !== 'agent.output') ||
-      (filter === 'scheduled' && notice.kind !== 'agent.completed')
-    )
-      return []
+    if (!showResults || (filter !== 'all' && notificationCategory(notice) !== filter)) return []
     return notice.kind === 'agent.output' && notice.items?.length
       ? notice.items.map((item) => ({ notice, item }))
       : [{ notice }]
   })
   const detailNotice = rows.find((row) => row.notice.id === details?.id)?.notice
-  const isPending = (r: Row) =>
-    r.item?.workbench?.state === 'pending' ||
-    (r.notice.kind === 'action.required' && r.notice.presentation.state === 'pending')
   const pending = rows.filter(isPending)
   const recent = rows.filter((r) => !isPending(r))
   const open = async (n: UserNotification, id?: string) => {
     await onOpen(n, id)
     refresh()
   }
-  const render = (row: Row) => <NotificationRow key={row.item?.id ?? row.notice.id} row={row} onOpen={open} />
+  const renderGroups = (items: Row[]) =>
+    groupNotifications(items).map((group) => {
+      const notices = group.rows.flatMap(({ notice }) =>
+        notice.kind === 'action.required' || notice.kind === 'pipeline.event' ? [notice] : []
+      )
+      return notices.length ? (
+        <NotificationActivity key={group.key} notices={notices} onOpen={open} />
+      ) : (
+        <NotificationRow key={group.key} row={group.rows[0]} onOpen={open} />
+      )
+    })
   const busy = (showResults && notifications.busy) || (showAnnouncements && announcements.busy)
+  const loadingEmptyView = busy && !rows.length && !(showAnnouncements && announcements.items.length)
   const failed = actionError || (showResults && notifications.failed) || (showAnnouncements && announcements.failed)
   return (
     <Dialog
@@ -352,11 +323,11 @@ export function NotificationCenter({
             <span className="relative size-5 shrink-0" role="status">
               <Bell
                 aria-hidden="true"
-                className={`absolute inset-0 size-5 transition-opacity duration-200 ease-in-out motion-reduce:transition-none ${busy ? 'opacity-0 delay-150' : 'opacity-100'}`}
+                className={`absolute inset-0 size-5 transition-opacity duration-200 ease-in-out motion-reduce:transition-none ${loadingEmptyView ? 'opacity-0 delay-150' : 'opacity-100'}`}
               />
               <LoaderCircle
                 aria-hidden="true"
-                className={`absolute inset-0 size-5 animate-spin transition-opacity duration-200 ease-in-out motion-reduce:animate-none motion-reduce:transition-none ${busy ? 'opacity-100 delay-150' : 'opacity-0'}`}
+                className={`absolute inset-0 size-5 animate-spin transition-opacity duration-200 ease-in-out motion-reduce:animate-none motion-reduce:transition-none ${loadingEmptyView ? 'opacity-100 delay-150' : 'opacity-0'}`}
               />
               <span className="sr-only">{busy ? t('Loading…') : ''}</span>
             </span>
@@ -379,16 +350,17 @@ export function NotificationCenter({
           </div>
         </div>
         <DialogDescription className="sr-only">
-          {t('Assistant notifications, scheduled tasks and announcements')}
+          {t('Pipelines, assistant notifications, scheduled tasks and announcements')}
         </DialogDescription>
+        <>{feedback}</>
         {preferences ? (
           <div className="min-h-0 overflow-auto">
             <OutputPreferences />
           </div>
         ) : (
-          <Tabs className="min-h-0" value={filter} onValueChange={setFilter}>
-            <TabsHeader>
-              <TabsList variant="line" aria-label={t('Notifications')}>
+          <Tabs className="min-h-0 min-w-0" value={filter} onValueChange={setFilter}>
+            <TabsHeader className="min-w-0 shrink-0 overflow-x-auto">
+              <TabsList className="shrink-0" variant="line" aria-label={t('Notifications')}>
                 {Object.entries(filters).map(([key, label]) => (
                   <TabsTrigger key={key} value={key}>
                     {t(label)}
@@ -396,19 +368,26 @@ export function NotificationCenter({
                 ))}
               </TabsList>
             </TabsHeader>
-            <TabsContent key={filter} value={filter} className="min-h-0 overflow-y-auto" aria-busy={busy}>
-              {pending.length > 0 && (
-                <section className="border-b py-2">
-                  <h3 className="font-semibold">{t('Needs your attention')}</h3>
-                  <div className="mt-2 flex flex-col gap-3">{pending.map(render)}</div>
-                </section>
-              )}
-              {recent.length > 0 && (
-                <section className="pt-3">
-                  <h3 className="font-semibold">{t('Recent notifications')}</h3>
-                  <div className="mt-2 flex flex-col gap-3">{recent.map(render)}</div>
-                </section>
-              )}
+            <TabsContent key={filter} value={filter} className="min-h-0 min-w-0 overflow-y-auto pe-1" aria-busy={busy}>
+              <TooltipProvider>
+                {pending.length > 0 && (
+                  <section className="my-2 rounded-xl border border-warning/20 bg-warning/5 px-1 py-1.5">
+                    <h3 className="flex items-center gap-2 px-2 pt-1 pb-0.5 text-xs font-semibold text-warning">
+                      {t('Needs your attention')}
+                      <Badge variant="secondary" className="h-4 bg-warning/10 px-1.5 text-warning tabular-nums">
+                        {notifications.hasMore ? t('Loaded {{count}}', { count: pending.length }) : pending.length}
+                      </Badge>
+                    </h3>
+                    <div className="divide-y divide-border/60">{renderGroups(pending)}</div>
+                  </section>
+                )}
+                {recent.length > 0 && (
+                  <section className="pt-2">
+                    <h3 className="px-2 pb-1 text-xs font-medium text-muted-foreground">{t('Recent activity')}</h3>
+                    <div className="divide-y divide-border/60">{renderGroups(recent)}</div>
+                  </section>
+                )}
+              </TooltipProvider>
               {details && showResults && detailNotice && details.items.some((i) => !i.workbench) && (
                 <dl className="space-y-1 text-sm">
                   {details.items
@@ -439,8 +418,18 @@ export function NotificationCenter({
                     ))}
                 </dl>
               )}
+              {showResults && !busy && !failed && !rows.length && notifications.hasMore && (
+                <p className="pt-6 pb-1 text-center text-sm text-muted-foreground">
+                  {t('No matches in loaded notifications')}
+                </p>
+              )}
               {showResults && notifications.hasMore && (
-                <Button variant="outline" disabled={busy} onClick={notifications.more}>
+                <Button
+                  variant="ghost"
+                  className="my-1 w-full text-muted-foreground"
+                  disabled={busy}
+                  onClick={notifications.more}
+                >
                   {t('Load more')}
                 </Button>
               )}
@@ -470,7 +459,12 @@ export function NotificationCenter({
                 </section>
               )}
               {showAnnouncements && announcements.hasMore && (
-                <Button variant="outline" disabled={busy} onClick={announcements.more}>
+                <Button
+                  variant="ghost"
+                  className="my-1 w-full text-muted-foreground"
+                  disabled={busy}
+                  onClick={announcements.more}
+                >
                   {t('Load more')}
                 </Button>
               )}
@@ -488,9 +482,13 @@ export function NotificationCenter({
                   </Button>
                 </p>
               )}
-              {!busy && !failed && !rows.length && (!showAnnouncements || !announcements.items.length) && (
-                <p className="py-8 text-center text-muted-foreground">{t('No notifications yet')}</p>
-              )}
+              {!busy &&
+                !failed &&
+                !rows.length &&
+                !(showResults && notifications.hasMore) &&
+                (!showAnnouncements || !announcements.items.length) && (
+                  <p className="py-8 text-center text-muted-foreground">{t('No notifications yet')}</p>
+                )}
             </TabsContent>
           </Tabs>
         )}

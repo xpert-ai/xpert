@@ -49,6 +49,8 @@ Redis 保存控制面的期望状态、实例租约和重启操作。业务请�
 
 插件安装或运行要求变更发布 generation。Redis 原子写入变更、累计期望要求与状态，协调器据此启动收敛。期望清单独立于有保留期限的历史记录，不能因为历史过期就放行不满足当前要求的进程。
 
+Redis 分别保存期望清单和生效清单。每个副本在确认已加载或替换进程就绪时，记录实际核验通过的 generation。整轮成功后，Redis 原子替换本轮各副本验证过的完整清单，允许副本加载不同的已发布版本。各进程只能用自身确认过的版本恢复。新发布、失败和历史过期都不会覆盖生效清单。升级时可从已有的已完成期望清单初始化生效记录。
+
 收敛状态包括 `in_progress`、`awaiting_restart`、`completed`、`failed`。健康容量不足且没有明确停机授权时，等待状态会在容量恢复后重新评估；失败 generation 不自动无限重试，需要显式发布新的 generation。后续排队变更不会继承上一批的停机授权。
 
 安装完成、进程实际加载、运行要求满足、入口恢复接流与业务验收是不同结果，不能用一个“更新成功”代替全部阶段。
@@ -58,6 +60,10 @@ Redis 保存控制面的期望状态、实例租约和重启操作。业务请�
 操作先 `collecting` 收集目标，再进入 `rolling`。每个目标依次处于 `pending`、`restarting`、`completed`，异常进入 `failed`。当前并发重启名额为 1；Redis 锁、条件更新和原子操作交接用于避免多个协调器重复推进同一目标。
 
 目标以注册表中的副本身份及 `expectedBootId` 绑定旧进程，替代进程使用新的 `bootId` 确认返回。已满足操作全部运行要求的副本可以直接确认，无须再次重启。HTTP readiness 中的 `instanceId` 是生命周期的进程标识，排障时应同时关联注册表副本身份和启动身份，不能把所有实例标识视为同一个值。
+
+健康容量只统计当前就绪的进程。只有管理员明确授权本轮停机后，协调器才能额外选择仍在监听、租约有效且刚确认因插件未准入而无法服务的进程。所有副本均被插件准入阻止时，更新进入 `awaiting_restart` 等待确认。摘流、排空和发送信号前均需确认同一次启动仍持有原租约。
+
+即使插件要求列表为空，提交的 `expectedGeneration` 也必须匹配。直接重启在获取操作锁时原子核对版本。插件重启在发布时原子核对版本和要求。没有正在执行的操作且找不到可重启实例时，协调器在保存停机授权前拒绝请求。发布成功后若调度暂时不可用，接口返回 202，调用方可用返回的 `pluginGeneration` 或 `restartId` 跟踪进度。候选在摘流前遇到异常时，按持有者令牌释放重启槽位。
 
 ### HTTP 生命周期
 
@@ -90,7 +96,7 @@ Monitor 和 API 运行在同一个 Node.js 进程中。它不能隔离事件循�
 
 - 满足最新期望清单的进程可以准入；端口开始监听和有效租约仍是必要条件。
 - 进行中的 rollout 只允许当前操作认可的替代进程按已验证的清单加入。替代进程可能读到后续更新的共享配置，因此也可匹配已原子发布的完整累计清单，包括中间 generation；不拼接各插件版本，也不改写当前操作快照或继承新的停机授权。任意新启动或返回的进程不能借用该例外。
-- 未完成或失败的 rollout 可以保留持续健康的旧进程服务。验证或租约中断后，“持续准入”条件消失，不能仅因 monitor 恢复运行就重新接纳旧清单。
+- 更新未完成或失败时，验证过期仍立即停止接流。下一次独立检查可以恢复此前稳定的进程，但须确认启动身份未变、租约连续、实际插件与本进程记录一致，并且仍满足同一代生效清单。只有经过提供方预检隔离且与稳定时记录完全一致的失败才允许保留，更新完成仍须严格满足插件要求。新进程、租约中断、摘流或排空中的进程不能借用这一恢复路径。
 - 失败候选的恢复遵循启动状态的显式恢复规则；检查异常不会把失败状态改成健康。已有有效检查可以持续到其期限，超期后关闭准入。
 - 刷新时结合生命周期写 ready，不能把 withdrawing 或 draining 的实例重新登记为可接流。
 
@@ -141,11 +147,11 @@ HAProxy 使用 Docker DNS 发现最多 32 个 API 地址，按地址探测 `/api
 
 没有 ready 后端时，普通请求收到带 `Retry-After: 5` 和 `Cache-Control: no-store` 的结构化 `503 RUNTIME_NOT_READY`。仅下表恢复路由可回退到 TCP 可连接的副本，API 仍执行原有身份及 tenant / organization 授权；draining 副本仍拒绝请求。
 
-| 方法 | 允许恢复的路径                                                                                                                                          |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET  | `/api/plugin`、`/api/system/runtime/restart-capability`、`/api/system/runtime/restart/:restartId`、`/api/system/runtime/plugin-convergence/:generation` |
-| POST | `/api/auth/login`、`/api/plugin`、`/api/plugin/by-names`、`/api/plugin/configuration`、`/api/plugin/refresh`、`/api/system/runtime/restart`             |
-| PUT  | `/api/plugin/configuration`                                                                                                                             |
+| 方法 | 允许恢复的路径                                                                                                                                                                              |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET  | `/api/plugin`、`/api/system/runtime/restart-capability`、`/api/system/runtime/plugin-state`、`/api/system/runtime/restart/:restartId`、`/api/system/runtime/plugin-convergence/:generation` |
+| POST | `/api/auth/login`、`/api/plugin`、`/api/plugin/by-names`、`/api/plugin/configuration`、`/api/plugin/refresh`、`/api/system/runtime/restart`                                                 |
+| PUT  | `/api/plugin/configuration`                                                                                                                                                                 |
 
 入口 ACL 与 `RuntimeDrainMiddleware.isRecoveryRequest()` 必须一起维护；这不是给全部插件管理接口开放绕过准入的规则。全部进程都不监听时，恢复通道也不可用。
 

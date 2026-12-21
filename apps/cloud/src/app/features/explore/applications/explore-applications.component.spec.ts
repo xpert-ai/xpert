@@ -7,10 +7,7 @@ import { ZardAlertDialogService } from '@xpert-ai/headless-ui'
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs'
 import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import { PluginApplicationService, type ApplicationCard } from '@cloud/app/@core/services/plugin-application.service'
-import {
-  SetupApplicationCoordinator,
-  type ApplicationSetupProgress
-} from '@cloud/app/@core/services/setup-application-coordinator.service'
+import { MarketplacePluginActivation, type PluginActivation } from './marketplace-plugin-activation'
 import { Store } from '@cloud/app/@core/state'
 import { ExploreApplicationsComponent } from './explore-applications.component'
 
@@ -34,11 +31,10 @@ describe('Explore application actions', () => {
       )
     }
     const confirm = jest.fn(() => of(true))
-    const progress = signal<Record<string, ApplicationSetupProgress>>({})
+    const progress = signal<Record<string, PluginActivation>>({})
     const setup = {
       progress,
-      prepare: jest.fn(async () => progress.set({ 'pkg:app': { stage: 'configuring', busy: false } })),
-      configure: jest.fn()
+      install: jest.fn(async () => true)
     }
     const store = {
       userRolePermissions$: grants,
@@ -54,7 +50,7 @@ describe('Explore application actions', () => {
         { provide: Router, useValue: { navigate: jest.fn() } }
       ]
     }).overrideComponent(ExploreApplicationsComponent, {
-      set: { imports: [], template: '', providers: [{ provide: SetupApplicationCoordinator, useValue: setup }] }
+      set: { imports: [], template: '', providers: [{ provide: MarketplacePluginActivation, useValue: setup }] }
     })
     const fixture = TestBed.createComponent(ExploreApplicationsComponent)
     fixture.detectChanges()
@@ -80,6 +76,29 @@ describe('Explore application actions', () => {
     status: { appId: id, status: 'ready' },
     marketplace: { tags: [] }
   }
+
+  it('routes ready configuration to the installed scope without changing the open action', async () => {
+    const card: ApplicationCard = {
+      ...featured,
+      status: {
+        ...featured.status,
+        initializationAccess: 'allowed',
+        installationScope: 'organization',
+        assistantSlug: 'active'
+      }
+    }
+    const { component, grants, router } = await render(undefined, false, [card])
+    const row = component.directory().featured[0]
+    expect(component.canReconfigure(row)).toBe(true)
+    component.details(row, true)
+    expect(router.navigate).toHaveBeenCalledWith(['/explore/apps', appName], {
+      queryParams: { plugin: pluginName, setup: 1, installationScope: 'organization' }
+    })
+    await component.run(row)
+    expect(router.navigate).toHaveBeenLastCalledWith(['/chat/x', 'active', 'c'])
+    grants.next([])
+    expect(component.canReconfigure(row)).toBe(false)
+  })
 
   it('shares the real cover across filters and refreshes it for a new image revision', async () => {
     const { component, api } = await render(undefined, false, [featured])
@@ -152,13 +171,15 @@ describe('Explore application actions', () => {
     expect(api.getMarketplaceApplications).not.toHaveBeenCalled()
   })
   it('separates plugin confirmation from application setup and prevents duplicate submissions', async () => {
-    const { component, confirm, setup } = await render()
+    const { component, confirm, setup, router } = await render()
     const row = component.rows()[0]
     await Promise.all([component.run(row), component.run(row)])
     expect(confirm).toHaveBeenCalledTimes(1)
-    expect(setup.prepare).toHaveBeenCalledTimes(1)
-    expect(setup.prepare).toHaveBeenCalledWith(row.item)
-    expect(setup.configure).toHaveBeenCalledWith(row.item)
+    expect(setup.install).toHaveBeenCalledTimes(1)
+    expect(setup.install).toHaveBeenCalledWith(row.item, expect.any(Function))
+    expect(router.navigate).toHaveBeenCalledWith(['/explore/apps', row.item.appName], {
+      queryParams: { plugin: row.item.pluginName, setup: 1 }
+    })
   })
   it.each(['cancel', 'switch', 'revoke'])('does not install after %s during confirmation', async (reason) => {
     const { component, confirm, setup, grants, scope } = await render()
@@ -169,8 +190,7 @@ describe('Explore application actions', () => {
     if (reason === 'revoke') grants.next([])
     choice.next(reason !== 'cancel')
     await operation
-    expect(setup.prepare).not.toHaveBeenCalled()
-    expect(setup.configure).not.toHaveBeenCalled()
+    expect(setup.install).not.toHaveBeenCalled()
     if (reason === 'revoke') expect(component.rows()).toEqual([])
   })
 })

@@ -1,4 +1,5 @@
 import { AuthorizationService } from '@xpert-ai/server-core'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { authorizeTaskRuntimeRead } from '../services/project-task-read-access'
 import { XpertProjectTaskExecution } from '../entities/project-task-execution.entity'
 import type { TaskResultRead } from './project-task-result-page'
@@ -13,7 +14,7 @@ import { AgentInvocationEntity } from '../../agent-invocation/invocation.entity'
 import { invocationCanRelease } from '../../agent-invocation/invocation-control-evidence'
 import { XpertProjectTask } from '../entities/project-task.entity'
 import { XpertProjectAccessService } from '../services/project-access.service'
-import { projectTaskInvocationView } from './project-task-invocation-view'
+import { projectTaskInvocationView, runtimeToolId } from './project-task-invocation-view'
 import { ProjectTaskRuntimeContextService } from './project-task-runtime-context.service'
 import { projectTaskRuntimeError } from './project-task-runtime.errors'
 import { createProjectTaskSpecificationSnapshot } from './project-task-specification'
@@ -73,6 +74,8 @@ export class ProjectTaskRuntimeReadService {
             requirements: task.requirements ?? [],
             steps: task.steps.map(({ stepIndex, description }) => ({ stepIndex, description }))
         })
+        const principal = RequestContext.currentApiPrincipal()
+        const audience = principal?.resourceScope
         const executions = []
         for (const execution of [...(task.executions ?? [])].sort((a, b) => b.attempt - a.attempt)) {
             if (!execution.invocationId) {
@@ -104,9 +107,46 @@ export class ProjectTaskRuntimeReadService {
                 reference.taskExecutionId !== execution.id
             )
                 throw projectTaskRuntimeError('Invalid')
-            const invocation = observe
-                ? await this.factory.createCapturedApi(record.invocation.scope).inspect(record.id)
-                : record.invocation
+            const saved = record.invocation
+            const scope = saved.scope
+            if (
+                record.id !== execution.invocationId ||
+                saved.id !== record.id ||
+                execution.taskId !== taskId ||
+                execution.projectId !== projectId ||
+                scope.projectId !== projectId ||
+                scope.tenantId !== actor.tenantId ||
+                scope.organizationId !== actor.organizationId ||
+                scope.userId !== actor.userId
+            )
+                throw projectTaskRuntimeError('Invalid')
+            // A project reader can see the attempt outcome. A different Assistant's
+            // invocation, prompt and tools remain private even when it has settled.
+            if (
+                (audience?.kind === 'assistant' &&
+                    (!scope.callerXpertId || scope.callerXpertId !== audience.xpertId)) ||
+                (principal?.principalType === 'client_secret' && !audience)
+            ) {
+                const settled = invocationCanRelease(saved)
+                executions.push({
+                    id: execution.id,
+                    taskId,
+                    projectId,
+                    attempt: execution.attempt,
+                    status: settled ? saved.status : execution.status,
+                    observation: 'restricted' as const,
+                    invocationStatus: saved.status,
+                    executionSettled: settled,
+                    observedAt: saved.updatedAt,
+                    invocationId: undefined,
+                    threadId: undefined
+                })
+                continue
+            }
+            const invocation =
+                observe && !invocationCanRelease(saved)
+                    ? await this.factory.createCapturedApi(saved.scope).inspect(record.id)
+                    : record.invocation
             const where = {
                 invocationId: invocation.id,
                 tenantId: actor.tenantId,
@@ -128,7 +168,7 @@ export class ProjectTaskRuntimeReadService {
                 controlEvidence: invocation.controlEvidence,
                 invocationRevision: invocation.revision,
                 runtimeProvider: invocation.request.target.provider,
-                runtimeToolId: invocation.handle?.runner?.tool.id,
+                runtimeToolId: runtimeToolId(invocation.handle),
                 executionBudget: invocation.handle?.runner?.executionBudget && {
                     maxDurationSeconds: invocation.handle.runner.executionBudget.maxDurationSeconds,
                     deadline: invocation.handle.runner.executionBudget.deadline
@@ -236,6 +276,7 @@ export class ProjectTaskRuntimeReadService {
         const detail = await this.get(projectId, input.taskId, false, { executionId: input.executionId })
         const attempt = detail.executions.find((execution) => execution.id === input.executionId)
         if (!attempt) throw projectTaskRuntimeError('NotFound')
+        if ('observation' in attempt && attempt.observation === 'restricted') throw projectTaskRuntimeError('NotFound')
         if (!attempt.invocationId) throw projectTaskRuntimeError('NoInvocation')
         if (!('invocationRevision' in attempt)) throw projectTaskRuntimeError('NotFound')
         if (input.source !== 'prompt') {

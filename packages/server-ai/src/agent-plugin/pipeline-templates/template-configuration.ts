@@ -18,8 +18,9 @@ export function assertTemplateConfiguration(
             assistants: Object.fromEntries(
                 defaults.form.assistantSlots.map(({ slot }) => {
                     const executor = binding.executorBindings?.[slot]
-                    if (executor?.kind !== 'assistant') throw new Error('executor')
-                    return [slot, executor.selectionKey]
+                    if (executor?.kind !== 'assistant' || !executor.selectionKey || !executor.appointmentId)
+                        throw new Error('executor')
+                    return [slot, { xpertId: executor.selectionKey, appointmentId: executor.appointmentId }]
                 })
             ),
             runtimes: Object.fromEntries(

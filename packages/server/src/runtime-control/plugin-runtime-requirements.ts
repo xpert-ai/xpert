@@ -42,6 +42,16 @@ export function evaluateRuntimeRequirements(
 	return { status: 'satisfied' }
 }
 
+/** Only preflight rejections with an identified artifact can be part of a recoverable boot. */
+export function hasOnlyIsolatedFailures(state: RuntimePluginState): boolean {
+	return state.failures.every(
+		(failure) =>
+			failure.isolation?.stage === 'provider-preflight' &&
+			!!failure.isolation.version &&
+			!findRuntimePlugin(state, failure)
+	)
+}
+
 /** Readiness may tolerate an exact, rejected artifact. Rollout convergence remains strict. */
 export function canServeWithIsolatedPluginFailures(
 	requirements: IRuntimePluginRequirement[],
@@ -67,7 +77,10 @@ export function canServeWithIsolatedPluginFailures(
 	return isolated
 }
 
-function findRuntimePlugin(state: RuntimePluginState, requirement: IRuntimePluginRequirement) {
+function findRuntimePlugin(
+	state: RuntimePluginState,
+	requirement: Pick<IRuntimePluginRequirement, 'scopeKey' | 'pluginName'>
+) {
 	return state.plugins.find(
 		(plugin) =>
 			plugin.scopeKey === requirement.scopeKey &&

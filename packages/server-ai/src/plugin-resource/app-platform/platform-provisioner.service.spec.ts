@@ -68,7 +68,7 @@ describe('managed App provisioning', () => {
     let installation: PluginApplicationInstallation
     let selected: PlatformModels
     const deliveries = { findOneByOrFail: jest.fn(), save: jest.fn() }
-    const installations = { findOneByOrFail: jest.fn() }
+    const installations = { findOneByOrFail: jest.fn(), findOne: jest.fn() }
     const knowledgebases = { findOneBy: jest.fn() }
     const bindings = { upsert: jest.fn() }
     const runner = {
@@ -223,6 +223,214 @@ describe('managed App provisioning', () => {
         })
         expect(row.readyAt).toBeInstanceOf(Date)
         expect(currentServiceOperation()).toBeNull()
+    })
+
+    it('provisions saved and unambiguous required system integrations without forwarding provider metadata', async () => {
+        const parser = { kind: 'document-transformer', transformerType: 'reader', transformerIntegration: id(21) }
+        const connection = { kind: 'integration', integrationId: id(22) }
+        applications.getDetail.mockResolvedValue({
+            application: { config: {} },
+            status: { status: 'not_installed' },
+            preflight: {
+                toolsetRequirements: [],
+                systemIntegrationRequirements: [
+                    {
+                        key: 'pdf',
+                        kind: 'document-transformer',
+                        options: [{ ...parser, name: 'PDF', provider: 'provider' }]
+                    },
+                    {
+                        key: 'data',
+                        kind: 'integration',
+                        options: [connection, { ...connection, integrationId: id(23) }],
+                        selected: connection
+                    },
+                    { key: 'skip', kind: 'integration', optional: true, options: [connection] }
+                ]
+            }
+        })
+        await provision()
+        expect(applications.initialize.mock.calls[0][0].systemIntegrations).toEqual({ pdf: parser, data: connection })
+    })
+
+    it.each([
+        { options: [], code: 'system_integration_unavailable' },
+        {
+            options: [
+                { kind: 'integration', integrationId: id(22) },
+                { kind: 'integration', integrationId: id(23) }
+            ],
+            code: 'system_integration_required'
+        }
+    ])('keeps a bounded failure when managed integration selection fails with $code', async ({ options, code }) => {
+        applications.getDetail.mockResolvedValue({
+            application: { config: {} },
+            status: { status: 'not_installed' },
+            preflight: { toolsetRequirements: [], systemIntegrationRequirements: [{ key: 'data', options }] }
+        })
+        await expect(provision()).rejects.toThrow('application_preparation_incomplete')
+        expect(row.apps[0]).toMatchObject({ status: 'failed', errorCode: code })
+        expect(applications.initialize).not.toHaveBeenCalled()
+    })
+
+    it('uses explicit environment choices before saved bindings and disambiguates eligible parsers', async () => {
+        const connection = { kind: 'integration' as const, integrationId: id(22) }
+        const parser = {
+            kind: 'document-transformer' as const,
+            transformerType: 'reader',
+            transformerIntegration: id(21)
+        }
+        const saved = { ...connection, integrationId: id(20) }
+        const configured = { data: connection, pdf: parser }
+        row.configuration.environment.configurations.default.systemIntegrations = configured
+        const snapshot = platformConfigurationSnapshotSchema.parse(row.configuration)
+        expect(snapshot.environment.configurations.default.systemIntegrations).toEqual(configured)
+        applications.getDetail.mockResolvedValue({
+            application: { config: {} },
+            status: { status: 'degraded', installationId: installation.id },
+            preflight: {
+                toolsetRequirements: [],
+                systemIntegrationRequirements: [
+                    { key: 'pdf', kind: parser.kind, options: [{ ...parser, transformerIntegration: id(25) }, parser] },
+                    { key: 'data', kind: connection.kind, options: [saved, connection], selected: saved }
+                ]
+            }
+        })
+        await provision()
+        expect(applications.initialize.mock.calls[0][0].systemIntegrations).toEqual(configured)
+    })
+
+    function secondApp(configurationRef: string) {
+        const first = row.configuration.definition.apps[0]
+        row.configuration.definition.apps.push({
+            ...first,
+            key: 'other',
+            configurationRef,
+            appRef: { ...first.appRef, appName: 'other' }
+        })
+        row.apps.push({ key: 'other', status: 'pending', attempts: 0 })
+    }
+
+    it('routes a shared configuration only to apps declaring the binding, including on retry', async () => {
+        secondApp('default')
+        const data = { kind: 'integration' as const, integrationId: id(22) }
+        row.configuration.environment.configurations.default.systemIntegrations = { data }
+        applications.getDefinition.mockResolvedValue({ config: { systemIntegrations: [{ key: 'data' }] } })
+        applications.getDetail.mockResolvedValueOnce({
+            application: { config: {} },
+            preflight: {
+                toolsetRequirements: [],
+                systemIntegrationRequirements: [{ key: 'data', kind: data.kind, options: [data] }]
+            }
+        })
+        await provision()
+        expect(applications.initialize.mock.calls[0][0].systemIntegrations).toEqual({ data })
+        expect(applications.initialize.mock.calls[1][0]).not.toHaveProperty('systemIntegrations')
+        row.apps[1].status = 'failed'
+        await provision()
+        expect(applications.initialize.mock.calls[2][0]).not.toHaveProperty('systemIntegrations')
+    })
+
+    it.each(['default', 'other'])('rejects a key unknown within its own configuration (%s)', async (ref) => {
+        secondApp(ref)
+        row.configuration.environment.configurations.default.systemIntegrations = {
+            typo: { kind: 'integration', integrationId: id(22) }
+        }
+        row.apps[1].status = 'ready'
+        applications.getDefinition.mockResolvedValue({
+            config: { systemIntegrations: [{ key: ref === 'default' ? 'different' : 'typo' }] }
+        })
+        await expect(provision()).rejects.toThrow('application_preparation_incomplete')
+        expect(row.apps[0].errorCode).toBe('system_integration_unavailable')
+        expect(applications.initialize).not.toHaveBeenCalled()
+    })
+
+    function failedAttempt() {
+        const data = { kind: 'integration', integrationId: id(23) }
+        installation.operationId = 'platform-' + row.id + '-main'
+        installations.findOne.mockImplementation(async ({ where }) =>
+            where.operationId === installation.operationId ? installation : null
+        )
+        row.apps[0].attempts = 1
+        row.apps[0].status = 'failed'
+        applications.getDetail.mockResolvedValue({
+            application: { config: {} },
+            status: { status: 'failed', installationId: installation.id, errorCode: 'initialization_failed' },
+            preflight: {
+                toolsetRequirements: [],
+                systemIntegrationRequirements: [{ key: 'data', kind: data.kind, options: [data] }]
+            }
+        })
+        return data
+    }
+
+    it('resumes an unbound first attempt even after the installation id was allocated', async () => {
+        const data = failedAttempt()
+        await provision()
+        expect(installations.findOne).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: {
+                    id: installation.id,
+                    operationId: installation.operationId,
+                    status: 'failed',
+                    tenantId: row.tenantId,
+                    organizationId: row.organizationId,
+                    scopeKey: row.organizationId,
+                    ...row.configuration.definition.apps[0].appRef
+                }
+            })
+        )
+        expect(applications.initialize.mock.calls[0][0].systemIntegrations).toEqual({ data })
+    })
+
+    it.each(['saved', 'partial', 'previous', 'foreign'])(
+        'does not infer a replacement for a %s receipt',
+        async (kind) => {
+            failedAttempt()
+            if (kind === 'saved') installation.resourceRefs['system-integration:data'] = id(21)
+            if (kind === 'partial') installation.resourceRefs['system-integration:data:transformer'] = 'old'
+            if (kind === 'previous') row.apps[0].appliedDigest = 'b'.repeat(64)
+            if (kind === 'foreign') installation.operationId = 'another-operation'
+            await expect(provision()).rejects.toThrow('application_preparation_incomplete')
+            expect(applications.initialize).not.toHaveBeenCalled()
+        }
+    )
+
+    it('rejects an unavailable configured integration even when a different one is eligible', async () => {
+        row.configuration.environment.configurations.default.systemIntegrations = {
+            data: { kind: 'integration', integrationId: id(23) }
+        }
+        applications.getDetail.mockResolvedValue({
+            application: { config: {} },
+            preflight: {
+                toolsetRequirements: [],
+                systemIntegrationRequirements: [
+                    { key: 'data', kind: 'integration', options: [{ kind: 'integration', integrationId: id(22) }] }
+                ]
+            }
+        })
+        await expect(provision()).rejects.toThrow('application_preparation_incomplete')
+        expect(row.apps[0].errorCode).toBe('system_integration_unavailable')
+        expect(applications.initialize).not.toHaveBeenCalled()
+    })
+
+    it('does not silently replace an unavailable binding on an existing installation', async () => {
+        const option = { kind: 'integration', integrationId: id(23) }
+        applications.getDetail.mockResolvedValue({
+            application: { config: {} },
+            status: {
+                status: 'degraded',
+                installationId: installation.id,
+                errorCode: 'system_integration_unavailable'
+            },
+            preflight: {
+                toolsetRequirements: [],
+                systemIntegrationRequirements: [{ key: 'data', kind: 'integration', options: [option] }]
+            }
+        })
+        await expect(provision()).rejects.toThrow('application_preparation_incomplete')
+        expect(row.apps[0].errorCode).toBe('system_integration_unavailable')
+        expect(applications.initialize).not.toHaveBeenCalled()
     })
 
     it('ignores a stale release job before account or application changes', async () => {

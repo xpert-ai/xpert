@@ -6,6 +6,10 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as k from './anatomy/iso-kit.mjs'
 
+// The static artwork combines English captions with the published Chinese Assistant titles.
+const en = JSON.parse(readFileSync(new URL('../../src/locales/en.json', import.meta.url), 'utf8'))
+const zh = JSON.parse(readFileSync(new URL('../../src/locales/zh-Hans.json', import.meta.url), 'utf8'))
+
 // Parts: bedplate and four feet, rails, carriage, ruler, skill cartridge and
 // contacts, reference comb, two version magazines, and two robot Assistants.
 // Each robot has grounded legs, a torso and neck, a visor head, articulated
@@ -60,7 +64,7 @@ for (let i = 0; i < 4; i++) slab('contact', -9 + i * 8, 15, 5, 5, 32, 0.7, 'hi',
 chip.svg += k.faceTextSvg(k.topMatrix([6, 3], 33, P, 'x'), 'SKILL.md', { size: 5.4, tone: 'hi', anchor: 'middle' })
 parts.find(({ name }) => name === 'tested-skill').svg += k.faceTextSvg(
   k.sideMatrix([-12, 20], 24, P, 'left'),
-  'v2 / TEST',
+  en.coverTest,
   { size: 4, tone: 'hi' }
 )
 slab('reference-comb', 42, -58, 43, 10, 0, 8, 'mid', false)
@@ -88,7 +92,7 @@ function magazine(x, release) {
     })
     card.svg += k.faceTextSvg(
       k.sideMatrix([x + 12, y - 4], release ? 17 : 13, P, 'left'),
-      release ? 'v3 / READY' : 'v1 / INPUT',
+      release ? en.coverReleased : en.coverInput,
       { size: 3.5, tone: 'mid' }
     )
     const label = slab('version-inlay', x + 15, y - 12, 28, 7, release ? 36 : 29, 0.6, 'mid', false)
@@ -116,13 +120,13 @@ function assistantRobot(x, role, title) {
     hand.svg += line(k.lineOnTop([x + dx + 3, -36], [x + dx + 3, -30], 40, P), 'mid')
   }
 }
-assistantRobot(-132, '使用反馈', '技能工作助手')
-assistantRobot(0, '改进技能', '技能工程负责人')
+assistantRobot(-132, zh.coverFeedback, zh.dailyTitle)
+assistantRobot(0, zh.coverImprove, zh.leadTitle)
 slab('evaluation-mount', 111, -68, 46, 20, 0, 6, 'lo')
 slab('evaluation-pedestal', 127, -63, 14, 12, 6, 36, 'mid', false)
 const evaluator = slab('evaluation-station', 111, -68, 46, 20, 42, 36, 'hi', false)
 const evaluationFace = k.sideMatrix([115, -48], 73, P, 'left')
-evaluator.svg += `<g transform="${evaluationFace}"><rect width="38" height="26" rx="2" fill="var(--anatomy-shade-0)" stroke="var(--anatomy-mid)" stroke-width=".5"/><text x="19" y="12" text-anchor="middle" font-size="9" fill="var(--anatomy-hi)" font-family="sans-serif">✓</text><text x="19" y="21" text-anchor="middle" font-size="4" fill="var(--anatomy-hi)" font-family="sans-serif">独立评测服务</text></g>`
+evaluator.svg += `<g transform="${evaluationFace}"><rect width="38" height="26" rx="2" fill="var(--anatomy-shade-0)" stroke="var(--anatomy-mid)" stroke-width=".5"/><text x="19" y="12" text-anchor="middle" font-size="9" fill="var(--anatomy-hi)" font-family="sans-serif">✓</text><text x="19" y="21" text-anchor="middle" font-size="4" fill="var(--anatomy-hi)" font-family="sans-serif">${zh.evaluationLane}</text></g>`
 
 // Reproduce the depth order measured by Anatomy's ray-cast audit. Geometry edits
 // require re-running with --anatomy-dir /path/to/anatomy; normal builds are standalone.
@@ -179,18 +183,18 @@ for (const theme of ['light', 'dark']) {
     `<style>.iso[data-theme="light"]{--anatomy-top:#f8f8f5;--anatomy-shade-0:#b9bfbe;--anatomy-shade-1:#ccd1cf;--anatomy-shade-2:#dce0dc;--anatomy-shade-3:#e9ebe6;--anatomy-mid:#636b69;--anatomy-lo:#8f9894;--anatomy-faint:#bbc1bc;--anatomy-weight:1px}.iso[data-theme="dark"]{--anatomy-top:#303735;--anatomy-shade-0:#191e1c;--anatomy-shade-1:#202623;--anatomy-shade-2:#262d29;--anatomy-shade-3:#2b322f;--anatomy-mid:#9da9a1;--anatomy-lo:#636f67;--anatomy-faint:#444e47;--anatomy-weight:1px}</style>`,
     `<rect width="${width}" height="${height}" fill="${paper}"/>`,
     `<rect x="42" y="42" width="1516" height="816" rx="8" fill="none" stroke="${ink}" stroke-opacity=".22"/>`,
-    `<text x="78" y="94" fill="${ink}" font-size="16" letter-spacing="3" font-family="monospace">SKILL ENGINEERING</text>`,
-    `<text x="1520" y="94" text-anchor="end" fill="${ink}" font-size="14" letter-spacing="2" font-family="monospace">CONTINUOUS EVOLUTION</text>`,
+    `<text x="78" y="94" fill="${ink}" font-size="16" letter-spacing="3" font-family="monospace">${en.appTitle.toUpperCase()}</text>`,
+    `<text x="1520" y="94" text-anchor="end" fill="${ink}" font-size="14" letter-spacing="2" font-family="monospace">${en.coverTagline}</text>`,
     `<path class="iso-halo" d="${k.haloOf(base, -20, 13, P)}"/>`,
     ...ordered.map(({ name, svg }) => `<g data-part="${name}">${svg}</g>`),
-    `<text x="78" y="814" fill="${ink}" font-size="19" letter-spacing="2" font-family="monospace">SKILL.md  /  v1 → v2 → v3</text>`,
-    `<text x="1520" y="814" text-anchor="end" fill="${ink}" font-size="14" letter-spacing="2" font-family="monospace">ASSISTANTS × ENGINEERING</text>`
+    `<text x="78" y="814" fill="${ink}" font-size="19" letter-spacing="2" font-family="monospace">${en.coverVersions}</text>`,
+    `<text x="1520" y="814" text-anchor="end" fill="${ink}" font-size="14" letter-spacing="2" font-family="monospace">${en.coverTeam}</text>`
   ]
   const svg = k.figureSvg({
     width,
     height,
     standalone: theme,
-    label: 'Robot Assistants collaborate on Skill.md: usage feedback, refinement, verification, and versioned release.',
+    label: en.coverDescription,
     body
   })
   writeFileSync(`${out}/skill-engineering-cover${theme === 'dark' ? '-dark' : ''}.svg`, fixedTheme(svg, theme))

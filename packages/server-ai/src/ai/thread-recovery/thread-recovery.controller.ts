@@ -14,7 +14,7 @@ import {
 } from '@xpert-ai/server-core'
 import { AssertChatConversationAccessQuery } from '../../chat-conversation/queries/conversation-assert-access.query'
 import { ThreadRecoveryService } from '../../chat-conversation/recovery/thread-recovery.service'
-import { assertPublicXpertSessionConversationAccess } from '../public-xpert-principal'
+import { assertPublicXpertSessionConversationAccess } from '../../authorization/assistant-conversation-access'
 import { ThreadDTO } from '../dto/thread.dto'
 
 @Public()

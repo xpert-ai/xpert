@@ -52,6 +52,48 @@ describe('provider writes around connection deletion', () => {
         await module?.close()
     })
 
+    describe('private edits after validation', () => {
+        const connection = {
+            id: 'connection',
+            name: 'Original',
+            visibility: 'private',
+            createdById: 'user',
+            tenantId: 'tenant',
+            organizationId: 'org',
+            updatedAt: new Date(1)
+        }
+        const provider = { ...existing, updatedAt: new Date(2), isValid: false, options: { enabledModels: [] } }
+
+        beforeEach(() => {
+            jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
+            jest.spyOn(RequestContext, 'currentUser').mockReturnValue(null)
+        })
+        it('only updates the name for a rename and preserves model options on key replacement', async () => {
+            manager.findOne.mockResolvedValueOnce(connection).mockResolvedValueOnce(provider)
+            await service.updatePrivateConnection(existing, '1.2', 'Renamed')
+            expect(manager.update).toHaveBeenCalledTimes(1)
+            expect(manager.update).toHaveBeenCalledWith(expect.anything(), 'connection', { name: 'Renamed' })
+            manager.findOne.mockResolvedValueOnce(connection).mockResolvedValueOnce(provider)
+            const credentials = { api_key: 'fixture' }
+            await service.updatePrivateConnection(existing, '1.2', 'Original', credentials)
+            expect(manager.update).toHaveBeenCalledTimes(2)
+            expect(manager.update).toHaveBeenLastCalledWith(CopilotProvider, 'provider', { credentials, isValid: true })
+        })
+        it('rechecks the revision and owner under lock before any update', async () => {
+            manager.findOne.mockResolvedValueOnce(connection).mockResolvedValueOnce(provider)
+            await expect(service.updatePrivateConnection(existing, '1.1', 'Changed')).rejects.toMatchObject({
+                status: 409
+            })
+            manager.findOne
+                .mockResolvedValueOnce({ ...connection, createdById: 'another' })
+                .mockResolvedValueOnce(provider)
+            await expect(service.updatePrivateConnection(existing, '1.2', 'Changed')).rejects.toMatchObject({
+                status: 403
+            })
+            expect(manager.update).not.toHaveBeenCalled()
+        })
+    })
+
     it('rejects legacy credential creation for a deleted connection', async () => {
         await expect(
             service.create({ copilotId: 'connection', credentials: { api_key: 'synthetic' } })

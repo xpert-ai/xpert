@@ -60,6 +60,14 @@ const aftercarePresentation = {
 
 回调在服务端同步执行。回调返回 `undefined`、抛错或生成超限预览时，该阶段的详情会省略。更新并加载工具后，新调用的实时消息与历史回看都使用生成时的展示值。已保存的旧消息保留原记录。
 
+## 交互工具与调用标题
+
+当一个工具通过 `op` 承担多种查询时，可在 `metadata.toolDisplay` 中设置 `ToolDisplayDeclaration`。`tool` 与注册名保持一致，`title(publicInput)` 根据参与者可见的操作标识返回本地化标题。若使用输入白名单，应保留可公开的操作标识。字段不可见或无法识别时，返回 `undefined`。避免用记录名称、用户原文和内部标识构造标题。
+
+Finance 将同一工具的 `overview` 和 `receivables` 分别展示为「查询经营概览」和「查询客户欠款」。等待选择期间沿用原工具调用标识。标题只影响展示，不会增加一次模型调用。
+
+根据任务选择[普通提问](/zh-Hans/guides/runtime-user-input)、[模型生成的交互卡](/zh-Hans/guides/widgets-middleware)或[业务工具内等待](/zh-Hans/guides/blocking-widget-interaction)。选择结果进入历史后，可在 `wrapModelCall` 提供经过校验的定位信息，让模型自行填写参数。完整比较见[对话中收集业务上下文](/zh-Hans/guides/conversation-context-input)。
+
 ## MCP App 视图工具
 
 需要让 Assistant 操作当前聊天中已打开的 MCP App 时，可配置 `McpAppToolsMiddleware`（“当前应用视图工具”）。它暴露 `mcp_app_tools_list` 和 `mcp_app_tool_call`，复用 `ClientToolMiddleware` 的客户端执行与恢复机制，由 ChatKit 定位视图、取得审批并调用 iframe 内的工具。

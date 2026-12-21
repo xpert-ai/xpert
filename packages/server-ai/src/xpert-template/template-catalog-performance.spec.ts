@@ -33,6 +33,37 @@ function plugin(name: string, listTemplates: jest.Mock, scopeKey = 'global') {
     return { name, packageName: name, scopeKey, ctx: {}, instance: { templates: { listTemplates } } }
 }
 
+it('reads only the named plugin and matching template for a versioned detail lookup', async () => {
+    const readMetadata = jest.spyOn(dslMetadata, 'readXpertTemplateDslMetadata')
+    const selected = jest.fn().mockResolvedValue([
+        { ...legacy, key: 'unrelated' },
+        { ...legacy, key: 'desk:lead', targetApps: ['other'] },
+        { ...legacy, key: 'desk:lead', targetApps: ['xpert'], title: 'Lead' }
+    ])
+    const unrelated = jest.fn().mockResolvedValue([legacy])
+    const { service } = fixture([plugin('@xpert/selected@2.0.0', selected), plugin('@xpert/unrelated', unrelated)])
+
+    const detail = await service.getTemplateDetail('@xpert/selected@1.0.0:desk:lead', LanguagesEnum.English, {
+        targetApp: 'xpert'
+    })
+    expect(detail).toMatchObject({
+        id: '@xpert/selected:desk:lead',
+        title: 'Lead',
+        export_data: legacy.dslContent.trim()
+    })
+    expect(readMetadata).toHaveBeenCalledTimes(2)
+    expect(selected).toHaveBeenCalledTimes(1)
+    expect(unrelated).not.toHaveBeenCalled()
+})
+
+it('keeps bare template keys ambiguous across visible plugins', async () => {
+    const { service } = fixture([
+        plugin('@xpert/first', jest.fn().mockResolvedValue([legacy])),
+        plugin('@xpert/second', jest.fn().mockResolvedValue([legacy]))
+    ])
+    await expect(service.getTemplateDetail('desk', LanguagesEnum.English)).rejects.toMatchObject({ status: 404 })
+})
+
 it('looks up an avatar only in its owning plugin and retains legacy DSL presentation', async () => {
     const selected = jest.fn().mockResolvedValue([legacy])
     const unrelated = jest.fn().mockResolvedValue([{ ...legacy, key: 'other' }])

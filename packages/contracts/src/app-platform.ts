@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { AiModelTypeEnum } from './agent/ai-model'
+import type { PluginApplicationSystemIntegrationSelection } from './plugin-application'
 
 const key = z.string().regex(/^[a-z][a-z0-9_-]{0,79}$/)
 const text = z.string().trim().min(1).max(255)
@@ -120,6 +121,28 @@ const model = z
   .strict()
 const hasSingleModelSelector = (binding: { copilotId?: string; role?: string }) => !binding.copilotId || !binding.role
 const modelBinding = model.refine(hasSingleModelSelector, 'Choose either a connection or a legacy role')
+const systemIntegrationSelection = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('integration'), integrationId: z.string().uuid() }).strict(),
+    z
+      .object({
+        kind: z.literal('document-transformer'),
+        transformerType: text,
+        transformerIntegration: z.string().uuid()
+      })
+      .strict()
+  ])
+  .transform(
+    (choice): PluginApplicationSystemIntegrationSelection =>
+      choice.kind === 'integration'
+        ? { kind: choice.kind, integrationId: choice.integrationId }
+        : {
+            kind: choice.kind,
+            transformerType: choice.transformerType,
+            transformerIntegration: choice.transformerIntegration
+          }
+  )
+
 export const appPlatformEnvironmentSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -128,6 +151,17 @@ export const appPlatformEnvironmentSchema = z
       z
         .object({
           primary: modelBinding,
+          /** Environment-specific selections by application requirement key. Identifiers confer no access. */
+          systemIntegrations: z
+            .record(
+              z
+                .string()
+                .min(1)
+                .max(64)
+                .refine((name) => name === name.trim() && name !== '__proto__'),
+              systemIntegrationSelection
+            )
+            .optional(),
           embedding: modelBinding.optional(),
           vision: modelBinding.optional(),
           // Runtime image turns; independent from persisted knowledge parsing bindings.

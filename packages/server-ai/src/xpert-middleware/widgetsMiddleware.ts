@@ -102,6 +102,15 @@ export class WidgetsMiddleware implements IAgentMiddlewareStrategy {
                                     component: 'code-editor',
                                     inputs: { language: 'json', editable: true, lineNumbers: true }
                                 }
+                            },
+                            agentActions: {
+                                type: 'array',
+                                items: { type: 'string' },
+                                title: { en_US: 'Agent actions', zh_Hans: '助手动作白名单' },
+                                description: {
+                                    en_US: 'Actions in this template submit a user turn back to the originating Assistant.',
+                                    zh_Hans: '模板中的这些动作会作为用户消息提交回当前 Assistant。'
+                                }
                             }
                         },
                         required: ['widget']

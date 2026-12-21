@@ -1,3 +1,5 @@
+import { XpertProjectApiService } from './project-api.service'
+import { of } from 'rxjs'
 import { signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { provideRouter } from '@angular/router'
@@ -29,11 +31,27 @@ describe('project overview', () => {
       providers: [
         provideRouter([]),
         {
+          provide: XpertProjectApiService,
+          useValue: {
+            pipelineOverview: jest.fn(() =>
+              of({
+                total: 8,
+                completed: 4,
+                waiting: 0,
+                samples: 4,
+                meanMs: 2561000,
+                latestMs: 697613,
+                latestInstanceId: 'latest'
+              })
+            )
+          }
+        },
+        {
           provide: XpertProjectShellComponent,
           useValue: {
             chatWithExpert: selected,
             canUseAssistant: () => !shared && facade.projectAccess().capabilities.canUse,
-            canOpen: (path: string) => !shared || path !== 'tasks',
+            canOpen: (path: string) => !shared || !['tasks', 'pipelines'].includes(path),
             tabLink: (path: string) => ['/project', 'test-project', path]
           }
         },
@@ -46,6 +64,12 @@ describe('project overview', () => {
     return { fixture, root, facade, selected }
   }
 
+  it('links the authorized project summary to its most recent timed delivery', () => {
+    const { root } = setup()
+    expect(root.querySelector('xp-project-pipeline-summary')?.textContent).toContain('4 / 8')
+    expect(root.querySelector('a[href$="/pipelines?pipelineInstanceId=latest"]')).toBeTruthy()
+    expect(TestBed.inject(XpertProjectApiService).pipelineOverview).toHaveBeenCalledWith('test-project')
+  })
   afterEach(() => TestBed.resetTestingModule())
 
   it('renders live totals and navigates to the task and conversation routes', () => {
@@ -55,7 +79,8 @@ describe('project overview', () => {
     expect(root.textContent).toContain('Created')
     expect(Array.from(root.querySelectorAll('a'), (link) => link.getAttribute('href'))).toEqual([
       '/project/test-project/timeline',
-      '/project/test-project/tasks'
+      '/project/test-project/tasks',
+      '/project/test-project/pipelines?pipelineInstanceId=latest'
     ])
     facade.conversationsTotal.set(null)
     facade.conversationsError.set('Unavailable')
@@ -66,6 +91,7 @@ describe('project overview', () => {
 
   it('retains the conversation card without disclosing totals, errors or a member link', () => {
     const { root, facade, fixture } = setup(true)
+    expect(TestBed.inject(XpertProjectApiService).pipelineOverview).not.toHaveBeenCalled()
     facade.conversationsError.set('private')
     fixture.detectChanges()
     expect(fixture.componentInstance.metrics().map((metric) => metric.value)).toEqual([42, 1, null, 0])

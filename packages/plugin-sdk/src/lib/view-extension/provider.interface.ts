@@ -11,7 +11,13 @@ import {
   XpertViewParameterOptionsResult,
   XpertViewQuery
 } from '@xpert-ai/contracts'
+import type { RuntimeCapabilityReader } from '../core/runtime-capability'
 import type { WorkspacePortableFileReference } from '../runtime/capabilities/workspace-files'
+
+/** Server-side capabilities limited to the lifetime and authority of one View invocation. */
+export interface XpertViewProviderRuntime {
+  readonly capabilities: RuntimeCapabilityReader
+}
 
 export interface XpertViewFileActionFile {
   buffer: Buffer
@@ -72,7 +78,8 @@ export interface IXpertViewExtensionProvider {
   getViewData(
     context: XpertResolvedViewHostContext,
     viewKey: string,
-    query: XpertViewQuery
+    query: XpertViewQuery,
+    runtime?: XpertViewProviderRuntime
   ): Promise<XpertViewDataResult> | XpertViewDataResult
 
   /**

@@ -1,5 +1,0 @@
-{
-  "extends": "../../../tsconfig.base.json",
-  "compilerOptions": { "module": "commonjs", "strict": true, "strictNullChecks": true, "strictPropertyInitialization": false },
-  "files": [], "include": []
-}

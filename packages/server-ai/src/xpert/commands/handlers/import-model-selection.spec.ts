@@ -263,7 +263,7 @@ describe('XpertImportHandler model selection', () => {
         )
     })
 
-    it('managed import initializes team and middleware models while preserving Agent inheritance', async () => {
+    it('managed import follows the primary role while initializing concrete middleware models', async () => {
         const availableCopilots = [
             {
                 id: 'copilot-primary',
@@ -415,15 +415,14 @@ describe('XpertImportHandler model selection', () => {
 
         expect(xpertService.create).toHaveBeenCalledWith(
             expect.objectContaining({
-                copilotModel: expect.objectContaining({
-                    copilotId: 'copilot-primary',
-                    model: 'glm-5',
-                    modelType: 'llm'
+                copilotModel: null,
+                options: expect.objectContaining({
+                    modelSelection: { allowedModels: [], defaultModelRole: 'primary' }
                 }),
                 agent: expect.objectContaining({ key: 'Agent_imported' })
             })
         )
-        expect(xpertService.create.mock.calls[0][0].agent.copilotModel).toBeUndefined()
+        expect(xpertService.create.mock.calls[0][0].agent.copilotModel).toBeNull()
         expect(xpertService.saveDraft).toHaveBeenCalledWith(
             'new-xpert',
             expect.objectContaining({
@@ -525,7 +524,7 @@ describe('XpertImportHandler model selection', () => {
         expect(xpertService.create).not.toHaveBeenCalled()
     })
 
-    it('managed overwrite injects the primary model before saving the existing draft', async () => {
+    it('managed overwrite stores the role without pinning the primary model in the draft', async () => {
         const currentXpert = {
             id: 'xpert-1',
             name: 'Support Expert',
@@ -673,10 +672,9 @@ describe('XpertImportHandler model selection', () => {
                 team: expect.objectContaining({
                     id: 'xpert-1',
                     workspaceId: 'workspace-1',
-                    copilotModel: expect.objectContaining({
-                        copilotId: 'copilot-primary',
-                        model: 'glm-5',
-                        modelType: 'llm'
+                    copilotModel: null,
+                    options: expect.objectContaining({
+                        modelSelection: { allowedModels: [], defaultModelRole: 'primary' }
                     }),
                     agent: expect.objectContaining({
                         id: 'agent-1',

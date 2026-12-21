@@ -75,7 +75,7 @@ describe('public runtime capability discovery', () => {
             new RuntimeCommandService(),
             { resolveRuntimeCommandProfile: commandProfile } as never,
             { getUserPreferenceByAssistantId: preferences } as never,
-            { assertCanUseXpert: projectRead } as never,
+            { assertAllowed: projectRead } as never,
             { listSkills: projectSkills } as never,
             publicCapabilities
         )
@@ -96,7 +96,14 @@ describe('public runtime capability discovery', () => {
         expect(commandProfile).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: undefined }))
         expect(RequestContext.currentApiPrincipal()).toBe(principal)
     })
-    it('rejects Project and cross-Assistant scopes before any resource read', async () => {
+    it('validates a public Project through the read-only public binding before exposing capabilities', async () => {
+        projectRead.mockResolvedValue({ project: { id: 'public-project', name: 'Public Project' }, role: 'assistant' })
+        projectSkills.mockResolvedValue({ items: [] })
+        workspaceRead.mockResolvedValue({ items: [] })
+        await expect(service.getRuntimeCapabilities(publication, undefined, 'public-project')).resolves.toBeDefined()
+        expect(projectRead).toHaveBeenCalledWith('public-project', 'assistant')
+
+        projectRead.mockRejectedValueOnce(new ForbiddenException())
         await expect(service.getRuntimeCapabilities(publication, undefined, 'private-project')).rejects.toThrow(
             ForbiddenException
         )
@@ -104,7 +111,8 @@ describe('public runtime capability discovery', () => {
             ForbiddenException
         )
         expect(skills).not.toHaveBeenCalled()
-        expect(projectRead).not.toHaveBeenCalled()
+        expect(projectRead).toHaveBeenCalledWith('public-project', 'assistant')
+        expect(projectRead).toHaveBeenCalledWith('private-project', 'assistant')
     })
     it('rechecks revoked public access even with an old Assistant object', async () => {
         const stale = { ...publication, app: { enabled: true, public: true } }

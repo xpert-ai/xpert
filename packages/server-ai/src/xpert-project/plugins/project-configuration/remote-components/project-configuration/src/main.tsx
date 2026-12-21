@@ -15,7 +15,7 @@ import {
 import { Clock3, FolderOpen, RefreshCw, UserRound, UsersRound } from '@/icons/hugeicons'
 import { z } from 'zod'
 import type { ProjectConfigurationOverview, ProjectConfigurationSection } from '@xpert-ai/contracts'
-import { connect, request } from '@xpert-ai/plugin-sdk/remote-component'
+import { connect, request, saveViewState } from '@xpert-ai/plugin-sdk/remote-component'
 import { ConfigurationEditor } from './editors/editor'
 import { EditorPageContext, mutate } from './editors/shared'
 import { configurationI18n } from './i18n'
@@ -31,15 +31,24 @@ const response = z.object({
 const pages = ['instructions', 'type', 'experts', 'members', 'skills', 'connectors', 'automations', 'delete'] as const
 type Page = ProjectConfigurationSection | 'instructions'
 
-function ProjectPage({ locale, initialRequest }: { locale: string; initialRequest?: string }) {
+function ProjectPage({
+    locale,
+    initialRequest,
+    initialTab
+}: {
+    locale: string
+    initialRequest?: string
+    initialTab?: Page
+}) {
     const t = configurationI18n(locale)
     const [overview, setOverview] = useState<ProjectConfigurationOverview | null>(null)
     const [sections, setSections] = useState<readonly Page[]>()
     const permissions = configurationPermissions(overview, !!sections)
-    const [active, setActive] = useState<Page>(initialRequest ? 'type' : 'instructions')
+    const start = initialRequest ? 'type' : (initialTab ?? 'instructions')
+    const [active, setActive] = useState<Page>(start)
     const [visited, setVisited] = useState<Partial<Record<Page, boolean>>>({
         instructions: true,
-        ...(initialRequest ? { type: true } : {})
+        [start]: true
     })
     const [revisions, setRevisions] = useState<Partial<Record<Page, number>>>({})
     const [error, setError] = useState('')
@@ -100,6 +109,7 @@ function ProjectPage({ locale, initialRequest }: { locale: string; initialReques
             return
         setVisited((current) => ({ ...current, [page]: true }))
         setActive(page)
+        saveViewState({ initialTab: page })
     }
 
     const dirty = draft !== null && draft !== overview?.instruction
@@ -308,19 +318,24 @@ const tabLabels = {
 function App() {
     const [locale, setLocale] = useState('en-US')
     const [scope, setScope] = useState(0)
+    const [initialTab, setInitialTab] = useState<Page>()
     const [initialRequest, setInitialRequest] = useState<string>()
     useEffect(() => {
         const reset = () => setScope((current) => current + 1)
-        return connect(({ locale, theme, initialQuery }, changed) => {
+        return connect(({ locale, theme, initialQuery, viewState }, changed) => {
             applyRemoteComponentTheme(locale, theme)
             setLocale(locale)
             if (changed) {
+                const saved = z.object({ initialTab: z.enum(pages) }).safeParse(viewState)
+                setInitialTab(saved.success ? saved.data.initialTab : undefined)
                 setInitialRequest(initialQuery?.selectionId)
                 reset()
             }
         }, reset)
     }, [])
-    return scope ? <ProjectPage key={scope} locale={locale} initialRequest={initialRequest} /> : null
+    return scope ? (
+        <ProjectPage key={scope} locale={locale} initialRequest={initialRequest} initialTab={initialTab} />
+    ) : null
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

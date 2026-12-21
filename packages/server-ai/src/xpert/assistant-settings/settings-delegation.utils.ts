@@ -82,6 +82,7 @@ export interface SubAgentSettings {
     parentKey: string
     disableMessageHistory: boolean
     required: boolean
+    defaultModelRole?: import('@xpert-ai/contracts').LlmDefaultRole
     copilotModel: TCopilotModel | null
 }
 
@@ -114,7 +115,9 @@ export function updateSubAgent(draft: TXpertTeamDraft, key: string, value: SubAg
                       y: parent.position.y + 220 + delegationAgents(draft).length * 120
                   }
               }
-    const sameModel = isEqual(publicModel(source.entity.copilotModel), publicModel(value.copilotModel))
+    const sameModel =
+        source.entity.options?.defaultModelRole === value.defaultModelRole &&
+        isEqual(publicModel(source.entity.copilotModel), publicModel(value.copilotModel))
     const node = patchAgent(source, { ...value, copilotModel: existing && sameModel ? undefined : value.copilotModel })
     node.entity.leaderKey = parent.key
     const same = incoming?.from === parent.key

@@ -19,7 +19,7 @@ import {
     TXpertTeamNode
 } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
-import { isPublicVisitorSession, PaginationParams } from '@xpert-ai/server-core'
+import { PaginationParams } from '@xpert-ai/server-core'
 import { PublicRuntimeCapabilitiesService } from './public-runtime-capabilities.service'
 import { isNil, omitBy } from 'lodash-es'
 import { AssistantBindingService } from '../../assistant-binding/assistant-binding.service'
@@ -27,7 +27,8 @@ import { PromptWorkflowService } from '../../prompt-workflow/prompt-workflow.ser
 import { SkillPackageService } from '../../skill-package/skill-package.service'
 import type { SkillPackage } from '../../skill-package/skill-package.entity'
 import { SKILLS_MIDDLEWARE_NAME } from '../../skill-package/types'
-import { type XpertProjectAccess, XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
+import { type XpertProjectAccess } from '../../xpert-project/services/project-access.service'
+import { ProjectAssistantRuntimeAuthorizationService } from '../../authorization/project-assistant-runtime.service'
 import { XpertProjectContentService } from '../../xpert-project/services/project-content.service'
 import {
     getAgentSubAgentConnections,
@@ -47,17 +48,15 @@ export class RuntimeCapabilitiesService {
         private readonly runtimeCommandService: RuntimeCommandService,
         private readonly promptWorkflowService: PromptWorkflowService,
         private readonly assistantBindingService: AssistantBindingService,
-        private readonly projectAccessService: XpertProjectAccessService,
+        private readonly projectAuthorization: ProjectAssistantRuntimeAuthorizationService,
         private readonly projectContentService: XpertProjectContentService,
         private readonly publicCapabilities: PublicRuntimeCapabilitiesService
     ) {}
 
     async getRuntimeCapabilities(xpert: RuntimeCapabilityXpert, assistantId?: string, projectId?: string) {
         const normalizedProjectId = projectId?.trim() || undefined
-        const publicVisitor = isPublicVisitorSession(RequestContext.currentApiPrincipal())
-        const publicXpert = publicVisitor
-            ? await this.publicCapabilities.resolveAssistant(xpert.id ?? assistantId, normalizedProjectId)
-            : null
+        const publicXpert = await this.publicCapabilities.resolveAssistant(xpert.id ?? assistantId)
+        const publicVisitor = !!publicXpert
         if (publicXpert) xpert = publicXpert
         const targetXpertId = xpert.id ?? assistantId
         let projectAccess: XpertProjectAccess | null = null
@@ -69,7 +68,7 @@ export class RuntimeCapabilitiesService {
                     })
                 )
             }
-            projectAccess = await this.projectAccessService.assertCanUseXpert(normalizedProjectId, targetXpertId)
+            projectAccess = await this.projectAuthorization.assertAllowed(normalizedProjectId, targetXpertId)
         }
         const agentKey = getRuntimePrimaryAgentKey(xpert)
         const graph = xpert.graph

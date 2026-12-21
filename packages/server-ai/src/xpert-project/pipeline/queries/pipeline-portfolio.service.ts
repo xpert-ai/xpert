@@ -1,5 +1,6 @@
 // Every selected Project must be authorized before any facts are read.
 // One MVCC snapshot covers ACLs, projections, attempts and usage; totals deduplicate raw execution identities.
+import { capabilityMethodFor } from '../../../shared/runtime/capability-method'
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
@@ -20,6 +21,8 @@ import { ProjectPipelineInstanceEntity } from '../persistence/pipeline.entity'
 import { ProjectPipelineAnalyticsService } from './pipeline-analytics.service'
 import { readPipelineModelUsage } from './pipeline-model-usage'
 
+const CapabilityMethod = capabilityMethodFor(ProjectPipelinePortfolioRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(ProjectPipelinePortfolioRuntimeCapability)
 export class ProjectPipelinePortfolioService implements ProjectPipelinePortfolioApi {
@@ -30,6 +33,7 @@ export class ProjectPipelinePortfolioService implements ProjectPipelinePortfolio
         private readonly analytics: ProjectPipelineAnalyticsService
     ) {}
 
+    @CapabilityMethod({ access: 'read' })
     async read(actor: ProjectAccessActor, input: ProjectPipelinePortfolioInput): Promise<ProjectPipelinePortfolio> {
         return this.instances.manager.transaction('REPEATABLE READ', async (manager) => {
             const clock: Array<{ snapshotAt: Date }> = await manager.query('SELECT clock_timestamp() AS "snapshotAt"')

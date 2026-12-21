@@ -6,13 +6,13 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import {
     assertPublicXpertSessionConversationAccess,
     getPublicXpertSessionConversationScope
-} from '../public-xpert-principal'
+} from '../../authorization/assistant-conversation-access'
 import { ChatConversationSidebarService } from '../../chat-conversation/conversation-sidebar.service'
 import { ChatConversationService } from '../../chat-conversation/conversation.service'
 import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { ConversationSidebarController } from './sidebar.controller'
 
-jest.mock('../public-xpert-principal', () => ({
+jest.mock('../../authorization/assistant-conversation-access', () => ({
     assertPublicXpertSessionConversationAccess: jest.fn(),
     getPublicXpertSessionConversationScope: jest.fn()
 }))

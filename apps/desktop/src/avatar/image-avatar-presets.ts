@@ -1,7 +1,7 @@
 export type ImageAvatarPreset = { id: string; src: string; number: number }
 
 // Every file is an independent choice, including PNG conversions and the original WebPs.
-const assets = import.meta.glob<string>('./images/portraits/*.webp', {
+const assets = import.meta.glob<string>('@/assets/portraits/*.webp', {
   eager: true,
   import: 'default',
   query: '?url'

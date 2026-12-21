@@ -1,6 +1,7 @@
 @import '@xpert-ai/shadcn-ui/styles.css';
 @import '@xpert-ai/shadcn-ui/workflow-editor.css';
 @source "./src/**/*.{ts,tsx}";
+@source "../../../shared/remote-components/model-cascader.tsx";
 html,
 body,
 #root {

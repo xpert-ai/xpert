@@ -108,8 +108,8 @@ export function Registration({
           required
           value={repositoryId}
           onValueChange={setRepository}
-          placeholder="—"
-          emptyLabel="—"
+          placeholder={t('emptySelection')}
+          emptyLabel={t('emptySelection')}
           options={options.repositories.map((item) => ({ value: item.id, label: item.name }))}
         />
       </div>
@@ -234,7 +234,10 @@ export function Evaluation({ skill, text: t, updated }: { skill: ManagedSkillDet
               aria-label={t('interpreter')}
               value={interpreter}
               onValueChange={setInterpreter}
-              options={['python3', 'node'].map((value) => ({ value, label: value }))}
+              options={[
+                { value: 'python3', label: t('interpreterPython') },
+                { value: 'node', label: t('interpreterNode') }
+              ]}
             />
             <div className="space-y-2">
               <Label htmlFor="evaluation-cases">{t('cases')}</Label>

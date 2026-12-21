@@ -1,3 +1,5 @@
+import { AIProjectsModule } from './projects/ai-projects.module'
+import { BackgroundTaskService } from './agent-transcript/background-task.service'
 import { AIWidgetsModule } from './widgets/ai-widgets.module'
 import { ToolDetailsController } from './tool-details/tool-details.controller'
 import { ConversationSidebarController } from './conversation-sidebar/sidebar.controller'
@@ -70,6 +72,8 @@ import { SseStreamModule } from '../shared/stream'
 import { XpertProjectModule } from '../xpert-project'
 import { FileUnderstandingModule } from '../file-understanding'
 import { XpertAgentExecutionModule } from '../xpert-agent-execution/agent-execution.module'
+import { AgentTranscriptController } from './agent-transcript/agent-transcript.controller'
+import { AgentTranscriptService } from './agent-transcript/agent-transcript.service'
 import { ConversationAgentRunsService } from './conversation-agent-runs.service'
 
 import { RuntimeResourceController } from '../agent-plugin/runtime/runtime-resource.controller'
@@ -132,6 +136,7 @@ import { AI_ROUTE_PATH } from './ai-route'
         forwardRef(() => EnvironmentModule),
         forwardRef(() => ChatConversationModule),
         forwardRef(() => ChatMessageModule),
+        AIProjectsModule,
         AIWidgetsModule,
         ResourceCardActionsModule,
         forwardRef(() => ChatMessageFeedbackModule),
@@ -168,6 +173,7 @@ import { AI_ROUTE_PATH } from './ai-route'
         RuntimeResourceController,
         ConnectorRuntimeController,
         ThreadsController,
+        AgentTranscriptController,
         ThreadRecoveryController,
         ConversationsController,
         StoreController
@@ -187,6 +193,8 @@ import { AI_ROUTE_PATH } from './ai-route'
         AssistantThreadScopeGuard,
         AiService,
         ConversationAgentRunsService,
+        AgentTranscriptService,
+        BackgroundTaskService,
         ...CommandHandlers,
         ...QueryHandlers
     ]

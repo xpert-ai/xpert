@@ -26,7 +26,7 @@ const tabsCode = viteRequire('esbuild').buildSync({
 }).outputFiles[0].text
 
 // Exercise the actual catalog components and Radix tab lifecycle; replace only presentation and host I/O.
-async function mountCatalog(t, handler, onUse = async () => {}) {
+async function mountCatalog(t, handler, onUse = async () => {}, remoteView, editor) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
   const activations = new Set()
   dom.window.xpertDesktop = {
@@ -96,6 +96,7 @@ async function mountCatalog(t, handler, onUse = async () => {}) {
     DropdownMenuContent: element('div'),
     DropdownMenuItem: ({ children, onSelect }) => e('button', { onClick: onSelect }, children),
     Textarea: element('textarea'),
+    Switch: (props) => ui.Checkbox(props),
     Checkbox: ({ checked, onCheckedChange, ...props }) =>
       e('input', { ...props, type: 'checkbox', checked, onChange: (event) => onCheckedChange(event.target.checked) }),
     Select: ({ children, value, onValueChange, disabled }) => {
@@ -180,16 +181,7 @@ async function mountCatalog(t, handler, onUse = async () => {}) {
       './catalog/blank-assistant': {
         blankAssistant: () => ({ id: 'blank', kind: 'templates', name: '', categories: [], tags: [] })
       },
-      './catalog/ApplicationCard': {
-        ApplicationCard: ({ item, onDetails, onUse }) =>
-          e(
-            'article',
-            { 'data-app': item.id },
-            e('span', { 'data-status': item.status }, item.status),
-            e('button', { onClick: onDetails }, item.name),
-            e('button', { onClick: onUse }, 'Use app')
-          )
-      },
+      './catalog/ApplicationView': { ApplicationView: remoteView ?? (() => null) },
       './ApplicationScreenshots': { ApplicationScreenshots: () => null },
       '../CatalogCombobox': { CatalogCombobox: (props) => imports['./CatalogCombobox'].CatalogCombobox(props) },
       './CatalogCombobox': {
@@ -209,7 +201,8 @@ async function mountCatalog(t, handler, onUse = async () => {}) {
             models.map((model) => e('option', { key: model.id, value: model.id }, model.label))
           )
       },
-      './catalog/TemplateRequirements': { TemplateRequirements: () => null },
+      './ModelCascader': { ModelCascader: (props) => imports['./catalog/ModelCascader'].ModelCascader(props) },
+      './ModelSelect': { ModelSelect: () => null },
       './PluginInstallDialog': { PluginInstallDialog: () => null }
     }
     const code = ts.transpileModule(readFileSync(join(sourceRoot, file), 'utf8'), {
@@ -247,31 +240,46 @@ async function mountCatalog(t, handler, onUse = async () => {}) {
     return exports
   }
   const { CatalogDialog } = renderer('CatalogDialog.tsx')
+  const Setup = editor && renderer('CatalogSetup.tsx').CatalogSetup
+  const noop = () => {}
   root = require('react-dom/client').createRoot(document.getElementById('root'))
   const show = (key, workspace, workspaceError = '') =>
     root.render(
       e(
         React.StrictMode,
         {},
-        e(CatalogDialog, {
-          key,
-          installationScope: key,
-          organizationId: key,
-          organization: key,
-          workspace,
-          workspaces: library.workspaces,
-          onTemplateCreated() {},
-          workspaceError,
-          retryWorkspaces() {},
-          onWorkspace: (id) =>
-            show(
+        editor
+          ? e(Setup, {
+              item: editor.item,
+              installationScope: key,
+              organizationId: key,
+              workspaceId: workspace.id,
+              webUrl: 'http://localhost',
+              onUse,
+              onBusy: noop,
+              onRequested: noop,
+              onInstalled: editor.onInstalled ?? noop,
+              onItemUpdated: editor.onItemUpdated ?? noop
+            })
+          : e(CatalogDialog, {
               key,
-              library.workspaces.find((item) => item.id === id)
-            ),
-          webUrl: 'http://localhost',
-          onClose() {},
-          onUse
-        })
+              installationScope: key,
+              organizationId: key,
+              organization: key,
+              workspace,
+              workspaces: library.workspaces,
+              onTemplateCreated() {},
+              workspaceError,
+              retryWorkspaces() {},
+              onWorkspace: (id) =>
+                show(
+                  key,
+                  library.workspaces.find((item) => item.id === id)
+                ),
+              webUrl: 'http://localhost',
+              onClose() {},
+              onUse
+            })
       )
     )
   const render = (key, workspace = library.workspaces[0], error = '') =>
@@ -303,4 +311,7 @@ async function mountCatalog(t, handler, onUse = async () => {}) {
   }
 }
 
-module.exports = { mountCatalog }
+function mountApplicationEditor(t, item, handler, events = {}) {
+  return mountCatalog(t, handler, events.onUse, undefined, { item, ...events })
+}
+module.exports = { mountCatalog, mountApplicationEditor }

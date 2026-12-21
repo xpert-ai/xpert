@@ -89,6 +89,9 @@ export type TXpertAgent = {
 export interface IXpertAgent extends IBasePerTenantAndOrganizationEntityModel, TXpertAgent {}
 
 export type TXpertAgentOptions = {
+  /** Independent purpose for an Agent without a fixed model. Omit to inherit the Assistant. */
+  defaultModelRole?: import('./default-model-role').LlmDefaultRole
+
   /**
    * Hide this agent node in the graph
    */

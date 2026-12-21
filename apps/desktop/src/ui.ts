@@ -1,6 +1,8 @@
+export * from '../../../packages/shadcn-ui/src/components/schema-form'
 export { installShadcnThemeVars } from '../../../packages/shadcn-ui/src/theme'
 export { Avatar, AvatarFallback, AvatarImage } from '../../../packages/shadcn-ui/src/components/ui/avatar'
 export { Button } from '../../../packages/shadcn-ui/src/components/ui/button'
+export { Badge } from '../../../packages/shadcn-ui/src/components/ui/badge'
 export { Input } from '../../../packages/shadcn-ui/src/components/ui/input'
 export {
   Tabs,

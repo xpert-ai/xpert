@@ -48,8 +48,12 @@ function matches(record: ScopedRecord, where: Where) {
         if (value instanceof FindOperator) {
             if (value.type === 'isNull') return actual == null
             if (value.type === 'in') return typeof actual === 'string' && value.value.includes(actual)
-            if (value.type === 'raw' && key === 'descriptor')
+            if (value.type === 'raw' && key === 'descriptor') {
+                const contribution = value.objectLiteralParameters.contribution
+                if (contribution)
+                    return !!record.descriptor && Object.prototype.hasOwnProperty.call(record.descriptor, contribution)
                 return record.descriptor?.name === value.objectLiteralParameters.packageName
+            }
             if (value.type === 'raw' && key === 'definition')
                 return (
                     record.definition?.kind === 'agent_plugin' &&
@@ -340,6 +344,37 @@ describe('installed plugins through the ChatKit catalog and runtime', () => {
         expect((await installations.installedCatalog(undefined, 'documents'))[0].pkg.id).toBe(tenant.id)
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('different-tenant')
         expect(await installations.installedCatalog(undefined, 'documents')).toEqual([])
+    })
+
+    it('filters contributions only after resolving scope, version and disabled bindings', async () => {
+        const local = packages[0]
+        const tenant: AgentPluginPackage = {
+            ...local,
+            id: 'tenant-package',
+            organizationId: null,
+            descriptor: {
+                ...local.descriptor,
+                templates: [{ key: 'writer', path: 'writer.json' }],
+                appConfig: {
+                    scope: 'personal',
+                    workspace: { mode: 'dedicated', name: 'Writer' },
+                    assistantTemplateKey: 'writer'
+                }
+            }
+        }
+        packages.push(tenant, { ...tenant, id: 'older', organizationId: 'org', createdAt: new Date('2026-09-01') })
+        const catalog = (kind: 'appConfig' | 'templates') => installations.installedCatalog(undefined, undefined, kind)
+        expect(await catalog('templates')).toEqual([])
+        expect(await catalog('appConfig')).toEqual([])
+        local.descriptor.templates = tenant.descriptor.templates
+        expect((await catalog('templates')).map(({ pkg }) => pkg.id)).toEqual([local.id])
+        expect(await catalog('appConfig')).toEqual([])
+        records.push({ ...importedPluginBinding(local), enabled: false })
+        expect(await catalog('templates')).toEqual([])
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('other-org')
+        expect((await catalog('appConfig')).map(({ pkg }) => pkg.id)).toEqual([tenant.id])
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('other-tenant')
+        expect(await catalog('templates')).toEqual([])
     })
 
     it('skips binding queries when no package with the requested name is visible', async () => {

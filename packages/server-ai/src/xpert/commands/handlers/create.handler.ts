@@ -1,4 +1,6 @@
-import { AiModelTypeEnum } from '@xpert-ai/contracts'
+import { assertRoleBinding, roleSnapshots } from '../../../copilot/llm-defaults'
+import { findDefaultLlmSelection } from '../../../copilot/llm-selection'
+import { AiModelTypeEnum, XpertTypeEnum, DefaultModelRole } from '@xpert-ai/contracts'
 import { Logger } from '@nestjs/common'
 import { CommandHandler, ICommandHandler, QueryBus } from '@nestjs/cqrs'
 import { FindCopilotModelsQuery } from '../../../copilot/queries'
@@ -24,6 +26,28 @@ export class XpertCreateHandler implements ICommandHandler<XpertCreateCommand> {
         }
 
         const availableLlmCopilots = await this.queryBus.execute(new FindCopilotModelsQuery(AiModelTypeEnum.LLM))
+        if (
+            entity.type === XpertTypeEnum.Agent &&
+            !entity.options?.modelSelection?.defaultModelRole &&
+            !entity.copilotModel &&
+            !entity.copilotModelId &&
+            !entity.agent?.copilotModel &&
+            !entity.agent?.copilotModelId &&
+            !entity.agent?.options?.hidden &&
+            findDefaultLlmSelection(availableLlmCopilots)
+        ) {
+            entity.options = {
+                ...entity.options,
+                modelSelection: {
+                    allowedModels: entity.options?.modelSelection?.allowedModels ?? [],
+                    defaultModelRole: DefaultModelRole.Primary
+                }
+            }
+        }
+        const role = entity.options?.modelSelection?.defaultModelRole
+        assertRoleBinding(role, entity.copilotModel)
+        assertRoleBinding(role, entity.agent?.copilotModel)
+        if (role) roleSnapshots(availableLlmCopilots, [role])
         syncPrimaryAgentModelWithTeamSelection(entity, availableLlmCopilots)
 
         return await this.roleService.create(entity)

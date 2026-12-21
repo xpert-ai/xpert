@@ -11,7 +11,10 @@ import {
     RuntimeLifecycleService
 } from '@xpert-ai/server-core'
 import { userNotificationSchema, XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
-import { ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
+import { projectAuthorization } from '../../../authorization/project-authorization.test-fixture'
+import { PipelineConditionReader } from './pipeline-condition-reader'
+import { ProjectPipelineContributionRegistry, ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
+import { AssertProjectAssistantAccessCommand } from '../../commands/assert-project-assistant-access.command'
 import { PipelineEventWorker } from './pipeline-event-worker'
 import { PipelineEventIdentity } from './pipeline-event-identity'
 import { FollowUpThreadBusy } from '../../../agent-event/follow-up-timer.constants'
@@ -38,13 +41,21 @@ import { UserNotificationEntity, NotificationOutbox } from '../../../user-notifi
 const integration = process.env.XPERT_PIPELINE_TEST_DATABASE_URL ? describe : describe.skip
 integration('generic Pipeline lifecycle facts and independent delivery', () => {
     const f = managedPipelineFixture()
-    async function launch() {
+    const conditions = () =>
+        new PipelineConditionReader(
+            f.db,
+            f.module.get(ProjectAccessRuntimeService),
+            f.module.get(ProjectPipelineContributionRegistry),
+            projectAuthorization
+        )
+    async function launch(scoped = false) {
         const { bindingId } = await f.start.configure(f.context, {
             requestId: randomUUID(),
             configuration: f.configuration
         })
         const origin = {
             userId: f.context.actor.userId,
+            callback: { version: 1, kind: 'user', projectId: f.context.projectId } as const,
             assistant: {
                 xpertId: randomUUID(),
                 agentKey: 'entry',
@@ -55,7 +66,22 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
             }
         }
         const input = { bindingId, context: 'document', triggerKey: randomUUID(), title: 'Neutral report' }
-        const receipt = await f.start.start(f.context, input, origin)
+        const receipt = await f.start.start(
+            f.context,
+            input,
+            scoped
+                ? {
+                      ...origin,
+                      callback: {
+                          kind: 'assistant',
+                          version: 1,
+                          projectId: f.context.projectId,
+                          audience: origin.assistant.xpertId,
+                          source: { kind: 'project', projectId: f.context.projectId }
+                      }
+                  }
+                : origin
+        )
         return { receipt, origin, input }
     }
     async function complete() {
@@ -95,6 +121,15 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
         expect((await f.db.getRepository(UserNotificationEntity).findOneByOrFail({ id: notice.id })).readAt).toEqual(
             readAt
         )
+    })
+    it('commits the terminal transition without delivering to an incomplete conversation origin', async () => {
+        const { receipt, origin } = await launch()
+        const runs = f.db.getRepository(ProjectPipelineRunEntity)
+        await runs.update(receipt.runId, { origin: { userId: origin.userId, assistant: origin.assistant } })
+        await complete()
+        expect((await runs.findOneByOrFail({ id: receipt.runId })).state).toBe('completed')
+        expect(await f.db.getRepository(PipelineEventDelivery).countBy({ runId: receipt.runId })).toBe(0)
+        expect(await f.db.getRepository(UserNotificationEntity).countBy({ userId: origin.userId })).toBe(0)
     })
     it.each([true, false])('starts without an Assistant using only a trusted user (%s)', async (userRequest) => {
         const { bindingId } = await f.start.configure(f.context, {
@@ -145,6 +180,30 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
                 errorCode: 'REPORT_FAILED'
             })
         ])
+        f.access.listReadable.mockResolvedValueOnce([])
+        const [event] = await facts(receipt.instanceId)
+        const read = (generation: number) =>
+            f.request(() =>
+                conditions().read(
+                    f.context,
+                    { instanceId: receipt.instanceId, runId: receipt.runId, roundId: operation.roundId, generation },
+                    [operation.nodeInstanceId]
+                )
+            )
+        await expect(read(event.generation)).rejects.toThrow(ForbiddenException)
+        const member = { projectId: f.context.projectId, role: 'owner', canManage: true, archived: false }
+        f.access.listReadable.mockResolvedValueOnce([member]).mockResolvedValueOnce([member])
+        expect((await read(event.generation + 1)).size).toBe(0)
+        const detail = (await read(event.generation)).get(operation.nodeInstanceId)
+        expect(detail).toMatchObject({
+            operationId: operation.id,
+            attempt: 1,
+            operationState: 'failed',
+            failureCode: 'REPORT_FAILED',
+            sameRoundRetry: true,
+            delegatedTaskIds: []
+        })
+        expect(detail.taskIds).not.toContain(operation.nodeInstanceId)
     })
     it('notifies cancellation only after the Run has converged', async () => {
         const { receipt } = await launch()
@@ -173,10 +232,15 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
             })
         ])
     })
-    it.each([XpertAgentExecutionStatusEnum.SUCCESS, XpertAgentExecutionStatusEnum.ERROR])(
-        'queues behind a user turn and reconciles a restarted %s consumer without replay',
-        async (consumerStatus) => {
-            const { receipt, origin } = await launch()
+    it.each([
+        [XpertAgentExecutionStatusEnum.SUCCESS, false, false],
+        [XpertAgentExecutionStatusEnum.ERROR, false, false],
+        [XpertAgentExecutionStatusEnum.SUCCESS, true, false],
+        [XpertAgentExecutionStatusEnum.ERROR, true, true]
+    ] as const)(
+        'checks callback authority and reconciles a restarted %s consumer without replay (scoped %s, missing grant %s)',
+        async (consumerStatus, scoped, missingGrant = false) => {
+            const { receipt, origin } = await launch(scoped)
             await complete()
             const runner = f.db.createQueryRunner()
             await runner.createTable(Table.create(f.db.getMetadata(XpertAgentExecution), f.db.driver), true)
@@ -212,9 +276,11 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
                                   { kind: 'user', ...f.context.actor }
                               )
                           )
-                        : command instanceof XpertChatCommand
-                          ? chat(command)
-                          : Promise.reject(new Error('unexpected command'))
+                        : command instanceof AssertProjectAssistantAccessCommand && scoped
+                          ? Promise.resolve()
+                          : command instanceof XpertChatCommand
+                            ? chat(command)
+                            : Promise.reject(new Error('unexpected command'))
             })
             const queries = Object.assign(Object.create(QueryBus.prototype) as QueryBus, {
                 execute: async () => ({ xpertId: origin.assistant.xpertId, agent: { key: 'entry' } })
@@ -228,8 +294,21 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
                     Object.assign(Object.create(RuntimeLifecycleService.prototype) as RuntimeLifecycleService, {
                         getDrainState: () => null
                     }),
-                    new PipelineEventIdentity(f.db, commands, queries)
+                    new PipelineEventIdentity(commands, queries),
+                    conditions()
                 )
+            if (missingGrant) {
+                await f.db.getRepository(ProjectPipelineRunEntity).update(receipt.runId, {
+                    origin: { userId: origin.userId, assistant: origin.assistant }
+                })
+                await worker().consume(row)
+                expect(await f.db.getRepository(PipelineEventDelivery).findOneByOrFail({ id: row.id })).toMatchObject({
+                    state: 'blocked',
+                    lastError: 'origin_unavailable'
+                })
+                expect(chat).not.toHaveBeenCalled()
+                return
+            }
             await worker().consume(row)
             expect(await f.db.getRepository(PipelineEventDelivery).findOneByOrFail({ id: row.id })).toMatchObject({
                 state: 'pending',
@@ -269,8 +348,10 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
                 query instanceof IsPublishedXpertInFamilyQuery ? true : { xpertId: randomUUID() }
         })
         const assertCanRead = jest.fn(async () => undefined)
+        const readableProjects = jest.fn(async () => [{ project: { id: source.projectId } }])
         const access = Object.assign(Object.create(XpertProjectAccessService.prototype) as XpertProjectAccessService, {
-            assertCanRead
+            assertCanRead,
+            readableProjects
         })
         const handler = new ReadPipelineNotificationHandler(f.db, commands, queries, access)
         const query = new ReadPipelineNotificationQuery(
@@ -292,6 +373,21 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
             })
         ).toMatchObject({ kind: 'pipeline.event', presentation: { eventKind: 'pipeline.ended' } })
         expect(result.presentation.workbench).not.toHaveProperty('pipelineNodeId')
+        resolve.mockClear()
+        const page = () =>
+            f.request(() =>
+                handler.read(
+                    query.recipient,
+                    [source, { ...source, projectId: randomUUID() }, source],
+                    f.context.actor.organizationId
+                )
+            )
+        await expect(page()).resolves.toEqual([result, null, result])
+        expect(resolve).toHaveBeenCalledTimes(1)
+        expect(readableProjects).toHaveBeenCalledWith([source.projectId])
+        readableProjects.mockResolvedValueOnce([])
+        await expect(page()).resolves.toEqual([null, null, null])
+        await expect(f.request(() => handler.read(query.recipient, [source], randomUUID()))).resolves.toEqual([null])
         assertCanRead.mockRejectedValueOnce(new ForbiddenException())
         await expect(f.request(() => handler.execute(query))).rejects.toThrow(ForbiddenException)
         expect(
@@ -339,7 +435,8 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
                 assertCanRead: async () => undefined
             }),
             new ProjectPipelineEvidenceService(f.module.get(ProjectPipelineRuntimeAdapterRegistry)),
-            f.module.get(ProjectPipelineRuntimeAdapterRegistry)
+            f.module.get(ProjectPipelineRuntimeAdapterRegistry),
+            conditions()
         )
         const result = await f.request(() =>
             handler.execute(

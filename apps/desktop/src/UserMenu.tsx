@@ -22,6 +22,7 @@ export function UserMenu({
   compact = false,
   onInbox,
   onSettings,
+  reserveUsage,
   onLogout
 }: {
   profile: Profile
@@ -29,6 +30,7 @@ export function UserMenu({
   compact?: boolean
   onInbox: (opener: HTMLElement | null) => void
   onSettings: () => void
+  reserveUsage?: boolean
   onLogout: () => void
 }) {
   const notificationOpener = useRef<HTMLButtonElement>(null)
@@ -62,7 +64,7 @@ export function UserMenu({
           {!compact && (
             <>
               <span className="min-w-0 flex-1 truncate text-left font-normal">{name}</span>
-              <MoreHorizontal className="size-4 text-muted-foreground" />
+              <MoreHorizontal className={`size-4 text-muted-foreground ${reserveUsage ? 'ml-9' : ''}`} />
             </>
           )}
         </Button>

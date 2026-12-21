@@ -19,20 +19,15 @@ export function parseProjectNavigation(value) {
   )
     return null
   if (value.organizationId != null && !id(value.organizationId)) return null
-  const focused = focusKeys.some((key) => value[key] !== undefined)
-  if (
-    focused &&
-    (!uuid(value.pipelineInstanceId) ||
-      !uuid(value.pipelineRoundId) ||
-      (value.pipelineNodeId !== undefined && !uuid(value.pipelineNodeId)))
-  )
-    return null
+  // A dashboard run can follow the current round. A node always names a specific round.
+  const focus = focusKeys.filter((key) => value[key] !== undefined)
+  if (focus.some((key) => !uuid(value[key]))) return null
+  if (focus.length && !value.pipelineInstanceId) return null
+  if (value.pipelineNodeId && !value.pipelineRoundId) return null
   return {
     target: 'project.pipelines',
     projectId: value.projectId,
     ...(value.organizationId !== undefined ? { organizationId: value.organizationId } : {}),
-    ...(focused
-      ? Object.fromEntries(focusKeys.filter((key) => value[key] !== undefined).map((key) => [key, value[key]]))
-      : {})
+    ...Object.fromEntries(focus.map((key) => [key, value[key]]))
   }
 }

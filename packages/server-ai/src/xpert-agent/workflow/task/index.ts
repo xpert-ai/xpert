@@ -1,3 +1,4 @@
+import { delegationTitle, delegationDisplay } from '../../../shared/agent/delegation-title'
 import { dispatchCustomEvent } from '@langchain/core/callbacks/dispatch'
 import { ToolMessage } from '@langchain/core/messages'
 import { RunnableLambda } from '@langchain/core/runnables'
@@ -107,6 +108,7 @@ ${taskEntity.descriptionSuffix ?? ''}`
                 name: toolName,
                 description,
                 schema: z.object({
+                    taskTitle: delegationTitle,
                     description: z.string().optional().nullable().describe('Task description or prompt'),
                     subagent_type: z.string().optional().nullable().describe('Sub-agent type')
                 })
@@ -162,7 +164,7 @@ ${taskEntity.descriptionSuffix ?? ''}`
                 checkpointId: checkpoint_id,
                 agentKey,
                 title: agentNode.title,
-                metadata: { invocationKind: 'sub_agent', sourceToolCallId: toolCallId }
+                metadata: { invocationKind: 'sub_agent', sourceToolCallId: toolCallId, ...delegationDisplay(_) }
             }
 
             signal?.addEventListener('abort', () => {

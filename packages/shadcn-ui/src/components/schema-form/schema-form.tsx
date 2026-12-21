@@ -18,7 +18,7 @@ import {
 import { translations } from './messages'
 import type { SchemaFormField, SchemaFormProps, SchemaFormValues, SchemaWidgetProps } from './types'
 
-type FormContext = Pick<SchemaFormProps, 'widgets' | 'renderVariablePicker'> & {
+type FormContext = Pick<SchemaFormProps, 'widgets' | 'renderVariablePicker' | 'deferRequiredErrors'> & {
   context: SchemaFormValues
   errors: ReturnType<typeof resolveSchemaForm>['errors']
   messages: ReturnType<typeof translations>
@@ -162,16 +162,19 @@ function Property({
   name,
   arrayItem
 }: PropertyProps) {
-  const { context, errors, messages, widgets, renderVariablePicker } = useForm()
+  const { context, errors, messages, widgets, renderVariablePicker, deferRequiredErrors } = useForm()
+  const [blurred, setBlurred] = useState(false)
   const { t, local, issue } = messages
   const id = useId()
   const ui = field['x-ui']
   const component = ui?.component
+  if (ui?.storedSecret) required = ui.storedSecret === 'replace' || value !== undefined
   const disabled = parentDisabled || !!field.readOnly || field.const !== undefined || ui?.inputs?.editable === false
   const title = local(ui?.title ?? ui?.label ?? field.title, name)
   const description = local(ui?.description ?? field.description)
   const help = local(ui?.help)
-  const error = errors.get(path)
+  const validationError = errors.get(path)
+  const error = deferRequiredErrors && !blurred && validationError?.code === 'required' ? undefined : validationError
   const widget =
     component && widgets && Object.prototype.hasOwnProperty.call(widgets, component) ? widgets[component] : undefined
   const props: SchemaWidgetProps = {
@@ -234,6 +237,7 @@ function Property({
     <div
       data-slot="schema-field"
       data-path={path}
+      onBlur={deferRequiredErrors && !blurred ? () => setBlurred(true) : undefined}
       className="grid min-w-0 grid-cols-1 content-start gap-2 text-sm wrap-anywhere"
     >
       {branches.length > 0 && !widget ? (
@@ -302,6 +306,7 @@ export function SchemaForm({
   onChange,
   widgets,
   context = {},
+  deferRequiredErrors,
   locale,
   disabled = false,
   columns,
@@ -310,7 +315,9 @@ export function SchemaForm({
 }: SchemaFormProps) {
   const { values, errors } = resolveSchemaForm(schema, value, context)
   return (
-    <Form.Provider value={{ widgets, context, errors, messages: translations(locale), renderVariablePicker }}>
+    <Form.Provider
+      value={{ widgets, context, errors, messages: translations(locale), renderVariablePicker, deferRequiredErrors }}
+    >
       <Fields
         schema={schema}
         model={values}

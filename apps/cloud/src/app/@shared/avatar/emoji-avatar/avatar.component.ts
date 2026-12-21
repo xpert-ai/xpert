@@ -19,6 +19,15 @@ import { TAvatar } from '../../../@core'
 import { EmojiAvatarEditorComponent } from '../emoji-avatar-editor/avatar-editor.component'
 
 import { Dialog } from '@angular/cdk/dialog'
+
+function isCatalogAvatar(url: string | undefined) {
+  return (
+    !!url &&
+    (url.startsWith('/api/xpert-template/catalog-avatar/') ||
+      /^\/api\/xpert-marketplace\/[\da-f-]{36}\/card-avatar$/i.test(url))
+  )
+}
+
 @Component({
   standalone: true,
   imports: [CommonModule, EmojiComponent],
@@ -89,7 +98,7 @@ export class EmojiAvatarComponent {
   readonly sourceAvatar = computed(() => this.avatar() ?? this.cva.value$() ?? null)
   readonly resolvedAvatar = computed(() => {
     const avatar = this.sourceAvatar()
-    return avatar?.url?.startsWith('/api/xpert-template/catalog-avatar/') ? { ...avatar, url: this.assetUrl() } : avatar
+    return isCatalogAvatar(avatar?.url) ? { ...avatar, url: this.assetUrl() } : avatar
   })
   readonly avatarFallback = computed(() => buildAvatarFallback(this.fallbackLabel()))
   readonly emoji = computed(() => {
@@ -120,7 +129,7 @@ export class EmojiAvatarComponent {
     effect((cleanup) => {
       const url = this.sourceAvatar()?.url
       this.assetUrl.set(null)
-      if (!url?.startsWith('/api/xpert-template/catalog-avatar/')) return
+      if (!url || !isCatalogAvatar(url)) return
       let active = true
       const observer = new IntersectionObserver(
         (entries) => {

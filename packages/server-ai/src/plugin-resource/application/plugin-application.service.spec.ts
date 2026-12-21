@@ -1,3 +1,5 @@
+import { ApplicationKnowledgebasesService } from './application-knowledgebases.service'
+import { KnowledgebaseApplicationService } from '../../knowledgebase/management/knowledgebase-application.service'
 import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
 import { loadedApplications } from './loaded-applications'
 import {
@@ -62,7 +64,6 @@ describe('PluginApplicationService', () => {
                 {} as never,
                 {} as never,
                 {} as never,
-                {} as never,
                 {
                     execute: (query: object) =>
                         query instanceof ListAgentPluginApplicationsQuery
@@ -89,6 +90,51 @@ describe('PluginApplicationService', () => {
             )
         )
     }
+
+    it('requires a confirmed first assignment and routes ready edits through the scoped initializer only', async () => {
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user')
+        const input = { pluginName: '@acme/plugin-example-app', appName: 'example', operationId: 'op' }
+        const service = createService([
+            {
+                type: 'app',
+                name: input.appName,
+                appRoles: [{ key: 'reviewer' }],
+                appConfig: { scope: 'organization', assistantTemplateKey: 'review', workspace: { name: 'Test' } }
+            }
+        ])
+        const assignments = { 'assistant:primary': { roleKey: 'reviewer', appointmentId: null } }
+        const save = jest.fn()
+        const row = Object.assign(new PluginApplicationInstallation(), {
+            status: PLUGIN_APPLICATION_INSTALLATION_STATUS.READY,
+            xpertId: 'review-assistant'
+        })
+        const findOne = jest.fn().mockResolvedValueOnce(null).mockResolvedValue(row)
+        const refreshHealth = jest.fn().mockResolvedValue(row)
+        const toStatus = jest.fn().mockResolvedValue({ status: 'ready' })
+        Object.assign(service, { installationRepo: { findOne }, appointments: { save }, refreshHealth, toStatus })
+        await expect(service.initialize(input)).rejects.toThrow()
+        expect(save).not.toHaveBeenCalled()
+        await expect(service.initialize({ ...input, roleAssignments: assignments })).resolves.toEqual({
+            status: 'ready'
+        })
+        expect(save).toHaveBeenCalledWith(
+            expect.objectContaining({ appRoles: [{ key: 'reviewer' }] }),
+            row,
+            assignments,
+            false,
+            undefined
+        )
+        const sharing = {
+            'assistant:primary': { userIds: ['00000000-0000-4000-8000-000000000001'], groupIds: [], revision: null }
+        }
+        await service.initialize({ ...input, roleAssignments: assignments }, {}, sharing)
+        expect(save).toHaveBeenLastCalledWith(expect.anything(), row, assignments, false, sharing)
+        await service.initialize(input)
+        expect(save).toHaveBeenCalledTimes(2)
+        expect(refreshHealth).toHaveBeenCalledTimes(3)
+    })
 
     it('projects authorized model metadata while preserving connection identity and excluding secrets', async () => {
         jest.spyOn(RequestContext, 'getLanguageCode').mockReturnValue(LanguagesEnum.SimplifiedChinese)
@@ -562,9 +608,11 @@ describe('PluginApplicationService', () => {
                 { validate: jest.fn(), save: jest.fn() } as never,
                 installationRepo as never,
                 workspaceRepo as never,
-                knowledgebaseRepo as never,
+                new ApplicationKnowledgebasesService(
+                    installationRepo as never,
+                    new KnowledgebaseApplicationService(knowledgebaseRepo as never, {} as never)
+                ),
                 xpertRepo as never,
-                {} as never,
                 {} as never,
                 {} as never,
                 {} as never,
@@ -709,12 +757,14 @@ describe('PluginApplicationService', () => {
                 { validate: jest.fn(), save: jest.fn() } as never,
                 installationRepo as never,
                 { findOne: jest.fn().mockResolvedValue(hasWorkspace ? existingWorkspace : null) } as never,
-                knowledgebaseRepo as never,
+                new ApplicationKnowledgebasesService(
+                    installationRepo as never,
+                    new KnowledgebaseApplicationService(knowledgebaseRepo as never, knowledgebaseService as never)
+                ),
                 {
                     findOne: jest.fn().mockResolvedValue({ id: 'xpert-1', slug: 'example-app' })
                 } as never,
                 workspaceService as never,
-                knowledgebaseService as never,
                 { validateName: jest.fn().mockResolvedValue(true) } as never,
                 commandBus as never,
                 { execute: jest.fn() } as never,

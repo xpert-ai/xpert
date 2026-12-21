@@ -146,6 +146,8 @@ export type TAgentExecutionMetadata = {
   businessOutcome?: import('@xpert-ai/chatkit-types').TAgentExecutionOutcome
   /** Recorded by the invocation boundary; never inferred from agent names. */
   invocationKind?: 'external_assistant' | 'sub_agent'
+  /** Public task label, independent of the agent name and tool input. */
+  taskTitle?: string
   /** Tool call in the parent execution that started this run. Omit for workflow-driven runs. */
   sourceToolCallId?: string
   /** Assistant display name captured for execution history and live presentation. */
@@ -162,6 +164,13 @@ export type TAgentExecutionMetadata = {
   model?: string
   /** Opaque Assistant model option used by the base and Primary models. */
   primaryModelId?: string
+  /** Server-owned, sanitized bindings for this run. They convey no authorization. */
+  defaultModelSnapshots?: Partial<
+    Record<
+      import('./default-model-role').LlmDefaultRole,
+      Pick<import('./copilot-model.model').TCopilotModel, 'copilotId' | 'modelType' | 'model' | 'options'>
+    >
+  >
   /** Whether model selection came from an explicit choice, preference, default, retry or fallback. */
   primaryModelSource?: import('./assistant-model.model').TAssistantPrimaryModelSelectionSource
   /** Sanitized model snapshot used to keep resume and retry deterministic. */
@@ -217,8 +226,25 @@ export type TAgentExecutionMetadata = {
   [key: string]: unknown
 }
 
+/** One immutable position in the direct parent's display timeline. */
+export type { TMessageContentAgentCall } from '@xpert-ai/chatkit-types'
+
 /** Public execution summary shared by live events and conversation history. */
 export type TChatAgentRunSummary = {
+  /** Latest visible activity revision. Zero is valid for an empty transcript. */
+  transcriptVersion?: number
+  lastActivity?: {
+    type: 'message' | 'tool' | 'result'
+    preview: string
+    createdAt: string
+  }
+  worker?: {
+    context: 'fork' | 'task'
+    returnMode: 'sync' | 'async'
+    notification?: string
+    /** Root execution that consumed this worker result in a separate assistant turn. */
+    continuationExecutionId?: string
+  }
   businessOutcome?: import('@xpert-ai/chatkit-types').TAgentExecutionOutcome
   /** Identifies the main reply and its total duration without inferring identity from agent names. */
   isRoot?: boolean
@@ -231,6 +257,12 @@ export type TChatAgentRunSummary = {
   xpertName?: string
   avatar?: TAvatar
   title?: string
+  taskTitle?: string
+  /** Closest delegated parent, skipping internal graph nodes. */
+  parentRunId?: string
+  /** Root call in the main conversation and the message that contains it. */
+  rootRunId?: string
+  anchorMessageId?: string
   invocationKind?: TAgentExecutionMetadata['invocationKind']
   /** Matches the Tool component id within parentId; never match by tool name or provider. */
   sourceToolCallId?: TAgentExecutionMetadata['sourceToolCallId']

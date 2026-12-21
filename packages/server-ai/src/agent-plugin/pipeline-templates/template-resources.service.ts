@@ -1,3 +1,4 @@
+import type { ProjectPluginRead } from '../catalog/project-plugin-read'
 import { Injectable } from '@nestjs/common'
 import { agentPipelineTemplateReferenceSchema, type AgentPipelineTemplateReference } from '@xpert-ai/contracts'
 import { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
@@ -7,12 +8,13 @@ import { projectAppConflict } from '../projects/project-errors'
 @Injectable()
 export class AgentPipelineTemplateResources {
     constructor(private readonly installations: AgentPluginInstallationsService) {}
-    async resolve(value: AgentPipelineTemplateReference, workspaceId?: string) {
+    async resolve(value: AgentPipelineTemplateReference, workspaceId?: string, read?: ProjectPluginRead) {
         const reference = agentPipelineTemplateReferenceSchema.parse(value)
-        const resolved = await this.installations.reference(
-            { bindingId: reference.bindingId, version: reference.version },
-            workspaceId
-        )
+        const target = { bindingId: reference.bindingId, version: reference.version }
+        const resolved =
+            read && workspaceId === undefined
+                ? await (await this.installations.projectCatalog(read)).reference(target)
+                : await this.installations.reference(target, workspaceId)
         if (!resolved || resolved.pkg.digest !== reference.digest)
             throw projectAppConflict('TEMPLATE_VERSION_UNAVAILABLE')
         await assertAgentPluginStorage(resolved.pkg)

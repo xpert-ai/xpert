@@ -928,7 +928,7 @@ describe('XpertService command facade', () => {
         const params: Parameters<XpertService['getMyAll']>[0] = {
             where: {
                 type: 'agent',
-                latest: true
+                latest: false
             },
             relations: ['workspace'],
             order: {},

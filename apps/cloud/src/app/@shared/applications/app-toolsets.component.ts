@@ -1,5 +1,5 @@
 import { Dialog } from '@angular/cdk/dialog'
-import { ChangeDetectionStrategy, Component, inject, input, model, output } from '@angular/core'
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, model, output } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import {
@@ -20,6 +20,7 @@ import { getErrorMessage, injectToastr, PluginApplicationService, XpertToolsetSe
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ApplicationToolsetsComponent {
+  readonly #destroy = inject(DestroyRef)
   readonly #dialog = inject(Dialog)
   readonly #toastr = injectToastr()
   readonly #applications = inject(PluginApplicationService)
@@ -48,40 +49,46 @@ export class ApplicationToolsetsComponent {
       const { pluginName, appName, installationScope } = this.application()
       const app = { pluginName, appName, ...(installationScope ? { installationScope } : {}) }
       const prepared = await firstValueFrom(this.#applications.prepare(app))
+      if (this.#destroy.destroyed) return
       if (!prepared.workspaceId || !['configuring', 'failed', 'degraded'].includes(prepared.status)) {
         throw new Error(this.#translate.instant('XP.Explore.Application.Toolsets.SetupChanged'))
       }
       const toolset = requirement.configuredToolsetId
         ? await firstValueFrom(this.#toolsets.getById(requirement.configuredToolsetId, { relations: ['tools'] }))
         : undefined
+      if (this.#destroy.destroyed) return
       const { XpertToolConfigureBuiltinComponent } =
         await import('@cloud/app/features/xpert/tools/builtin/configure/configure.component')
-      const result = await firstValueFrom(
-        this.#dialog.open<IXpertToolset | boolean>(XpertToolConfigureBuiltinComponent, {
-          backdropClass: 'backdrop-blur-xs-black',
-          panelClass: 'xp-overlay-pane-dialog',
-          maxWidth: 'calc(100vw - 32px)',
-          disableClose: true,
-          data: {
-            providerName: requirement.provider,
-            workspaceId: prepared.workspaceId,
-            toolset,
-            tools: toolset?.tools
-          }
-        }).closed
-      )
+      if (this.#destroy.destroyed) return
+      const dialog = this.#dialog.open<IXpertToolset | boolean>(XpertToolConfigureBuiltinComponent, {
+        backdropClass: 'backdrop-blur-xs-black',
+        panelClass: 'xp-overlay-pane-dialog',
+        maxWidth: 'calc(100vw - 32px)',
+        disableClose: true,
+        data: {
+          providerName: requirement.provider,
+          workspaceId: prepared.workspaceId,
+          toolset,
+          tools: toolset?.tools
+        }
+      })
+      const unregister = this.#destroy.onDestroy(() => dialog.close())
+      const result = await firstValueFrom(dialog.closed).finally(unregister)
+      if (this.#destroy.destroyed) return
       if (result && typeof result === 'object' && result.id) {
         // Repair keeps the published graph's managed IDs; a replacement is only a source until activation.
         if (prepared.canDiscardConfiguration) {
           await firstValueFrom(this.#applications.bindToolset({ ...app, key: requirement.key, toolsetId: result.id }))
         }
-        this.select(requirement.key, result.id)
+        if (!this.#destroy.destroyed) this.select(requirement.key, result.id)
       }
     } catch (error) {
-      this.#toastr.error(getErrorMessage(error))
+      if (!this.#destroy.destroyed) this.#toastr.error(getErrorMessage(error))
     } finally {
-      this.configuring.set(false)
-      this.refresh.emit()
+      if (!this.#destroy.destroyed) {
+        this.configuring.set(false)
+        this.refresh.emit()
+      }
     }
   }
 }

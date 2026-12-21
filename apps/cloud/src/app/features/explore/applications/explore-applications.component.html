@@ -20,8 +20,8 @@
       <z-icon zType="huge-loader" class="animate-spin" />
       {{ 'XP.Explore.AppDirectory.Stage.' + entry.pending.stage | translate }}
     }
-    @if (entry.pending.stage === 'waiting_restart' && setup.runtime.canRestart()) {
-      <button type="button" z-button zType="outline" (click)="setup.restart()">
+    @if (entry.pending.stage === 'waiting_restart' && activation.runtime.canRestart()) {
+      <button type="button" z-button zType="outline" (click)="activation.runtime.confirmAndRestart()">
         {{ 'XP.Onboarding.ApplicationRestartContinue' | translate }}
       </button>
     }
@@ -183,7 +183,7 @@
                 {{ statusKeys[row.state] | translate }}
               </span>
               <div
-                class="col-start-2 row-start-1 justify-self-end @3xl/explore:col-auto @3xl/explore:row-auto [&>button]:min-w-22"
+                class="col-start-2 row-start-1 flex items-center gap-1 justify-self-end @3xl/explore:col-auto @3xl/explore:row-auto [&>button:last-child]:min-w-22"
               >
                 <ng-container
                   [ngTemplateOutlet]="actionButton"
@@ -254,7 +254,22 @@
 </ng-template>
 
 <ng-template #actionButton let-row let-featured="featured">
-  @let working = setup.progress()[row.item.id]?.busy;
+  @let working = activation.progress()[row.item.id]?.busy;
+  @if (canReconfigure(row)) {
+    @let configure = 'XP.Explore.Application.AssistantRoles.Reconfigure' | translate;
+    <button
+      type="button"
+      z-button
+      zType="ghost"
+      zSize="icon"
+      class="relative z-[1] shrink-0"
+      [title]="configure"
+      [attr.aria-label]="configure + ' ' + row.title"
+      (click)="details(row, true)"
+    >
+      <z-icon zType="huge-settings" zSize="sm" />
+    </button>
+  }
   <button
     type="button"
     z-button

@@ -40,8 +40,6 @@ import {
 /** Platform storage catalogs, including the tenant/Job-isolated Sandbox Runtime workspace. */
 export type VolumeCatalog =
     | FileUploadVolumeCatalog
-    /** Files owned by an authoring workspace. */
-    | 'workspaces'
     /** Storage associated with an execution environment. */
     | 'environment'
     /** Isolated short-lived Sandbox Runtime job files. */
@@ -755,6 +753,7 @@ export class VolumeHandle {
     exposesDirectFileUrls() {
         return (
             this.scope.catalog !== 'projects' &&
+            this.scope.catalog !== 'workspaces' &&
             this.scope.catalog !== 'user-xperts' &&
             !(this.scope.catalog === 'xperts' && getXpertUserIsolation(this.scope.isolateByUser))
         )
@@ -863,14 +862,18 @@ abstract class BaseRuntimeVolumeClient extends VolumeClient {
     resolve(scope: VolumeScope): VolumeHandle {
         const { tenantId, ...subscope } = scope
         const roots = this.resolveRoot(assertValidVolumeScopeId(tenantId, 'tenantId'))
-        const subpath = getVolumeSubpath(subscope)
         const flattened = usesFlattenedSandboxVolumeLayout()
+        const subpath =
+            flattened && scope.catalog === 'workspaces'
+                ? path.join(tenantId, getVolumeSubpath(subscope))
+                : getVolumeSubpath(subscope)
         // The explicit legacy-flat dev layout keeps existing durable catalogs
         // directly under ~/data. Runtime jobs still need a deletable subtree,
         // while private Xpert scopes retain their isolation contract.
         const isolateCatalog =
             flattened &&
-            (scope.catalog === 'runtime-jobs' ||
+            (scope.catalog === 'workspaces' ||
+                scope.catalog === 'runtime-jobs' ||
                 scope.catalog === 'plugin-operations' ||
                 scope.catalog === 'user-xperts' ||
                 (scope.catalog === 'xperts' && getXpertUserIsolation(scope.isolateByUser)))

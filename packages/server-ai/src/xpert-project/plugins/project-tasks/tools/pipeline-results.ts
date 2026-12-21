@@ -56,7 +56,7 @@ export function createPipelineResultTools(
                     })
                     .strict(),
                 description:
-                    'Read a Project Pipeline state, persisted conditions and committed output index. Specify roundId from an event to read that exact generation. Use outputKey to read bounded evidence content. Reads do not advance or retry work. Background lifecycle events are facts; use the original request and current state to decide next steps.'
+                    'Read a Project Pipeline state, persisted conditions and committed output index. Specify roundId from an event to read that exact generation. Use outputKey to read bounded evidence content. Condition detail separates project taskIds and delegatedTaskIds from nodeInstanceId. Use only task IDs with project_get_task. sameRoundRetry is current eligibility, not authorization to replay. Reads do not advance or retry work. Background lifecycle events are facts; use the original request and current state to decide next steps.'
             }
         ),
         tool(
@@ -77,6 +77,10 @@ export function createPipelineResultTools(
                     }
                     return {
                         emitted,
+                        presentation:
+                            emitted > 0
+                                ? 'Resource cards have already been sent to this reply. They render separately from text. You can now refer to them in your final answer without calling this tool again. Any unavailable outputs are listed separately.'
+                                : 'No card was sent. Explain the unavailable outputs or use the evidence to choose another presentation.',
                         unavailable: result.presentationUnavailable,
                         outputs: result.outputs,
                         businessStateChanged: false
@@ -90,7 +94,7 @@ export function createPipelineResultTools(
                     })
                     .strict(),
                 description:
-                    'Present selected committed Pipeline outputs as resource/file cards in this reply. Select exact keys from the event or project_get_pipeline. No arbitrary URLs, paths, task acceptance, export or new execution. If no renderer is available, read the evidence and explain what is available. Choose presentation appropriate to the user.'
+                    'Present selected committed Pipeline outputs as resource/file cards in this reply. Select exact keys from the event or project_get_pipeline. A positive emitted count means the cards are already part of this reply. Repeating the same selection does not add another copy. No arbitrary URLs, paths, task acceptance, export or new execution. If no renderer is available, read the evidence and explain what is available. Choose presentation appropriate to the user.'
             }
         )
     ]

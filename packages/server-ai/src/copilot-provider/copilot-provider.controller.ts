@@ -27,9 +27,11 @@ import {
     Controller,
     ForbiddenException,
     Get,
+    Header,
     HttpCode,
     HttpStatus,
     Param,
+    Patch,
     Post,
     Put,
     Delete,
@@ -57,6 +59,15 @@ import { ProviderManagement } from '../copilot/provider-management.guard'
 import { ProviderEditGuard } from './access/provider-edit.guard'
 import { publicConnectionProvider } from './access/public-connection'
 import { pick } from 'lodash'
+import {
+    connectionTest,
+    connectionUpdate,
+    ConnectionTest,
+    ConnectionUpdate,
+    invalidSettings,
+    privateRevision,
+    privateSettings
+} from './private-connection'
 
 type ProviderWriteInput = Partial<ICopilotProvider> & {
     validationTarget?: ProviderCredentialValidationTarget
@@ -169,6 +180,54 @@ export class CopilotProviderController extends CrudController<CopilotProvider> {
             )
         )
         return publicConnectionProvider(saved)
+    }
+
+    private async privateProvider(id: string, revision?: string) {
+        const provider = await this.service.findOne(id, { relations: ['copilot'] })
+        privateRevision(provider, provider.copilot, revision)
+        return provider
+    }
+
+    private editor(provider: CopilotProvider) {
+        const strategy = this.providersService.getProvider(
+            provider.providerName,
+            true,
+            RequestContext.getOrganizationId()
+        )
+        return privateSettings(provider, strategy)
+    }
+
+    @ProviderManagement(ProviderEditGuard)
+    @Get(':id/connection-settings')
+    @Header('Cache-Control', 'no-store')
+    async getConnectionSettings(@Param('id', UUIDValidationPipe) id: string) {
+        return this.editor(await this.privateProvider(id)).settings
+    }
+
+    @ProviderManagement(ProviderEditGuard)
+    @Post(':id/connection-settings/test')
+    @HttpCode(HttpStatus.OK)
+    async testConnectionSettings(
+        @Param('id', UUIDValidationPipe) id: string,
+        @Body(new ZodValidationPipe(connectionTest, invalidSettings)) input: ConnectionTest
+    ) {
+        const provider = await this.privateProvider(id, input.revision)
+        await this.editor(provider).validate(input)
+        return { verified: true }
+    }
+
+    @ProviderManagement(ProviderEditGuard)
+    @Patch(':id/connection-settings')
+    async updateConnectionSettings(
+        @Param('id', UUIDValidationPipe) id: string,
+        @Body(new ZodValidationPipe(connectionUpdate, invalidSettings)) input: ConnectionUpdate
+    ) {
+        const provider = await this.privateProvider(id, input.revision)
+        const credentials = Object.keys(input.changes ?? {}).length
+            ? await this.editor(provider).validate(input)
+            : undefined
+        await this.service.updatePrivateConnection(provider, input.revision, input.connectionName, credentials)
+        return { updated: true }
     }
 
     @ProviderManagement(ProviderEditGuard)

@@ -3,7 +3,7 @@ import { AuthorizationService } from '@xpert-ai/server-core'
 import { resolveTaskReadAccess } from './project-task-read-access'
 import { taskViewTaskColumns, taskViewExecutionColumns } from '../views/task-data/task-view.columns'
 import { latestTaskExecutor } from '../runtime/project-task-executor'
-import { readProjectTaskDelegations } from './project-task-delegations'
+import { readProjectTaskDelegations, readTimelineParents } from './project-task-delegations'
 import { projectTaskRuntimeError } from '../runtime/project-task-runtime.errors'
 import { observeProjectTaskInvocations } from '../runtime/project-task-invocation-view'
 // Task graph reads never acquire projection locks or invoke plugin callbacks.
@@ -135,8 +135,12 @@ export class ProjectTaskGraphService {
             page: { limit: input.limit, before: before ? { id: before.id, createdAt: before.createdAt } : undefined }
         })
         const hasNext = graph.executions.length > input.limit
+        const items = graph.executions.slice(0, input.limit)
+        const parents = await readTimelineParents(this.tasks.manager, context, items)
         return {
-            items: graph.executions.slice(0, input.limit),
+            items: items.map((item) =>
+                parents.has(item.id) ? { ...item, timelineParent: parents.get(item.id) } : item
+            ),
             next: hasNext ? graph.executions[input.limit - 1].id : null
         }
     }

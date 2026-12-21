@@ -10,8 +10,6 @@ import {
   entryOnboardingReturnUrl,
   nextOrganizationEntryTask
 } from '@cloud/app/@core/services/organization-entry-onboarding'
-import { ApplicationSetupNavigation } from '@cloud/app/@shared/applications/application-setup-navigation'
-
 @Component({
   standalone: true,
   selector: 'xp-organization-entry',
@@ -61,28 +59,6 @@ export class OrganizationEntryComponent {
   #epoch = 0
   #loadVersion = 0
   readonly saveBosiDraft = (progress: PersonalBosiOnboardingProgress) => this.entry.saveBosi(progress)
-  readonly applicationNavigation: ApplicationSetupNavigation = {
-    current: () => this.entry.context()?.applications?.currentApplication ?? null,
-    busy: () => this.busy(),
-    completed: () => this.entry.context()?.applications?.status === 'completed',
-    select: async (app) => {
-      await this.entry.saveApplications(this.entry.context()?.applications?.selectedApplications ?? [], app)
-    },
-    finish: (applications) =>
-      this.act(async () => {
-        if (!this.applicationNavigation.completed()) {
-          await this.entry.saveApplications(applications, this.applicationNavigation.current())
-        }
-        await this.entry.completeApplications()
-        await this.advance()
-      }),
-    defer: () =>
-      this.act(async () => {
-        await this.entry.defer('applications')
-        await this.advance()
-      })
-  }
-
   constructor() {
     effect(() => {
       const scope = this.#scope()

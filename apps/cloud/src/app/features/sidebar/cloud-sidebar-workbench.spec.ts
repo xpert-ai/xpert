@@ -8,7 +8,7 @@ import { Store, ViewExtensionApiService } from '../../@core'
 import { XpertPublicationService } from '../../@core/services/xpert-publication.service'
 import { BosiWorkbenchViewUrlState } from '../chat/bosi/bosi-workbench-view-url-state.service'
 import { BosiActiveThread } from '../chat/bosi/bosi-conversation-scope'
-import { injectChatkitWorkbenchViews } from '../chat/bosi/conversation-detail/chatkit/views'
+import { injectChatkitWorkbenchViews, injectWorkbenchPermissions } from '../chat/bosi/conversation-detail/chatkit/views'
 import {
   ASSISTANT_LIBRARY_VIEW as files,
   ASSISTANT_SETTINGS_VIEW as settings,
@@ -83,18 +83,31 @@ describe('Assistant Workbench resources', () => {
 describe('live Workbench menus', () => {
   const getSlotViews = jest.fn()
   const permissions = signal(0)
-  const roles = new BehaviorSubject<string[]>([])
+  const roles = new BehaviorSubject<{ permission: string; enabled: boolean }[]>([])
+  const organization = new BehaviorSubject('org')
+  const user = new BehaviorSubject({ id: 'user', tenantId: 'tenant' })
   const url = signal(route)
   const menu = (bosi = false) =>
     TestBed.runInInjectionContext(() => injectWorkbenchMenu({ assistant: () => assistant, bosi, url, permissions }))
   beforeEach(() => {
     getSlotViews.mockReset()
+    roles.next([{ permission: 'edit', enabled: true }])
+    organization.next('org')
+    user.next({ id: 'user', tenantId: 'tenant' })
     url.set(route)
     TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot()],
       providers: [
         provideRouter([{ path: '**', children: [] }]),
-        { provide: Store, useValue: { organizationId: 'org', userRolePermissions$: roles } },
+        {
+          provide: Store,
+          useValue: {
+            organizationId: 'org',
+            userRolePermissions$: roles,
+            user$: user,
+            selectOrganizationId: () => organization
+          }
+        },
         { provide: ViewExtensionApiService, useValue: { getSlotViews } }
       ]
     })
@@ -142,7 +155,9 @@ describe('live Workbench menus', () => {
   it('refreshes the menu and ChatKit host together after publishing this assistant only', () => {
     url.set('/chat/x/helper/c')
     getSlotViews.mockReturnValue(of([view(files)]))
-    const current = menu()
+    const current = TestBed.runInInjectionContext(() =>
+      injectWorkbenchMenu({ assistant: () => assistant, bosi: false, url, permissions: injectWorkbenchPermissions() })
+    )
     const host = TestBed.runInInjectionContext(() =>
       injectChatkitWorkbenchViews({ hostId: () => assistant.id, scope: () => ({}) })
     )
@@ -150,11 +165,17 @@ describe('live Workbench menus', () => {
     TestBed.flushEffects()
     publications.next({ assistantId: 'other', organizationId: 'org' })
     publications.next({ assistantId: 'assistant', organizationId: 'other' })
+    roles.next([{ permission: 'edit', enabled: true }])
     TestBed.flushEffects()
     expect(getSlotViews).toHaveBeenCalledTimes(2)
     expect(keys(host())).toEqual([files])
-    getSlotViews.mockReturnValue(of([view(settings)]))
+    const pending = new Subject<XpertExtensionViewManifest[]>()
+    getSlotViews.mockReturnValue(pending)
     publications.next({ assistantId: 'assistant', organizationId: 'org' })
+    TestBed.flushEffects()
+    expect(keys(host())).toEqual([files])
+    pending.next([view(settings)])
+    pending.complete()
     TestBed.flushEffects()
     expect(keys(current.state().items)).toEqual([settings])
     expect(keys(host())).toEqual([settings])
@@ -162,6 +183,48 @@ describe('live Workbench menus', () => {
     roles.next([])
     TestBed.flushEffects()
     expect(host()).toEqual([])
+    expect(current.state().items).toEqual([])
+  })
+  it('withdraws the current view if the server rejects revalidation', () => {
+    getSlotViews.mockReturnValueOnce(of(root)).mockReturnValueOnce(throwError(() => ({ status: 403 })))
+    const host = TestBed.runInInjectionContext(() =>
+      injectChatkitWorkbenchViews({ hostId: () => assistant.id, scope: () => ({}) })
+    )
+    TestBed.flushEffects()
+    expect(keys(host())).toContain(settings)
+    roles.next([])
+    TestBed.flushEffects()
+    expect(host()).toEqual([])
+  })
+  it('discards a previous scope immediately and ignores late responses from superseded requests', () => {
+    const scope = signal({ projectId: 'project' })
+    const pending = new Subject<XpertExtensionViewManifest[]>()
+    getSlotViews
+      .mockReturnValueOnce(of(root))
+      .mockReturnValueOnce(pending)
+      .mockReturnValue(of([view(spaces)]))
+    const views = TestBed.runInInjectionContext(() =>
+      injectChatkitWorkbenchViews({ hostId: () => assistant.id, scope })
+    )
+    TestBed.flushEffects()
+    expect(keys(views())).toContain(files)
+    user.next({ ...user.value })
+    scope.set({ projectId: 'project' })
+    TestBed.flushEffects()
+    expect(getSlotViews).toHaveBeenCalledTimes(1)
+    scope.set({ projectId: 'next' })
+    TestBed.flushEffects()
+    expect(views()).toEqual([])
+    organization.next('other')
+    TestBed.flushEffects()
+    pending.next(root)
+    expect(keys(views())).toEqual([spaces])
+    user.next({ id: 'another', tenantId: 'tenant' })
+    expect(views()).toEqual([])
+    TestBed.flushEffects()
+    expect(keys(views())).toEqual([spaces])
+    user.next({ id: 'another', tenantId: 'other' })
+    expect(views()).toEqual([])
   })
   it.each([true, false])(
     'opens project settings at the assistant root and preserves the original URL for history (Bosi %s)',

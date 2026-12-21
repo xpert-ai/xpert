@@ -26,7 +26,6 @@ export class AssistantSettingsAccessPolicy {
             ctx.tenantId === RequestContext.currentTenantId() &&
             ctx.organizationId === RequestContext.getOrganizationId() &&
             ctx.userId === RequestContext.currentUserId() &&
-            !ctx.runtimeScope?.projectId &&
             ctx.permissions?.includes(AIPermissionsEnum.XPERT_EDIT) === true &&
             RequestContext.currentUser()?.type === UserType.USER &&
             RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT, false) &&

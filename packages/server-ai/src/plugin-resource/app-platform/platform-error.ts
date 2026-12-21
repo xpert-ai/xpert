@@ -23,6 +23,8 @@ export const platformFailureCodes = [
     'application_update_conflict',
     'application_update_forbidden',
     'application_tool_binding_unavailable',
+    'system_integration_required',
+    'system_integration_unavailable',
     'application_project_limit',
     'application_upload_limit',
     'application_concurrency_limit',

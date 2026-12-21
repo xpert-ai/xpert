@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { resolveI18nText, TAvatar } from '@xpert-ai/contracts'
-import { yaml } from '@xpert-ai/server-common'
+import { parseTemplateDsl } from './utils/template-dsl'
 
 export type XpertTemplateDslMetadata = {
     title?: string
@@ -24,7 +24,7 @@ export function readXpertTemplateDslMetadata(dslContent: string, language: strin
 function parseMetadata(dslContent: string, language: string): XpertTemplateDslMetadata {
     let document: unknown
     try {
-        document = yaml.parse(dslContent)
+        document = parseTemplateDsl(dslContent)
     } catch {
         return {}
     }

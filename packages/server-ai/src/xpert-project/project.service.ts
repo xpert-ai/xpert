@@ -9,6 +9,7 @@ import { XpertProjectTypeService } from './services/project-type.service'
 import {
     findMyProjects,
     findAvailableProjects,
+    findPublicAssistantProjects,
     findAvailableProjectTypes,
     type AvailableProjectQuery
 } from './services/project-list-query'
@@ -317,6 +318,14 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         return findAvailableProjects(this.repository, await this.resolveAccessibleCurrentXpert(input.xpertId), input)
     }
 
+    async findPublicAssistantProjects(input: Pick<AvailableProjectQuery, 'xpertId' | 'filter' | 'skip' | 'take'>) {
+        return findPublicAssistantProjects(
+            this.repository,
+            await this.resolveAccessibleCurrentXpert(input.xpertId),
+            input
+        )
+    }
+
     async listAssistantProjects(input: AvailableProjectQuery) {
         const assistant = await this.resolveAccessibleCurrentXpert(input.xpertId)
         const [page, types] = await Promise.all([
@@ -328,7 +337,6 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
 
     async addXpert(id: string, xpertId: string, viewAssistantId?: string) {
         const { project } = await this.accessService.assertCanManage(id)
-        const withXperts = await this.findOne({ where: { id }, relations: ['xperts'] })
         const xpert = await this.resolveAccessibleCurrentXpert(xpertId, viewAssistantId)
         if ((xpert.organizationId ?? null) !== (project.organizationId ?? null)) {
             throw new BadRequestException(
@@ -338,17 +346,20 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
             )
         }
 
-        await this.xpertBindingService.normalize(withXperts)
-        const xpertExists = this.xpertBindingService.contains(withXperts, xpert)
-        if (xpertExists) {
-            this.#logger.warn(`Xpert with id ${xpertId} already exists in project ${id}`)
+        return this.xpertBindingService.changeMembers(id, async (withXperts, manager) => {
+            await this.accessService.assertCanManage(id)
+            await this.xpertBindingService.normalize(withXperts)
+            const xpertExists = this.xpertBindingService.contains(withXperts, xpert)
+            if (xpertExists) {
+                this.#logger.warn(`Xpert with id ${xpertId} already exists in project ${id}`)
+                return withXperts
+            }
+
+            withXperts.xperts.push(xpert)
+            await manager.getRepository(XpertProject).save({ id, xperts: withXperts.xperts, updatedAt: new Date() })
+
             return withXperts
-        }
-
-        withXperts.xperts.push(xpert)
-        await this.repository.save({ id, xperts: withXperts.xperts })
-
-        return withXperts
+        })
     }
 
     /** @deprecated Legacy client wrapper. Adds the requested Xpert as a peer; it does not select a default. */
@@ -358,54 +369,55 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
 
     async removeXpert(id: string, xpertId: string) {
         await this.accessService.assertCanManage(id)
-        const project = await this.findOne({
-            where: { id },
-            relations: ['xperts']
-        })
-        const currentXpert = await this.xpertBindingService.resolveCurrentById(xpertId, {
-            tenantId: project.tenantId,
-            organizationId: project.organizationId
-        })
-        const removedXpertIds = project.xperts
-            .filter(
-                (linkedXpert) =>
-                    linkedXpert.id === xpertId ||
-                    (currentXpert ? this.xpertBindingService.isSameXpert(linkedXpert, currentXpert) : false)
-            )
-            .map((linkedXpert) => linkedXpert.id)
-        if (removedXpertIds.length === 0) {
-            this.#logger.warn(`Xpert with id ${xpertId} does not exist in project ${id}`)
-            return project
-        }
-
-        project.xperts = project.xperts.filter((linkedXpert) => !removedXpertIds.includes(linkedXpert.id))
-        const defaultId = project.settings?.defaultAssistantId
-        if (defaultId && project.settings) {
-            const defaultXpert = await this.xpertBindingService.resolveCurrentById(defaultId, {
+        return this.xpertBindingService.changeMembers(id, async (project, manager) => {
+            await this.accessService.assertCanManage(id)
+            const currentXpert = await this.xpertBindingService.resolveCurrentById(xpertId, {
                 tenantId: project.tenantId,
                 organizationId: project.organizationId
             })
-            if (
-                removedXpertIds.includes(defaultId) ||
-                (currentXpert && defaultXpert && this.xpertBindingService.isSameXpert(defaultXpert, currentXpert))
-            ) {
-                delete project.settings.defaultAssistantId
+            const removedXpertIds = project.xperts
+                .filter(
+                    (linkedXpert) =>
+                        linkedXpert.id === xpertId ||
+                        (currentXpert ? this.xpertBindingService.isSameXpert(linkedXpert, currentXpert) : false)
+                )
+                .map((linkedXpert) => linkedXpert.id)
+            if (removedXpertIds.length === 0) {
+                this.#logger.warn(`Xpert with id ${xpertId} does not exist in project ${id}`)
+                return project
             }
-        }
-        await this.repository.save({ id, xperts: project.xperts, settings: project.settings })
-        const taskXpertIds = [xpertId, ...removedXpertIds]
-        if (currentXpert) taskXpertIds.push(currentXpert.id)
-        await this.repository.manager.getRepository(XpertTask).update(
-            { projectId: id, xpertId: In([...new Set(taskXpertIds)]) },
-            {
-                status: ScheduleTaskStatus.PAUSED,
-                statusReason: t('server-ai:Error.ProjectTaskXpertRemoved', {
-                    defaultValue: 'The scheduled Xpert is no longer part of this Project'
-                })
-            }
-        )
 
-        return project
+            project.xperts = project.xperts.filter((linkedXpert) => !removedXpertIds.includes(linkedXpert.id))
+            const defaultId = project.settings?.defaultAssistantId
+            if (defaultId && project.settings) {
+                const defaultXpert = await this.xpertBindingService.resolveCurrentById(defaultId, {
+                    tenantId: project.tenantId,
+                    organizationId: project.organizationId
+                })
+                if (
+                    removedXpertIds.includes(defaultId) ||
+                    (currentXpert && defaultXpert && this.xpertBindingService.isSameXpert(defaultXpert, currentXpert))
+                ) {
+                    delete project.settings.defaultAssistantId
+                }
+            }
+            await manager
+                .getRepository(XpertProject)
+                .save({ id, xperts: project.xperts, settings: project.settings, updatedAt: new Date() })
+            const taskXpertIds = [xpertId, ...removedXpertIds]
+            if (currentXpert) taskXpertIds.push(currentXpert.id)
+            await manager.getRepository(XpertTask).update(
+                { projectId: id, xpertId: In([...new Set(taskXpertIds)]) },
+                {
+                    status: ScheduleTaskStatus.PAUSED,
+                    statusReason: t('server-ai:Error.ProjectTaskXpertRemoved', {
+                        defaultValue: 'The scheduled Xpert is no longer part of this Project'
+                    })
+                }
+            )
+
+            return project
+        })
     }
 
     private async resolveAccessibleCurrentXpert(xpertId: string, viewAssistantId?: string): Promise<IXpert> {

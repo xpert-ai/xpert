@@ -9,14 +9,13 @@ import { Store } from '../../@core/state'
 import { OnboardingProgressService } from '../../@core/services/onboarding-progress.service'
 import { onboardGuard } from '../../@core/guards/onboard.guard'
 import { setupApplicationsGuard } from '../apps/setup-applications.guard'
-import { SetupApplicationsService } from '../../@core/services/setup-applications.service'
 import { onboardingModelGuard } from './onboarding-model.guard'
 
 @Component({ standalone: true, template: 'Setup' })
 class Page {}
 
 describe('onboarding reload routing', () => {
-  const onboarding = { restore: jest.fn() }
+  const onboarding = { restore: jest.fn(), applicationContext: async () => ({ organization: { id: 'default' } }) }
   const store = { token: 'authenticated', setOrganizationScope: jest.fn() }
   const tenants = { getOnboard: () => of({ tenant: { id: 'tenant' } }) }
   beforeEach(() => {
@@ -37,7 +36,6 @@ describe('onboarding reload routing', () => {
         { provide: TenantService, useValue: tenants },
         { provide: Store, useValue: store },
         { provide: OnboardingProgressService, useValue: onboarding },
-        { provide: SetupApplicationsService, useValue: { context: () => of({ organization: { id: 'default' } }) } },
         { provide: ToastrService, useValue: { error: jest.fn() } }
       ]
     })

@@ -9,6 +9,7 @@ import { NotFoundException } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
+import { In, type FindOperator } from 'typeorm'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { PluginApplicationSuiteService } from './plugin-application-suite.service'
 import { XpertService } from '../../xpert/xpert.service'
@@ -87,6 +88,11 @@ async function harness(definitionSuite = suite) {
     }
     const xperts = {
         assertCanAuthorById: jest.fn(async (_id: string) => undefined),
+        findAll: jest.fn(async ({ where }: { where: { workspaceId: string; id: FindOperator<string[]> }[] }) => ({
+            items: [...teams.values()].filter((team) =>
+                where.some(({ workspaceId, id }) => team.workspaceId === workspaceId && id.value.includes(team.id))
+            )
+        })),
         getTeam: jest.fn(async (id: string) => {
             const team = teams.get(id)
             if (!team) throw new NotFoundException()
@@ -159,6 +165,31 @@ describe('application suite standalone Assistant provisioning', () => {
         expect(h.bus.execute).not.toHaveBeenCalled()
         for (const [, draft] of h.xperts.saveDraft.mock.calls) expect(draft.team.copilotModel).toEqual(primaryModel)
         for (const assistant of h.teams.values()) expect(assistant.copilotModel).toEqual(primaryModel)
+    })
+
+    it('batches health reads by workspace and fails closed on denied access', async () => {
+        const h = await harness()
+        await h.service.ensure(application, h.installation, h.installation.workspaceId)
+        h.xperts.getTeam.mockClear()
+        const { resourceRefs, xpertId, workspaceId } = h.installation
+        const standalone = resourceRefs['role:master_data']
+        resourceRefs['workspace:role:master_data'] = 'original-workspace'
+        h.teams.get(standalone).workspaceId = 'original-workspace'
+        await expect(h.service.healthy(application, h.installation)).resolves.toBe(true)
+        expect(h.xperts.getTeam).not.toHaveBeenCalled()
+        expect(h.xperts.findAll).toHaveBeenCalledTimes(1)
+        expect(h.xperts.findAll).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: [
+                    { workspaceId, id: In([xpertId, resourceRefs['role:quality']]) },
+                    { workspaceId: 'original-workspace', id: In([standalone]) }
+                ],
+                relations: ['agent'],
+                loadEagerRelations: false
+            })
+        )
+        h.xperts.findAll.mockRejectedValueOnce(new Error('denied'))
+        await expect(h.service.healthy(application, h.installation)).resolves.toBe(false)
     })
 
     it('preserves explicit standalone workspace associations across health checks and repair', async () => {

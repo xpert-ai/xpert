@@ -52,11 +52,12 @@
   <ng-template #tools>
     <div
       class="flex min-w-0 flex-wrap items-center gap-2 @xl/explore:justify-end"
-      [class]="expertView ? '@max-sm/explore:[&>button]:px-1' : ''"
+      [class]="
+        expertView
+          ? '@max-sm/explore:[&>button]:px-1'
+          : '@max-xl/explore:w-full @max-xl/explore:[&>button]:flex-auto @max-xl/explore:[&>button]:px-2'
+      "
     >
-      @if (!expertView) {
-        <ng-container [ngTemplateOutlet]="actions" />
-      }
       @if (templatesView && templateSourceGroups().length) {
         <button
           z-button
@@ -66,7 +67,7 @@
           z-menu
           zPlacement="bottomRight"
           [zMenuTriggerFor]="sourceMenu"
-          class="max-w-full cursor-pointer"
+          class="max-w-full cursor-pointer text-sm font-normal"
         >
           <span class="truncate">{{
             'XP.Explore.AgentSquare.TemplateSource.' + (selectedTemplateSources()[0] || 'Label') | translate
@@ -145,10 +146,13 @@
       <ng-container [ngTemplateOutlet]="tools" />
     </xp-expert-directory>
   } @else {
-    <header class="mb-2 flex flex-wrap items-center justify-between gap-2">
-      <span class="text-sm text-muted-foreground" role="status">
-        {{ 'XP.Explore.Directory.Count' | translate: { count: total } }}
-      </span>
+    <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 @max-xl/explore:basis-full">
+        <span class="mr-auto text-sm text-muted-foreground tabular-nums" role="status">
+          {{ 'XP.Explore.Directory.Count' | translate: { count: total } }}
+        </span>
+        <ng-container [ngTemplateOutlet]="actions" />
+      </div>
       <ng-container [ngTemplateOutlet]="tools" />
     </header>
   }
@@ -180,7 +184,9 @@
       <z-icon zType="huge-loader" class="animate-spin" />
     </div>
   } @else if (catalogRows().length) {
-    @if (!expertView) {
+    @if (templatesView) {
+      <xp-template-directory [rows]="visibleTemplates()" />
+    } @else if (!expertView) {
       <xp-explore-resource-list [rows]="catalogRows()" />
     }
     @if (total > catalogRows().length) {
@@ -190,6 +196,7 @@
           zType="ghost"
           type="button"
           class="cursor-pointer text-muted-foreground"
+          [class]="templatesView ? 'font-normal' : ''"
           [zDisabled]="expertView && loadingMoreExperts()"
           [zLoading]="expertView && loadingMoreExperts()"
           (click)="expertView ? loadExperts(undefined, true) : visibleTemplateCount.set(visibleTemplateCount() + 24)"

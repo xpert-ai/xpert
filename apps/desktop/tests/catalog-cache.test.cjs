@@ -17,33 +17,32 @@ test('tab visits reuse independent catalogs, including empty results', async () 
     calls.push(kind)
     return kind === 'templates' ? [] : [{ id: kind, kind }]
   })
-  for (const kind of ['experts', 'applications', 'templates', 'experts', 'templates', 'applications'])
-    await cache.load(kind)
-  assert.deepEqual(calls, ['experts', 'applications', 'templates'])
+  for (const kind of ['experts', 'templates', 'experts', 'templates']) await cache.load(kind)
+  assert.deepEqual(calls, ['experts', 'templates'])
   assert.equal(cache.getSnapshot('experts').items[0].id, 'experts')
-  assert.equal(cache.getSnapshot('applications').items[0].id, 'applications')
+  assert.equal(cache.getSnapshot('applications').loading, false)
   assert.deepEqual(cache.getSnapshot('templates'), { items: [], loading: false, error: '' })
   assert.equal(cache.getSnapshot('plugins').loading, false)
 })
 
 test('rapid switching reuses pending loads and keeps late responses in their own tabs', async () => {
-  const requests = { experts: deferred(), applications: deferred() }
+  const requests = { experts: deferred(), templates: deferred() }
   const calls = []
   const cache = createCatalogCache((kind) => {
     calls.push(kind)
     return requests[kind].promise
   })
   const experts = cache.load('experts')
-  const apps = cache.load('applications')
+  const templates = cache.load('templates')
   await cache.load('experts')
-  await cache.load('applications')
-  assert.deepEqual(calls, ['experts', 'applications'])
-  requests.applications.resolve([{ id: 'app', kind: 'applications' }])
-  await apps
+  await cache.load('templates')
+  assert.deepEqual(calls, ['experts', 'templates'])
+  requests.templates.resolve([{ id: 'template', kind: 'templates' }])
+  await templates
   assert.equal(cache.getSnapshot('experts').loading, true)
   requests.experts.resolve([{ id: 'expert', kind: 'experts' }])
   await experts
-  assert.equal(cache.getSnapshot('applications').items[0].id, 'app')
+  assert.equal(cache.getSnapshot('templates').items[0].id, 'template')
   assert.equal(cache.getSnapshot('experts').items[0].id, 'expert')
 })
 
@@ -212,8 +211,8 @@ test('reopening a fresh session catalog reuses cards and deduplicates scoped art
     fetches++
     return []
   })
-  await cache.load('applications')
-  await cache.load('applications')
+  await cache.load('experts')
+  await cache.load('experts')
   assert.equal(fetches, 1)
   const pending = deferred()
   let imageFetches = 0
@@ -221,10 +220,10 @@ test('reopening a fresh session catalog reuses cards and deduplicates scoped art
     imageFetches++
     return pending.promise
   }
-  const a = cache.images('cover', read)
-  const b = cache.images('cover', read)
-  pending.resolve({ cover: 'preview' })
-  assert.equal((await a).cover, 'preview')
+  const a = cache.images('avatar', read)
+  const b = cache.images('avatar', read)
+  pending.resolve({ avatar: 'preview' })
+  assert.equal((await a).avatar, 'preview')
   assert.equal(await b, await a)
   assert.equal(imageFetches, 1)
 })
@@ -234,14 +233,12 @@ test('stale catalog renders cached cards while refreshing and removes them on ac
   t.mock.method(Date, 'now', () => now)
   const blocked = deferred()
   let calls = 0
-  const cache = createCatalogCache(async () =>
-    ++calls === 1 ? [{ id: 'card', kind: 'applications' }] : blocked.promise
-  )
-  await cache.load('applications')
+  const cache = createCatalogCache(async () => (++calls === 1 ? [{ id: 'card', kind: 'experts' }] : blocked.promise))
+  await cache.load('experts')
   now += 31000
-  const refreshing = cache.load('applications')
-  assert.equal(cache.getSnapshot('applications').items.length, 1)
+  const refreshing = cache.load('experts')
+  assert.equal(cache.getSnapshot('experts').items.length, 1)
   blocked.reject(Object.assign(new Error('Forbidden'), { status: 403 }))
   await refreshing
-  assert.deepEqual(cache.getSnapshot('applications').items, [])
+  assert.deepEqual(cache.getSnapshot('experts').items, [])
 })

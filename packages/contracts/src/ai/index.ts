@@ -137,6 +137,7 @@ export * from './assistant-trigger.model'
 
 export * from './execution-source.model'
 export * from './cli-execution.model'
+export * from './coding-tool-catalog.model'
 export * from './model-execution.model'
 export * from './model-execution-parameters.model'
 export * from './computer-codex-isolation.model'
@@ -150,7 +151,7 @@ export * from './chat-group.model'
 export * from './chat-group-entity.model'
 export * from './conversation-entry.model'
 
-export type { ThreadActivitySnapshot, ThreadActivityError } from './thread-activity.model'
+export type { BackgroundTaskSummary, ThreadActivitySnapshot, ThreadActivityError } from './thread-activity.model'
 
 export * from './template-installation.model'
 

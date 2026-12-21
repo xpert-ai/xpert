@@ -97,7 +97,14 @@ export function projectOrchestration(draft: TXpertTeamDraft, revision: string) {
             avatar: publicAgentAvatar(
                 entity.avatar ?? (primary ? (draft.team.agent?.avatar ?? draft.team.avatar) : undefined)
             ),
-            copilotModel: publicModel(primary ? (draft.team.copilotModel ?? entity.copilotModel) : entity.copilotModel),
+            defaultModelRole: primary
+                ? draft.team.options?.modelSelection?.defaultModelRole
+                : entity.options?.defaultModelRole,
+            copilotModel: publicModel(
+                primary
+                    ? (entity.copilotModel ?? draft.team.agent?.copilotModel ?? draft.team.copilotModel)
+                    : entity.copilotModel
+            ),
             ...projectAdvanced(entity),
             disableMessageHistory: !!options?.disableMessageHistory,
             sensitive: !!config?.interruptBefore?.includes(name),

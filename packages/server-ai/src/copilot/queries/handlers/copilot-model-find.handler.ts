@@ -1,5 +1,5 @@
-import { DEFAULT_MODEL_DEFINITIONS } from '@xpert-ai/contracts'
 import {
+    DEFAULT_MODEL_DEFINITIONS,
     AiModelTypeEnum,
     FetchFrom,
     ICopilotProviderModel,
@@ -183,19 +183,38 @@ export class FindCopilotModelsHandler implements IQueryHandler<FindCopilotModels
             // }
         }
 
-        for (const { role } of DEFAULT_MODEL_DEFINITIONS) {
-            const resolved = await this.roleDefaults.resolve(tenantId, organizationId ?? null, role)
-            for (const entry of copilotSchemas) {
-                entry.configuredDefaultRoles = [...(entry.configuredDefaultRoles ?? []), role]
-                if (resolved.binding?.copilotId === entry.id) {
-                    entry.defaultModels = { ...entry.defaultModels, [role]: { ...resolved.binding } }
-                }
+        const catalog =
+            command.catalogMode === CopilotModelCatalogMode.Available
+                ? await this.filterAvailableCopilots(
+                      copilotSchemas,
+                      tenantId,
+                      organizationId,
+                      command.type,
+                      command.accessUserId
+                  )
+                : copilotSchemas
+        if (!catalog.length) return catalog
+
+        const roles = DEFAULT_MODEL_DEFINITIONS.filter(({ modelType }) => modelType === command.type).map(
+            ({ role }) => role
+        )
+        const defaults = await this.roleDefaults.resolveMany(tenantId, organizationId ?? null, roles)
+        for (const entry of catalog) {
+            entry.configuredDefaultRoles = [...roles]
+            entry.defaultModels = {}
+            if (entry.visibility === 'private') continue
+            for (const role of roles) {
+                const binding = defaults.get(role)?.binding
+                if (!binding || binding.copilotId !== entry.id || binding.modelType !== command.type) continue
+                if (
+                    entry.providerWithModels.models.some(
+                        (m) => m.model === binding.model && m.model_type === binding.modelType
+                    )
+                )
+                    entry.defaultModels[role] = { ...binding }
             }
         }
-
-        return command.catalogMode === CopilotModelCatalogMode.Available
-            ? this.filterAvailableCopilots(copilotSchemas, tenantId, organizationId, command.type, command.accessUserId)
-            : copilotSchemas
+        return catalog
     }
 
     private async filterAvailableCopilots(

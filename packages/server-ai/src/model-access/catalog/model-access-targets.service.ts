@@ -34,7 +34,7 @@ export class ModelAccessTargetsService {
         private readonly publicationRepository: Repository<ModelGatewayPublication>
     ) {}
 
-    async loadVisibleCatalogTargets(organizationId: string | null): Promise<ModelTarget[]> {
+    async loadVisibleCatalogTargets(organizationId: string | null, tenantOnly = false): Promise<ModelTarget[]> {
         const tenantId = requireTenant()
         const catalogs = await Promise.all(
             Object.values(AiModelTypeEnum).map(async (modelType) => {
@@ -49,40 +49,37 @@ export class ModelAccessTargetsService {
                 return { available, management }
             })
         )
-        const targets = new Map<string, ModelTarget>()
-        const addTargets = async (catalog: CopilotWithProviderDto[], listedForRequest: boolean) => {
+        // Both catalogs can contain the same model. Merge the request flag before doing any I/O.
+        const candidates = new Map<
+            string,
+            Pick<ModelTarget, 'tenantId' | 'copilotId' | 'copilotModelId' | 'modelType' | 'listedForRequest'>
+        >()
+        const collect = (catalog: CopilotWithProviderDto[], listedForRequest: boolean) => {
             for (const copilot of catalog) {
                 const copilotId = copilot.id
-                const copilotOrganizationId = copilot.organizationId ?? null
-                if (!copilotId || (copilotOrganizationId && copilotOrganizationId !== organizationId)) {
-                    continue
-                }
+                const scope = copilot.organizationId ?? null
+                if (!copilotId || (scope && (tenantOnly || scope !== organizationId))) continue
                 for (const model of copilot.providerWithModels?.models ?? []) {
-                    const target = await this.loadTarget(
-                        {
-                            tenantId,
-                            copilotId,
-                            copilotModelId: model.model,
-                            modelType: model.model_type
-                        },
-                        organizationId
-                    )
-                    if (!target) {
-                        continue
-                    }
-                    const key = modelKey(target)
-                    targets.set(key, {
-                        ...target,
-                        listedForRequest: listedForRequest || targets.get(key)?.listedForRequest === true
+                    const input = { tenantId, copilotId, copilotModelId: model.model, modelType: model.model_type }
+                    const key = modelKey({ ...input, organizationId: scope })
+                    candidates.set(key, {
+                        ...input,
+                        listedForRequest: listedForRequest || candidates.get(key)?.listedForRequest === true
                     })
                 }
             }
         }
         for (const catalog of catalogs) {
-            await addTargets(catalog.available, false)
-            await addTargets(catalog.management, true)
+            collect(catalog.available, false)
+            collect(catalog.management, true)
         }
-        return Array.from(targets.values())
+        const inputs = Array.from(candidates.values())
+        const targets = await this.loadTargets(inputs, organizationId)
+        return targets.flatMap((target, i) =>
+            target && (!tenantOnly || !target.organizationId)
+                ? [{ ...target, listedForRequest: inputs[i].listedForRequest }]
+                : []
+        )
     }
 
     async loadTargets(

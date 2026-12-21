@@ -1,3 +1,4 @@
+import { WorkspaceRuntimeModule } from '../../xpert-workspace/runtime/workspace-runtime.module'
 import { XpertProjectAccessModule } from '../../xpert-project/project-access.module'
 import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -7,7 +8,7 @@ import { WorkspaceFilesRuntimeCapabilityService } from './workspace-files-runtim
 
 // File consumers import this module directly; no Agent runtime is required.
 @Module({
-    imports: [CqrsModule, RuntimeCapabilityModule, VolumeModule, XpertProjectAccessModule],
+    imports: [WorkspaceRuntimeModule, CqrsModule, RuntimeCapabilityModule, VolumeModule, XpertProjectAccessModule],
     providers: [WorkspaceFilesRuntimeCapabilityService],
     exports: [WorkspaceFilesRuntimeCapabilityService]
 })

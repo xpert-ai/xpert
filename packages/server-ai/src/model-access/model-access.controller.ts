@@ -25,6 +25,11 @@ export class ModelAccessController {
         return this.service.getCatalog()
     }
 
+    @Get('catalog/plan')
+    async getPlanCatalog() {
+        return this.service.getPlanCatalog()
+    }
+
     @Get('requests/my')
     async getMyRequests() {
         return this.service.findMyRequests()

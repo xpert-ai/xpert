@@ -127,6 +127,7 @@ it('settles an old unlaunched Assistant attempt without dispatching or consuming
         {} as never,
         {} as never,
         {} as never,
+        {} as never,
         {} as never
     )
     const resolve = jest.spyOn(bridge, 'resolve')

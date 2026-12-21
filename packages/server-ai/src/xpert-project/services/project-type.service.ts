@@ -1,4 +1,5 @@
-import { AIPermissionsEnum, resolveI18nText } from '@xpert-ai/contracts'
+import type { ProjectPluginRead } from '../../agent-plugin/catalog/project-plugin-read'
+import { AIPermissionsEnum, type I18nText } from '@xpert-ai/contracts'
 // Invariants: classification is immutable during reconciliation. Plugin providers
 // verify persisted business links; display snapshots never authorize app execution.
 import { projectApplicationDefinitions } from './project-type-metadata'
@@ -37,7 +38,18 @@ import { ListAgentPluginProjectTypesQuery, type InstalledProjectType } from '../
 
 type EntryFocus = { projectId?: string; xpertId?: string; pipelineNodeId?: string }
 type OtherAssistant = { kind: 'other-assistant' }
-type RegisteredType = XpertProjectTypeSummary & { pluginName?: string; appName?: string; scopeKey?: string }
+type RegisteredType = XpertProjectTypeSummary & {
+    pluginName?: string
+    appName?: string
+    scopeKey?: string
+    setupDirectory?: import('@xpert-ai/contracts').ProjectPipelineDirectory
+}
+
+// Catalogs and snapshots outlive a single request. Let each client choose its display language.
+function projectTypeTitle(title: I18nText, key: string): I18nText {
+    if (typeof title === 'string') return title.trim() || key
+    return Object.values(title).some((text) => text?.trim()) ? title : key
+}
 
 @Injectable()
 export class XpertProjectTypeService {
@@ -52,7 +64,7 @@ export class XpertProjectTypeService {
     ) {}
 
     /** Resolve types from effective loaded plugins, retaining provenance for provider validation. */
-    async catalog(): Promise<RegisteredType[]> {
+    async catalog(read?: ProjectPluginRead): Promise<RegisteredType[]> {
         const result: RegisteredType[] = [
             {
                 ...GENERAL_PROJECT_TYPE,
@@ -92,7 +104,7 @@ export class XpertProjectTypeService {
                         applicationKey,
                         projectTypeKey: definition.key,
                         applicationTitle: app.displayName ?? app.name,
-                        title: resolveI18nText(definition.title) ?? definition.key,
+                        title: projectTypeTitle(definition.title, definition.key),
                         icon: definition.icon,
                         binding: definition.binding,
                         taskConcurrency: definition.taskConcurrency,
@@ -100,6 +112,7 @@ export class XpertProjectTypeService {
                         available: true,
                         pluginName,
                         appName: app.name,
+                        ...(app.setupDirectory ? { setupDirectory: app.setupDirectory } : {}),
                         scopeKey: plugin.scopeKey ?? plugin.organizationId
                     })
                 }
@@ -107,7 +120,7 @@ export class XpertProjectTypeService {
         }
         const types = this.queryBus
             ? await this.queryBus.execute<ListAgentPluginProjectTypesQuery, InstalledProjectType[]>(
-                  new ListAgentPluginProjectTypesQuery()
+                  new ListAgentPluginProjectTypesQuery(read)
               )
             : []
         for (const type of types)
@@ -138,15 +151,18 @@ export class XpertProjectTypeService {
             })
             catalog = catalog.filter((type) => types.includes(`${type.applicationKey}:${type.projectTypeKey}`))
         }
-        return { items: catalog.map(({ pluginName, appName, scopeKey, ...type }) => type), defaultProjectType }
+        return {
+            items: catalog.map(({ pluginName, appName, scopeKey, setupDirectory, ...type }) => type),
+            defaultProjectType
+        }
     }
 
     /** Resolve stable keys against live registrations; snapshots cannot restore an unavailable type. */
-    async resolve(ref: XpertProjectTypeRef): Promise<RegisteredType> {
+    async resolve(ref: XpertProjectTypeRef, read?: ProjectPluginRead): Promise<RegisteredType> {
         if (typeof ref?.applicationKey !== 'string' || typeof ref?.projectTypeKey !== 'string') {
             throw new BadRequestException(t('server-ai:Error.ProjectTypeInvalid'))
         }
-        const type = (await this.catalog()).find(
+        const type = (await this.catalog(read)).find(
             (item) => item.applicationKey === ref.applicationKey && item.projectTypeKey === ref.projectTypeKey
         )
         if (!type) throw new NotFoundException(t('server-ai:Error.ProjectTypeUnavailable'))

@@ -13,9 +13,8 @@ jest.mock('@xpert-ai/shadcn-ui', () => ({
     Button: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...props} />
 }))
 
-it('requires confirmation of the displayed version, submits once and removes the handled action', async () => {
-    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
-    const graph = {
+function operationGraph() {
+    return {
         ...approvalGraphFixture(),
         permissions: { canEdit: true, canManage: true },
         instance: {
@@ -28,6 +27,11 @@ it('requires confirmation of the displayed version, submits once and removes the
             updatedAt: new Date().toISOString()
         }
     }
+}
+
+it('requires confirmation of the displayed version, submits once and removes the handled action', async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+    const graph = operationGraph()
     const operationId = '11111111-1111-4111-8111-111111111111'
     const read = jest.mocked(readOperationActions),
         submit = jest.mocked(submitOperationAction)
@@ -98,5 +102,58 @@ it('requires confirmation of the displayed version, submits once and removes the
     } finally {
         await act(async () => root.unmount())
         container.remove()
+    }
+})
+
+it.each([
+    ['RECOVERY_RESULT_NOT_READY', 'recoveryNoResult'],
+    ['RECOVERY_EXECUTION_NOT_SETTLED', 'recoveryWaiting'],
+    ['EXECUTOR_VERSION_CHANGED', 'recoveryChanged'],
+    ['RECOVERY_IN_PROGRESS', 'recoveryChecking'],
+    ['UNRECOGNIZED_ERROR', 'recoveryUnknown']
+] as const)('keeps the %s recovery explanation after polling, with no replay', async (code, expected) => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+    jest.useFakeTimers()
+    const graph = operationGraph()
+    const t = pipelineTexts('zh-Hans')
+    const submit = jest.mocked(submitOperationAction).mockReset()
+    submit.mockRejectedValue(Object.assign(new Error('private details'), { code }))
+    const read = jest.mocked(readOperationActions).mockReset()
+    read.mockResolvedValue({
+        operationId: '11111111-1111-4111-8111-111111111111',
+        messages: [{ en_US: 'Cannot replay' }],
+        items: [
+            {
+                key: 'reconcile-result',
+                version: 'digest',
+                title: { en_US: 'Check result' },
+                confirmation: { en_US: 'Check existing evidence only' }
+            }
+        ]
+    })
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    const reload = jest.fn()
+    document.body.appendChild(container)
+    try {
+        await act(async () =>
+            root.render(<OperationActions graph={graph} node={graph.nodes[0]} locale="zh-Hans" t={t} reload={reload} />)
+        )
+        await act(async () => container.querySelector('label')!.click())
+        const button = container.querySelector<HTMLButtonElement>('button:not([role="checkbox"])')!
+        await act(async () => button.click())
+        await act(async () => {
+            jest.advanceTimersByTime(5000)
+        })
+        expect(read.mock.calls.length).toBeGreaterThan(1)
+        expect(container.querySelector('[role="alert"]')?.textContent).toEqual(t[expected])
+        expect(container.textContent).not.toContain('private details')
+        expect(button.disabled).toBe(true)
+        expect(submit).toHaveBeenCalledTimes(1)
+        expect(reload).not.toHaveBeenCalled()
+    } finally {
+        await act(async () => root.unmount())
+        container.remove()
+        jest.useRealTimers()
     }
 })

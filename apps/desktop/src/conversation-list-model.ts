@@ -2,52 +2,28 @@ import { assistantGroups, type AssistantRow } from './assistant-list-model.ts'
 import type { SidebarState } from './assistant-list-types'
 import type { GroupSummary } from './groups/types'
 
-export type ConversationRow =
-  | { purpose: 'private'; assistant: AssistantRow }
-  | { purpose: 'group'; group: GroupSummary }
-const activityAt = (row: ConversationRow) => {
-  const date =
-    row.purpose === 'group'
-      ? row.group.updatedAt
-      : (row.assistant.activity?.latestConversationAt ?? row.assistant.bot.createdAt)
-  return date ? new Date(date).getTime() || 0 : 0
-}
-const recentFirst = (a: ConversationRow, b: ConversationRow) => activityAt(b) - activityAt(a)
+const timestamp = (date?: string | Date | null) => (date ? new Date(date).getTime() || 0 : 0)
 
-/** Groups participate in the existing pinned/default sections, never in a fixed group-chat section. */
-export function conversationGroups(
-  rows: AssistantRow[],
-  groups: GroupSummary[],
-  sidebar: SidebarState,
-  query: string,
-  archived = false
-) {
-  const sections: {
-    id: string
-    name: string
-    kind: 'pinned' | 'section' | 'domain' | 'unassigned'
-    rows: ConversationRow[]
-  }[] = archived
-    ? []
-    : assistantGroups(rows, sidebar).map((section) => ({
-        ...section,
-        rows: section.rows.map((assistant) => ({ purpose: 'private', assistant }))
-      }))
-  for (const group of groups) {
-    if (
-      group.purpose !== 'group' ||
-      group.archived !== archived ||
-      !`${group.title} ${group.lastMessage}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())
+export function assistantSections(rows: AssistantRow[], sidebar: SidebarState) {
+  const activityAt = (row: AssistantRow) => timestamp(row.activity?.latestConversationAt ?? row.bot.createdAt)
+  return assistantGroups(rows, sidebar).map((section) => ({
+    ...section,
+    rows: section.rows.sort((a, b) => activityAt(b) - activityAt(a))
+  }))
+}
+
+export function groupRows(items: GroupSummary[], archived: boolean, query: string) {
+  const search = query.trim().toLocaleLowerCase()
+  const matches = items
+    .filter(
+      (group) =>
+        group.purpose === 'group' &&
+        group.archived === archived &&
+        `${group.title} ${group.lastMessage}`.toLocaleLowerCase().includes(search)
     )
-      continue
-    const id = group.pinned && !archived ? 'pinned' : ''
-    let section = sections.find((item) => item.id === id)
-    if (!section) {
-      section = { id, name: id ? 'Pinned assistants' : 'Unassigned', kind: id ? 'pinned' : 'unassigned', rows: [] }
-      if (id) sections.unshift(section)
-      else sections.push(section)
-    }
-    section.rows.push({ purpose: group.purpose, group })
+    .sort((a, b) => timestamp(b.updatedAt) - timestamp(a.updatedAt))
+  return {
+    pinned: matches.filter((group) => group.pinned && !archived),
+    recent: matches.filter((group) => !group.pinned || archived)
   }
-  return sections.map((section) => ({ ...section, rows: section.rows.sort(recentFirst) }))
 }

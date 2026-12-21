@@ -19,6 +19,7 @@ import { XpertProjectTaskExecution } from '../entities/project-task-execution.en
 import { XpertProjectAccessService } from '../services/project-access.service'
 import { reviewReport } from './project-task-evidence'
 import { projectTaskDispatchIntentSchema, projectTaskInvocationScope } from './project-task-dispatch.schema'
+import { runtimeToolId } from './project-task-invocation-view'
 import { agentInvocationId, sameInvocationData } from '../../agent-invocation/invocation-runtime'
 
 type ProjectTaskCardInput = {
@@ -212,7 +213,7 @@ export class ProjectTaskCardProvider implements IResourceCardProvider {
                     attempt: attempt.attempt,
                     purpose: attempt.purpose?.type,
                     provider: invocation.request.target.provider,
-                    toolId: invocation.handle?.runner?.tool.id,
+                    toolId: runtimeToolId(invocation.handle),
                     invocationId: invocation.id,
                     status: invocation.status,
                     reviewReportAvailable:

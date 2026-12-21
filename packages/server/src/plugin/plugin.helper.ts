@@ -1,3 +1,4 @@
+import { recordProviderOrigin } from './provider-origin'
 import {
 	hasImmutableArtifact,
 	markImmutableArtifact,
@@ -673,7 +674,7 @@ export async function registerPluginsAsync(opts: XpertPluginModuleOptions = {}, 
 				loaded.splice(existing, 1)
 			}
 			clearPluginLoadFailure(scopeKey, plugin.meta.name, name)
-			loaded.push({
+			const record: LoadedPluginRecord = {
 				providerClaims,
 				tenantId: scope.tenantId,
 				organizationId,
@@ -687,7 +688,19 @@ export async function registerPluginsAsync(opts: XpertPluginModuleOptions = {}, 
 				ctx,
 				baseDir: pluginBaseDir,
 				sdkCompatibilityWarnings
+			}
+			loaded.push(record)
+			const origin = Object.freeze({
+				name: normalizePluginName(name),
+				version: plugin.meta.version,
+				scopeKey,
+				active: () => loaded.includes(record)
 			})
+			for (const entry of declaredPluginProviders(mod)) {
+				const target = resolveStrategyMetadataTarget(entry)
+				recordProviderOrigin(entry, origin)
+				if (target && target !== Object) recordProviderOrigin(target, origin)
+			}
 		} catch (error) {
 			if (error instanceof PluginStartupTimeoutError) throw error
 			const message = appendStageWorkspacePluginError(

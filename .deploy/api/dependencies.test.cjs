@@ -195,12 +195,25 @@ test('missing compiler output is rejected instead of shipping source-only packag
   assert.throws(() => prepareRuntime(destination, root), /ENOENT/)
 })
 
-test('runtime assembly excludes the independently installed Coding Project plugin', (t) => {
-  const { root, destination } = fixture(t)
+const retiredProject = 'packages/plugins/coding-project'
+
+test('the retired Coding Project package stays out of the workspace and API build', () => {
+  const root = path.resolve(__dirname, '../..')
+  assert.equal(fs.existsSync(path.join(root, retiredProject, 'package.json')), false)
+  const { paths } = require('../../tsconfig.base.json').compilerOptions
+  assert.equal(Object.hasOwn(paths, '@xpert-ai/plugin-coding-project'), false)
+  for (const file of ['pnpm-lock.yaml', '.deploy/api/Dockerfile']) {
+    assert.equal(fs.readFileSync(path.join(root, file), 'utf8').includes(retiredProject), false, file)
+  }
+})
+
+test('runtime assembly ignores stale Coding Project artifacts from an earlier build', (t) => {
+  const { root, destination, write } = fixture(t)
+  const layouts = [retiredProject, `dist/${retiredProject}`]
+  for (const layout of layouts) write(`${layout}/index.js`, '// stale plugin')
   prepareRuntime(destination, root)
-  assert.equal(packages.includes('packages/plugins/coding-project'), false)
-  for (const layout of ['packages/plugins/coding-project', 'dist/packages/plugins/coding-project'])
-    assert.equal(fs.existsSync(path.join(destination, layout)), false)
+  assert.equal(packages.includes(retiredProject), false)
+  for (const layout of layouts) assert.equal(fs.existsSync(path.join(destination, layout)), false)
 })
 
 test('runtime assembly carries Skill Engineering views and isolated evaluators in both lookup layouts', (t) => {

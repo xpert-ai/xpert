@@ -5,7 +5,7 @@ import { ChatPanel } from '../ChatPanel'
 import { NativeProjectPage } from './NativeProjectPage'
 import type { OpenConversationAction } from '@xpert-ai/contracts'
 import type { WorkbenchNavigation } from '../workbench-entry'
-import type { AppState } from '../types'
+import type { AppState, ProjectPosition } from '../types'
 import type { useProjectNavigation } from './useProjectNavigation'
 
 type Navigation = ReturnType<typeof useProjectNavigation>
@@ -13,9 +13,13 @@ export function ProjectWorkspace({
   navigation,
   state,
   dark,
+  position,
+  onPosition,
   onOpenWorkbench,
   onOpenConversation
 }: {
+  position?: ProjectPosition
+  onPosition?: (patch: Partial<Omit<ProjectPosition, 'id'>>) => void
   navigation: Navigation
   state: AppState
   dark: boolean
@@ -38,6 +42,8 @@ export function ProjectWorkspace({
         <NativeProjectPage
           scope={{ projectId: project.id, organizationId }}
           project={project}
+          position={position}
+          onPosition={onPosition}
           active={navigation.active && !chat}
           leaveGuard={navigation.leaveGuard}
           error={navigation.error}
@@ -54,6 +60,7 @@ export function ProjectWorkspace({
               dark={dark}
               initialThread={null}
               organizationId={organizationId}
+              preferencesKey={state.profile!.user.id}
               onConversationRead={() => {}}
               onOpenConversation={onOpenConversation}
               onOpenWorkbench={onOpenWorkbench}
@@ -77,10 +84,12 @@ export function ProjectWorkspace({
             key={`${project.id}:${navigation.current.bot.id}:${navigation.current.threadId ?? 'new'}:${navigation.current.executionId ?? ''}`}
             bot={navigation.current.bot}
             projectContext={context}
+            onSessionChange={(session) => navigation.trackThread(session.threadId)}
             config={state.config}
             dark={dark}
             initialThread={navigation.current.threadId || null}
             organizationId={organizationId}
+            preferencesKey={state.profile!.user.id}
             onConversationRead={() => {}}
             onOpenConversation={onOpenConversation}
             onOpenWorkbench={onOpenWorkbench}
