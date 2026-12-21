@@ -50,6 +50,28 @@ test('both PR targets always produce a named check, with merge-queue support and
   }
 })
 
+test('develop pushes compare the complete pushed range and cannot cancel earlier push checks', (t) => {
+  assert.deepEqual(workflow.on.push, { branches: ['develop'] })
+  const steps = workflow.jobs.changes.steps
+  assert.equal(steps.find((step) => step.uses === 'actions/checkout@v4').with['fetch-depth'], 0)
+  const { env } = steps.find((step) => step.id === 'changes')
+  assert.equal(
+    env.DESKTOP_VALIDATION_BASE,
+    '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}'
+  )
+  assert.equal(env.DESKTOP_VALIDATION_HEAD, '${{ github.sha }}')
+  assert.match(workflow.concurrency.group, /github\.run_id/)
+
+  const f = fixture(t)
+  f.write('packages/shadcn-ui/src/assets/portraits/avatar-01.webp')
+  const first = f.commit()
+  f.write('docs/example.md')
+  const head = f.commit()
+  assert.equal(validationRequired({ ...f, head }), true)
+  assert.equal(validationRequired({ ...f, base: first, head }), false)
+  assert.equal(validationRequired({ ...f, base: '0'.repeat(40), head }), true)
+})
+
 test('the standalone matrix validates every supported platform from source without packaging or publishing', () => {
   assert.deepEqual(
     workflow.jobs.validate.strategy.matrix.include
@@ -226,6 +248,6 @@ test('unrelated PRs resolve to a successful no-change gate, while unavailable hi
   const f = fixture(t)
   f.write('docs/example.md')
   assert.equal(validationRequired({ ...f, head: f.commit() }), false)
-  assert.throws(() => validationRequired({ ...f, head: 'HEAD' }), /exact base and merge commit/)
+  assert.throws(() => validationRequired({ ...f, head: 'HEAD' }), /exact base and head commit/)
   assert.throws(() => validationRequired({ ...f, head: 'a'.repeat(40) }), /Command failed/)
 })

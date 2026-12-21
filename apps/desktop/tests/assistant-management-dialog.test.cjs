@@ -120,7 +120,7 @@ test('ordinary management load errors preserve their cause and can be retried', 
   assert.equal(ui.document.querySelector('[role="alert"]'), null)
   assert.equal(attempts, 2)
 })
-test('an assistant with no template settings has no orphan configuration refresh', async (t) => {
+test('empty template settings show routine results without refresh or removed lifecycle actions', async (t) => {
   const ui = mount(
     t,
     async (method) =>
@@ -130,11 +130,12 @@ test('an assistant with no template settings has no orphan configuration refresh
     'TemplateSetupPanel'
   )
   await t.waitFor(() => assert.doesNotMatch(ui.document.body.textContent, /Loading…/))
+  await t.waitFor(() => assert.match(ui.document.body.textContent, /No routine results yet\./))
   assert.equal(ui.button('Refresh configuration'), undefined)
   assert.equal(ui.button('Refresh'), undefined)
-  assert.ok(ui.button('Select template source'))
-  assert.ok(ui.button('Preview publication'))
-  assert.ok(ui.button('Check for template updates'))
+  assert.equal(ui.button('Select template source'), undefined)
+  assert.equal(ui.button('Preview publication'), undefined)
+  assert.equal(ui.button('Check for template updates'), undefined)
 })
 test('configuration refresh reloads setup, and a failed initial load still offers retry', async (t) => {
   let attempts = 0
