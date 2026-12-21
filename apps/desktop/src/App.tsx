@@ -8,7 +8,7 @@ import { CreateGroupDialog } from './groups/CreateGroupDialog'
 import { VoiceProvider } from './voice/VoiceProvider'
 import type { ConversationNotice, DesktopLastSession } from './assistant-list-types'
 import { t, useLocale, setLocale, localizeValidation, clearValidation } from './i18n'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { Bot as BotIcon } from '@/icons/hugeicons'
 import type { DesktopWorkbenchTarget, WorkbenchNavigation, WorkbenchRuntimeScope } from './workbench-entry'
@@ -20,8 +20,9 @@ import { ComputerPermissions } from './computer-use/ComputerPermissions'
 import { FirstRunLanguage } from './FirstRunLanguage'
 import { Sidebar, type NavigationTab } from './Sidebar'
 import { useGroupList } from './groups/useGroupList'
-import type { DiscoveryWorkspace } from './catalog-types'
-import { createCatalogCache } from './catalog/catalog-cache'
+import { useDiscoveryWorkspaces } from './catalog/useDiscoveryWorkspaces'
+import { useDesktopCatalog, openCatalogBot } from './catalog/useDesktopCatalog'
+import { OrganizationApplications } from './catalog/ApplicationView'
 import { CatalogDialog } from './CatalogDialog'
 import { HostError, invoke } from './host'
 import type { AppState, Bot, ConnectionConfig } from './types'
@@ -138,7 +139,6 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     setSettings(true)
   }, [])
   const [catalog, setCatalog] = useState(false)
-  const [linkedTemplate, setLinkedTemplate] = useState<string | null>(null)
   const [dark, setDark] = useState(false)
   const [preview, setPreview] = useState<Pick<ConnectionConfig, 'theme' | 'appearance' | 'locale'> | null>(null)
   const signOut = useCallback(async () => {
@@ -195,69 +195,23 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     setBosiVisit((value) => value + 1)
   }
 
-  const catalogCache = useMemo(
-    () =>
-      createCatalogCache(
-        (kind) => invoke('listCatalog', kind),
-        undefined,
-        (offset) => invoke('expertCatalogPage', { offset })
-      ),
-    [binding, locale]
+  const discovery = useDesktopCatalog(
+    binding,
+    menuReady ? (profile?.organizationId ?? undefined) : undefined,
+    locale,
+    setCatalog
   )
-
-  useEffect(() => {
-    let active = true
-    const read = () =>
-      void window.xpertDesktop?.templateLinks?.read().then((link) => {
-        if (active && link && state?.profile?.organizationId) {
-          setLinkedTemplate(link.id)
-          setCatalog(true)
-        }
-      })
-    read()
-    const unsubscribe = window.xpertDesktop?.templateLinks?.onChange(read)
-    return () => {
-      active = false
-      unsubscribe?.()
-    }
-  }, [binding])
-
-  const [workspaceId, setWorkspaceId] = useState('')
-  const workspaceRef = useRef(workspaceId)
-  workspaceRef.current = workspaceId
-  const [workspaceOptions, setWorkspaceOptions] = useState<DiscoveryWorkspace[]>([])
-  const [workspacesLoading, setWorkspacesLoading] = useState(true)
-  const [workspaceError, setWorkspaceError] = useState('')
-  const [workspaceRevision, setWorkspaceRevision] = useState(0)
-  const organizationId = state?.profile?.organizationId
-  useEffect(() => {
-    workspaceRef.current = state?.navigation?.workspaceId ?? ''
-    setWorkspaceId(workspaceRef.current)
-    setWorkspaceOptions([])
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [binding])
-  useEffect(() => {
-    let active = true
-    setWorkspaceError('')
-    setWorkspacesLoading(!!organizationId)
-    if (organizationId)
-      void invoke('discoveryWorkspaces')
-        .then((options) => {
-          if (!active) return
-          setWorkspaceOptions(options)
-          setWorkspaceId((current) => (options.some((item) => item.id === current) ? current : ''))
-        })
-        .catch((reason: Error) => {
-          if (active) setWorkspaceError(reason.message)
-        })
-        .finally(() => {
-          if (active) setWorkspacesLoading(false)
-        })
-    return () => {
-      active = false
-    }
-  }, [binding, organizationId, workspaceRevision])
-  const workspace = workspaceOptions.find((option) => option.id === workspaceId)
+  const organizationId = profile?.organizationId
+  const {
+    workspaceId,
+    setWorkspaceId,
+    workspaceRef,
+    workspaceOptions,
+    workspacesLoading,
+    workspaceError,
+    setWorkspaceRevision,
+    workspace
+  } = useDiscoveryWorkspaces(binding, organizationId, state?.navigation?.workspaceId)
 
   useEffect(() => {
     setInboxScope(null)
@@ -505,10 +459,44 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const visibleBots = workspace ? bots.filter((item) => item.workspaceId === workspace.id) : bots
   const inboxVisible = inboxScope === binding
   const chatVisible = true
+  const guide = discovery.show && !catalog && !createGroup
   const showOnboarding =
-    !workspace && !selectedGroup && !onboardingDismissed && navigationReady && !!state.profile?.organizationId
+    !discovery.checking &&
+    !guide &&
+    !workspace &&
+    !selectedGroup &&
+    !onboardingDismissed &&
+    navigationReady &&
+    !!state.profile?.organizationId
   const botWorkspace = (id: string, items = bots) =>
     workspace && items.find((item) => item.id === id)?.workspaceId !== workspace.id ? '' : workspaceId
+  const apps = {
+    installationScope: binding,
+    organizationId: profile?.organizationId ?? '',
+    webUrl: state.config.webUrl,
+    onModels: () => {
+      setSettingsSection('model-connections')
+      setSettings(true)
+    },
+    onChanged: () => {
+      discovery.cache.invalidate('experts')
+      setWorkspaceRevision((n) => n + 1)
+      void loadBots({ background: true })
+    },
+    onUse: (id: string) =>
+      openCatalogBot(
+        id,
+        request,
+        setPending,
+        setBots,
+        (items) => selectBot(id, null, botWorkspace(id, items)),
+        () => {
+          setError('')
+          discovery.close()
+          discovery.finish()
+        }
+      )
+  }
   const openConversation = (action: OpenConversationAction) => {
     if (groupList.items.some((group) => group.purpose === 'group' && group.id === action.conversationId))
       return selectGroup(action.conversationId, true)
@@ -653,7 +641,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
           <NotificationProvider
             key={binding}
             onWorkbench={openWorkbench}
-            suspended={settings || catalog || createGroup}
+            suspended={settings || catalog || createGroup || guide}
             activeThreadId={
               !inboxVisible && !projectNavigation.active && chatVisible && !selectedGroup && !settings && !catalog
                 ? (notice?.threadId ?? initialThread)
@@ -773,6 +761,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                       setInboxScope(binding)
                     }}
                     onSettings={() => openSettings()}
+                    onApplications={discovery.open}
                     onUsage={() => openSettings('usage')}
                     onBrowse={() => setCatalog(true)}
                     onLogout={signOut}
@@ -944,6 +933,16 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
           }}
         />
       )}
+      {guide && apps.organizationId && (
+        <OrganizationApplications
+          key={binding}
+          {...apps}
+          onFinish={() => {
+            discovery.finish()
+            apps.onChanged()
+          }}
+        />
+      )}
       {settings && (
         <ConnectionSettings
           config={state.config}
@@ -975,7 +974,8 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
       )}
       {catalog && state.profile && (
         <CatalogDialog
-          sessionCache={catalogCache}
+          {...apps}
+          sessionCache={discovery.cache}
           key={binding}
           workspace={workspace}
           workspaces={workspaceOptions}
@@ -984,42 +984,12 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
           onWorkspace={setWorkspaceId}
           workspaceError={workspaceError}
           retryWorkspaces={() => setWorkspaceRevision((value) => value + 1)}
-          templateId={linkedTemplate ?? undefined}
-          installationScope={binding}
-          organizationId={state.profile.organizationId || ''}
+          templateId={discovery.templateId}
           organization={
             state.profile.organizations.find((org) => org.id === state.profile?.organizationId)?.name ||
             t('Current organization')
           }
-          webUrl={state.config.webUrl}
-          onClose={() => {
-            setCatalog(false)
-            if (linkedTemplate) void window.xpertDesktop?.templateLinks?.dismiss(linkedTemplate)
-            setLinkedTemplate(null)
-          }}
-          onUse={async (id) => {
-            const current = ++request.current
-            setPending(true)
-            try {
-              const items = await invoke('listBots')
-              if (current !== request.current)
-                throw new Error(t('The organization changed. Select an assistant again.'))
-              setBots(items)
-              if (!items.some((item) => item.id === id))
-                throw new Error(
-                  t(
-                    'The assistant is not available yet. Check its publishing status and access permissions, then retry.'
-                  )
-                )
-              if (!(await selectBot(id, null, botWorkspace(id, items)))) return
-              setError('')
-              setCatalog(false)
-              if (linkedTemplate) await window.xpertDesktop?.templateLinks?.dismiss(linkedTemplate)
-              setLinkedTemplate(null)
-            } finally {
-              if (current === request.current) setPending(false)
-            }
-          }}
+          onClose={discovery.close}
         />
       )}
     </div>

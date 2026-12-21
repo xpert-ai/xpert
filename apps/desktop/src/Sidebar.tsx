@@ -64,6 +64,7 @@ export function Sidebar({
   onInbox,
   onSettings,
   onUsage,
+  onApplications,
   onBrowse,
   onLogout,
   notice,
@@ -106,6 +107,7 @@ export function Sidebar({
   onInbox: (opener: HTMLElement | null) => void
   onSettings: () => void
   onUsage: () => void
+  onApplications?: () => void
   onBrowse: () => void
   onLogout: () => void
   notice?: ConversationNotice
@@ -339,6 +341,7 @@ export function Sidebar({
         >
           <WorkspaceSwitcher
             mode="organization"
+            onApplications={onApplications}
             profile={profile}
             workspaces={workspaces}
             workspaceId={workspaceId}

@@ -25,7 +25,6 @@ export interface ExpertItem extends CatalogBase {
 }
 export interface ApplicationItem extends CatalogBase {
   kind: 'applications'
-  hasCardImages?: boolean
   installationScopes?: PluginApplicationScope[]
   icon: { type: 'image' | 'emoji'; value: string } | null
   pluginName: string
@@ -44,7 +43,8 @@ export interface TemplateItem extends CatalogBase {
   source: string
   catalogAvatarId?: string
 }
-export type CatalogItem = ExpertItem | ApplicationItem | TemplateItem
+export type CatalogListItem = ExpertItem | TemplateItem
+export type CatalogItem = CatalogListItem | ApplicationItem
 export interface ApplicationSetup {
   notificationChannels?: import('@xpert-ai/contracts').NotificationChannel[]
   application: ApplicationItem

@@ -5,7 +5,12 @@ import { SlidersHorizontal, ChevronDown, Plus } from '@/icons/hugeicons'
 import { identity, label, move, type Model, type Values, type Patch } from './model'
 import { Choice, Group, Num, Pending, Sort, Text, Toggle, useData } from './ui'
 import { useText } from './i18n'
-import { ModelCascader, display } from './model-cascader'
+import {
+    ModelCascader,
+    display,
+    distinguishConnections,
+    type CatalogEntry
+} from '../../../../shared/remote-components/model-cascader'
 
 const catalogs = z.array(
     z.object({
@@ -39,14 +44,6 @@ type PickerProps = {
     actions?: ReactNode
 }
 
-type CatalogEntry = {
-    id: string
-    label: string
-    model: string
-    copilotId: string
-    display: z.output<typeof display>
-}
-
 export function useCatalog(type: string) {
     const { local, t } = useText()
     const source = useData('models', catalogs, { modelType: type })
@@ -60,26 +57,7 @@ export function useCatalog(type: string) {
             connectionName: m.provider
         }
     }))
-    // A provider can expose the same model through multiple unnamed connections.
-    const rows = new Map<string, CatalogEntry[]>()
-    for (const item of items ?? []) {
-        const key = JSON.stringify([item.display.provider?.id, item.label, item.display.connectionName?.trim() || ''])
-        const group = rows.get(key) ?? []
-        group.push(item)
-        rows.set(key, group)
-    }
-    for (const group of rows.values()) {
-        if (group.length < 2) continue
-        const connections = new Set(group.map((item) => item.copilotId))
-        const uniquePrefixes = new Set([...connections].map((id) => id.slice(0, 8))).size === connections.size
-        for (const item of group) {
-            const name = item.display.connectionName?.trim() || t('modelConnection')
-            const suffix = uniquePrefixes ? item.copilotId.slice(0, 8) : item.copilotId
-            const connectionName = connections.size > 1 ? [name, suffix].join(' · ') : name
-            const detail = connections.size < group.length ? [connectionName, item.model].join(' / ') : connectionName
-            item.display = { ...item.display, connectionName: detail }
-        }
-    }
+    if (items) distinguishConnections(items, t('modelConnection'))
     return { ...source, data: items }
 }
 
@@ -110,6 +88,7 @@ function ModelField({
     return (
         <div className="grid min-w-0 grid-cols-1 content-start gap-1.5">
             <ModelCascader
+                t={t}
                 title={title}
                 value={id}
                 unavailableName={value?.model}

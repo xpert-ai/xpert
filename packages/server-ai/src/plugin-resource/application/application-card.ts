@@ -1,12 +1,25 @@
 import { PluginTemplateApplicationSummary } from '@xpert-ai/contracts'
 import { resolvePluginScreenshot } from './plugin-application-assets'
 import type { ResolvedApplication } from './loaded-applications'
+import { applicationComposition } from './plugin-application-composition'
 import { catalogThumbnail } from '../../shared/catalog-thumbnail'
 
-export function applicationCard(app: PluginTemplateApplicationSummary) {
+export function applicationCard(app: PluginTemplateApplicationSummary, withMembers = false) {
     const { id, pluginName, appName, displayName, description, scope, icon } = app
     const { tagline, developer, screenshots } = app.config.presentation ?? {}
+    const members = withMembers ? applicationComposition(app).filter((entry) => entry.kind === 'assistant') : null
     return {
+        ...(members
+            ? {
+                  assistantCount: members.length,
+                  assistantTitles: members.slice(0, 3).map((entry) => entry.title),
+                  assistantTemplateIds: members.slice(0, 3).map(({ templateKey }) => {
+                      const separator = pluginName.startsWith('agent-plugin/') ? '/' : ':'
+                      return templateKey ? pluginName + separator + templateKey : ''
+                  }),
+                  hasCover: !!screenshots?.length
+              }
+            : {}),
         hasCardImages: Boolean(screenshots?.length || (icon && icon.type !== 'emoji')),
         application: {
             id,

@@ -24,7 +24,7 @@ export abstract class ApplicationSetupController {
     protected readonly readOptions: ApplicationReadOptions = {}
 
     constructor(
-        private readonly applications: PluginApplicationService,
+        protected readonly applications: PluginApplicationService,
         private readonly settings: OrganizationSettingsService,
         private readonly notifications: ApplicationNotificationsService,
         private readonly catalogService: OnboardingApplicationCatalogService,

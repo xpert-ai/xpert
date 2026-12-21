@@ -55,6 +55,13 @@ export class OrganizationOnboardingService {
         }
     }
 
+    /** The app directory only needs shared progress, never a personal Bosi setup lookup. */
+    async applicationContext() {
+        const scope = await this.scope.context(true)
+        const { progress } = await this.organizationRecord(scope)
+        return { organization: scope.organization.name, progress }
+    }
+
     private organizationWhere(scope: EntryScope) {
         return { tenantId: scope.tenantId, organizationId: scope.organizationId }
     }

@@ -1,10 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { readFileSync } = require('node:fs')
-const { join } = require('node:path')
-const { runInNewContext } = require('node:vm')
-const ts = require('typescript')
 const React = require('react')
+const { sessionRenderer } = require('./helpers/session-renderer.cjs')
 const { JSDOM } = require('jsdom')
 
 const defaultBots = [
@@ -17,6 +14,7 @@ async function mount(
   {
     restored = { botId: 'b', threadId: 'previous-thread' },
     waitForRestore,
+    organizationEntry = () => ({ allowed: false, show: false }),
     bots = defaultBots,
     page,
     bosiSetup = { assistantId: null, progress: null }
@@ -129,6 +127,7 @@ async function mount(
           saved.set(input.scope, input.session)
           return
         }
+        if (method === 'organizationEntry') return organizationEntry(input)
         if (method === 'discoveryWorkspaces') return view.listWorkspaces?.() ?? []
         if (method === 'selectOrganization') {
           state = { ...state, profile: { ...state.profile, organizationId: input } }
@@ -137,7 +136,7 @@ async function mount(
         throw new Error(`Unexpected host call: ${method}`)
       }
     },
-    './catalog/catalog-cache': { createCatalogCache: () => ({}) },
+    './catalog/catalog-cache': { createCatalogCache: () => ({ invalidate: () => {} }) },
     './theme': { applyDesktopTheme() {} },
     './appearance-types': { defaultAppearance: () => ({}) },
     './app-activation': { subscribeAppActivation: () => () => {} },
@@ -178,56 +177,19 @@ async function mount(
     './Login': { Login: () => null },
     './computer-use/ComputerPermissions': { ComputerPermissions: () => null },
     './FirstRunLanguage': { FirstRunLanguage: () => null },
+    './catalog/ApplicationView': {
+      OrganizationApplications: (props) => {
+        view.guide = props
+        return React.createElement('div', { id: 'application-guide' })
+      }
+    },
     './CatalogDialog': { CatalogDialog: () => null }
   }
-  const { projectRenderer } = require('./helpers/project-renderer.cjs')
-  const loadProject = (name) =>
-    projectRenderer(name, {
-      host: imports['./host'],
-      i18n,
-      globals: { window: dom.window, document: dom.window.document },
-      ChatPanel: imports['./ChatPanel'].ChatPanel
-    })
-  imports['./projects/useProjectNavigation'] = loadProject('useProjectNavigation')
-  const { ProjectWorkspace } = loadProject('ProjectWorkspace')
-  imports['./projects/ProjectWorkspace'] = {
-    ProjectWorkspace: (props) => {
-      view.project = props.navigation
-      return React.createElement(ProjectWorkspace, props)
-    }
-  }
-  imports['./useLastNavigation'] = projectRenderer('../useLastNavigation', {
-    host: imports['./host'],
-    modules: { './host': imports['./host'] }
-  })
-  const hook = {}
-  runInNewContext(
-    ts.transpileModule(readFileSync(join(__dirname, '../src/bosi/useBosiEntry.ts'), 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
-    }).outputText,
-    { exports: hook, require: (id) => (id === 'react' ? React : imports['./host']) }
-  )
-  imports['./bosi/useBosiEntry'] = hook
-  const exports = {}
-  runInNewContext(
-    ts.transpileModule(readFileSync(join(__dirname, '../src/App.tsx'), 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX }
-    }).outputText,
-    {
-      exports,
-      require: (id) => {
-        if (Object.hasOwn(imports, id)) return imports[id]
-        throw new Error(`Unexpected import: ${id}`)
-      },
-      window: dom.window,
-      document: dom.window.document,
-      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
-    }
-  )
+  const { App } = sessionRenderer(imports, view, dom)
   let root
   const open = async () => {
     root = require('react-dom/client').createRoot(document.getElementById('root'))
-    await React.act(() => root.render(React.createElement(React.StrictMode, null, React.createElement(exports.App))))
+    await React.act(() => root.render(React.createElement(React.StrictMode, null, React.createElement(App))))
   }
   const reopen = async () => {
     await React.act(() => root.unmount())
@@ -243,6 +205,36 @@ async function mount(
   await open()
   return { view, saved, locations, scope, reopen }
 }
+
+test('the guide opens before personal setup and can be revisited without replacing the selected conversation', async (t) => {
+  const { view } = await mount(t, { organizationEntry: (id) => ({ allowed: id === 'org', show: id === 'org' }) })
+  assert.ok(document.getElementById('application-guide'))
+  assert.equal(view.guide.organizationId, 'org')
+  const chat = view.chat.bot.id
+  await React.act(() => view.guide.onFinish())
+  assert.equal(document.getElementById('application-guide'), null)
+  assert.equal(view.chat.bot.id, chat)
+  await React.act(() => view.sidebar.onApplications())
+  assert.ok(document.getElementById('application-guide'))
+  await React.act(() => view.guide.onFinish())
+  await React.act(() => view.sidebar.onOrganization('other'))
+  assert.equal(view.sidebar.onApplications, undefined)
+  assert.equal(document.getElementById('application-guide'), null)
+})
+
+test('a stale organization lookup cannot open a guide in the next organization', async (t) => {
+  let resolve
+  const wait = new Promise((done) => {
+    resolve = done
+  })
+  const { view } = await mount(t, {
+    organizationEntry: (id) => (id === 'org' ? wait : { allowed: false, show: false })
+  })
+  await React.act(() => view.sidebar.onOrganization('other'))
+  await React.act(() => resolve({ allowed: true, show: true }))
+  assert.equal(view.sidebar.onApplications, undefined)
+  assert.equal(document.getElementById('application-guide'), null)
+})
 
 test('a failed workspace refresh preserves the current conversation until a successful list removes its space', async (t) => {
   const { view } = await mount(t)

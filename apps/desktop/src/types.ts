@@ -360,6 +360,10 @@ export interface HostMethods extends UsageManagementMethods {
     input: { sessionId: string; commandKey: string; payload: unknown }
     output: import('./projects/project-view-types').ProjectViewNavigation
   }
+  organizationEntry: { input: string; output: { allowed: boolean; show: boolean } }
+  openApplicationView: { input: { organizationId: string; mode: 'setup' | 'discover' }; output: ProfileViewSession }
+  closeApplicationView: { input: string; output: { closed: boolean } }
+  applicationViewRequest: { input: ProfileViewRequest; output: unknown }
   openProfileView: {
     input: { botId: string; viewKey: string } | { scope: 'personal-inbox'; viewKey: string }
     output: ProfileViewSession
@@ -495,17 +499,17 @@ export interface HostMethods extends UsageManagementMethods {
     input: { artifactId: string; artifactVersionId: string }
     output: { base64: string; sha256: string; size: number; mimeType: string; name: string }
   }
-  templateCatalogPage: { input: { offset: number }; output: { items: CatalogItem[]; nextOffset: number | null } }
+  templateCatalogPage: { input: { offset: number }; output: { items: CatalogListItem[]; nextOffset: number | null } }
   expertCatalogPage: {
     input: { offset: number }
-    output: { items: CatalogItem[]; total: number; nextOffset: number | null }
+    output: { items: CatalogListItem[]; total: number; nextOffset: number | null }
   }
   cardImages: {
-    input: { kind: 'experts'; id: string } | { kind: 'applications'; pluginName: string; appName: string }
-    output: { avatar?: string | null; cover?: string; icon?: string }
+    input: { kind: 'experts'; id: string }
+    output: { avatar?: string | null }
   }
   catalogAvatar: { input: string; output: string | null }
-  listCatalog: { input: CatalogItem['kind']; output: CatalogItem[] }
+  listCatalog: { input: CatalogListItem['kind']; output: CatalogListItem[] }
   requestExpertAccess: { input: { id: string; reason: string }; output: ExpertItem }
   applicationSetup: { input: ApplicationInput; output: ApplicationSetup }
   applicationNotificationSettings: {
@@ -622,7 +626,7 @@ declare global {
 import type {
   ApplicationInput,
   ApplicationSetup,
-  CatalogItem,
+  CatalogListItem,
   WorkspaceConnectorItem,
   WorkspaceTarget,
   DiscoveryWorkspace,

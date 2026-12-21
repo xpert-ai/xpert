@@ -16,7 +16,7 @@ import {
 } from '@/icons/hugeicons'
 import { useText } from '../i18n'
 import { AgentAvatar } from '../identity'
-import { ProviderIcon } from '../model-cascader'
+import { ProviderIcon } from '../../../../../shared/remote-components/model-cascader'
 import { refs, type Agent } from './model'
 
 export type AgentNode = Node<{ agent: Agent; icon?: string | null; label?: string }, 'agent'>

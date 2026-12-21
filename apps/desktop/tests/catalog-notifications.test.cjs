@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const React = require('react')
 const { app, defaultResult } = require('./fixtures/discovery-catalog.cjs')
-const { mountCatalog } = require('./helpers/catalog-renderer.cjs')
+const { mountApplicationEditor } = require('./helpers/catalog-renderer.cjs')
 
 const settings = {
   schemaVersion: 2,
@@ -46,11 +46,6 @@ function setup(installed = true) {
   }
 }
 
-async function open(view) {
-  await view.click('Apps')
-  await view.click('Meetings')
-}
-
 async function chooseDelivery(view, value) {
   const select = document.querySelector('select[aria-label="Delivery mode"]')
   assert.ok(select, 'The actual channel configuration component must render')
@@ -61,14 +56,13 @@ async function chooseDelivery(view, value) {
 }
 
 test('catalog notification settings load and save the selected installation and revision through real components', async (t) => {
-  const view = await mountCatalog(t, (method, input) => {
+  const view = await mountApplicationEditor(t, app, (method, input) => {
     if (method === 'applicationSetup') return setup()
     if (method === 'applicationNotificationSettings') return { settings, channels }
     if (method === 'saveApplicationNotificationSettings')
       return { settings: { ...input.notifications, revision: 4 }, channels }
     return defaultResult(method, input)
   })
-  await open(view)
   const reads = view.calls.filter(({ method }) => method === 'applicationNotificationSettings')
   assert.ok(reads.length > 0)
   for (const { input } of reads) {
@@ -89,25 +83,23 @@ test('catalog notification settings load and save the selected installation and 
 })
 
 test('failed notification reads keep installation disabled instead of submitting incomplete settings', async (t) => {
-  const view = await mountCatalog(t, (method, input) => {
+  const view = await mountApplicationEditor(t, app, (method, input) => {
     if (method === 'applicationSetup') return setup(false)
     if (method === 'applicationNotificationSettings') throw new Error('Settings unavailable')
     return defaultResult(method, input)
   })
-  await open(view)
   assert.match(document.querySelector('[role="alert"]').textContent, /Could not load notification settings/)
   assert.equal(document.querySelector('form button[type="submit"]').disabled, true)
   assert.equal(view.count('initializeApplication'), 0)
 })
 
 test('a notification revision conflict preserves the draft and never replays the save automatically', async (t) => {
-  const view = await mountCatalog(t, (method, input) => {
+  const view = await mountApplicationEditor(t, app, (method, input) => {
     if (method === 'applicationSetup') return setup()
     if (method === 'applicationNotificationSettings') return { settings, channels }
     if (method === 'saveApplicationNotificationSettings') throw new Error('Revision conflict')
     return defaultResult(method, input)
   })
-  await open(view)
   await chooseDelivery(view, 'card')
   await view.click('Save notification settings')
   assert.match(document.querySelector('[role="alert"]').textContent, /Could not save notification settings/)

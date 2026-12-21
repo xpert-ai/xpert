@@ -262,7 +262,7 @@ export class PluginApplicationService {
         )
     }
 
-    async getCards() {
+    async getCards(options: { withMembers?: boolean } = {}) {
         await this.applicationAccess.assertMembership()
         return Promise.all(
             (await this.getApplications(undefined, false)).map(async ({ application, marketplace, pluginVersion }) => {
@@ -271,7 +271,7 @@ export class PluginApplicationService {
                     ? { ...application, scope: 'personal' as const }
                     : application
                 return {
-                    ...applicationCard(effective),
+                    ...applicationCard(effective, options.withMembers),
                     marketplace,
                     imageRevision: pluginVersion,
                     status: await this.getStatusForApplication(effective)

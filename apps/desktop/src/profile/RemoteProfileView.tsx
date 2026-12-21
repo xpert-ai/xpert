@@ -27,12 +27,12 @@ export function RemoteProfileView({
   content,
   onProjectNavigation,
   manifest,
+  application,
   active,
   onBusy,
   onOpenConversation,
   onClose
 }: {
-  manifest: XpertExtensionViewManifest
   active: boolean
   onBusy: (key: string, busy: boolean) => void
   onOpenConversation?: (action: OpenConversationAction) => void
@@ -43,10 +43,33 @@ export function RemoteProfileView({
   content?: ContentHost
   onProjectNavigation?: (target: ProjectViewNavigation) => void
 } & (
-  | { scope: 'personal-inbox'; botId?: never; project?: never }
-  | { scope?: never; botId: string; project?: never }
-  | { scope: 'project'; project: ProjectScope; botId?: never }
+  | ({ manifest: XpertExtensionViewManifest; application?: never } & (
+      | { scope: 'personal-inbox'; botId?: never; project?: never }
+      | { scope?: never; botId: string; project?: never }
+      | { scope: 'project'; project: ProjectScope; botId?: never }
+    ))
+  | {
+      scope: 'applications'
+      botId?: never
+      project?: never
+      manifest?: never
+      application: {
+        organizationId: string
+        mode: 'setup' | 'discover'
+        search?: string
+        revision?: number
+        detailRevision?: number
+        onCommand: (key: string, payload: unknown, sessionId: string) => Promise<void>
+      }
+    }
 )) {
+  const viewKey = scope === 'applications' ? 'platform.application-management__' + application.mode : manifest.key
+  const app = useRef(application)
+  app.current = application
+  const sync = useRef<() => void>(null)
+  useEffect(() => {
+    sync.current?.()
+  }, [application?.search, application?.revision, application?.detailRevision])
   const locale = useLocale()
   const frame = useRef<HTMLIFrameElement>(null)
   const callbacks = useRef({ onBusy, onClose, onOpenConversation, onProjectNavigation, onViewState })
@@ -69,10 +92,20 @@ export function RemoteProfileView({
     setReady(false)
     instanceId.current = crypto.randomUUID()
     const open =
-      scope === 'project'
-        ? invoke('openProjectView', { ...project, viewKey: manifest.key, ...(content ? { content: true } : {}) })
-        : invoke('openProfileView', scope ? { scope, viewKey: manifest.key } : { botId: botId!, viewKey: manifest.key })
-    const close = (id: string) => invoke(scope === 'project' ? 'closeProjectView' : 'closeProfileView', id)
+      scope === 'applications'
+        ? invoke('openApplicationView', { organizationId: application.organizationId, mode: application.mode })
+        : scope === 'project'
+          ? invoke('openProjectView', { ...project, viewKey, ...(content ? { content: true } : {}) })
+          : invoke('openProfileView', scope ? { scope, viewKey } : { botId: botId!, viewKey })
+    const close = (id: string) =>
+      invoke(
+        scope === 'applications'
+          ? 'closeApplicationView'
+          : scope === 'project'
+            ? 'closeProjectView'
+            : 'closeProfileView',
+        id
+      )
     open.then(
       (value) => {
         opened = value
@@ -85,10 +118,10 @@ export function RemoteProfileView({
     )
     return () => {
       disposed = true
-      callbacks.current.onBusy(manifest.key, false)
+      callbacks.current.onBusy(viewKey, false)
       if (opened) void close(opened.sessionId).catch(() => undefined)
     }
-  }, [botId, scope, project?.projectId, project?.organizationId, manifest.key, content, retry])
+  }, [botId, scope, project?.projectId, project?.organizationId, application?.organizationId, viewKey, content, retry])
   useEffect(() => {
     if (!session?.entryUrl) return
     let disposed = false
@@ -97,7 +130,7 @@ export function RemoteProfileView({
     let held = false
     const requests = new Set<string>()
     const instance = instanceId.current
-    const busy = () => callbacks.current.onBusy(manifest.key, held || pending > 0)
+    const busy = () => callbacks.current.onBusy(viewKey, held || pending > 0)
     const send = (type: string, body: object) => {
       if (!disposed)
         frame.current?.contentWindow?.postMessage(
@@ -113,7 +146,12 @@ export function RemoteProfileView({
       send('init', {
         manifest: session.manifest,
         payload: {},
-        initialQuery: query ?? {},
+        initialQuery: app.current
+          ? {
+              search: app.current.search ?? '',
+              parameters: { revision: app.current.revision ?? 0, detailRevision: app.current.detailRevision ?? 0 }
+            }
+          : (query ?? {}),
         viewState: viewState.current,
         visible: visible.current,
         runtimeScope: library ? { projectId: project?.projectId } : null,
@@ -122,6 +160,9 @@ export function RemoteProfileView({
         active: visible.current,
         debug: { enabled: false }
       })
+    sync.current = () => {
+      if (initialized) init()
+    }
     const timer = window.setTimeout(() => {
       if (!initialized) setError(t('The custom view took too long to load.'))
     }, 15000)
@@ -172,8 +213,10 @@ export function RemoteProfileView({
         return
       }
       const action = message.type === 'executeAction' || message.type === 'executeFileAction'
+      // A decorative preview should never lock the catalog or block closing the dialog.
+      const blocking = action && !(scope === 'applications' && message.actionKey === 'cover')
       requests.add(message.requestId)
-      if (action) {
+      if (blocking) {
         pending++
         busy()
       }
@@ -182,12 +225,20 @@ export function RemoteProfileView({
         let response = ''
         if (message.type === 'requestData') {
           response = 'data'
-          result = await invoke(scope === 'project' ? 'projectViewRequest' : 'profileViewRequest', {
-            sessionId: session.sessionId,
-            operation: 'data',
-            query: message.query
-          })
+          result = await invoke(
+            scope === 'applications'
+              ? 'applicationViewRequest'
+              : scope === 'project'
+                ? 'projectViewRequest'
+                : 'profileViewRequest',
+            {
+              sessionId: session.sessionId,
+              operation: 'data',
+              query: message.query
+            }
+          )
         } else if (message.type === 'requestParameterOptions') {
+          if (scope === 'applications') throw new Error(t('This profile operation is not available.'))
           response = 'parameterOptions'
           result = await invoke(scope === 'project' ? 'projectViewRequest' : 'profileViewRequest', {
             sessionId: session.sessionId,
@@ -216,18 +267,33 @@ export function RemoteProfileView({
           })
         } else if (action) {
           response = 'actionResult'
-          result = await invoke(scope === 'project' ? 'projectViewRequest' : 'profileViewRequest', {
-            sessionId: session.sessionId,
-            operation: 'action',
-            actionKey: message.actionKey,
-            targetId: message.targetId,
-            input: message.input,
-            parameters: message.parameters
-          })
+          result = await invoke(
+            scope === 'applications'
+              ? 'applicationViewRequest'
+              : scope === 'project'
+                ? 'projectViewRequest'
+                : 'profileViewRequest',
+            {
+              sessionId: session.sessionId,
+              operation: 'action',
+              actionKey: message.actionKey,
+              targetId: message.targetId,
+              input: message.input,
+              parameters: message.parameters
+            }
+          )
         } else if (message.type === 'invokeClientCommand') {
           response = 'clientCommandResult'
           const declared = session.manifest.clientCommands?.some((command) => command.key === message.commandKey)
           if (!declared) throw new Error(t('This profile operation is not available.'))
+          if (scope === 'applications' && app.current) {
+            if (message.commandKey === 'busy') {
+              held = interactionHeld(message.payload)
+              busy()
+            } else await app.current.onCommand(message.commandKey!, message.payload, session.sessionId)
+            send(response, { requestId: message.requestId, result: { success: true } })
+            return
+          }
           if (library) {
             result = await library.command(message.commandKey!, message.payload)
             send(response, { requestId: message.requestId, result })
@@ -277,11 +343,16 @@ export function RemoteProfileView({
       } catch (error) {
         send('error', {
           requestId: message.requestId,
-          message: error instanceof Error ? error.message : t('The operation failed. Please retry.')
+          message:
+            scope === 'applications' && error instanceof Error && 'status' in error && error.status === 409
+              ? 'conflict'
+              : error instanceof Error
+                ? error.message
+                : t('The operation failed. Please retry.')
         })
       } finally {
         requests.delete(message.requestId)
-        if (action) {
+        if (blocking) {
           pending--
           if (!disposed) busy()
         }
@@ -295,12 +366,13 @@ export function RemoteProfileView({
     return () => {
       disposed = true
       pendingInit.current = null
+      sync.current = null
       library?.dispose()
       clearTimeout(timer)
       observer.disconnect()
       window.removeEventListener('message', listener)
     }
-  }, [session, manifest.key, scope, query, content, project?.projectId])
+  }, [session, viewKey, scope, query, content, project?.projectId])
   useEffect(() => {
     if (ready) {
       if (pendingInit.current) {
@@ -346,7 +418,7 @@ export function RemoteProfileView({
           <iframe
             ref={frame}
             src={session.entryUrl}
-            title={localizedText(manifest.title, locale)}
+            title={localizedText(session.manifest.title, locale)}
             sandbox="allow-scripts allow-forms allow-downloads"
             referrerPolicy="no-referrer"
             className="h-full min-h-0 w-full flex-1 border-0"

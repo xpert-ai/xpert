@@ -272,6 +272,17 @@ test('sidebar ignores DOM focus and keeps rows and conversation mounted during n
       './Login': { Login: () => null },
       './computer-use/ComputerPermissions': { ComputerPermissions: () => null },
       './FirstRunLanguage': { FirstRunLanguage: () => null },
+      './catalog/ApplicationView': { OrganizationApplications: () => null },
+      './catalog/useDiscoveryWorkspaces': renderer('catalog/useDiscoveryWorkspaces.ts', { '../host': host }, globals),
+      './catalog/useDesktopCatalog': renderer(
+        'catalog/useDesktopCatalog.ts',
+        {
+          '../host': host,
+          '../i18n': { t: (key) => key },
+          './catalog-cache': renderer('catalog/catalog-cache.ts', {}, globals)
+        },
+        globals
+      ),
       './CatalogDialog': { CatalogDialog: () => null }
     },
     globals
