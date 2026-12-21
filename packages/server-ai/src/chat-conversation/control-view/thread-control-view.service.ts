@@ -6,7 +6,12 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import { QueryBus } from '@nestjs/cqrs'
 import { DataSource, In, IsNull, QueryFailedError } from 'typeorm'
 import { createHash } from 'node:crypto'
-import { ThreadControlActions, ThreadControlView, ExecutionControlEvidence } from '@xpert-ai/contracts'
+import {
+    ThreadControlActions,
+    ThreadControlView,
+    ExecutionControlEvidence,
+    XpertAgentExecutionStatusEnum as ExecutionStatus
+} from '@xpert-ai/contracts'
 import { ExecutionTaskControl, TaskControlStore } from '@xpert-ai/server-core'
 import { ChatConversationThread } from '../conversation-thread.entity'
 import { ChatConversationThreadService } from '../conversation-thread.service'
@@ -87,7 +92,37 @@ export class ThreadControlViewService {
                         },
                         order: { createdAt: 'DESC', id: 'DESC' }
                     })
-                    const runId = thread.runControl?.executionId ?? latest?.id ?? null
+                    // A pipeline or external Assistant can remain active without owning the
+                    // conversation thread run-control row. Keep the active execution visible
+                    // so the public view can expose its cancellability and the cancel route
+                    // receives the correct execution id.
+                    const activeExecutions = await manager.find(XpertAgentExecution, {
+                        where: {
+                            threadId,
+                            tenantId: thread.tenantId,
+                            organizationId: thread.organizationId ?? IsNull(),
+                            status: In([ExecutionStatus.RUNNING, ExecutionStatus.PENDING])
+                        },
+                        order: { createdAt: 'DESC', id: 'DESC' }
+                    })
+                    const activeRoot = activeExecutions.find((execution) => !execution.parentId)
+                    // A public thread control always targets the explicit run-control ID.
+                    // Never replace a stale control target with a newer run because that
+                    // would make a refresh capable of cancelling the replacement run.
+                    const currentExecution = thread.runControl?.executionId
+                        ? await manager.findOne(XpertAgentExecution, {
+                              where: {
+                                  id: thread.runControl.executionId,
+                                  threadId,
+                                  tenantId: thread.tenantId,
+                                  organizationId: thread.organizationId ?? IsNull()
+                              }
+                          })
+                        : (activeRoot ?? latest)
+                    const runId = thread.runControl?.executionId ?? currentExecution?.id ?? null
+                    const currentExecutionIsActive = Boolean(
+                        currentExecution && activeExecutions.some((execution) => execution.id === currentExecution.id)
+                    )
                     const task = runId ? await this.tasks.execution(runId, manager) : null
                     if (task) {
                         if (
@@ -107,16 +142,40 @@ export class ThreadControlViewService {
                               manager
                           )
                         : null
-                    const state = this.state(thread, evidence, Boolean(latest))
+                    const state = this.state(thread, evidence, Boolean(currentExecution))
                     const actions = { ...disabled }
                     const desired = task ? await this.tasks.desired(task.id, manager) : null
                     const terminated = desired === 'terminated'
                     const runControl = publicRunControl(thread.runControl, thread)
+                    const evidenceDesired = evidence && 'desired' in evidence ? evidence.desired : undefined
+                    const terminationRequested =
+                        terminated || thread.runControl?.state === 'terminating' || evidenceDesired === 'terminated'
+                    // A graph interrupt records the execution as `interrupted` while the
+                    // thread remains resumable in paused/input-wait control state. That run
+                    // is still controllable and must retain the stop capability. Settling is
+                    // different because it is only controllable while attached work remains.
+                    const resumableControlExecution = Boolean(
+                        thread.runControl &&
+                        currentExecution &&
+                        ['pausing', 'paused', 'input_wait'].includes(thread.runControl.state) &&
+                        currentExecution.status === ExecutionStatus.INTERRUPTED &&
+                        evidence?.state !== 'settled'
+                    )
+                    const settlingWithActiveWork = Boolean(
+                        thread.runControl?.state === 'settling' &&
+                        task &&
+                        !(await this.tasks.settled(task.id, false, manager))
+                    )
+                    const unsettledControlExecution = resumableControlExecution || settlingWithActiveWork
+                    const activeExecutionPresent = currentExecutionIsActive || unsettledControlExecution
                     actions.canTerminate =
                         Boolean(runControl?.recovery && terminated) ||
-                        Boolean(thread.runControl && !terminated && !['stopped', 'completed', 'failed'].includes(state))
+                        Boolean(activeExecutionPresent && !terminationRequested)
                     actions.canPause = Boolean(
-                        thread.runControl && ['running', 'input_required'].includes(state) && desired === 'running'
+                        currentExecutionIsActive &&
+                        thread.runControl &&
+                        ['running', 'input_required'].includes(state) &&
+                        desired === 'running'
                     )
                     // An already-admitted client input may still be live while its node drains.
                     // This capability never admits a new run or manufactures an input request.
