@@ -1,3 +1,5 @@
+import { primaryRequirements, draftModelRoles, loadRoleSnapshots } from '../../../copilot/llm-defaults'
+import { QueryBus } from '@nestjs/cqrs'
 import { checkDraftRevision } from '../../shared/draft-revision'
 import {
     agentLabel,
@@ -55,7 +57,8 @@ export class XpertPublishHandler implements ICommandHandler<XpertPublishCommand>
         private readonly businessAreaRepository: Repository<BusinessArea>,
         private readonly promptWorkflowService?: PromptWorkflowService,
         private readonly xpertPrincipalService?: XpertPrincipalService,
-        private readonly publicationPersistence?: XpertPublicationPersistence
+        private readonly publicationPersistence?: XpertPublicationPersistence,
+        private readonly queries?: QueryBus
     ) {}
 
     public async execute(command: XpertPublishCommand): Promise<Xpert> {
@@ -151,6 +154,7 @@ export class XpertPublishHandler implements ICommandHandler<XpertPublishCommand>
 
         // Check
         const draft = structuredClone(sourceDraft)
+        await loadRoleSnapshots(this.queries, draftModelRoles(draft), undefined, primaryRequirements(draft.team))
         if (this.promptWorkflowService) {
             const commandProfile = draft.team.commandProfile ?? xpert.commandProfile
             if (commandProfile) {
@@ -270,7 +274,9 @@ export class XpertPublishHandler implements ICommandHandler<XpertPublishCommand>
             pendingPublication: { version, previousGraph: xpert.active === false ? undefined : xpert.graph }
         }
         if (xpertOptions.modelSelection) {
-            const primaryModel = resolveDraftPrimaryCopilotModel(xpert, draft)
+            const primaryModel = xpertOptions.modelSelection.defaultModelRole
+                ? null
+                : resolveDraftPrimaryCopilotModel(xpert, draft)
             xpertOptions.modelSelection.allowedModels = normalizeAssistantAllowedModels(
                 primaryModel,
                 xpertOptions.modelSelection.allowedModels ?? []
@@ -430,6 +436,7 @@ export class XpertPublishHandler implements ICommandHandler<XpertPublishCommand>
             xpert.starters = draft.team.starters
             xpert.tags = draft.team.tags?.map((t) => ({ id: t.id }))
             xpert.copilotModel = draft.team.copilotModel
+            if (xpertOptions.modelSelection?.defaultModelRole) xpert.copilotModelId = null
             xpert.agentConfig = draft.team.agentConfig
             xpert.summarize = draft.team.summarize
             xpert.features = draft.team.features

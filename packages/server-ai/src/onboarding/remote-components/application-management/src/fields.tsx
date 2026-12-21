@@ -21,7 +21,11 @@ export function ModelsPage({
     models,
     update,
     manage
-}: { models: Models; update: (key: Capability, value: string) => void; manage: () => void } & Shared) {
+}: {
+    models: Models
+    update: (key: Capability, value: string, role?: 'primary') => void
+    manage: () => void
+} & Shared) {
     return (
         <>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -34,6 +38,15 @@ export function ModelsPage({
             {modelFields(detail).map(({ key, options }) => (
                 <div key={key} className="grid min-w-0 grid-cols-1 gap-1.5">
                     <ModelCascader
+                        follow={
+                            key === 'primary' && detail.preflight.defaultPrimaryModelId
+                                ? {
+                                      role: models.primaryRole,
+                                      options: { primary: detail.preflight.defaultPrimaryModelId },
+                                      select: () => update(key, detail.preflight.defaultPrimaryModelId!, 'primary')
+                                  }
+                                : undefined
+                        }
                         t={t}
                         title={
                             (key === 'embedding' || key === 'vision'

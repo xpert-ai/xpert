@@ -10,9 +10,11 @@ import {
   ParameterRule,
   RoleDefaultInput,
   RoleDefaultSetting,
+  sameModelIdentity,
   transitionModelParameters
 } from '@xpert-ai/contracts'
 import { XpDialogFrameImports, XpI18nPipe, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { isEqual } from 'lodash-es'
 import { firstValueFrom } from 'rxjs'
 import { CopilotProviderService, CopilotServerService, getErrorMessage } from '../../../../@core'
 import { injectOrganizationId } from '../../../../@core/state'
@@ -43,7 +45,39 @@ export class DefaultModelsDialogComponent {
   readonly server = inject(CopilotServerService)
   readonly providers = inject(CopilotProviderService)
   readonly organizationId = injectOrganizationId()
+  private readonly saved = signal(new Map<DefaultModelRole, RoleDefaultSetting>())
+  private loadedOrganizationId: string | null = null
+  private loadRequest = 0
+  readonly impact = signal(new Map<string, { assistants: number; agents: number }>())
   readonly settings = signal<RoleDefaultSetting[]>([])
+  readonly changes = computed(() => {
+    const saved = this.saved()
+    return this.settings().flatMap((row) => {
+      const before = saved.get(row.role)
+      if (!before || row.mode === 'legacy') return []
+      const sameModel = sameModelIdentity(before.binding, row.binding)
+      const parametersChanged = sameModel && !isEqual(before.binding?.options ?? {}, row.binding?.options ?? {})
+      if (row.mode === before.mode && (row.mode !== 'fixed' || (sameModel && !parametersChanged))) return []
+      return [
+        {
+          before,
+          row,
+          parametersChanged,
+          connectionChanged:
+            !!before.binding &&
+            !!row.binding &&
+            row.mode !== 'disabled' &&
+            before.binding.copilotId !== row.binding.copilotId
+        }
+      ]
+    })
+  })
+  readonly modeLabels: Record<RoleDefaultSetting['mode'], string> = {
+    fixed: 'XP.Copilot.Management.SpecifyModel',
+    disabled: 'XP.Copilot.Management.NotConfigured',
+    inherit: 'XP.Copilot.Management.InheritSystem',
+    legacy: 'XP.Copilot.Management.LegacyDefault'
+  }
   readonly loading = signal(true)
   readonly saving = signal(false)
   readonly error = signal('')
@@ -69,15 +103,32 @@ export class DefaultModelsDialogComponent {
     return defaultModelDefinition(role).modelType
   }
   async load() {
+    const request = ++this.loadRequest
+    const org = this.organizationId() ?? null
     this.loading.set(true)
     this.error.set('')
     try {
-      this.settings.set(await firstValueFrom(this.server.getRoleDefaults()))
+      const [rows, impact] = await Promise.all([
+        firstValueFrom(this.server.getRoleDefaults()),
+        firstValueFrom(this.server.getDefaultModelImpact())
+      ])
+      if (request !== this.loadRequest) return
+      if (org !== (this.organizationId() ?? null)) return this.dialog.close()
+      this.loadedOrganizationId = org
+      this.saved.set(new Map(rows.map((row) => [row.role, structuredClone(row)])))
+      this.impact.set(new Map(impact.map((item) => [item.role, item])))
+      this.settings.set(rows)
     } catch (error) {
-      this.error.set(getErrorMessage(error))
+      if (request === this.loadRequest) this.error.set(getErrorMessage(error))
     } finally {
-      this.loading.set(false)
+      if (request === this.loadRequest) this.loading.set(false)
     }
+  }
+  resetRole(role: DefaultModelRole) {
+    const saved = this.saved().get(role)
+    if (!saved || this.saving()) return
+    this.settings.update((rows) => rows.map((row) => (row.role === role ? structuredClone(saved) : row)))
+    this.error.set('')
   }
   setMode(role: DefaultModelRole, mode: RoleDefaultSetting['mode']) {
     this.settings.update((rows) =>
@@ -156,9 +207,11 @@ export class DefaultModelsDialogComponent {
     this.editingRole.set(null)
   }
   async save() {
-    if (this.loading() || this.saving() || !this.settings().length) return
+    if (this.loading() || this.saving() || !this.changes().length) return
+    if (this.loadedOrganizationId !== (this.organizationId() ?? null)) return this.dialog.close()
+    // The endpoint upserts per role. Do not write untouched defaults or another administrator's edits.
     const defaults: RoleDefaultInput[] = []
-    for (const row of this.settings()) {
+    for (const { row } of this.changes()) {
       if (row.mode === 'legacy') continue
       if (row.mode === 'fixed') {
         if (!row.binding) {

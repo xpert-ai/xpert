@@ -1,3 +1,4 @@
+import { assertRoleBinding } from '../../copilot/llm-defaults'
 import { AssistantAppointmentService } from '../../assistant-appointment/assistant-appointment.service'
 import { checkAssignmentInput } from '../../assistant-appointment/assistant-appointment-policy'
 import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
@@ -385,10 +386,13 @@ export class PluginApplicationService {
         }
 
         const requirements = application.config.modelRequirements ?? {}
+        assertRoleBinding(input.primaryModelRole, options.primaryModel)
+        if (input.primaryModelRole && (input.primaryModelId || !preflight.modelRequirements.primary))
+            throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
         const primaryModel =
             options.primaryModel ??
             (preflight.modelRequirements.primary
-                ? await this.resolvePrimaryModel(input.primaryModelId, preflight.primaryModels)
+                ? await this.resolvePrimaryModel(input.primaryModelId, preflight.primaryModels, input.primaryModelRole)
                 : undefined)
         if (
             primaryModel &&
@@ -398,6 +402,10 @@ export class PluginApplicationService {
             )
         )
             throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
+        // Omitting the ID means the server selected a default. An explicit ID (even today's default) stays fixed.
+        const primaryRole =
+            input.primaryModelRole ??
+            (primaryModel && !input.primaryModelId && !options.primaryModel ? DefaultModelRole.Primary : undefined)
         const installOptions = primaryModel ? { ...options, primaryModel } : options
         const embeddingModel = requirements.embedding
             ? await this.resolveRequiredModel(
@@ -571,7 +579,11 @@ export class PluginApplicationService {
                         {
                             name: assistantName,
                             title: this.localized(application.displayName, 'Application'),
-                            ...(primaryModel ? { copilotModel: primaryModel } : {}),
+                            ...(primaryRole
+                                ? { defaultModelRole: primaryRole }
+                                : primaryModel
+                                  ? { copilotModel: primaryModel }
+                                  : {}),
                             ...(options.visionModel ? { visionModel: options.visionModel } : {}),
                             ...(speechToTextModel ? { speechToTextModel: speechToTextModel.config } : {})
                         },
@@ -929,8 +941,12 @@ export class PluginApplicationService {
         }
     }
 
-    private async resolvePrimaryModel(id: string | undefined, options: PluginApplicationModelOption[]) {
-        const defaultModel = await applicationDefaultModel(this.queryBus, DefaultModelRole.Primary, options)
+    private async resolvePrimaryModel(
+        id: string | undefined,
+        options: PluginApplicationModelOption[],
+        role: DefaultModelRole = DefaultModelRole.Primary
+    ) {
+        const defaultModel = await applicationDefaultModel(this.queryBus, role, options)
         const option = id === undefined ? defaultModel?.option : options.find((item) => item.id === id)
         if (!option) throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
         return defaultModel?.option.id === option.id

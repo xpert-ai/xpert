@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { Button, Input, Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui'
 import { CredentialFields, useCredentials } from './CredentialFields'
 import { Check, LoaderCircle } from '@/icons/hugeicons'
-import { Choice, ProviderIcon, modelTypeLabel } from './Provider'
+import { ModelTypeSelect, ProviderIcon } from './Provider'
 import { useUsageResource } from '../usage/shared'
 import type { Connection, Directory, Provider } from '../usage/management'
 
@@ -156,21 +156,16 @@ export function ConnectionEditor({
             )}
             {loaded && needsModel && (
               <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
-                <Choice
-                  label={t('Model type')}
+                <ModelTypeSelect
+                  options={policy.modelTypes ?? []}
+                  disabled={!!busy}
                   value={modelType}
                   onChange={(value) => {
                     setType(value)
                     setModel('')
                     invalidate()
                   }}
-                >
-                  {policy.modelTypes?.map((value) => (
-                    <option key={value} value={value}>
-                      {modelTypeLabel(value)}
-                    </option>
-                  ))}
-                </Choice>
+                />
                 <label className="flex flex-col gap-2">
                   <span className="font-medium">{t('Test model')}</span>
                   <Input

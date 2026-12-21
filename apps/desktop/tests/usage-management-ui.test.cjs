@@ -227,7 +227,7 @@ test('the provider grid is searchable by identifier and localized capability wit
   assert.match(document.body.textContent, /No matching providers/)
   await click('Clear search')
   assert.equal(document.querySelectorAll('img').length, 2)
-  assert.deepEqual(calls.sort(), ['personalConnections', 'planConnections'])
+  assert.deepEqual(calls.sort(), ['canManageOrganizationModels', 'personalConnections', 'planConnections'])
   assert.doesNotMatch(document.body.textContent, /Included in your plan/)
 })
 
@@ -425,6 +425,7 @@ async function existingEditor(t) {
         endpointFields: ['host']
       }
     if (method === 'connectionValidation') return { method: 'provider' }
+    if (method === 'canManageOrganizationModels') return false
     calls.push({ method, ...input })
     if (method === 'checkConnection') return true
     if (method === 'saveConnection') return { id: personal.id }
@@ -512,12 +513,14 @@ test('plan rows expand locally, show availability, and open usage without changi
     { apiBase: '/api', onUsage: () => usage++ },
     async (method) => {
       calls.push(method)
+      if (method === 'canManageOrganizationModels') return false
       if (method === 'planConnections') return [hosted, { ...hosted, name: 'Other', models: [hosted.models[1]] }]
       if (method === 'personalConnections') return directory
       throw new Error(method)
     }
   )
   const section = document.querySelector('section[aria-labelledby]')
+  assert.ok(!button('Organization default models'))
   assert.match(section.textContent, /Platform managed · Read only/)
   assert.match(section.textContent, /1 \/ 2 models/)
   assert.match(section.textContent, /0 \/ 1 models/)
@@ -537,7 +540,7 @@ test('plan rows expand locally, show availability, and open usage without changi
   assert.equal(toggle.getAttribute('aria-expanded'), 'false')
   await click('View usage & points')
   assert.equal(usage, 1)
-  assert.deepEqual(calls.sort(), ['personalConnections', 'planConnections'])
+  assert.deepEqual(calls.sort(), ['canManageOrganizationModels', 'personalConnections', 'planConnections'])
 })
 test('plan errors retry independently, with no interruption to personal actions or search', async (t) => {
   let plans = 0,
@@ -603,4 +606,84 @@ test('returning to settings keeps expanded plan rows visible while rechecking an
     options.map((input) => input?.refresh),
     [undefined, undefined, true]
   )
+})
+
+test('default role editor previews a scoped change, allows cancellation and submits a delta', async (t) => {
+  let saved
+  const { click, button } = await render(t, 'ModelConnections', { apiBase: '/api' }, async (method, input) => {
+    if (method === 'personalConnections') return { generation: 7, providers: [], connections: [] }
+    if (method === 'planConnections') return []
+    if (method === 'canManageOrganizationModels') return true
+    if (method === 'organizationModels')
+      return {
+        generation: 7,
+        defaults: [
+          { role: 'primary', modelType: 'llm', mode: 'inherit', id: 'a' },
+          { role: 'secondary', modelType: 'llm', mode: 'disabled' }
+        ]
+      }
+    if (method === 'organizationModelOptions') return [{ id: 'a', model: 'Visible' }]
+    if (method === 'saveOrganizationModels') saved = input
+  })
+  await click('Organization default models')
+  const select = document.querySelector('select[aria-label="Primary model"]')
+  const disable = () =>
+    React.act(async () => {
+      select.value = 'disabled'
+      select.dispatchEvent(new window.Event('change', { bubbles: true }))
+    })
+  await disable()
+  assert.match(document.body.textContent, /Visible → Disabled/)
+  await click('Cancel')
+  assert.equal(select.value, 'inherit')
+  assert.ok(!button('Apply defaults'))
+  await disable()
+  await click('Apply defaults')
+  assert.deepEqual(structuredClone(saved), { generation: 7, defaults: [{ role: 'primary', mode: 'disabled' }] })
+})
+
+test('Desktop displays all WebApp role defaults, shares LLM choices and loads other types on demand', async (t) => {
+  const { DEFAULT_MODEL_DEFINITIONS } = require('@xpert-ai/contracts')
+  const requested = []
+  const { click, button } = await render(t, 'ModelConnections', { apiBase: '/api' }, async (method, input) => {
+    if (method === 'personalConnections') return { generation: 7, providers: [], connections: [] }
+    if (method === 'planConnections') return []
+    if (method === 'canManageOrganizationModels') return true
+    if (method === 'organizationModels')
+      return {
+        generation: 7,
+        defaults: DEFAULT_MODEL_DEFINITIONS.map(({ role, modelType }) => ({
+          role,
+          modelType,
+          mode: 'inherit',
+          id: modelType === 'llm' ? 'a' : undefined
+        }))
+      }
+    if (method === 'organizationModelOptions') {
+      requested.push(input.role)
+      if (input.role === 'video' && requested.filter((r) => r === 'video').length === 1) throw Error('failed')
+      return input.role === 'primary' ? [{ id: 'a', model: 'Visible' }] : []
+    }
+    throw new Error(method)
+  })
+  await click('Organization default models')
+  assert.equal(document.querySelectorAll('select[aria-label]').length, 11)
+  assert.deepEqual(requested, ['primary'])
+  assert.equal(document.body.textContent.match(/Visible/g)?.length, 3)
+  assert.match(document.body.textContent, /Only new knowledge bases/)
+  const fix = (label) =>
+    React.act(async () => {
+      const select = document.querySelector('select[aria-label="' + label + '"]')
+      select.value = 'fixed'
+      select.dispatchEvent(new window.Event('change', { bubbles: true }))
+    })
+  await fix('Content moderation')
+  assert.match(document.body.textContent, /No available models of this type/)
+  assert.ok(button('Apply defaults').disabled)
+  await fix('Video generation')
+  await click('Retry')
+  assert.deepEqual(requested, ['primary', 'moderation', 'video', 'video'])
+  assert.ok(!button('Retry'))
+  await click('Cancel')
+  assert.ok(!button('Apply defaults'))
 })

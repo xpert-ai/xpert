@@ -1,6 +1,8 @@
 import {
     AiModelTypeEnum,
     DefaultModelRole,
+    defaultModelDefinition,
+    ICopilot,
     LegacyProviderRole,
     ICopilotModel,
     ProviderModel
@@ -10,6 +12,7 @@ import {
 export type AvailableLlmCopilot = {
     id?: string | null
     organizationId?: string | null
+    visibility?: ICopilot['visibility']
     role?: LegacyProviderRole | null
     copilotModel?: ICopilotModel | null
     defaultModels?: Partial<Record<DefaultModelRole, ICopilotModel>>
@@ -55,9 +58,13 @@ export function findAvailableLlmSelection(
 }
 
 /** Only consume defaults projected by the scoped resolver; absence never means first model. */
-export function findDefaultLlmSelection(catalog: AvailableLlmCopilot[]): LlmSelection | null {
-    const binding = catalog.find((item) => item.defaultModels?.[DefaultModelRole.Primary])?.defaultModels?.[
-        DefaultModelRole.Primary
-    ]
-    return findAvailableLlmSelection(catalog, binding)
+export function findDefaultLlmSelection(
+    catalog: AvailableLlmCopilot[],
+    role: DefaultModelRole = DefaultModelRole.Primary
+): LlmSelection | null {
+    if (defaultModelDefinition(role).modelType !== AiModelTypeEnum.LLM) return null
+    const entry = catalog.find((item) => item.defaultModels?.[role])
+    const binding = entry?.defaultModels?.[role]
+    if (!entry || entry.visibility === 'private' || !binding?.copilotId || binding.copilotId !== entry.id) return null
+    return findAvailableLlmSelection([entry], binding)
 }

@@ -19,6 +19,8 @@ export type TAssistantModelOption = {
 export type TAssistantModelsResponse = {
   models: TAssistantModelOption[]
   selected_model_id: string | null
+  /** Active, authorized user preference. Null means the Assistant decides. */
+  preference_model_id?: string | null
   preference_persistable: boolean
 }
 

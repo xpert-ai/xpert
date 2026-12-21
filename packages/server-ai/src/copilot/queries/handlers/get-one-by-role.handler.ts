@@ -29,6 +29,7 @@ export class CopilotOneByRoleHandler implements IQueryHandler<ResolveDefaultMode
         const connection = candidates.find((item) => item.id === binding.copilotId)
         if (
             !connection?.modelProvider ||
+            connection.visibility === 'private' ||
             connection.modelProvider.isValid === false ||
             !isProviderModelEnabled(connection.modelProvider, { model: binding.model, modelType: binding.modelType })
         )

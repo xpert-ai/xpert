@@ -57,20 +57,23 @@ export function modelFields(detail: PluginApplicationDetail) {
                         : p.defaultEmbeddingModelId
         }))
 }
-export type Models = Partial<Record<Capability, string>>
+export type Models = Partial<Record<Capability, string>> & { primaryRole?: 'primary' }
 export function selections(detail: PluginApplicationDetail, previous: Models = {}) {
     const models: Models = {}
     for (const { key, options, selected } of modelFields(detail)) {
         const id = [previous[key], selected, options.length === 1 ? options[0].id : undefined].find(
             (id) => id && options.some((v) => v.id === id)
         )
-        if (id) models[key] = id
+        if (key === 'primary' && selected && (!previous.primary || previous.primaryRole)) {
+            models.primary = selected
+            models.primaryRole = 'primary'
+        } else if (id) models[key] = id
     }
     return models
 }
 export function modelInput(models: Models) {
     return {
-        primaryModelId: models.primary,
+        ...(models.primaryRole ? { primaryModelRole: models.primaryRole } : { primaryModelId: models.primary }),
         embeddingModelId: models.embedding,
         visionModelId: models.vision,
         speechToTextModelId: models.speechToText

@@ -4,7 +4,7 @@ import { AiModelTypeEnum, RolesEnum, UserType } from '@xpert-ai/contracts'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { ResolveUserOrganizationAccessCommand } from '@xpert-ai/server-core'
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { Copilot } from '../copilot/copilot.entity'
 import { ModelAccessService } from '../model-access/model-access.service'
@@ -144,6 +144,7 @@ describe('execution model selection stays within its conversation', () => {
         }
         const module = await Test.createTestingModule({
             providers: [
+                { provide: QueryBus, useValue: { execute: jest.fn() } },
                 AssistantExecutionPolicyService,
                 {
                     provide: getRepositoryToken(ChatConversation),

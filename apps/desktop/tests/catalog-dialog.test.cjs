@@ -430,6 +430,45 @@ test('template installation preselects an authorized tenant default without a Pr
   await view.click('Install & use')
   assert.deepEqual(JSON.parse(JSON.stringify(submitted.basic.copilotModel)), selected)
 })
+for (const follow of [true, false])
+  test('template installation preserves model follow intent: ' + follow, async (t) => {
+    const selected = { copilotId: 'tenant-connection', model: 'eligible', modelType: 'llm' }
+    let submitted
+    const view = await mountCatalog(t, (method, input) => {
+      if (method === 'createTemplateInstallation') {
+        submitted = input
+        return installation
+      }
+      const result = templateResult(method, input)
+      if (method === 'templateSetup')
+        return {
+          ...result,
+          hasPrimaryLanguageModel: false,
+          preflight: {
+            ...result.preflight,
+            requiresModel: true,
+            defaultModelId: 'tenant-default',
+            defaultModelRole: 'primary',
+            models: [{ id: 'tenant-default', label: 'Eligible', copilotModel: selected }]
+          }
+        }
+      return result
+    })
+    await view.click('Agent templates')
+    await view.click('View template')
+    await view.click('Import Assistant')
+    const button = [...document.querySelectorAll('button')].find((item) => item.textContent.includes('Install & use'))
+    assert.equal(button.disabled, false)
+    if (!follow) {
+      const label = [...document.querySelectorAll('label')].find((el) =>
+        el.textContent.includes('Follow system default model')
+      )
+      await React.act(async () => label.querySelector('button,input').click())
+    }
+    await view.click('Install & use')
+    if (follow) assert.equal(submitted.basic.copilotModel, undefined)
+    else assert.deepEqual(submitted.basic.copilotModel, selected)
+  })
 test('template setup resumes the same failed operation and restores it when reopened without reinstalling', async (t) => {
   let current = installation
   let opened

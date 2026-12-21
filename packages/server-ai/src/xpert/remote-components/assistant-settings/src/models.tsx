@@ -1,3 +1,4 @@
+import { llmRole } from '../../../../shared/remote-components/model-role'
 import { useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { Button } from '@xpert-ai/shadcn-ui'
@@ -9,6 +10,7 @@ import {
     ModelCascader,
     display,
     distinguishConnections,
+    type Role,
     type CatalogEntry
 } from '../../../../shared/remote-components/model-cascader'
 
@@ -20,6 +22,7 @@ const catalogs = z.array(
         model: z.string(),
         modelType: z.string(),
         label,
+        defaultRoles: z.array(llmRole).optional(),
         display: display.optional()
     })
 )
@@ -38,6 +41,7 @@ const rules = z.array(
 type PickerProps = {
     title: string
     value: Model | null
+    follow?: { role?: Role; select: (role: Role) => void }
     set: (value: Model | null) => void
     type?: string
     inherit?: boolean
@@ -48,6 +52,7 @@ export function useCatalog(type: string) {
     const { local, t } = useText()
     const source = useData('models', catalogs, { modelType: type })
     const items = source.data?.map<CatalogEntry>((m) => ({
+        defaultRoles: m.defaultRoles,
         id: identity(m),
         label: local(m.label, m.model) || m.model,
         model: m.model,
@@ -68,6 +73,7 @@ export function ModelPicker({ type = 'llm', ...props }: PickerProps) {
 
 function ModelField({
     title,
+    follow,
     value,
     set,
     type = 'llm',
@@ -90,13 +96,21 @@ function ModelField({
             <ModelCascader
                 t={t}
                 title={title}
+                follow={
+                    follow && {
+                        ...follow,
+                        options: Object.fromEntries(
+                            catalog.flatMap((m) => (m.defaultRoles ?? []).map((role) => [role, m.id]))
+                        )
+                    }
+                }
                 value={id}
                 unavailableName={value?.model}
                 inherit={inherit}
                 actions={actions}
                 models={catalog}
                 set={(key) => {
-                    if (key === id) return
+                    if (!follow?.role && key === id) return
                     const item = catalog.find((m) => m.id === key)
                     set(item ? { model: item.model, copilotId: item.copilotId, modelType: type } : null)
                     expand(false)
@@ -172,7 +186,11 @@ export function Models({ models, patch }: { models: Values['models']; patch: Pat
                 catalog={items}
                 title={t('primaryModel')}
                 value={models.primary}
-                set={(primary) => patch('models', { ...models, primary })}
+                follow={{
+                    role: models.defaultModelRole,
+                    select: (defaultModelRole) => patch('models', { ...models, primary: null, defaultModelRole })
+                }}
+                set={(primary) => patch('models', { primary, allowed: models.allowed })}
             />
             <Group
                 title={t('alternativeModels')}

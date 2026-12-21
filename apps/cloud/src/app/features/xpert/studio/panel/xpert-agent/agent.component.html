@@ -115,6 +115,9 @@
 
     <copilot-model-select
       class="block mb-4"
+      [allowDefaultRole]="true"
+      [defaultRole]="modelRole()"
+      (defaultRoleChange)="updateCopilotModel(null, $event)"
       [inheritModel]="xpertCopilotModel()"
       [modelType]="eModelType.LLM"
       [ngModel]="copilotModel()"

@@ -4878,6 +4878,10 @@
         "NotConfigured": "不配置",
         "SelectDefault": "请为每个指定用途选择一个模型",
         "EmbeddingDefaultHint": "仅影响新建知识库；已有索引继续使用原嵌入模型。",
+        "PublishedFollowers": "跟随此角色的已发布专家 {{assistants}} 位，子智能体 {{agents}} 个",
+        "PendingDefaults": "待保存的默认模型变更",
+        "ConnectionChanged": "已更换连接",
+        "ParametersChanged": "已修改参数",
         "DefaultImpactHint": "跟随默认的调用在下次使用时生效。不可用的显式默认会报错，不会自动切换到其他模型。",
         "SwitchModel": "切换模型",
         "ConfirmSwitch": "确认切换",
@@ -7172,6 +7176,10 @@
       "ConnectionReturnStep": "返回 Bosi"
     },
     "Installation": {
+      "Role_primary": "主模型",
+      "Role_secondary": "辅助模型",
+      "Role_reasoning": "推理模型",
+      "FollowDefault": "跟随系统默认模型",
       "AssistantUnavailable": "此助手已被删除或无法再访问。请创建另一个助手以重新安装此模板。",
       "Workspace": "目标工作空间",
       "Title": "助手名称",

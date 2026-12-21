@@ -471,6 +471,35 @@ describe('Assistant settings Workbench', () => {
             nodes: draft.nodes
         })
     })
+    it('stores only the role on the team and can explicitly pin its current model', async () => {
+        const { settings, revision, xperts, queries, row } = await setup()
+        const primary = { copilotId: 'cp', model: 'demo', modelType: 'llm' }
+        queries.execute.mockResolvedValue([
+            {
+                id: 'cp',
+                defaultModels: { primary },
+                providerWithModels: { models: [{ model: 'demo', model_type: 'llm' }] }
+            }
+        ])
+        await settings.action(ctx, 'save', {
+            revision,
+            changes: { models: { primary: null, defaultModelRole: 'primary', allowed: [] } }
+        })
+        row.draft = xperts.saveSettingsDraft.mock.calls[0][1]
+        expect(row.draft.team).toMatchObject({
+            options: { modelSelection: { defaultModelRole: 'primary' } },
+            copilotModel: null,
+            agent: { copilotModel: null }
+        })
+        await settings.action(ctx, 'save', {
+            revision: draftRevision(row),
+            changes: { models: { primary, allowed: [] } }
+        })
+        const pinned = xperts.saveSettingsDraft.mock.calls[1][1]
+        expect(pinned.team.options?.modelSelection?.defaultModelRole).toBeUndefined()
+        expect(pinned.team.copilotModel).toMatchObject(primary)
+    })
+
     it('saves a model change and an agent edit together without replacing unrelated nodes', async () => {
         const { settings, revision, xperts } = await setup()
         const primary = { copilotId: 'cp', model: 'chat', modelType: 'llm' }

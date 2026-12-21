@@ -186,6 +186,7 @@ function createConnectionMethods(ClientError) {
     return { revision, ...(changes && { changes }), ...(validationTarget && { validationTarget }) }
   }
   return {
+    ...require('./default-models.cjs').createDefaultModelMethods(ClientError),
     async planConnections(input) {
       const ctx = usageContext(this, ClientError)
       const options = z.object({ refresh: z.boolean() }).strict().optional().parse(input)

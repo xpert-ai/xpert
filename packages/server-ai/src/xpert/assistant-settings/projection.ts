@@ -47,6 +47,7 @@ export function publicAgentAvatar(avatar?: TAvatar) {
 
 export function projectSettings(draft: TXpertTeamDraft) {
     const { team } = draft
+    const main = draft.nodes?.find((node) => node.type === 'agent' && node.key === team.agent?.key)
     const f = team.features
     const o = team.options
     const s = team.summarize
@@ -58,7 +59,12 @@ export function projectSettings(draft: TXpertTeamDraft) {
             tags: (team.tags ?? []).map(({ id, name }) => ({ id, name }))
         },
         models: {
-            primary: publicModel(team.copilotModel),
+            primary: publicModel(
+                (main?.type === 'agent' ? main.entity.copilotModel : undefined) ??
+                    team.agent?.copilotModel ??
+                    team.copilotModel
+            ),
+            defaultModelRole: o?.modelSelection?.defaultModelRole,
             allowed: (o?.modelSelection?.allowedModels ?? []).map(publicModel)
         },
         conversation: {

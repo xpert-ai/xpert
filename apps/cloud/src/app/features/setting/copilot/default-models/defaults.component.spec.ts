@@ -1,5 +1,6 @@
 import { DialogRef } from '@angular/cdk/dialog'
 import { TestBed } from '@angular/core/testing'
+import { NoopAnimationsModule } from '@angular/platform-browser/animations'
 import { TranslateModule } from '@ngx-translate/core'
 import {
   AiModelTypeEnum,
@@ -8,14 +9,18 @@ import {
   ParameterRule,
   RoleDefaultSetting
 } from '@xpert-ai/contracts'
-import { of, Subject } from 'rxjs'
+import { BehaviorSubject, of, Subject } from 'rxjs'
 import { CopilotProviderService, CopilotServerService, Store } from '../../../../@core'
 import { DefaultModelsDialogComponent } from './defaults.component'
 
 describe('default model settings', () => {
-  function setup() {
+  function setup(rows: RoleDefaultSetting[] = []) {
+    const organization = new BehaviorSubject('org')
+    const dialog = { close: jest.fn() }
     const server = {
-      getRoleDefaults: jest.fn().mockReturnValue(of([])),
+      getDefaultModelImpact: () => of([{ role: 'primary', assistants: 2, agents: 3 }]),
+      getRoleDefaults: jest.fn().mockReturnValue(of(rows)),
+      saveRoleDefaults: jest.fn().mockReturnValue(of(rows)),
       getManagementCopilotModels: jest
         .fn()
         .mockReturnValue(of([{ id: 'connection', modelProvider: { id: 'provider' } }]))
@@ -26,11 +31,17 @@ describe('default model settings', () => {
       providers: [
         { provide: CopilotServerService, useValue: server },
         { provide: CopilotProviderService, useValue: providers },
-        { provide: DialogRef, useValue: { close: jest.fn() } },
-        { provide: Store, useValue: { selectOrganizationId: () => of('org') } }
+        { provide: DialogRef, useValue: dialog },
+        { provide: Store, useValue: { selectOrganizationId: () => organization } }
       ]
     })
-    return { component: TestBed.runInInjectionContext(() => new DefaultModelsDialogComponent()), providers }
+    return {
+      component: TestBed.runInInjectionContext(() => new DefaultModelsDialogComponent()),
+      providers,
+      server,
+      dialog,
+      organization
+    }
   }
   const row = (role: RoleDefaultSetting['role'], modelType: AiModelTypeEnum): RoleDefaultSetting => ({
     role,
@@ -58,6 +69,90 @@ describe('default model settings', () => {
       AiModelTypeEnum.RERANK,
       AiModelTypeEnum.MODERATION
     ])
+  })
+
+  it('renders the selected role and model before saving and undoes the change without a write', async () => {
+    const primary = row('primary', AiModelTypeEnum.LLM)
+    const server = {
+      getDefaultModelImpact: () => of([]),
+      getRoleDefaults: () => of([primary]),
+      saveRoleDefaults: jest.fn(),
+      getCopilotModels: () => of([])
+    }
+    await TestBed.configureTestingModule({
+      imports: [DefaultModelsDialogComponent, TranslateModule.forRoot(), NoopAnimationsModule],
+      providers: [
+        { provide: DialogRef, useValue: { close: jest.fn() } },
+        { provide: CopilotProviderService, useValue: {} },
+        { provide: Store, useValue: { selectOrganizationId: () => of('org') } }
+      ]
+    })
+      .overrideComponent(DefaultModelsDialogComponent, {
+        set: { providers: [{ provide: CopilotServerService, useValue: server }] }
+      })
+      .compileComponents()
+    const fixture = TestBed.createComponent(DefaultModelsDialogComponent)
+    const component = fixture.componentInstance
+    await component.load()
+    component.setMode('primary', 'disabled')
+    fixture.detectChanges()
+    const root: HTMLElement = fixture.nativeElement
+    const preview = root.querySelector('section[aria-live="polite"]')
+    expect(preview?.textContent).toContain('primary')
+    expect(preview?.textContent).toContain('XP.Copilot.Management.NotConfigured')
+    preview?.querySelector('button')?.click()
+    expect(component.changes()).toHaveLength(0)
+    expect(server.saveRoleDefaults).not.toHaveBeenCalled()
+  })
+
+  it('saves only changed roles and leaves the remaining settings alone', async () => {
+    const primary = row('primary', AiModelTypeEnum.LLM)
+    const { component, server } = setup([primary, row('secondary', AiModelTypeEnum.LLM)])
+    await component.load()
+    await component.save()
+    expect(server.saveRoleDefaults).not.toHaveBeenCalled()
+    const next = { ...primary.binding, model: 'another' }
+    component.setBinding('primary', next)
+    expect(component.changes()).toMatchObject([{ before: primary, row: { binding: next } }])
+    await component.save()
+    expect(server.saveRoleDefaults).toHaveBeenCalledWith([{ mode: 'fixed', role: 'primary', binding: next }])
+  })
+
+  it('keeps a deliberate mode switch even when the resolved model is identical', async () => {
+    const primary = row('primary', AiModelTypeEnum.LLM)
+    const { component, server } = setup([{ ...primary, inheritedBinding: primary.binding, inheritedAvailable: true }])
+    await component.load()
+    component.setMode('primary', 'inherit')
+    expect(component.changes()).toHaveLength(1)
+    component.resetRole('primary')
+    expect(component.changes()).toHaveLength(0)
+    component.setMode('primary', 'inherit')
+    await component.save()
+    expect(server.saveRoleDefaults).toHaveBeenCalledWith([{ role: 'primary', mode: 'inherit' }])
+  })
+
+  it('distinguishes a connection change from a parameter change and resets a single role', async () => {
+    const primary = row('primary', AiModelTypeEnum.LLM)
+    const secondary = row('secondary', AiModelTypeEnum.LLM)
+    const { component } = setup([primary, secondary])
+    await component.load()
+    component.setBinding('primary', { ...primary.binding, copilotId: 'second' })
+    component.setBinding('secondary', { ...secondary.binding, options: { temperature: 0 } })
+    expect(component.changes()).toMatchObject([{ connectionChanged: true }, { parametersChanged: true }])
+    component.resetRole('primary')
+    expect(component.changes()).toMatchObject([{ row: { role: 'secondary' }, parametersChanged: true }])
+    component.setBinding('secondary', secondary.binding)
+    expect(component.changes()).toHaveLength(0)
+  })
+
+  it('never submits an edit to a newly selected organization', async () => {
+    const { component, server, organization, dialog } = setup([row('primary', AiModelTypeEnum.LLM)])
+    await component.load()
+    component.setMode('primary', 'disabled')
+    organization.next('another')
+    await component.save()
+    expect(server.saveRoleDefaults).not.toHaveBeenCalled()
+    expect(dialog.close).toHaveBeenCalled()
   })
 
   it('ignores late parameter rules after another default is opened', async () => {

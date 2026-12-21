@@ -1,3 +1,4 @@
+import { llmRole } from '../../../../shared/remote-components/model-role'
 import { useState } from 'react'
 import { Button, Badge } from '@xpert-ai/shadcn-ui'
 import {
@@ -45,6 +46,7 @@ const agent = z.object({
     avatar: avatar.nullish().catch(undefined),
     required: z.boolean(),
     disableMessageHistory: z.boolean(),
+    defaultModelRole: llmRole.optional(),
     copilotModel: model.nullable(),
     middlewares: z.array(middleware)
 })

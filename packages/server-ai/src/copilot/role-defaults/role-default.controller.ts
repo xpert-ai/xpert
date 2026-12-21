@@ -10,9 +10,20 @@ import { CopilotRoleDefaultService } from './role-default.service'
 export class CopilotRoleDefaultController {
     constructor(private readonly service: CopilotRoleDefaultService) {}
 
+    // Use the same permission guard as list/save without loading any model catalogs.
+    @Get('access')
+    access() {
+        return { canManage: true }
+    }
+
     @Get()
     list() {
         return this.service.list()
+    }
+
+    @Get('impact')
+    impact() {
+        return this.service.impact()
     }
 
     @Put()

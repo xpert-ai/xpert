@@ -3,7 +3,7 @@ import { invoke } from '../host'
 import { t } from '../i18n'
 import { Button, Dialog, DialogContent, DialogTitle, DialogDescription, Input, Switch } from '../ui'
 import { Plus, RefreshCw } from '@/icons/hugeicons'
-import { Choice, modelTypeLabel, ProviderIcon, SearchField } from './Provider'
+import { ModelTypeSelect, modelTypeLabel, ProviderIcon, SearchField } from './Provider'
 import { CredentialFields, useCredentials } from './CredentialFields'
 import { useUsageResource } from '../usage/shared'
 import type { Connection, Provider, Model, Discovered } from '../usage/management'
@@ -37,13 +37,7 @@ function ManualModel({ provider, connection, generation, onBack, onDone, busy, s
   }
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-3">
-      <Choice label={t('Model type')} value={type} onChange={setType}>
-        {provider.modelTypes.map((value) => (
-          <option key={value} value={value}>
-            {modelTypeLabel(value)}
-          </option>
-        ))}
-      </Choice>
+      <ModelTypeSelect value={type} options={provider.modelTypes} disabled={busy} onChange={setType} />
       <label className="flex flex-col gap-2">
         <span className="font-medium">{t('Model ID')}</span>
         <Input className="h-9" value={model} onChange={(e) => setModel(e.target.value)} />
@@ -134,18 +128,12 @@ function ModelImport({ provider, connection, generation, onBack, onDone, busy, s
             {m.modelType && supported.includes(m.modelType) ? (
               <span className="text-xs text-muted-foreground">{modelTypeLabel(m.modelType)}</span>
             ) : (
-              <Choice
+              <ModelTypeSelect
+                options={supported}
                 value={typeOf(m)}
-                label={t('Model type')}
+                disabled={busy}
                 onChange={(v) => setTypes(new Map(types).set(m.model, v))}
-              >
-                <option value="">{t('Select an option')}</option>
-                {supported.map((v) => (
-                  <option key={v} value={v}>
-                    {modelTypeLabel(v)}
-                  </option>
-                ))}
-              </Choice>
+              />
             )}
           </div>
         ))}

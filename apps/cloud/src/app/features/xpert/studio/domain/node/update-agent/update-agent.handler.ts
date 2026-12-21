@@ -19,6 +19,21 @@ export class UpdateAgentHandler implements IHandler<UpdateAgentRequest> {
         ...(node.entity as IXpertAgent),
         ...request.entity
       }
+      if (node.type === 'agent' && node.key === draft.team.agent?.key && request.entity.copilotModel !== undefined) {
+        const role = request.entity.options?.defaultModelRole
+        const selection = draft.team.options?.modelSelection
+        if (role || selection?.defaultModelRole || request.entity.copilotModel) {
+          draft.team.options = {
+            ...draft.team.options,
+            modelSelection: { ...selection, allowedModels: selection?.allowedModels ?? [], defaultModelRole: role }
+          }
+          draft.team.copilotModel = request.entity.copilotModel
+          draft.team.copilotModelId = null
+          node.entity.copilotModelId = null
+          if (node.entity.options) delete node.entity.options.defaultModelRole
+          draft.team.agent = { ...draft.team.agent, copilotModel: request.entity.copilotModel, copilotModelId: null }
+        }
+      }
       return {
         draft
       }

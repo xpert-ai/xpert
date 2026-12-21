@@ -1,3 +1,4 @@
+import { llmRole } from '../../../../shared/remote-components/model-role'
 import { z } from 'zod'
 import { request } from '@xpert-ai/plugin-sdk/remote-component'
 
@@ -42,7 +43,7 @@ export const avatar = z
 const enabled = z.boolean()
 const values = z.object({
     general: z.object({ title: text, description: text, tags, avatar: avatar.nullable() }),
-    models: z.object({ primary: model.nullable(), allowed: z.array(model) }),
+    models: z.object({ defaultModelRole: llmRole.optional(), primary: model.nullable(), allowed: z.array(model) }),
     conversation: z.object({
         opener: z.object({ enabled, message: text, questions: z.array(z.object({ label: text, prompt: text })) }),
         frequentQuestions: enabled,
@@ -135,7 +136,8 @@ export function identity(m?: Model | null) {
 export function validate(changes: Changes): Section | undefined {
     const { models, conversation, memory, files, runtime, speech } = changes
     if (models) {
-        const ids = [models.primary, ...models.allowed].map(identity)
+        if (!!models.primary === !!models.defaultModelRole) return 'models'
+        const ids = (models.primary ? [models.primary, ...models.allowed] : models.allowed).map(identity)
         if (ids.some((id) => !id) || new Set(ids).size !== ids.length) return 'models'
     }
     if (conversation?.opener.questions.some((q) => !q.prompt.trim())) return 'conversation'

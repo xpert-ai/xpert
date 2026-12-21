@@ -1,3 +1,4 @@
+import { bindTeamRole, draftModelRoles, roleSnapshots } from '../../../copilot/llm-defaults'
 import { RecomposeAssistantCapabilitiesQuery } from '../../../xpert-template/capabilities/recompose-capabilities.query'
 import { stringify } from 'yaml'
 import {
@@ -7,6 +8,7 @@ import {
 import type { TXpertTemplate } from '@xpert-ai/contracts'
 import {
     AiModelTypeEnum,
+    DefaultModelRole,
     LanguagesEnum,
     DEFAULT_XPERT_WORKSPACE_DATA_SCOPE,
     convertToUrlPath,
@@ -360,13 +362,17 @@ export class XpertImportHandler implements ICommandHandler<XpertImportCommand> {
 
     private async prepareManagedLlmModelSyncContext(draft: XpertDraftDslDTO): Promise<LlmModelSyncContext> {
         const availableLlmCopilots = await this.findAvailableLlmCopilots()
-        const selection =
-            findAvailableLlmSelection(availableLlmCopilots, draft.team.copilotModel) ??
-            findDefaultLlmSelection(availableLlmCopilots)
-        if (!selection) {
-            throw new BadRequestException(t('server-ai:Error.ManagedImportRequiresLlmSelection'))
+        if (!draft.team.options?.modelSelection?.defaultModelRole) {
+            const agent = getLatestPrimaryAgent(draft, draft.team.agent?.key)
+            const authored = agent.copilotModel ?? draft.team.agent?.copilotModel ?? draft.team.copilotModel
+            if (authored?.copilotId || typeof authored?.copilot === 'string') {
+                const selection = findAvailableLlmSelection(availableLlmCopilots, authored)
+                if (!selection) throw new BadRequestException(t('server-ai:Error.ManagedImportRequiresLlmSelection'))
+                draft.team.copilotModel = selection
+            } else if (!agent.options?.hidden && findDefaultLlmSelection(availableLlmCopilots)) {
+                bindTeamRole(draft, DefaultModelRole.Primary)
+            } else throw new BadRequestException(t('server-ai:Error.ManagedImportRequiresLlmSelection'))
         }
-        draft.team.copilotModel = selection
         return {
             availableLlmCopilots,
             middlewareModelTargetCatalog: buildMiddlewareModelTargetCatalog(
@@ -396,6 +402,7 @@ export class XpertImportHandler implements ICommandHandler<XpertImportCommand> {
                     this.xpertAgentService.getMiddlewareStrategies()
                 )
             } satisfies LlmModelSyncContext)
+        const snapshots = roleSnapshots(context.availableLlmCopilots, draftModelRoles(draft))
         const primaryAgent = getLatestPrimaryAgent(draft, team.agent.key)
 
         syncPrimaryAgentModelWithTeamSelection(
@@ -405,8 +412,10 @@ export class XpertImportHandler implements ICommandHandler<XpertImportCommand> {
             },
             context.availableLlmCopilots
         )
+        // Middleware model fields still require a concrete initial value. Do not persist it on the team.
+        const role = team.options?.modelSelection?.defaultModelRole
         syncDraftLlmModelConfigsWithTeamSelection(
-            draft,
+            role ? { ...draft, team: { ...team, copilotModel: snapshots[role] } } : draft,
             context.availableLlmCopilots,
             context.middlewareModelTargetCatalog
         )

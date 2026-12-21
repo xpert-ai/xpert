@@ -124,6 +124,7 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
     const membership = { isMembershipPlanEnabled: jest.fn().mockResolvedValue(true) }
     const defaults = {
         resolve: jest.fn().mockResolvedValue({ configured: false, binding: null }),
+        resolveMany: jest.fn().mockResolvedValue(new Map()),
         setupConnection: jest.fn().mockResolvedValue(null)
     }
     const providers = {
@@ -228,6 +229,7 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
             }
         ])
         defaults.resolve.mockResolvedValue({ configured: false, binding: null })
+        defaults.resolveMany.mockResolvedValue(new Map())
         defaults.setupConnection.mockResolvedValue(null)
         commands.execute.mockImplementation(async (command: unknown) => {
             if (!(command instanceof ResolveUserOrganizationAccessCommand)) throw new Error('Unexpected command')

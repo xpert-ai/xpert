@@ -1,10 +1,11 @@
+import { ModelFeature, DefaultModelRole } from '@xpert-ai/contracts'
 import type {
     IXpertAgent,
     IXpertAgentExecution,
     TAssistantPrimaryModelSelection,
     TChatRequest
 } from '@xpert-ai/contracts'
-import { resolveAssistantExecutionModel } from './assistant-execution-model'
+import { prepareAssistantRun, resolveAssistantExecutionModel } from './assistant-execution-model'
 import { resolveEffectiveCopilotModel } from '../../xpert-agent/effective-copilot-model'
 
 describe('Assistant execution model selection', () => {
@@ -17,6 +18,72 @@ describe('Assistant execution model selection', () => {
         isDraft: false
     }
     const snapshot = { copilotId: 'provider', model: 'original', options: { temperature: 0.2 } }
+
+    it('resolves once for a new run, keeps the authorized snapshot for resume and retry, and rejects revocation', async () => {
+        const queries = { execute: jest.fn() }
+        const catalog = (name: string) => [
+            {
+                id: 'cp',
+                defaultModels: { primary: { copilotId: 'cp', model: name, modelType: 'llm' } },
+                providerWithModels: { models: ['A', 'B'].map((model) => ({ model, model_type: 'llm' })) }
+            }
+        ]
+        const load = queries.execute.mockResolvedValue(catalog('A'))
+        const service = {
+            resolveSelection: jest.fn().mockImplementation((team) => ({
+                id: team.copilotModel.model,
+                model: team.copilotModel,
+                source: 'default'
+            }))
+        }
+        const context = {
+            ...input,
+            runtimeAgentKey: 'primary',
+            xpert: {
+                ...input.xpert,
+                options: { modelSelection: { allowedModels: [], defaultModelRole: DefaultModelRole.Primary } }
+            }
+        }
+        const first = await prepareAssistantRun(queries, service, context)
+        expect(first.snapshots?.primary?.model).toBe('A')
+        expect(load).toHaveBeenCalledTimes(1)
+        load.mockResolvedValue(catalog('B'))
+        expect((await prepareAssistantRun(queries, service, context)).snapshots?.primary?.model).toBe('B')
+        expect(context.xpert).not.toHaveProperty('copilotModel')
+        for (const action of ['resume', 'retry'] as const) {
+            const resumed = {
+                ...context,
+                request: { action } as TChatRequest,
+                sourceExecution: { metadata: { defaultModelSnapshots: first.snapshots } } as IXpertAgentExecution
+            }
+            expect((await prepareAssistantRun(queries, service, resumed)).snapshots).toEqual(first.snapshots)
+            expect(service.resolveSelection.mock.calls.at(-1)[0].copilotModel.model).toBe('A')
+            load.mockResolvedValueOnce([])
+            await expect(prepareAssistantRun(queries, service, resumed)).rejects.toThrow()
+        }
+        const requiresTools = {
+            ...context,
+            xpert: {
+                ...context.xpert,
+                options: {
+                    ...context.xpert.options,
+                    templateDefinition: {
+                        schemaVersion: 2 as const,
+                        manifest: { execution: { modelFeatures: [ModelFeature.TOOL_CALL] } }
+                    }
+                }
+            }
+        }
+        await expect(prepareAssistantRun(queries, service, requiresTools)).rejects.toThrow()
+        const direct = {
+            ...context,
+            runtimeAgentKey: 'child',
+            xpert: { ...context.xpert, agents: [{ key: 'child', copilotModel: snapshot } as IXpertAgent] }
+        }
+        load.mockClear().mockResolvedValue([])
+        await expect(prepareAssistantRun(queries, service, direct)).resolves.toMatchObject({ selection: null })
+        expect(load).not.toHaveBeenCalled()
+    })
 
     it('uses primaryModelId for a directly invoked task', async () => {
         const selection: TAssistantPrimaryModelSelection = { id: 'selected', model: snapshot, source: 'explicit' }

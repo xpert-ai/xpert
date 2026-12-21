@@ -161,6 +161,8 @@ export interface XpertTemplateModelOption extends ModelSelectionMetadata {
 }
 
 export interface XpertTemplateSetup {
+  /** Present only when the suggested language model follows a scoped default. */
+  defaultModelRole?: import('./default-model-role').LlmDefaultRole
   readiness?: TemplateReadiness
   /** ID of an eligible existing binding or organization/tenant default in `models`; absent if none qualifies. */
   defaultModelId?: string

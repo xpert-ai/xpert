@@ -62,6 +62,7 @@ export function CatalogSetup({
   const [preflight, setPreflight] = useState<TemplatePreflight | null>(null)
   const [capabilities, setCapabilities] = useState<string[]>([])
   const [templateModel, setTemplateModel] = useState('')
+  const [pinTemplateModel, pinModel] = useState(false)
   const [realtimeVoice, setRealtimeVoice] = useState<import('./catalog-types').VoiceSelection>()
   const [title, setTitle] = useState(creation ? '' : item.name.slice(0, 100))
   const [prompt, setPrompt] = useState('')
@@ -138,8 +139,9 @@ export function CatalogSetup({
           if (!active) return
           setPreflight(result.preflight ?? null)
           const defaultModelId = result.preflight?.defaultModelId
+          if (!result.preflight?.models.some((model) => model.id === templateModel)) pinModel(false)
           setTemplateModel((current) =>
-            result.preflight?.models.some((model) => model.id === current)
+            pinTemplateModel && result.preflight?.models.some((model) => model.id === current)
               ? current
               : result.preflight?.models.some((model) => model.id === defaultModelId)
                 ? (defaultModelId ?? '')
@@ -241,7 +243,9 @@ export function CatalogSetup({
             title: title.trim(),
             ...(creation ? { prompt } : {}),
             realtimeVoice: capabilities.includes('realtime-voice') ? realtimeVoice : undefined,
-            copilotModel: preflight?.models.find((model) => model.id === templateModel)?.copilotModel
+            ...(preflight?.defaultModelRole && !pinTemplateModel
+              ? {}
+              : { copilotModel: preflight?.models.find((model) => model.id === templateModel)?.copilotModel })
           }
         })
         return
@@ -438,7 +442,15 @@ export function CatalogSetup({
                     capabilities={capabilities}
                     onCapabilities={setCapabilities}
                     model={templateModel}
-                    onModel={setTemplateModel}
+                    following={!pinTemplateModel}
+                    onFollow={(follow) => {
+                      pinModel(!follow)
+                      if (follow) setTemplateModel(preflight?.defaultModelId ?? '')
+                    }}
+                    onModel={(id) => {
+                      pinModel(true)
+                      setTemplateModel(id)
+                    }}
                     realtimeVoice={realtimeVoice}
                     onRealtimeVoice={setRealtimeVoice}
                     disabled={busy || loading || !!installed || templateLocked}

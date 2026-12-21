@@ -19,6 +19,7 @@ import { isComputerModel, matchesModel, modelTags, providerGroups, rankModels, t
 export function ModelCascader({
   id,
   label = t('Model'),
+  hideLabel = false,
   models,
   value,
   onChange,
@@ -28,6 +29,7 @@ export function ModelCascader({
 }: {
   id: string
   label?: string
+  hideLabel?: boolean
   models: ModelOption[]
   value: string
   onChange: (value: string) => void
@@ -51,7 +53,7 @@ export function ModelCascader({
   const chooseProvider = (provider: string | null) => setProviderId(provider)
   return (
     <div className="space-y-2">
-      <Label id={`${id}-label`} htmlFor={id}>
+      <Label className={hideLabel ? 'sr-only' : undefined} id={`${id}-label`} htmlFor={id}>
         {label}
       </Label>
       {/* The portaled list needs its own scroll scope inside modal dialogs. */}
@@ -226,7 +228,7 @@ export function ModelCascader({
   )
 }
 
-function ProviderIcon({ src }: { src?: string }) {
+export function ProviderIcon({ src }: { src?: string }) {
   const [failedUrl, setFailedUrl] = useState<string>()
   return src && src !== failedUrl ? (
     <img

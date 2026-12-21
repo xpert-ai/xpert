@@ -67,7 +67,7 @@ describe('FindCopilotModelsHandler', () => {
             service as never,
             providersService as never,
             modelAccessService as never,
-            { resolve: async () => ({ configured: false, binding: null }) } as never
+            { resolveMany: async () => new Map() } as never
         )
         Object.defineProperty(handler, 'configService', {
             value: configService
@@ -142,7 +142,7 @@ describe('FindCopilotModelsHandler', () => {
             service as never,
             providersService as never,
             modelAccessService as never,
-            { resolve: async () => ({ configured: false, binding: null }) } as never
+            { resolveMany: async () => new Map() } as never
         )
         Object.defineProperty(handler, 'configService', {
             value: { get: jest.fn().mockReturnValue('http://localhost:3000') }
@@ -193,7 +193,7 @@ describe('FindCopilotModelsHandler', () => {
             {
                 canUseCatalogModels: jest.fn()
             } as never,
-            { resolve: async () => ({ configured: false, binding: null }) } as never
+            { resolveMany: async () => new Map() } as never
         )
         Object.defineProperty(handler, 'configService', {
             value: { get: jest.fn().mockReturnValue('http://localhost:3000') }
@@ -262,12 +262,20 @@ describe('FindCopilotModelsHandler', () => {
                     models.map(({ copilotModelId }) => copilotModelId === 'free-model')
                 )
         }
+        const binding = { copilotId: 'copilot-primary', modelType: AiModelTypeEnum.LLM, model: 'free-model' }
+        const resolveMany = jest.fn().mockResolvedValue(
+            new Map([
+                ['primary', { binding }],
+                ['reasoning', { binding: { ...binding, model: 'paid-model' } }],
+                ['secondary', { binding: { ...binding, modelType: AiModelTypeEnum.TEXT_EMBEDDING } }]
+            ])
+        )
         const handler = new FindCopilotModelsHandler(
             queryBus as never,
             service as never,
             providersService as never,
             modelAccessService as never,
-            { resolve: async () => ({ configured: false, binding: null }) } as never
+            { resolveMany } as never
         )
         Object.defineProperty(handler, 'configService', {
             value: { get: jest.fn().mockReturnValue('http://localhost:3000') }
@@ -280,6 +288,10 @@ describe('FindCopilotModelsHandler', () => {
             ['free-model'],
             ['free-model']
         ])
+        expect(resolveMany).toHaveBeenCalledTimes(1)
+        expect(resolveMany).toHaveBeenCalledWith('tenant-1', 'org-1', ['primary', 'secondary', 'reasoning'])
+        expect(result[0].defaultModels).toEqual({ primary: binding })
+        expect(result[1].defaultModels).toEqual({})
         expect(modelAccessService.canUseCatalogModels).toHaveBeenCalledTimes(1)
         expect(service.findAllEnabledCopilotsWithoutMembership).toHaveBeenCalledWith('tenant-1', 'org-1')
         expect(modelAccessService.canUseCatalogModels).toHaveBeenCalledWith({
@@ -348,7 +360,7 @@ describe('FindCopilotModelsHandler', () => {
             service as never,
             providersService as never,
             modelAccessService as never,
-            { resolve: async () => ({ configured: false, binding: null }) } as never
+            { resolveMany: async () => new Map() } as never
         )
         Object.defineProperty(handler, 'configService', {
             value: { get: jest.fn().mockReturnValue('http://localhost:3000') }
@@ -423,7 +435,7 @@ describe('configured-only discovery catalog', () => {
                 {
                     canUseCatalogModels: jest.fn().mockImplementation(async ({ models }) => models.map(() => true))
                 } as never,
-                { resolve: async () => ({ configured: false, binding: null }) } as never
+                { resolveMany: async () => new Map() } as never
             )
             Object.defineProperty(handler, 'configService', { value: { get: () => 'http://localhost:3000' } })
             const result = await handler.execute(new FindCopilotModelsQuery(AiModelTypeEnum.LLM, catalogMode))

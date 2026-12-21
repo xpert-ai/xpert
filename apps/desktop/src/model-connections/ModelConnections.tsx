@@ -5,6 +5,7 @@ import { t } from '../i18n'
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Switch } from '../ui'
 import type { Connection, Directory, Provider } from '../usage/management'
 import { useUsageResource } from '../usage/shared'
+import { DefaultModels } from './DefaultModels'
 import { PlanConnections } from './PlanConnections'
 import { ConnectionEditor } from './ConnectionEditor'
 import { ConnectionModels } from './ConnectionModels'
@@ -198,6 +199,7 @@ export function ModelConnections({ apiBase, onUsage }: { apiBase: string; onUsag
   const [planRevision, setPlanRevision] = useState(0)
   return (
     <div className="space-y-8 text-sm">
+      <DefaultModels apiBase={apiBase} />
       <PlanConnections revision={planRevision} apiBase={apiBase} onUsage={onUsage} />
       <PersonalConnections apiBase={apiBase} onRefreshPlan={() => setPlanRevision((n) => n + 1)} />
     </div>

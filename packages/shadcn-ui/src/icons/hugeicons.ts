@@ -176,6 +176,7 @@ import WebhookIconData from '@hugeicons/core-free-icons/WebhookIcon'
 import Wrench01IconData from '@hugeicons/core-free-icons/Wrench01Icon'
 import ArrowUp02IconData from '@hugeicons/core-free-icons/ArrowUp02Icon'
 import AudioWave01IconData from '@hugeicons/core-free-icons/AudioWave01Icon'
+import BinaryCodeIconData from '@hugeicons/core-free-icons/BinaryCodeIcon'
 import CalendarCheckIn01IconData from '@hugeicons/core-free-icons/CalendarCheckIn01Icon'
 import ChartHistogramIconData from '@hugeicons/core-free-icons/ChartHistogramIcon'
 import CloudUploadIconData from '@hugeicons/core-free-icons/CloudUploadIcon'
@@ -190,6 +191,7 @@ import LinkOffIconData from '@hugeicons/core-free-icons/LinkOffIcon'
 import LockPasswordIconData from '@hugeicons/core-free-icons/LockPasswordIcon'
 import Attachment02IconData from '@hugeicons/core-free-icons/Attachment02Icon'
 import Video01IconData from '@hugeicons/core-free-icons/Video01Icon'
+import VolumeHighIconData from '@hugeicons/core-free-icons/VolumeHighIcon'
 import MagicWand01IconData from '@hugeicons/core-free-icons/MagicWand01Icon'
 import { createRoundedIcon } from './create-rounded-icon'
 export type { RoundedIcon, RoundedIconProps } from './create-rounded-icon'
@@ -397,6 +399,7 @@ export const ZoomIn = /* @__PURE__ */ createRoundedIcon('ZoomIn', ZoomInIconData
 export const ZoomOut = /* @__PURE__ */ createRoundedIcon('ZoomOut', ZoomOutIconData)
 export const ArrowUp = /* @__PURE__ */ createRoundedIcon('ArrowUp', ArrowUp02IconData)
 export const AudioLines = /* @__PURE__ */ createRoundedIcon('AudioLines', AudioWave01IconData)
+export const Binary = /* @__PURE__ */ createRoundedIcon('Binary', BinaryCodeIconData)
 export const CalendarCheck = /* @__PURE__ */ createRoundedIcon('CalendarCheck', CalendarCheckIn01IconData)
 export const ChartHistogram = /* @__PURE__ */ createRoundedIcon('ChartHistogram', ChartHistogramIconData)
 export const CloudUpload = /* @__PURE__ */ createRoundedIcon('CloudUpload', CloudUploadIconData)
@@ -411,4 +414,5 @@ export const LinkOff = /* @__PURE__ */ createRoundedIcon('LinkOff', LinkOffIconD
 export const Lock = /* @__PURE__ */ createRoundedIcon('Lock', LockPasswordIconData)
 export const Paperclip = /* @__PURE__ */ createRoundedIcon('Paperclip', Attachment02IconData)
 export const Video = /* @__PURE__ */ createRoundedIcon('Video', Video01IconData)
+export const Volume = /* @__PURE__ */ createRoundedIcon('Volume', VolumeHighIconData)
 export const WandSparkles = /* @__PURE__ */ createRoundedIcon('WandSparkles', MagicWand01IconData)

@@ -1,3 +1,4 @@
+import { llmRoleSchema } from '../../copilot/llm-defaults'
 import { policy } from '../assistant-creation/policy'
 import { z } from 'zod'
 import { portId, workflowConfig } from './orchestration/workflow.schema'
@@ -25,10 +26,13 @@ const model = z
 const forType = (type: AiModelTypeEnum) => model.refine((m) => m.modelType === undefined || m.modelType === type)
 const llm = forType(AiModelTypeEnum.LLM)
 const primary = z
-    .object({ primary: llm, allowed: z.array(llm).max(100) })
+    .object({ primary: llm.nullable(), defaultModelRole: llmRoleSchema.optional(), allowed: z.array(llm).max(100) })
     .strict()
-    .refine(({ primary, allowed }) => {
-        const ids = [primary, ...allowed].map((m) => m.referencedId || JSON.stringify([m.copilotId, m.model]))
+    .refine(({ primary, allowed, defaultModelRole }) => {
+        if (!!primary === !!defaultModelRole) return false
+        const ids = (primary ? [primary, ...allowed] : allowed).map(
+            (m) => m.referencedId || JSON.stringify([m.copilotId, m.model])
+        )
         return new Set(ids).size === ids.length
     })
 const question = z.object({ label: z.string().max(256), prompt: text.refine((value) => !!value.trim()) }).strict()
@@ -134,7 +138,14 @@ const advanced = z
     .partial()
 export type AdvancedPatch = z.output<typeof advanced>
 const agentFields = z
-    .object({ title, description: text, prompt: text, disableMessageHistory: enabled, copilotModel: llm.nullable() })
+    .object({
+        title,
+        description: text,
+        prompt: text,
+        disableMessageHistory: enabled,
+        defaultModelRole: llmRoleSchema.optional(),
+        copilotModel: llm.nullable()
+    })
     .strict()
 const stepFields = { title, config: workflowConfig }
 const routeFields = { from: key, to: key, port: portId.optional() }
@@ -189,6 +200,7 @@ export const graphChange = z.discriminatedUnion('kind', [
                     parentKey: key,
                     disableMessageHistory: enabled,
                     required: enabled,
+                    defaultModelRole: llmRoleSchema.optional(),
                     copilotModel: llm.nullable()
                 })
                 .strict()

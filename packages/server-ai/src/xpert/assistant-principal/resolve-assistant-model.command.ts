@@ -1,3 +1,4 @@
+import { loadRoleSnapshots, runRoles } from '../../copilot/llm-defaults'
 import { Command, CommandHandler, ICommandHandler, QueryBus } from '@nestjs/cqrs'
 import { ForbiddenException, Inject, NotFoundException } from '@nestjs/common'
 import { AiModelTypeEnum, IWFNClassifier, KnowledgebaseTypeEnum, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
@@ -45,7 +46,9 @@ export class ResolveAssistantModelHandler implements ICommandHandler<ResolveAssi
             ]
         })
         if (!assistant?.active || !assistant.publishAt) throw assistantPrincipalDenied()
+        const defaults = await loadRoleSnapshots(this.queries, runRoles(assistant))
         const models = [
+            ...Object.values(defaults ?? {}),
             ...assistantModelCandidates(assistant).map((item) => item.model),
             // Classifiers without an override use the team model, even when the primary Agent overrides it.
             assistant.copilotModel,

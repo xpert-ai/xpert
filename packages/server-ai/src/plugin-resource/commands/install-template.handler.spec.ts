@@ -278,7 +278,8 @@ describe('PluginTemplateInstallHandler', () => {
             LanguagesEnum.English,
             ['example-capability'],
             undefined,
-            expect.anything()
+            expect.anything(),
+            undefined
         )
         expect(commandBus.execute).not.toHaveBeenCalled()
     })

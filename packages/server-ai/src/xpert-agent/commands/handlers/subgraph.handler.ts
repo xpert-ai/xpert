@@ -162,7 +162,7 @@ import {
     createInvalidToolCallErrorMessage,
     createInvalidToolCallRepairContext
 } from './invalid-tool-call-diagnostics'
-import { resolveEffectiveCopilotModel } from '../../effective-copilot-model'
+import { resolveRunModel } from '../../effective-copilot-model'
 import { resolveToolRuntimeScope } from '../../../tool-runtime/workspace-scope'
 import { connectorRuntimeMiddlewareProvider } from '../../../xpert-middleware/connector.middleware'
 import { getAppConnectorGrants, getChatConnectorMiddlewareScope } from '../../../shared/agent/connector-runtime'
@@ -325,7 +325,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         let chatModel: BaseChatModel
         let effectiveCopilotModel = agent.copilotModel ?? team.copilotModel
         if (!hiddenAgent) {
-            effectiveCopilotModel = resolveEffectiveCopilotModel(team, agent, options)
+            effectiveCopilotModel = await resolveRunModel(this.queryBus, team, agent, options)
             chatModel = await this.queryBus.execute<GetXpertChatModelQuery, BaseChatModel>(
                 new GetXpertChatModelQuery(agent.team, agent, {
                     copilotModel: effectiveCopilotModel,
