@@ -1,3 +1,4 @@
+import { PipelineOutputFiles } from './pipeline-output-files'
 import { viewPermissions, type TaskPermissions } from './permissions'
 import { useEffect, useRef, useState } from 'react'
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent, Button } from '@xpert-ai/shadcn-ui'
@@ -14,17 +15,20 @@ import { executionProviderLabel } from './execution-provider'
 
 export function TaskExecutionHistory({
     taskId,
+    pipeline,
     executionVersion,
     locale,
     section,
     permissions
 }: {
     taskId: string
+    pipeline?: boolean
     executionVersion?: string
     locale: string
     section: 'history' | 'outputs'
     permissions: TaskPermissions
 }) {
+    const opened = useRef<string>()
     const cache = useRef(new ExecutionPageCache())
     const visible = useViewVisible(),
         t = texts(locale)
@@ -43,6 +47,13 @@ export function TaskExecutionHistory({
             try {
                 const result = await cache.current.read([taskId], after)
                 if (active) {
+                    if (pipeline && section === 'outputs') {
+                        const output = result.items.find((item) => !item.invocationId && item.status === 'succeeded')
+                        if (output && opened.current !== output.id) {
+                            opened.current = output.id
+                            setSelected(output.id)
+                        }
+                    }
                     setPage(result)
                     setError('')
                 }
@@ -56,8 +67,9 @@ export function TaskExecutionHistory({
         return () => {
             active = false
         }
-    }, [taskId, after, visible, executionVersion])
+    }, [taskId, after, visible, executionVersion, pipeline, section])
     const navigate = (cursor?: string) => {
+        opened.current = undefined
         setAfter(cursor)
         setPage(null)
         setSelected('')
@@ -96,6 +108,9 @@ export function TaskExecutionHistory({
                                     />
                                 ) : (
                                     <div>
+                                        {pipeline && section === 'outputs' && attempt.status === 'succeeded' && (
+                                            <PipelineOutputFiles taskId={taskId} executionId={attempt.id} t={t} />
+                                        )}
                                         <LegacyExecutionDetail taskId={taskId} executionId={attempt.id} />
                                         <Button
                                             disabled={

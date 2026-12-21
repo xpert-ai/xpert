@@ -26,7 +26,7 @@ export class ReadPipelineResultHandler implements IQueryHandler<ReadPipelineResu
         private readonly evidence: ProjectPipelineEvidenceService,
         private readonly adapters: ProjectPipelineRuntimeAdapterRegistry
     ) {}
-    async execute({ projectId, selection }: ReadPipelineResultQuery): Promise<PipelineResultView> {
+    async execute({ projectId, selection, presentOperationId }: ReadPipelineResultQuery): Promise<PipelineResultView> {
         await this.access.assertCanRead(projectId)
         const context = {
             projectId,
@@ -95,8 +95,11 @@ export class ReadPipelineResultHandler implements IQueryHandler<ReadPipelineResu
             if (Buffer.byteLength(JSON.stringify(value)) > 24000) result.valueUnavailable = 'EVIDENCE_TOO_LARGE'
             else result.value = value
         }
-        if (selection.presentKeys?.length) {
-            const selected = selection.presentKeys.map((key) => {
+        const presentKeys = presentOperationId
+            ? all.filter((item) => item.operationId === presentOperationId).map((item) => item.key)
+            : selection.presentKeys
+        if (presentKeys?.length) {
+            const selected = presentKeys.map((key) => {
                 const output = all.find((item) => item.key === key)
                 if (!output) throw pipelineProjectionConflict('EVIDENCE_NOT_FOUND')
                 return output

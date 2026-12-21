@@ -36,7 +36,8 @@ export interface PipelineResultView {
 export class ReadPipelineResultQuery extends Query<PipelineResultView> {
     constructor(
         readonly projectId: string,
-        readonly selection: PipelineResultSelection
+        readonly selection: PipelineResultSelection,
+        readonly presentOperationId?: string
     ) {
         super()
     }

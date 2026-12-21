@@ -1,3 +1,4 @@
+import { PipelineTaskFilesService } from './task-data/pipeline-task-files.service'
 import { ProjectPipelineSetupService } from '../pipeline/setup/project-setup.service'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException } from '@nestjs/common'
@@ -72,6 +73,7 @@ async function fixture() {
         providers: [
             ProjectTasksViewProvider,
             { provide: ProjectPipelineSetupService, useValue: {} },
+            { provide: PipelineTaskFilesService, useValue: { list: jest.fn(), download: jest.fn() } },
             { provide: CommandBus, useValue: commands },
             { provide: ProjectPipelineOperationActionsService, useValue: { list: jest.fn(), submit: jest.fn() } },
             { provide: ProjectPipelineWorkspaceService, useValue: projectTypes },
@@ -101,6 +103,13 @@ async function fixture() {
 }
 describe('shared project task View', () => {
     afterEach(() => jest.restoreAllMocks())
+    it('allows only download through the task view file bridge', async () => {
+        const { provider } = await fixture()
+        expect(provider.getViewManifests(project, timeline.slot)[0].fileAccess).toEqual({ purposes: ['download'] })
+        await expect(
+            provider.resolveViewFile(project, 'other', { purpose: 'download', fileKey: 'pipeline-output' })
+        ).rejects.toThrow()
+    })
     it('runs scoped reads through the same provider without legacy graphs or execution results', async () => {
         const { provider, tasks, pipelines } = await fixture()
         const { hostId: projectId, tenantId, userId, organizationId } = project

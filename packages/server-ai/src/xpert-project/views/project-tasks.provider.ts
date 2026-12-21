@@ -8,6 +8,9 @@ import { ProjectPipelineOperationActionsService } from '../pipeline/operation-ac
 import { projectPipelineParticipantUpdateSchema, projectPipelineOperationActionSchema } from '@xpert-ai/contracts'
 import { executionSummaryDto, taskIndexDto } from './task-data/task-view.dto'
 import { projectTaskDecisionToolInputSchema } from '@xpert-ai/contracts'
+import { NotFoundException } from '@nestjs/common'
+import type { XpertViewFileAccessRequest } from '@xpert-ai/contracts'
+import { PipelineTaskFilesService } from './task-data/pipeline-task-files.service'
 import { readTaskView } from './task-data/task-view.reader'
 import { projectTaskPlanSchema } from '../project-task-plan.schema'
 import { compactTaskAvatars } from './project-task-avatars'
@@ -65,7 +68,8 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         private readonly operationActions: ProjectPipelineOperationActionsService,
         private readonly workspaces: ProjectPipelineWorkspaceService,
         private readonly commands: CommandBus,
-        private readonly setup?: ProjectPipelineSetupService
+        private readonly setup?: ProjectPipelineSetupService,
+        private readonly files?: PipelineTaskFilesService
     ) {}
     supports(context: XpertResolvedViewHostContext) {
         return context.hostType === 'project' || context.hostType === 'agent'
@@ -77,6 +81,7 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         return [
             {
                 key: 'timeline',
+                fileAccess: { purposes: ['download'] },
                 title: projectTaskLabels.title,
                 hostType: context.hostType,
                 // Workbench can run in an isolated ChatKit iframe without the host icon font.
@@ -211,10 +216,14 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
             actor: { tenantId: context.tenantId, organizationId: context.organizationId, userId: context.userId }
         }
     }
+    async resolveViewFile(context: XpertResolvedViewHostContext, key: string, input: XpertViewFileAccessRequest) {
+        if (key !== 'timeline' || !this.files) throw new NotFoundException()
+        return this.files.download(this.context(context), input)
+    }
     async getViewData(context: XpertResolvedViewHostContext, _viewKey?: string, query?: XpertViewQuery) {
         const taskContext = this.context(context)
         const input = resolveTaskViewQuery(taskContext.projectId, query?.parameters)
-        if (input) return readTaskView(this.tasks, this.runtime, taskContext, input)
+        if (input) return readTaskView(this.tasks, this.runtime, taskContext, input, this.files)
         const graph = await this.tasks.graph(taskContext)
         if (query?.parameters?.compactAvatars !== true) return { item: graph }
         const versions = z

@@ -133,6 +133,7 @@ import { ProjectTaskProjectionService } from './services/task-projection/project
 import { ProjectPipelineWorkspaceService } from './pipeline/queries/pipeline-workspace.service'
 import { ProjectPipelineWorkbenchHandler } from './pipeline/queries/pipeline-workbench-navigation.query'
 import { ProjectListViewProvider } from './views/project-list.provider'
+import { PipelineTaskFilesService } from './views/task-data/pipeline-task-files.service'
 import { ProjectTasksViewProvider } from './views/project-tasks.provider'
 import { ProjectTasksMiddleware } from './plugins/project-tasks/project-tasks.middleware'
 import { PipelineAuthoringMiddleware } from './plugins/pipeline-authoring/pipeline-authoring.middleware'
@@ -381,6 +382,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectTaskProjectionCoordinator,
         ProjectTaskProjectionStore,
         ProjectTaskProjectionService,
+        PipelineTaskFilesService,
         ProjectTasksViewProvider,
         ProjectListViewProvider,
         ProjectConfigurationRuntimeService,
