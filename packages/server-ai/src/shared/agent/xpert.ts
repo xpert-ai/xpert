@@ -1,3 +1,4 @@
+import { delegationDisplay, delegationInput } from './delegation-title'
 import { PROJECT_CONTEXT } from './project-context'
 import { randomUUID } from 'crypto'
 import { ExecutionCancelService } from '../../execution-control/execution-cancel.service'
@@ -131,7 +132,7 @@ export class XpertCollaborator implements IXpertSubAgent {
                     checkpointNs: configurable.checkpoint_ns,
                     xpert: { id: xpert.id } as IXpert,
                     agentKey: agent.key,
-                    inputs: call?.args,
+                    inputs: delegationInput(call?.args, xpert.agentConfig?.parameters ?? xpert.agent?.parameters),
                     parentId: executionId,
                     status: XpertAgentExecutionStatusEnum.RUNNING,
                     predecessor: configurable.agentKey,
@@ -139,6 +140,7 @@ export class XpertCollaborator implements IXpertSubAgent {
                     metadata: {
                         invocationKind: 'external_assistant' as const,
                         sourceToolCallId: call?.id,
+                        ...delegationDisplay(call?.args, xpert.agentConfig?.parameters ?? xpert.agent?.parameters),
                         assistantName: xpert.title || xpert.name,
                         assistantAvatar: avatarForChat(xpert.avatar),
                         ...(configurable.xpertId ? { requesterXpertId: configurable.xpertId } : {}),
@@ -162,7 +164,10 @@ export class XpertCollaborator implements IXpertSubAgent {
                     return await wrapAgentExecution(
                         async () => {
                             let result = ''
-                            const subState = externalAssistantState(state, call.args)
+                            const subState = externalAssistantState(
+                                state,
+                                delegationInput(call.args, xpert.agentConfig?.parameters ?? xpert.agent?.parameters)
+                            )
                             scope.controller.signal.throwIfAborted()
                             const output = await graph
                                 .invoke(subState, {

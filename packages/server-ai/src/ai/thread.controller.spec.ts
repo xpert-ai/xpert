@@ -454,7 +454,20 @@ describe('ThreadsController', () => {
         response.emit('close')
         expect(queries.execute).toHaveBeenCalledTimes(3)
         expect(queries.execute).toHaveBeenLastCalledWith(new ReadThreadControlViewQuery('thread'))
-        expect(activity.snapshot).toHaveBeenCalledWith(conversation, 'thread')
+        expect(activity.snapshot).toHaveBeenCalledWith(conversation, 'thread', undefined)
+        const negotiated = Object.assign(new EventEmitter(), {
+            destroyed: false,
+            writableEnded: false,
+            write: jest.fn()
+        })
+        await controller.streamThreadActivity(
+            { headers: { 'x-xpert-agent-transcript': '1' } } as never,
+            negotiated as never,
+            'thread'
+        )
+        await firstValueFrom((writeSseResponse as jest.Mock).mock.calls.at(-1)[2])
+        negotiated.emit('close')
+        expect(activity.snapshot).toHaveBeenLastCalledWith(conversation, 'thread', expect.any(Map))
         queries.execute.mockRejectedValue(new ForbiddenException())
         await expect(controller.streamThreadActivity({} as never, response as never, 'thread')).rejects.toBeInstanceOf(
             ForbiddenException

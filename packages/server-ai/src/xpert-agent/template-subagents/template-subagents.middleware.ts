@@ -1,3 +1,4 @@
+import { delegationTitle } from '../../shared/agent/delegation-title'
 import { tool } from '@langchain/core/tools'
 import type { RunnableConfig } from '@langchain/core/runnables'
 import type { AgentMiddleware } from '@xpert-ai/plugin-sdk'
@@ -32,6 +33,7 @@ export function createTemplateSubagentsMiddleware(
                 description: `${template.title}: ${template.description}`,
                 schema: z
                     .object({
+                        taskTitle: delegationTitle,
                         ...templateParametersSchema(template.parameters),
                         input: z.string().min(1).describe('The task to delegate')
                     })

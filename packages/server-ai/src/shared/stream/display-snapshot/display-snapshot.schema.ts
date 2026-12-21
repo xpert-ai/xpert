@@ -1,4 +1,4 @@
-import type { IChatMessage } from '@xpert-ai/contracts'
+import type { IChatMessage, TAvatar } from '@xpert-ai/contracts'
 import z from 'zod'
 
 const displayMessageSchema = z.object({
@@ -18,14 +18,17 @@ const displayMessageSchema = z.object({
                 id: z.string(),
                 parentId: z.string().optional(),
                 invocationKind: z.enum(['sub_agent', 'external_assistant']).optional(),
+                taskTitle: z.string().max(120).optional(),
                 sourceToolCallId: z.string().optional(),
                 worker: z
                     .object({ context: z.enum(['fork', 'task']), returnMode: z.enum(['sync', 'async']) })
+                    .transform((value) => ({ context: value.context, returnMode: value.returnMode }))
                     .optional()
                     .catch(undefined),
                 agentKey: z.string().optional(),
                 xpertId: z.string().optional(),
                 xpertName: z.string().optional(),
+                avatar: z.custom<TAvatar>().optional(),
                 title: z.string().optional(),
                 status: z.string().optional(),
                 error: z.string().optional(),
