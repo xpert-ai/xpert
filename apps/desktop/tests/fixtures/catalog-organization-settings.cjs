@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const React = require('react')
 const { app, defaultResult } = require('./discovery-catalog.cjs')
 
-module.exports = (mountCatalog) => {
+module.exports = (mountApplicationEditor) => {
   const choose = async (view, key, value) => {
     const select = document.getElementById('organization-field-' + key)
     await React.act(async () => {
@@ -23,7 +23,7 @@ module.exports = (mountCatalog) => {
 
   test('first installation requires active organization approvers and submits the saved revision', async (t) => {
     const field = { kind: 'members', key: 'sales', label: 'Sales reviewers', optional: false }
-    const view = await mountCatalog(t, (method, input) => {
+    const view = await mountApplicationEditor(t, app, (method, input) => {
       if (method === 'applicationSetup') return setup(app, [field, { ...field, key: 'publisher', optional: true }])
       if (method === 'applicationOrganizationSettings')
         return {
@@ -37,8 +37,6 @@ module.exports = (mountCatalog) => {
       if (method === 'initializeApplication') return { botId: 'new-assistant' }
       return defaultResult(method, input)
     })
-    await view.click('Apps')
-    await view.click('Meetings')
     const submit = document.querySelector('form button[type=submit]')
     assert.ok(submit.disabled)
     await choose(view, 'sales', 'other')
@@ -65,7 +63,7 @@ module.exports = (mountCatalog) => {
 
   test('edits a saved approval by selecting a group and a project role in the install form', async (t) => {
     const field = { kind: 'approvers', key: 'contract', label: 'Contract approval', projectRoles: ['manager'] }
-    const view = await mountCatalog(t, (method, input) => {
+    const view = await mountApplicationEditor(t, app, (method, input) => {
       if (method === 'applicationSetup') return setup(app, [field])
       if (method === 'applicationOrganizationSettings')
         return {
@@ -77,8 +75,6 @@ module.exports = (mountCatalog) => {
       if (method === 'initializeApplication') return { botId: 'installed' }
       return defaultResult(method, input)
     })
-    await view.click('Apps')
-    await view.click('Meetings')
     await view.click('Organization members · Demo')
     assert.ok(document.querySelector('form button[type=submit]').disabled)
     for (const value of ['group:team', 'role:manager']) {
@@ -124,7 +120,7 @@ module.exports = (mountCatalog) => {
       }
     }
     let revision = 2
-    const view = await mountCatalog(t, (method, input) => {
+    const view = await mountApplicationEditor(t, app, (method, input) => {
       if (method === 'applicationSetup') return setup(item, [field])
       if (method === 'applicationOrganizationSettings')
         return {
@@ -135,8 +131,6 @@ module.exports = (mountCatalog) => {
       if (method === 'saveApplicationOrganizationSettings') return { revision: ++revision }
       return defaultResult(method, input)
     })
-    await view.click('Apps')
-    await view.click('Meetings')
     assert.equal(view.count('applicationOrganizationSettings'), 0)
     await view.click('Edit organization settings')
     const submit = document.querySelector('form button[type=submit]')
@@ -154,7 +148,7 @@ module.exports = (mountCatalog) => {
     const item = { ...app, status: 'degraded', botId: 'existing' }
     const fields = [{ kind: 'members', key: 'engineering', label: 'Engineering approvers', optional: false }]
     let revision = 1
-    const view = await mountCatalog(t, (method, input) => {
+    const view = await mountApplicationEditor(t, app, (method, input) => {
       if (method === 'applicationSetup') return setup(item, fields)
       if (method === 'applicationOrganizationSettings')
         return {
@@ -171,8 +165,6 @@ module.exports = (mountCatalog) => {
       }
       return defaultResult(method, input)
     })
-    await view.click('Apps')
-    await view.click('Meetings')
     const submit = () => document.querySelector('form button[type=submit]')
     assert.ok(submit().disabled)
     await choose(view, 'engineering', 'current')
@@ -207,7 +199,7 @@ module.exports = (mountCatalog) => {
     }))
     const option = (id) => ({ id, label: id })
     const item = { ...app, status: 'ready', botId: 'original' }
-    const view = await mountCatalog(t, (method, input) => {
+    const view = await mountApplicationEditor(t, app, (method, input) => {
       if (method === 'applicationSetup') return setup(item, fields)
       if (method === 'applicationOrganizationSettings')
         return {
@@ -245,8 +237,6 @@ module.exports = (mountCatalog) => {
         choice.value = value
         choice.dispatchEvent(new view.dom.window.Event('change', { bubbles: true }))
       })
-    await view.click('Apps')
-    await view.click('Meetings')
     await view.click('Edit organization settings')
     const submit = () => document.querySelector('form button[type=submit]')
     assert.equal(document.querySelector('form textarea'), null)
@@ -283,7 +273,7 @@ module.exports = (mountCatalog) => {
       { key: 'forecast', kind: 'analytics', label: 'Forecast', providerId: 'provider', requiredNumericFields: ['n'] },
       { key: 'reviewer', kind: 'members', label: 'Reviewers', optional: true }
     ]
-    const view = await mountCatalog(t, (method, input) => {
+    const view = await mountApplicationEditor(t, app, (method, input) => {
       if (method === 'applicationSetup') return setup({ ...app, status: 'ready', botId: 'existing' }, fields)
       if (method === 'applicationOrganizationSettings')
         return {
@@ -296,8 +286,6 @@ module.exports = (mountCatalog) => {
       if (method === 'saveApplicationOrganizationSettings') return { revision: 5 }
       return defaultResult(method, input)
     })
-    await view.click('Apps')
-    await view.click('Meetings')
     await view.click('Edit organization settings')
     const submit = () => document.querySelector('form button[type=submit]')
     assert.equal(view.count('applicationOrganizationModelSetup'), 0)
@@ -327,7 +315,7 @@ module.exports = (mountCatalog) => {
   test('a saved model query cannot be retained after its authorized source version changes', async (t) => {
     const field = { key: 'query', kind: 'analytics', providerId: 'example', label: 'Query', requiredNumericFields: [] }
     const source = { kind: 'definition', definitionId: 'definition', versionId: 'old' }
-    const view = await mountCatalog(t, (method, input) => {
+    const view = await mountApplicationEditor(t, app, (method, input) => {
       if (method === 'applicationSetup') return setup({ ...app, status: 'ready', botId: 'existing' }, [field])
       if (method === 'applicationOrganizationSettings')
         return {
@@ -343,8 +331,6 @@ module.exports = (mountCatalog) => {
       if (method === 'applicationOrganizationModelSetup') return { choices: [] }
       return defaultResult(method, input)
     })
-    await view.click('Apps')
-    await view.click('Meetings')
     await view.click('Edit organization settings')
     assert.ok(document.getElementById('application-connection'))
     assert.ok(document.querySelector('form button[type=submit]').disabled)
@@ -357,7 +343,7 @@ module.exports = (mountCatalog) => {
     ]
     const item = { ...app, status: 'ready', botId: 'existing' }
     let writes = 0
-    const view = await mountCatalog(t, (method, input) => {
+    const view = await mountApplicationEditor(t, app, (method, input) => {
       if (method === 'applicationSetup') return setup(item, fields)
       if (method === 'applicationOrganizationSettings')
         return {
@@ -407,8 +393,6 @@ module.exports = (mountCatalog) => {
         el.value = value
         el.dispatchEvent(new view.dom.window.Event('change', { bubbles: true }))
       })
-    await view.click('Apps')
-    await view.click('Meetings')
     await view.click('Edit organization settings')
     await select('application-connection', 'connection')
     await view.click('Prepare a model from the application template')
@@ -441,14 +425,12 @@ module.exports = (mountCatalog) => {
         requiredNumericFields: ['actual', 'budget']
       }
     ]
-    const view = await mountCatalog(t, (method, input) => {
+    const view = await mountApplicationEditor(t, app, (method, input) => {
       if (method === 'applicationSetup') return setup(app, fields)
       if (method === 'applicationOrganizationSettings')
         return { settings: { revision: 0, members: {}, queries: {} }, users: [], sources: [] }
       return defaultResult(method, input)
     })
-    await view.click('Apps')
-    await view.click('Meetings')
     assert.ok(document.querySelector('form').textContent.includes('Open analytics definitions'))
     assert.ok(document.querySelector('form button[type=submit]').disabled)
     assert.ok(document.getElementById('organization-field-analysis').disabled)

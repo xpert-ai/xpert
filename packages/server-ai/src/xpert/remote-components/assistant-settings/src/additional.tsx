@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { action, type Patch, type Selection } from './model'
 import { Choice, Group, Hint, Empty, Num, Pending, Toggle, useData } from './ui'
 import { useText } from './i18n'
-import { ModelCascader, display } from './model-cascader'
+import { ModelCascader, display } from '../../../../shared/remote-components/model-cascader'
 import { capability, CapabilityList } from './capability-list'
 import { CapabilityNotice } from './capability-notice'
 import type { Write } from './graph'
@@ -149,6 +149,7 @@ export function Capabilities({
                 <Group title={t('realtimeCalls')} icon={AudioLines}>
                     <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
                         <ModelCascader
+                            t={t}
                             title={t('realtimeModel')}
                             value={value.realtimeVoice?.modelId ?? ''}
                             models={data.realtimeModels}

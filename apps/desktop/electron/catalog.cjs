@@ -142,8 +142,6 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
     const presentation = app?.config?.presentation
     return {
       kind: 'applications',
-      imageRevision: text(value.imageRevision),
-      hasCardImages: value.hasCardImages === true,
       icon: applicationIcon(app?.icon, webUrl),
       id: required(app?.id, 'App ID'),
       pluginName: required(app.pluginName, 'Plugin name'),
@@ -259,16 +257,7 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
         const { url } = await this.request(`/api/xpert-marketplace/${id}/card-avatar`)
         return { avatar: parseAvatarUrl(url) }
       }
-      if (input?.kind !== 'applications') throw new ClientError('Invalid catalog type.')
-      const query = new URLSearchParams({
-        pluginName: required(input.pluginName, 'Plugin name'),
-        appName: required(input.appName, 'App name')
-      })
-      const result = await this.request('/api/plugin-applications/catalog/images?' + query)
-      return {
-        cover: screenshots([result.cover], this.config.webUrl)[0],
-        icon: screenshots([result.icon], this.config.webUrl)[0]
-      }
+      throw new ClientError('Invalid catalog type.')
     },
     async expertCatalogPage({ offset }) {
       scope(this)
@@ -296,26 +285,6 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
     },
     async listCatalog(kind) {
       scope(this)
-      if (kind === 'applications') {
-        let rows
-        try {
-          rows = list(await this.request('/api/plugin-applications/catalog/cards'))
-        } catch (error) {
-          if (error.status !== 404) throw error
-          // Servers predating cards still expose personal installation state independently of presentation.
-          rows = list(await this.request('/api/plugin-applications/catalog'))
-          if (rows.some((item) => installationScopes(item.application).includes('personal'))) {
-            const statuses = list(await this.request('/api/plugin-applications/status?installationScope=personal'))
-            const personal = new Map(statuses.map((status) => [status.appId, status]))
-            rows = rows.map((item) =>
-              installationScopes(item.application).includes('personal') && personal.has(item.application.id)
-                ? { ...item, status: personal.get(item.application.id) }
-                : item
-            )
-          }
-        }
-        return rows.map((item) => application(item, this.config.locale, this.config.webUrl))
-      }
       if (!['experts', 'templates'].includes(kind)) throw new ClientError('Invalid catalog type.')
       const items = []
       let offset = 0

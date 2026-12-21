@@ -3,16 +3,13 @@ import { CqrsModule } from '@nestjs/cqrs'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { Organization } from '@xpert-ai/server-core'
 import { PluginResourceModule } from '../plugin-resource/plugin-resource.module'
-import { OnboardingApplicationCatalogService } from './applications/onboarding-application-catalog.service'
 import {
     OrganizationApplicationsContextController,
     OrganizationApplicationsController,
     OrganizationApplicationsGuard
 } from './organization/organization-applications.controller'
-import { OrganizationOnboardingScopeService } from './organization/organization-onboarding-scope.service'
 import { OrganizationOnboardingController } from './organization/organization-onboarding.controller'
-import { OrganizationOnboarding, UserOrganizationOnboarding } from './organization/organization-onboarding.entity'
-import { OrganizationOnboardingService } from './organization/organization-onboarding.service'
+import { ApplicationManagementPluginModule } from './plugins/application-management.module'
 import { SystemApplicationsGuard, SystemApplicationsScopeService } from './system/system-applications-scope.service'
 import {
     SystemApplicationsContextController,
@@ -24,7 +21,8 @@ import { SystemOnboardingService } from './system/system-onboarding.service'
 @Module({
     imports: [
         CqrsModule,
-        TypeOrmModule.forFeature([Organization, OrganizationOnboarding, UserOrganizationOnboarding]),
+        TypeOrmModule.forFeature([Organization]),
+        ApplicationManagementPluginModule,
         PluginResourceModule
     ],
     controllers: [
@@ -39,10 +37,7 @@ import { SystemOnboardingService } from './system/system-onboarding.service'
         SystemOnboardingService,
         SystemApplicationsScopeService,
         SystemApplicationsGuard,
-        OrganizationOnboardingService,
-        OrganizationOnboardingScopeService,
-        OrganizationApplicationsGuard,
-        OnboardingApplicationCatalogService
+        OrganizationApplicationsGuard
     ]
 })
 export class OnboardingModule {}

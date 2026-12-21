@@ -1,8 +1,8 @@
-import type { CatalogItem, CatalogKind } from '../catalog-types'
+import type { CatalogListItem, CatalogItem, CatalogKind } from '../catalog-types'
 
-export type CatalogDataKind = CatalogItem['kind']
+export type CatalogDataKind = CatalogListItem['kind']
 export interface CatalogSnapshot {
-  items: CatalogItem[]
+  items: CatalogListItem[]
   loading: boolean
   total?: number
   loadingMore?: boolean
@@ -11,16 +11,16 @@ export interface CatalogSnapshot {
 
 const empty: CatalogSnapshot = { items: [], loading: true, error: '' }
 export function isCatalogDataKind(kind: CatalogKind): kind is CatalogDataKind {
-  return kind === 'experts' || kind === 'applications' || kind === 'templates'
+  return kind === 'experts' || kind === 'templates'
 }
 const separateCatalog: CatalogSnapshot = { items: [], loading: false, error: '' }
 
-type CatalogPage = { items: CatalogItem[]; nextOffset: number | null; total?: number }
-type CardImages = { cover?: string; icon?: string; avatar?: string | null }
+type CatalogPage = { items: CatalogListItem[]; nextOffset: number | null; total?: number }
+type CardImages = { avatar?: string | null }
 export type CatalogCache = ReturnType<typeof createCatalogCache>
 const freshnessMs = 30_000
 export function createCatalogCache(
-  fetchItems: (kind: CatalogDataKind) => Promise<CatalogItem[]>,
+  fetchItems: (kind: CatalogDataKind) => Promise<CatalogListItem[]>,
   fetchTemplatePage?: (offset: number) => Promise<CatalogPage>,
   fetchExpertPage?: (offset: number) => Promise<CatalogPage>
 ) {
@@ -69,7 +69,7 @@ export function createCatalogCache(
         const fetchPage = kind === 'templates' ? fetchTemplatePage : kind === 'experts' ? fetchExpertPage : undefined
         if (fetchPage) {
           let offset: number | null = 0
-          const items: CatalogItem[] = []
+          const items: CatalogListItem[] = []
           while (offset !== null) {
             const page = await fetchPage(offset)
             if (requests.get(kind) !== request) return
@@ -111,6 +111,7 @@ export function createCatalogCache(
       }
     },
     update(item: CatalogItem) {
+      if (item.kind === 'applications') return
       const entry = entries.get(item.kind)
       if (!entry) return
       requests.delete(item.kind)
@@ -118,12 +119,6 @@ export function createCatalogCache(
       entries.set(item.kind, {
         items: entry.items.map((current) => {
           if (current.id !== item.id) return current
-          // Detail responses may contain full-resolution artwork. Keep list thumbnails and the catalog's preferred scope.
-          if (current.kind === 'applications' && item.kind === 'applications' && current.hasCardImages) {
-            return current.installationScope === item.installationScope
-              ? { ...current, status: item.status, botId: item.botId, initializationAccess: item.initializationAccess }
-              : current
-          }
           if (current.kind === 'experts' && item.kind === 'experts' && current.hasCardAvatar)
             return { ...current, access: item.access }
           return item

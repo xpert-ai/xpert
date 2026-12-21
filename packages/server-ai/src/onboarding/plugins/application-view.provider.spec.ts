@@ -1,0 +1,233 @@
+import { BadRequestException, ForbiddenException } from '@nestjs/common'
+import { Test } from '@nestjs/testing'
+import { QueryBus } from '@nestjs/cqrs'
+import type { XpertResolvedViewHostContext } from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { XpertTemplateService } from '../../xpert-template/xpert-template.service'
+import { PluginApplicationService } from '../../plugin-resource/application/plugin-application.service'
+import { OrganizationSettingsService } from '../../plugin-resource/application-setup/organization-settings.service'
+import { ApplicationNotificationsService } from '../../plugin-resource/application-setup/application-notifications.service'
+import { OnboardingApplicationCatalogService } from '../applications/onboarding-application-catalog.service'
+import { OrganizationOnboardingService } from '../organization/organization-onboarding.service'
+import { OrganizationOnboardingScopeService } from '../organization/organization-onboarding-scope.service'
+import { OrganizationViewHost } from './application-view.controller'
+import { ApplicationViewProvider } from './application-view.provider'
+import { applicationSlot, viewRequest } from './application-view.schema'
+
+describe('organization application remote views', () => {
+    const context: XpertResolvedViewHostContext = {
+        tenantId: 'tenant',
+        organizationId: 'org',
+        hostId: 'org',
+        hostType: 'organization',
+        userId: 'user',
+        slots: []
+    }
+    const catalog = { catalog: jest.fn(), assertPluginsReady: jest.fn(), ensurePlugin: jest.fn() }
+    const queries = { execute: jest.fn() }
+    const templates = { getPluginAvatars: jest.fn() }
+    const apps = {
+        getCardImages: jest.fn(),
+        getCards: jest.fn(),
+        getDetail: jest.fn(),
+        initialize: jest.fn(),
+        prepare: jest.fn(),
+        bindConnector: jest.fn()
+    }
+    const onboarding = {
+        applicationContext: jest.fn(),
+        defer: jest.fn(),
+        saveApplications: jest.fn(),
+        completeApplications: jest.fn()
+    }
+    const scope = { context: jest.fn() }
+    let provider: ApplicationViewProvider, host: OrganizationViewHost
+    const target = { pluginName: '@example/app', appName: 'office', installationScope: 'organization' }
+    beforeAll(async () => {
+        const module = await Test.createTestingModule({
+            providers: [
+                ApplicationViewProvider,
+                { provide: XpertTemplateService, useValue: templates },
+                { provide: QueryBus, useValue: queries },
+                OrganizationViewHost,
+                { provide: PluginApplicationService, useValue: apps },
+                { provide: OnboardingApplicationCatalogService, useValue: catalog },
+                { provide: OrganizationOnboardingScopeService, useValue: scope },
+                { provide: OrganizationOnboardingService, useValue: onboarding },
+                { provide: OrganizationSettingsService, useValue: {} },
+                { provide: ApplicationNotificationsService, useValue: {} }
+            ]
+        }).compile()
+        provider = module.get(ApplicationViewProvider)
+        host = module.get(OrganizationViewHost)
+    })
+    beforeEach(() => {
+        jest.clearAllMocks()
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user')
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
+        scope.context.mockResolvedValue(context)
+    })
+    afterEach(() => jest.restoreAllMocks())
+    it('binds the organization host to the current member and checks the install permission before serving a view', async () => {
+        expect(host.resolve('another')).toBeNull()
+        expect(await host.canRead(context)).toBe(true)
+        expect(scope.context).toHaveBeenCalledWith(true)
+        for (const mismatch of [
+            { hostId: 'other' },
+            { userId: 'other' },
+            { tenantId: 'other' },
+            { organizationId: 'other' }
+        ]) {
+            const other = { ...context, ...mismatch }
+            expect(await host.canRead(other)).toBe(false)
+            expect(provider.getViewManifests(other, applicationSlot)).toEqual([])
+            await expect(provider.executeViewAction(other, 'setup', 'defer', { input: {} })).rejects.toThrow(
+                ForbiddenException
+            )
+        }
+        scope.context.mockRejectedValueOnce(new ForbiddenException())
+        await expect(host.canRead(context)).rejects.toThrow(ForbiddenException)
+    })
+    it('shares one entry, keeping progress and plugin installation exclusive to the organization guide', async () => {
+        const views = provider.getViewManifests(context, applicationSlot)
+        expect(views.map((v) => v.key)).toEqual(['setup', 'discover'])
+        expect(views[0].view).toEqual(views[1].view)
+        for (const key of ['progress', 'complete', 'defer', 'ensure-plugin']) {
+            expect(views[1].actions?.some((a) => a.key === key)).toBe(false)
+            await expect(provider.executeViewAction(context, 'discover', key, { input: {} })).rejects.toThrow(
+                ForbiddenException
+            )
+        }
+        apps.getCards.mockResolvedValue([{ application: { id: 'app' } }])
+        expect(await provider.getViewData(context, 'discover')).toEqual({
+            items: [{ application: { id: 'app' }, availability: 'available' }]
+        })
+        expect(onboarding.applicationContext).not.toHaveBeenCalled()
+        expect(onboarding.defer).not.toHaveBeenCalled()
+        expect(catalog.catalog).not.toHaveBeenCalled()
+    })
+    it('batches template portraits without changing their order or exposing template data', async () => {
+        const face = 'https://example.org/face.webp'
+        templates.getPluginAvatars.mockResolvedValueOnce(new Map([['demo:lead', { url: face, extra: 'private' }]]))
+        apps.getCards.mockResolvedValueOnce([
+            { application: { id: 'one' }, assistantTemplateIds: ['demo:lead', 'demo:missing'] },
+            { application: { id: 'two' }, assistantTemplateIds: ['demo:lead'] }
+        ])
+        expect(await provider.getViewData(context, 'discover')).toEqual({
+            items: [
+                { application: { id: 'one' }, availability: 'available', assistantAvatars: [face, null] },
+                { application: { id: 'two' }, availability: 'available', assistantAvatars: [face] }
+            ]
+        })
+        expect(templates.getPluginAvatars).toHaveBeenCalledTimes(1)
+        expect(templates.getPluginAvatars.mock.calls[0][0]).toEqual(['demo:lead', 'demo:missing'])
+        expect(apps.getCardImages).not.toHaveBeenCalled()
+    })
+    it('loads the declared cover only on request and rejects caller-supplied image sources', async () => {
+        apps.getCardImages.mockResolvedValueOnce({ cover: 'https://example.org/cover.webp', icon: 'icon' })
+        await expect(
+            provider.executeViewAction(context, 'discover', 'cover', { input: { ...target, url: 'other' } })
+        ).rejects.toThrow(BadRequestException)
+        expect(apps.getCardImages).not.toHaveBeenCalled()
+        await expect(provider.executeViewAction(context, 'setup', 'cover', { input: target })).resolves.toEqual({
+            success: true,
+            data: { cover: 'https://example.org/cover.webp' }
+        })
+        expect(apps.getCardImages).toHaveBeenCalledWith(target.pluginName, target.appName)
+    })
+    it('resolves the same authorized provider only once across model types, without requesting external URLs', async () => {
+        const model = { provider: { id: 'example', iconUrl: 'http://localhost/assets/icon_small/en_US' } }
+        apps.getDetail.mockResolvedValueOnce({ preflight: { primaryModels: [model, model], visionModels: [model] } })
+        queries.execute.mockResolvedValueOnce([
+            Buffer.from(
+                '<svg width="12" height="12" xmlns="http://www.w3.org/2000/svg"><rect width="12" height="12"/></svg>'
+            ),
+            'image/svg+xml'
+        ])
+        const response = await provider.executeViewAction(context, 'discover', 'detail', { input: target })
+        expect(response.data).toMatchObject({
+            providerIcons: { example: expect.stringMatching(/^data:image\/webp;base64,/) }
+        })
+        expect(queries.execute).toHaveBeenCalledTimes(1)
+        expect(queries.execute).toHaveBeenCalledWith(
+            expect.objectContaining({ provider: 'example', iconType: 'icon_small' })
+        )
+    })
+    it('only the authenticated server resolves the scope, app definition and progress owner', async () => {
+        expect(viewRequest.safeParse({ actionKey: 'progress', input: {}, organizationId: 'other' }).success).toBe(false)
+        await expect(
+            provider.executeViewAction(context, 'setup', 'prepare-connector', {
+                input: { ...target, installationScope: 'personal' }
+            })
+        ).rejects.toThrow(ForbiddenException)
+        await expect(
+            provider.executeViewAction(context, 'discover', 'detail', { input: { ...target, userId: 'other' } })
+        ).rejects.toThrow(BadRequestException)
+        expect(apps.getDetail).not.toHaveBeenCalled()
+        apps.getDetail.mockResolvedValueOnce({ preflight: {} })
+        await provider.executeViewAction(context, 'discover', 'detail', {
+            input: { ...target, installationScope: 'personal' }
+        })
+        expect(apps.getDetail).toHaveBeenCalledWith(target.pluginName, target.appName, 'personal', { setup: false })
+        expect(catalog.assertPluginsReady).not.toHaveBeenCalled()
+        await provider.executeViewAction(context, 'setup', 'defer', { input: {} })
+        expect(onboarding.defer).toHaveBeenCalledWith('applications', true)
+        const progress = { revision: 4, currentApplication: null, selectedApplications: [] }
+        await provider.executeViewAction(context, 'setup', 'progress', { input: progress })
+        expect(onboarding.saveApplications).toHaveBeenCalledWith(progress)
+        await provider.executeViewAction(context, 'setup', 'complete', { input: { revision: 5 } })
+        expect(onboarding.completeApplications).toHaveBeenCalledWith(5)
+    })
+    it('prepares only declared connectors and resolves workspace and provider from the application', async () => {
+        const input = { ...target, key: 'mail' }
+        apps.getDetail.mockResolvedValue({
+            status: { initializationAccess: 'allowed' },
+            preflight: { connectorRequirements: [{ key: 'mail', providerAvailable: true, provider: 'mail-provider' }] }
+        })
+        apps.prepare.mockResolvedValue({ workspaceId: 'workspace' })
+        await expect(
+            provider.executeViewAction(context, 'setup', 'prepare-connector', { input: { ...input, key: 'other' } })
+        ).rejects.toThrow(ForbiddenException)
+        expect(apps.prepare).not.toHaveBeenCalled()
+        expect(await provider.executeViewAction(context, 'setup', 'prepare-connector', { input })).toEqual({
+            success: true,
+            data: { workspaceId: 'workspace', provider: 'mail-provider' }
+        })
+        expect(apps.prepare).toHaveBeenCalledWith(target)
+        await expect(
+            provider.executeViewAction(context, 'setup', 'bind-connector', {
+                input: { ...input, bindingId: 'wrong', workspaceId: 'other' }
+            })
+        ).rejects.toThrow(BadRequestException)
+        expect(apps.bindConnector).not.toHaveBeenCalled()
+    })
+    it('forwards the validated organization selection and operation id exactly once after plugin readiness', async () => {
+        const input = {
+            ...target,
+            operationId: '00000000-0000-4000-8000-000000000001',
+            primaryModelId: 'model',
+            toolsets: []
+        }
+        const status = { appId: 'office', status: 'ready' }
+        apps.initialize.mockResolvedValueOnce(status)
+        await expect(provider.executeViewAction(context, 'setup', 'initialize', { input })).resolves.toEqual({
+            success: true,
+            data: status
+        })
+        expect(catalog.assertPluginsReady).toHaveBeenCalledWith(target.pluginName, target.appName)
+        expect(apps.initialize).toHaveBeenCalledTimes(1)
+        expect(apps.initialize).toHaveBeenCalledWith(input)
+    })
+    it('does not initialize before plugin readiness or accept unknown business actions', async () => {
+        catalog.assertPluginsReady.mockRejectedValueOnce(new Error('activating'))
+        await expect(provider.executeViewAction(context, 'setup', 'initialize', { input: target })).rejects.toThrow(
+            'activating'
+        )
+        await expect(provider.executeViewAction(context, 'setup', 'unknown', { input: target })).rejects.toThrow(
+            BadRequestException
+        )
+        expect(apps.initialize).not.toHaveBeenCalled()
+    })
+})

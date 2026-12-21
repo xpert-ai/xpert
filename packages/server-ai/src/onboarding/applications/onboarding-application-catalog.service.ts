@@ -1,11 +1,12 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common'
-import { QueryBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import {
     getPluginApplicationScopes,
     SetupApplicationCatalogItem,
     SetupApplicationPluginReadiness
 } from '@xpert-ai/contracts'
 import {
+    EnsureSetupApplicationPluginCommand,
     ListSetupApplicationIdentitiesQuery,
     ListSetupApplicationsQuery,
     GetApplicationPluginReadinessQuery
@@ -20,8 +21,16 @@ import { PluginApplicationService } from '../../plugin-resource/application/plug
 export class OnboardingApplicationCatalogService {
     constructor(
         private readonly applications: PluginApplicationService,
-        private readonly queries: QueryBus
+        private readonly queries: QueryBus,
+        private readonly commands: CommandBus
     ) {}
+
+    async ensurePlugin(pluginName: string, appName: string) {
+        const { success, restartRequired } = await this.commands.execute(
+            new EnsureSetupApplicationPluginCommand(pluginName, appName)
+        )
+        return { success, restartRequired }
+    }
 
     /** Progress records membership in the directory, not readiness or installation health. */
     async identities() {

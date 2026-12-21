@@ -218,6 +218,13 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
         )
     }
 
+    async getPluginAvatars(ids: string[], language: LanguagesEnum) {
+        const native = await this.getPluginCatalogEntries(ids, language)
+        const query = new AgentPluginTemplatesCommand(undefined, language, true)
+        const portable = ids.some((id) => id.startsWith('agent-plugin/')) ? await this.commands.execute(query) : []
+        const selected = [...native, ...portable].filter(({ id }) => ids.includes(id))
+        return new Map(selected.map(({ id, avatar }) => [id, avatar]))
+    }
     async getCatalogAvatar(id: string, language: LanguagesEnum) {
         let template: TXpertTemplateDescriptor | undefined
         if (id.startsWith('agent-plugin/')) {

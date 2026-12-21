@@ -30,7 +30,28 @@ import {
     Wrench,
     Zap
 } from '@/icons/hugeicons'
-import { useText } from './i18n'
+
+type Translate = (
+    key:
+        | 'modelContext'
+        | 'modelVision'
+        | 'modelParallel'
+        | 'modelTools'
+        | 'modelReasoning'
+        | 'modelStructured'
+        | 'modelVideo'
+        | 'modelStreaming'
+        | 'otherModelProviders'
+        | 'unavailable'
+        | 'chooseModel'
+        | 'searchModels'
+        | 'modelProviders'
+        | 'allModelProviders'
+        | 'section.models'
+        | 'inheritPrimary'
+        | 'noMatchingModels'
+        | 'noAvailableModels'
+) => string
 
 export const display = z.object({
     provider: z.object({ id: z.string(), label: z.string(), iconUrl: z.string().nullish().catch(undefined) }).nullish(),
@@ -46,14 +67,45 @@ type Option = {
     display?: Display
 }
 
+export type CatalogEntry = {
+    id: string
+    label: string
+    model: string
+    copilotId: string
+    display: Display
+}
+
+export function distinguishConnections(items: CatalogEntry[], fallback: string) {
+    // A provider can expose the same model through multiple unnamed connections.
+    const rows = new Map<string, CatalogEntry[]>()
+    for (const item of items) {
+        const key = JSON.stringify([item.display.provider?.id, item.label, item.display.connectionName?.trim() || ''])
+        const group = rows.get(key) ?? []
+        group.push(item)
+        rows.set(key, group)
+    }
+    for (const group of rows.values()) {
+        if (group.length < 2) continue
+        const connections = new Set(group.map((item) => item.copilotId))
+        const uniquePrefixes = new Set([...connections].map((id) => id.slice(0, 8))).size === connections.size
+        for (const item of group) {
+            const name = item.display.connectionName?.trim() || fallback
+            const suffix = uniquePrefixes ? item.copilotId.slice(0, 8) : item.copilotId
+            const connectionName = connections.size > 1 ? [name, suffix].join(' · ') : name
+            const detail = connections.size < group.length ? [connectionName, item.model].join(' / ') : connectionName
+            item.display = { ...item.display, connectionName: detail }
+        }
+    }
+    return items
+}
+
 function formatContext(value: number) {
     if (value >= 1_000_000) return Math.round(value / 100_000) / 10 + 'M'
     if (value >= 1_000) return Math.round(value / 1_000) + 'K'
     return String(value)
 }
 
-function ModelBadges({ details }: { details?: Display }) {
-    const { t } = useText()
+function ModelBadges({ details, t }: { details?: Display; t: Translate }) {
     const features = details?.features ?? []
     const tags = [
         {
@@ -138,7 +190,7 @@ function groupsFor(models: Option[], query: string, selected: string, fallback: 
     return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label))
 }
 
-function ModelSummary({ option, trigger = false }: { option: Option; trigger?: boolean }) {
+function ModelSummary({ option, trigger = false, t }: { option: Option; trigger?: boolean; t: Translate }) {
     const provider = option.display?.provider?.label
     const connection = option.display?.connectionName
     const secondary = trigger
@@ -155,12 +207,14 @@ function ModelSummary({ option, trigger = false }: { option: Option; trigger?: b
                     </span>
                 </span>
             )}
-            <ModelBadges details={option.display} />
+            <ModelBadges t={t} details={option.display} />
         </span>
     )
 }
 
 export function ModelCascader({
+    t,
+    required,
     title,
     models,
     value,
@@ -169,6 +223,8 @@ export function ModelCascader({
     inherit,
     unavailableName
 }: {
+    t: Translate
+    required?: boolean
     title: string
     models: Option[]
     value: string
@@ -177,7 +233,6 @@ export function ModelCascader({
     inherit?: boolean
     unavailableName?: string
 }) {
-    const { t } = useText()
     const id = useId()
     const [open, setOpen] = useState(false)
     const [query, setQuery] = useState('')
@@ -196,6 +251,11 @@ export function ModelCascader({
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <Label id={id + '-label'} htmlFor={id} className="leading-normal">
                     {title}
+                    {required && (
+                        <span aria-hidden="true" className="text-destructive">
+                            *
+                        </span>
+                    )}
                 </Label>
                 {actions}
             </div>
@@ -215,13 +275,14 @@ export function ModelCascader({
                         id={id}
                         type="button"
                         variant="outline"
+                        aria-required={required}
                         aria-labelledby={id + '-label'}
                         aria-describedby={id + '-value'}
                         className="h-auto min-h-14 w-full justify-between gap-3 rounded-xl px-3 py-2.5 text-left font-normal"
                     >
                         <span id={id + '-value'} className="flex min-w-0 flex-1">
                             {selected ? (
-                                <ModelSummary option={selected} trigger />
+                                <ModelSummary t={t} option={selected} trigger />
                             ) : (
                                 <span className="truncate text-muted-foreground">
                                     {value
@@ -331,7 +392,7 @@ export function ModelCascader({
                                                 onSelect={() => choose(model.id)}
                                                 className="cursor-pointer items-start rounded-lg px-2 py-2.5"
                                             >
-                                                <ModelSummary option={model} />
+                                                <ModelSummary t={t} option={model} />
                                             </CommandItem>
                                         ))}
                                     </CommandGroup>

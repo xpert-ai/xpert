@@ -38,7 +38,7 @@ const library = {
 }
 
 function defaultResult(method, input) {
-  if (method === 'listCatalog') return input === 'applications' ? [app] : input === 'experts' ? [expert] : []
+  if (method === 'listCatalog') return input === 'experts' ? [expert] : []
   if (method === 'templateCatalogPage') return { items: [], nextOffset: null }
   if (method === 'organizationPluginAccess') return true
   if (method === 'pluginLibrary') return library

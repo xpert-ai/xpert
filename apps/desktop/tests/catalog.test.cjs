@@ -45,7 +45,7 @@ function fixture(handler) {
 
 test('catalog follows pagination and does not leak DSL, application configuration or account credentials', async () => {
   const { service, calls } = fixture((path, options, url) => {
-    if (path === '/api/plugin-applications/catalog/cards') return [detail]
+    if (path === '/api/plugin-applications/detail') return detail
     if (path === '/api/xpert-marketplace') return { items: [expert('owned')], total: 1 }
     if (url.searchParams.get('offset') === '0')
       return {
@@ -64,11 +64,11 @@ test('catalog follows pagination and does not leak DSL, application configuratio
     templates.value.map((item) => item.id),
     ['template-1', 'template-2']
   )
-  const apps = await service.listCatalog('applications')
+  const setup = await service.applicationSetup(app)
   const experts = await service.listCatalog('experts')
-  assert.equal(apps[0].name, 'Office')
+  assert.equal(setup.application.name, 'Office')
   assert.equal(experts[0].access, 'owned')
-  assert.doesNotMatch(JSON.stringify({ templates, apps, experts }), /never-expose|private-account-token/)
+  assert.doesNotMatch(JSON.stringify({ templates, setup, experts }), /never-expose|private-account-token/)
   assert.ok(calls.every((call) => call.headers['organization-id'] === 'org-1'))
 })
 
@@ -140,7 +140,7 @@ test('template and expert catalogs preserve inline avatar images and normalize i
   }
 })
 
-test('application screenshots are normalized consistently for catalog and detail without exposing local files', async () => {
+test('application screenshots are normalized in advanced settings without exposing local files', async () => {
   const inline = 'data:image/png;base64,cHJldmlldw=='
   const sources = [
     inline,
@@ -164,9 +164,7 @@ test('application screenshots are normalized consistently for catalog and detail
     ...detail,
     application: { ...app, config: { presentation: { screenshots: sources } } }
   }
-  const { service } = fixture((path) =>
-    path.endsWith('/cards') ? new Response('', { status: 404 }) : path.endsWith('/catalog') ? [response] : response
-  )
+  const { service } = fixture(() => response)
   service.configure({ ...service.config, webUrl: 'https://workspace.example.com/explore' })
   service.credentials = { token: 'fixture' }
   service.profile = { organizationId: 'org-1' }
@@ -176,18 +174,15 @@ test('application screenshots are normalized consistently for catalog and detail
     'https://workspace.example.com/assets/screenshot.png',
     'http://127.0.0.1:4200/local.png'
   ]
-  assert.deepEqual((await service.listCatalog('applications'))[0].screenshots, expected)
   assert.deepEqual((await service.applicationSetup(app)).application.screenshots, expected)
   response.application.config.presentation.screenshots = null
-  assert.deepEqual((await service.listCatalog('applications'))[0].screenshots, [])
+  assert.deepEqual((await service.applicationSetup(app)).application.screenshots, [])
 })
 
-test('application logos preserve image, SVG and emoji identity in the catalog and details', async () => {
+test('application logos preserve image, SVG and emoji identity in advanced settings', async () => {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>'
   const response = { ...detail, application: { ...app, icon: null } }
-  const { service } = fixture((path) =>
-    path.endsWith('/cards') ? new Response('', { status: 404 }) : path.endsWith('/catalog') ? [response] : response
-  )
+  const { service } = fixture(() => response)
   service.configure({ ...service.config, webUrl: 'https://workspace.example.com' })
   service.credentials = { token: 'fixture' }
   service.profile = { organizationId: 'org-1' }
@@ -215,7 +210,6 @@ test('application logos preserve image, SVG and emoji identity in the catalog an
     [null, null]
   ]) {
     response.application.icon = input
-    assert.deepEqual((await service.listCatalog('applications'))[0].icon, expected)
     assert.deepEqual((await service.applicationSetup(app)).application.icon, expected)
   }
 })
@@ -650,7 +644,7 @@ test('blank assistant creation offers and installs Project management with organ
   assert.equal(calls.at(-1).headers['organization-id'], 'org-1')
 })
 
-test('multi-scope App catalog uses personal status and forwards the selected target on every initialization', async () => {
+test('multi-scope App setup uses personal status and forwards the selected target on every initialization', async () => {
   const scopedApp = { ...app, scope: 'organization', config: { ...app.config, scope: ['organization', 'personal'] } }
   const { service, calls } = fixture((path, options, url) => {
     const selected = url.searchParams.get('installationScope') || 'organization'
@@ -664,24 +658,19 @@ test('multi-scope App catalog uses personal status and forwards the selected tar
         xpertId: selected === 'organization' ? 'organization-assistant' : null
       }
     }
-    if (path.endsWith('/cards')) return new Response('', { status: 404 })
-    if (path.endsWith('/status')) return [{ ...value.status, appId: scopedApp.id }]
-    if (path.endsWith('/catalog')) return [value]
     if (path.endsWith('/detail')) return value
     if (path.endsWith('/initialize')) return { status: 'ready', xpertId: 'personal-assistant' }
     throw new Error(`Unexpected path: ${path}`)
   })
-  const [item] = await service.listCatalog('applications')
-  assert.equal(item.installationScope, 'personal')
-  assert.equal(item.status, 'not_installed')
-  assert.equal(item.botId, null)
-  assert.deepEqual(item.installationScopes, ['organization', 'personal'])
   const setup = await service.applicationSetup({
     pluginName: app.pluginName,
     appName: app.appName,
     installationScope: 'personal'
   })
   assert.equal(setup.application.installationScope, 'personal')
+  assert.equal(setup.application.status, 'not_installed')
+  assert.equal(setup.application.botId, null)
+  assert.deepEqual(setup.application.installationScopes, ['organization', 'personal'])
   await service.initializeApplication({
     pluginName: app.pluginName,
     appName: app.appName,
@@ -757,16 +746,11 @@ test('organization setup uses organization requests, handles stale forms and sav
   assert.equal(calls.length, previous)
 })
 
-test('compact App cards use one catalog and defer protected images until requested', async () => {
-  const { service, calls } = fixture((path) => {
-    if (path.endsWith('/cards')) return [{ ...detail, hasCardImages: true }]
-    if (path.endsWith('/images')) return { cover: inlineAvatar, icon: null }
+test('the native catalog rejects app lists and image requests without contacting the server', async () => {
+  const { service, calls } = fixture(() => {
     throw new Error('Unexpected request')
   })
-  const [card] = await service.listCatalog('applications')
-  assert.equal(card.hasCardImages, true)
-  assert.deepEqual(card.screenshots, [])
-  assert.equal(calls.length, 1)
-  assert.equal((await service.cardImages(card)).cover, inlineAvatar)
-  assert.equal(calls[1].headers['organization-id'], 'org-1')
+  await assert.rejects(service.listCatalog('applications'), /Invalid catalog type/)
+  await assert.rejects(service.cardImages({ kind: 'applications', ...app }), /Invalid catalog type/)
+  assert.equal(calls.length, 0)
 })

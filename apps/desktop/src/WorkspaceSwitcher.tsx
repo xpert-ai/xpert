@@ -15,6 +15,8 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -52,10 +54,12 @@ function OrganizationSwitcher({
   profile,
   pending,
   onSelect,
+  onApplications,
   onRefresh
 }: {
   profile: Profile
   pending: boolean
+  onApplications?: () => void
   onSelect: (id: string) => void
   onRefresh: () => void
 }) {
@@ -98,6 +102,12 @@ function OrganizationSwitcher({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        {onApplications && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onApplications}>{t('Set up organization apps')}</DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -197,6 +207,7 @@ export function WorkspaceSwitcher({
   error,
   onWorkspace,
   onOrganization,
+  onApplications,
   onRefreshOrganizations,
   onRefreshWorkspaces
 }: {
@@ -208,6 +219,7 @@ export function WorkspaceSwitcher({
   error: string
   onWorkspace: (id: string) => void
   onOrganization: (id: string) => void
+  onApplications?: () => void
   onRefreshOrganizations: () => void
   onRefreshWorkspaces: () => void
 }) {
@@ -233,6 +245,7 @@ export function WorkspaceSwitcher({
         profile={profile}
         pending={pending}
         onSelect={onOrganization}
+        onApplications={onApplications}
         onRefresh={onRefreshOrganizations}
       />
     )
