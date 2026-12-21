@@ -12,6 +12,7 @@ import {
 } from '@xpert-ai/server-core'
 import { userNotificationSchema, XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
 import { ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
+import { AssertProjectAssistantAccessCommand } from '../../commands/assert-project-assistant-access.command'
 import { PipelineEventWorker } from './pipeline-event-worker'
 import { PipelineEventIdentity } from './pipeline-event-identity'
 import { FollowUpThreadBusy } from '../../../agent-event/follow-up-timer.constants'
@@ -38,13 +39,14 @@ import { UserNotificationEntity, NotificationOutbox } from '../../../user-notifi
 const integration = process.env.XPERT_PIPELINE_TEST_DATABASE_URL ? describe : describe.skip
 integration('generic Pipeline lifecycle facts and independent delivery', () => {
     const f = managedPipelineFixture()
-    async function launch() {
+    async function launch(scoped = false) {
         const { bindingId } = await f.start.configure(f.context, {
             requestId: randomUUID(),
             configuration: f.configuration
         })
         const origin = {
             userId: f.context.actor.userId,
+            callback: { version: 1, kind: 'user', projectId: f.context.projectId } as const,
             assistant: {
                 xpertId: randomUUID(),
                 agentKey: 'entry',
@@ -55,7 +57,22 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
             }
         }
         const input = { bindingId, context: 'document', triggerKey: randomUUID(), title: 'Neutral report' }
-        const receipt = await f.start.start(f.context, input, origin)
+        const receipt = await f.start.start(
+            f.context,
+            input,
+            scoped
+                ? {
+                      ...origin,
+                      callback: {
+                          kind: 'assistant',
+                          version: 1,
+                          projectId: f.context.projectId,
+                          audience: origin.assistant.xpertId,
+                          source: { kind: 'project', projectId: f.context.projectId }
+                      }
+                  }
+                : origin
+        )
         return { receipt, origin, input }
     }
     async function complete() {
@@ -95,6 +112,15 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
         expect((await f.db.getRepository(UserNotificationEntity).findOneByOrFail({ id: notice.id })).readAt).toEqual(
             readAt
         )
+    })
+    it('commits the terminal transition without delivering to an incomplete conversation origin', async () => {
+        const { receipt, origin } = await launch()
+        const runs = f.db.getRepository(ProjectPipelineRunEntity)
+        await runs.update(receipt.runId, { origin: { userId: origin.userId, assistant: origin.assistant } })
+        await complete()
+        expect((await runs.findOneByOrFail({ id: receipt.runId })).state).toBe('completed')
+        expect(await f.db.getRepository(PipelineEventDelivery).countBy({ runId: receipt.runId })).toBe(0)
+        expect(await f.db.getRepository(UserNotificationEntity).countBy({ userId: origin.userId })).toBe(0)
     })
     it.each([true, false])('starts without an Assistant using only a trusted user (%s)', async (userRequest) => {
         const { bindingId } = await f.start.configure(f.context, {
@@ -173,10 +199,15 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
             })
         ])
     })
-    it.each([XpertAgentExecutionStatusEnum.SUCCESS, XpertAgentExecutionStatusEnum.ERROR])(
-        'queues behind a user turn and reconciles a restarted %s consumer without replay',
-        async (consumerStatus) => {
-            const { receipt, origin } = await launch()
+    it.each([
+        [XpertAgentExecutionStatusEnum.SUCCESS, false, false],
+        [XpertAgentExecutionStatusEnum.ERROR, false, false],
+        [XpertAgentExecutionStatusEnum.SUCCESS, true, false],
+        [XpertAgentExecutionStatusEnum.ERROR, true, true]
+    ] as const)(
+        'checks callback authority and reconciles a restarted %s consumer without replay (scoped %s, missing grant %s)',
+        async (consumerStatus, scoped, missingGrant = false) => {
+            const { receipt, origin } = await launch(scoped)
             await complete()
             const runner = f.db.createQueryRunner()
             await runner.createTable(Table.create(f.db.getMetadata(XpertAgentExecution), f.db.driver), true)
@@ -212,9 +243,11 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
                                   { kind: 'user', ...f.context.actor }
                               )
                           )
-                        : command instanceof XpertChatCommand
-                          ? chat(command)
-                          : Promise.reject(new Error('unexpected command'))
+                        : command instanceof AssertProjectAssistantAccessCommand && scoped
+                          ? Promise.resolve()
+                          : command instanceof XpertChatCommand
+                            ? chat(command)
+                            : Promise.reject(new Error('unexpected command'))
             })
             const queries = Object.assign(Object.create(QueryBus.prototype) as QueryBus, {
                 execute: async () => ({ xpertId: origin.assistant.xpertId, agent: { key: 'entry' } })
@@ -228,8 +261,20 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
                     Object.assign(Object.create(RuntimeLifecycleService.prototype) as RuntimeLifecycleService, {
                         getDrainState: () => null
                     }),
-                    new PipelineEventIdentity(f.db, commands, queries)
+                    new PipelineEventIdentity(commands, queries)
                 )
+            if (missingGrant) {
+                await f.db.getRepository(ProjectPipelineRunEntity).update(receipt.runId, {
+                    origin: { userId: origin.userId, assistant: origin.assistant }
+                })
+                await worker().consume(row)
+                expect(await f.db.getRepository(PipelineEventDelivery).findOneByOrFail({ id: row.id })).toMatchObject({
+                    state: 'blocked',
+                    lastError: 'origin_unavailable'
+                })
+                expect(chat).not.toHaveBeenCalled()
+                return
+            }
             await worker().consume(row)
             expect(await f.db.getRepository(PipelineEventDelivery).findOneByOrFail({ id: row.id })).toMatchObject({
                 state: 'pending',

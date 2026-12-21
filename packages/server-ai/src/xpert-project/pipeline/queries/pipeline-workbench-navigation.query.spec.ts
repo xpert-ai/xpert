@@ -115,6 +115,7 @@ async function withOrigin() {
         bindingSnapshot: f.binding,
         origin: {
             userId: randomUUID(),
+            callback: { kind: 'user', version: 1, projectId: randomUUID() },
             assistant: {
                 xpertId: id,
                 agentKey: 'entry',

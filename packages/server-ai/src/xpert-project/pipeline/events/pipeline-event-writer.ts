@@ -34,8 +34,10 @@ export async function writePipelineAudit(manager: EntityManager, context: Projec
     const round = await manager.findOneByOrFail(ProjectPipelineRoundEntity, { ...scope, id: audit.payload.roundId })
     const run = await manager.findOneByOrFail(ProjectPipelineRunEntity, { ...scope, id: round.runId })
     const conditions: Condition[] = []
-    // Legacy and projected runs have no trusted recipient. Do not fabricate one or backfill past events.
-    if (run.origin) {
+    // Invalid routing metadata must not roll back the pipeline or establish a recipient.
+    const parsed = pipelineOriginSchema.safeParse(run.origin)
+    const origin = parsed.success ? parsed.data : null
+    if (origin) {
         if (audit.type === 'model.admission_denied')
             conditions.push({
                 kind: 'pipeline.error',
@@ -158,8 +160,7 @@ export async function writePipelineAudit(manager: EntityManager, context: Projec
         ...audit,
         payload: { ...audit.payload, ...(events.length ? { lifecycleEvents: events } : {}) }
     })
-    if (!events.length) return
-    const origin = pipelineOriginSchema.parse(run.origin)
+    if (!events.length || !origin) return
     for (const event of events) {
         if (origin.assistant)
             await manager.insert(PipelineEventDelivery, {

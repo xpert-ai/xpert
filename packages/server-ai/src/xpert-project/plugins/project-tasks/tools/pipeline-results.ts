@@ -77,6 +77,10 @@ export function createPipelineResultTools(
                     }
                     return {
                         emitted,
+                        presentation:
+                            emitted > 0
+                                ? 'Resource cards have already been sent to this reply. They render separately from text. You can now refer to them in your final answer without calling this tool again. Any unavailable outputs are listed separately.'
+                                : 'No card was sent. Explain the unavailable outputs or use the evidence to choose another presentation.',
                         unavailable: result.presentationUnavailable,
                         outputs: result.outputs,
                         businessStateChanged: false
@@ -90,7 +94,7 @@ export function createPipelineResultTools(
                     })
                     .strict(),
                 description:
-                    'Present selected committed Pipeline outputs as resource/file cards in this reply. Select exact keys from the event or project_get_pipeline. No arbitrary URLs, paths, task acceptance, export or new execution. If no renderer is available, read the evidence and explain what is available. Choose presentation appropriate to the user.'
+                    'Present selected committed Pipeline outputs as resource/file cards in this reply. Select exact keys from the event or project_get_pipeline. A positive emitted count means the cards are already part of this reply. Repeating the same selection does not add another copy. No arbitrary URLs, paths, task acceptance, export or new execution. If no renderer is available, read the evidence and explain what is available. Choose presentation appropriate to the user.'
             }
         )
     ]
