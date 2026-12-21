@@ -1,3 +1,4 @@
+import type { UsageManagementMethods } from './usage/management'
 import type { Announcement, NotificationSnapshot, UserNotification } from '@xpert-ai/contracts'
 import type { PluginLibrary } from './plugin-library-types'
 import type { CertificateCheck, ConnectionUrlField } from './connection/certificate-types'
@@ -148,7 +149,7 @@ export interface WorkbenchSession {
   secret: string
   organizationId?: string
 }
-export interface HostMethods {
+export interface HostMethods extends UsageManagementMethods {
   notificationPreferences: {
     input: void
     output: import('@xpert-ai/contracts').OutputPreferenceForm

@@ -58,6 +58,10 @@ export class ModelAccessService {
         return this.catalog.getCatalog()
     }
 
+    async getPlanCatalog() {
+        return this.catalog.getPlanCatalog()
+    }
+
     async getExternalCatalog(): Promise<IModelGatewayCatalog> {
         return this.gateway.getExternalCatalog()
     }

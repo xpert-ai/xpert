@@ -27,7 +27,14 @@ function projectRenderer(
     (tag) =>
     ({ children, variant, size, forceMount, ...props }) =>
       e(tag, props, children)
+  const schemaForm = '../../../../packages/shadcn-ui/src/components/schema-form/index'
   const ui = {
+    get SchemaForm() {
+      return load(schemaForm).SchemaForm
+    },
+    get resolveSchemaForm() {
+      return load(schemaForm).resolveSchemaForm
+    },
     HoverCard: ({ open, onOpenChange, children }) =>
       e(HoverContext.Provider, { value: { open, onOpenChange } }, children),
     HoverCardTrigger: ({ children, asChild, onClick, ...props }) => {
@@ -80,7 +87,16 @@ function projectRenderer(
     },
     Label: element('label'),
     Dialog: ({ open, children }) => (open ? e('div', { role: 'dialog' }, children) : null),
-    DialogContent: ({ children, onInteractOutside, onEscapeKeyDown, ...props }) => e('div', props, children),
+    Switch: ({ checked, onCheckedChange, ...props }) =>
+      e('button', {
+        ...props,
+        role: 'switch',
+        type: 'button',
+        'aria-checked': checked,
+        onClick: () => onCheckedChange(!checked)
+      }),
+    DialogContent: ({ children, onInteractOutside, onEscapeKeyDown, showCloseButton, ...props }) =>
+      e('div', props, children),
     DialogHeader: element('header'),
     DialogTitle: element('h2'),
     DialogDescription: element('p'),
@@ -94,6 +110,21 @@ function projectRenderer(
     },
     DropdownMenuContent: ({ children }) =>
       React.useContext(MenuContext).open ? e('div', { role: 'menu' }, children) : null,
+    DropdownMenuItem: ({ children, disabled, onSelect }) => {
+      const menu = React.useContext(MenuContext)
+      return e(
+        'button',
+        {
+          role: 'menuitem',
+          disabled,
+          onClick: () => {
+            onSelect()
+            menu.setOpen(false)
+          }
+        },
+        children
+      )
+    },
     DropdownMenuLabel: element('div'),
     DropdownMenuSeparator: () => e('hr'),
     DropdownMenuRadioGroup: ({ value, onValueChange, children }) =>
@@ -164,6 +195,7 @@ function projectRenderer(
         window: global.window,
         document: global.document,
         crypto: global.crypto,
+        structuredClone,
         MutationObserver: global.window?.MutationObserver,
         getComputedStyle: global.window?.getComputedStyle,
         clearTimeout,
@@ -177,7 +209,15 @@ function projectRenderer(
           if (id === '../host') return host
           if (id === '../i18n') return i18n
           if (id === '../ChatPanel') return { ChatPanel }
-          if (id === '@xpert-ai/shadcn-ui' || id === '../ui') return ui
+          if (id === '../ui/select')
+            return {
+              Select: ui.Select,
+              SelectTrigger: ui.SelectTrigger,
+              SelectContent: ({ children }) => children,
+              SelectItem: ui.SelectItem,
+              SelectValue: ui.SelectValue
+            }
+          if (id === '@xpert-ai/shadcn-ui' || id === '../ui' || id.startsWith('../ui/')) return ui
           if (id === '@/icons/hugeicons') return new Proxy({}, { get: () => () => null })
           if (id === 'react' || id === 'react/jsx-runtime') return require(id)
           if (id === '@emoji-mart/data/sets/15/native.json') return require(id)

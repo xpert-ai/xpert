@@ -773,6 +773,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                       setInboxScope(binding)
                     }}
                     onSettings={() => openSettings()}
+                    onUsage={() => openSettings('usage')}
                     onBrowse={() => setCatalog(true)}
                     onLogout={signOut}
                     onOrganization={async (id) => {

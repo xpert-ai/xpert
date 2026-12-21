@@ -154,6 +154,7 @@ class DesktopService {
     recoveryWait,
     localLogin,
     ssoLogin,
+    openPayment,
     certificateProbe,
     defaultConfig = DEFAULT_CONFIG,
     systemLanguages = []
@@ -163,6 +164,7 @@ class DesktopService {
     this.recoveryWait = recoveryWait
     this.localLogin = localLogin
     this.ssoLogin = ssoLogin
+    this.openPayment = openPayment
     this.certificateProbe = certificateProbe
     const saved = this.storage.read()
     const defaults = parseConfig({ ...DEFAULT_CONFIG, ...defaultConfig, locale: resolveSystemLocale(systemLanguages) })
@@ -711,6 +713,8 @@ Object.assign(
 )
 Object.assign(DesktopService.prototype, require('./plugin-library.cjs').createPluginLibraryMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./artifacts.cjs').createArtifactMethods(ClientError))
+Object.assign(DesktopService.prototype, require('./billing.cjs').createBillingMethods(ClientError))
+Object.assign(DesktopService.prototype, require('./personal-connections.cjs').createConnectionMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./usage.cjs').createUsageMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./shell/methods.cjs').createShellMethods(ClientError))
 

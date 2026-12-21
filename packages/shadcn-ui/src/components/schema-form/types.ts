@@ -21,6 +21,8 @@ export interface SchemaFormUI {
   multiple?: boolean
   selectUrl?: string
   revealable?: boolean
+  /** An omitted value retains a stored secret in keep mode. An empty string is an unfinished replacement. */
+  storedSecret?: 'keep' | 'replace'
   persist?: boolean
   enumLabels?: Readonly<Record<string, SchemaFormText | undefined>>
   depends?: readonly (string | (Source & { alias?: string }))[]
@@ -76,6 +78,8 @@ export interface SchemaFormProps {
   context?: SchemaFormValues
   locale?: string
   widgets?: SchemaFormWidgets
+  /** Delay empty-field messages until blur. This does not change validation or submission. */
+  deferRequiredErrors?: boolean
   disabled?: boolean
   columns?: number
   /** Splits a single model across sections without hiding dependencies or changing validation. */

@@ -18,6 +18,7 @@ import {
     visibleProviderScope,
     sharedProviderVisibility
 } from '../copilot/provider-access'
+import { privateRevision } from './private-connection'
 import { liveConnectionWhere, scopedConnectionWhere } from './access/connection-query-scope'
 
 @Injectable()
@@ -163,6 +164,33 @@ export class CopilotProviderService extends TenantOrganizationAwareCrudService<C
             await manager.update(CopilotProvider, id, {
                 options: { ...current.options, enabledModels: snapshotEnabledModels(current, builtin, custom) }
             })
+        })
+    }
+
+    // Provider checks run before the transaction. Recheck ownership and the edit snapshot
+    // under lock, and never rewrite independent model options or validity on rename.
+    async updatePrivateConnection(
+        provider: CopilotProvider,
+        revision: string,
+        name: string,
+        credentials?: Record<string, unknown>
+    ) {
+        const tenantId = RequestContext.currentTenantId()
+        const organizationId = RequestContext.getOrganizationId()
+        if (!tenantId || !organizationId) throw new BadRequestException(t('server-ai:Error.ProviderAccessDenied'))
+        await this.repository.manager.transaction(async (manager) => {
+            const options = { loadEagerRelations: false, lock: { mode: 'pessimistic_write' as const } }
+            const connection = await manager.findOne(Copilot, {
+                ...options,
+                where: { id: provider.copilotId, tenantId, organizationId }
+            })
+            const current = await manager.findOne(CopilotProvider, {
+                ...options,
+                where: { id: provider.id, providerName: provider.providerName, tenantId, organizationId }
+            })
+            privateRevision(current, connection, revision)
+            if (connection.name !== name) await manager.update(Copilot, connection.id, { name })
+            if (credentials) await manager.update(CopilotProvider, provider.id, { credentials, isValid: true })
         })
     }
 

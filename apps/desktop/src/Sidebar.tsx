@@ -63,6 +63,7 @@ export function Sidebar({
   onRefreshOrganizations,
   onInbox,
   onSettings,
+  onUsage,
   onBrowse,
   onLogout,
   notice,
@@ -104,6 +105,7 @@ export function Sidebar({
   onRefreshOrganizations: () => void
   onInbox: (opener: HTMLElement | null) => void
   onSettings: () => void
+  onUsage: () => void
   onBrowse: () => void
   onLogout: () => void
   notice?: ConversationNotice
@@ -529,6 +531,7 @@ export function Sidebar({
         compact={collapsed}
         onInbox={onInbox}
         onSettings={onSettings}
+        onUsage={onUsage}
         onLogout={onLogout}
       />
       {dialog && (
