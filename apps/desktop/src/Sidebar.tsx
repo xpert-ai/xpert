@@ -42,6 +42,7 @@ export function Sidebar({
   groupList,
   state,
   selectedProject,
+  onProjectDirectory,
   onSelectProject,
   bots,
   bosi,
@@ -77,6 +78,7 @@ export function Sidebar({
   onNavigationTab: (tab: NavigationTab) => void
   groupList: ReturnType<typeof useGroupList>
   selectedProject?: string
+  onProjectDirectory?: (items: ProjectDirectoryItem[]) => void
   onSelectProject?: (project: ProjectDirectoryItem) => void
   canGoBack: boolean
   canGoForward: boolean
@@ -110,11 +112,11 @@ export function Sidebar({
   onDescriptionSaved: (id: string, description: string) => void
 }) {
   const [projectsVisited, setProjectsVisited] = useState(false)
+  const showProjects = navigationTab === 'projects' || !!onProjectDirectory
+  useEffect(() => {
+    if (showProjects) setProjectsVisited(true)
+  }, [showProjects])
   const [query, setQuery] = useState<string | null>(null)
-  const selectTab = (tab: NavigationTab) => {
-    if (tab === 'projects') setProjectsVisited(true)
-    onNavigationTab(tab)
-  }
   const list = useAssistantList(
     `${state.config.apiUrl}:${state.profile?.user.id}:${state.profile?.organizationId}`,
     bots.map((bot) => bot.id).join(','),
@@ -370,14 +372,14 @@ export function Sidebar({
                         : event.key === 'End'
                           ? 'projects'
                           : tabs[(index + step + tabs.length) % tabs.length]
-                    selectTab(next)
+                    onNavigationTab(next)
                     document.getElementById(`navigation-${next}`)?.focus()
                   }}
                   aria-controls={`directory-${tab}`}
                   variant="ghost"
                   title={label}
                   className={`h-(--desktop-control-size) min-w-0 gap-1.5 px-1 ${navigationTab === tab ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`}
-                  onClick={() => selectTab(tab)}
+                  onClick={() => onNavigationTab(tab)}
                 >
                   <Icon className="hidden size-4 shrink-0 @min-[19rem]/sidebar:block" />
                   <span className="truncate">{label}</span>
@@ -410,12 +412,13 @@ export function Sidebar({
           className={navigationTab === 'projects' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
           inert={navigationTab !== 'projects'}
         >
-          {projectsVisited && (
+          {(projectsVisited || showProjects) && (
             <ProjectDirectory
               key={profile.organizationId}
               organizationId={profile.organizationId}
               compact={collapsed}
               selected={selectedProject}
+              onLoaded={onProjectDirectory}
               onSelect={(project) => onSelectProject?.(project)}
             />
           )}

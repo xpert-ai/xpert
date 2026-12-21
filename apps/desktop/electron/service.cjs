@@ -209,7 +209,9 @@ class DesktopService {
   }
 
   snapshot() {
+    const navigation = this.navigationState()
     return {
+      ...(navigation && { navigation }),
       config: this.config,
       needsLanguageSelection: this.needsLanguageSelection,
       needsComputerSetup: Boolean(this.supportsWindowControl && this.needsComputerSetup),

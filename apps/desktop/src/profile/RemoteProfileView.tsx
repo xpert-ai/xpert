@@ -22,6 +22,8 @@ export function RemoteProfileView({
   scope,
   project,
   query,
+  initialViewState,
+  onViewState,
   content,
   onProjectNavigation,
   manifest,
@@ -36,6 +38,8 @@ export function RemoteProfileView({
   onOpenConversation?: (action: OpenConversationAction) => void
   onClose: () => void
   query?: ProjectViewQuery
+  initialViewState?: unknown
+  onViewState?: (state: unknown) => void
   content?: ContentHost
   onProjectNavigation?: (target: ProjectViewNavigation) => void
 } & (
@@ -45,8 +49,8 @@ export function RemoteProfileView({
 )) {
   const locale = useLocale()
   const frame = useRef<HTMLIFrameElement>(null)
-  const callbacks = useRef({ onBusy, onClose, onOpenConversation, onProjectNavigation })
-  callbacks.current = { onBusy, onClose, onOpenConversation, onProjectNavigation }
+  const callbacks = useRef({ onBusy, onClose, onOpenConversation, onProjectNavigation, onViewState })
+  callbacks.current = { onBusy, onClose, onOpenConversation, onProjectNavigation, onViewState }
   const visible = useRef(active)
   visible.current = active
   const [session, setSession] = useState<ProfileViewSession>()
@@ -56,7 +60,7 @@ export function RemoteProfileView({
   const pendingInit = useRef<(() => void) | null>(null)
   const [retry, setRetry] = useState(0)
   const instanceId = useRef(crypto.randomUUID())
-  const viewState = useRef<unknown>(undefined)
+  const viewState = useRef(initialViewState)
   useEffect(() => {
     let disposed = false
     let opened: ProfileViewSession | undefined
@@ -151,7 +155,10 @@ export function RemoteProfileView({
       }
       if (message.type === 'resize') return
       if (message.type === 'saveViewState') {
-        if (JSON.stringify(message.state ?? null).length <= 24000) viewState.current = message.state
+        if (JSON.stringify(message.state ?? null).length <= 24000) {
+          viewState.current = message.state
+          if (visible.current) callbacks.current.onViewState?.(message.state)
+        }
         return
       }
       if (!message.requestId || requests.has(message.requestId)) return

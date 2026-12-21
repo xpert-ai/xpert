@@ -224,6 +224,7 @@ test('sidebar ignores DOM focus and keeps rows and conversation mounted during n
   const { App } = renderer(
     'App.tsx',
     {
+      './useLastNavigation': renderer('useLastNavigation.ts', { './host': host }, globals),
       './projects/useProjectNavigation': renderer('projects/useProjectNavigation.ts', { '../host': host }, globals),
       './projects/ProjectWorkspace': require('./helpers/project-renderer.cjs').projectRenderer('ProjectWorkspace', {
         host,

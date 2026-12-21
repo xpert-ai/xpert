@@ -19,14 +19,18 @@ import { useProjectDirectoryPreferences } from './useProjectDirectoryPreferences
 export function ProjectDirectory({
   organizationId,
   compact = false,
+  onLoaded,
   selected,
   onSelect
 }: {
   organizationId: string | null
   compact?: boolean
+  onLoaded?: (items: ProjectDirectoryItem[]) => void
   selected?: string
   onSelect: (project: ProjectDirectoryItem) => void
 }) {
+  const loaded = useRef(onLoaded)
+  loaded.current = onLoaded
   const [items, setItems] = useState<ProjectDirectoryItem[]>([])
   const [search, setSearch] = useState('')
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
@@ -57,7 +61,10 @@ export function ProjectDirectory({
     }
     void invoke('projectDirectory', { organizationId })
       .then((value) => {
-        if (active) setItems(value)
+        if (active) {
+          setItems(value)
+          loaded.current?.(value)
+        }
       })
       .catch((error: Error) => {
         if (active) setError(error.message)

@@ -68,6 +68,7 @@ export function useGroupList(binding: string, revision: number, selected: string
     }
   }
   return {
+    loaded: state.binding === binding && !loading && !error,
     items: state.binding === binding ? state.items : [],
     membershipRequired: state.binding === binding && state.membershipRequired,
     error: binding ? error : '',

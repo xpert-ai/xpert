@@ -65,7 +65,24 @@ export interface Profile {
   organizations: { id: string; name: string; imageUrl?: string | null }[]
   organizationId: string | null
 }
+export interface ProjectPosition {
+  id: string
+  tab: string
+  tasks?: string
+  settings?: string
+}
+export interface DesktopNavigation {
+  tab: 'experts' | 'groups' | 'projects'
+  workspaceId: string
+  groupId?: string
+  project?: {
+    id: string
+    chat?: { assistantId: string; conversationId?: string; threadId?: string; executionId?: string }
+  }
+  projects: ProjectPosition[]
+}
 export interface AppState {
+  navigation?: DesktopNavigation
   config: ConnectionConfig
   needsComputerSetup: boolean
   needsLanguageSelection: boolean
@@ -149,6 +166,7 @@ export interface HostMethods {
     output: { read: true; items?: import('@xpert-ai/contracts').AgentOutputItem[]; notification?: UserNotification }
   }
   restoreSession: { input: undefined; output: DesktopLastSession | null }
+  rememberNavigation: { input: { scope: string; navigation: DesktopNavigation }; output: void }
   rememberSession: { input: { scope: string; session: DesktopLastSession }; output: void }
   bosiOnboarding: { input: undefined; output: import('@xpert-ai/contracts').BosiOnboardingCatalog }
   bosiChoose: {

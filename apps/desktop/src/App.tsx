@@ -1,3 +1,4 @@
+import { useLastNavigation } from './useLastNavigation'
 import { useProjectNavigation } from './projects/useProjectNavigation'
 import { ProjectWorkspace } from './projects/ProjectWorkspace'
 import type { OpenConversationAction } from '@xpert-ai/contracts'
@@ -76,6 +77,10 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     setHistory(next)
   }
   const currentPosition = () => historyRef.current.entries[historyRef.current.index]
+  const inGroup = () => {
+    const position = currentPosition()
+    return position && 'groupId' in position
+  }
   const [authority, setAuthority] = useState<DesktopWorkbenchTarget>()
   const showExperts = () => {
     setSelectedGroup(null)
@@ -101,8 +106,8 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     rememberSession({ botId: id, threadId })
     return true
   }
-  const showGroup = (id: string, reveal: boolean) => {
-    setNavigationTab('groups')
+  const showGroup = (id: string, reveal: boolean, keepTab = false) => {
+    if (!keepTab) setNavigationTab('groups')
     if (reveal) setGroupRevision((value) => value + 1)
     setAuthority(undefined)
     setEntryBot(null)
@@ -218,14 +223,18 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   }, [binding])
 
   const [workspaceId, setWorkspaceId] = useState('')
+  const workspaceRef = useRef(workspaceId)
+  workspaceRef.current = workspaceId
   const [workspaceOptions, setWorkspaceOptions] = useState<DiscoveryWorkspace[]>([])
   const [workspacesLoading, setWorkspacesLoading] = useState(true)
   const [workspaceError, setWorkspaceError] = useState('')
   const [workspaceRevision, setWorkspaceRevision] = useState(0)
   const organizationId = state?.profile?.organizationId
   useEffect(() => {
-    setWorkspaceId('')
+    workspaceRef.current = state?.navigation?.workspaceId ?? ''
+    setWorkspaceId(workspaceRef.current)
     setWorkspaceOptions([])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [binding])
   useEffect(() => {
     let active = true
@@ -353,10 +362,11 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
             setNavigationReady(true)
             if (
               navigation === navigationVersion.current &&
+              !inGroup() &&
               restored &&
               items.some((item) => item.id === restored.botId)
             ) {
-              writeHistory(visit(historyRef.current, { ...restored, workspaceId: '' }))
+              writeHistory(visit(historyRef.current, { ...restored, workspaceId: workspaceRef.current }))
               selectedRef.current = restored.botId
               setSelected(restored.botId)
               setInitialThread(restored.threadId)
@@ -365,13 +375,17 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
               setSelectionVersion((value) => value + 1)
             }
           }
-          const currentEntry = currentPosition()
-          const inGroup = currentEntry && 'groupId' in currentEntry
           const missingBot = !items.some((item) => item.id === selectedRef.current)
-          if (!page?.next && !inGroup && !entryBotRef.current && missingBot) {
+          if (!page?.next && !inGroup() && !entryBotRef.current && missingBot) {
             selectedRef.current = items[0]?.id ?? null
             if (selectedRef.current)
-              writeHistory(visit(historyRef.current, { botId: selectedRef.current, threadId: null, workspaceId: '' }))
+              writeHistory(
+                visit(historyRef.current, {
+                  botId: selectedRef.current,
+                  threadId: null,
+                  workspaceId: workspaceRef.current
+                })
+              )
             setSelected(selectedRef.current)
             setInitialThread(null)
             setInitialVoice(null)
@@ -404,7 +418,8 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     selectedRef.current = null
     setNavigationReady(false)
     setBots([])
-    showExperts()
+    setSelectedGroup(null)
+    setNavigationTab(state?.navigation?.tab ?? 'experts')
     setCreateGroup(false)
     setOnboardingDismissed(false)
     setSelected(null)
@@ -441,6 +456,22 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     }
     return subscribeAppActivation(refresh)
   }, [binding, onboardingDismissed, state?.profile?.organizationId, loadBots])
+
+  const lastNavigation = useLastNavigation({
+    binding,
+    saved: state?.navigation,
+    version: navigationVersion,
+    groupList,
+    groupId: selectedGroup,
+    restoreGroup: (id) => {
+      writeHistory(visit(historyRef.current, { groupId: id }))
+      showGroup(id, true, true)
+    },
+    projectNavigation,
+    tab: navigationTab,
+    workspaceId,
+    onError: setError
+  })
 
   if (!state && !fatal)
     return (
@@ -685,6 +716,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                         : activeBotId
                     }
                     selectedProject={projectNavigation.current?.project.id}
+                    onProjectDirectory={lastNavigation.onDirectory}
                     onSelectProject={async (project) => {
                       if (!(await projectNavigation.open(project))) return
                       navigationVersion.current++
@@ -774,6 +806,8 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                   <ProjectWorkspace
                     key={`${binding}:${projectNavigation.current.project.id}`}
                     navigation={projectNavigation}
+                    position={lastNavigation.position}
+                    onPosition={lastNavigation.updatePosition}
                     onOpenWorkbench={openWorkbench}
                     onOpenConversation={openConversation}
                     state={state}

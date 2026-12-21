@@ -188,3 +188,63 @@ test('restored Project scope comes from the authorized conversation, including o
   project(null)
   assert.deepEqual(await create().restoreSession(), session)
 })
+
+test('Desktop navigation and per-project tabs survive a disk restart independently of the saved chat', async (t) => {
+  const { create, scope } = fixture(t)
+  const service = create()
+  const binding = scope(service)
+  const navigation = {
+    tab: 'projects',
+    workspaceId: 'sales',
+    groupId: 'group',
+    project: { id: 'project', chat: { assistantId: 'expert', conversationId: 'discussion' } },
+    projects: [
+      { id: 'project', tab: 'tasks', tasks: 'board', settings: 'members' },
+      { id: 'other', tab: 'library' }
+    ]
+  }
+  const result = await dispatch(service, 'rememberNavigation', {
+    scope: binding,
+    navigation: {
+      ...navigation,
+      title: 'private title',
+      project: { ...navigation.project, draft: 'private draft' },
+      projects: navigation.projects.map((item) => ({ ...item, content: 'private content' }))
+    }
+  })
+  assert.equal(result.ok, true)
+  service.rememberSession({ scope: binding, session: { botId: 'assistant', threadId: null } })
+  const restarted = create()
+  assert.deepEqual(restarted.snapshot().navigation, navigation)
+  assert.deepEqual(restarted.sidebarState().navigation, navigation)
+  assert.deepEqual(await restarted.restoreSession(), { botId: 'assistant', threadId: null })
+  for (const invalid of [
+    { tab: 'unknown' },
+    { projects: [{ id: 'p', tab: 'tasks', tasks: 'unknown' }] },
+    { projects: Array(33).fill(navigation.projects[0]) }
+  ]) {
+    assert.throws(() => restarted.rememberNavigation({ scope: binding, navigation: { ...navigation, ...invalid } }))
+  }
+  for (const change of [
+    (value) => {
+      value.config.apiUrl = 'https://other.example.com'
+    },
+    (value) => {
+      value.profile.user.tenantId = 'another-tenant'
+    },
+    (value) => {
+      value.profile.user.id = 'another-user'
+    },
+    (value) => {
+      value.profile.organizationId = 'another-org'
+    }
+  ]) {
+    const other = create()
+    change(other)
+    assert.equal(other.snapshot().navigation, undefined)
+    assert.throws(() => other.rememberNavigation({ scope: binding, navigation }), { status: 409 })
+  }
+  restarted.sidebars[binding].navigation = { ...navigation, tab: 'obsolete' }
+  assert.equal(restarted.snapshot().navigation, undefined)
+  assert.ok(await restarted.restoreSession())
+})

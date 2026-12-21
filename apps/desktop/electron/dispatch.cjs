@@ -85,6 +85,7 @@ const methods = new Set([
   'sidebarState',
   'restoreSession',
   'rememberSession',
+  'rememberNavigation',
   'updateSidebar',
   'botActivity',
   'botConversation',

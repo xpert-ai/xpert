@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
-import type { Bot } from '../types'
+import type { Bot, DesktopNavigation } from '../types'
 import { invoke } from '../host'
 import type { ProjectLeaveGuard } from './content-bridge'
+
+type ChatPosition = NonNullable<DesktopNavigation['project']>['chat']
 
 export function useProjectNavigation(binding: string, organizationId: string | null) {
   const version = useRef(0)
@@ -13,6 +15,7 @@ export function useProjectNavigation(binding: string, organizationId: string | n
     binding: string
     project: ProjectDirectoryItem
     bot?: Bot
+    position?: ChatPosition
     threadId?: string
     conversationId?: string
     executionId?: string
@@ -28,13 +31,49 @@ export function useProjectNavigation(binding: string, organizationId: string | n
     setBusy(false)
   }, [binding])
   const current = state?.binding === binding ? state : undefined
+  async function openChat(projectId: string, position: NonNullable<ChatPosition>) {
+    if (!organizationId) return
+    const revision = ++version.current
+    const stale = () => revision !== version.current || bindingRef.current !== binding
+    const scope = { projectId, organizationId }
+    setError('')
+    setBusy(true)
+    try {
+      const { conversationId, threadId, executionId } = position
+      const conversation = conversationId
+        ? await invoke('projectConversation', { ...scope, conversationId })
+        : threadId
+          ? (await invoke('projectConversations', scope)).find(
+              (item) => item.threadId === threadId && item.xpertId === position.assistantId
+            )
+          : undefined
+      if (stale()) return
+      const assistantId = conversation?.xpertId || position.assistantId
+      const bot = await invoke('projectExpert', { ...scope, assistantId })
+      if (stale()) return
+      const chat = {
+        assistantId,
+        threadId: conversation?.threadId || undefined,
+        conversationId: conversation?.id,
+        executionId
+      }
+      setState((state) => state && { ...state, ...chat, bot, position: chat, chat: true, active: true })
+    } catch (error) {
+      if (stale()) return
+      setState((state) => (state && !state.bot ? { ...state, chat: false, position: undefined } : state))
+      setError(error instanceof Error ? error.message : String(error))
+    } finally {
+      if (!stale()) setBusy(false)
+    }
+  }
+
   return {
     leaveGuard,
     current,
     error,
     busy,
     active: current?.active ?? false,
-    async open(project: ProjectDirectoryItem) {
+    async open(project: ProjectDirectoryItem, restore?: ChatPosition) {
       const revision = ++version.current
       if (current?.project.id !== project.id && leaveGuard.current && !(await leaveGuard.current())) return false
       if (revision !== version.current || bindingRef.current !== binding) return false
@@ -43,8 +82,9 @@ export function useProjectNavigation(binding: string, organizationId: string | n
       setState((state) =>
         state?.binding === binding && state.project.id === project.id
           ? { ...state, project, active: true, chat: false }
-          : { binding, project, active: true, chat: false }
+          : { binding, project, active: true, chat: !!restore, position: restore }
       )
+      if (restore) void openChat(project.id, restore)
       return true
     },
     async leave() {
@@ -64,37 +104,22 @@ export function useProjectNavigation(binding: string, organizationId: string | n
     chat() {
       setState((state) => state && { ...state, active: true, chat: true })
     },
-    async expert(assistantId: string, conversationId?: string, executionId?: string) {
-      if (!current || !organizationId) return
-      const revision = ++version.current
-      setError('')
-      setBusy(true)
-      try {
-        const conversation = conversationId
-          ? await invoke('projectConversation', { projectId: current.project.id, organizationId, conversationId })
-          : undefined
-        if (revision !== version.current || bindingRef.current !== binding) return
-        assistantId = conversation?.xpertId || assistantId
-        const bot = await invoke('projectExpert', { projectId: current.project.id, organizationId, assistantId })
-        if (revision !== version.current || bindingRef.current !== binding) return
-        setState(
-          (state) =>
-            state && {
-              ...state,
-              bot,
-              threadId: conversation?.threadId || undefined,
-              conversationId: conversation?.id,
-              executionId,
-              chat: true,
-              active: true
-            }
+    expert(assistantId: string, conversationId?: string, executionId?: string) {
+      if (current) return openChat(current.project.id, { assistantId, conversationId, executionId })
+    },
+    trackThread(threadId: string | null) {
+      setState((state) => {
+        if (
+          !state?.active ||
+          !state.chat ||
+          !state.bot ||
+          state.bot !== current?.bot ||
+          (state.position?.threadId ?? null) === threadId
         )
-      } catch (error) {
-        if (revision === version.current && bindingRef.current === binding)
-          setError(error instanceof Error ? error.message : String(error))
-      } finally {
-        if (revision === version.current && bindingRef.current === binding) setBusy(false)
-      }
+          return state
+        // Do not change the mounted ChatPanel key when ChatKit assigns its first thread.
+        return { ...state, position: { assistantId: state.bot.id, threadId: threadId ?? undefined } }
+      })
     }
   }
 }
