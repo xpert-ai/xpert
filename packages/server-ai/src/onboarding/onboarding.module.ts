@@ -1,3 +1,7 @@
+import {
+    SystemApplicationViewController,
+    MarketplaceApplicationViewController
+} from './plugins/embedded-application-view.controller'
 import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
 import { TypeOrmModule } from '@nestjs/typeorm'
@@ -27,6 +31,8 @@ import { SystemOnboardingService } from './system/system-onboarding.service'
     ],
     controllers: [
         SystemOnboardingController,
+        SystemApplicationViewController,
+        MarketplaceApplicationViewController,
         SystemApplicationsContextController,
         SystemApplicationsController,
         OrganizationOnboardingController,

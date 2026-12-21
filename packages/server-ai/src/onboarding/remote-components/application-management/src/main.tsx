@@ -5,20 +5,37 @@ import { applyRemoteComponentTheme, Button, Input, Tabs, TabsList, TabsTrigger }
 import { ArrowRight, RefreshCw, Search, Users, CircleDot, Settings2 } from '@/icons/hugeicons'
 import { labels } from './i18n'
 import { Logo, Done, Feedback, Members } from './shared'
-import { catalog, api, action, signalHost, type CardItem, type Catalog, isConflict } from './gateway'
+import { catalog, api, action, command, signalHost, type CardItem, type Catalog, isConflict } from './gateway'
 import { categoryKeys, identity, matches, ready, state } from './model'
 import { PreviewCard } from './preview-card'
-import { SetupDialog } from './setup-dialog'
+import { SetupDialog, type ToolChoice } from './setup-dialog'
 
 type ViewProps = {
     setup: boolean
+    system: boolean
+    single?: CardItem
+    settingsOnly: boolean
+    canRestart: boolean
+    toolChoice?: ToolChoice
+    integrationSettings: boolean
     locale: string
     search: string
     revision: number
     detailRevision: number
     selectionId?: string
 }
-function Directory({ setup, locale, search, revision, detailRevision, selectionId }: ViewProps) {
+function Directory({
+    setup,
+    system,
+    canRestart,
+    toolChoice,
+    integrationSettings,
+    locale,
+    search,
+    revision,
+    detailRevision,
+    selectionId
+}: ViewProps) {
     const strings = labels(locale),
         { t, text } = strings
     const [result, setResult] = useState<Catalog>()
@@ -37,7 +54,7 @@ function Directory({ setup, locale, search, revision, detailRevision, selectionI
         try {
             const value = await catalog()
             if (id !== requestId.current) return
-            if (setup && !value.summary?.progress) throw new Error()
+            if (setup && !system && !value.summary?.progress) throw new Error()
             setResult(value)
             if (!setup) signalHost('count', { total: value.items.length })
             const current = value.summary?.progress.currentApplication
@@ -55,7 +72,7 @@ function Directory({ setup, locale, search, revision, detailRevision, selectionI
         } finally {
             if (id === requestId.current) setLoading(false)
         }
-    }, [setup, selectionId])
+    }, [setup, system, selectionId])
     useEffect(() => {
         void load()
         return () => {
@@ -110,6 +127,12 @@ function Directory({ setup, locale, search, revision, detailRevision, selectionI
         })
     }
     function finish(later: boolean) {
+        if (system) {
+            void run(async () => {
+                await command('finished')
+            })
+            return
+        }
         if (!progress) return
         void run(async () => {
             if (later && progress.status !== 'completed') await action('defer', {})
@@ -128,7 +151,7 @@ function Directory({ setup, locale, search, revision, detailRevision, selectionI
     const categories = categoryKeys.filter((key) => list.some((item) => matches(item, key)))
     return (
         <main className="flex h-full min-w-0 flex-col bg-background text-sm">
-            {setup && (
+            {setup && !system && (
                 <header className="shrink-0 border-b">
                     <div className="mx-auto flex max-w-6xl items-center gap-3 px-5 py-4 sm:px-8">
                         <Users className="size-4" />
@@ -332,7 +355,7 @@ function Directory({ setup, locale, search, revision, detailRevision, selectionI
                         <span className="mr-auto">
                             <Done>{t('readyCount', satisfied.length)}</Done>
                         </span>
-                        {progress?.status !== 'completed' && (
+                        {!system && progress?.status !== 'completed' && (
                             <Button variant="ghost" disabled={working || !progress} onClick={() => finish(true)}>
                                 {t('later')}
                             </Button>
@@ -340,8 +363,9 @@ function Directory({ setup, locale, search, revision, detailRevision, selectionI
                         <Button
                             disabled={
                                 locked ||
-                                !progress ||
-                                (!satisfied.length && list.length > 0 && progress.status !== 'completed')
+                                (!system &&
+                                    (!progress ||
+                                        (!satisfied.length && list.length > 0 && progress.status !== 'completed')))
                             }
                             onClick={() => finish(false)}
                         >
@@ -356,7 +380,10 @@ function Directory({ setup, locale, search, revision, detailRevision, selectionI
                     key={row.application.id}
                     row={row}
                     detailRevision={detailRevision}
+                    integrationSettings={setup && integrationSettings}
                     setup={setup}
+                    canRestart={canRestart}
+                    toolChoice={toolChoice}
                     labels={strings}
                     onClose={(changed) => {
                         setRow(undefined)
@@ -371,6 +398,20 @@ function Directory({ setup, locale, search, revision, detailRevision, selectionI
     )
 }
 
+function applicationRow(pluginName: string, appName: string, scope: 'organization' | 'personal'): CardItem {
+    return {
+        availability: 'available',
+        application: {
+            id: JSON.stringify([pluginName, appName, scope]),
+            pluginName,
+            appName,
+            displayName: appName,
+            scope,
+            config: { scope }
+        }
+    }
+}
+
 function App() {
     const [view, setView] = useState<ViewProps>()
     const [generation, change] = useState(0)
@@ -380,9 +421,33 @@ function App() {
                 ({ locale, theme, initialQuery, viewKey }, changed) => {
                     applyRemoteComponentTheme(locale, theme)
                     if (changed) change((n) => n + 1)
+                    const params = initialQuery?.parameters
+                    const single =
+                        viewKey === 'platform.application-management__single' &&
+                        typeof params?.pluginName === 'string' &&
+                        typeof params.appName === 'string' &&
+                        (params.installationScope === 'organization' || params.installationScope === 'personal')
+                            ? applicationRow(params.pluginName, params.appName, params.installationScope)
+                            : undefined
                     setView((prev) => ({
                         locale,
-                        setup: viewKey === 'platform.application-management__setup',
+                        setup:
+                            viewKey === 'platform.application-management__setup' ||
+                            viewKey === 'platform.application-management__system',
+                        system: viewKey === 'platform.application-management__system',
+                        single: initialQuery ? single : prev?.single,
+                        settingsOnly: initialQuery ? params?.settingsOnly === true : !!prev?.settingsOnly,
+                        canRestart: initialQuery ? params?.canRestart === true : !!prev?.canRestart,
+                        toolChoice: initialQuery
+                            ? typeof params?.toolKey === 'string' &&
+                              typeof params.toolId === 'string' &&
+                              typeof params.toolOwner === 'string'
+                                ? { key: params.toolKey, id: params.toolId, owner: params.toolOwner }
+                                : undefined
+                            : prev?.toolChoice,
+                        integrationSettings: initialQuery
+                            ? initialQuery.parameters?.integrationSettings === true
+                            : (prev?.integrationSettings ?? false),
                         detailRevision:
                             typeof initialQuery?.parameters?.detailRevision === 'number'
                                 ? initialQuery.parameters.detailRevision
@@ -399,6 +464,21 @@ function App() {
             ),
         []
     )
+    if (view?.single)
+        return (
+            <SetupDialog
+                key={JSON.stringify([generation, view.single.application.id])}
+                row={view.single}
+                setup={false}
+                single
+                settingsOnly={view.settingsOnly}
+                toolChoice={view.toolChoice}
+                detailRevision={view.detailRevision}
+                integrationSettings={view.integrationSettings}
+                labels={labels(view.locale)}
+                onClose={(changed) => signalHost('finished', { changed })}
+            />
+        )
     return view ? <Directory key={JSON.stringify([generation, view.selectionId])} {...view} /> : null
 }
 createRoot(document.getElementById('root')!).render(<App />)

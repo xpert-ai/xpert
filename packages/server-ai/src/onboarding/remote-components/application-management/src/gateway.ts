@@ -110,17 +110,20 @@ export const api = {
     progress: (input: object) => read('progress', input, progress),
     settings: (input: object) => read('settings', input, settings),
     notifications: (input: object) => read('notifications', input, notifications),
-    initialize: (input: object) => read('initialize', input, status),
+    initialize: (input: object, sharing?: object) =>
+        sharing
+            ? read('initialize-with-sharing', { initialization: input, sharing }, status)
+            : read('initialize', input, status),
     install: (input: object) => read('ensure-plugin', input, installation)
 }
 export function command(
-    commandKey: 'changed' | 'open' | 'finished' | 'models' | 'advanced' | 'count' | 'busy',
+    commandKey: 'changed' | 'open' | 'finished' | 'restart' | 'models' | 'integrations' | 'advanced' | 'count' | 'busy',
     input: object = {}
 ) {
     return request('invokeClientCommand', { commandKey, payload: input })
 }
 export function signalHost(key: Parameters<typeof command>[0], input: object = {}) {
-    void command(key, input).catch(() => {})
+    void command(key, input).catch(() => undefined)
 }
 export function isConflict(error: unknown) {
     return error instanceof Error && error.message === 'conflict'

@@ -27,6 +27,7 @@ import {
     LoaderCircle,
     Users,
     Plug,
+    Cable,
     Settings,
     Bell,
     ShieldCheck,
@@ -44,6 +45,8 @@ import type { Labels, Message } from './i18n'
 import { action, api, command, isConflict, signalHost, type CardItem } from './gateway'
 import {
     identity,
+    integrationForm,
+    retainIntegrationChoices,
     modelFields,
     modelInput,
     pagesFor,
@@ -52,31 +55,64 @@ import {
     type Models,
     type Page
 } from './model'
+import type { QueryDrafts } from './analytics'
+import { loadSharing, Recipients } from './sharing'
+import { type Selections, type Sharing, sharingChanges } from './sharing-model'
 import { Choice, Done, Feedback, Logo, Members } from './shared'
-import { ModelsPage, OrganizationPage, validSettings, NotificationsPage, ToolsPage } from './fields'
+import { IntegrationsPage, ModelsPage, OrganizationPage, validSettings, NotificationsPage, ToolsPage } from './fields'
 
-const icons = { check: ShieldCheck, models: Plug, roles: Users, org: Settings, tools: Boxes, notice: Bell }
+const icons = {
+    check: ShieldCheck,
+    models: Plug,
+    integrations: Cable,
+    roles: Users,
+    org: Settings,
+    tools: Boxes,
+    notice: Bell
+}
+export type ToolChoice = { key: string; id: string; owner: string }
 type Props = {
     detailRevision: number
     setup: boolean
+    single?: boolean
+    settingsOnly?: boolean
+    canRestart?: boolean
+    toolChoice?: ToolChoice
+    integrationSettings: boolean
     row: CardItem
     labels: Labels
     onClose: (changed: boolean) => void
 }
 type Roles = NonNullable<PluginApplicationDetail['roleAssignments']>
-export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Props) {
+export function SetupDialog({
+    setup,
+    single,
+    settingsOnly,
+    canRestart,
+    toolChoice,
+    integrationSettings,
+    row,
+    labels,
+    onClose,
+    detailRevision
+}: Props) {
     const { t, text } = labels
     const [scope, setScope] = useState<PluginApplicationScope>(
         setup ? 'organization' : (row.status?.installationScope ?? row.application.scope)
     )
     const input = { ...identity(row), installationScope: scope }
     const [detail, setDetail] = useState<PluginApplicationDetail>()
+    const [drafts, setDrafts] = useState<QueryDrafts>({})
+    const loaded = useRef<{ scope: PluginApplicationScope; version: number; detailRevision: number }>()
     const [form, setForm] = useState<OrganizationApplicationSetupForm>()
     const [notice, setNotice] = useState<ApplicationNotificationForm>()
     const [roles, setRoles] = useState<Roles>({})
+    const [sharing, setSharing] = useState<Sharing>()
+    const [recipients, setRecipients] = useState<Selections>({})
     const [models, setModels] = useState<Models>({})
+    const [integrationChoices, setIntegrationChoices] = useState(new Map<string, string>())
     const [tools, setTools] = useState<Record<string, string>>({})
-    const [page, setPage] = useState<Page>('check')
+    const [page, setPage] = useState<Page>(settingsOnly ? 'org' : 'check')
     const [pending, setPending] = useState(false)
     const [loading, setLoading] = useState(false)
     const [discard, setDiscard] = useState(false)
@@ -101,12 +137,24 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
     const running = status?.status === 'initializing'
     const config = app.config
     const declared = config.scope
-    const scopes = setup ? ['organization' as const] : Array.isArray(declared) ? declared : [declared]
-    const pages = detail ? pagesFor(detail) : []
+    const scopes = single
+        ? [scope]
+        : setup
+          ? ['organization' as const]
+          : Array.isArray(declared)
+            ? declared
+            : [declared]
+    const settingsEdit =
+        settingsOnly &&
+        !!status?.xpertId &&
+        (ready || status?.status === 'degraded') &&
+        !!detail?.application.config.organizationSetup?.length
+    const pages: Page[] = detail ? (settingsEdit ? ['org'] : pagesFor(detail)) : []
     const active = pages.includes(page) ? page : 'check'
     const step = pages.indexOf(active)
     const end = step === pages.length - 1
     const assigned = detail?.composition.filter((r) => r.kind === 'assistant') ?? []
+    const integrations = integrationForm(detail, integrationChoices)
     const toolsSelected = detail ? toolSelections(detail, tools) : undefined
     const validRoles = Object.entries(roles).every(
         ([key, r]) => !r.roleKey || detail?.roleChoices?.[key]?.some((o) => o.key === r.roleKey)
@@ -119,18 +167,20 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
         editable &&
         p?.canInitialize &&
         validModels &&
+        !integrations.missing &&
         validOrg &&
         validRoles &&
         toolsSelected &&
         (!detail.application.config.notifications || !!notice)
     const savePage =
         editable &&
-        ready &&
+        (ready || settingsEdit) &&
         ((active === 'roles' && !!Object.keys(roles).length) || active === 'org' || active === 'notice')
     const busy = pending || loading
     const suspended = !!error || running || busy
     const Icon = icons[active]
-    const advanced = () => void command('advanced', input).catch(() => setError('failAction'))
+    const advanced = (toolsetKey: string) =>
+        void command('advanced', { ...input, toolsetKey }).catch(() => setError('failAction'))
     const finish = () => onClose(changed.current)
     useEffect(() => {
         signalHost('busy', { busy: true })
@@ -146,20 +196,67 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
                 const value = await api.detail(input)
                 if (!live) return
                 const canEdit = value.status.initializationAccess === 'allowed'
-                const [org, notifications] = await Promise.all([
+                const [org, notifications, access] = await Promise.all([
                     canEdit && value.application.config.organizationSetup?.length ? api.settings(input) : undefined,
-                    canEdit && value.application.config.notifications ? api.notifications(input) : undefined
+                    canEdit && !settingsOnly && value.application.config.notifications
+                        ? api.notifications(input)
+                        : undefined,
+                    single &&
+                    !settingsOnly &&
+                    scope === 'organization' &&
+                    canEdit &&
+                    Object.keys(value.roleAssignments ?? {}).length
+                        ? loadSharing(input)
+                        : undefined
                 ])
                 if (!live) return
-                setForm(org)
-                setNotice(notifications)
+                // A credential editor refreshes preflight. Keep local edits only against the same saved revisions.
+                const previous = loaded.current
+                const advancedRefresh =
+                    previous?.scope === scope &&
+                    previous.version === version &&
+                    previous.detailRevision !== detailRevision
+                loaded.current = { scope, version, detailRevision }
+                const keepRoles =
+                    advancedRefresh &&
+                    JSON.stringify(detail?.roleAssignments) === JSON.stringify(value.roleAssignments) &&
+                    JSON.stringify(sharing) === JSON.stringify(access)
+                if (!keepRoles) {
+                    setRecipients(access?.rows ?? {})
+                    setRoles(value.roleAssignments ?? {})
+                }
+                setSharing(access)
+                if (advancedRefresh && org && org.settings.revision === form?.settings.revision) {
+                    setForm({ ...org, settings: form.settings })
+                } else {
+                    setForm(org)
+                    setDrafts({})
+                }
+                setTools((prev) => {
+                    const result: Record<string, string> = {}
+                    for (const item of value.preflight.toolsetRequirements ?? []) {
+                        const applies =
+                            advancedRefresh &&
+                            toolChoice?.key === item.key &&
+                            toolChoice.owner === JSON.stringify([input.pluginName, input.appName, scope])
+                        const id = applies ? toolChoice.id : prev[item.key]
+                        if (id && item.options.some((o) => o.id === id)) result[item.key] = id
+                    }
+                    return result
+                })
+                setNotice(
+                    advancedRefresh && notifications && notifications.settings.revision === notice?.settings.revision
+                        ? { ...notifications, settings: notice.settings }
+                        : notifications
+                )
                 setDetail(value)
                 setWaiting(false)
                 setRestart(false)
+                setIntegrationChoices((prev) => retainIntegrationChoices(value, prev))
                 setModels((prev) => selections(value, prev))
-                setRoles(value.roleAssignments ?? {})
                 setPage((current) => (pagesFor(value).includes(current) ? current : 'check'))
-                if (value.status.status === 'ready' && row.status?.status !== 'ready') changed.current = true
+                if (value.status.status === 'ready' && (single ? running : row.status?.status !== 'ready'))
+                    changed.current = true
             } catch (e) {
                 if (live && !waiting) setError(isConflict(e) ? 'conflict' : 'failed')
             } finally {
@@ -195,10 +292,10 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
         }
     }
     function submit() {
-        if (!detail || suspended) return
+        if (!detail || suspended || (savePage ? !editablePage : !valid)) return
         void perform(async () => {
             changed.current = true
-            if (ready && active === 'org' && form) {
+            if ((ready || settingsEdit) && active === 'org' && form) {
                 await action('save-settings', { ...input, organizationSettings: form.settings })
             } else if (ready && active === 'notice' && notice) {
                 await action('save-notifications', { ...input, notifications: notice.settings })
@@ -209,23 +306,28 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
                     ...(!ready
                         ? {
                               ...modelInput(models),
+                              ...(integrations.requirements.length
+                                  ? { systemIntegrations: integrations.selected }
+                                  : {}),
                               toolsets: toolsSelected,
                               organizationSettings: form?.settings,
                               notifications: notice?.settings
                           }
                         : {})
                 }
-                const signature = JSON.stringify(params)
+                const changes = sharingChanges(sharing, recipients, roles, detail.roleAssignments)
+                const grants = Object.keys(changes).length ? changes : undefined
+                const signature = JSON.stringify([params, grants])
                 if (operation.current?.signature !== signature)
                     operation.current = { signature, id: createSecureUuid() }
-                const state = await api.initialize({ ...params, operationId: operation.current.id })
+                const state = await api.initialize({ ...params, operationId: operation.current.id }, grants)
                 if (state.status === 'initializing') {
                     reload()
                     return
                 }
                 if (state.status !== 'ready') throw new Error()
             }
-            if (!ready) onClose(true)
+            if (!ready || settingsEdit) onClose(true)
             else {
                 setSaved(true)
                 reload()
@@ -247,10 +349,14 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
             setDetail(undefined)
             setSaved(false)
             setModels({})
+            setIntegrationChoices(new Map())
             setForm(undefined)
+            setDrafts({})
             setNotice(undefined)
             setTools({})
             setRoles({})
+            setSharing(undefined)
+            setRecipients({})
             setPage('check')
             setScope(next)
         }
@@ -263,16 +369,29 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
         reason === 'embedding_model_required' ||
         reason === 'vision_model_required' ||
         reason === 'speech_to_text_model_required'
+    const integrationIssue =
+        reason === 'system_integration_required' || integrations.missing?.options.length === 0
+            ? 'missingIntegration'
+            : integrations.missing
+              ? 'chooseIntegration'
+              : undefined
     const editablePage = savePage && (active === 'org' ? validOrg : active === 'roles' ? validRoles : !!notice)
     return (
+        // The single-app frame already lives in a modal host. Only the directory owns a focus trap.
         <Dialog
+            modal={!single}
             open
             onOpenChange={(open) => {
                 if (!open && !pending) finish()
             }}
         >
             <DialogContent
-                className="flex max-h-[calc(100dvh-1.5rem)] max-w-[min(52rem,calc(100vw-1.5rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(52rem,calc(100vw-1.5rem))]"
+                className={
+                    single
+                        ? 'flex size-full max-w-full flex-col gap-0 overflow-hidden rounded-none p-0 ring-0 sm:max-w-full'
+                        : 'flex max-h-[calc(100dvh-1.5rem)] max-w-[min(52rem,calc(100vw-1.5rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(52rem,calc(100vw-1.5rem))]'
+                }
+                onOpenAutoFocus={single ? (event) => event.preventDefault() : undefined}
                 onInteractOutside={(e) => e.preventDefault()}
                 onEscapeKeyDown={(e) => {
                     if (pending) e.preventDefault()
@@ -316,7 +435,7 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
                                         disabled={busy}
                                         className="shrink-0 flex-none px-2 data-[state=active]:after:bg-primary"
                                     >
-                                        {key === 'check' && p?.canInitialize && (
+                                        {key === 'check' && p?.canInitialize && !integrationIssue && (
                                             <CheckCircle2 className="text-success" />
                                         )}
                                         {t(key)}
@@ -357,11 +476,17 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
                                                 ))}
                                             </ol>
                                         )}
-                                        {ready || p?.canInitialize ? (
+                                        {ready || (p?.canInitialize && !integrationIssue) ? (
                                             <Done>{t(ready ? 'ready' : 'passed')}</Done>
                                         ) : (
                                             <p className="text-warning">
-                                                {t(blocked ? 'denied' : needsModel ? 'missing' : 'chooseTools')}
+                                                {t(
+                                                    blocked
+                                                        ? 'denied'
+                                                        : needsModel
+                                                          ? 'missing'
+                                                          : (integrationIssue ?? 'chooseTools')
+                                                )}
                                             </p>
                                         )}
                                         {status?.errorMessage && (
@@ -392,31 +517,88 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
                                         manage={() => void command('models').catch(() => setError('failAction'))}
                                     />
                                 )}
+                                {active === 'integrations' && (
+                                    <IntegrationsPage
+                                        labels={labels}
+                                        form={integrations}
+                                        update={(key, id) =>
+                                            setIntegrationChoices((prev) => {
+                                                const choices = new Map(prev)
+                                                if (id) choices.set(key, id)
+                                                else choices.delete(key)
+                                                return choices
+                                            })
+                                        }
+                                        manage={
+                                            integrationSettings
+                                                ? () => void command('integrations').catch(() => setError('failAction'))
+                                                : undefined
+                                        }
+                                    />
+                                )}
                                 {active === 'roles' &&
                                     assigned.map((member) => {
                                         const assignedRole = roles[member.key]
                                         const options = detail.roleChoices?.[member.key]
                                         return assignedRole && options ? (
-                                            <Choice
-                                                id={member.key}
-                                                key={member.key}
-                                                label={text(member.title)}
-                                                placeholder={t('unavailableRole')}
-                                                options={[
-                                                    { id: 'none', label: t('noRole') },
-                                                    ...options.map((o) => ({ id: o.key, label: text(o.title) }))
-                                                ]}
-                                                value={assignedRole.roleKey ?? 'none'}
-                                                update={(id) =>
-                                                    setRoles({
-                                                        ...roles,
-                                                        [member.key]: {
-                                                            ...assignedRole,
-                                                            roleKey: id === 'none' ? null : id
-                                                        }
-                                                    })
-                                                }
-                                            />
+                                            <div className="space-y-3" key={member.key}>
+                                                <Choice
+                                                    id={member.key}
+                                                    label={text(member.title)}
+                                                    placeholder={t('unavailableRole')}
+                                                    options={[
+                                                        { id: 'none', label: t('noRole') },
+                                                        ...options.map((o) => ({ id: o.key, label: text(o.title) }))
+                                                    ]}
+                                                    value={assignedRole.roleKey ?? 'none'}
+                                                    update={(id) => {
+                                                        const roleKey = id === 'none' ? null : id
+                                                        if (roleKey === assignedRole.roleKey) return
+                                                        const saved =
+                                                            roleKey === detail.roleAssignments?.[member.key]?.roleKey
+                                                                ? sharing?.rows[member.key]
+                                                                : undefined
+                                                        setRecipients({
+                                                            ...recipients,
+                                                            [member.key]: saved ?? { users: [], groups: [] }
+                                                        })
+                                                        setRoles({
+                                                            ...roles,
+                                                            [member.key]: { ...assignedRole, roleKey }
+                                                        })
+                                                    }}
+                                                />
+                                                {assignedRole.roleKey && sharing?.canManage && (
+                                                    <div className="grid gap-3 sm:grid-cols-2">
+                                                        {(['users', 'groups'] as const).map((target) => {
+                                                            if (target === 'groups' && !sharing.canUseGroups)
+                                                                return null
+                                                            const selected = recipients[member.key] ?? {
+                                                                users: [],
+                                                                groups: []
+                                                            }
+                                                            return (
+                                                                <Recipients
+                                                                    key={target}
+                                                                    input={input}
+                                                                    target={target}
+                                                                    labels={labels}
+                                                                    selected={selected[target]}
+                                                                    update={(items) =>
+                                                                        setRecipients({
+                                                                            ...recipients,
+                                                                            [member.key]: {
+                                                                                ...selected,
+                                                                                [target]: items
+                                                                            }
+                                                                        })
+                                                                    }
+                                                                />
+                                                            )
+                                                        })}
+                                                    </div>
+                                                )}
+                                            </div>
                                         ) : (
                                             <div key={member.key} className="flex items-center gap-2">
                                                 <Users className="size-4" />
@@ -441,10 +623,11 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
                                 )}
                                 {active === 'org' && form && (
                                     <OrganizationPage
+                                        drafts={drafts}
+                                        onDrafts={setDrafts}
                                         detail={detail}
                                         form={form}
                                         update={setForm}
-                                        advanced={advanced}
                                         labels={labels}
                                     />
                                 )}
@@ -482,7 +665,7 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
                         <Feedback labels={labels} error={t(error)} retry={reload} />
                     </div>
                 )}
-                <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-5 py-4 sm:px-7">
+                <footer className="mt-auto flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-5 py-4 sm:px-7">
                     {status?.canDiscardConfiguration && (
                         <Button variant="destructive" size="sm" disabled={busy} onClick={() => setDiscard(true)}>
                             {t('discard')}
@@ -505,6 +688,14 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
                         </Button>
                     )}
                     {pending && <LoaderCircle role="status" className="size-4 animate-spin" />}
+                    {restart && canRestart && (
+                        <Button
+                            disabled={busy}
+                            onClick={() => void command('restart').catch(() => setError('failAction'))}
+                        >
+                            {t('restartService')}
+                        </Button>
+                    )}
                     {install ? (
                         <Button
                             disabled={busy}
@@ -544,10 +735,10 @@ export function SetupDialog({ setup, row, labels, onClose, detailRevision }: Pro
                                     <ArrowRight />
                                 </Button>
                             )}
-                            {end && !ready && (
+                            {end && !ready && !settingsEdit && (
                                 <>
                                     <span className="text-xs text-muted-foreground">
-                                        {!valid && t(blocked ? 'denied' : 'required')}
+                                        {!valid && t(blocked ? 'denied' : (integrationIssue ?? 'required'))}
                                     </span>
                                     <Button disabled={!!suspended || !valid} onClick={submit}>
                                         {t('initialize')}

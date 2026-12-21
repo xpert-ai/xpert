@@ -1,3 +1,4 @@
+import { ApplicationRoleSharingService } from '../../plugin-resource/role-sharing/role-sharing.service'
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { QueryBus } from '@nestjs/cqrs'
@@ -26,7 +27,9 @@ describe('organization application remote views', () => {
     const catalog = { catalog: jest.fn(), assertPluginsReady: jest.fn(), ensurePlugin: jest.fn() }
     const queries = { execute: jest.fn() }
     const templates = { getPluginAvatars: jest.fn() }
+    const sharing = { form: jest.fn(), candidates: jest.fn() }
     const apps = {
+        resolveSharingApplication: jest.fn(),
         getCardImages: jest.fn(),
         getCards: jest.fn(),
         getDetail: jest.fn(),
@@ -47,6 +50,7 @@ describe('organization application remote views', () => {
         const module = await Test.createTestingModule({
             providers: [
                 ApplicationViewProvider,
+                { provide: ApplicationRoleSharingService, useValue: sharing },
                 { provide: XpertTemplateService, useValue: templates },
                 { provide: QueryBus, useValue: queries },
                 OrganizationViewHost,
@@ -70,6 +74,81 @@ describe('organization application remote views', () => {
         scope.context.mockResolvedValue(context)
     })
     afterEach(() => jest.restoreAllMocks())
+    it('keeps embedded views out of the general registry and forbids switching onboarding owners', async () => {
+        for (const mode of ['system', 'single'] as const) {
+            const manifest = provider.embeddedManifest(mode)
+            expect(manifest.key).toBe('platform.application-management__' + mode)
+            expect(manifest.hostType).toBe(mode)
+            expect(provider.getViewManifests(context, applicationSlot).some((m) => m.key === mode)).toBe(false)
+            await expect(provider.executeViewAction(context, mode, 'detail', { input: target })).rejects.toThrow(
+                ForbiddenException
+            )
+            for (const key of [
+                'progress',
+                'defer',
+                'complete',
+                'other',
+                mode === 'single' ? 'ensure-plugin' : 'role-sharing'
+            ]) {
+                await expect(provider.embeddedAction(mode, key, target)).rejects.toThrow(ForbiddenException)
+            }
+        }
+        expect(onboarding.saveApplications).not.toHaveBeenCalled()
+        expect(catalog.ensurePlugin).not.toHaveBeenCalled()
+    })
+    it('lists system setup apps without reading organization progress and refuses personal installation', async () => {
+        catalog.catalog.mockResolvedValueOnce([])
+        expect(await provider.systemDirectory()).toEqual({ items: [] })
+        expect(catalog.catalog).toHaveBeenCalledWith({ setup: true })
+        expect(onboarding.applicationContext).not.toHaveBeenCalled()
+        await expect(
+            provider.embeddedAction('system', 'initialize', {
+                ...target,
+                installationScope: 'personal',
+                operationId: 'id'
+            })
+        ).rejects.toThrow(ForbiddenException)
+        expect(apps.initialize).not.toHaveBeenCalled()
+    })
+    it('allows personal details but refuses tenant or missing scope and restricts recipients to organizations', async () => {
+        apps.getDetail.mockResolvedValueOnce({ application: { config: { scope: 'personal' } }, preflight: {} })
+        await provider.embeddedAction('single', 'detail', { ...target, installationScope: 'personal' })
+        expect(apps.getDetail).toHaveBeenCalledWith(target.pluginName, target.appName, 'personal', { setup: false })
+        for (const installationScope of ['tenant', undefined])
+            await expect(provider.embeddedAction('single', 'detail', { ...target, installationScope })).rejects.toThrow(
+                BadRequestException
+            )
+        await expect(
+            provider.embeddedAction('single', 'share-users', { ...target, installationScope: 'personal' })
+        ).rejects.toThrow(BadRequestException)
+        expect(apps.resolveSharingApplication).not.toHaveBeenCalled()
+        await provider.embeddedAction('single', 'share-groups', { ...target, search: ' team ', skip: 10 })
+        expect(sharing.candidates).toHaveBeenCalledWith({ ...target, search: 'team', skip: 10 }, true)
+        expect(apps.resolveSharingApplication).toHaveBeenCalledTimes(1)
+    })
+    it('validates the installation, appointment and sharing as one submission', async () => {
+        const id = '00000000-0000-4000-8000-000000000001'
+        const initialization = {
+            ...target,
+            operationId: 'action',
+            roleAssignments: { 'assistant:primary': { roleKey: 'reader', appointmentId: null } },
+            systemIntegrations: { storage: { kind: 'integration', integrationId: id } }
+        }
+        const grants = { 'assistant:primary': { revision: null, userIds: [id], groupIds: [] } }
+        const payload = { initialization, sharing: grants }
+        await expect(provider.embeddedAction('system', 'initialize-with-sharing', payload)).rejects.toThrow(
+            ForbiddenException
+        )
+        await expect(
+            provider.embeddedAction('single', 'initialize-with-sharing', {
+                ...payload,
+                initialization: { ...initialization, roleAssignments: {} }
+            })
+        ).rejects.toThrow(BadRequestException)
+        await provider.embeddedAction('single', 'initialize-with-sharing', payload)
+        expect(apps.initialize).toHaveBeenCalledTimes(1)
+        expect(apps.initialize).toHaveBeenCalledWith(initialization, {}, grants)
+    })
     it('binds the organization host to the current member and checks the install permission before serving a view', async () => {
         expect(host.resolve('another')).toBeNull()
         expect(await host.canRead(context)).toBe(true)
@@ -94,6 +173,8 @@ describe('organization application remote views', () => {
         const views = provider.getViewManifests(context, applicationSlot)
         expect(views.map((v) => v.key)).toEqual(['setup', 'discover'])
         expect(views[0].view).toEqual(views[1].view)
+        expect(views[0].clientCommands).toContainEqual({ key: 'integrations' })
+        expect(views[1].clientCommands).not.toContainEqual({ key: 'integrations' })
         for (const key of ['progress', 'complete', 'defer', 'ensure-plugin']) {
             expect(views[1].actions?.some((a) => a.key === key)).toBe(false)
             await expect(provider.executeViewAction(context, 'discover', key, { input: {} })).rejects.toThrow(
@@ -207,7 +288,16 @@ describe('organization application remote views', () => {
         const input = {
             ...target,
             operationId: '00000000-0000-4000-8000-000000000001',
-            primaryModelId: 'model',
+            primaryModelRole: 'primary',
+            systemIntegrations: {
+                data: { kind: 'integration', integrationId: '00000000-0000-4000-8000-000000000002' },
+                reader: {
+                    kind: 'document-transformer',
+                    transformerType: 'parser',
+                    transformerIntegration: '00000000-0000-4000-8000-000000000003'
+                }
+            },
+            roleAssignments: { 'assistant:primary': { roleKey: 'editor', appointmentId: null } },
             toolsets: []
         }
         const status = { appId: 'office', status: 'ready' }

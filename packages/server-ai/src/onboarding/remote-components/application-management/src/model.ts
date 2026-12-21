@@ -3,6 +3,7 @@ import type {
     PluginApplicationInitializeInput,
     PluginApplicationToolsetSelection
 } from '@xpert-ai/contracts'
+import { integrationChoice, integrationSelections } from './system-integrations'
 import type { CardItem } from './gateway'
 import type { Message } from './i18n'
 export const categoryKeys = [
@@ -64,7 +65,12 @@ export function selections(detail: PluginApplicationDetail, previous: Models = {
         const id = [previous[key], selected, options.length === 1 ? options[0].id : undefined].find(
             (id) => id && options.some((v) => v.id === id)
         )
-        if (key === 'primary' && selected && (!previous.primary || previous.primaryRole)) {
+        if (
+            key === 'primary' &&
+            selected &&
+            options.some((option) => option.id === selected) &&
+            (!previous.primary || previous.primaryRole)
+        ) {
             models.primary = selected
             models.primaryRole = 'primary'
         } else if (id) models[key] = id
@@ -88,7 +94,24 @@ export function toolSelections(detail: PluginApplicationDetail, choices: Record<
     }
     return selections
 }
-export type Page = 'check' | 'models' | 'org' | 'roles' | 'tools' | 'notice'
+export function integrationRequirements(detail?: PluginApplicationDetail) {
+    return detail?.status.status === 'ready' ? [] : (detail?.preflight.systemIntegrationRequirements ?? [])
+}
+export function retainIntegrationChoices(detail: PluginApplicationDetail, choices: ReadonlyMap<string, string>) {
+    const retained = new Map<string, string>()
+    for (const { key, options } of integrationRequirements(detail)) {
+        const id = choices.get(key)
+        if (id && options.some((option) => integrationChoice(option) === id)) retained.set(key, id)
+    }
+    return retained
+}
+export function integrationForm(detail: PluginApplicationDetail | undefined, choices: ReadonlyMap<string, string>) {
+    const requirements = integrationRequirements(detail)
+    const selected = integrationSelections(requirements, choices)
+    const missing = requirements.find(({ optional, key }) => !optional && !Object.hasOwn(selected, key))
+    return { requirements, selected, missing }
+}
+export type Page = 'check' | 'models' | 'integrations' | 'org' | 'roles' | 'tools' | 'notice'
 export function pagesFor(detail: PluginApplicationDetail) {
     const {
         application: { config },
@@ -96,6 +119,7 @@ export function pagesFor(detail: PluginApplicationDetail) {
     } = detail
     const pages: Page[] = ['check']
     if (detail.status.status !== 'ready' && modelFields(detail).length) pages.push('models')
+    if (integrationRequirements(detail).length) pages.push('integrations')
     if (config.organizationSetup?.length) pages.push('org')
     if (detail.composition.some((c) => c.kind === 'assistant')) pages.push('roles')
     if (p.toolsetRequirements?.length || p.connectorRequirements?.length) pages.push('tools')

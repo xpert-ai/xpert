@@ -9,12 +9,14 @@ import {
 } from '@xpert-ai/contracts'
 import { Button, Switch, Checkbox } from '@xpert-ai/shadcn-ui'
 import { ArrowUpRight } from '@/icons/hugeicons'
+import { AnalyticsField, validQuery, type QueryDrafts } from './analytics'
 import { Choice, Done } from './shared'
-import { modelFields, type Models, type Capability } from './model'
+import { integrationChoice } from './system-integrations'
+import { type integrationForm, modelFields, type Models, type Capability } from './model'
 import type { Labels } from './i18n'
 
 type Shared = { labels: Labels; detail: PluginApplicationDetail & { providerIcons?: Record<string, string> } }
-type Advanced = { advanced: () => void }
+
 export function ModelsPage({
     detail,
     labels: { t, text },
@@ -26,6 +28,7 @@ export function ModelsPage({
     update: (key: Capability, value: string, role?: 'primary') => void
     manage: () => void
 } & Shared) {
+    const primary = detail.preflight.defaultPrimaryModelId
     return (
         <>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -39,11 +42,11 @@ export function ModelsPage({
                 <div key={key} className="grid min-w-0 grid-cols-1 gap-1.5">
                     <ModelCascader
                         follow={
-                            key === 'primary' && detail.preflight.defaultPrimaryModelId
+                            key === 'primary' && primary && options.some((option) => option.id === primary)
                                 ? {
                                       role: models.primaryRole,
-                                      options: { primary: detail.preflight.defaultPrimaryModelId },
-                                      select: () => update(key, detail.preflight.defaultPrimaryModelId!, 'primary')
+                                      options: { primary },
+                                      select: () => update(key, primary, 'primary')
                                   }
                                 : undefined
                         }
@@ -83,10 +86,63 @@ export function ModelsPage({
         </>
     )
 }
+export function IntegrationsPage({
+    labels: { t, text },
+    form: { requirements, selected },
+    update,
+    manage
+}: {
+    labels: Labels
+    form: ReturnType<typeof integrationForm>
+    update: (key: string, id?: string) => void
+    manage?: () => void
+}) {
+    return (
+        <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-muted-foreground">{t('integrationHint')}</p>
+                {manage && (
+                    <Button variant="ghost" size="sm" onClick={manage}>
+                        {t('manageIntegrations')}
+                        <ArrowUpRight />
+                    </Button>
+                )}
+            </div>
+            {requirements.map(({ key, label, description, optional, options, selected: saved }) => {
+                const value = Object.hasOwn(selected, key) ? integrationChoice(selected[key]) : undefined
+                return (
+                    <div key={key} className="space-y-1">
+                        <Choice
+                            id={'integration-' + key}
+                            label={optional ? text(label) + ' · ' + t('optional') : text(label)}
+                            required={!optional}
+                            hint={text(description)}
+                            placeholder={options.length ? t('select') : t('noIntegration')}
+                            options={options.map((option) => ({
+                                id: integrationChoice(option),
+                                label:
+                                    option.name +
+                                    ' · ' +
+                                    (option.kind === 'integration' ? option.provider : option.transformerType)
+                            }))}
+                            value={value}
+                            update={(id) => update(key, id)}
+                        />
+                        {optional && !saved && value && (
+                            <Button variant="ghost" size="sm" onClick={() => update(key)}>
+                                {t('clearIntegration')}
+                            </Button>
+                        )}
+                    </div>
+                )
+            })}
+        </>
+    )
+}
 export function validSettings(detail: PluginApplicationDetail, form?: OrganizationApplicationSetupForm) {
     return (detail.application.config.organizationSetup ?? []).every((f) => {
         if (!form) return false
-        if (f.kind === 'analytics') return !!form.settings.queries[f.key]
+        if (f.kind === 'analytics') return validQuery(form, f)
         if (f.kind === 'members') {
             const ids = form.settings.members[f.key] ?? []
             return (!!f.optional || !!ids.length) && ids.every((id) => form.users.some((user) => user.id === id))
@@ -97,27 +153,35 @@ export function validSettings(detail: PluginApplicationDetail, form?: Organizati
     })
 }
 export function OrganizationPage({
+    drafts,
+    onDrafts,
     detail,
     form,
     update,
-    labels: { t, text },
-    advanced
-}: Shared &
-    Advanced & { form: OrganizationApplicationSetupForm; update: (form: OrganizationApplicationSetupForm) => void }) {
+    labels
+}: Shared & {
+    drafts: QueryDrafts
+    onDrafts: (drafts: QueryDrafts) => void
+    form: OrganizationApplicationSetupForm
+    update: (form: OrganizationApplicationSetupForm) => void
+}) {
+    const { t, text } = labels
     const { users, groups, settings } = form
     return (
         <>
             {detail.application.config.organizationSetup?.map((f) => {
                 if (f.kind === 'analytics')
                     return (
-                        <div key={f.key} className="space-y-2">
-                            <p className="font-medium">{text(f.label)}</p>
-                            <p>{t('analytics')}</p>
-                            <Button variant="outline" onClick={advanced}>
-                                {t('advanced')}
-                                <ArrowUpRight />
-                            </Button>
-                        </div>
+                        <AnalyticsField
+                            drafts={drafts}
+                            onDrafts={onDrafts}
+                            key={f.key}
+                            form={form}
+                            field={f}
+                            label={text(f.label)}
+                            labels={labels}
+                            update={update}
+                        />
                     )
                 const members = f.kind === 'members'
                 const selected = members
@@ -253,31 +317,43 @@ export function ToolsPage({
     connect,
     advanced,
     labels: { text, t }
-}: Shared &
-    Advanced & {
-        connect: (key: string) => void
-        choices: Record<string, string>
-        update: (values: Record<string, string>) => void
-    }) {
+}: Shared & {
+    advanced: (key: string) => void
+    connect: (key: string) => void
+    choices: Record<string, string>
+    update: (values: Record<string, string>) => void
+}) {
     const { toolsetRequirements: tools, connectorRequirements: connectors } = detail.preflight
     return (
         <>
             <p className="text-muted-foreground">{t('chooseTools')}</p>
             {tools?.map((item) => (
-                <Choice
-                    key={item.key}
-                    id={item.key}
-                    label={text(item.label)}
-                    required
-                    value={item.configuredToolsetId ?? choices[item.key]}
-                    options={item.options.map((o) => ({
-                        id: o.id,
-                        label: [o.workspaceName, o.name].filter(Boolean).join(' / ')
-                    }))}
-                    update={(id) => update({ ...choices, [item.key]: id })}
-                    disabled={!!item.configuredToolsetId || detail.status.status === 'ready'}
-                    placeholder={t(item.providerAvailable ? 'select' : 'unavailable')}
-                />
+                <div key={item.key} className="space-y-2">
+                    <Choice
+                        id={item.key}
+                        label={text(item.label)}
+                        required
+                        value={item.configuredToolsetId ?? choices[item.key]}
+                        options={item.options.map((o) => ({
+                            id: o.id,
+                            label: [o.workspaceName, o.name].filter(Boolean).join(' / ')
+                        }))}
+                        update={(id) => update({ ...choices, [item.key]: id })}
+                        disabled={!!item.configuredToolsetId || detail.status.status === 'ready'}
+                        placeholder={t(item.providerAvailable ? 'select' : 'unavailable')}
+                    />
+                    {detail.status.status !== 'ready' &&
+                        item.providerAvailable &&
+                        (!item.configuredToolsetId || detail.status.canDiscardConfiguration) && (
+                            <Button
+                                variant="outline"
+                                disabled={detail.status.initializationAccess !== 'allowed'}
+                                onClick={() => advanced(item.key)}
+                            >
+                                {t('advanced')} <ArrowUpRight />
+                            </Button>
+                        )}
+                </div>
             ))}
             {connectors?.map((item) => (
                 <div key={item.key} className="flex items-center justify-between gap-2">
@@ -299,12 +375,6 @@ export function ToolsPage({
                     )}
                 </div>
             ))}
-            {!!tools?.length && (
-                <Button variant="outline" onClick={advanced}>
-                    {t('advanced')}
-                    <ArrowUpRight />
-                </Button>
-            )}
         </>
     )
 }

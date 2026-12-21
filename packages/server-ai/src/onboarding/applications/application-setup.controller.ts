@@ -10,6 +10,7 @@ import { OrganizationSettingsService } from '../../plugin-resource/application-s
 import { invalidApplicationInitializeRequest } from '../../plugin-resource/application-toolsets/application-initialize.schema'
 import { OnboardingApplicationCatalogService } from './onboarding-application-catalog.service'
 import {
+    setupApplicationBindConnector,
     setupApplicationBindToolset,
     setupApplicationDetailQuery,
     setupApplicationInitialize,
@@ -80,6 +81,14 @@ export abstract class ApplicationSetupController {
         input: z.output<typeof setupApplicationPrepare>
     ) {
         return this.applications.prepare(input)
+    }
+
+    @Post('bind-connector')
+    bindConnector(
+        @Body(new ZodValidationPipe(setupApplicationBindConnector, invalidApplicationInitializeRequest))
+        input: z.output<typeof setupApplicationBindConnector>
+    ) {
+        return this.applications.bindConnector(input)
     }
 
     @Post('bind-toolset')

@@ -1,9 +1,6 @@
-import { z } from 'zod/v3'
-import { invalidApplicationInitializeRequest } from '../../plugin-resource/application-toolsets/application-initialize.schema'
-import { setupApplicationBindConnector } from '../applications/application-setup.schema'
-import { Body, Post, CanActivate, Controller, Get, Injectable, UseGuards, UseInterceptors } from '@nestjs/common'
+import { CanActivate, Controller, Get, Injectable, UseGuards, UseInterceptors } from '@nestjs/common'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
-import { Permissions, TransformInterceptor, ZodValidationPipe } from '@xpert-ai/server-core'
+import { Permissions, TransformInterceptor } from '@xpert-ai/server-core'
 import { ApplicationSetupController } from '../applications/application-setup.controller'
 import { OrganizationOnboardingScopeService } from './organization-onboarding-scope.service'
 
@@ -33,12 +30,4 @@ export class OrganizationApplicationsContextController {
 @Permissions(AIPermissionsEnum.APPLICATION_INSTALL)
 export class OrganizationApplicationsController extends ApplicationSetupController {
     protected override readonly readOptions = { setup: true }
-
-    @Post('bind-connector')
-    bindConnector(
-        @Body(new ZodValidationPipe(setupApplicationBindConnector, invalidApplicationInitializeRequest))
-        input: z.output<typeof setupApplicationBindConnector>
-    ) {
-        return this.applications.bindConnector(input)
-    }
 }

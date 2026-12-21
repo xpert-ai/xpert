@@ -20,8 +20,8 @@
       <z-icon zType="huge-loader" class="animate-spin" />
       {{ 'XP.Explore.AppDirectory.Stage.' + entry.pending.stage | translate }}
     }
-    @if (entry.pending.stage === 'waiting_restart' && setup.runtime.canRestart()) {
-      <button type="button" z-button zType="outline" (click)="setup.restart()">
+    @if (entry.pending.stage === 'waiting_restart' && activation.runtime.canRestart()) {
+      <button type="button" z-button zType="outline" (click)="activation.runtime.confirmAndRestart()">
         {{ 'XP.Onboarding.ApplicationRestartContinue' | translate }}
       </button>
     }
@@ -254,7 +254,7 @@
 </ng-template>
 
 <ng-template #actionButton let-row let-featured="featured">
-  @let working = setup.progress()[row.item.id]?.busy;
+  @let working = activation.progress()[row.item.id]?.busy;
   <button
     type="button"
     z-button

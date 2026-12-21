@@ -147,13 +147,10 @@ describe('organization entry page coordination', () => {
   it('finishes the shared organization task before advancing to personal Bosi', async () => {
     const component = await create()
     expect(component.task()).toBe('applications')
-    const ready = [{ pluginName: 'fixture', appName: 'ready' }]
-    await component.applicationNavigation.finish(ready)
-    expect(entry.saveApplications).toHaveBeenCalledWith(ready, null)
-    expect(entry.saveApplications.mock.invocationCallOrder[0]).toBeLessThan(
-      entry.completeApplications.mock.invocationCallOrder[0]
-    )
-    expect(entry.completeApplications).toHaveBeenCalledTimes(1)
+    context.update((value) => ({ ...value, applications: { ...value.applications, status: 'completed' } }))
+    await component.advance()
+    expect(entry.saveApplications).not.toHaveBeenCalled()
+    expect(entry.completeApplications).not.toHaveBeenCalled()
     expect(component.task()).toBe('bosi')
     expect(context().personal.menu.status).toBe('completed')
     expect(router.navigate).toHaveBeenNthCalledWith(1, ['applications'], {
@@ -166,37 +163,6 @@ describe('organization entry page coordination', () => {
       queryParams: { returnUrl: '/settings/general' },
       replaceUrl: true
     })
-  })
-  it('persists the browsed app without changing existing saved application choices', async () => {
-    const saved = [{ pluginName: 'fixture', appName: 'existing' }]
-    context.update((value) => ({ ...value, applications: { ...value.applications, selectedApplications: saved } }))
-    const component = await create()
-    const browsed = { pluginName: 'fixture', appName: 'browsed' }
-    let release: () => void
-    entry.saveApplications.mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)))
-    const saving = component.applicationNavigation.select(browsed)
-    expect(component.applicationNavigation.busy()).toBe(false)
-    release()
-    await saving
-    expect(entry.saveApplications).toHaveBeenCalledWith(saved, browsed)
-    expect(entry.completeApplications).not.toHaveBeenCalled()
-  })
-  it('keeps the organization step open when saving completed applications fails', async () => {
-    const component = await create()
-    entry.saveApplications.mockRejectedValueOnce(new Error('Progress conflict'))
-    await expect(component.applicationNavigation.finish([])).rejects.toThrow('Progress conflict')
-    expect(component.error()).toBe('')
-    expect(entry.completeApplications).not.toHaveBeenCalled()
-    expect(component.task()).toBe('applications')
-  })
-  it('defers organization setup for the actor and continues without marking the organization complete', async () => {
-    const component = await create()
-    await component.applicationNavigation.defer()
-    expect(context().applications.status).toBe('not_started')
-    expect(component.task()).toBe('bosi')
-    await component.deferBosi()
-    expect(context().bosiState).toBe('not_started')
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/settings/general')
   })
   it('does not offer organization steps to members and does not recreate a ready Bosi', async () => {
     context.update((value) => ({ ...value, canManageApplications: false, applications: null, bosiState: 'completed' }))
@@ -216,11 +182,11 @@ describe('organization entry page coordination', () => {
     }))
     const component = await create()
     expect(component.task()).toBe('applications')
-    expect(component.applicationNavigation.completed()).toBe(true)
+    expect(context().applications.status).toBe('completed')
     expect(route.snapshot.queryParamMap.get('task')).toBe('applications')
     await component.load()
     expect(component.task()).toBe('applications')
-    await component.applicationNavigation.finish([])
+    await component.advance()
     expect(router.navigateByUrl).toHaveBeenCalledWith('/chat')
   })
   it('opens the independent personal page for members without changing organization progress', async () => {
