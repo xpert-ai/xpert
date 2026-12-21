@@ -1,5 +1,5 @@
 import { ApplicationRoleSharingService } from '../../plugin-resource/role-sharing/role-sharing.service'
-import { BadRequestException, ForbiddenException } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, type INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { QueryBus } from '@nestjs/cqrs'
 import type { XpertResolvedViewHostContext } from '@xpert-ai/contracts'
@@ -11,6 +11,11 @@ import { ApplicationNotificationsService } from '../../plugin-resource/applicati
 import { OnboardingApplicationCatalogService } from '../applications/onboarding-application-catalog.service'
 import { OrganizationOnboardingService } from '../organization/organization-onboarding.service'
 import { OrganizationOnboardingScopeService } from '../organization/organization-onboarding-scope.service'
+import { SystemApplicationsScopeService } from '../system/system-applications-scope.service'
+import {
+    MarketplaceApplicationViewController,
+    SystemApplicationViewController
+} from './embedded-application-view.controller'
 import { OrganizationViewHost } from './application-view.controller'
 import { ApplicationViewProvider } from './application-view.provider'
 import { applicationSlot, viewRequest } from './application-view.schema'
@@ -43,12 +48,15 @@ describe('organization application remote views', () => {
         saveApplications: jest.fn(),
         completeApplications: jest.fn()
     }
-    const scope = { context: jest.fn() }
+    const scope = { context: jest.fn(), assertScope: jest.fn() }
+    let http: INestApplication
     let provider: ApplicationViewProvider, host: OrganizationViewHost
     const target = { pluginName: '@example/app', appName: 'office', installationScope: 'organization' }
     beforeAll(async () => {
         const module = await Test.createTestingModule({
+            controllers: [MarketplaceApplicationViewController, SystemApplicationViewController],
             providers: [
+                { provide: SystemApplicationsScopeService, useValue: scope },
                 ApplicationViewProvider,
                 { provide: ApplicationRoleSharingService, useValue: sharing },
                 { provide: XpertTemplateService, useValue: templates },
@@ -64,7 +72,10 @@ describe('organization application remote views', () => {
         }).compile()
         provider = module.get(ApplicationViewProvider)
         host = module.get(OrganizationViewHost)
+        http = module.createNestApplication({ logger: false })
+        await http.listen(0, '127.0.0.1')
     })
+    afterAll(() => http.close())
     beforeEach(() => {
         jest.clearAllMocks()
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
@@ -88,7 +99,7 @@ describe('organization application remote views', () => {
                 'defer',
                 'complete',
                 'other',
-                mode === 'single' ? 'ensure-plugin' : 'role-sharing'
+                ...(mode === 'single' ? ['ensure-plugin'] : [])
             ]) {
                 await expect(provider.embeddedAction(mode, key, target)).rejects.toThrow(ForbiddenException)
             }
@@ -126,29 +137,105 @@ describe('organization application remote views', () => {
         expect(sharing.candidates).toHaveBeenCalledWith({ ...target, search: 'team', skip: 10 }, true)
         expect(apps.resolveSharingApplication).toHaveBeenCalledTimes(1)
     })
-    it('validates the installation, appointment and sharing as one submission', async () => {
-        const id = '00000000-0000-4000-8000-000000000001'
-        const initialization = {
-            ...target,
-            operationId: 'action',
-            roleAssignments: { 'assistant:primary': { roleKey: 'reader', appointmentId: null } },
-            systemIntegrations: { storage: { kind: 'integration', integrationId: id } }
+    const id = '00000000-0000-4000-8000-000000000001'
+    const groupId = '00000000-0000-4000-8000-000000000002'
+    const initialization = {
+        ...target,
+        operationId: 'action',
+        roleAssignments: { 'assistant:primary': { roleKey: 'reader', appointmentId: null } },
+        systemIntegrations: { storage: { kind: 'integration', integrationId: id } }
+    }
+    const grants = { 'assistant:primary': { revision: null, userIds: [id], groupIds: [groupId] } }
+    const payload = { initialization, sharing: grants }
+
+    it.each(['system', 'single', 'setup', 'discover'] as const)(
+        'uses one organization role and sharing workflow in %s',
+        async (mode) => {
+            const embedded = mode === 'single' || mode === 'system'
+            const manifest = embedded
+                ? provider.embeddedManifest(mode)
+                : provider.getViewManifests(context, applicationSlot).find((view) => view.key === mode)
+            const run = (action: string, input: Record<string, unknown>) =>
+                embedded
+                    ? provider.embeddedAction(mode, action, input)
+                    : provider.executeViewAction(context, mode, action, { input })
+            const actions = ['role-sharing', 'share-users', 'share-groups', 'initialize-with-sharing']
+            expect(manifest?.actions?.map((item) => item.key)).toEqual(expect.arrayContaining(actions))
+            const resolved = { application: target }
+            apps.resolveSharingApplication.mockResolvedValue(resolved)
+            sharing.form.mockResolvedValueOnce({ canManage: false, canUseGroups: false, rows: {} })
+            await expect(run('role-sharing', target)).resolves.toMatchObject({ data: { canManage: false } })
+            expect(sharing.form).toHaveBeenCalledWith(resolved)
+            await run('share-users', target)
+            await run('share-groups', { ...target, search: ' team ', skip: 10 })
+            expect(sharing.candidates).toHaveBeenCalledWith({ ...target, search: '', skip: 0 }, false)
+            expect(sharing.candidates).toHaveBeenCalledWith({ ...target, search: 'team', skip: 10 }, true)
+            expect(apps.resolveSharingApplication).toHaveBeenCalledTimes(3)
+            await expect(
+                run('initialize-with-sharing', {
+                    ...payload,
+                    initialization: { ...initialization, roleAssignments: {} }
+                })
+            ).rejects.toThrow(BadRequestException)
+            await expect(
+                run('initialize-with-sharing', {
+                    ...payload,
+                    initialization: { ...initialization, installationScope: 'personal' }
+                })
+            ).rejects.toThrow(BadRequestException)
+            await expect(run('share-users', { ...target, organizationId: 'other' })).rejects.toThrow(
+                BadRequestException
+            )
+            apps.resolveSharingApplication.mockRejectedValueOnce(new ForbiddenException())
+            await expect(run('share-groups', target)).rejects.toThrow(ForbiddenException)
+            expect(sharing.candidates).toHaveBeenCalledTimes(2)
+            if (mode === 'setup' || mode === 'system') {
+                catalog.assertPluginsReady.mockRejectedValueOnce(new Error('activating'))
+                await expect(run('initialize-with-sharing', payload)).rejects.toThrow('activating')
+                expect(catalog.assertPluginsReady).toHaveBeenCalledWith(target.pluginName, target.appName)
+            }
+            expect(apps.initialize).not.toHaveBeenCalled()
+            await run('initialize-with-sharing', payload)
+            expect(apps.initialize).toHaveBeenCalledTimes(1)
+            expect(apps.initialize).toHaveBeenCalledWith(initialization, {}, grants)
+            expect(onboarding.saveApplications).not.toHaveBeenCalled()
         }
-        const grants = { 'assistant:primary': { revision: null, userIds: [id], groupIds: [] } }
-        const payload = { initialization, sharing: grants }
-        await expect(provider.embeddedAction('system', 'initialize-with-sharing', payload)).rejects.toThrow(
-            ForbiddenException
-        )
-        await expect(
-            provider.embeddedAction('single', 'initialize-with-sharing', {
-                ...payload,
-                initialization: { ...initialization, roleAssignments: {} }
-            })
-        ).rejects.toThrow(BadRequestException)
-        await provider.embeddedAction('single', 'initialize-with-sharing', payload)
-        expect(apps.initialize).toHaveBeenCalledTimes(1)
-        expect(apps.initialize).toHaveBeenCalledWith(initialization, {}, grants)
-    })
+    )
+
+    it.each(['system/setup/apps/view', 'plugin-applications/view'])(
+        'validates recipient queries and a ready edit through the %s HTTP boundary',
+        async (path) => {
+            const url = (await http.getUrl()) + '/' + path + '/action'
+            const post = (actionKey: string, input: object) =>
+                fetch(url, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ actionKey, input })
+                })
+            if (path.startsWith('system')) {
+                scope.assertScope.mockRejectedValueOnce(new ForbiddenException())
+                expect((await post('role-sharing', target)).status).toBe(403)
+                expect(apps.resolveSharingApplication).not.toHaveBeenCalled()
+            }
+            expect((await post('share-users', { ...target, skip: '5' })).status).toBe(201)
+            expect(sharing.candidates).toHaveBeenCalledWith({ ...target, search: '', skip: 5 }, false)
+            expect((await post('share-groups', { ...target, tenantId: 'other' })).status).toBe(400)
+            expect((await post('initialize-with-sharing', { ...payload, mode: 'single' })).status).toBe(400)
+            expect(apps.initialize).not.toHaveBeenCalled()
+            const edit = {
+                initialization: {
+                    ...target,
+                    operationId: 'save',
+                    roleAssignments: { 'assistant:primary': { roleKey: 'reader', appointmentId: id } }
+                },
+                sharing: { 'assistant:primary': { userIds: [], groupIds: [groupId], revision: id } }
+            }
+            expect((await post('initialize-with-sharing', edit)).status).toBe(201)
+            expect(apps.initialize).toHaveBeenCalledWith(edit.initialization, {}, edit.sharing)
+            apps.initialize.mockRejectedValueOnce(new ForbiddenException())
+            expect((await post('initialize-with-sharing', edit)).status).toBe(403)
+        }
+    )
     it('binds the organization host to the current member and checks the install permission before serving a view', async () => {
         expect(host.resolve('another')).toBeNull()
         expect(await host.canRead(context)).toBe(true)

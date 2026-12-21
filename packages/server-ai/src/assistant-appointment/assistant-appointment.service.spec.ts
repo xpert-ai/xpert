@@ -3,7 +3,7 @@ import { AssistantSharingModule } from '../xpert/sharing/sharing.module'
 import { AssistantSharingService } from '../xpert/sharing/sharing.service'
 import { randomUUID } from 'node:crypto'
 import { Test } from '@nestjs/testing'
-import { Global, Module } from '@nestjs/common'
+import { ForbiddenException, Global, Module, NotFoundException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import {
@@ -299,6 +299,24 @@ describe('Assistant appointments in organization app configuration', () => {
         expect(beforeReady).toHaveBeenCalledWith(manager)
         expect(manager.save).not.toHaveBeenCalled()
     })
+    it('keeps private or unavailable Assistant access out of the form and reports other lookup errors', async () => {
+        const { row, resolved, repo } = fixture()
+        Object.assign(repo, { findOne: jest.fn(async () => row) })
+        const sharing = {
+            setupDirectoryCapabilities: async () => ({ canManage: true, canUseGroups: true }),
+            load: jest.fn(),
+            setupRecipients: jest.fn()
+        }
+        const access = new ApplicationRoleSharingService(repo as never, sharing as never)
+        for (const error of [new ForbiddenException(), new NotFoundException()]) {
+            sharing.load.mockRejectedValueOnce(error)
+            await expect(access.form(resolved)).resolves.toEqual({ canManage: false, canUseGroups: false, rows: {} })
+        }
+        expect(sharing.setupRecipients).not.toHaveBeenCalled()
+        sharing.load.mockRejectedValueOnce(new Error('offline'))
+        await expect(access.form(resolved)).rejects.toThrow('offline')
+    })
+
     it('installs the active appointment and its access together, preserves it on retry and clears only its own grants on removal', async () => {
         const { service, row, resolved, terms, manager, repo } = fixture()
         const person = randomUUID(),
@@ -307,6 +325,7 @@ describe('Assistant appointments in organization app configuration', () => {
         const receipt = { ...selected, addedUserIds: [person], addedGroupIds: [] }
         const sharing = {
             setupCapabilities: () => ({ canManage: true, canUseGroups: true }),
+            setupDirectoryCapabilities: async () => ({ canManage: true, canUseGroups: true }),
             load: jest.fn(async () => ({ capabilities: { canManageAccess: true } })),
             setupRecipients: jest.fn(async () => ({ users: [{ id: person }], groups: [{ id: group }] })),
             orderedSetupTargets: jest.fn(async (_, ids) => ids),

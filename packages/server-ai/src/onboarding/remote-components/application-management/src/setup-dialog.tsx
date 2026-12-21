@@ -56,8 +56,8 @@ import {
     type Page
 } from './model'
 import type { QueryDrafts } from './analytics'
-import { loadSharing, Recipients } from './sharing'
-import { type Selections, type Sharing, sharingChanges } from './sharing-model'
+import { loadSharing, RolesPage } from './sharing'
+import { type Roles, type Selections, type Sharing, requestsSharing, sharingChanges } from './sharing-model'
 import { Choice, Done, Feedback, Logo, Members } from './shared'
 import { IntegrationsPage, ModelsPage, OrganizationPage, validSettings, NotificationsPage, ToolsPage } from './fields'
 
@@ -83,7 +83,6 @@ type Props = {
     labels: Labels
     onClose: (changed: boolean) => void
 }
-type Roles = NonNullable<PluginApplicationDetail['roleAssignments']>
 export function SetupDialog({
     setup,
     single,
@@ -107,7 +106,7 @@ export function SetupDialog({
     const [form, setForm] = useState<OrganizationApplicationSetupForm>()
     const [notice, setNotice] = useState<ApplicationNotificationForm>()
     const [roles, setRoles] = useState<Roles>({})
-    const [sharing, setSharing] = useState<Sharing>()
+    const [sharing, setSharing] = useState<Sharing | null>()
     const [recipients, setRecipients] = useState<Selections>({})
     const [models, setModels] = useState<Models>({})
     const [integrationChoices, setIntegrationChoices] = useState(new Map<string, string>())
@@ -156,9 +155,11 @@ export function SetupDialog({
     const assigned = detail?.composition.filter((r) => r.kind === 'assistant') ?? []
     const integrations = integrationForm(detail, integrationChoices)
     const toolsSelected = detail ? toolSelections(detail, tools) : undefined
-    const validRoles = Object.entries(roles).every(
-        ([key, r]) => !r.roleKey || detail?.roleChoices?.[key]?.some((o) => o.key === r.roleKey)
-    )
+    const validRoles =
+        sharing !== null &&
+        Object.entries(roles).every(
+            ([key, r]) => !r.roleKey || detail?.roleChoices?.[key]?.some((o) => o.key === r.roleKey)
+        )
     const validModels =
         !!detail && modelFields(detail).every(({ key, options }) => options.some((o) => o.id === models[key]))
     const validOrg = !!detail && validSettings(detail, form)
@@ -201,13 +202,7 @@ export function SetupDialog({
                     canEdit && !settingsOnly && value.application.config.notifications
                         ? api.notifications(input)
                         : undefined,
-                    single &&
-                    !settingsOnly &&
-                    scope === 'organization' &&
-                    canEdit &&
-                    Object.keys(value.roleAssignments ?? {}).length
-                        ? loadSharing(input)
-                        : undefined
+                    requestsSharing(value, scope, settingsOnly) ? loadSharing(input).catch(() => null) : undefined
                 ])
                 if (!live) return
                 // A credential editor refreshes preflight. Keep local edits only against the same saved revisions.
@@ -315,7 +310,7 @@ export function SetupDialog({
                           }
                         : {})
                 }
-                const changes = sharingChanges(sharing, recipients, roles, detail.roleAssignments)
+                const changes = sharingChanges(sharing ?? undefined, recipients, roles, detail.roleAssignments)
                 const grants = Object.keys(changes).length ? changes : undefined
                 const signature = JSON.stringify([params, grants])
                 if (operation.current?.signature !== signature)
@@ -536,76 +531,18 @@ export function SetupDialog({
                                         }
                                     />
                                 )}
-                                {active === 'roles' &&
-                                    assigned.map((member) => {
-                                        const assignedRole = roles[member.key]
-                                        const options = detail.roleChoices?.[member.key]
-                                        return assignedRole && options ? (
-                                            <div className="space-y-3" key={member.key}>
-                                                <Choice
-                                                    id={member.key}
-                                                    label={text(member.title)}
-                                                    placeholder={t('unavailableRole')}
-                                                    options={[
-                                                        { id: 'none', label: t('noRole') },
-                                                        ...options.map((o) => ({ id: o.key, label: text(o.title) }))
-                                                    ]}
-                                                    value={assignedRole.roleKey ?? 'none'}
-                                                    update={(id) => {
-                                                        const roleKey = id === 'none' ? null : id
-                                                        if (roleKey === assignedRole.roleKey) return
-                                                        const saved =
-                                                            roleKey === detail.roleAssignments?.[member.key]?.roleKey
-                                                                ? sharing?.rows[member.key]
-                                                                : undefined
-                                                        setRecipients({
-                                                            ...recipients,
-                                                            [member.key]: saved ?? { users: [], groups: [] }
-                                                        })
-                                                        setRoles({
-                                                            ...roles,
-                                                            [member.key]: { ...assignedRole, roleKey }
-                                                        })
-                                                    }}
-                                                />
-                                                {assignedRole.roleKey && sharing?.canManage && (
-                                                    <div className="grid gap-3 sm:grid-cols-2">
-                                                        {(['users', 'groups'] as const).map((target) => {
-                                                            if (target === 'groups' && !sharing.canUseGroups)
-                                                                return null
-                                                            const selected = recipients[member.key] ?? {
-                                                                users: [],
-                                                                groups: []
-                                                            }
-                                                            return (
-                                                                <Recipients
-                                                                    key={target}
-                                                                    input={input}
-                                                                    target={target}
-                                                                    labels={labels}
-                                                                    selected={selected[target]}
-                                                                    update={(items) =>
-                                                                        setRecipients({
-                                                                            ...recipients,
-                                                                            [member.key]: {
-                                                                                ...selected,
-                                                                                [target]: items
-                                                                            }
-                                                                        })
-                                                                    }
-                                                                />
-                                                            )
-                                                        })}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        ) : (
-                                            <div key={member.key} className="flex items-center gap-2">
-                                                <Users className="size-4" />
-                                                {text(member.title)}
-                                            </div>
-                                        )
-                                    })}
+                                {active === 'roles' && (
+                                    <RolesPage
+                                        input={input}
+                                        labels={labels}
+                                        detail={detail}
+                                        roles={roles}
+                                        sharing={sharing ?? undefined}
+                                        recipients={recipients}
+                                        setRoles={setRoles}
+                                        setRecipients={setRecipients}
+                                    />
+                                )}
                                 {active === 'tools' && (
                                     <ToolsPage
                                         detail={detail}
@@ -660,9 +597,9 @@ export function SetupDialog({
                         )}
                     </div>
                 )}
-                {error && (
+                {(error || (sharing === null && !loading)) && (
                     <div className="px-6 py-3">
-                        <Feedback labels={labels} error={t(error)} retry={reload} />
+                        <Feedback labels={labels} error={t(error ?? 'sharingFailed')} retry={reload} />
                     </div>
                 )}
                 <footer className="mt-auto flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-5 py-4 sm:px-7">

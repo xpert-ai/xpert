@@ -107,7 +107,11 @@
                 </button>
               }
               <button z-button zType="ghost" zSize="lg" type="button" (click)="showSetup(false)">
-                {{ 'XP.Explore.Application.ViewSetupDetails' | translate: { Default: 'View setup details' } }}
+                @if (isReady() && appDetail.status.initializationAccess === 'allowed') {
+                  {{ 'XP.Explore.Application.AssistantRoles.Reconfigure' | translate }}
+                } @else {
+                  {{ 'XP.Explore.Application.ViewSetupDetails' | translate: { Default: 'View setup details' } }}
+                }
               </button>
               <button
                 z-button

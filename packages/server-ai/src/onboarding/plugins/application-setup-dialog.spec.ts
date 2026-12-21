@@ -2,7 +2,11 @@ import type {
     PluginApplicationDetail,
     PluginApplicationSystemIntegrationRequirement as Requirement
 } from '@xpert-ai/contracts'
-import { sharingChanges } from '../remote-components/application-management/src/sharing-model'
+import {
+    changeRole,
+    requestsSharing,
+    sharingChanges
+} from '../remote-components/application-management/src/sharing-model'
 import { integrationChoice } from '../remote-components/application-management/src/system-integrations'
 import {
     integrationForm,
@@ -82,6 +86,30 @@ describe('application management setup dialog', () => {
         ]
         expect(toolSelections(detail, { file: 'gone' })).toBeUndefined()
         expect(toolSelections(detail, { file: 'valid' })).toEqual([{ key: 'file', toolsetId: 'valid' }])
+    })
+    it('loads the server sharing capabilities for editable organization roles on both install and reconfigure', () => {
+        const detail = application()
+        expect(requestsSharing(detail, 'organization')).toBe(false)
+        detail.roleAssignments = { 'assistant:primary': { roleKey: null, appointmentId: null } }
+        expect(requestsSharing(detail, 'organization')).toBe(true)
+        detail.status.status = 'ready'
+        expect(requestsSharing(detail, 'organization')).toBe(true)
+        expect(requestsSharing(detail, 'organization', true)).toBe(false)
+        expect(requestsSharing(detail, 'personal')).toBe(false)
+        detail.status.initializationAccess = 'organization_required'
+        expect(requestsSharing(detail, 'organization')).toBe(false)
+    })
+    it('does not transfer recipients to a replacement role and restores saved recipients on undo', () => {
+        const roles = { primary: { roleKey: 'reader', appointmentId: 'original' } }
+        const users = [{ id: 'a', label: 'A' }]
+        const groups = [{ id: 'g', label: 'G' }]
+        const access = { canManage: true, canUseGroups: true, rows: { primary: { users, groups, revision: 'old' } } }
+        expect(changeRole('primary', 'writer', roles, access)).toEqual({ users: [], groups: [] })
+        expect(changeRole('primary', null, roles, access)).toEqual({ users: [], groups: [] })
+        expect(changeRole('primary', 'reader', roles, access)).toEqual({ users, groups })
+        expect(sharingChanges(access, { primary: { users: [], groups } }, roles, roles)).toEqual({
+            primary: { userIds: [], groupIds: ['g'], revision: 'old' }
+        })
     })
     it('submits only authorized sharing changes and keeps the revision on removal or replacement', () => {
         const recipients = { users: [{ id: 'a', label: 'A' }], groups: [], revision: 'original' }

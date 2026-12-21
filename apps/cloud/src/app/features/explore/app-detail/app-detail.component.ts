@@ -83,7 +83,14 @@ export class ApplicationDetailComponent {
   private readonly scope = inject(ApplicationScopeService)
   private readonly api = inject(PluginApplicationService)
   private readonly toastr = injectToastr()
-  private readonly installationScope = signal<PluginApplicationScope | undefined>(undefined)
+  private readonly installationScope = signal<PluginApplicationScope | undefined>(this.initialScope())
+
+  private initialScope() {
+    const params = this.route.snapshot.queryParamMap
+    const scope = params.get('installationScope')
+    return params.get('setup') === '1' && (scope === 'organization' || scope === 'personal') ? scope : undefined
+  }
+
   private loadVersion = 0
   private timer?: ReturnType<typeof setTimeout>
   readonly detail = signal<PluginApplicationDetail | null>(null)
@@ -223,7 +230,7 @@ export class ApplicationDetailComponent {
     if (!settingsOnly && this.route.snapshot.queryParamMap.get('setup') !== '1') {
       await this.router.navigate([], {
         relativeTo: this.route,
-        queryParams: { setup: '1' },
+        queryParams: { setup: '1', installationScope: this.application()?.scope },
         queryParamsHandling: 'merge',
         replaceUrl: true
       })
@@ -233,7 +240,7 @@ export class ApplicationDetailComponent {
   private clearSetupParam() {
     return this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { setup: null },
+      queryParams: { setup: null, installationScope: null },
       queryParamsHandling: 'merge',
       replaceUrl: true
     })

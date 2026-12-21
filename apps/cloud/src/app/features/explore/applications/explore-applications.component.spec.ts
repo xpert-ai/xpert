@@ -77,6 +77,29 @@ describe('Explore application actions', () => {
     marketplace: { tags: [] }
   }
 
+  it('routes ready configuration to the installed scope without changing the open action', async () => {
+    const card: ApplicationCard = {
+      ...featured,
+      status: {
+        ...featured.status,
+        initializationAccess: 'allowed',
+        installationScope: 'organization',
+        assistantSlug: 'active'
+      }
+    }
+    const { component, grants, router } = await render(undefined, false, [card])
+    const row = component.directory().featured[0]
+    expect(component.canReconfigure(row)).toBe(true)
+    component.details(row, true)
+    expect(router.navigate).toHaveBeenCalledWith(['/explore/apps', appName], {
+      queryParams: { plugin: pluginName, setup: 1, installationScope: 'organization' }
+    })
+    await component.run(row)
+    expect(router.navigate).toHaveBeenLastCalledWith(['/chat/x', 'active', 'c'])
+    grants.next([])
+    expect(component.canReconfigure(row)).toBe(false)
+  })
+
   it('shares the real cover across filters and refreshes it for a new image revision', async () => {
     const { component, api } = await render(undefined, false, [featured])
     const row = component.directory().featured[0]

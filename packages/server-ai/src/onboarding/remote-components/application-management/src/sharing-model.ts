@@ -1,4 +1,4 @@
-import type { PluginApplicationDetail } from '@xpert-ai/contracts'
+import type { PluginApplicationDetail, PluginApplicationScope } from '@xpert-ai/contracts'
 import { z } from 'zod/v3'
 export const user = z
     .object({
@@ -22,7 +22,23 @@ export type Recipient = z.output<typeof user>
 export type Selection = { users: Recipient[]; groups: Recipient[] }
 export type Sharing = z.output<typeof grants>
 export type Selections = Record<string, Selection>
-type Roles = NonNullable<PluginApplicationDetail['roleAssignments']>
+export type Roles = NonNullable<PluginApplicationDetail['roleAssignments']>
+
+export function requestsSharing(detail: PluginApplicationDetail, scope: PluginApplicationScope, settingsOnly = false) {
+    return (
+        !settingsOnly &&
+        scope === 'organization' &&
+        detail.application.scope === scope &&
+        detail.status.initializationAccess === 'allowed' &&
+        Object.keys(detail.roleAssignments ?? {}).length > 0
+    )
+}
+
+export function changeRole(key: string, roleKey: string | null, original: Roles, sharing?: Sharing) {
+    const saved = roleKey && roleKey === original[key]?.roleKey ? sharing?.rows[key] : undefined
+    return { users: saved?.users ?? [], groups: saved?.groups ?? [] }
+}
+
 export function sharingChanges(sharing: Sharing | undefined, selected: Selections, roles: Roles, original: Roles = {}) {
     const changes: Record<string, { userIds: string[]; groupIds: string[]; revision: string | null }> = {}
     if (!sharing?.canManage) return changes

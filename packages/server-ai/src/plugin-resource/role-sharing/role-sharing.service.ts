@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { ForbiddenException, Injectable } from '@nestjs/common'
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { t } from 'i18next'
 import type { EntityManager, Repository } from 'typeorm'
@@ -27,7 +27,7 @@ export class ApplicationRoleSharingService {
     ) {}
 
     async form(resolved: ResolvedApplication) {
-        const capabilities = this.sharing.setupCapabilities()
+        const capabilities = await this.sharing.setupDirectoryCapabilities()
         const rows: Record<string, AccessRow> = {}
         if (!capabilities.canManage) return { ...capabilities, rows }
         const installation = await this.installations.findOne({
@@ -37,8 +37,12 @@ export class ApplicationRoleSharingService {
         for (const { key, xpertId } of assistantRows(resolved, installation)) {
             if (!xpertId) continue
             const receipt = installation?.roleSharing?.[xpertId]
-            const { capabilities: access } = await this.sharing.load(xpertId)
-            if (!access.canManageAccess) return { canManage: false, canUseGroups: false, rows: {} }
+            // A private or missing Assistant must not block the rest of the installation or expose a partial roster.
+            const access = await this.sharing.load(xpertId).catch((error) => {
+                if (error instanceof ForbiddenException || error instanceof NotFoundException) return null
+                throw error
+            })
+            if (!access?.capabilities.canManageAccess) return { canManage: false, canUseGroups: false, rows: {} }
             if (!receipt) continue
             const recipients = await this.sharing.setupRecipients(receipt.userIds, receipt.groupIds)
             rows[key] = { ...recipients, revision: receipt.revision }

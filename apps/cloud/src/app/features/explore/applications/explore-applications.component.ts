@@ -172,9 +172,19 @@ export class ExploreApplicationsComponent {
     this.clearSearch.emit()
   }
 
+  canReconfigure(row: DirectoryApplication) {
+    return row.state === 'ready' && this.canInitialize() && row.card?.status.initializationAccess === 'allowed'
+  }
+
   details(row: DirectoryApplication, setup = false) {
+    const installationScope =
+      setup && row.state === 'ready' ? (row.card?.status.installationScope ?? row.card?.application.scope) : undefined
     void this.router.navigate(['/explore/apps', row.item.appName], {
-      queryParams: { plugin: row.item.pluginName, ...(setup ? { setup: 1 } : {}) }
+      queryParams: {
+        plugin: row.item.pluginName,
+        ...(setup ? { setup: 1 } : {}),
+        ...(installationScope ? { installationScope } : {})
+      }
     })
   }
 

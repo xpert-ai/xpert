@@ -48,6 +48,10 @@ const common = [
     'cover',
     'detail',
     'initialize',
+    'role-sharing',
+    'share-users',
+    'share-groups',
+    'initialize-with-sharing',
     'prepare-connector',
     'bind-connector',
     'discard',
@@ -56,7 +60,6 @@ const common = [
     'save-settings',
     'save-notifications'
 ]
-const single = ['role-sharing', 'share-users', 'share-groups', 'initialize-with-sharing']
 const onboarding = ['ensure-plugin', 'progress', 'defer', 'complete']
 const notificationsInput = applicationSetupSchema
     .innerType()
@@ -96,8 +99,7 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
     }
 
     private manifest(key: 'setup' | 'discover' | 'system' | 'single'): XpertExtensionViewManifest {
-        const actions =
-            key === 'setup' ? onboarding : key === 'system' ? ['ensure-plugin'] : key === 'single' ? single : []
+        const actions = key === 'setup' ? onboarding : key === 'system' ? ['ensure-plugin'] : []
         return {
             key,
             title,
@@ -142,19 +144,6 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
 
     async embeddedAction(mode: 'system' | 'single', action: string, input: unknown) {
         if (!this.manifest(mode).actions?.some((item) => item.key === action)) throw new ForbiddenException()
-        if (mode === 'single' && single.includes(action)) {
-            if (action === 'initialize-with-sharing') {
-                const { initialization, sharing } = parseInput(initializeWithSharing, input)
-                return { success: true, data: await this.applications.initialize(initialization, {}, sharing) }
-            }
-            if (action === 'role-sharing') {
-                const app = await this.applications.resolveSharingApplication(parseInput(roleSharingQuery, input))
-                return { success: true, data: await this.sharing.form(app) }
-            }
-            const query = parseInput(recipientSearchQuery, input)
-            await this.applications.resolveSharingApplication(query)
-            return { success: true, data: await this.sharing.candidates(query, action === 'share-groups') }
-        }
         return { success: true, data: await this.run(mode === 'system', action, input) }
     }
 
@@ -268,7 +257,17 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
             await this.onboarding.defer('applications', true)
             return null
         }
-        const target = parseInput(applicationDetailQuerySchema.strip(), input)
+        if (action === 'role-sharing') {
+            const app = await this.applications.resolveSharingApplication(parseInput(roleSharingQuery, input))
+            return this.sharing.form(app)
+        }
+        if (action === 'share-users' || action === 'share-groups') {
+            const query = parseInput(recipientSearchQuery, input)
+            await this.applications.resolveSharingApplication(query)
+            return this.sharing.candidates(query, action === 'share-groups')
+        }
+        const submission = action === 'initialize-with-sharing' ? parseInput(initializeWithSharing, input) : undefined
+        const target = submission?.initialization ?? parseInput(applicationDetailQuerySchema.strip(), input)
         const { pluginName, appName, installationScope } = target
         if (setup && installationScope !== 'organization') throw new ForbiddenException()
         if (!installationScope || installationScope === 'tenant') throw invalidApplicationInitializeRequest()
@@ -281,8 +280,9 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
             parseInput(applicationDetailQuerySchema, input)
             return this.catalog.ensurePlugin(pluginName, appName)
         }
-        if (action === 'detail' || action === 'initialize') {
+        if (action === 'detail' || action === 'initialize' || submission) {
             if (setup) await this.catalog.assertPluginsReady(pluginName, appName)
+            if (submission) return this.applications.initialize(submission.initialization, {}, submission.sharing)
             if (action === 'initialize')
                 return this.applications.initialize(parseInput(applicationInitializeSchema, input))
             parseInput(applicationDetailQuerySchema, input)

@@ -83,19 +83,24 @@ export class AssistantSharingService {
         return { canManage, canUseGroups: canManage && RequestContext.hasPermission(PermissionsEnum.ORG_USERS_VIEW) }
     }
 
-    private async assertSetupDirectory(groups: boolean) {
-        const { canManage, canUseGroups } = this.setupCapabilities()
-        if (!canManage || (groups && !canUseGroups)) this.denied()
+    // Installation permission can include tenant administrators without an active directory membership.
+    async setupDirectoryCapabilities() {
+        const capabilities = this.setupCapabilities()
+        if (!capabilities.canManage) return capabilities
         const { tenantId, organizationId, userId } = this.scope()
-        if (
-            !(await this.repository.manager.getRepository(UserOrganization).existsBy({
-                tenantId,
-                organizationId,
-                userId,
-                isActive: true
-            }))
-        )
-            this.denied()
+        const member = await this.repository.manager.getRepository(UserOrganization).existsBy({
+            tenantId,
+            organizationId,
+            userId,
+            isActive: true
+        })
+        return member ? capabilities : { canManage: false, canUseGroups: false }
+    }
+
+    private async assertSetupDirectory(groups: boolean) {
+        const capabilities = await this.setupDirectoryCapabilities()
+        if (!capabilities.canManage || (groups && !capabilities.canUseGroups)) this.denied()
+        return capabilities
     }
 
     private activeUsers(manager: EntityManager) {
@@ -283,8 +288,8 @@ export class AssistantSharingService {
     }
 
     async setupRecipients(userIds: string[], groupIds: string[]) {
-        await this.assertSetupDirectory(false)
-        return this.recipients(this.repository.manager, userIds, this.setupCapabilities().canUseGroups ? groupIds : [])
+        const { canUseGroups } = await this.assertSetupDirectory(false)
+        return this.recipients(this.repository.manager, userIds, canUseGroups ? groupIds : [])
     }
 
     async orderedSetupTargets(manager: EntityManager, ids: string[]): Promise<string[]> {

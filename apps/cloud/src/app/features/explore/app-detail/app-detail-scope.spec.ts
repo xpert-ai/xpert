@@ -47,7 +47,7 @@ describe('Marketplace detail and shared application host', () => {
   const scope = { key: signal('one'), choose: jest.fn() }
   const api = { getDetail: jest.fn(), refreshResources: jest.fn() }
   const router = { navigate: jest.fn() }
-  const render = async (setup = false) => {
+  const render = async (setup = false, installationScope?: string) => {
     TestBed.configureTestingModule({
       imports: [ApplicationDetailComponent],
       providers: [
@@ -55,7 +55,11 @@ describe('Marketplace detail and shared application host', () => {
           provide: ActivatedRoute,
           useValue: {
             snapshot: {
-              queryParamMap: convertToParamMap({ plugin: 'plugin', ...(setup ? { setup: '1' } : {}) }),
+              queryParamMap: convertToParamMap({
+                plugin: 'plugin',
+                installationScope,
+                ...(setup ? { setup: '1' } : {})
+              }),
               paramMap: convertToParamMap({ appName: 'app' })
             }
           }
@@ -90,9 +94,27 @@ describe('Marketplace detail and shared application host', () => {
     expect(api.refreshResources).toHaveBeenCalledTimes(1)
     expect(router.navigate).toHaveBeenCalledWith(
       [],
-      expect.objectContaining({ queryParams: { setup: null }, replaceUrl: true })
+      expect.objectContaining({ queryParams: { setup: null, installationScope: null }, replaceUrl: true })
     )
     expect(view.setupOpen()).toBe(false)
+  })
+  it('opens the installed organization configuration even when the app also supports personal installation', async () => {
+    api.getDetail.mockReturnValue(
+      of({
+        ...detail,
+        application: { ...detail.application, config: { scope: ['organization', 'personal'] } },
+        status: { ...detail.status, status: 'ready' }
+      })
+    )
+    const { view } = await render(true, 'organization')
+    expect(api.getDetail).toHaveBeenCalledWith('plugin', 'app', 'organization')
+    expect(view.setupOpen()).toBe(true)
+    expect(view.settingsOnly()).toBe(false)
+    expect(view.applicationInput().installationScope).toBe('organization')
+  })
+  it('ignores tenant scope in setup links', async () => {
+    await render(true, 'tenant')
+    expect(api.getDetail).toHaveBeenCalledWith('plugin', 'app', undefined)
   })
   it('keeps a settings edit separate from the install link and skips refresh on cancellation', async () => {
     const { view } = await render()

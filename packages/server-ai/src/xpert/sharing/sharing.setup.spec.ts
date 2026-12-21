@@ -393,6 +393,20 @@ describe('Application setup uses the Assistant sharing ACL', () => {
         expect(await db.getRepository(UserGroup).countBy({ managedBy: UserGroupManagedByEnum.XPERT_SHARING })).toBe(0)
     })
 
+    it('reports the same membership boundary for the initial form and both recipient directories', async () => {
+        await expect(service.setupDirectoryCapabilities()).resolves.toEqual({ canManage: true, canUseGroups: true })
+        configure(false)
+        await expect(service.setupDirectoryCapabilities()).resolves.toEqual({ canManage: true, canUseGroups: false })
+        configure()
+        await db.getRepository(UserOrganization).delete('owner')
+        await expect(service.setupDirectoryCapabilities()).resolves.toEqual({ canManage: false, canUseGroups: false })
+        for (const groups of [true, false]) {
+            await expect(service.setupCandidates({ search: '', skip: 0 }, groups)).rejects.toBeInstanceOf(
+                ForbiddenException
+            )
+        }
+    })
+
     it('rejects inactive organization operators and non-human callers', async () => {
         jest.mocked(RequestContext.currentUser).mockReturnValue({
             id: 'owner',
