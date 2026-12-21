@@ -255,7 +255,44 @@ export type {
   AssistantTemplateDependencies as XpertTemplatePluginDependencies
 } from './ai/assistant-template-dependencies.model'
 
+/** Identity of an Assistant within one application installation. */
+export type ProjectPipelineEntryAssistant =
+  /** The primary Assistant registered by the owning application. */
+  | { primary: true }
+  /** A declared suite member identified by its portable member key. */
+  | { memberKey: string }
+
+/** An exact configuration within one trusted contribution. */
+export interface ProjectPipelineScenarioTarget {
+  readonly contributionKey: string
+  readonly templateRef: string
+}
+
+/** A versioned business scenario scoped to its owning application. */
+export interface ProjectPipelineScenario {
+  readonly sopKey: string
+  readonly title: I18nObject
+  /** Optional business entry, independent of the project creator and executor slots. */
+  readonly launchAssistant?: ProjectPipelineEntryAssistant
+  readonly targets: readonly ProjectPipelineScenarioTarget[]
+}
+
+/** A set of applicable scenarios, without delegation or appointment authority. */
+export interface ProjectPipelineEntrypoint {
+  readonly assistant: ProjectPipelineEntryAssistant
+  readonly projectTypeKey: string
+  readonly sopKeys: readonly string[]
+}
+
+/** Portable relations within the application, independent of installed identities. */
+export interface ProjectPipelineDirectory {
+  readonly scenarios: readonly ProjectPipelineScenario[]
+  readonly entrypoints: readonly ProjectPipelineEntrypoint[]
+}
+
 export interface PluginMarketplaceContribution {
+  /** Optional project setup relations owned by an application contribution. */
+  projectPipelines?: ProjectPipelineDirectory
   /** Responsibilities of the owning App contribution. */
   appRoles?: readonly XpertAppRoleDefinition[]
   /** Project types defined by an App, separate from installation configuration. */

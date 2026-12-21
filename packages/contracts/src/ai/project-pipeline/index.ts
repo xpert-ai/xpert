@@ -35,3 +35,4 @@ export * from './operation-actions.schema'
 export * from './participants.schema'
 
 export * from './lifecycle.schema'
+export * from './project-setup'
