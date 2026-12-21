@@ -6,6 +6,7 @@ import { BusinessAreaModule } from '@xpert-ai/server-core'
 import { ApplicationModelSetupController } from './application-setup/application-model-setup.controller'
 import { ApplicationModelSetupService } from './application-setup/application-model-setup.service'
 import { AnalyticsDefinitionModule } from '../analytics/analytics-definition.module'
+import { ApplicationKnowledgebasesService } from './application/application-knowledgebases.service'
 import { ApplicationSystemIntegrationService } from './application/application-system-integration.service'
 import { AnalyticsModule, Integration, IntegrationModule } from '@xpert-ai/server-core'
 import { PlatformUpdateService } from './app-platform/platform-update.service'
@@ -179,6 +180,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         TemplateInstallationService,
         TemplateInstallationLocks,
         OrganizationSettingsService,
+        ApplicationKnowledgebasesService,
         ApplicationSystemIntegrationService,
         PluginApplicationSetupService,
         PluginApplicationConnectorsService,

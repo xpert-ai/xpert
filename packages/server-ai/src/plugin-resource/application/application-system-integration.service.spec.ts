@@ -1,16 +1,15 @@
+import { ApplicationKnowledgebasesService } from './application-knowledgebases.service'
+import { KnowledgebaseApplicationService } from '../../knowledgebase/management/knowledgebase-application.service'
 import {
     applicationParserChanges,
-    applicationLibrariesHealthy,
+    applicationLibraryRefs,
     assertApplicationParsers
 } from './application-knowledge-parsers'
 import { BadRequestException } from '@nestjs/common'
 import { IntegrationFeatureEnum, RequestScopeLevel } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import {
-    ApplicationSystemIntegrationService,
-    selectSystemIntegrations,
-    withSystemIntegrations
-} from './application-system-integration.service'
+import { ApplicationSystemIntegrationService } from './application-system-integration.service'
+import { selectSystemIntegrations, withSystemIntegrations } from './application-system-integration-bindings'
 
 const selection = { transformerType: 'parser', transformerIntegration: '11111111-1111-4111-8111-111111111111' }
 const integration = {
@@ -166,7 +165,9 @@ it('applies declared parser pairs, preserves unrelated settings and detects drif
     const repo = {
         findOne: jest.fn().mockResolvedValueOnce({ parserConfig: current }).mockResolvedValueOnce({ parserConfig })
     }
-    const healthy = () => applicationLibrariesHealthy(repo as never, receipt as never, config as never)
+    const resources = new KnowledgebaseApplicationService(repo as never, {} as never)
+    const libraries = new ApplicationKnowledgebasesService({} as never, resources)
+    const healthy = () => libraries.healthy(receipt as never, config as never)
     expect(await healthy()).toBe(false)
     expect(await healthy()).toBe(true)
     expect(repo.findOne).toHaveBeenCalledWith(
@@ -175,4 +176,37 @@ it('applies declared parser pairs, preserves unrelated settings and detects drif
     expect(() => assertApplicationParsers({ ...config, systemIntegrations: [integration] } as never)).toThrow(
         BadRequestException
     )
+})
+
+it('migrates all legacy library IDs before a checkpoint and keeps keyed IDs stable on reorder', () => {
+    const docs = { key: 'docs', name: 'Docs', permission: 'private' as const }
+    const images = { ...docs, key: 'images' }
+    const ids = ['docs-id', 'images-id']
+    const migrated = applicationLibraryRefs({ knowledgebaseIds: ids }, [docs, images])
+    expect(migrated).toEqual({ 'knowledgebase:docs': 'docs-id', 'knowledgebase:images': 'images-id' })
+    const reordered = [images, { ...docs, key: 'new' }, docs]
+    expect(applicationLibraryRefs({ resourceRefs: migrated, knowledgebaseIds: ids }, reordered)).toEqual(migrated)
+    const duplicate = { ...migrated, 'knowledgebase:images': 'docs-id' }
+    expect(applicationLibraryRefs({ resourceRefs: duplicate }, [docs, images])).toEqual({
+        'knowledgebase:docs': 'docs-id'
+    })
+})
+
+it('releases only the managed parser when an optional integration is no longer eligible', () => {
+    const docs = { key: 'docs', name: 'Docs', permission: 'private' as const, documentTransformers: { pdf: 'reader' } }
+    const current = {
+        chunkSize: 128,
+        chunkOverlap: 0,
+        delimiter: null,
+        pdfParser: selection,
+        parsers: { pdf: selection }
+    }
+    expect(applicationParserChanges(docs, {}, current, refs)).toEqual({ ...current, parsers: { pdf: null } })
+    expect(applicationParserChanges(docs, {}, current, {})).toBeUndefined()
+    for (const pdf of [
+        { ...selection, transformerType: 'custom' },
+        { ...selection, transformer: { pages: [1] } }
+    ]) {
+        expect(applicationParserChanges(docs, {}, { ...current, parsers: { pdf } }, refs)).toBeUndefined()
+    }
 })

@@ -7,7 +7,7 @@ import { ResolveExecutionIdentityCommand, runWithExecutionIdentity, UserOrganiza
 import { t } from 'i18next'
 import { Repository } from 'typeorm'
 import { XpertWorkspaceAccessService, type XpertWorkspaceAccessResult } from '../workspace-access.service'
-import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
+import { ApplicationWorkspacePolicy } from '../../plugin-resource/application/application-workspace-policy'
 
 type Operation = 'read' | 'write' | 'manage'
 type Invocation = WorkspaceRuntimeContext & { projectId?: string | null }
@@ -20,8 +20,8 @@ function denied() {
 @Injectable()
 export class WorkspaceRuntimeAccessService {
     constructor(
-        @InjectRepository(PluginApplicationInstallation)
-        private readonly installations: Repository<PluginApplicationInstallation>,
+        @InjectRepository(UserOrganization) private readonly memberships: Repository<UserOrganization>,
+        private readonly applications: ApplicationWorkspacePolicy,
         private readonly workspaces: XpertWorkspaceAccessService,
         private readonly commands: CommandBus
     ) {}
@@ -60,7 +60,7 @@ export class WorkspaceRuntimeAccessService {
             RequestContext.currentUserId() !== userId
         )
             throw denied()
-        const membership = await this.installations.manager.getRepository(UserOrganization).exists({
+        const membership = await this.memberships.exists({
             where: {
                 tenantId,
                 organizationId,
@@ -78,13 +78,8 @@ export class WorkspaceRuntimeAccessService {
             access.workspace.status !== 'active'
         )
             throw denied()
-        const personal = await this.installations.findOneBy({
-            tenantId,
-            organizationId,
-            workspaceId,
-            declaredScope: 'personal'
-        })
-        if (personal && personal.ownerUserId !== userId) throw denied()
+        if (!(await this.applications.allowsPersonalAccess({ tenantId, organizationId, workspaceId, userId })))
+            throw denied()
         return { ...scope, ...access }
     }
 }

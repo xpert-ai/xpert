@@ -289,6 +289,16 @@ describe('Assistant appointments in organization app configuration', () => {
         expect(manager.save).toHaveBeenCalledWith(PluginApplicationInstallation, row)
         expect(manager.insert).toHaveBeenCalledTimes(1)
     })
+    it('uses the appointment transaction for parser changes and aborts readiness on conflict', async () => {
+        const { service, resolved, row, manager } = fixture()
+        manager.findOne.mockResolvedValueOnce({ ...row, status: Status.INITIALIZING })
+        const conflict = new Error('parser changed')
+        const beforeReady = jest.fn().mockRejectedValue(conflict)
+        await expect(service.save(resolved, row, settings, true, undefined, beforeReady)).rejects.toBe(conflict)
+        expect(manager.transaction).toHaveBeenCalledTimes(1)
+        expect(beforeReady).toHaveBeenCalledWith(manager)
+        expect(manager.save).not.toHaveBeenCalled()
+    })
     it('installs the active appointment and its access together, preserves it on retry and clears only its own grants on removal', async () => {
         const { service, row, resolved, terms, manager, repo } = fixture()
         const person = randomUUID(),

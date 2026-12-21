@@ -1,3 +1,5 @@
+import { ApplicationKnowledgebasesService } from './application-knowledgebases.service'
+import { KnowledgebaseApplicationService } from '../../knowledgebase/management/knowledgebase-application.service'
 import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
 import { loadedApplications } from './loaded-applications'
 import {
@@ -56,7 +58,6 @@ describe('PluginApplicationService', () => {
                 {} as never,
                 { validate: jest.fn(), save: jest.fn() } as never,
                 { findOne: jest.fn().mockResolvedValue(null) } as never,
-                {} as never,
                 {} as never,
                 {} as never,
                 {} as never,
@@ -607,9 +608,11 @@ describe('PluginApplicationService', () => {
                 { validate: jest.fn(), save: jest.fn() } as never,
                 installationRepo as never,
                 workspaceRepo as never,
-                knowledgebaseRepo as never,
+                new ApplicationKnowledgebasesService(
+                    installationRepo as never,
+                    new KnowledgebaseApplicationService(knowledgebaseRepo as never, {} as never)
+                ),
                 xpertRepo as never,
-                {} as never,
                 {} as never,
                 {} as never,
                 {} as never,
@@ -754,12 +757,14 @@ describe('PluginApplicationService', () => {
                 { validate: jest.fn(), save: jest.fn() } as never,
                 installationRepo as never,
                 { findOne: jest.fn().mockResolvedValue(hasWorkspace ? existingWorkspace : null) } as never,
-                knowledgebaseRepo as never,
+                new ApplicationKnowledgebasesService(
+                    installationRepo as never,
+                    new KnowledgebaseApplicationService(knowledgebaseRepo as never, knowledgebaseService as never)
+                ),
                 {
                     findOne: jest.fn().mockResolvedValue({ id: 'xpert-1', slug: 'example-app' })
                 } as never,
                 workspaceService as never,
-                knowledgebaseService as never,
                 { validateName: jest.fn().mockResolvedValue(true) } as never,
                 commandBus as never,
                 { execute: jest.fn() } as never,

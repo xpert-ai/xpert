@@ -385,7 +385,18 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
         })
     }
 
+    // Restore the job actor for the full query or retry, including FileAsset authorization.
+    private withUnderstandingActor<T>(input: WorkspaceFileScope, work: () => Promise<T>) {
+        return normalizeOptionalString(input.catalog) === 'workspaces'
+            ? this.runAuthorizedWorkspace(input, 'read', work)
+            : work()
+    }
+
     async getUnderstandingStatus(input: WorkspaceUnderstandingStatusInput): Promise<WorkspaceUnderstandingStatus> {
+        return this.withUnderstandingActor(input, () => this.understandingStatus(input))
+    }
+
+    private async understandingStatus(input: WorkspaceUnderstandingStatusInput) {
         const queryBus = this.requireQueryBus()
         await this.assertUnderstandingAssetVisible(input, 'read')
         const status = await queryBus.execute(
@@ -399,78 +410,86 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
     }
 
     async retryUnderstanding(input: WorkspaceRetryUnderstandingInput): Promise<WorkspaceUnderstandingStatus> {
-        const current = await this.getUnderstandingStatus(input)
-        if (
-            current.status !== 'failed' &&
-            current.vectorIndexStatus !== 'failed' &&
-            current.vectorIndexStatus !== 'unavailable'
-        ) {
-            throw new BadRequestException('Only failed or unavailable file understanding can be retried')
-        }
-        await this.assertUnderstandingAssetVisible(input, 'parse')
-        await this.commandBus.execute(new EnqueueFileParseCommand(input.fileAssetId))
-        return this.getUnderstandingStatus(input)
+        return this.withUnderstandingActor(input, async () => {
+            const current = await this.understandingStatus(input)
+            if (
+                current.status !== 'failed' &&
+                current.vectorIndexStatus !== 'failed' &&
+                current.vectorIndexStatus !== 'unavailable'
+            ) {
+                throw new BadRequestException('Only failed or unavailable file understanding can be retried')
+            }
+            await this.assertUnderstandingAssetVisible(input, 'parse')
+            await this.commandBus.execute(new EnqueueFileParseCommand(input.fileAssetId))
+            return this.understandingStatus(input)
+        })
     }
 
     async validateUnderstandingReferences(
         input: WorkspaceValidateUnderstandingReferencesInput
     ): Promise<WorkspaceValidatedUnderstandingReference[]> {
-        if (!Array.isArray(input.references) || !input.references.length || input.references.length > 120) {
-            throw new BadRequestException('references must contain between 1 and 120 items')
-        }
-        const excerptLength = Math.min(Math.max(input.excerptLength ?? 320, 80), 800)
-        await Promise.all(
-            [...new Set(input.references.map((reference) => reference.fileAssetId))].map((fileAssetId) =>
-                this.assertUnderstandingAssetVisible({ ...input, fileAssetId }, 'read')
+        return this.withUnderstandingActor(input, async () => {
+            if (!Array.isArray(input.references) || !input.references.length || input.references.length > 120) {
+                throw new BadRequestException('references must contain between 1 and 120 items')
+            }
+            const excerptLength = Math.min(Math.max(input.excerptLength ?? 320, 80), 800)
+            await Promise.all(
+                [...new Set(input.references.map((reference) => reference.fileAssetId))].map((fileAssetId) =>
+                    this.assertUnderstandingAssetVisible({ ...input, fileAssetId }, 'read')
+                )
             )
-        )
-        return this.requireQueryBus().execute(
-            new ValidateFileUnderstandingReferencesQuery(
-                input.references,
-                excerptLength,
-                this.resolveUnderstandingScope(input)
+            return this.requireQueryBus().execute(
+                new ValidateFileUnderstandingReferencesQuery(
+                    input.references,
+                    excerptLength,
+                    this.resolveUnderstandingScope(input)
+                )
             )
-        )
+        })
     }
 
     /** Page the existing parsed chunks after verifying FileAsset workspace visibility. */
     async listUnderstandingChunks(
         input: WorkspaceListUnderstandingChunksInput
     ): Promise<WorkspaceUnderstandingChunkPage> {
-        await this.assertUnderstandingAssetVisible(input)
-        const page = Math.max(input.page ?? 1, 1)
-        const pageSize = Math.min(Math.max(input.pageSize ?? 50, 1), 100)
-        const chunks = await this.requireQueryBus().execute(
-            new SearchFileChunksQuery({
-                fileId: input.fileAssetId,
-                limit: pageSize + 1,
-                offset: (page - 1) * pageSize
-            })
-        )
-        const hasMore = chunks.length > pageSize
-        return {
-            fileAssetId: input.fileAssetId,
-            items: chunks.slice(0, pageSize).map((chunk) => this.toUnderstandingChunk(chunk, input.contentLength)),
-            page,
-            pageSize,
-            hasMore
-        }
+        return this.withUnderstandingActor(input, async () => {
+            await this.assertUnderstandingAssetVisible(input)
+            const page = Math.max(input.page ?? 1, 1)
+            const pageSize = Math.min(Math.max(input.pageSize ?? 50, 1), 100)
+            const chunks = await this.requireQueryBus().execute(
+                new SearchFileChunksQuery({
+                    fileId: input.fileAssetId,
+                    limit: pageSize + 1,
+                    offset: (page - 1) * pageSize
+                })
+            )
+            const hasMore = chunks.length > pageSize
+            return {
+                fileAssetId: input.fileAssetId,
+                items: chunks.slice(0, pageSize).map((chunk) => this.toUnderstandingChunk(chunk, input.contentLength)),
+                page,
+                pageSize,
+                hasMore
+            }
+        })
     }
 
     /** Search the platform FileChunk index; no plugin-side embeddings are created. */
     async searchUnderstandingChunks(
         input: WorkspaceSearchUnderstandingChunksInput
     ): Promise<WorkspaceUnderstandingChunk[]> {
-        const query = normalizeOptionalString(input.query)
-        if (!query) {
-            throw new BadRequestException('query is required for file understanding search')
-        }
-        await this.assertUnderstandingAssetVisible(input)
-        const limit = Math.min(Math.max(input.limit ?? 8, 1), 30)
-        const chunks = await this.requireQueryBus().execute(
-            new SearchFileChunksQuery({ fileId: input.fileAssetId, query, limit })
-        )
-        return chunks.map((chunk) => this.toUnderstandingChunk(chunk, input.contentLength))
+        return this.withUnderstandingActor(input, async () => {
+            const query = normalizeOptionalString(input.query)
+            if (!query) {
+                throw new BadRequestException('query is required for file understanding search')
+            }
+            await this.assertUnderstandingAssetVisible(input)
+            const limit = Math.min(Math.max(input.limit ?? 8, 1), 30)
+            const chunks = await this.requireQueryBus().execute(
+                new SearchFileChunksQuery({ fileId: input.fileAssetId, query, limit })
+            )
+            return chunks.map((chunk) => this.toUnderstandingChunk(chunk, input.contentLength))
+        })
     }
 
     /** Resolve a locator without Agent-specific defaults. Prefer scoped APIs in middleware runtimes. */
@@ -923,15 +942,13 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
             if (!authorized?.asset) {
                 throw new Error('File asset access was not resolved')
             }
-            const requestedWorkspaceId = normalizeOptionalString(input.workspaceId)
-            if (normalizeOptionalString(input.catalog) === 'workspaces' || requestedWorkspaceId) {
-                const assetScope = resolveFileAssetWorkspaceVolumeScope(authorized.asset)
-                if (
-                    assetScope?.catalog !== 'workspaces' ||
-                    (requestedWorkspaceId && assetScope.workspaceId !== requestedWorkspaceId)
-                ) {
-                    throw new Error('File asset is outside the requested workspace')
-                }
+            const assetScope = resolveFileAssetWorkspaceVolumeScope(authorized.asset)
+            const shared = normalizeOptionalString(input.catalog) === 'workspaces'
+            if (
+                shared !== (assetScope?.catalog === 'workspaces') ||
+                (shared && assetScope.workspaceId !== normalizeOptionalString(input.workspaceId))
+            ) {
+                throw new Error('File asset is outside the requested workspace')
             }
         } catch {
             throw new BadRequestException('File understanding asset was not found in the current workspace')

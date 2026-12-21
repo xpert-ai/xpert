@@ -1,21 +1,9 @@
-import {
-    applicationLibrariesHealthy,
-    applicationParserChanges,
-    assertApplicationParsers
-} from './application-knowledge-parsers'
-import {
-    ApplicationSystemIntegrationService,
-    selectSystemIntegrations,
-    withSystemIntegrations
-} from './application-system-integration.service'
+import { ApplicationKnowledgebasesService } from './application-knowledgebases.service'
+import { assertApplicationParsers } from './application-knowledge-parsers'
+import { ApplicationSystemIntegrationService } from './application-system-integration.service'
+import { selectSystemIntegrations, withSystemIntegrations } from './application-system-integration-bindings'
 import { assertApplicationPreflight } from './application-preflight'
-import {
-    localized,
-    requestLanguage,
-    requireResourceId,
-    uniqueAssistantName,
-    uniqueKnowledgebaseName
-} from './application-resource-names'
+import { localized, requestLanguage, requireResourceId, uniqueAssistantName } from './application-resource-names'
 import type { RoleSharingQuery, SharingInput } from '../role-sharing/role-sharing.schema'
 import { assertRoleBinding } from '../../copilot/llm-defaults'
 import { AssistantAppointmentService } from '../../assistant-appointment/assistant-appointment.service'
@@ -42,9 +30,6 @@ import {
     AiModelTypeEnum,
     DefaultModelRole,
     IPluginApplicationInstallation,
-    KnowledgeGraphStatus,
-    KnowledgebasePermission,
-    KnowledgebaseTypeEnum,
     ModelFeature,
     PLUGIN_APPLICATION_INSTALLATION_STATUS,
     getPluginApplicationScopes,
@@ -75,8 +60,6 @@ import {
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
-import { Knowledgebase } from '../../knowledgebase/persistence/knowledgebase.entity'
-import { KnowledgebaseService } from '../../knowledgebase/management/knowledgebase.service'
 import { Xpert } from '../../xpert/xpert.entity'
 import { XpertService } from '../../xpert/xpert.service'
 import { PluginTemplateInstallCommand } from '../commands/install-template.command'
@@ -160,12 +143,10 @@ export class PluginApplicationService {
         private readonly installationRepo: Repository<PluginApplicationInstallation>,
         @InjectRepository(XpertWorkspace)
         private readonly workspaceRepo: Repository<XpertWorkspace>,
-        @InjectRepository(Knowledgebase)
-        private readonly knowledgebaseRepo: Repository<Knowledgebase>,
+        private readonly applicationKnowledgebases: ApplicationKnowledgebasesService,
         @InjectRepository(Xpert)
         private readonly xpertRepo: Repository<Xpert>,
         private readonly workspaceService: XpertWorkspaceService,
-        private readonly knowledgebaseService: KnowledgebaseService,
         private readonly xpertService: XpertService,
         private readonly commandBus: CommandBus,
         private readonly queryBus: QueryBus,
@@ -510,76 +491,15 @@ export class PluginApplicationService {
             await this.applicationToolsets.ensure(preparedToolsets, installation, toolsetChanges, options)
             await this.applicationConnectors?.syncManagedReferences(application, installation)
 
-            const knowledgebases: Knowledgebase[] = []
-            const knowledgebaseIds = [...(installation.knowledgebaseIds ?? [])]
-            for (const [index, knowledgebaseConfig] of (application.config.knowledgebases ?? []).entries()) {
-                const sharedId = options.knowledgebaseBindings?.get(knowledgebaseConfig.key)
-                const ref = `knowledgebase:${knowledgebaseConfig.key}`
-                const resourceId = sharedId ?? installation.resourceRefs?.[ref] ?? knowledgebaseIds[index]
-                let knowledgebase = resourceId
-                    ? await this.knowledgebaseRepo.findOne({
-                          where: {
-                              id: resourceId,
-                              ...(!sharedId ? { workspaceId } : {}),
-                              tenantId: installation.tenantId,
-                              organizationId: installation.organizationId
-                          }
-                      })
-                    : null
-                if (sharedId) {
-                    if (
-                        knowledgebaseConfig.documentTransformers ||
-                        !knowledgebase ||
-                        !application.config.resources?.knowledgebases?.imports?.includes(knowledgebaseConfig.key)
-                    )
-                        throw new BadRequestException('application_resource_binding_unavailable')
-                    installation.resourceRefs = {
-                        ...installation.resourceRefs,
-                        [`shared:knowledgebase:${knowledgebaseConfig.key}`]: sharedId
-                    }
-                }
-                const parserConfig = applicationParserChanges(
-                    knowledgebaseConfig,
-                    bindings,
-                    knowledgebase?.parserConfig
-                )
-                if (knowledgebase && parserConfig) {
-                    await this.knowledgebaseService.update(knowledgebase.id, { parserConfig })
-                    knowledgebase.parserConfig = parserConfig
-                }
-                if (!knowledgebase) {
-                    knowledgebase = await this.knowledgebaseService.create({
-                        name: await uniqueKnowledgebaseName(
-                            this.knowledgebaseRepo,
-                            localized(knowledgebaseConfig.name, 'Application Knowledge'),
-                            installation.id
-                        ),
-                        description: localized(knowledgebaseConfig.description, ''),
-                        workspaceId,
-                        type: KnowledgebaseTypeEnum.Standard,
-                        permission:
-                            installation.declaredScope === 'personal' || knowledgebaseConfig.permission === 'private'
-                                ? KnowledgebasePermission.Private
-                                : KnowledgebasePermission.Organization,
-                        ...(parserConfig ? { parserConfig } : {}),
-                        applicationTags: knowledgebaseConfig.applicationTags ?? [],
-                        ...(embeddingModel ? { copilotModel: embeddingModel.config } : {}),
-                        ...(visionModel ? { visionModel: visionModel.config } : {}),
-                        graphRag: knowledgebaseConfig.graphRag ?? { enabled: false },
-                        ...(!knowledgebaseConfig.graphRag?.enabled
-                            ? { graphStatus: KnowledgeGraphStatus.DISABLED }
-                            : {})
-                    })
-                    createdKnowledgebaseIds.push(requireResourceId(knowledgebase.id, 'knowledgebase'))
-                }
-                knowledgebases.push(knowledgebase)
-                installation.resourceRefs = { ...installation.resourceRefs, [ref]: knowledgebase.id }
-                /** Retain unvisited IDs while saving progress so interrupted repairs can reuse them. */
-                knowledgebaseIds[index] = knowledgebase.id
-                installation.knowledgebaseIds = [...knowledgebaseIds]
-                await this.installationRepo.save(installation)
-            }
-            installation.knowledgebaseIds = knowledgebases.map(({ id }) => id)
+            const parserUpdates = await this.applicationKnowledgebases.ensure(installation, application.config, {
+                workspaceId,
+                shared: options.knowledgebaseBindings,
+                bindings,
+                previous: previousResourceState.resourceRefs,
+                embeddingModel: embeddingModel?.config,
+                visionModel: visionModel?.config,
+                createdIds: createdKnowledgebaseIds
+            })
 
             /** Repair missing resources without duplicating a healthy Assistant from the previous attempt. */
             const existingXpert = await this.assistantModels.existingSingle(installation)
@@ -626,25 +546,31 @@ export class PluginApplicationService {
             if (existingXpert && speechToTextModel && !hasApplicationSpeechModel(existingXpert)) {
                 await this.commandBus.execute(XpertPublishCommand.repairSpeechModel(xpertId, speechToTextModel.config))
             }
-            installation.xpertId = xpertId
-            if (settings) installation.organizationSettings = settings
-            installation.status = PLUGIN_APPLICATION_INSTALLATION_STATUS.READY
-            installation.errorCode = null
-            installation.errorMessage = null
-            installation.resourceRefs = {
-                ...withSystemIntegrations(installation, bindings),
-                workspace: workspaceId,
-                assistant: xpertId,
-                ...Object.fromEntries(
-                    (application.config.knowledgebases ?? []).flatMap((config, index) =>
-                        knowledgebases[index]?.id ? [[`knowledgebase:${config.key}`, knowledgebases[index].id]] : []
-                    )
-                )
+            // Failed suite retries retain per-role progress, never an uncommitted integration binding.
+            const ready = Object.assign(new PluginApplicationInstallation(), installation, {
+                xpertId,
+                ...(settings ? { organizationSettings: settings } : {}),
+                status: PLUGIN_APPLICATION_INSTALLATION_STATUS.READY,
+                errorCode: null,
+                errorMessage: null,
+                resourceRefs: {
+                    ...withSystemIntegrations(installation, bindings),
+                    workspace: workspaceId,
+                    assistant: xpertId
+                }
+            })
+            const commitParsers = await this.applicationKnowledgebases.prepareCommit(ready, parserUpdates)
+            if (input.roleAssignments) {
+                await this.appointments.save(resolved, ready, input.roleAssignments, true, sharing, commitParsers)
+            } else if (commitParsers) {
+                await this.installationRepo.manager.transaction(async (manager) => {
+                    await commitParsers(manager)
+                    await manager.getRepository(PluginApplicationInstallation).save(ready)
+                })
+            } else {
+                await this.installationRepo.save(ready)
             }
-            if (input.roleAssignments)
-                await this.appointments.save(resolved, installation, input.roleAssignments, true, sharing)
-            else await this.installationRepo.save(installation)
-            return this.toStatus(installation, xpertSlug)
+            return this.toStatus(ready, xpertSlug)
         } catch (error) {
             // A suite can already have published callers. Retain owned dependencies and
             // per-role receipts so retries cannot duplicate or orphan part of its graph.
@@ -872,7 +798,7 @@ export class PluginApplicationService {
                       }
                   })
                 : Promise.resolve(false),
-            applicationLibrariesHealthy(this.knowledgebaseRepo, installation, application.config)
+            this.applicationKnowledgebases.healthy(installation, application.config)
         ])
         const issue = application.config.systemIntegrations?.length
             ? await this.systemIntegrations.health(application.config.systemIntegrations, installation)
@@ -994,9 +920,7 @@ export class PluginApplicationService {
                 return
             }
         }
-        for (const knowledgebaseId of knowledgebaseIds) {
-            await this.knowledgebaseService.delete(knowledgebaseId).catch(() => undefined)
-        }
+        await this.applicationKnowledgebases.removeCreated(knowledgebaseIds)
     }
 
     /** Finds the one installation bound to the current tenant and organization. */

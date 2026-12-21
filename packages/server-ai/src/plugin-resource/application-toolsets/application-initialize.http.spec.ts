@@ -82,6 +82,16 @@ describe('application initialize HTTP validation', () => {
         expect(service.initialize).toHaveBeenCalledTimes(1)
     })
 
+    it('preserves integration choices and assistant appointments in the same initialization request', async () => {
+        const body = {
+            ...input,
+            roleAssignments: { 'assistant:primary': { roleKey: 'reviewer', appointmentId: null } },
+            systemIntegrations: { data: { kind: 'integration', integrationId: selection.toolsetId } }
+        }
+        expect((await request(body)).ok).toBe(true)
+        expect(service.initialize.mock.calls[0][0]).toEqual(body)
+    })
+
     it('validates notification settings on HTTP and never accepts recipient identities or credentials', async () => {
         const body = {
             pluginName: input.pluginName,

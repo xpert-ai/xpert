@@ -1,3 +1,9 @@
+import { ApplicationWorkspacePolicy } from '../../plugin-resource/application/application-workspace-policy'
+import { EnqueueFileParseCommand } from '../../file-understanding/commands/enqueue-file-parse.command'
+import { SearchFileChunksQuery } from '../../file-understanding/queries/search-file-chunks.query'
+import { ValidateFileUnderstandingReferencesQuery } from '../../file-understanding/queries/validate-file-understanding-references.query'
+import { ResolveAuthorizedFileAssetQuery } from '../../file-understanding/queries/resolve-authorized-file-asset.query'
+import { GetFileUnderstandingStatusQuery } from '../../file-understanding/queries/get-file-understanding-status.query'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,7 +21,7 @@ import {
     DefaultRuntimeCapabilityRegistry,
     RequestContext
 } from '@xpert-ai/plugin-sdk'
-import { createExecutionIdentity, ResolveExecutionIdentityCommand, UserOrganization } from '@xpert-ai/server-core'
+import { createExecutionIdentity, ResolveExecutionIdentityCommand } from '@xpert-ai/server-core'
 import { bindWorkspaceAccess } from '../../shared/agent/middleware-runtime/workspace-access'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { WorkspaceRuntimeAccessService } from './workspace-runtime-access.service'
@@ -64,8 +70,7 @@ function fixture() {
         ])
     }
     const installations = {
-        findOneBy: jest.fn().mockResolvedValue(null),
-        manager: { getRepository: (entity: unknown) => (entity === UserOrganization ? memberships : undefined) }
+        findOneBy: jest.fn().mockResolvedValue(null)
     }
     const workspaces = new XpertWorkspaceAccessService({ findOne: jest.fn().mockResolvedValue(workspace) } as never)
     jest.spyOn(workspaces, 'getAccess').mockImplementation(async () => ({
@@ -74,7 +79,12 @@ function fixture() {
         isTenantShared: false
     }))
     const commands = { execute: jest.fn() }
-    const access = new WorkspaceRuntimeAccessService(installations as never, workspaces, commands as never)
+    const access = new WorkspaceRuntimeAccessService(
+        memberships as never,
+        new ApplicationWorkspacePolicy(installations as never),
+        workspaces,
+        commands as never
+    )
     const members = new WorkspaceAccessRuntimeService(access, memberships as never)
     const source = new DefaultRuntimeCapabilityRegistry()
     source.register(WorkspaceAccessRuntimeCapability, members)
@@ -102,6 +112,14 @@ it('requires a matching actor, active membership, exact organization and persona
             ForbiddenException
         )
     await expect(f.members.current()).rejects.toBeInstanceOf(ForbiddenException)
+    f.installations.findOneBy.mockResolvedValueOnce({ ...f.installation, ownerUserId: actor.userId })
+    await expect(f.members.current(scope)).resolves.toBeDefined()
+    expect(f.installations.findOneBy).toHaveBeenCalledWith({
+        tenantId: actor.tenantId,
+        organizationId: actor.organizationId,
+        workspaceId: scope.workspaceId,
+        declaredScope: 'personal'
+    })
     f.installations.findOneBy.mockResolvedValueOnce({ ...f.installation, ownerUserId: 'other' })
     await expect(f.members.current(scope)).rejects.toBeInstanceOf(ForbiddenException)
     f.workspace.status = 'archived'
@@ -396,4 +414,96 @@ it('round trips workspace files across xperts-bound foreground Assistants and ex
     } finally {
         await rm(root, { recursive: true, force: true })
     }
+})
+
+it('restores the workspace actor for background file operations and rechecks revoked access', async () => {
+    jest.restoreAllMocks()
+    const f = fixture()
+    const ref = { ...actor, kind: 'user' as const }
+    let status = 'ready'
+    f.commands.execute.mockImplementation(async (command) => {
+        if (command instanceof ResolveExecutionIdentityCommand)
+            return createExecutionIdentity({ id: actor.userId, tenantId: actor.tenantId }, ref)
+        if (command instanceof EnqueueFileParseCommand) {
+            expect(RequestContext.currentUserId()).toBe(actor.userId)
+            status = 'queued'
+            return
+        }
+        throw new Error('Unexpected command')
+    })
+    jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
+    const asset = {
+        id: 'a',
+        ...actor,
+        metadata: { workspace: { catalog: 'workspaces', scopeId: scope.workspaceId, relativePath: 'docs/x.md' } }
+    }
+    const access = new FileAssetAccessService(
+        { findOne: jest.fn(async () => asset) } as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never
+    )
+    Object.assign(access, { workspaceAccess: f.access })
+    const query = {
+        execute: jest.fn(async (q) => {
+            if (q instanceof ResolveAuthorizedFileAssetQuery) return access.resolve(q.input)
+            expect(RequestContext.currentUserId()).toBe(actor.userId)
+            if (q instanceof GetFileUnderstandingStatusQuery) return { fileAssetId: 'a', status }
+            if (q instanceof SearchFileChunksQuery || q instanceof ValidateFileUnderstandingReferencesQuery) return []
+            throw new Error('Unexpected query')
+        })
+    }
+    const files = new WorkspaceFilesRuntimeCapabilityService(
+        f.commands as never,
+        {} as never,
+        {} as never,
+        query as never
+    )
+    Object.assign(files, { workspaceAccess: f.access })
+    const job = { ...actor, workspaceId: scope.workspaceId, catalog: 'workspaces' as const, fileAssetId: 'a' }
+    await expect(files.getUnderstandingStatus(job)).resolves.toMatchObject({ status: 'ready' })
+    await expect(files.listUnderstandingChunks(job)).resolves.toMatchObject({ items: [] })
+    await expect(files.searchUnderstandingChunks({ ...job, query: 'example' })).resolves.toEqual([])
+    const references = [{ fileAssetId: 'a', chunkId: 'chunk' }]
+    await expect(files.validateUnderstandingReferences({ ...job, references })).resolves.toEqual([])
+    status = 'failed'
+    await expect(files.retryUnderstanding(job)).resolves.toMatchObject({ status: 'queued' })
+    expect(RequestContext.currentUserId()).toBeFalsy()
+    f.memberships.exists.mockResolvedValue(false)
+    query.execute.mockClear()
+    await expect(files.getUnderstandingStatus(job)).rejects.toThrow(ForbiddenException)
+    expect(query.execute).not.toHaveBeenCalled()
+})
+
+it.each(['xperts', 'user-xperts'] as const)('can reuse the SDK scope for an existing %s asset', async (catalog) => {
+    const asset = {
+        id: 'a',
+        xpertId: 'first',
+        ...actor,
+        metadata: {
+            workspace: { catalog, scopeId: 'first', isolateByUser: catalog === 'user-xperts', relativePath: 'test.txt' }
+        }
+    }
+    const query = {
+        execute: jest.fn(async (q) => {
+            if (q instanceof ResolveAuthorizedFileAssetQuery) return { asset }
+            if (q instanceof GetFileUnderstandingStatusQuery) return { fileAssetId: 'a', status: 'ready' }
+            throw new Error('Unexpected query')
+        })
+    }
+    const files = new WorkspaceFilesRuntimeCapabilityService({} as never, {} as never, {} as never, query as never)
+    const api = files.createScopedApi({
+        ...actor,
+        workspaceId: scope.workspaceId,
+        xpertId: 'first',
+        catalog,
+        scopeId: 'first',
+        isolateByUser: catalog === 'user-xperts'
+    })
+    await expect(api.getUnderstandingStatus({ fileAssetId: 'a' })).resolves.toMatchObject({ status: 'ready' })
+    await expect(api.getUnderstandingStatus({ ...api.scope, fileAssetId: 'a' })).resolves.toMatchObject({
+        status: 'ready'
+    })
 })

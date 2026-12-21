@@ -4,90 +4,15 @@ import type {
     PluginApplicationDocumentTransformerSelection as Transformer,
     PluginApplicationSystemIntegrationOption as Option,
     PluginApplicationSystemIntegrationRequirement as Requirement,
-    PluginApplicationSystemIntegrationSelection as Selection,
     PluginMarketplaceAppSystemIntegrationConfig as Config
 } from '@xpert-ai/contracts'
 import { DocumentTransformerRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
 import { IntegrationService } from '@xpert-ai/server-core'
-import { t } from 'i18next'
 import { In } from 'typeorm'
 import { KnowledgeParserSettingsService } from '../../knowledgebase/parser/parser-settings.service'
+import { matchesBinding, missingBindingCode, readBinding } from './application-system-integration-bindings'
 
 type Installation = Pick<IPluginApplicationInstallation, 'resourceRefs'>
-type ErrorCode = 'system_integration_required' | 'system_integration_unavailable'
-const prefix = 'system-integration:'
-
-export function systemIntegrationError(key: string, code: ErrorCode) {
-    return new BadRequestException({
-        code,
-        key,
-        message: t('server-ai:Error.ApplicationSystemIntegrationRequired', { integrationKey: key })
-    })
-}
-
-function matches(option: Option, selection: Selection) {
-    return option.kind === 'integration'
-        ? selection.kind === 'integration' && option.integrationId === selection.integrationId
-        : selection.kind === 'document-transformer' &&
-              option.transformerType === selection.transformerType &&
-              option.transformerIntegration === selection.transformerIntegration
-}
-
-function saved(key: string, installation?: Installation | null): Selection | undefined {
-    const refs = installation?.resourceRefs
-    const base = prefix + key
-    const integrationId = refs?.[base]
-    if (integrationId) return { kind: 'integration', integrationId }
-    const transformerType = refs?.[base + ':transformer']
-    const transformerIntegration = refs?.[base + ':integration']
-    if (transformerType && transformerIntegration)
-        return { kind: 'document-transformer', transformerType, transformerIntegration }
-}
-
-function missingCode(key: string, installation?: Installation | null): ErrorCode {
-    const base = prefix + key
-    const refs = installation?.resourceRefs
-    return refs?.[base] || refs?.[base + ':transformer'] || refs?.[base + ':integration']
-        ? 'system_integration_unavailable'
-        : 'system_integration_required'
-}
-
-export function selectSystemIntegrations(
-    requirements: Requirement[] = [],
-    input: Record<string, Selection> = {},
-    installation?: Installation | null
-) {
-    const refs: Record<string, string> = {}
-    for (const key of Object.keys(input))
-        if (!requirements.some((item) => item.key === key))
-            throw systemIntegrationError(key, 'system_integration_unavailable')
-    for (const { key, kind, options, selected, optional } of requirements) {
-        const selection = Object.prototype.hasOwnProperty.call(input, key) ? input[key] : selected
-        if (!selection) {
-            if (optional) continue
-            throw systemIntegrationError(key, missingCode(key, installation))
-        }
-        if (kind !== selection.kind || !options.some((option) => matches(option, selection)))
-            throw systemIntegrationError(key, 'system_integration_unavailable')
-        const base = prefix + key
-        if (selection.kind === 'integration') refs[base] = selection.integrationId
-        else {
-            refs[base + ':transformer'] = selection.transformerType
-            refs[base + ':integration'] = selection.transformerIntegration
-        }
-    }
-    return refs
-}
-
-/** Replace only this managed namespace, retaining all other installation receipts. */
-export function withSystemIntegrations(installation: Installation, bindings: Record<string, string>) {
-    return {
-        ...Object.fromEntries(
-            Object.entries(installation.resourceRefs ?? {}).filter(([key]) => !key.startsWith(prefix))
-        ),
-        ...bindings
-    }
-}
 
 @Injectable()
 export class ApplicationSystemIntegrationService {
@@ -152,7 +77,7 @@ export class ApplicationSystemIntegrationService {
         for (const config of configs) {
             const { key, kind, label, description } = config
             const options: Option[] = []
-            const selection = saved(key, installation)
+            const selection = readBinding(key, installation?.resourceRefs)
             if (config.kind === 'integration') {
                 const providers = typeof config.provider === 'string' ? [config.provider] : config.provider
                 for (const item of items) {
@@ -194,7 +119,9 @@ export class ApplicationSystemIntegrationService {
                 description,
                 optional: config.optional === true,
                 options,
-                ...(selection && options.some((option) => matches(option, selection)) ? { selected: selection } : {})
+                ...(selection && options.some((option) => matchesBinding(option, selection))
+                    ? { selected: selection }
+                    : {})
             })
         }
         return result
@@ -204,8 +131,8 @@ export class ApplicationSystemIntegrationService {
         const required = configs.filter((config) => !config.optional)
         const ids: string[] = []
         for (const config of required) {
-            const selected = saved(config.key, installation)
-            if (!selected) return { key: config.key, code: missingCode(config.key, installation) }
+            const selected = readBinding(config.key, installation.resourceRefs)
+            if (!selected) return { key: config.key, code: missingBindingCode(config.key, installation) }
             ids.push(selected.kind === 'integration' ? selected.integrationId : selected.transformerIntegration)
         }
         const requirements = await this.requirements(required, installation, ids)

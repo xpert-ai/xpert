@@ -241,7 +241,8 @@ export class AssistantAppointmentService {
         row: Application,
         input: Assignments,
         initialize = false,
-        sharing?: SharingInput
+        sharing?: SharingInput,
+        beforeReady?: (manager: EntityManager) => Promise<void>
     ) {
         const userId = RequestContext.currentUserId()
         const tenantId = RequestContext.currentTenantId()
@@ -336,7 +337,10 @@ export class AssistantAppointmentService {
                         updatedById: userId
                     }))
                 )
-            if (initialize) await manager.save(PluginApplicationInstallation, target)
+            if (initialize) {
+                await beforeReady?.(manager)
+                await manager.save(PluginApplicationInstallation, target)
+            }
         })
     }
 }

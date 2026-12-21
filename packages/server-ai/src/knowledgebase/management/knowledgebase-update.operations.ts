@@ -68,6 +68,33 @@ interface KnowledgebaseUpdateOperationsContext {
 export class KnowledgebaseUpdateOperations {
     constructor(private readonly context: KnowledgebaseUpdateOperationsContext) {}
 
+    private async validateParserChanges(current: Knowledgebase, changes: Partial<Knowledgebase>) {
+        if (current.type === KnowledgebaseTypeEnum.Standard && changes.parserConfig) {
+            changes.structure = await this.context.parserSettings.validateSettings(changes.parserConfig)
+        }
+        if (changes.structure && changes.structure !== current.structure) {
+            await this.assertChunkStructureChange(current, changes.structure)
+        }
+    }
+
+    async prepareApplicationParser(id: string, parserConfig: Knowledgebase['parserConfig']) {
+        await this.context.resourceAccess?.authorize(id, 'manage')
+        const current = await this.context.assertKnowledgebaseWriteAccess(id)
+        if (current.type !== KnowledgebaseTypeEnum.Standard || !parserConfig)
+            throw invalidKnowledgeParserConfig('parserConfig')
+        const changes: Partial<Knowledgebase> = { parserConfig }
+        await this.validateParserChanges(current, changes)
+        return {
+            id,
+            previous: current.parserConfig,
+            previousStructure: current.structure,
+            updatedAt: current.updatedAt,
+            structure: changes.structure,
+            parserConfig,
+            updatedById: RequestContext.currentUserId()
+        }
+    }
+
     async updateKnowledgebase(
         id: string,
         entity: Partial<Knowledgebase>,
@@ -155,12 +182,7 @@ export class KnowledgebaseUpdateOperations {
                 })
             )
         }
-        if (_entity.type === KnowledgebaseTypeEnum.Standard && changes.parserConfig) {
-            changes.structure = await this.context.parserSettings.validateSettings(changes.parserConfig)
-        }
-        if (changes.structure && changes.structure !== _entity.structure) {
-            await this.assertChunkStructureChange(_entity, changes.structure)
-        }
+        await this.validateParserChanges(_entity, changes)
         assertNoClientWikiState(changes)
         if (
             _entity.type === KnowledgebaseTypeEnum.FAQ &&

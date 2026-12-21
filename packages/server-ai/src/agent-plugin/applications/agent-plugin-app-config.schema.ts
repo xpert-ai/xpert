@@ -5,6 +5,7 @@ import {
     type AgentPluginAppConfig
 } from '@xpert-ai/contracts'
 import { z } from 'zod/v3'
+import { invalidDocumentTransformer } from '../../shared/application-document-transformers'
 
 const text = z.union([
     z.string().trim().min(1).max(20000),
@@ -14,22 +15,6 @@ const key = z
     .string()
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
     .max(64)
-export function invalidDocumentTransformer(
-    config: Pick<AgentPluginAppConfig, 'knowledgebases' | 'systemIntegrations'>
-) {
-    for (const library of config.knowledgebases ?? []) {
-        for (const [fileType, key] of Object.entries(library.documentTransformers ?? {})) {
-            const integration = config.systemIntegrations?.find((item) => item.key === key)
-            if (
-                !/^[a-z0-9]+$/.test(fileType) ||
-                integration?.kind !== 'document-transformer' ||
-                !(integration.fileTypes ?? ['pdf']).includes(fileType)
-            )
-                return key
-        }
-    }
-}
-
 const integrationName = z.string().trim().min(1)
 const integrationFields = {
     key: integrationName.max(64).refine((value) => value !== '__proto__' && !/:(transformer|integration)$/.test(value)),
