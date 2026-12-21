@@ -27,6 +27,7 @@ import { ProjectPipelineManagedStartService } from '../runtime/pipeline-managed-
 import { ProjectPipelineAssistantBridgeService } from '../runtime/pipeline-assistant-bridge.service'
 import { ProjectPipelineBindingsService } from './pipeline-bindings.service'
 import { ProjectPipelineRuntimeBridgeService } from '../runtime/pipeline-runtime-bridge.service'
+import { ProjectPluginRead } from '../../../agent-plugin/catalog/project-plugin-read'
 import { ListAgentProjectAppsQuery, type InstalledProjectApp } from '../../../agent-plugin/projects/queries/index'
 import { RetainAgentProjectAppCommand } from '../../../agent-plugin/projects/commands/index'
 import {
@@ -427,7 +428,13 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
                 }
             ]
         })
-        expect(queries.execute).toHaveBeenCalledWith(new ListAgentProjectAppsQuery())
+        const appsQuery = queries.execute.mock.calls.find(([q]) => q instanceof ListAgentProjectAppsQuery)?.[0]
+        const templatesQuery = queries.execute.mock.calls.find(
+            ([q]) => q instanceof ListAgentPipelineTemplatesQuery
+        )?.[0]
+        expect(appsQuery).toEqual(new ListAgentProjectAppsQuery(false, expect.any(ProjectPluginRead)))
+        expect(templatesQuery.read).toBe(appsQuery.read)
+        expect(assistants.eligible.mock.calls[0][2].plugins).toBe(appsQuery.read)
         expect(commands.execute).not.toHaveBeenCalled()
         access.listReadable.mockResolvedValue([
             { applicationKey: 'other', projectTypeKey: 'production', canManage: true, assistantIds: [] }

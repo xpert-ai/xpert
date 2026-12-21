@@ -52,12 +52,23 @@ export function readInstalledPluginDetails(
     repository: Repository<AgentPluginPackage>,
     scope: AgentPluginScope,
     ids: string[],
-    contribution?: 'appConfig' | 'templates'
+    contribution?: 'appConfig' | 'templates' | 'project'
 ): Promise<AgentPluginPackage[]> {
     if (!ids.length) return Promise.resolve([])
     const id = In([...new Set(ids)])
-    const filter = contribution
-        ? { descriptor: Raw((alias) => `jsonb_exists(${alias}, :contribution)`, { contribution }) }
-        : {}
-    return repository.find({ where: visibleAgentPluginScopes(scope).map((where) => ({ ...where, id, ...filter })) })
+    const filter =
+        contribution === 'project'
+            ? {
+                  descriptor: Raw(
+                      (alias) =>
+                          `(jsonb_exists(${alias}, 'pipelineTemplates') OR jsonb_exists(${alias}, 'projectApps') OR jsonb_exists(jsonb_extract_path(${alias}, 'extension'), 'projectTypes'))`
+                  )
+              }
+            : contribution
+              ? { descriptor: Raw((alias) => `jsonb_exists(${alias}, :contribution)`, { contribution }) }
+              : {}
+    return repository.find({
+        where: visibleAgentPluginScopes(scope).map((where) => ({ ...where, id, ...filter })),
+        ...(contribution === 'project' ? { order: { createdAt: 'DESC' as const, id: 'ASC' as const } } : {})
+    })
 }

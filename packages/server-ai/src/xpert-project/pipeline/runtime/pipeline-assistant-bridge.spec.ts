@@ -136,6 +136,7 @@ async function fixture(ownerType = UserType.COMMUNICATION) {
         }
     )
     const assertCanUseXpert = jest.fn()
+    const getPublishedXpertInTenant = jest.fn().mockResolvedValue(assistant)
     const module = await Test.createTestingModule({
         providers: [
             ProjectPipelineAssistantBridgeService,
@@ -152,7 +153,7 @@ async function fixture(ownerType = UserType.COMMUNICATION) {
                 useValue: { createQueryBuilder: () => query }
             },
             { provide: XpertProjectAccessService, useValue: { assertCanUseXpert } },
-            { provide: PublishedXpertAccessService, useValue: { getPublishedXpertInTenant: async () => assistant } },
+            { provide: PublishedXpertAccessService, useValue: { getPublishedXpertInTenant } },
             { provide: ProjectPipelineOperationStore, useValue: {} },
             { provide: ProjectPipelineRuntimeAdapterRegistry, useValue: { resolve: () => ({ collect }) } },
             { provide: XPERT_RUNTIME_CAPABILITIES_TOKEN, useValue: { require: () => ({ getTaskStatus }) } },
@@ -170,7 +171,14 @@ async function fixture(ownerType = UserType.COMMUNICATION) {
                 expect(RequestContext.currentUserId()).toBe(scope.actor.userId)
             }
         })
+    const candidate = (context: ProjectPipelineContext = scope) =>
+        runWithExecutionIdentity(ownerIdentity, () =>
+            module.get(ProjectPipelineAssistantBridgeService).candidate(context, assistant.id)
+        )
     return {
+        candidate,
+        assistant,
+        getPublishedXpertInTenant,
         observe,
         scope,
         executorId,
@@ -185,6 +193,57 @@ async function fixture(ownerType = UserType.COMMUNICATION) {
         native
     }
 }
+
+describe('Pipeline Assistant catalog candidates', () => {
+    it('uses a single authorized publication for the display name and version, and reads again on the next lookup', async () => {
+        const f = await fixture(UserType.USER)
+        f.getPublishedXpertInTenant
+            .mockResolvedValueOnce({ ...f.assistant, title: 'Writer', name: 'internal' })
+            .mockResolvedValueOnce({ ...f.assistant, name: 'Editor', version: '2' })
+        await expect(f.candidate()).resolves.toEqual({ id: f.assistant.id, name: 'Writer', publishedVersion: '1' })
+        expect(f.getPublishedXpertInTenant).toHaveBeenCalledTimes(1)
+        expect(f.getPublishedXpertInTenant).toHaveBeenCalledWith(f.assistant.id)
+        await expect(f.candidate()).resolves.toEqual({ id: f.assistant.id, name: 'Editor', publishedVersion: '2' })
+        expect(f.getPublishedXpertInTenant).toHaveBeenCalledTimes(2)
+        expect(f.assertCanUseXpert).toHaveBeenCalledTimes(2)
+    })
+
+    it('rechecks project access before reading the publication and propagates revocation', async () => {
+        const f = await fixture()
+        await expect(f.candidate()).resolves.toEqual({
+            id: f.assistant.id,
+            name: f.assistant.id,
+            publishedVersion: '1'
+        })
+        const denied = new ForbiddenException()
+        f.assertCanUseXpert.mockRejectedValueOnce(denied)
+        await expect(f.candidate()).rejects.toBe(denied)
+        expect(f.assertCanUseXpert).toHaveBeenCalledTimes(2)
+        expect(f.getPublishedXpertInTenant).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['tenantId', 'organizationId', 'workspaceId'] as const)(
+        'rejects an invalid publication %s',
+        async (field) => {
+            const f = await fixture()
+            f.getPublishedXpertInTenant.mockResolvedValueOnce({
+                ...f.assistant,
+                [field]: field === 'workspaceId' ? null : randomUUID()
+            })
+            await expect(f.candidate()).rejects.toMatchObject({ response: { code: 'EXECUTOR_SCOPE_MISMATCH' } })
+            expect(f.getPublishedXpertInTenant).toHaveBeenCalledTimes(1)
+        }
+    )
+
+    it('rejects an actor mismatch before any project or publication read', async () => {
+        const f = await fixture()
+        await expect(
+            f.candidate({ ...f.scope, actor: { ...f.scope.actor, userId: randomUUID() } })
+        ).rejects.toMatchObject({ response: { code: 'EXECUTOR_ACTOR_CONTEXT_MISMATCH' } })
+        expect(f.assertCanUseXpert).not.toHaveBeenCalled()
+        expect(f.getPublishedXpertInTenant).not.toHaveBeenCalled()
+    })
+})
 
 describe('Pipeline Assistant output read identity', () => {
     it('uses the persisted executor for status and output reads without rewriting the run owner or context', async () => {

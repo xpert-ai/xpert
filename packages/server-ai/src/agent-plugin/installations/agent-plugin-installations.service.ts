@@ -19,6 +19,7 @@ import {
 import { SkillPackage } from '../../skill-package/skill-package.entity'
 import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
 import { agentPluginScope, agentPluginScopeWhere, visibleAgentPluginScopes } from '../shared/agent-plugin-scope'
+import type { ProjectPluginRead } from '../catalog/project-plugin-read'
 import { importedPluginBinding, installedPluginBindings } from '../catalog/installed-plugin-catalog'
 import { connectorMcpAuth, portableMcpSchema } from '../connectors/agent-plugin-mcp'
 import { readInstalledPluginDetails, readInstalledPluginInventory } from '../catalog/installed-plugin-inventory'
@@ -107,6 +108,10 @@ export class AgentPluginInstallationsService {
             binding,
             pkg: binding.definition.kind === 'agent_plugin' ? byId.get(binding.definition.packageId)! : undefined
         }))
+    }
+
+    projectCatalog(read: ProjectPluginRead) {
+        return read.load(this.packages, this.bindings)
     }
 
     catalogPackages(ids: string[]) {

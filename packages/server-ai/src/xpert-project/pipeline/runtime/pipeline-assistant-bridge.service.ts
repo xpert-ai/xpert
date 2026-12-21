@@ -1,7 +1,7 @@
 import { isProjectPipelineOutputRejection } from '@xpert-ai/plugin-sdk'
 import { CommandBus } from '@nestjs/cqrs'
 import { UserType, type ProjectPipelineConfiguration } from '@xpert-ai/contracts'
-import { ProjectPipelineAppointmentsService } from './pipeline-appointments.service'
+import { ProjectPipelineAppointmentsService, type AppointmentCatalogRead } from './pipeline-appointments.service'
 import { runWithExecutionIdentity } from '@xpert-ai/server-core'
 import { ResolveAssistantPrincipalCommand } from '../../../xpert/assistant-principal/resolve-assistant-principal.command'
 import { Inject, Injectable } from '@nestjs/common'
@@ -46,8 +46,8 @@ export class ProjectPipelineAssistantBridgeService {
         private readonly appointments: ProjectPipelineAppointmentsService
     ) {}
 
-    eligible(context: ProjectPipelineContext, config: ProjectPipelineConfiguration) {
-        return this.appointments.eligible(context, config)
+    eligible(context: ProjectPipelineContext, config: ProjectPipelineConfiguration, read?: AppointmentCatalogRead) {
+        return this.appointments.eligible(context, config, read)
     }
 
     async checkConfiguration(context: ProjectPipelineContext, config: ProjectPipelineConfiguration) {
@@ -70,6 +70,17 @@ export class ProjectPipelineAssistantBridgeService {
     }
 
     async resolve(context: ProjectPipelineContext, selectionKey: string) {
+        const { target } = await this.resolveAuthorizedAssistant(context, selectionKey)
+        return target
+    }
+
+    async candidate(context: ProjectPipelineContext, selectionKey: string) {
+        // Project the name and version from the same authorized publication, even during a concurrent publish.
+        const { target, name } = await this.resolveAuthorizedAssistant(context, selectionKey)
+        return { id: target.xpertId, name, publishedVersion: target.publishedVersion }
+    }
+
+    private async resolveAuthorizedAssistant(context: ProjectPipelineContext, selectionKey: string) {
         // Queue processing restores this actor. An explicit capability actor cannot override a different credential audience.
         if (
             RequestContext.currentUserId() !== context.actor.userId ||
@@ -91,21 +102,16 @@ export class ProjectPipelineAssistantBridgeService {
         )
             throw pipelineProjectionConflict('EXECUTOR_SCOPE_MISMATCH')
         return {
-            userId:
-                RequestContext.currentUser()?.type === UserType.COMMUNICATION ? assistant.userId : context.actor.userId,
-            xpertId: assistant.id,
-            workspaceId: assistant.workspaceId,
-            publishedVersion: assistant.version || assistant.id
-        }
-    }
-
-    async candidate(context: ProjectPipelineContext, selectionKey: string) {
-        const target = await this.resolve(context, selectionKey)
-        const assistant = await this.published.getPublishedXpertInTenant(target.xpertId)
-        return {
-            id: target.xpertId,
-            name: assistant.title || assistant.name || assistant.id,
-            publishedVersion: target.publishedVersion
+            target: {
+                userId:
+                    RequestContext.currentUser()?.type === UserType.COMMUNICATION
+                        ? assistant.userId
+                        : context.actor.userId,
+                xpertId: assistant.id,
+                workspaceId: assistant.workspaceId,
+                publishedVersion: assistant.version || assistant.id
+            },
+            name: assistant.title || assistant.name || assistant.id
         }
     }
 

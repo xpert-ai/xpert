@@ -1,3 +1,8 @@
+import { ProjectPluginRead } from '../catalog/project-plugin-read'
+import { ListAgentProjectAppsHandler } from '../projects/queries/handlers/list-project-apps.handler'
+import { ListAgentProjectAppsQuery } from '../projects/queries/list-project-apps.query'
+import { ListAgentPluginProjectTypesHandler } from '../projects/queries/handlers/list-project-types.handler'
+import { ListAgentPluginProjectTypesQuery } from '../projects/queries/list-project-types.query'
 // Run against disposable PostgreSQL; all state is isolated in a random schema and private filesystem root.
 jest.mock('i18next', () => ({ t: (key: string, options?: { reason?: string }) => options?.reason ?? key }))
 jest.mock('../persistence/agent-plugin.entity', () => ({
@@ -272,6 +277,71 @@ suite('Pipeline publication: real PostgreSQL, immutable files and durable receip
         setConfig(previousConfig)
     })
     const publish = (requestId: string = randomUUID()) => publication.publish(scope, { directory: 'draft', requestId })
+    it('uses one scoped inventory for project discovery, preserves pinned versions and observes revocation on the next listing', async () => {
+        const old = await publish()
+        await writePipelineTemplateFixture(source, '2.0.0')
+        const latest = await publish()
+        const read = new ProjectPluginRead()
+        const apps = new ListAgentProjectAppsHandler(installations)
+        const types = new ListAgentPluginProjectTypesHandler(installations)
+        const load = jest.spyOn(installations, 'installedCatalog')
+        const repo = database.getRepository(AgentPluginPackage)
+        const details = jest.spyOn(repo, 'find')
+        const inventory = jest.spyOn(repo, 'createQueryBuilder')
+        await apps.execute(new ListAgentProjectAppsQuery(false, read))
+        await types.execute(new ListAgentPluginProjectTypesQuery(read))
+        const templates = await listTemplates.execute(new ListAgentPipelineTemplatesQuery(undefined, false, read))
+        expect(templates.map((entry) => entry.reference)).toEqual([latest.templates[0]])
+        const resolved = await resources.resolve(latest.templates[0], undefined, read)
+        expect(resolved.reference).toEqual(latest.templates[0])
+        expect(load).not.toHaveBeenCalled()
+        expect(inventory.mock.calls.filter(([alias]) => alias === 'pkg')).toHaveLength(1)
+        expect(details).toHaveBeenCalledTimes(1)
+        expect((await resources.resolve(old.templates[0], undefined, read)).reference).toEqual(old.templates[0])
+        const all = await listTemplates.execute(
+            new ListAgentPipelineTemplatesQuery(undefined, true, new ProjectPluginRead(true))
+        )
+        expect(all.map((item) => item.template.declaration.version).sort()).toEqual(['1.0.0', '2.0.0'])
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValueOnce(randomUUID())
+        await expect(types.execute(new ListAgentPluginProjectTypesQuery(read))).rejects.toThrow()
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValueOnce(randomUUID())
+        await expect(apps.execute(new ListAgentProjectAppsQuery(false, read))).rejects.toThrow()
+        await plugins.setEnabled(latest.reference.bindingId, false)
+        const next = new ProjectPluginRead(true)
+        expect(await listTemplates.execute(new ListAgentPipelineTemplatesQuery(undefined, true, next))).toEqual([])
+        await expect(resources.resolve(old.templates[0], undefined, next)).rejects.toThrow()
+    })
+
+    it('resolves organization precedence before restricting the project contributions', async () => {
+        const receipt = await publish()
+        const repo = database.getRepository(AgentPluginPackage)
+        const pkg = await repo.findOneByOrFail({ id: receipt.packageId })
+        const tenant = { ...pkg, id: randomUUID(), organizationId: null, digest: randomUUID() }
+        await repo.save(tenant)
+        const upgrade = {
+            ...pkg,
+            id: randomUUID(),
+            digest: randomUUID(),
+            createdAt: new Date(Date.now() + 60000),
+            descriptor: {
+                ...pkg.descriptor,
+                pipelineTemplates: undefined,
+                projectApps: undefined,
+                extension: undefined
+            }
+        }
+        await repo.save(upgrade)
+        const current = await installations.projectCatalog(new ProjectPluginRead())
+        expect(current.current.map((row) => row.pkg.descriptor.name)).not.toContain(pkg.descriptor.name)
+        const versions = await installations.projectCatalog(new ProjectPluginRead(true))
+        expect(versions.versions.packages.map((row) => row.id)).toContain(pkg.id)
+        expect(versions.versions.packages.map((row) => row.id)).not.toContain(tenant.id)
+        const elsewhere = jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(randomUUID())
+        const other = await installations.projectCatalog(new ProjectPluginRead())
+        expect(other.current.map((row) => row.pkg.id)).toContain(tenant.id)
+        elsewhere.mockRestore()
+    })
+
     it('manages historical versions, verifies files, retries copies and preserves edited destinations', async () => {
         const one = await publish()
         await writePipelineTemplateFixture(source, '2.0.0')
@@ -558,6 +628,7 @@ suite('Pipeline publication: real PostgreSQL, immutable files and durable receip
         const pkg = await database.getRepository(AgentPluginPackage).findOneByOrFail({ id: receipt.packageId })
         await writeFile(join(pkg.rootPath, 'skills/example/produce.md'), 'tampered')
         await expect(resources.read(receipt.templates[0], 'skills/example/produce.md')).rejects.toThrow()
+        await expect(resources.resolve(receipt.templates[0], undefined, new ProjectPluginRead())).rejects.toThrow()
     })
     const legacy = process.env.AGENT_PLUGIN_LEGACY_FIXTURE
     ;(legacy ? it : it.skip)(

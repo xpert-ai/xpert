@@ -1,3 +1,4 @@
+import type { ProjectPluginRead } from '../../catalog/project-plugin-read'
 import type { AgentProjectApp, AgentProjectAppReference } from '@xpert-ai/contracts'
 
 export interface InstalledProjectApp {
@@ -8,5 +9,8 @@ export interface InstalledProjectApp {
 
 /** Uses authenticated RequestContext, never a package-supplied tenant or organization. */
 export class ListAgentProjectAppsQuery {
-    constructor(readonly verifyFiles = false) {}
+    constructor(
+        readonly verifyFiles = false,
+        readonly read?: ProjectPluginRead
+    ) {}
 }

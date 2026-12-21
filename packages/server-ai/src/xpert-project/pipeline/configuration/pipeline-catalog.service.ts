@@ -1,4 +1,5 @@
 import { capabilityMethodFor } from '../../../shared/runtime/capability-method'
+import { ProjectPluginRead } from '../../../agent-plugin/catalog/project-plugin-read'
 import type { IXpert } from '@xpert-ai/contracts'
 import type { XpertProject } from '../../entities/project.entity'
 import { XpertProjectTypeService } from '../../services/project-type.service'
@@ -63,13 +64,14 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
     private async catalog(
         context: ProjectPipelineContext,
         reference?: AgentPipelineTemplateReference,
-        includeVersions = false
+        includeVersions = false,
+        read?: ProjectPluginRead
     ) {
         const apps = await this.queryBus.execute<ListAgentProjectAppsQuery, InstalledProjectApp[]>(
-            new ListAgentProjectAppsQuery()
+            new ListAgentProjectAppsQuery(false, read)
         )
         const templates = await this.queryBus.execute<ListAgentPipelineTemplatesQuery, InstalledPipelineTemplate[]>(
-            new ListAgentPipelineTemplatesQuery(reference, includeVersions)
+            new ListAgentPipelineTemplatesQuery(reference, includeVersions, read)
         )
         return [
             ...this.contributions.listForActor(context.actor).map((contribution) => ({
@@ -123,7 +125,9 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         if (!access.canManage) return { canManage: false, items: [], ...commandMetadata }
         const candidates = new Map<string, Awaited<ReturnType<typeof this.assistants.candidate>> | null>()
         const items: ProjectPipelineCatalog['items'] = []
-        for (const { contribution } of await this.catalog(context, undefined, includeVersions)) {
+        const members = new Set(access.assistantIds)
+        const read = { context, plugins: new ProjectPluginRead(includeVersions) }
+        for (const { contribution } of await this.catalog(context, undefined, includeVersions, read.plugins)) {
             for (const declaration of contribution.configurations) {
                 if (!isProjectPipelineApplicable(declaration.template, access)) continue
                 const entry = pipelineConfigurationDefaults(
@@ -132,8 +136,7 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
                 )
                 if (!canReadProjectPipelineConfiguration(entry.configuration, input, entry.form)) continue
                 const assistants: ProjectPipelineCatalog['items'][number]['assistants'] = []
-                const members = new Set(access.assistantIds)
-                for (const row of await this.assistants.eligible(context, entry.configuration)) {
+                for (const row of await this.assistants.eligible(context, entry.configuration, read)) {
                     if (!members.has(row.xpertId)) continue
                     if (!candidates.has(row.xpertId)) {
                         try {

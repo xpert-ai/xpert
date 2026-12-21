@@ -1,3 +1,5 @@
+import { ProjectPluginRead } from '../../../agent-plugin/catalog/project-plugin-read'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { QueryBus } from '@nestjs/cqrs'
@@ -79,6 +81,43 @@ async function fixture() {
 }
 
 describe('Project Assistant appointments', () => {
+    it('shares the project, type and appointments only within one listing while checking each template', async () => {
+        const { module, service, context, current, execute, config, source } = await fixture()
+        try {
+            jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(context.actor.tenantId)
+            jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(context.actor.organizationId)
+            const read = { context, plugins: new ProjectPluginRead() }
+            const types = jest.spyOn(module.get(XpertProjectTypeService), 'resolve')
+            const projects = module.get(getRepositoryToken(XpertProject))
+            execute.mockResolvedValueOnce([
+                current,
+                { ...current, roleKey: 'unrelated' },
+                { ...current, installationId: randomUUID() }
+            ])
+            await expect(service.eligible(context, config, read)).resolves.toEqual([current])
+            await expect(service.eligible(context, config, read)).resolves.toEqual([current])
+            const other = structuredClone(config)
+            other.binding.templateRef = 'other@1.0.0'
+            other.template.key = 'other'
+            await expect(service.eligible(context, other, read)).resolves.toEqual([])
+            await expect(service.eligible({ ...context, projectId: randomUUID() }, config, read)).rejects.toThrow()
+            expect(projects.findOne).toHaveBeenCalledTimes(1)
+            expect(types).toHaveBeenCalledTimes(1)
+            expect(execute).toHaveBeenCalledTimes(1)
+            execute.mockResolvedValue([])
+            await expect(
+                service.eligible(context, config, { context, plugins: new ProjectPluginRead() })
+            ).resolves.toEqual([])
+            expect(execute).toHaveBeenCalledTimes(2)
+            expect(types).toHaveBeenCalledTimes(2)
+            source.pluginName = 'different-provider'
+            await expect(service.eligible(context, config, read)).resolves.toEqual([])
+        } finally {
+            jest.restoreAllMocks()
+            await module.close()
+        }
+    })
+
     it('rechecks the persisted slot after dismissal, reappointment and changes of role, app or Assistant', async () => {
         const { module, service, context, current, execute } = await fixture()
         try {

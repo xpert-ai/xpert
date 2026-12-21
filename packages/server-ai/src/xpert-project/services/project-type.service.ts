@@ -1,3 +1,4 @@
+import type { ProjectPluginRead } from '../../agent-plugin/catalog/project-plugin-read'
 import { AIPermissionsEnum, type I18nText } from '@xpert-ai/contracts'
 // Invariants: classification is immutable during reconciliation. Plugin providers
 // verify persisted business links; display snapshots never authorize app execution.
@@ -63,7 +64,7 @@ export class XpertProjectTypeService {
     ) {}
 
     /** Resolve types from effective loaded plugins, retaining provenance for provider validation. */
-    async catalog(): Promise<RegisteredType[]> {
+    async catalog(read?: ProjectPluginRead): Promise<RegisteredType[]> {
         const result: RegisteredType[] = [
             {
                 ...GENERAL_PROJECT_TYPE,
@@ -119,7 +120,7 @@ export class XpertProjectTypeService {
         }
         const types = this.queryBus
             ? await this.queryBus.execute<ListAgentPluginProjectTypesQuery, InstalledProjectType[]>(
-                  new ListAgentPluginProjectTypesQuery()
+                  new ListAgentPluginProjectTypesQuery(read)
               )
             : []
         for (const type of types)
@@ -157,11 +158,11 @@ export class XpertProjectTypeService {
     }
 
     /** Resolve stable keys against live registrations; snapshots cannot restore an unavailable type. */
-    async resolve(ref: XpertProjectTypeRef): Promise<RegisteredType> {
+    async resolve(ref: XpertProjectTypeRef, read?: ProjectPluginRead): Promise<RegisteredType> {
         if (typeof ref?.applicationKey !== 'string' || typeof ref?.projectTypeKey !== 'string') {
             throw new BadRequestException(t('server-ai:Error.ProjectTypeInvalid'))
         }
-        const type = (await this.catalog()).find(
+        const type = (await this.catalog(read)).find(
             (item) => item.applicationKey === ref.applicationKey && item.projectTypeKey === ref.projectTypeKey
         )
         if (!type) throw new NotFoundException(t('server-ai:Error.ProjectTypeUnavailable'))

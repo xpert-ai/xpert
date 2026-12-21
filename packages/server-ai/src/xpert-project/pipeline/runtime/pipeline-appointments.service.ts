@@ -1,5 +1,6 @@
 // The app is derived from the registered template and the persisted project's installation.
 // Never replace a revoked appointment with the current appointment of the same Assistant.
+import type { ProjectPluginRead } from '../../../agent-plugin/catalog/project-plugin-read'
 import { Injectable } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -31,6 +32,15 @@ import {
 import { pipelineDigest } from '../persistence/pipeline-identity'
 import { pipelineProjectionConflict } from '../projection/pipeline-projection.errors'
 
+// Owned by a single list() invocation. Configuration, retry and execution never pass this object.
+export type AppointmentCatalogRead = {
+    readonly context: ProjectPipelineContext
+    readonly plugins: ProjectPluginRead
+    project?: XpertProject | null
+    type?: Awaited<ReturnType<XpertProjectTypeService['resolve']>>
+    appointments?: EffectiveAppointment[]
+}
+
 type Configuration = Pick<ProjectPipelineConfiguration, 'template' | 'binding'>
 type Executor = NonNullable<ProjectPipelineBinding['executorBindings']>[string]
 const denied = () => pipelineProjectionConflict('ASSISTANT_APPOINTMENT_UNAVAILABLE')
@@ -50,7 +60,13 @@ export class ProjectPipelineAppointmentsService {
         private readonly queries: QueryBus
     ) {}
 
-    private async owns(context: ProjectPipelineContext, config: Configuration, pluginName: string, scopeKey?: string) {
+    private async owns(
+        context: ProjectPipelineContext,
+        config: Configuration,
+        pluginName: string,
+        scopeKey?: string,
+        plugins?: ProjectPluginRead
+    ) {
         const { template, binding } = config
         const matches = (source: Configuration) =>
             pipelineDigest(source.template) === pipelineDigest(template) &&
@@ -61,7 +77,7 @@ export class ProjectPipelineAppointmentsService {
         if (binding.parameters.pipelineTemplate !== undefined) {
             const ref = agentPipelineTemplateReferenceSchema.parse(binding.parameters.pipelineTemplate)
             const items = await this.queries.execute<ListAgentPipelineTemplatesQuery, InstalledPipelineTemplate[]>(
-                new ListAgentPipelineTemplatesQuery(ref)
+                new ListAgentPipelineTemplatesQuery(ref, false, plugins)
             )
             return items.some(
                 (item) =>
@@ -72,7 +88,7 @@ export class ProjectPipelineAppointmentsService {
         }
         if (binding.parameters.agentProjectApp !== undefined) {
             const apps = await this.queries.execute<ListAgentProjectAppsQuery, InstalledProjectApp[]>(
-                new ListAgentProjectAppsQuery()
+                new ListAgentProjectAppsQuery(false, plugins)
             )
             return apps.some(
                 (item) =>
@@ -92,14 +108,23 @@ export class ProjectPipelineAppointmentsService {
         })
     }
 
-    async eligible(context: ProjectPipelineContext, config: Configuration): Promise<EffectiveAppointment[]> {
+    async eligible(
+        context: ProjectPipelineContext,
+        config: Configuration,
+        read?: AppointmentCatalogRead
+    ): Promise<EffectiveAppointment[]> {
+        if (read && read.context !== context) throw denied()
         const roles = new Set(slots(config.binding).map(([, executor]) => executor.roleKey))
         const { tenantId, organizationId } = context.actor
         if (!roles.size || !organizationId) return []
-        const project = await this.projects.findOne({
-            select: { applicationKey: true, projectTypeKey: true, applicationInstallationId: true },
-            where: { tenantId, organizationId, id: context.projectId }
-        })
+        const project =
+            read?.project !== undefined
+                ? read.project
+                : await this.projects.findOne({
+                      select: { applicationKey: true, projectTypeKey: true, applicationInstallationId: true },
+                      where: { tenantId, organizationId, id: context.projectId }
+                  })
+        if (read) read.project = project
         if (
             !project?.applicationKey ||
             !project.projectTypeKey ||
@@ -107,15 +132,30 @@ export class ProjectPipelineAppointmentsService {
             !isProjectPipelineApplicable(config.template, project)
         )
             return []
-        const { pluginName, appName, scopeKey } = await this.types.resolve({
-            applicationKey: project.applicationKey,
-            projectTypeKey: project.projectTypeKey
-        })
-        if (!pluginName || !appName || !(await this.owns(context, config, pluginName, scopeKey))) return []
-        return this.forInstallation(
-            { tenantId, organizationId, pluginName, appName },
-            project.applicationInstallationId,
-            roles
+        const type =
+            read?.type ??
+            (await this.types.resolve(
+                {
+                    applicationKey: project.applicationKey,
+                    projectTypeKey: project.projectTypeKey
+                },
+                read?.plugins
+            ))
+        if (read) read.type = type
+        const { pluginName, appName, scopeKey } = type
+        if (!pluginName || !appName || !(await this.owns(context, config, pluginName, scopeKey, read?.plugins)))
+            return []
+        const scope = { tenantId, organizationId, pluginName, appName }
+        const appointments = read?.appointments ?? (await this.loadAppointments(scope))
+        if (read) read.appointments = appointments
+        return appointments.filter(
+            (item) => item.installationId === project.applicationInstallationId && roles.has(item.roleKey)
+        )
+    }
+
+    private loadAppointments(scope: { tenantId: string; organizationId: string; pluginName: string; appName: string }) {
+        return this.queries.execute<ListAssistantAppointmentsQuery, EffectiveAppointment[]>(
+            new ListAssistantAppointmentsQuery(scope)
         )
     }
 
@@ -125,9 +165,7 @@ export class ProjectPipelineAppointmentsService {
         installationId: string,
         roles: ReadonlySet<string>
     ) {
-        const current = await this.queries.execute<ListAssistantAppointmentsQuery, EffectiveAppointment[]>(
-            new ListAssistantAppointmentsQuery(scope)
-        )
+        const current = await this.loadAppointments(scope)
         return current.filter((item) => item.installationId === installationId && roles.has(item.roleKey))
     }
 
