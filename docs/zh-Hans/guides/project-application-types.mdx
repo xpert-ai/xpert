@@ -83,7 +83,10 @@ BOM 与 Factory Operations 均声明 `case` 类型。BOM 保留 Case 上的 `wor
       "additionalProperties": false,
       "properties": {
         "taskExecutionMaxDurationSeconds": {
-          "type": "integer", "minimum": 60, "maximum": 86400, "default": 7200
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 86400,
+          "default": 7200
         },
         "testCommand": { "type": "string", "default": "npm test" }
       }
@@ -98,17 +101,17 @@ Cloud 中从**项目 → 配置 → 类型配置**进入。Assistant Workbench �
 
 ## 单次任务执行时限
 
-`taskExecutionMaxDurationSeconds` 是宿主保留的时限字段，接受 60～86400 的整数。内置编码项目插件 `@xpert-ai/plugin-coding-project` 声明 `applicationKey=@xpert-ai/plugin-coding-project:coding`、`projectTypeKey=coding`，默认值为 7200 秒。它不注册 `platform/coding` 兼容别名。解析项目类型与 Schema 需要所属插件已加载，不能通过名称或关联的 Assistant 推断并改写历史项目类型。
+`taskExecutionMaxDurationSeconds` 是宿主保留的时限字段，接受 60～86400 的整数。独立安装的 LoopFactory 插件 `@xpert-ai/plugin-loopfactory` 声明 `applicationKey=@xpert-ai/plugin-loopfactory:loopfactory`、`projectTypeKey=coding`，默认值为 7200 秒。它不注册 `platform/coding` 兼容别名。解析项目类型与 Schema 需要所属插件已加载，不能通过名称或关联的 Assistant 推断并改写历史项目类型。
 
 实际时限取项目有效配置与租户上限的较小值；项目未提供时限时使用租户默认值。新租户策略默认 `defaultDurationSeconds=3600`、`limits.maxDurationSeconds=7200`。旧策略如果只有明确上限、没有独立默认值，会继续以上限作为默认值；升级不会自动提高原来一小时的租户上限。
 
 以 Schema 默认两小时的编码项目为例：
 
 | 项目保存的覆盖值 | 租户上限 | 实际时限 |
-| --- | --- | --- |
-| 未设置 | 7200 秒 | 7200 秒 |
-| 5400 秒 | 7200 秒 | 5400 秒 |
-| 未设置 | 3600 秒 | 3600 秒 |
+| ---------------- | -------- | -------- |
+| 未设置           | 7200 秒  | 7200 秒  |
+| 5400 秒          | 7200 秒  | 5400 秒  |
+| 未设置           | 3600 秒  | 3600 秒  |
 
 配置概览展示实际时限和租户上限。该时限限制一次执行尝试，不累计整个任务的多次重试，也不同于流水线 token 总预算或空闲保留租约。Runtime 集成必须显式读取并执行这一限制，声明项目类型不会自动约束所有外部执行器。
 

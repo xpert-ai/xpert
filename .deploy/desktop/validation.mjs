@@ -1,4 +1,4 @@
-// Required checks must report a result for every PR, including unrelated changes.
+// Report a result for every PR, merge group and develop push, including unrelated changes.
 // Inspect the complete Git diff locally so API pagination never omits a Desktop input.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
@@ -52,8 +52,13 @@ function manifestAffectsDesktop(file, before, after) {
 
 function firstDesktopChange({ base, head, cwd = process.cwd() }) {
   if (![base, head].every((sha) => /^[a-f0-9]{40}$/.test(sha ?? '')))
-    throw new Error('Desktop validation requires exact base and merge commit SHAs')
+    throw new Error('Desktop validation requires exact base and head commit SHAs')
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+  // GitHub uses an all-zero before SHA when the branch is created.
+  if (base === '0'.repeat(40)) {
+    git('rev-parse', '--verify', `${head}^{commit}`)
+    return 'new branch'
+  }
   // With rename detection disabled each change is a status/path pair, including both sides of moves.
   const changes = git('diff', '--no-renames', '--name-status', '-z', base, head, '--').split('\0')
   for (let i = 0; i < changes.length - 1; i += 2) {

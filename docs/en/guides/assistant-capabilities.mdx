@@ -128,7 +128,7 @@ Bosi exposes **New digital expert** in **Discover & add → Digital experts**. U
 
 The virtual `xpert-blank-assistant` seed has one Agent and no tools or sandbox enabled. It is not a marketplace template entry. Capability providers must explicitly set `availableForBlankAssistant: true` to appear. All choices default to off. `requiresModelSelection` allows this seed to require an explicit model even when no capability imposes model features. The server revalidates workspace access, capability availability and model authorization before creation.
 
-OSS provides local command line, server sandbox and project management capabilities. Local commands continue through Desktop Shell approval; enabling the capability does not grant execution permission. The server sandbox uses the configured provider. Pro additionally registers its cloud computer capability; portable creation UI and infrastructure contain no Pro-specific branch. Plugins remain selectable through the chat Plugins menu. Models, capabilities and instructions can be edited later in Bosi. Advanced workflow editing remains in Xpert Studio.
+OSS provides local command line, server sandbox and project management capabilities. Local commands continue through Desktop Shell approval; enabling the capability does not grant execution permission. The server sandbox uses the configured provider. Pro additionally registers its cloud computer capability; portable creation UI and infrastructure contain no Pro-specific branch. Plugins remain selectable through the chat Plugins menu. Models, capabilities and instructions can be edited later in Bosi. For supported targets, edit workflows on the orchestration page or in Xpert Studio.
 
 ### Project management
 
@@ -139,6 +139,18 @@ The Cloud wizard submits capability choices and the default model to the durable
 ChatKit creates ordinary projects directly through the SDK `ProjectsClient.create` method using the current interactive session, then selects the saved project. Desktop and Cloud share this flow; neither needs a `project.create` host handler for the current ChatKit. Entity-backed project types continue through their governed application entry. Deploy the ChatKit build together with an SDK build containing this method.
 
 Use the resulting Assistant in a project conversation. Enabling project management does not create a project, grant project membership or configure an executor. Tools retain their existing project and runtime authorization. Capabilities enabled through this flow can be disabled later in Assistant settings; generated nodes and instructions carry managed provenance. Existing Studio-authored Project Tasks nodes remain Studio-managed.
+
+## Let one assistant create another
+
+Enable **Create assistants** on the creator and choose a model that supports tool calls. Check authoring mode and publishing permissions in **Assistant settings**, then save and publish. In a direct conversation, try “Create a release assistant that turns change logs into customer-facing release notes.” For temporary delegation, see [Dynamic sub-agents](./dynamic-subagents).
+
+- **Simple mode** is the default when the capability is enabled. The primary agent can read creation options, create an assistant and check installation progress with `get_assistant_creation_options`, `create_assistant` and `get_assistant_creation`.
+- **Advanced mode** adds YAML DSL, resource discovery and orchestration tools. Open the target's orchestration page from its card. Check the target, draft revision and changes before applying them. Refresh and compare again on conflict. Returning to simple mode hides the authoring tools and retains saved workflows.
+- Autonomous suggestions and personal publishing are independent options, both off by default. Tools cannot enable them. In simple mode, an explicit request for a ready assistant may publish an eligible blank-template assistant in a private workspace after checks if personal publishing is enabled. For managed templates, shared workspaces and pending authorizations, follow the receipt.
+
+Creation is tied to the initiating user, conversation and request item. After an interruption or disconnect, refresh the existing receipt in the original thread. Complete authorization, resume publication or open the draft as indicated. Once ready, open a separate conversation without the original history.
+
+For ongoing collaboration, review the target Assistant and the creator's draft revision in the original thread. The target must be accessible, active and published in the same organization and workspace. Approval adds the collaborator to the creator's draft only. Check the workflow before publishing and review again if the draft revision changes.
 
 ## Edit an existing assistant in Bosi
 

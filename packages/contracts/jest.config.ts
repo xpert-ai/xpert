@@ -2,6 +2,7 @@
 export default {
   displayName: 'contracts',
   preset: '../../jest.preset.js',
+  testEnvironment: 'node',
   globals: {},
   transform: {
     '^.+\\.ts$': [

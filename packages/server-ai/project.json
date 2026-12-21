@@ -55,7 +55,6 @@
                 "!{projectRoot}/src/**/remote-components/**/app.js",
                 "!{projectRoot}/src/**/remote-components/**/app.css",
                 "{projectRoot}/scripts/build-remote*.mjs",
-                "{workspaceRoot}/apps/desktop/src/avatar/images/portraits/*.webp",
                 "{workspaceRoot}/tools/remote-components/**/*",
                 "{projectRoot}/tsconfig*.json",
                 "{projectRoot}/package.json",

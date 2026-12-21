@@ -227,14 +227,7 @@ export type TAgentExecutionMetadata = {
 }
 
 /** One immutable position in the direct parent's display timeline. */
-export type TMessageContentAgentCall = {
-  type: 'agent_call'
-  id: string
-  executionId: string
-  runId: string
-  sourceToolCallId?: string
-  invocationKind: NonNullable<TAgentExecutionMetadata['invocationKind']>
-}
+export type { TMessageContentAgentCall } from '@xpert-ai/chatkit-types'
 
 /** Public execution summary shared by live events and conversation history. */
 export type TChatAgentRunSummary = {

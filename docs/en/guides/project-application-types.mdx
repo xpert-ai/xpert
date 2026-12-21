@@ -1,4 +1,6 @@
-# Application Project Types
+---
+title: 'Application Project Types'
+---
 
 `XpertProject` continues to own members, files, conversations, and Assistant connections. Business entities associate with it through their own `workspaceProjectId`. Classification is independent of Assistant connections: one Project can still connect to multiple Assistants.
 
@@ -81,7 +83,10 @@ For example, add this configuration to a Project Type declaration:
       "additionalProperties": false,
       "properties": {
         "taskExecutionMaxDurationSeconds": {
-          "type": "integer", "minimum": 60, "maximum": 86400, "default": 7200
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 86400,
+          "default": 7200
         },
         "testCommand": { "type": "string", "default": "npm test" }
       }
@@ -96,17 +101,17 @@ Open **Project → Configuration → Type configuration** in Cloud. The same con
 
 ## Per-attempt duration
 
-`taskExecutionMaxDurationSeconds` is the host-reserved duration setting and accepts integers from 60 to 86400. The built-in Coding Projects plugin (`@xpert-ai/plugin-coding-project`) declares `applicationKey=@xpert-ai/plugin-coding-project:coding`, `projectTypeKey=coding`, and a default of 7200 seconds. It does not register `platform/coding` as a compatibility alias. The owning plugin must be loaded to resolve its type and schema; existing Projects are not reclassified from names or Assistant connections.
+`taskExecutionMaxDurationSeconds` is the host-reserved duration setting and accepts integers from 60 to 86400. The separately installed LoopFactory plugin (`@xpert-ai/plugin-loopfactory`) declares `applicationKey=@xpert-ai/plugin-loopfactory:loopfactory`, `projectTypeKey=coding`, and a default of 7200 seconds. It does not register `platform/coding` as a compatibility alias. The owning plugin must be loaded to resolve its type and schema; existing Projects are not reclassified from names or Assistant connections.
 
 The actual duration is the smaller of the Project's effective value and the tenant ceiling. Without a Project value, the tenant default applies. New tenant policies default to `defaultDurationSeconds=3600` and `limits.maxDurationSeconds=7200`. Existing policies with an explicit ceiling and no separate default retain that ceiling as their default; upgrading does not raise an existing one-hour ceiling.
 
 For a Coding Project whose schema defaults to two hours:
 
 | Saved Project override | Tenant ceiling | Effective duration |
-| --- | --- | --- |
-| None | 7200 seconds | 7200 seconds |
-| 5400 seconds | 7200 seconds | 5400 seconds |
-| None | 3600 seconds | 3600 seconds |
+| ---------------------- | -------------- | ------------------ |
+| None                   | 7200 seconds   | 7200 seconds       |
+| 5400 seconds           | 7200 seconds   | 5400 seconds       |
+| None                   | 3600 seconds   | 3600 seconds       |
 
 The configuration overview shows the effective duration and tenant ceiling. The limit applies to one execution attempt, not the sum of a task's retries, a Pipeline's token budget, or an idle-retention lease. Runtime integrations must explicitly consume the configuration; declaring a Project Type does not make every external executor enforce it.
 

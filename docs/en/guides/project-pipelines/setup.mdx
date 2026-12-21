@@ -1,0 +1,44 @@
+---
+title: 'Create a project from an SOP and assign assistants'
+description: 'Check appointments and initial settings, recover from a lost response, and add missing assistants to an existing project.'
+---
+
+Start from an assistant that offers project creation. For example, in LoopFactory, open the primary assistant or **Local package workbench**, create a coding project and select **Local package delivery**. After setup, submit your request through the designated assistant to start a run.
+
+## Create and configure a project
+
+1. Check the organization, application installation and permission to create projects. A personal installation applies only to its owner. If multiple installations match one entry, resolve the ambiguity before selecting assistants.
+2. Enter the project name. Verify the type, SOP and template version. An entry can offer several workflows, each with multiple templates.
+3. Review each assignment. A single eligible candidate is selected automatically. Choose between multiple candidates. If none are available, ask the administrator to check publication, installation readiness and [roles and recipients](../assistant-sharing).
+4. Review the roster and initial settings. Select **Create and configure project**. Refresh and review any stale preview. The project, assistants, default plan and creation activity are saved together. File initialization and initial configuration follow.
+5. Check the saved configuration in **Tasks → Pipeline** before sending your business request.
+
+## Check configuration after creation
+
+| Pipeline receipt | Next step                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `configured`     | The host verified the saved binding, revision and digest. You can submit the request.                                                  |
+| `not_attempted`  | File initialization is pending. Check initialization before configuring the existing project.                                          |
+| `rejected`       | Saving was rejected or conflicted with an existing configuration. Check permissions, appointments and saved settings.                  |
+| `unknown`        | Read the original project and expected binding before taking further action. Avoid creating a duplicate or overwriting manual changes. |
+
+After a disconnect, keep the request ID and the expected project and binding IDs from the preview. Look up those records and compare their revision and configuration digest. A missing response alone cannot establish failure.
+
+## Add missing assistants to an existing project
+
+In **Configure pipeline**, project managers can review the proposed additions. Choose an entry and SOP, then compare the proposed additions with the current roster. Only the owner can confirm linking an unlinked project to an installation. An existing link cannot be switched to another installation.
+
+**Add and continue setup** adds missing assistants and, where confirmed, fills an empty installation link. Existing members and configurations remain in place. Review and save before starting. Reappointment issues a new appointment ID. Existing bindings cannot silently adopt the new appointment. Earlier runs retain their history.
+
+## Application and client integration
+
+Applications use `projectPipelines.entrypoints` to connect assistants and project types to SOPs. Their `scenarios` list declares targets identified by `contributionKey` and `templateRef`. The optional `launchAssistant` selects the business entry. The host checks actual appointments separately.
+
+Use POST for these paths relative to the project API. Previews are read-only.
+
+| Operation                   | Paths                                                    | Permission     |
+| --------------------------- | -------------------------------------------------------- | -------------- |
+| Preview and create          | `pipeline-setup/preview`, `pipeline-setup/create`        | Create project |
+| Preview and apply additions | `:id/pipeline-setup/preview`, `:id/pipeline-setup/apply` | Manage project |
+
+For new projects, keep a stable `requestId`, supply the entry and confirm the name and initial settings. Confirm with the preview's `choice`, per-slot `appointmentIds` and `previewDigest`. Unassigned assistant slots have null values for both `selectionKey` and `appointmentId`. The host resolves both when saving and checks appointments again at launch and dispatch.

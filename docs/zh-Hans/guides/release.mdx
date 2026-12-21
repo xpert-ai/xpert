@@ -52,6 +52,13 @@ docker pull ghcr.io/xpert-ai/xpert-nsjail-runner:main
 docker pull ghcr.io/xpert-ai/xpert-olap:develop-candidate
 ```
 
+## 多实例部署检查
+
+- **结构同步**。仓库的 Compose 配置将 API 的 `DB_SCHEMA_SYNC_MODE` 设为 `external`。单独的 `schema-sync` 服务执行 `node main.js --command schema-sync`。先确认它成功退出，再检查各 API 副本的就绪状态。同步失败时先核对镜像版本和作业日志。
+- **登录会话**。API 将 Express Session 存入 Redis。各副本使用同一 Redis 和一致的 `EXPRESS_SESSION_SECRET`。生产环境的会话 Cookie 要求安全连接。若 HTTPS 在代理终止，按实际可信代理链配置 `TRUST_PROXY`，再验证切换副本后登录是否保持。终端和聊天连接需分别验证重连。
+- **定时任务**。周期性 XpertTask 按任务和计划触发的 UTC 分钟竞争同一条执行记录。租约有效时其他副本不能接管。对仍在调度的任务，恢复过程可重新认领租约过期的未终结记录。已成功或失败的记录不会重新认领。排查重复运行时先核对计划时间、执行记录、尝试次数和关联会话，再决定是否需要人工处理。[一次性跟进](./event-inbox)有独立的到期与恢复规则。
+- **NsJail**。使用配套安装器时，检查探针发现的 Compose API 副本数量，并逐个核对到 Runner 的认证健康检查。单个 API 就绪不能证明其余副本均可执行沙箱任务。
+
 ## 发布 npm 包
 
 仓库现在使用 Changesets 管理 npm 发版。
@@ -65,27 +72,25 @@ docker pull ghcr.io/xpert-ai/xpert-olap:develop-candidate
 ## 创建 changeset
 
 ```bash
-pnpm changeset
+corepack pnpm changeset
 ```
 
 只选择源码或公共 API 确实发生变化的公共包。
 
 ## 将 changeset 合入 `main`
 
-changeset 文件进入 `main` 后，GitHub Actions 会创建或更新一个名为 `chore: version packages` 的 release PR。
+changeset 文件进入 `main` 后，GitHub Actions 用 `changeset:version` 更新包版本、变更日志和锁文件，创建或更新标题为 `chore: version packages` 的发布 PR。
 
 ## 合并 release PR
 
-release PR 合并后会自动执行：
-
-- `pnpm changeset:version`，写入版本号和 changelog
-- 将每个变更包构建到其配置的发布目录
-- 通过 trusted publishing 从构建产物发布到 npm
+合并后，工作流调用 `release:publish`，跳过 npm 已存在的版本。配置了 Nx 构建目标的包仍通过 Nx 构建。发布脚本确定每个包的发布目录，准备清单并通过 trusted publishing 发布构建产物。
 
 ## 本地校验命令
 
+在仓库根目录准备发布目录，检查产物及清单。此命令会构建并写入产物，不向 npm 发布。
+
 ```bash
-pnpm release:verify
-pnpm changeset:version
-pnpm release:publish
+corepack pnpm run release:publish --prepare-only
 ```
+
+`changeset:version` 会修改版本文件。直接执行未带 `--prepare-only` 的发布脚本可能发布真实版本。

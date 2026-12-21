@@ -37,8 +37,9 @@ Shared UI, contracts or protocol changes intended for a Bosi release must includ
 Desktop changeset too.
 
 Release tooling and workflow edits still run their existing tests. The standalone
-`Desktop validation` check runs on every PR targeting `develop` or `main` and
-selects all six native platforms when Desktop inputs change.
+`Desktop validation` check runs on pushes to `develop`, merge groups and PRs
+targeting `develop` or `main`. It selects all six native platforms when Desktop
+inputs change.
 
 Validation and packaging share download caches for the pnpm store and Electron,
 keyed by OS, architecture, Node/pnpm version, isolated lockfile and patches. Packaging
@@ -158,11 +159,12 @@ Changesets versioning. CI does not rely on developer-built `dist` directories.
 
 ### Validate a Desktop change before PR handoff
 
-`desktop-validation.yml` validates every PR targeting `develop` or `main`, and
-merge-queue groups. It checks the proposed merge commit and always reports the
-fixed `Desktop validation` check. The workflow has no path filter. Every PR runs the
-workflow tests and compares the target commit with the proposed merge using a
-local Git diff. Unrelated changes and release metadata alone skip the six native
+`desktop-validation.yml` validates every push to `develop`, every PR targeting
+`develop` or `main`, and merge-queue groups. Pushes compare the previous branch
+tip with the pushed commit, including all commits in the push. PRs and merge groups
+compare the target commit with the proposed merge. Every run tests the workflow
+and reports the fixed `Desktop validation` check. The workflow has no path filter.
+Unrelated changes and release metadata alone skip the six native
 jobs. Detection failures, failed or cancelled jobs and unexpected skips fail the gate.
 
 - For Desktop and its isolated workspace packages, a valid version bump and
