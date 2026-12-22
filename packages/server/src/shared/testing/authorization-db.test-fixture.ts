@@ -14,12 +14,13 @@ const id: EntitySchemaColumnOptions = { type: String, primary: true }
 const text: EntitySchemaColumnOptions = { type: String, nullable: true }
 const scope = { id, tenantId: { type: String }, organizationId: text }
 
-export async function createAuthorizationDatabase() {
+export async function createAuthorizationDatabase(extraEntities: EntitySchema[] = []) {
 	return new DataSource({
 		type: 'sqljs',
 		driver: require('sql.js'),
 		synchronize: true,
 		entities: [
+			...extraEntities,
 			new EntitySchema<User>({
 				name: 'User',
 				target: User,
@@ -80,6 +81,8 @@ export async function createAuthorizationDatabase() {
 				tableName: 'api_key',
 				columns: {
 					...scope,
+					id: { ...id, generated: 'uuid' },
+					updatedById: text,
 					token: { type: String },
 					type: text,
 					entityId: text,

@@ -16,10 +16,12 @@ import { XpertImportHandler } from './import.handler'
 import { XpertPublishIntegrationHandler } from './publish-integration.handler'
 import { XpertPublishTriggersHandler } from './publish-triggers.handler'
 import { XpertPublishHandler } from './publish.handler'
+import { ResolveAssistantApiKeyUserHandler } from './resolve-assistant-api-key-user.handler'
 import { XpertSyncTemplateHandler } from './sync-template.handler'
 
 export const CommandHandlers = [
     ...AssistantFileCommandHandlers,
+    ResolveAssistantApiKeyUserHandler,
     GetRuntimeCapabilitiesHandler,
     XpertCreateHandler,
     XpertArchiveHandler,

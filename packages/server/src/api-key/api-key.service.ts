@@ -15,6 +15,7 @@ import {
 	NotFoundException,
 	UnauthorizedException
 } from '@nestjs/common'
+import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { nanoid } from 'nanoid'
 import {
@@ -23,6 +24,7 @@ import {
 	FindManyOptions,
 	FindOperator,
 	FindOptionsWhere,
+	In,
 	IsNull,
 	MoreThan,
 	Not,
@@ -40,8 +42,15 @@ import { ExecutionUserLoader, projectExecutionUser } from '../user/execution-ide
 import type { User } from '../user/user.entity'
 import { buildApiKeyPrincipal } from './api-key-principal'
 import { ApiKey } from './api-key.entity'
+import { ResolveAssistantApiKeyUserCommand } from './commands/index'
 import { PersonalApiKeyCreate } from './personal-api-key/personal-api-key.schema'
 import { hashPersonalApiKey, PERSONAL_API_KEY_PREFIX } from './personal-api-key/personal-api-key-token'
+
+// The Assistant key dialog used this persisted discriminator before ApiKeyBindingType was introduced.
+const LEGACY_ASSISTANT_TYPE = 'xpert'
+function isAssistantKey(type: unknown) {
+	return type === ApiKeyBindingType.ASSISTANT || type === LEGACY_ASSISTANT_TYPE
+}
 
 @Injectable()
 export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
@@ -49,7 +58,8 @@ export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
 		@InjectRepository(ApiKey) repository: Repository<ApiKey>,
 		private readonly userService: UserService,
 		private readonly integrationService: IntegrationService,
-		private readonly executionUsers: ExecutionUserLoader
+		private readonly executionUsers: ExecutionUserLoader,
+		private readonly commands: CommandBus
 	) {
 		super(repository)
 	}
@@ -57,11 +67,24 @@ export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
 	async create(entity: Partial<IApiKey>) {
 		this.assertResourceInput(entity)
 		if (entity.id) throw new BadRequestException()
+		const type = isAssistantKey(entity.type) ? ApiKeyBindingType.ASSISTANT : entity.type
+		let userId = entity.userId
+		if (type === ApiKeyBindingType.ASSISTANT) {
+			if (typeof entity.entityId !== 'string' || !entity.entityId.trim()) throw new BadRequestException()
+			const user = await this.assistantKeyUser({
+				mode: 'issue',
+				assistantId: entity.entityId,
+				tenantId: RequestContext.currentTenantId(),
+				organizationId: RequestContext.getOrganizationId() ?? null
+			})
+			if (!user) throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
+			userId = user.id
+		}
 		return super.create({
 			name: entity.name,
-			type: entity.type,
+			type,
 			entityId: entity.entityId,
-			userId: entity.userId,
+			userId,
 			validUntil: entity.validUntil,
 			token: entity.token || `sk-x-${nanoid(100)}`
 		})
@@ -69,7 +92,11 @@ export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
 
 	override async update(id: string | number | FindOptionsWhere<ApiKey>, entity: QueryDeepPartialEntity<ApiKey>) {
 		this.assertResourceInput(entity)
-		return super.update(this.resourceWhere(typeof id === 'object' ? id : { id: String(id) }), {
+		// Generic resource updates must not assign, remove or redirect an Assistant binding.
+		if (isAssistantKey(entity.type)) throw new BadRequestException()
+		const changesBinding = entity.type !== undefined || entity.entityId !== undefined || entity.userId !== undefined
+		const where = this.resourceWhere(typeof id === 'object' ? id : { id: String(id) }, changesBinding)
+		return super.update(where, {
 			name: entity.name,
 			type: entity.type,
 			entityId: entity.entityId,
@@ -90,8 +117,10 @@ export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
 	}
 
 	/** Legacy CRUD only manages resource keys. Personal credentials use owner-scoped operations below. */
-	private resourceWhere(where: FindOptionsWhere<ApiKey> = {}): FindOptionsWhere<ApiKey> {
-		const resourceType = Or(IsNull(), Not(ApiKeyBindingType.USER))
+	private resourceWhere(where: FindOptionsWhere<ApiKey> = {}, excludeAssistant = false): FindOptionsWhere<ApiKey> {
+		const resourceType = excludeAssistant
+			? Or(IsNull(), Not(In([ApiKeyBindingType.USER, ApiKeyBindingType.ASSISTANT, LEGACY_ASSISTANT_TYPE])))
+			: Or(IsNull(), Not(ApiKeyBindingType.USER))
 		return {
 			...where,
 			tenantId: RequestContext.currentTenantId(),
@@ -276,6 +305,7 @@ export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
 	): Promise<IApiPrincipal> {
 		// Personal keys must never acquire resource delegation or caller-selected identities.
 		if (apiKey.type === ApiKeyBindingType.USER) throw new UnauthorizedException()
+		if (isAssistantKey(apiKey.type)) apiKey = { ...apiKey, type: ApiKeyBindingType.ASSISTANT }
 		const apiKeyUser = await this.resolveApiKeyPrincipalUser(apiKey)
 		if (apiKeyUser) {
 			apiKey.user = apiKeyUser
@@ -299,6 +329,18 @@ export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
 	private async resolveApiKeyPrincipalUser(apiKey: IApiKey & { user?: IUser | null; createdBy?: IUser | null }) {
 		const boundUserId = apiKey.userId ?? apiKey.user?.id
 		if (boundUserId != null) return this.loadPrincipalUser(boundUserId, apiKey.tenantId)
+
+		// Older Assistant keys persisted the target but not its user. Resolve it only for this request.
+		if (apiKey.type === ApiKeyBindingType.ASSISTANT) {
+			const user = await this.assistantKeyUser({
+				mode: 'authenticate',
+				assistantId: apiKey.entityId,
+				tenantId: apiKey.tenantId,
+				organizationId: apiKey.organizationId ?? null
+			})
+			if (!user) throw new UnauthorizedException()
+			return user
+		}
 
 		if (apiKey.type === ApiKeyBindingType.INTEGRATION && apiKey.entityId) {
 			const integration = await this.integrationService.findOneByIdWithinTenant(
@@ -332,6 +374,13 @@ export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
 		return this.loadPrincipalUser(apiKey.createdById ?? apiKey.createdBy?.id, apiKey.tenantId)
 	}
 
+	private async assistantKeyUser(input: ResolveAssistantApiKeyUserCommand['input']) {
+		const userId = await this.commands.execute(new ResolveAssistantApiKeyUserCommand(input))
+		if (!userId) return null
+		const user = await this.findPrincipalUser(userId, input.tenantId)
+		return user?.type === UserType.COMMUNICATION ? user : null
+	}
+
 	private async resolveRequestedUser(apiKey: IApiKey & { user?: IUser | null }, requestedUserId: string) {
 		if (apiKey.user?.id === requestedUserId) {
 			return apiKey.user
@@ -341,10 +390,14 @@ export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
 	}
 
 	private async loadPrincipalUser(userId: string, tenantId: string): Promise<IUser> {
+		const user = await this.findPrincipalUser(userId, tenantId)
+		if (!user) throw new UnauthorizedException()
+		return user
+	}
+
+	private async findPrincipalUser(userId: string, tenantId: string): Promise<IUser | null> {
 		const user = await this.executionUsers.load(userId, tenantId)
-		if (!user || user.id !== userId || user.tenantId !== tenantId || user.isActive === false) {
-			throw new UnauthorizedException()
-		}
+		if (!user || user.id !== userId || user.tenantId !== tenantId || user.isActive === false) return null
 		return user
 	}
 }

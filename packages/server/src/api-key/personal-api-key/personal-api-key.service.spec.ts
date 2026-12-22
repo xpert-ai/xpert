@@ -2,6 +2,7 @@ jest.mock('../../user/user.service', () => ({ UserService: class UserService {} 
 jest.mock('../../integration', () => ({ IntegrationService: class IntegrationService {} }))
 
 import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common'
+import { CommandBus } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { ApiKeyBindingType, IUser, UserType } from '@xpert-ai/contracts'
@@ -62,6 +63,7 @@ describe('Personal credentials in ApiKeyService', () => {
 		const module = await Test.createTestingModule({
 			providers: [
 				ApiKeyService,
+				{ provide: CommandBus, useValue: {} },
 				{ provide: getRepositoryToken(ApiKey), useValue: repository },
 				{ provide: UserService, useValue: {} },
 				{ provide: IntegrationService, useValue: {} },
