@@ -1,5 +1,11 @@
 # @xpert-ai/desktop
 
+## 0.7.1
+
+### Patch Changes
+
+- 791f540: Fix Bosi startup on macOS, Windows and Linux by including the ID generator and ChatKit runtime code used by model settings in the desktop app.
+
 ## 0.7.0
 
 ### Minor Changes
