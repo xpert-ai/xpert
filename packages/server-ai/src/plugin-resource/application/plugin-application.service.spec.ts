@@ -618,6 +618,7 @@ describe('PluginApplicationService', () => {
         'agent-plugin',
         'personal',
         'repair-missing-workspace',
+        'legacy-reset',
         'repair-existing-workspace',
         'repair-knowledgebases',
         'repair-knowledgebases-missing-middle',
@@ -635,6 +636,7 @@ describe('PluginApplicationService', () => {
             scenario === 'new' ||
             scenario === 'failed-template' ||
             scenario === 'suite-failed'
+        const replacement = scenario === 'repair-missing-workspace' || scenario === 'legacy-reset'
         const configured = scenario.startsWith('configured')
         const repairsKnowledgebases = scenario.startsWith('repair-knowledgebases')
         const missingMiddle = scenario === 'repair-knowledgebases-missing-middle'
@@ -662,8 +664,12 @@ describe('PluginApplicationService', () => {
             resourceRefs: configured ? { 'toolset:test': 'managed-toolset' } : {},
             knowledgebaseIds: repairsKnowledgebases ? ['knowledge-1', 'knowledge-2', 'knowledge-3'] : []
         })
+        if (scenario === 'legacy-reset') {
+            Object.assign(degraded, { status: 'configuring', workspaceId: null, xpertId: null })
+        }
         const claimed = Object.assign(new PluginApplicationInstallation(), {
             ...degraded,
+            ...(replacement && { id: 'installation-2', workspaceId: null, xpertId: null, resourceRefs: null }),
             status: PLUGIN_APPLICATION_INSTALLATION_STATUS.INITIALIZING
         })
         const savedKnowledgebaseIds: string[][] = []
@@ -671,7 +677,7 @@ describe('PluginApplicationService', () => {
             findOne: jest
                 .fn()
                 .mockResolvedValueOnce(isNew ? null : degraded)
-                .mockResolvedValueOnce(isNew ? null : degraded)
+                .mockResolvedValueOnce(isNew || replacement ? null : degraded)
                 .mockResolvedValueOnce(claimed),
             create: jest.fn().mockReturnValue(claimed),
             update: jest.fn().mockResolvedValue({ affected: 1 }),
@@ -896,8 +902,11 @@ describe('PluginApplicationService', () => {
                 installOptions
             )
         ).resolves.toMatchObject({ status: 'ready', xpertId: 'xpert-1', assistantSlug: 'example-app' })
-        if (scenario === 'repair-missing-workspace')
+        if (replacement) {
             expect(service['applicationSetup'].resetRemovedWorkspace).toHaveBeenCalledWith(degraded)
+            expect(installationRepo.create).toHaveBeenCalledWith(expect.not.objectContaining({ id: degraded.id }))
+            expect(installationRepo.save.mock.calls.every(([row]) => row.id !== degraded.id)).toBe(true)
+        }
         if (scenario === 'agent-plugin') {
             expect(commandBus.execute).toHaveBeenCalledWith(
                 expect.objectContaining({ templateId: `${pluginName}/example-assistant` })
@@ -926,7 +935,7 @@ describe('PluginApplicationService', () => {
             expect(knowledgebaseService.create).toHaveBeenCalledTimes(missingMiddle ? 1 : 0)
             expect(claimed.resourceRefs?.['knowledgebase:kb-3']).toBe('knowledge-3')
         }
-        if (isNew || configured) {
+        if (isNew || configured || replacement) {
             expect(ensureToolsets.mock.invocationCallOrder[0]).toBeLessThan(
                 commandBus.execute.mock.invocationCallOrder[0]
             )
@@ -953,7 +962,7 @@ describe('PluginApplicationService', () => {
                         access: { visibility: 'private' },
                         system: {
                             kind: 'plugin-app',
-                            applicationInstallationId: 'installation-1',
+                            applicationInstallationId: replacement ? 'installation-2' : 'installation-1',
                             pluginName,
                             appName: 'example-app'
                         }

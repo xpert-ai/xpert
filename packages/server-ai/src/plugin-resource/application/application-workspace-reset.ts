@@ -18,7 +18,7 @@ function conflict(): never {
 
 /** Legacy resets left a configuring row without a workspace. Retire it before allocating a fresh ID. */
 export function pendingInitialization(row: Installation) {
-    return row.status === Status.CONFIGURING && !row.workspaceId && !row.xpertId
+    return !row.archivedAt && row.status === Status.CONFIGURING && !row.workspaceId && !row.xpertId
 }
 
 /** Include soft-deleted Workspaces. A recoverable deletion must never reset the installation. */

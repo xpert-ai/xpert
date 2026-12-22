@@ -27,7 +27,6 @@ import { AssistantAppointment } from '../../assistant-appointment/assistant-appo
 import {
     deleteApplicationWorkspace,
     lockApplicationLifecycle,
-    pendingInitialization,
     resetApplication,
     rollbackCreatedWorkspace,
     workspaceWasRemoved
@@ -149,6 +148,7 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
                     tableName: 'plugin_application_installation',
                     columns: {
                         ...scopeColumns,
+                        archivedAt: { type: 'timestamptz', nullable: true, deleteDate: true },
                         workspaceId: { type: 'text', nullable: true },
                         scopeKey: { type: 'text' },
                         ownerUserId: { type: 'uuid', nullable: true },
@@ -422,7 +422,7 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
         }
 
         it.each(['settings', 'notifications', 'delivery', 'platform', 'ended appointment'])(
-            'retains installation identity for %s alone',
+            'archives the installation for %s alone',
             async (kind) => {
                 const { remove, installs, installationId } = await prepare()
                 const reference = { ...scope, installationId }
@@ -443,9 +443,12 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
                 if (kind === 'ended appointment')
                     await db.getRepository(AssistantAppointment).insert({ ...reference, endsAt: new Date() })
                 await remove()
+                expect(await installs.existsBy({ id: installationId })).toBe(false)
                 const row = await installs.findOneOrFail({
                     where: { id: installationId },
+                    withDeleted: true,
                     select: {
+                        archivedAt: true,
                         id: true,
                         status: true,
                         workspaceId: true,
@@ -453,7 +456,7 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
                         notifications: true
                     }
                 })
-                expect(row).toMatchObject({ status: 'configuring', workspaceId: null })
+                expect(row).toMatchObject({ archivedAt: expect.any(Date), workspaceId: null })
                 if (kind === 'settings') expect(row.organizationSettings?.revision).toBe(1)
                 if (kind === 'notifications') expect(row.notifications?.revision).toBe(1)
             }
@@ -464,7 +467,7 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
             const { remove, installs, installationId, dedicated } = await prepare()
             await installs.update(installationId, { status: 'configuring', resourceRefs: { workspace: dedicated.id } })
             await remove()
-            expect(await installs.existsBy({ id: installationId })).toBe(false)
+            expect(await installs.exists({ where: { id: installationId }, withDeleted: true })).toBe(false)
         })
 
         it('resets a referenced application and preserves its project and ID', async () => {
@@ -474,9 +477,9 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
             const project = await createProject(installationId)
             await remove()
             expect(await projects.existsBy({ id: project.id, applicationInstallationId: installationId })).toBe(true)
-            const row = await installs.findOneByOrFail({ id: installationId })
-            expect(row).toMatchObject({ workspaceId: null, resourceRefs: null, status: 'configuring' })
-            expect(pendingInitialization(row)).toBe(true)
+            expect(await installs.findOneBy({ id: installationId })).toBeNull()
+            const row = await installs.findOneOrFail({ where: { id: installationId }, withDeleted: true })
+            expect(row).toMatchObject({ workspaceId: null, resourceRefs: null, archivedAt: expect.any(Date) })
         })
 
         it('revokes setup grants on a soft-deleted external assistant before it can be restored', async () => {
@@ -503,7 +506,9 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
             expect(
                 (await db.getRepository(AssistantAppointment).findOneByOrFail({ installationId })).endsAt
             ).toBeInstanceOf(Date)
-            expect(pendingInitialization(await installs.findOneByOrFail({ id: installationId }))).toBe(true)
+            expect(await installs.findOneOrFail({ where: { id: installationId }, withDeleted: true })).toMatchObject({
+                archivedAt: expect.any(Date)
+            })
             await db.getRepository(Xpert).restore([assistant, oldVersion])
             actor(member)
             expect(await count()).toBe(0)
@@ -528,7 +533,8 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
             const read = () =>
                 installs.findOneOrFail({
                     where: { id: installationId },
-                    select: { roleSharing: true, status: true, workspaceId: true }
+                    withDeleted: true,
+                    select: { roleSharing: true, status: true, workspaceId: true, archivedAt: true }
                 })
             actor(member)
             expect(await count()).toBe(1)
@@ -623,8 +629,9 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
                 await expect(recover()).rejects.toBeInstanceOf(ConflictException)
                 expect((await installs.findOneByOrFail({ id: installationId })).workspaceId).toBe(dedicated.id)
             })
-            await expect(recover()).resolves.toBe('retained')
-            expect(await installs.findOneByOrFail({ id: installationId })).toMatchObject({
+            await expect(recover()).resolves.toBe('archived')
+            expect(await installs.findOneOrFail({ where: { id: installationId }, withDeleted: true })).toMatchObject({
+                archivedAt: expect.any(Date),
                 status: 'configuring',
                 workspaceId: null,
                 updateRelease: null
@@ -670,7 +677,9 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
                     .insert({ ...scope, applicationInstallationId: installationId })
                 await writer.commitTransaction()
                 await removing
-                expect(pendingInitialization(await installs.findOneByOrFail({ id: installationId }))).toBe(true)
+                expect(
+                    await installs.findOneOrFail({ where: { id: installationId }, withDeleted: true })
+                ).toMatchObject({ archivedAt: expect.any(Date) })
                 await expect(createProject(installationId)).rejects.toBeInstanceOf(ConflictException)
             } finally {
                 if (writer.isTransactionActive) await writer.rollbackTransaction()

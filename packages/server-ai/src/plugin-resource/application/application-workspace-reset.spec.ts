@@ -123,7 +123,8 @@ describe('hard deletion of a dedicated application workspace', () => {
             lock: { mode: 'pessimistic_write' }
         })
         expect(f.lock).toHaveBeenCalled()
-        expect(pendingInitialization(f.row)).toBe(true)
+        expect(f.row.archivedAt).toBeInstanceOf(Date)
+        expect(pendingInitialization(f.row)).toBe(false)
     })
 
     it('revokes grants using private receipts before ending terms and clearing bindings', async () => {
@@ -195,7 +196,8 @@ describe('hard deletion of a dedicated application workspace', () => {
                 errorMessage: null
             })
         )
-        expect(pendingInitialization(f.row)).toBe(true)
+        expect(f.row.archivedAt).toBeInstanceOf(Date)
+        expect(pendingInitialization(f.row)).toBe(false)
     })
 
     it('uses the owner-specific initializer lock and never resets another personal installation', async () => {
