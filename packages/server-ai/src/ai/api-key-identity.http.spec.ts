@@ -5,6 +5,7 @@ jest.mock('../xpert', () => ({
 }))
 
 import { randomUUID } from 'node:crypto'
+import { XpertProjectFeatureGuard } from '../xpert-project/guards/project-feature.guard'
 import {
     Controller,
     ForbiddenException,
@@ -147,6 +148,7 @@ describe('Resource-key identity loading through HTTP authorization', () => {
                     }
                 },
                 { provide: AssistantModelSelectionService, useValue: {} },
+                { provide: XpertProjectFeatureGuard, useValue: { isEnabled: () => false } },
                 { provide: KnowledgebaseService, useValue: {} },
                 { provide: KnowledgeDocumentService, useValue: {} },
                 { provide: XpertProjectAccessService, useValue: {} },
