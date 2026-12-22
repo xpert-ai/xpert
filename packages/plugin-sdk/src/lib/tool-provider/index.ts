@@ -1,3 +1,4 @@
+export { agentToolSchema, defineAgentTool } from './agent-tool'
 export * from './types'
 export * from './decorators'
 export * from './descriptor'
