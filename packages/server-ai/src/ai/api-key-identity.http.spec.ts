@@ -1,13 +1,19 @@
-jest.mock('../../../server/src/user/user.service', () => ({ UserService: class UserService {} }))
-jest.mock('../../../server/src/integration', () => ({ IntegrationService: class IntegrationService {} }))
-jest.mock('../../../server/src/secret-token/secret-token.service', () => ({
-    SecretTokenService: class SecretTokenService {}
-}))
-jest.mock('@xpert-ai/server-core', () => jest.requireActual('../../../server/src/api-key/commands/index'))
 jest.mock('../xpert/xpert.service', () => ({ XpertService: class XpertService {} }))
-jest.mock('../xpert/assistant-principal/index', () => ({ XpertPrincipalService: class XpertPrincipalService {} }))
+jest.mock('../xpert', () => ({
+    PublishedXpertAccessService: class PublishedXpertAccessService {},
+    AssistantModelSelectionService: class AssistantModelSelectionService {}
+}))
 
-import { Controller, ForbiddenException, Get, INestApplication, Query, UseGuards } from '@nestjs/common'
+import { randomUUID } from 'node:crypto'
+import {
+    Controller,
+    ForbiddenException,
+    Get,
+    INestApplication,
+    NotFoundException,
+    Query,
+    UseGuards
+} from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { CqrsModule } from '@nestjs/cqrs'
 import { AuthGuard } from '@nestjs/passport'
@@ -22,6 +28,9 @@ import {
     UserType
 } from '@xpert-ai/contracts'
 import { RequestContext, RequestContextMiddleware } from '@xpert-ai/plugin-sdk'
+import { assistantRuntimeCredential, AuthorizationModule, UserService } from '@xpert-ai/server-core'
+import { AssistantModelSelectionService, PublishedXpertAccessService } from '../xpert'
+import { AssistantsController } from './assistant.controller'
 import { DataSource, EntitySchema } from 'typeorm'
 import { ResolveAssistantApiKeyUserHandler } from '../xpert/commands/handlers/resolve-assistant-api-key-user.handler'
 import { XpertService } from '../xpert/xpert.service'
@@ -44,7 +53,6 @@ import { ResolveUserOrganizationAccessHandler } from '../../../server/src/user-o
 import { UserOrganization } from '../../../server/src/user-organization/user-organization.entity'
 import { ExecutionUserLoader } from '../../../server/src/user/execution-identity/execution-user-loader'
 import { User } from '../../../server/src/user/user.entity'
-import { UserService } from '../../../server/src/user/user.service'
 import { ApiKey } from '../../../server/src/api-key/api-key.entity'
 import { ApiKeyController } from '../../../server/src/api-key/api-key.controller'
 import { ApiKeyService } from '../../../server/src/api-key/api-key.service'
@@ -53,6 +61,7 @@ import { hashPersonalApiKey } from '../../../server/src/api-key/personal-api-key
 import { UseApiKeyQuery } from '../../../server/src/api-key/queries/api-key.use.query'
 import { UseApiKeyHandler } from '../../../server/src/api-key/queries/handlers/api-key.use.handler'
 
+const assistantId = '8d9e7191-0959-4c4e-bdac-10a781a28d04'
 const assistants = new EntitySchema({
     name: 'Xpert',
     tableName: 'xpert',
@@ -87,7 +96,7 @@ class RuntimeController {
         assertWorkbenchPrincipal(RequestContext.currentApiPrincipal(), {
             threadId: 'thread',
             from: 'api',
-            xpertId: xpertId ?? 'assistant-a',
+            xpertId: xpertId ?? assistantId,
             tenantId: tenantId ?? 'tenant-a',
             organizationId: 'org-a'
         })
@@ -108,13 +117,13 @@ describe('Resource-key identity loading through HTTP authorization', () => {
     const personalToken = `sk-user-${'a'.repeat(43)}`
     const secretTokens = { findBySecret: jest.fn() }
     const assertCanAuthorById = jest.fn()
-    const ensurePrincipalUser = jest.fn()
+    const ensureCommunicationUser = jest.fn()
 
     beforeAll(async () => {
         db = await createAuthorizationDatabase([assistants])
         const module = await Test.createTestingModule({
-            imports: [CqrsModule.forRoot()],
-            controllers: [RuntimeController, ApiKeyController],
+            imports: [CqrsModule.forRoot(), AuthorizationModule.forRoot([])],
+            controllers: [RuntimeController, ApiKeyController, AssistantsController],
             providers: [
                 ApiKeyService,
                 ApiKeyStrategy,
@@ -122,14 +131,39 @@ describe('Resource-key identity loading through HTTP authorization', () => {
                 UseApiKeyHandler,
                 ResolveUserOrganizationAccessHandler,
                 ResolveAssistantApiKeyUserHandler,
-                { provide: XpertService, useValue: { repository: db.getRepository(assistants), assertCanAuthorById } },
-                { provide: XpertPrincipalService, useValue: { ensurePrincipalUser } },
+                XpertPrincipalService,
+                {
+                    provide: XpertService,
+                    useValue: {
+                        repository: db.getRepository(assistants),
+                        assertCanAuthorById,
+                        updateXpert: (id: string, { userId }: { userId: string }) =>
+                            db.getRepository(assistants).update(id, { userId })
+                    }
+                },
+                { provide: AssistantModelSelectionService, useValue: {} },
+                {
+                    provide: PublishedXpertAccessService,
+                    useValue: {
+                        async getAccessiblePublishedXpert(id: string) {
+                            const credential = assistantRuntimeCredential(RequestContext.currentUser())
+                            if (!credential?.allowed || credential.assistantId !== id) throw new ForbiddenException()
+                            const row = await db.getRepository(assistants).findOneByOrFail({
+                                id,
+                                tenantId: credential.tenantId,
+                                organizationId: credential.organizationId,
+                                userId: credential.userId
+                            })
+                            return { ...row, createdAt: new Date(), updatedAt: new Date() }
+                        }
+                    }
+                },
                 { provide: getRepositoryToken(Organization), useValue: db.getRepository(Organization) },
                 { provide: getRepositoryToken(UserOrganization), useValue: db.getRepository(UserOrganization) },
                 ExecutionUserLoader,
                 { provide: getRepositoryToken(ApiKey), useValue: db.getRepository(ApiKey) },
                 { provide: getRepositoryToken(User), useValue: db.getRepository(User) },
-                { provide: UserService, useValue: { ensureCommunicationUser: async () => ({ id: 'technical' }) } },
+                { provide: UserService, useValue: { ensureCommunicationUser } },
                 {
                     provide: IntegrationService,
                     useValue: {
@@ -174,13 +208,13 @@ describe('Resource-key identity loading through HTTP authorization', () => {
             enabled: true
         })
         await db.getRepository(assistants).save({
-            id: 'assistant-a',
+            id: assistantId,
             tenantId: 'tenant-a',
             organizationId: 'org-a',
             userId: 'technical'
         })
         assertCanAuthorById.mockReset()
-        ensurePrincipalUser.mockReset()
+        ensureCommunicationUser.mockReset().mockResolvedValue({ id: 'technical' })
         secretTokens.findBySecret.mockReset()
     })
 
@@ -192,7 +226,7 @@ describe('Resource-key identity loading through HTTP authorization', () => {
             organizationId: 'org-a',
             createdById: 'reader',
             type: ApiKeyBindingType.ASSISTANT,
-            entityId: 'assistant-a',
+            entityId: assistantId,
             ...change
         })
     }
@@ -200,7 +234,7 @@ describe('Resource-key identity loading through HTTP authorization', () => {
         return fetch(`${origin}/runtime/${path}`, { headers: { 'x-api-key': 'fixture-resource-token', ...extra } })
     }
 
-    function writeKey(body: Partial<ApiKey>, id?: string) {
+    function writeKey(body: Partial<Omit<ApiKey, 'type'>> & { type?: ApiKeyBindingType | 'xpert' }, id?: string) {
         return fetch(id ? `${origin}/${id}` : origin, {
             method: id ? 'PUT' : 'POST',
             headers: { 'organization-id': 'org-a', 'content-type': 'application/json' },
@@ -211,16 +245,16 @@ describe('Resource-key identity loading through HTTP authorization', () => {
     it('issues a usable key for the authorized Assistant, ignoring client-supplied identity and scope', async () => {
         const issued = await writeKey({
             type: ApiKeyBindingType.ASSISTANT,
-            entityId: 'assistant-a',
+            entityId: '  ' + assistantId + '  ',
             userId: 'reader',
             createdById: 'reader',
             tenantId: 'tenant-b',
             organizationId: 'org-other'
         })
         expect(issued.status).toBe(201)
-        expect(assertCanAuthorById).toHaveBeenCalledWith('assistant-a')
-        expect(ensurePrincipalUser).not.toHaveBeenCalled()
-        const stored = await db.getRepository(ApiKey).findOneByOrFail({ entityId: 'assistant-a' })
+        expect(assertCanAuthorById).toHaveBeenCalledWith(assistantId)
+        expect(ensureCommunicationUser).not.toHaveBeenCalled()
+        const stored = await db.getRepository(ApiKey).findOneByOrFail({ entityId: assistantId })
         expect(stored).toMatchObject({
             tenantId: 'tenant-a',
             organizationId: 'org-a',
@@ -233,36 +267,64 @@ describe('Resource-key identity loading through HTTP authorization', () => {
         expect((await writeKey({ name: 'renamed' }, stored.id)).status).toBe(202)
         expect(await db.getRepository(ApiKey).findOneBy({ id: stored.id })).toMatchObject({
             name: 'renamed',
-            entityId: 'assistant-a',
+            entityId: assistantId,
             userId: 'technical'
         })
     })
 
-    it('only provisions a missing Assistant account during authorized issuance', async () => {
-        await db.getRepository(assistants).update('assistant-a', { userId: null })
-        const input = { type: ApiKeyBindingType.ASSISTANT, entityId: 'assistant-a' }
+    it('provisions only on authorized issuance and accepts a fresh non-member through the Assistant runtime', async () => {
+        await db.getRepository(assistants).update(assistantId, { userId: null })
+        const input = { type: ApiKeyBindingType.ASSISTANT, entityId: assistantId }
         assertCanAuthorById.mockRejectedValueOnce(new ForbiddenException())
         expect((await writeKey(input)).status).toBe(403)
-        expect(ensurePrincipalUser).not.toHaveBeenCalled()
+        expect(ensureCommunicationUser).not.toHaveBeenCalled()
         expect(await db.getRepository(ApiKey).count()).toBe(0)
-        ensurePrincipalUser.mockResolvedValue({ id: 'technical' })
+
+        const userId = randomUUID()
+        ensureCommunicationUser.mockImplementationOnce(({ tenantId }: { tenantId: string }) =>
+            db.getRepository(User).save({ id: userId, tenantId, type: UserType.COMMUNICATION })
+        )
         expect((await writeKey(input)).status).toBe(201)
-        expect(ensurePrincipalUser).toHaveBeenCalledWith(expect.objectContaining({ id: 'assistant-a' }))
-        expect(await db.getRepository(ApiKey).findOneBy({ entityId: input.entityId })).toMatchObject({
-            userId: 'technical'
-        })
+        expect(ensureCommunicationUser).toHaveBeenCalledWith(
+            expect.objectContaining({ tenantId: 'tenant-a', thirdPartyId: 'xpert:' + assistantId })
+        )
+        const stored = await db.getRepository(ApiKey).findOneByOrFail({ entityId: assistantId })
+        expect(stored.userId).toBe(userId)
+        expect(await db.getRepository(UserOrganization).countBy({ userId })).toBe(0)
+        const headers = { 'x-api-key': stored.token }
+        const response = await fetch(origin + '/assistants/' + assistantId, { headers })
+        expect(response.status).toBe(200)
+        expect(await response.json()).toMatchObject({ assistant_id: assistantId })
+        expect((await request(headers, 'assistant')).status).toBe(403)
+        expect(await db.getRepository(UserOrganization).countBy({ userId })).toBe(0)
     })
 
-    it('does not issue an unbound key for a missing, out-of-scope or disabled account', async () => {
-        const input = { type: ApiKeyBindingType.ASSISTANT, entityId: 'assistant-a' }
-        expect((await writeKey({ type: input.type })).status).toBe(400)
-        expect((await writeKey({ ...input, entityId: 'absent' })).status).toBe(403)
-        await db.getRepository(assistants).update('assistant-a', { organizationId: 'org-other' })
+    it.each([undefined, '', '  ', 'absent', '8d9e719109594c4ebdac10a781a28d04'])(
+        'rejects a malformed Assistant id %p before looking up authoring access',
+        async (entityId) => {
+            expect((await writeKey({ type: ApiKeyBindingType.ASSISTANT, entityId })).status).toBe(400)
+            expect(assertCanAuthorById).not.toHaveBeenCalled()
+            expect(await db.getRepository(ApiKey).count()).toBe(0)
+        }
+    )
+
+    it('preserves a 404 from the authoring lookup for a missing Assistant UUID', async () => {
+        const entityId = randomUUID()
+        assertCanAuthorById.mockRejectedValueOnce(new NotFoundException())
+        expect((await writeKey({ type: ApiKeyBindingType.ASSISTANT, entityId })).status).toBe(404)
+        expect(assertCanAuthorById).toHaveBeenCalledWith(entityId)
+        expect(ensureCommunicationUser).not.toHaveBeenCalled()
+        expect(await db.getRepository(ApiKey).count()).toBe(0)
+    })
+
+    it('does not issue a key for an out-of-scope or disabled account', async () => {
+        const input = { type: ApiKeyBindingType.ASSISTANT, entityId: assistantId }
+        await db.getRepository(assistants).update(assistantId, { organizationId: 'org-other' })
         expect((await writeKey({ ...input, organizationId: 'org-other' })).status).toBe(403)
-        await db.getRepository(assistants).update('assistant-a', { organizationId: 'org-a' })
+        await db.getRepository(assistants).update(assistantId, { organizationId: 'org-a' })
         await db.getRepository(User).update('technical', { isActive: false })
         expect((await writeKey(input)).status).toBe(403)
-        expect(ensurePrincipalUser).not.toHaveBeenCalled()
+        expect(ensureCommunicationUser).not.toHaveBeenCalled()
         expect(await db.getRepository(ApiKey).count()).toBe(0)
     })
 
@@ -275,16 +337,16 @@ describe('Resource-key identity loading through HTTP authorization', () => {
         { userId: 'foreign' }
     ])('denies legacy identity recovery for an invalid Assistant binding %j', async (change) => {
         await key()
-        await db.getRepository(assistants).update('assistant-a', change)
+        await db.getRepository(assistants).update(assistantId, change)
         expect((await request()).status).toBe(401)
-        expect(ensurePrincipalUser).not.toHaveBeenCalled()
+        expect(ensureCommunicationUser).not.toHaveBeenCalled()
         expect(assertCanAuthorById).not.toHaveBeenCalled()
     })
 
     it('never widens a tenant key to an organization or restores a disabled technical user', async () => {
         await key({ organizationId: null })
         expect((await request({ 'organization-id': 'org-a' })).status).toBe(401)
-        await db.getRepository(assistants).update('assistant-a', { organizationId: null })
+        await db.getRepository(assistants).update(assistantId, { organizationId: null })
         expect((await request()).status).toBe(200)
         await db.getRepository(User).update('technical', { isActive: false })
         expect((await request()).status).toBe(401)
@@ -300,7 +362,7 @@ describe('Resource-key identity loading through HTTP authorization', () => {
             id: 'technical',
             apiKeyUserId: 'technical',
             ownerUserId: 'manager',
-            resourceScope: { kind: 'assistant', xpertId: 'assistant-a' }
+            resourceScope: { kind: 'assistant', xpertId: assistantId }
         })
         expect((await request({}, 'assistant')).status).toBe(200)
         expect((await request({}, 'assistant?xpertId=another-assistant')).status).toBe(403)
@@ -319,7 +381,7 @@ describe('Resource-key identity loading through HTTP authorization', () => {
         expect(response.status).toBe(200)
         expect((await response.json()).principal).toMatchObject({
             id: 'technical',
-            resourceScope: { kind: 'assistant', xpertId: 'assistant-a' }
+            resourceScope: { kind: 'assistant', xpertId: assistantId }
         })
         expect((await request({}, 'assistant?xpertId=other')).status).toBe(403)
         expect(await db.getRepository(ApiKey).findOneBy({ id: 'key' })).toMatchObject({
@@ -327,6 +389,38 @@ describe('Resource-key identity loading through HTTP authorization', () => {
             userId: null,
             token: 'fixture-resource-token'
         })
+    })
+
+    it.each(['assistant', 'xpert'])('lists both aliases and revokes a legacy key on %s refresh', async (type) => {
+        const legacyId = randomUUID()
+        await key({ id: legacyId })
+        await db.query('UPDATE api_key SET type = ? WHERE id = ?', ['xpert', legacyId])
+        expect((await writeKey({ type: 'xpert', entityId: assistantId })).status).toBe(201)
+        const current = await db.getRepository(ApiKey).findOneByOrFail({ type: ApiKeyBindingType.ASSISTANT })
+
+        await key({ id: randomUUID(), token: randomUUID(), entityId: randomUUID() })
+        await key({ id: randomUUID(), token: randomUUID(), organizationId: 'org-other' })
+        await key({ id: randomUUID(), token: randomUUID(), tenantId: 'tenant-b' })
+        await key({ id: randomUUID(), token: randomUUID(), type: ApiKeyBindingType.WORKSPACE })
+        const headers = { 'organization-id': 'org-a' }
+        async function refresh() {
+            const params = new URLSearchParams({
+                $where: JSON.stringify({ type, entityId: assistantId }),
+                $select: JSON.stringify(['id'])
+            })
+            const response = await fetch(origin + '?' + params, { headers })
+            expect(response.status).toBe(200)
+            return response.json()
+        }
+        expect(await refresh()).toEqual({
+            total: 2,
+            items: expect.arrayContaining([{ id: legacyId }, { id: current.id }])
+        })
+        expect((await writeKey({ userId: 'reader' }, legacyId)).status).toBe(404)
+        expect((await fetch(origin + '/' + legacyId, { method: 'DELETE', headers })).status).toBe(202)
+        expect(await refresh()).toEqual({ total: 1, items: [{ id: current.id }] })
+        expect((await request()).status).toBe(401)
+        expect((await request({ 'x-api-key': current.token })).status).toBe(200)
     })
 
     it.each([ApiKeyBindingType.WORKSPACE, null])(
@@ -346,7 +440,7 @@ describe('Resource-key identity loading through HTTP authorization', () => {
                 role: { rolePermissions: [{ permission: AIPermissionsEnum.CHAT_VIEW }] }
             })
             expect(result.principal.resourceScope).toEqual(
-                type === ApiKeyBindingType.WORKSPACE ? { kind: 'workspace', workspaceId: 'assistant-a' } : undefined
+                type === ApiKeyBindingType.WORKSPACE ? { kind: 'workspace', workspaceId: assistantId } : undefined
             )
             expect(JSON.stringify(result)).not.toContain('fixture-password-hash')
             expect(JSON.stringify(result)).not.toContain('fixture-refresh-token')
@@ -374,7 +468,7 @@ describe('Resource-key identity loading through HTTP authorization', () => {
             id: 'delegate',
             apiKeyUserId: 'technical',
             ownerUserId: 'reader',
-            resourceScope: { kind: 'assistant', xpertId: 'assistant-a' }
+            resourceScope: { kind: 'assistant', xpertId: assistantId }
         })
         expect((await request({ 'x-principal-user-id': 'manager' })).status).toBe(403)
         expect((await request({}, 'assistant')).status).toBe(200)
@@ -457,7 +551,7 @@ describe('Resource-key identity loading through HTTP authorization', () => {
         expect((await response.json()).principal).toMatchObject({
             id: 'technical',
             type: UserType.COMMUNICATION,
-            resourceScope: { kind: 'assistant', xpertId: 'assistant-a' }
+            resourceScope: { kind: 'assistant', xpertId: assistantId }
         })
         expect((await request({}, 'manage')).status).toBe(403)
         await db.getRepository(ApiKey).update('key', { type: ApiKeyBindingType.WORKSPACE })
@@ -492,7 +586,7 @@ describe('Resource-key identity loading through HTTP authorization', () => {
             apiKeyUserId: 'technical',
             ownerUserId: 'manager',
             principalType: 'client_secret',
-            resourceScope: { kind: 'assistant', xpertId: 'assistant-a' }
+            resourceScope: { kind: 'assistant', xpertId: assistantId }
         })
     })
 

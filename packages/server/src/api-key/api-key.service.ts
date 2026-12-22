@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
+import { isUUID } from 'class-validator'
 import { nanoid } from 'nanoid'
 import {
 	And,
@@ -68,12 +69,14 @@ export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
 		this.assertResourceInput(entity)
 		if (entity.id) throw new BadRequestException()
 		const type = isAssistantKey(entity.type) ? ApiKeyBindingType.ASSISTANT : entity.type
+		let entityId = entity.entityId
 		let userId = entity.userId
 		if (type === ApiKeyBindingType.ASSISTANT) {
-			if (typeof entity.entityId !== 'string' || !entity.entityId.trim()) throw new BadRequestException()
+			entityId = typeof entityId === 'string' ? entityId.trim() : ''
+			if (!isUUID(entityId)) throw new BadRequestException()
 			const user = await this.assistantKeyUser({
 				mode: 'issue',
-				assistantId: entity.entityId,
+				assistantId: entityId,
 				tenantId: RequestContext.currentTenantId(),
 				organizationId: RequestContext.getOrganizationId() ?? null
 			})
@@ -83,7 +86,7 @@ export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
 		return super.create({
 			name: entity.name,
 			type,
-			entityId: entity.entityId,
+			entityId,
 			userId,
 			validUntil: entity.validUntil,
 			token: entity.token || `sk-x-${nanoid(100)}`
@@ -121,13 +124,15 @@ export class ApiKeyService extends TenantOrganizationAwareCrudService<ApiKey> {
 		const resourceType = excludeAssistant
 			? Or(IsNull(), Not(In([ApiKeyBindingType.USER, ApiKeyBindingType.ASSISTANT, LEGACY_ASSISTANT_TYPE])))
 			: Or(IsNull(), Not(ApiKeyBindingType.USER))
+		const type =
+			!excludeAssistant && isAssistantKey(where.type)
+				? In([ApiKeyBindingType.ASSISTANT, LEGACY_ASSISTANT_TYPE])
+				: where.type
 		return {
 			...where,
 			tenantId: RequestContext.currentTenantId(),
 			organizationId: RequestContext.getOrganizationId() ?? IsNull(),
-			type: where.type
-				? And(where.type instanceof FindOperator ? where.type : Equal(where.type), resourceType)
-				: resourceType
+			type: type ? And(type instanceof FindOperator ? type : Equal(type), resourceType) : resourceType
 		}
 	}
 
