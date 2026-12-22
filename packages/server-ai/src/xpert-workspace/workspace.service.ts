@@ -213,11 +213,23 @@ export class XpertWorkspaceService extends TenantOrganizationAwareCrudService<Xp
         return this.workspaceRepository.save(workspace)
     }
 
+    async assertCanResetApplicationWorkspace(id: string) {
+        const { workspace } = await this.workspaceAccessService.assertCanManage(id)
+        await this.checkUpdateAuthorization(id)
+        return workspace
+    }
+
     async deleteWorkspace(id: string) {
         const { workspace } = await this.workspaceAccessService.assertCanManage(id)
         if (workspace.settings?.system?.kind === 'plugin-app') {
             await this.checkUpdateAuthorization(id)
-            return deleteApplicationWorkspace(this.workspaceRepository.manager, workspace, this.sharing)
+            const result = await deleteApplicationWorkspace(this.workspaceRepository.manager, workspace, this.sharing)
+            this.#logger.log({
+                event: 'application.workspace.legacy-delete',
+                workspaceId: id,
+                actor: RequestContext.currentUserId()
+            })
+            return result
         }
         return super.delete(id)
     }

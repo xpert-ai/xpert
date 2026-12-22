@@ -1,6 +1,7 @@
 import { A11yModule } from '@angular/cdk/a11y'
 import { Dialog, DialogModule, DialogRef } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
+import { HttpErrorResponse } from '@angular/common/http'
 import {
   computed,
   ChangeDetectionStrategy,
@@ -28,7 +29,12 @@ import {
   type PluginApplicationScope
 } from '@xpert-ai/contracts'
 import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
-import { PluginApplicationService } from '@cloud/app/@core/services/plugin-application.service'
+import {
+  PluginApplicationService,
+  type ManagementTarget,
+  type ApplicationManagement,
+  type ResetOutcome
+} from '@cloud/app/@core/services/plugin-application.service'
 import { injectToastr, getErrorMessage } from '@cloud/app/@core'
 import {
   XpI18nPipe,
@@ -45,6 +51,7 @@ import {
   runtimeMcpProviderName,
   runtimeMcpProviderToolCount
 } from '../../setting/plugins/marketplace/runtime-mcp-provider.util'
+import { ApplicationResetDialogComponent, type ResetResult } from './application-reset-dialog.component'
 import { ApplicationUpdateComponent } from './app-update.component'
 import { ExploreScopeComponent } from '../explore-scope.component'
 
@@ -88,9 +95,42 @@ export class ApplicationDetailComponent {
   private initialScope() {
     const params = this.route.snapshot.queryParamMap
     const scope = params.get('installationScope')
-    return params.get('setup') === '1' && (scope === 'organization' || scope === 'personal') ? scope : undefined
+    return scope === 'organization' || scope === 'personal' ? scope : undefined
   }
 
+  readonly organization = this.scope.organizationName
+  readonly management = signal<ApplicationManagement | null>(null)
+  readonly summaryFailed = signal(false)
+  readonly definitionMissing = signal(false)
+  readonly outcome = signal<ResetOutcome | null>(null)
+  readonly update = viewChild(ApplicationUpdateComponent)
+  readonly locked = computed(() => ['conflict', 'archived', 'removed'].includes(this.management()?.state))
+  readonly busy = computed(
+    () =>
+      this.status() === 'initializing' ||
+      this.management()?.state === 'busy' ||
+      this.update()?.busy() ||
+      this.update()?.progress()?.status === 'running'
+  )
+  readonly target = computed<ManagementTarget | null>(() => {
+    const application = this.application()
+    if (
+      !application ||
+      this.detail()?.status.initializationAccess !== 'allowed' ||
+      (application.scope !== 'organization' && application.scope !== 'personal')
+    )
+      return null
+    return { pluginName: application.pluginName, appName: application.appName, installationScope: application.scope }
+  })
+  readonly directoryParams = computed(() => ({
+    tab: 'agent-square',
+    catalog: 'applications',
+    ...(this.installationScope() && (!this.detail() || this.target())
+      ? { installationScope: this.installationScope() }
+      : {})
+  }))
+
+  #resetDialog?: DialogRef<ResetResult>
   private loadVersion = 0
   private timer?: ReturnType<typeof setTimeout>
   readonly detail = signal<PluginApplicationDetail | null>(null)
@@ -123,6 +163,10 @@ export class ApplicationDetailComponent {
       untracked(() => {
         if (this.setupOpen() && this.route.snapshot.queryParamMap.has('setup')) void this.clearSetupParam()
         this.setupOpen.set(false)
+        this.#resetDialog?.close()
+        this.management.set(null)
+        this.outcome.set(null)
+        this.summaryFailed.set(false)
         this.detail.set(null)
         this.mcpProviders.set([])
         this.configuringConnectors.set(false)
@@ -133,6 +177,7 @@ export class ApplicationDetailComponent {
       this.#destroyed = true
       this.loadVersion++
       clearTimeout(this.timer)
+      this.#resetDialog?.close()
       this.#setupDialogRef?.close()
     })
     effect(() => {
@@ -171,6 +216,7 @@ export class ApplicationDetailComponent {
     const plugin = this.route.snapshot.queryParamMap.get('plugin')?.trim()
     const name = this.route.snapshot.paramMap.get('appName')?.trim()
     this.loading.set(true)
+    this.definitionMissing.set(false)
     try {
       if (!plugin || !name) throw new Error(this.#translate.instant('XP.Explore.Application.MissingIdentifier'))
       const detail = await firstValueFrom(this.api.getDetail(plugin, name, this.installationScope()))
@@ -185,21 +231,99 @@ export class ApplicationDetailComponent {
       }
       this.detail.set(detail)
       void this.loadMcpProviders(plugin, version)
+      this.summaryFailed.set(false)
+      this.management.set(null)
+      const target = this.target()
+      if (target) {
+        try {
+          const summary = await firstValueFrom(this.api.managementDetail(target))
+          if (version !== this.loadVersion) return
+          this.management.set(summary)
+          if (!['new', 'retained'].includes(summary.state)) this.outcome.set(null)
+        } catch {
+          if (version !== this.loadVersion) return
+          this.summaryFailed.set(true)
+        }
+      }
       if (this.requested) {
         this.requested = false
         await this.showSetup(false)
       }
-      if (version === this.loadVersion && detail.status.status === 'initializing' && !this.setupOpen())
+      if (
+        version === this.loadVersion &&
+        (detail.status.status === 'initializing' || (this.management()?.state === 'busy' && !detail.canUpdate)) &&
+        !this.setupOpen()
+      )
         this.timer = setTimeout(() => void this.load(), 3000)
     } catch (error) {
-      if (version === this.loadVersion) this.toastr.error(getErrorMessage(error))
+      if (version === this.loadVersion) {
+        this.definitionMissing.set(error instanceof HttpErrorResponse && error.status === 404)
+        this.toastr.error(getErrorMessage(error))
+        this.management.set(null)
+        this.detail.set(null)
+      }
     } finally {
       if (version === this.loadVersion) this.loading.set(false)
     }
   }
 
   selectInstallationScope(scope: PluginApplicationScope) {
-    if (!this.configuringConnectors() && this.installationScopes().includes(scope)) this.installationScope.set(scope)
+    if (this.configuringConnectors() || !this.installationScopes().includes(scope)) return
+    this.installationScope.set(scope)
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { installationScope: scope, setup: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    })
+  }
+
+  previewReset(displayName: string | null | undefined, discard = false) {
+    const target = this.target()
+    const key = this.scope.key()
+    if (
+      !target ||
+      this.#resetDialog ||
+      (discard
+        ? !this.management()?.canDiscard || !this.detail()?.status.canDiscardConfiguration
+        : !this.management()?.canReset) ||
+      this.loading() ||
+      this.busy() ||
+      this.configuringConnectors() ||
+      this.setupOpen()
+    )
+      return
+    const ref = this.#dialog.open<ResetResult>(ApplicationResetDialogComponent, {
+      panelClass: 'xp-overlay-pane-dialog',
+      backdropClass: 'backdrop-blur-xs-black',
+      width: 'min(36rem, calc(100vw - 1.5rem))',
+      maxWidth: '100vw',
+      ariaLabel: this.#translate.instant(discard ? 'XP.Explore.Lifecycle.Discard' : 'XP.Explore.Lifecycle.Reset'),
+      disableClose: true,
+      data: {
+        target,
+        discard,
+        canUpdate: !discard && !!this.detail()?.canUpdate,
+        name: displayName?.trim() || target.appName,
+        organization: this.organization(),
+        scopeLabel: this.scopeLabel(),
+        key
+      }
+    })
+    this.#resetDialog = ref
+    ref.closed.subscribe((result) => {
+      if (this.#resetDialog === ref) this.#resetDialog = undefined
+      if (this.#destroyed || !result || key !== this.scope.key() || target !== this.target()) return
+      if (result === 'upgrade') {
+        this.update()?.focusUpdate()
+        return
+      }
+      this.outcome.set(result === 'refresh' ? null : result)
+      this.api.refreshResources()
+      this.management.set(null)
+      this.detail.set(null)
+      void this.load()
+    })
   }
 
   async primaryAction() {
@@ -212,7 +336,8 @@ export class ApplicationDetailComponent {
   }
 
   async showSetup(settingsOnly: boolean) {
-    if (this.selecting || this.#destroyed || !this.detail()) return
+    if (this.selecting || this.#destroyed || !this.detail() || this.locked() || this.busy() || this.summaryFailed())
+      return
     if (this.detail()?.preflight.reason === 'organization_scope_required') {
       this.selecting = true
       try {
@@ -240,7 +365,7 @@ export class ApplicationDetailComponent {
   private clearSetupParam() {
     return this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { setup: null, installationScope: null },
+      queryParams: { setup: null, installationScope: this.application()?.scope ?? null },
       queryParamsHandling: 'merge',
       replaceUrl: true
     })
@@ -270,6 +395,9 @@ export class ApplicationDetailComponent {
     if (this.detail()?.preflight.reason === 'scope_not_supported') {
       return this.#translate.instant('XP.Explore.Application.Action.NotSupported', { Default: 'Not supported yet' })
     }
+    if (this.outcome() || ['missing', 'retained'].includes(this.management()?.state))
+      return this.#translate.instant('XP.Explore.Lifecycle.Reinitialize')
+    if (this.status() === 'failed') return this.#translate.instant('XP.Explore.Lifecycle.Retry')
     if (this.status() === 'configuring') {
       return this.#translate.instant('XP.Explore.Application.Action.ContinueConfiguration')
     }
@@ -287,6 +415,9 @@ export class ApplicationDetailComponent {
   }
 
   statusLabel() {
+    if (this.locked()) return this.#translate.instant('XP.Explore.Lifecycle.NeedsAttention')
+    if (this.busy() && this.status() !== 'initializing')
+      return this.#translate.instant('XP.Explore.Application.Update.running')
     switch (this.status()) {
       case 'configuring':
         return this.#translate.instant('XP.Explore.Application.Status.Configuring')

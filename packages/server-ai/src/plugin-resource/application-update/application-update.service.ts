@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Not, Repository } from 'typeorm'
+import { IsNull, Not, Repository } from 'typeorm'
 import { LanguagesEnum, PluginApplicationUpdateProgress, PluginTemplateApplicationSummary } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
@@ -209,7 +209,7 @@ export class ApplicationUpdateService {
             const save = async () => {
                 release.updatedAt = new Date().toISOString()
                 await this.installations.update(
-                    { id: row.id, tenantId: row.tenantId, organizationId: row.organizationId },
+                    { id: row.id, tenantId: row.tenantId, organizationId: row.organizationId, archivedAt: IsNull() },
                     {
                         updateRelease: release
                     }
@@ -220,6 +220,7 @@ export class ApplicationUpdateService {
                     id: row.id,
                     tenantId: row.tenantId,
                     organizationId: row.organizationId,
+                    archivedAt: IsNull(),
                     status: Not('initializing')
                 },
                 { updateRelease: release, resourceRefs: row.resourceRefs }
@@ -286,7 +287,7 @@ export class ApplicationUpdateService {
                     }
                 })
                 await this.installations.update(
-                    { id: row.id, tenantId: row.tenantId, organizationId: row.organizationId },
+                    { id: row.id, tenantId: row.tenantId, organizationId: row.organizationId, archivedAt: IsNull() },
                     {
                         pluginVersion,
                         templateVersion: pluginVersion,

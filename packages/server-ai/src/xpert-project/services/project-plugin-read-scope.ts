@@ -3,6 +3,7 @@ import { GLOBAL_ORGANIZATION_SCOPE, type ProjectAccessActor } from '@xpert-ai/pl
 import { type LoadedPluginRecord, normalizePluginName, type PluginCallerChain } from '@xpert-ai/server-core'
 import type { SelectQueryBuilder } from 'typeorm'
 import type { XpertProject } from '../entities/project.entity'
+import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
 import { effectivePluginsForScope } from '../../plugin-resource/catalog/effective-loaded-plugins'
 import { projectApplicationDefinitions } from './project-type-metadata'
 
@@ -21,6 +22,7 @@ export function constrainPluginProjects(
         actor.tenantId,
         actor.organizationId ?? GLOBAL_ORGANIZATION_SCOPE
     )
+    let applicationScoped = false
     for (const [i, caller] of callers.entries()) {
         if (
             caller.userId !== actor.userId ||
@@ -60,6 +62,7 @@ export function constrainPluginProjects(
             query.andWhere('1=0')
             return
         }
+        applicationScoped = true
         // The same type key may be registered by unrelated applications.
         query.andWhere(
             'project.applicationKey = :callerApp' + i + ' AND project.projectTypeKey IN (:...callerTypes' + i + ')',
@@ -68,5 +71,17 @@ export function constrainPluginProjects(
                 ['callerTypes' + i]: declarations[0].projectTypes.map((type) => type.key)
             }
         )
+    }
+    if (applicationScoped) {
+        // Unbound legacy projects remain under the original membership and type checks.
+        // A bound project is never returned to a successor installation of the same app.
+        const live = query
+            .subQuery()
+            .select('1')
+            .from(PluginApplicationInstallation, 'boundInstallation')
+            .where('boundInstallation.id = project.applicationInstallationId')
+            .andWhere('boundInstallation.tenantId = project.tenantId')
+            .andWhere('boundInstallation.organizationId = project.organizationId')
+        query.andWhere('(project.applicationInstallationId IS NULL OR EXISTS ' + live.getQuery() + ')')
     }
 }

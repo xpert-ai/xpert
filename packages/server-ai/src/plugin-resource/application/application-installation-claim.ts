@@ -3,7 +3,7 @@ import { PLUGIN_APPLICATION_INSTALLATION_STATUS } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { ConflictException } from '@nestjs/common'
-import { In, Raw, Repository } from 'typeorm'
+import { In, IsNull, Raw, Repository } from 'typeorm'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { ResolvedApplication } from '../application-setup/plugin-application-setup.service'
 import { applicationInstallationIdentity } from './application-scope'
@@ -53,6 +53,7 @@ export async function claimApplicationInstallation(
             {
                 ...identity,
                 id: installation.id,
+                archivedAt: IsNull(),
                 updateRelease: Raw(() => `("updateRelease" IS NULL OR "updateRelease"->>'status' = 'completed')`),
                 status: In([
                     PLUGIN_APPLICATION_INSTALLATION_STATUS.CONFIGURING,
@@ -71,14 +72,12 @@ export async function claimApplicationInstallation(
             }
         )
         claimed = result.affected === 1
-    } else if (
-        installation.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.INITIALIZING &&
-        initializationLockHeld
-    ) {
+    } else if (installation.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.INITIALIZING && initializationLockHeld) {
         const result = await repository.update(
             {
                 ...identity,
                 id: installation.id,
+                archivedAt: IsNull(),
                 status: PLUGIN_APPLICATION_INSTALLATION_STATUS.INITIALIZING
             },
             { operationId, errorCode: null, errorMessage: null }

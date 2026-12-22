@@ -1192,6 +1192,73 @@
         "Agents": "{{count}} agents",
         "Updated": "Updated"
       },
+      "Lifecycle": {
+        "Management": "Application management",
+        "Organization": "Organization apps",
+        "Personal": "Personal apps",
+        "Manage": "Manage",
+        "Owner": "Managed by",
+        "OwnerHint": "Manage this workspace from its application. Use “Update application” for upgrades. Reset permanently deletes the workspace and returns the application to pending initialization.",
+        "OwnerDenied": "Unable to verify the installation or your access. Ask an application administrator.",
+        "GoManage": "Manage application",
+        "Unavailable": "Definition unavailable. Restore the original plugin and check its supported scopes.",
+        "Space": "Dedicated workspace",
+        "Resources": "Assistant versions {{assistants}} · Knowledge bases {{knowledgebases}} · Toolsets {{toolsets}} · Connectors {{connectors}}",
+        "Business": "Linked projects {{linkedProjects}} · Appointment records {{appointments}} · Notifications {{notifications}} · App deliveries {{deliveries}}",
+        "Settings": "Organization or notification settings are saved.",
+        "Preview": "Review reset impact",
+        "Reinitialize": "Initialize again",
+        "Retry": "Retry initialization",
+        "Repair": "Check the configuration and repair missing resources first.",
+        "Reset": "Reset application",
+        "Discard": "Discard configuration",
+        "DiscardWarning": "This removes the draft workspace, toolsets and connector settings. Any installation with business links will be archived. The next installation starts without those settings or links.",
+        "Denied": "Reset requires permission to manage the workspace and revoke any setup grants. Contact an administrator.",
+        "SummaryFailed": "Could not verify the application state. Refresh before managing this installation.",
+        "Changed": "The preview expired or the installation changed. Refresh and review the impact again.",
+        "Unknown": "The result is unknown. Refresh and check the current installation before taking any further action.",
+        "PreviewFailed": "Could not load the impact. No reset was submitted.",
+        "Blocked": "{{count}} projects use this workspace directly, including any in the trash. Move them before resetting.",
+        "Permanent": "Permanently delete this workspace and all its resources",
+        "Cascade": "Conversations ({{conversations}}) and knowledge documents ({{documents}}) will also be deleted. Initializing again cannot restore them.",
+        "Uncounted": "Conversations and knowledge documents may also be permanently deleted. Counts are unavailable.",
+        "DeleteRecord": "No business references were found. This installation will be removed. Initializing again creates a new installation ID.",
+        "End": "End or revoke",
+        "Grants": "End {{active}} active appointments and revoke setup grants on {{external}} external assistants.",
+        "Keep": "Keep",
+        "Unchanged": "The plugin, app definition, external resources and independent manual grants remain.",
+        "ArchiveRecord": "The original installation will be archived under its ID. Projects, appointments and execution history will be kept for reference. Initializing again creates a new installation and workspace.",
+        "Disconnect": "Reset breaks existing business links. Projects will lose assistants from this workspace and affected pipelines may stop working.",
+        "UpgradeHint": "Want to upgrade? “Update application” keeps your workspace, settings and business links.",
+        "GoUpdate": "Go to “Update application”",
+        "AcknowledgeArchive": "I understand this installation will be archived and the next installation will start without its business links.",
+        "Enter": "Enter “{{name}}” to confirm",
+        "Loading": "Checking reset impact…",
+        "Refresh": "Refresh status",
+        "Result": {
+          "archived": "Installation archived. The application is pending initialization. The next installation will have a new ID and no links to previous business data.",
+          "deleted": "Installation removed. Initializing again creates a new installation ID."
+        },
+        "State": {
+          "retained": "The previous installation was reset. Initializing again creates a fresh installation without the old project or pipeline links.",
+          "missing": "The dedicated workspace was deleted. Initializing again creates a fresh installation and workspace. Previous business links, deleted conversations and documents will not be restored.",
+          "conflict": "The workspace binding does not match this installation. Ask an administrator to check it.",
+          "archived": "The dedicated workspace is archived. Restore it before continuing.",
+          "removed": "The workspace can still be recovered. Restore it before continuing.",
+          "busy": "Initialization or update in progress. Other changes will be available when it finishes.",
+          "draft": "A draft is saved. Continue the configuration to enable this app.",
+          "unbound": "This installation has no workspace. Check the last initialization attempt."
+        },
+        "Other": "Other workspace resources {{other}}",
+        "Missing": {
+          "workspace": "Workspace",
+          "assistant": "Primary assistant",
+          "knowledgebase": "Knowledge base",
+          "suite": "Assistant suite",
+          "toolset": "Toolset"
+        },
+        "NeedsAttention": "Needs attention"
+      },
       "AppDirectory": {
         "ShowAll": "Show all ({{count}})",
         "Collapse": "Collapse",
@@ -5799,7 +5866,7 @@
     },
     "Xpert": {
       "Workspace": {
-        "ConfirmDelApplicationWorkspace": "This will permanently delete the assistants and toolsets in this workspace. The app will return to “Pending initialization”. Initialize it again to use it."
+        "ConfirmDelApplicationWorkspace": "This permanently deletes the dedicated workspace and its resources. The application will need initialization. Installations with business links will be archived. A new installation will not inherit these links. Use “Update application” for upgrades."
       },
       "ProjectManagement": {
         "Title": "Project management",

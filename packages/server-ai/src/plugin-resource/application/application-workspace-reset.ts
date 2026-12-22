@@ -16,7 +16,7 @@ function conflict(): never {
     throw new ConflictException(t('server-ai:Error.ApplicationSetupConflict'))
 }
 
-/** A retained installation has no active Workspace until prepare or initialize claims it again. */
+/** Legacy resets left a configuring row without a workspace. Retire it before allocating a fresh ID. */
 export function pendingInitialization(row: Installation) {
     return row.status === Status.CONFIGURING && !row.workspaceId && !row.xpertId
 }
@@ -30,6 +30,14 @@ export async function workspaceWasRemoved(workspaces: Repository<XpertWorkspace>
         withDeleted: true
     })
     return !workspace
+}
+
+/** A legacy reset or hard deletion must not supply the defaults for a new installation. */
+export async function detachedInstallation(manager: EntityManager, row: Installation) {
+    return (
+        pendingInitialization(row) ||
+        (!!row.workspaceId && (await workspaceWasRemoved(manager.getRepository(XpertWorkspace), row)))
+    )
 }
 
 type SetupSharing = Pick<AssistantSharingService, 'revokeSetupSharing'>
@@ -49,30 +57,35 @@ export async function lockApplicationLifecycle(manager: EntityManager, row: Inst
     await tryLock(manager, 'application-initialize:' + JSON.stringify(identity))
 }
 
-/** Check durable references while holding the same row lock used by Project writers. */
-async function hasBusinessReferences(manager: EntityManager, row: Installation) {
+export function applicationReferences(row: Installation) {
     const scope = { tenantId: row.tenantId, organizationId: row.organizationId }
     const reference = { ...scope, installationId: row.id }
+    return {
+        settings: { ...scope, id: row.id, organizationSettings: Not(IsNull()) },
+        projects: { where: { ...scope, applicationInstallationId: row.id }, withDeleted: true },
+        reference,
+        delivery:
+            row.declaredScope === 'organization'
+                ? {
+                      ...scope,
+                      apps: Raw((column) => `${column} @> CAST(:app AS jsonb)`, {
+                          app: JSON.stringify([{ installationId: row.id }])
+                      })
+                  }
+                : null
+    }
+}
+
+/** Check durable references while holding the same row lock used by Project writers. */
+async function hasBusinessReferences(manager: EntityManager, row: Installation) {
+    const { settings, projects, reference, delivery } = applicationReferences(row)
     return (
         !!row.notifications ||
-        (await manager.exists(Installation, {
-            where: { ...scope, id: row.id, organizationSettings: Not(IsNull()) }
-        })) ||
-        (await manager.exists(XpertProject, {
-            where: { ...scope, applicationInstallationId: row.id },
-            withDeleted: true
-        })) ||
+        (await manager.exists(Installation, { where: settings })) ||
+        (await manager.exists(XpertProject, projects)) ||
         (await manager.exists(AssistantAppointment, { where: reference })) ||
         (await manager.exists(ActionNotificationDelivery, { where: reference })) ||
-        (row.declaredScope === 'organization' &&
-            (await manager.exists(AppPlatformDelivery, {
-                where: {
-                    ...scope,
-                    apps: Raw((column) => `${column} @> CAST(:app AS jsonb)`, {
-                        app: JSON.stringify([{ installationId: row.id }])
-                    })
-                }
-            })))
+        (delivery && (await manager.exists(AppPlatformDelivery, { where: delivery })))
     )
 }
 
@@ -87,7 +100,14 @@ export async function resetApplication(
         conflict()
     if (row.updateRelease?.status === 'running') await tryLock(manager, 'application-update:' + row.id)
     const { id, tenantId, organizationId, scopeKey, ownerUserId } = row
-    const key = { id, tenantId, organizationId, scopeKey, ...(ownerUserId ? { ownerUserId } : {}) }
+    const key = {
+        id,
+        tenantId,
+        organizationId,
+        scopeKey,
+        archivedAt: IsNull(),
+        ...(ownerUserId ? { ownerUserId } : {})
+    }
     const repository = manager.getRepository(Installation)
     // Receipts are private (select: false). Load them only for reset, without exposing them on setup responses.
     const { roleSharing } = await repository.findOneOrFail({ where: key, select: { id: true, roleSharing: true } })
@@ -97,12 +117,14 @@ export async function resetApplication(
         if (removed.affected !== 1) conflict()
         return 'deleted'
     }
+    const archivedAt = new Date()
     await manager.update(
         AssistantAppointment,
         { tenantId, organizationId, installationId: id, endsAt: IsNull() },
-        { endsAt: new Date(), updatedById: RequestContext.currentUserId() }
+        { endsAt: archivedAt, updatedById: RequestContext.currentUserId() }
     )
     const cleared = {
+        archivedAt,
         status: Status.CONFIGURING,
         workspaceId: null,
         xpertId: null,
@@ -117,7 +139,7 @@ export async function resetApplication(
     const result = await repository.update(key, cleared)
     if (result.affected !== 1) conflict()
     Object.assign(row, cleared)
-    return 'retained'
+    return 'archived'
 }
 
 /** The initializer already owns the session lock. Only compensate its own newly created workspace. */
@@ -153,6 +175,20 @@ export async function deleteApplicationWorkspace(
     workspace: XpertWorkspace,
     sharing: SetupSharing
 ) {
+    return (await resetWorkspaceTransaction(manager, workspace, sharing)).result
+}
+
+type ResetReview = {
+    installationId: string
+    verify(manager: EntityManager, row: Installation, workspace: XpertWorkspace): Promise<'deleted' | 'archived'>
+}
+
+export async function resetWorkspaceTransaction(
+    manager: EntityManager,
+    workspace: XpertWorkspace,
+    sharing: SetupSharing,
+    review?: ResetReview
+) {
     const { id, tenantId, organizationId } = workspace
     const owner = workspace.settings?.system
     if (
@@ -173,7 +209,7 @@ export async function deleteApplicationWorkspace(
             where: { tenantId, organizationId, ...(installationId ? { id: installationId } : { workspaceId: id }) },
             lock: { mode: 'pessimistic_write' }
         })
-        if (installationId && !row) conflict()
+        if ((installationId && !row) || (review && row?.id !== review.installationId)) conflict()
         if (row) {
             if (
                 owner.pluginName !== row.pluginName ||
@@ -199,6 +235,7 @@ export async function deleteApplicationWorkspace(
             current.ownerId !== workspace.ownerId
         )
             conflict()
+        const expected = review && row ? await review.verify(transaction, row, current) : null
         if (
             await transaction.exists(XpertProject, {
                 where: { tenantId, organizationId, workspaceId: id },
@@ -206,9 +243,10 @@ export async function deleteApplicationWorkspace(
             })
         )
             throw new BadRequestException(t('server-ai:Error.ApplicationWorkspaceProjectInUse'))
-        if (row) await resetApplication(transaction, row, sharing, 'delete')
+        const outcome = row ? await resetApplication(transaction, row, sharing, 'delete') : null
+        if (review && (!expected || outcome !== expected)) conflict()
         const result = await transaction.delete(XpertWorkspace, where)
         if (result.affected !== 1) conflict()
-        return result
+        return { result, outcome }
     })
 }

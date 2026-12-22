@@ -53,8 +53,10 @@ describe('application configuration lifecycle', () => {
                 return this
             }),
             orIgnore: jest.fn().mockReturnThis(),
+            returning: jest.fn().mockReturnThis(),
             execute: jest.fn(async () => {
-                row ??= Object.assign(new PluginApplicationInstallation(), {
+                if (row) return { raw: [] }
+                row = Object.assign(new PluginApplicationInstallation(), {
                     id: ++generation === 1 ? 'installation' : 'replacement',
                     tenantId: 'tenant',
                     organizationId: 'org',
@@ -65,6 +67,7 @@ describe('application configuration lifecycle', () => {
                     declaredScope: 'organization',
                     ...pending
                 })
+                return { raw: [{ id: row.id }] }
             })
         }
         const installations = {
@@ -75,7 +78,10 @@ describe('application configuration lifecycle', () => {
                 return value
             }),
             findOneOrFail: jest.fn(async () => row),
-            update: jest.fn(async () => ({ affected: 1 })),
+            update: jest.fn(async (_where, changes) => {
+                if (changes.archivedAt) row = null
+                return { affected: 1 }
+            }),
             delete: jest.fn(async () => {
                 row = null
                 return { affected: 1 }
@@ -266,15 +272,26 @@ describe('application configuration lifecycle', () => {
         expect(toolsetRepository.delete).not.toHaveBeenCalled()
     })
 
-    it('keeps a referenced installation ID after discard', async () => {
+    it('archives a referenced installation on discard and allocates a new ID', async () => {
         const h = await setup()
         h.exists.mockResolvedValue(true)
         const id = (await h.service.prepare(resolved)).id
         await h.service.discard(resolved.application)
         expect(h.installations.delete).not.toHaveBeenCalled()
         const again = await h.service.prepare(resolved)
-        expect(again.id).toBe(id)
+        expect(again.id).not.toBe(id)
         expect(h.workspaces.save).toHaveBeenCalledTimes(2)
+    })
+
+    it('retires a workspace-less legacy reset before preparing the next installation', async () => {
+        const h = await setup()
+        const prior = await h.service.prepare(resolved)
+        Object.assign(prior, { workspaceId: null, resourceRefs: null, xpertId: null })
+        h.exists.mockResolvedValue(true)
+        const replacement = await h.service.prepare(resolved)
+        expect(prior.archivedAt).toBeInstanceOf(Date)
+        expect(replacement.id).not.toBe(prior.id)
+        expect(h.workspaces.save.mock.calls[1][0].settings.system.applicationInstallationId).toBe(replacement.id)
     })
 
     it('rechecks the legacy workspace and binding under lock before releasing grants', async () => {
@@ -364,7 +381,8 @@ describe('application configuration lifecycle', () => {
         expect(h.lock).toHaveBeenLastCalledWith(expect.stringContaining('pg_try_advisory_xact_lock'), [
             'application-update:installation'
         ])
-        expect(restored).toMatchObject({ id: 'installation', status: 'configuring', updateRelease: null })
+        expect(restored).toMatchObject({ id: 'replacement', status: 'configuring' })
+        expect(restored.updateRelease).toBeFalsy()
     })
 
     it('never prepares over an in-progress initialization', async () => {

@@ -170,7 +170,7 @@ integration('Assistant technical credential lists and point reads / PostgreSQL',
                 "subjectType" varchar, "userId" uuid, "userGroupId" uuid, role varchar);
             CREATE TABLE role_permission ("tenantId" uuid, "roleId" uuid, permission varchar, enabled boolean);
             CREATE TABLE plugin_application_installation (id uuid, "tenantId" uuid, "organizationId" uuid,
-                "workspaceId" varchar, "pluginName" varchar, "appName" varchar, "resourceRefs" jsonb);
+                "workspaceId" varchar, "pluginName" varchar, "appName" varchar, "resourceRefs" jsonb, "archivedAt" timestamptz);
             CREATE TABLE app_platform_delivery ("tenantId" uuid, "organizationId" uuid, "userId" uuid,
                 "readyAt" timestamptz, apps jsonb, configuration jsonb)`)
         await database.getRepository(XpertWorkspace).save(

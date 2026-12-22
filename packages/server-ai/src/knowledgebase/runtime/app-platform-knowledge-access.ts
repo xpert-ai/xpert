@@ -24,7 +24,7 @@ export async function appPlatformKnowledgeIds(manager: EntityManager, workspaceI
     const rows: unknown = await manager.query(
         `SELECT DISTINCT kb.id FROM app_platform_delivery delivery
         CROSS JOIN LATERAL jsonb_array_elements(delivery.apps) state
-        JOIN plugin_application_installation installation ON installation.id::text = state->>'installationId'
+        JOIN plugin_application_installation installation ON installation.id::text = state->>'installationId' AND installation."archivedAt" IS NULL
         CROSS JOIN LATERAL jsonb_each_text(installation."resourceRefs"::jsonb) resource
         JOIN knowledgebase kb ON kb.id::text = resource.value
         WHERE delivery."tenantId"=$1 AND delivery."organizationId"=$2 AND delivery."userId"=$3

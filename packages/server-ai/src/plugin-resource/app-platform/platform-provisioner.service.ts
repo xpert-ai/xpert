@@ -116,6 +116,7 @@ export class PlatformProvisionerService {
                         headers: { 'x-scope-level': 'organization' }
                     })
                     const installOptions = {
+                        ...(state.installationId && { expectedInstallationId: state.installationId }),
                         primaryModel: model.primary,
                         visionModel: model.visionModel,
                         knowledgebaseBindings: bindings,
@@ -137,6 +138,8 @@ export class PlatformProvisionerService {
                                     'organization',
                                     installOptions
                                 )
+                                if (state.installationId && detail.status?.installationId !== state.installationId)
+                                    throw platformFailure('application_binding_not_ready')
                                 assertPlatformModelRequirements(model, detail.application.config.modelRequirements)
                                 this.validateBindings(detail.application, bindings)
                                 const primaryOptions = await applicationModelOptions(this.queries, AiModelTypeEnum.LLM)
@@ -268,7 +271,9 @@ export class PlatformProvisionerService {
                 where: { tenantId, organizationId, ...app.appRef, scopeKey: organizationId },
                 lock: { mode: 'pessimistic_read' }
             })
-            if (state.installationId !== installation.id) {
+            if (state.installationId && state.installationId !== installation.id)
+                throw platformFailure('application_binding_not_ready')
+            if (!state.installationId) {
                 const apps = delivery.apps.map((item) =>
                     item.key === state.key ? { ...item, installationId: installation.id } : item
                 )

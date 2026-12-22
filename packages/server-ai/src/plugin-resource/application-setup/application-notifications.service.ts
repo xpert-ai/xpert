@@ -10,6 +10,7 @@ import {
     type PluginTemplateApplicationSummary
 } from '@xpert-ai/contracts'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
+import { detachedInstallation } from '../application/application-workspace-reset'
 import { ApplicationAccessService } from '../application/application-access.service'
 import { applicationInstallationIdentity } from '../application/application-scope'
 import { NotificationChannels } from '../../user-notification/channels/notification-channels.service'
@@ -32,7 +33,8 @@ export class ApplicationNotificationsService {
                 })
             })
         const identity = applicationInstallationIdentity(app)
-        const existing = await this.db.getRepository(PluginApplicationInstallation).findOneBy(identity)
+        const row = await this.db.getRepository(PluginApplicationInstallation).findOneBy(identity)
+        const existing = row && !(await detachedInstallation(this.db.manager, row)) ? row : null
         const channels = await this.channels.forms(
             { ...identity, userId: RequestContext.currentUserId() },
             app.config.notifications.channels
@@ -83,7 +85,10 @@ export class ApplicationNotificationsService {
             .createQueryBuilder()
             .update()
             .set({ notifications: { ...settings, revision: settings.revision + 1 } })
-            .where('id = :id AND "tenantId" = :tenantId', { id: row.id, tenantId: row.tenantId })
+            .where('id = :id AND "tenantId" = :tenantId AND "archivedAt" IS NULL', {
+                id: row.id,
+                tenantId: row.tenantId
+            })
             .andWhere("COALESCE((notifications->>'revision')::int, 0) = :revision", { revision: settings.revision })
             .execute()
         if (updated.affected !== 1)

@@ -3,7 +3,9 @@
 // Credentials remain in the existing toolset APIs. Closing setup never deletes configuration.
 import { AssistantSharingService } from '../../xpert/sharing/sharing.service'
 import {
+    detachedInstallation,
     lockApplicationLifecycle,
+    pendingInitialization,
     resetApplication,
     workspaceWasRemoved
 } from '../application/application-workspace-reset'
@@ -68,7 +70,7 @@ export class PluginApplicationSetupService {
             if (
                 row.id !== previous.id ||
                 row.workspaceId !== previous.workspaceId ||
-                !(await workspaceWasRemoved(manager.getRepository(XpertWorkspace), row))
+                !(await detachedInstallation(manager, row))
             )
                 this.conflict()
             await resetApplication(manager, row, this.sharing, 'recover')
@@ -79,7 +81,8 @@ export class PluginApplicationSetupService {
         const scope = this.scope(resolved.application)
         return this.installations.manager.transaction(async (manager) => {
             const repository = manager.getRepository(PluginApplicationInstallation)
-            let installation = await this.createOrLock(manager, resolved)
+            const first = await this.createOrLock(manager, resolved)
+            let installation = first.installation
             const busy = installation.status === Status.INITIALIZING || installation.updateRelease?.status === 'running'
             if (busy && !installation.workspaceId) this.conflict()
             const workspaces = manager.getRepository(XpertWorkspace)
@@ -101,12 +104,13 @@ export class PluginApplicationSetupService {
                 await this.access.assertCanAuthor(workspace.id)
                 return installation
             }
-            if (installation.workspaceId) {
-                if (!(await workspaceWasRemoved(workspaces, installation))) this.conflict()
+            if (!first.created && (installation.workspaceId || pendingInitialization(installation))) {
+                if (installation.workspaceId && !(await workspaceWasRemoved(workspaces, installation))) this.conflict()
                 await lockApplicationLifecycle(manager, installation)
-                if ((await resetApplication(manager, installation, this.sharing, 'recover')) === 'deleted') {
-                    installation = await this.createOrLock(manager, resolved)
-                }
+                await resetApplication(manager, installation, this.sharing, 'recover')
+                const replacement = await this.createOrLock(manager, resolved)
+                if (!replacement.created) this.conflict()
+                installation = replacement.installation
             }
             if (!canDiscardApplicationConfiguration(installation)) this.conflict()
             const application = resolved.application
@@ -253,7 +257,7 @@ export class PluginApplicationSetupService {
     }
 
     private async createOrLock(manager: EntityManager, resolved: ResolvedApplication) {
-        await manager
+        const inserted = await manager
             .getRepository(PluginApplicationInstallation)
             .createQueryBuilder()
             .insert()
@@ -268,8 +272,10 @@ export class PluginApplicationSetupService {
                 updatedById: RequestContext.currentUserId()
             })
             .orIgnore()
+            .returning(['id'])
             .execute()
-        return this.lock(manager, resolved.application, 'setup')
+        const installation = await this.lock(manager, resolved.application, 'setup')
+        return { installation, created: inserted.raw[0]?.id === installation.id }
     }
 
     private async lock(

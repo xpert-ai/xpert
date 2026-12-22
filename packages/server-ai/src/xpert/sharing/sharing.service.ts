@@ -309,7 +309,13 @@ export class AssistantSharingService {
             if (families.has(key)) throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
             families.set(key, id)
         }
-        return [...families.keys()].sort().map((key) => families.get(key)!)
+        return this.orderedFamilies(families)
+    }
+
+    private orderedFamilies<T>(families: Map<string, T>): T[] {
+        return [...families.entries()]
+            .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+            .map(([, target]) => target)
     }
 
     private async lock(manager: EntityManager, xpert: Xpert, groups: boolean, withDeleted = false) {
@@ -405,7 +411,7 @@ export class AssistantSharingService {
     }
 
     /** Workspace-local assistants cascade on deletion. Revoke only setup-owned shares on surviving assistants. */
-    async revokeSetupSharing(
+    private async setupRevocations(
         manager: EntityManager,
         workspaceId: string | null | undefined,
         receipts: NonNullable<PluginApplicationInstallation['roleSharing']>
@@ -413,7 +419,7 @@ export class AssistantSharingService {
         const ids = Object.keys(receipts).filter(
             (id) => receipts[id].addedUserIds.length || receipts[id].addedGroupIds.length
         )
-        if (!ids.length) return
+        if (!ids.length) return []
         const { tenantId, organizationId } = this.scope()
         const assistants = await manager.find(Xpert, {
             where: { tenantId, organizationId, id: In(ids) },
@@ -426,12 +432,34 @@ export class AssistantSharingService {
         if (families.size !== surviving.length)
             throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
         const { canManage, canUseGroups } = this.setupCapabilities()
-        for (const key of [...families.keys()].sort()) {
-            const target = families.get(key)!
+        for (const target of surviving) {
+            if (!canManage || (receipts[target.id].addedGroupIds.length && !canUseGroups)) this.denied()
+        }
+        return this.orderedFamilies(families)
+    }
+
+    async previewSetupRevocations(
+        manager: EntityManager,
+        workspaceId: string,
+        receipts: NonNullable<PluginApplicationInstallation['roleSharing']>
+    ) {
+        const targets = await this.setupRevocations(manager, workspaceId, receipts)
+        for (const target of targets) {
+            await this.checkManagement(target.id, manager, receipts[target.id].addedGroupIds.length > 0, true)
+        }
+        return targets.map(({ id }) => id)
+    }
+
+    async revokeSetupSharing(
+        manager: EntityManager,
+        workspaceId: string | null | undefined,
+        receipts: NonNullable<PluginApplicationInstallation['roleSharing']>
+    ) {
+        const targets = await this.setupRevocations(manager, workspaceId, receipts)
+        const { canUseGroups } = this.setupCapabilities()
+        for (const target of targets) {
             const prior = receipts[target.id]
-            const groups = prior.addedGroupIds.length > 0
-            if (!canManage || (groups && !canUseGroups)) this.denied()
-            const xpert = await this.lock(manager, target, groups, true)
+            const xpert = await this.lock(manager, target, prior.addedGroupIds.length > 0, true)
             await this.applySetupGrants(manager, xpert, prior, null, canUseGroups)
         }
     }

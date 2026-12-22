@@ -133,29 +133,59 @@
         </div>
       </div>
 
-      <div class="flex flex-wrap justify-between items-center gap-3 py-3">
-        <div class="min-w-0 flex-1">
-          <div class="font-semibold">
-            {{ 'XP.Xpert.DeleteWorkspace' | translate: { Default: 'Delete this workspace' } }}
+      @if (isApplicationWorkspace()) {
+        <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+          <div class="min-w-0 flex-1">
+            <div class="break-words font-semibold">
+              {{ 'XP.Explore.Lifecycle.Owner' | translate }} · {{ workspace()?.settings?.system?.appName }}
+              @if (owner.hasValue()) {
+                ·
+                {{
+                  (owner.value().installationScope === 'personal'
+                    ? 'XP.Explore.Lifecycle.Personal'
+                    : 'XP.Explore.Lifecycle.Organization'
+                  ) | translate
+                }}
+              }
+            </div>
+            <div class="mt-1 text-sm text-muted-foreground">
+              {{
+                (owner.error() || !canManageWorkspace()
+                  ? 'XP.Explore.Lifecycle.OwnerDenied'
+                  : 'XP.Explore.Lifecycle.OwnerHint'
+                ) | translate
+              }}
+            </div>
           </div>
-          <div class="mt-1 text-sm text-muted-foreground">
-            @if (isApplicationWorkspace()) {
-              {{ 'XP.Xpert.Workspace.ConfirmDelApplicationWorkspace' | translate }}
-            } @else {
+          @if (owner.hasValue()) {
+            <div xpDialogActionGroup="inline">
+              <button z-button zType="outline" type="button" [zDisabled]="loading()" (click)="manageApplication()">
+                {{ 'XP.Explore.Lifecycle.GoManage' | translate }}
+              </button>
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="flex flex-wrap justify-between items-center gap-3 py-3">
+          <div class="min-w-0 flex-1">
+            <div class="font-semibold">
+              {{ 'XP.Xpert.DeleteWorkspace' | translate: { Default: 'Delete this workspace' } }}
+            </div>
+            <div class="mt-1 text-sm text-muted-foreground">
               {{
                 'XP.Xpert.DeleteWorkspaceDesc'
                   | translate: { Default: 'Once deleted, it will be gone forever. Please be certain' }
               }}.
-            }
+            </div>
+          </div>
+
+          <div xpDialogActionGroup="inline">
+            <button z-button zType="destructive" type="button" [zDisabled]="loading()" (click)="delete()">
+              {{ 'XP.Xpert.DeleteWorkspace' | translate: { Default: 'Delete this workspace' } }}
+            </button>
           </div>
         </div>
-
-        <div xpDialogActionGroup="inline">
-          <button z-button zType="destructive" type="button" [zDisabled]="loading()" (click)="delete()">
-            {{ 'XP.Xpert.DeleteWorkspace' | translate: { Default: 'Delete this workspace' } }}
-          </button>
-        </div>
-      </div>
+      }
     </div>
   </div>
 

@@ -22,9 +22,14 @@
         <nav class="flex min-w-0 max-w-full items-center gap-2 text-base font-medium text-muted-foreground">
           <a
             routerLink="/explore"
-            [queryParams]="{ tab: 'agent-square', catalog: 'applications' }"
+            [queryParams]="directoryParams()"
             class="shrink-0 transition hover:text-foreground"
-            >{{ 'XP.Explore.Application.Marketplace' | translate: { Default: 'Application marketplace' } }}</a
+            >{{
+              (directoryParams().installationScope
+                ? 'XP.Explore.Lifecycle.Management'
+                : 'XP.Explore.Application.Marketplace'
+              ) | translate
+            }}</a
           >
           <z-icon zType="huge-chevron-right" />
           <span class="truncate text-foreground">{{ appDetail.application.displayName | i18n }}</span>
@@ -64,7 +69,7 @@
                 </p>
               }
               <!-- Installation state is independent of plugin availability. -->
-              @if (status() === 'not_installed') {
+              @if (status() === 'not_installed' && !outcome() && (!management() || management().state === 'new')) {
                 <p class="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
                   {{ 'XP.Explore.Application.SetupExplanation' | translate }}
                 </p>
@@ -102,11 +107,25 @@
                 appDetail.status.xpertId &&
                 appDetail.status.initializationAccess === 'allowed'
               ) {
-                <button z-button zType="outline" zSize="lg" type="button" (click)="showSetup(true)">
+                <button
+                  z-button
+                  zType="outline"
+                  zSize="lg"
+                  type="button"
+                  [zDisabled]="loading() || busy() || locked() || summaryFailed()"
+                  (click)="showSetup(true)"
+                >
                   {{ 'XP.Explore.Application.OrganizationSetup.Complete' | translate }}
                 </button>
               }
-              <button z-button zType="ghost" zSize="lg" type="button" (click)="showSetup(false)">
+              <button
+                z-button
+                zType="ghost"
+                zSize="lg"
+                type="button"
+                [zDisabled]="loading() || busy() || locked() || summaryFailed()"
+                (click)="showSetup(false)"
+              >
                 @if (isReady() && appDetail.status.initializationAccess === 'allowed') {
                   {{ 'XP.Explore.Application.AssistantRoles.Reconfigure' | translate }}
                 } @else {
@@ -118,13 +137,18 @@
                 zSize="lg"
                 type="button"
                 (click)="primaryAction()"
-                [zDisabled]="status() === 'initializing'"
+                [zDisabled]="loading() || busy() || locked() || (summaryFailed() && !isReady())"
               >
                 {{ primaryActionLabel() }}
               </button>
             </ng-template>
-            @if (appDetail.canUpdate) {
+            @if (locked()) {
+              <button z-button type="button" zType="outline" zSize="lg" [zDisabled]="loading()" (click)="load()">
+                {{ 'XP.Explore.Lifecycle.Refresh' | translate }}
+              </button>
+            } @else if (appDetail.canUpdate && !summaryFailed()) {
               <xp-application-update
+                (completed)="load()"
                 [application]="applicationInput()"
                 [suite]="appDetail.application.config.assistantSuite"
               >
@@ -137,6 +161,88 @@
             }
           </div>
         </header>
+        @if (summaryFailed()) {
+          <div class="flex flex-wrap items-center gap-3 text-sm xl:col-span-2" role="alert">
+            {{ 'XP.Explore.Lifecycle.SummaryFailed' | translate }}
+            <button z-button type="button" zType="outline" (click)="load()">
+              {{ 'XP.Explore.AgentSquare.TryAgain' | translate }}
+            </button>
+          </div>
+        } @else if (management(); as summary) {
+          <section
+            class="flex min-w-0 flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-card p-5 text-sm shadow-sm xl:col-span-2"
+          >
+            <div class="min-w-0 space-y-2 break-words">
+              <h2 class="font-semibold">
+                {{ 'XP.Explore.Lifecycle.Management' | translate }} · {{ organization() }} · {{ scopeLabel() }}
+              </h2>
+              @if (outcome(); as result) {
+                <p role="status" class="text-text-success">{{ 'XP.Explore.Lifecycle.Result.' + result | translate }}</p>
+              } @else if (summary.state !== 'bound' && summary.state !== 'new') {
+                <p role="status">{{ 'XP.Explore.Lifecycle.State.' + summary.state | translate }}</p>
+              }
+              @if (status() === 'degraded' || status() === 'failed') {
+                <p class="text-text-warning">
+                  @if (summary.missing?.length) {
+                    {{ 'XP.Explore.Lifecycle.Repair' | translate }}
+                    @for (key of summary.missing; track key) {
+                      <span> · {{ 'XP.Explore.Lifecycle.Missing.' + key | translate }}</span>
+                    }
+                  } @else {
+                    {{ appDetail.status.errorMessage || ('XP.Explore.Lifecycle.Repair' | translate) }}
+                  }
+                </p>
+              }
+              @if (summary.workspace; as workspace) {
+                <p>
+                  {{ 'XP.Explore.Lifecycle.Space' | translate }} ·
+                  <a class="text-primary hover:underline" [routerLink]="['/xpert/w', workspace.id]">{{
+                    workspace.name
+                  }}</a>
+                </p>
+              }
+              @if (summary.resources; as counts) {
+                <p class="text-muted-foreground">{{ 'XP.Explore.Lifecycle.Resources' | translate: counts }}</p>
+              }
+              @if (summary.business; as business) {
+                <p class="text-muted-foreground">{{ 'XP.Explore.Lifecycle.Business' | translate: business }}</p>
+                @if (business.savedSettings) {
+                  <p class="text-muted-foreground">{{ 'XP.Explore.Lifecycle.Settings' | translate }}</p>
+                }
+              }
+              @if (summary.canReset && summary.business?.retained) {
+                <p class="text-text-warning">{{ 'XP.Explore.Lifecycle.Disconnect' | translate }}</p>
+              }
+              @if (summary.state === 'bound' && !summary.canReset) {
+                <p class="text-muted-foreground">{{ 'XP.Explore.Lifecycle.Denied' | translate }}</p>
+              }
+            </div>
+            @let appName = appDetail.application.displayName | i18n;
+            @if (summary.canReset) {
+              <button
+                z-button
+                type="button"
+                zType="outline"
+                class="text-destructive"
+                [zDisabled]="busy() || loading() || configuringConnectors()"
+                (click)="previewReset(appName)"
+              >
+                {{ 'XP.Explore.Lifecycle.Preview' | translate }}
+              </button>
+            } @else if (summary.state === 'draft' && appDetail.status.canDiscardConfiguration && summary.canDiscard) {
+              <button
+                z-button
+                type="button"
+                zType="outline"
+                class="text-destructive"
+                [zDisabled]="busy() || loading() || configuringConnectors()"
+                (click)="previewReset(appName, true)"
+              >
+                {{ 'XP.Explore.Lifecycle.Discard' | translate }}
+              </button>
+            }
+          </section>
+        }
         <div class="min-w-0">
           <section class="max-h-[560px] overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
             @if (presentation()?.screenshots?.length) {
@@ -300,7 +406,7 @@
       </section>
     </div>
 
-    @if (isReady() && appDetail.application.config.notifications; as notificationConfig) {
+    @if (isReady() && !locked() && !busy() && appDetail.application.config.notifications; as notificationConfig) {
       <xp-app-notifications
         class="block px-6"
         [app]="applicationInput()"
@@ -316,7 +422,7 @@
         [workspaceId]="appDetail.status.workspaceId"
         [canManage]="appDetail.status.initializationAccess === 'allowed'"
         [(configuring)]="configuringConnectors"
-        [disabled]="loading() || status() === 'initializing'"
+        [disabled]="loading() || busy() || locked() || summaryFailed()"
         (refresh)="load()"
       />
     }
@@ -336,12 +442,16 @@
     <h1 class="text-2xl font-semibold text-foreground">
       {{ 'XP.Explore.Application.DetailsUnavailable' | translate: { Default: 'Application details are unavailable' } }}
     </h1>
-    <a
-      routerLink="/explore"
-      [queryParams]="{ tab: 'agent-square', catalog: 'applications' }"
-      class="text-primary hover:underline"
-    >
-      {{ 'XP.Explore.Application.BackToMarketplace' | translate: { Default: 'Back to application marketplace' } }}
+    @if (definitionMissing()) {
+      <p class="text-sm text-muted-foreground">{{ 'XP.Explore.Lifecycle.Unavailable' | translate }}</p>
+    }
+    <a routerLink="/explore" [queryParams]="directoryParams()" class="text-primary hover:underline">
+      {{
+        (directoryParams().installationScope
+          ? 'XP.Explore.Lifecycle.GoManage'
+          : 'XP.Explore.Application.BackToMarketplace'
+        ) | translate
+      }}
     </a>
   </div>
 }

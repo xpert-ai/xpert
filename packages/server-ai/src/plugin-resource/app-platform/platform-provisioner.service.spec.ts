@@ -133,6 +133,7 @@ describe('managed App provisioning', () => {
         memberships.isModelAllowed.mockReturnValue(true)
         applications.getDetail.mockResolvedValue({
             application: { config: {} },
+            status: { status: 'ready', installationId: installation.id },
             preflight: { toolsetRequirements: [] }
         })
         queries.execute.mockResolvedValue([
@@ -238,6 +239,15 @@ describe('managed App provisioning', () => {
         })
         expect(row.readyAt).toBeInstanceOf(Date)
         expect(currentServiceOperation()).toBeNull()
+    })
+
+    it('never reprovisions an old delivery against a replacement installation', async () => {
+        row.apps[0].installationId = id(90)
+        await expect(provision()).rejects.toThrow()
+        expect(row.apps[0].installationId).toBe(id(90))
+        expect(row.apps[0].errorCode).toBe('application_binding_not_ready')
+        expect(applications.initialize).not.toHaveBeenCalled()
+        expect(transaction.update).not.toHaveBeenCalled()
     })
 
     it('does not retain an installation ID or grant access if the binding cannot commit', async () => {

@@ -1,5 +1,10 @@
-import { IPluginApplicationInstallation, PluginApplicationStatusSummary } from '@xpert-ai/contracts'
-import { Repository } from 'typeorm'
+import {
+    IPluginApplicationInstallation,
+    PluginApplicationStatusSummary,
+    PLUGIN_APPLICATION_INSTALLATION_STATUS
+} from '@xpert-ai/contracts'
+import { IsNull, Repository } from 'typeorm'
+import type { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { Xpert } from '../../xpert/xpert.entity'
 import { applicationInitializationAccess } from './application-scope'
 import { canDiscardApplicationConfiguration } from '../application-setup/plugin-application-setup.service'
@@ -38,4 +43,26 @@ export async function applicationStatus(
             applicationInitializationAccess({ scope: installation.declaredScope }) === 'allowed' &&
             canDiscardApplicationConfiguration(installation)
     }
+}
+
+export async function saveApplicationHealth(
+    repository: Repository<PluginApplicationInstallation>,
+    installation: PluginApplicationInstallation
+) {
+    // Health reads must never overwrite a newer release checkpoint.
+    await repository.update(
+        {
+            id: installation.id,
+            tenantId: installation.tenantId,
+            organizationId: installation.organizationId,
+            archivedAt: IsNull(),
+            status: PLUGIN_APPLICATION_INSTALLATION_STATUS.READY
+        },
+        {
+            status: installation.status,
+            errorCode: installation.errorCode,
+            errorMessage: installation.errorMessage
+        }
+    )
+    return installation
 }

@@ -76,7 +76,12 @@ describe('hard deletion of a dedicated application workspace', () => {
         const f = fixture()
         f.exists.mockResolvedValue(false)
         await f.run()
-        expect(f.remove).toHaveBeenCalledWith({ ...f.scope, id: f.row.id, scopeKey: f.row.scopeKey })
+        expect(f.remove).toHaveBeenCalledWith({
+            ...f.scope,
+            id: f.row.id,
+            scopeKey: f.row.scopeKey,
+            archivedAt: expect.anything()
+        })
         expect(f.update).not.toHaveBeenCalled()
         expect(f.removeWorkspace).toHaveBeenCalledWith(XpertWorkspace, { ...f.scope, id: f.workspace.id })
 
@@ -178,6 +183,7 @@ describe('hard deletion of a dedicated application workspace', () => {
         expect(f.update).toHaveBeenCalledWith(
             expect.objectContaining({ id: f.row.id }),
             expect.objectContaining({
+                archivedAt: expect.any(Date),
                 workspaceId: null,
                 xpertId: null,
                 resourceRefs: null,

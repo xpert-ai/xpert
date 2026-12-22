@@ -268,6 +268,8 @@ describe('PluginApplicationService', () => {
             }
         ])
         const cards = await service.getCards()
+        expect((await service.managementCards('organization'))[0].application.scope).toBe('organization')
+        expect((await service.managementCards('personal'))[0].application.scope).toBe('personal')
         expect(cards).toHaveLength(1)
         expect(cards[0]).toMatchObject({
             hasCardImages: true,

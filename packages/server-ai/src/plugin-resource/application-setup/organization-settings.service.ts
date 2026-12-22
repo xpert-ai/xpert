@@ -19,6 +19,7 @@ import {
     type PluginTemplateApplicationSummary
 } from '@xpert-ai/contracts'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
+import { detachedInstallation } from '../application/application-workspace-reset'
 import { ApplicationAccessService } from '../application/application-access.service'
 import { applicationInstallationIdentity } from '../application/application-scope'
 import { ApplicationInitializationLocks } from '../application/application-initialization-locks'
@@ -74,10 +75,19 @@ export class OrganizationSettingsService {
         { identity, fields, actor }: Awaited<ReturnType<OrganizationSettingsService['context']>>,
         includeMembers = false
     ): Promise<OrganizationApplicationSetupForm> {
-        const existing = await this.installations.findOne({
+        const row = await this.installations.findOne({
             where: identity,
-            select: { id: true, organizationSettings: true }
+            select: {
+                id: true,
+                tenantId: true,
+                organizationId: true,
+                status: true,
+                workspaceId: true,
+                xpertId: true,
+                organizationSettings: true
+            }
         })
+        const existing = row && !(await detachedInstallation(this.installations.manager, row)) ? row : null
         const memberships =
             includeMembers || fields.some((f) => f.kind === 'members' || f.kind === 'approvers')
                 ? await this.installations.manager.getRepository(UserOrganization).find({

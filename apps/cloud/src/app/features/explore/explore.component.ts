@@ -54,6 +54,7 @@ export class ExploreComponent {
   readonly #scope = inject(ApplicationScopeService)
   readonly #queryMode = injectQueryParams('mode')
   readonly #queryTab = injectQueryParams('tab')
+  readonly installationScope = injectQueryParams('installationScope')
   readonly #queryCatalog = injectQueryParams('catalog')
   readonly #querySearch = injectQueryParams('search')
   readonly #queryWorkspace = injectQueryParams('workspaceId')

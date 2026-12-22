@@ -1,5 +1,16 @@
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild
+} from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { firstValueFrom } from 'rxjs'
 import {
@@ -21,6 +32,7 @@ import { ZardButtonComponent, ZardIconComponent, XpI18nPipe } from '@xpert-ai/he
     <div class="space-y-2">
       <div class="flex flex-wrap items-center gap-2 lg:justify-end">
         <button
+          #updateButton
           z-button
           zType="outline"
           zSize="lg"
@@ -94,6 +106,16 @@ import { ZardButtonComponent, ZardIconComponent, XpI18nPipe } from '@xpert-ai/he
   `
 })
 export class ApplicationUpdateComponent {
+  private readonly updateButton = viewChild.required('updateButton', {
+    read: ElementRef
+  })
+
+  focusUpdate() {
+    const button = this.updateButton().nativeElement
+    button.scrollIntoView({ block: 'center' })
+    button.focus({ preventScroll: true })
+  }
+
   readonly application = input.required<PluginApplicationSetupInput>()
   readonly suite = input<PluginMarketplaceAppAssistantSuite | undefined>()
   readonly completed = output<void>()
