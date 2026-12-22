@@ -5,6 +5,7 @@ import type { RedisClientType } from 'redis'
 import { randomUUID } from 'crypto'
 import { Observable } from 'rxjs'
 import { share } from 'rxjs/operators'
+import { APPEND_EVENT_SCRIPT, OPEN_SEGMENT_SCRIPT } from './redis-sse-segment'
 import { serializeRunStreamPayload } from './run-stream-payload'
 import { DisplaySnapshotCapture } from './display-snapshot/display-snapshot.capture'
 import {
@@ -14,14 +15,6 @@ import {
 } from './display-snapshot/display-snapshot.store'
 
 const SSE_COMPLETE_EVENT = 'complete'
-const APPEND_EVENT_SCRIPT = `
-local id = redis.call('XADD', KEYS[1], '*', 'data', ARGV[2])
-redis.call('XTRIM', KEYS[1], 'MAXLEN', '~', ARGV[1])
-if tonumber(ARGV[3]) > 0 then
-    redis.call('EXPIRE', KEYS[1], ARGV[3])
-end
-return id
-`
 
 interface StreamEntry {
     id: string
@@ -100,19 +93,29 @@ export class RedisSseStreamService {
         return `ai:sse:connection:thread:${threadId}:run:${runId}:${connectionId}`
     }
 
-    async appendEvent(threadId: string, runId: string, data: unknown, protectedTail = false) {
-        const streamKey = this.getStreamKey(threadId, runId)
+    private segmentKey(threadId: string, runId: string) {
+        return `ai:sse:segment:thread:${threadId}:run:${runId}`
+    }
+
+    async appendEvent(threadId: string, runId: string, data: unknown, protectedTail = false, producerId?: string) {
         const maxLen = this.getStreamMaxLen() * (protectedTail ? 4 : 1)
         const ttlSeconds = this.getStreamTtlSeconds()
 
         try {
             const persistedData = serializeRunStreamPayload(data)
             const payload = JSON.stringify(persistedData ?? null)
-            const id = (await this.redis.eval(APPEND_EVENT_SCRIPT, {
-                keys: [streamKey],
-                arguments: [`${maxLen}`, payload, `${ttlSeconds}`]
-            })) as string
-            return id
+            const args = [String(maxLen), payload, String(ttlSeconds)]
+            if (producerId) args.push(producerId, this.isCompletePayload(data) ? SSE_COMPLETE_EVENT : '')
+            const script = !producerId && isStreamStart(data) ? OPEN_SEGMENT_SCRIPT : APPEND_EVENT_SCRIPT
+            const id = await this.redis.eval(script, {
+                keys: [
+                    this.getStreamKey(threadId, runId),
+                    this.segmentKey(threadId, runId),
+                    `ai:sse:producer:thread:${threadId}:run:${runId}`
+                ],
+                arguments: args
+            })
+            return typeof id === 'string' ? id : null
         } catch (error) {
             this.#logger.warn(`Failed to append SSE event: ${error}`)
             return null
@@ -151,11 +154,20 @@ export class RedisSseStreamService {
             let flushPending = false
             const capture = new DisplaySnapshotCapture()
             const protectedTail = Boolean(target.snapshotOwner && target.snapshotScope)
+            let producerId: string | null = null
+            const append = (data: unknown) =>
+                producerId ? this.appendEvent(threadId, runId, data, protectedTail, producerId) : null
             const claimWriter = async () => {
-                if (!protectedTail || writer || Date.now() < retryClaimAt) return
+                if (!producerId || !protectedTail || writer || Date.now() < retryClaimAt) return
                 retryClaimAt = Infinity
                 try {
-                    writer = await this.snapshots.begin(target.snapshotScope, threadId, runId, target.snapshotOwner)
+                    writer = await this.snapshots.begin(
+                        target.snapshotScope,
+                        threadId,
+                        runId,
+                        target.snapshotOwner,
+                        producerId
+                    )
                 } catch {
                     retryClaimAt = Date.now() + 1000
                     this.#logger.warn('Display snapshot initialization failed; retaining the bounded uncovered tail')
@@ -179,12 +191,11 @@ export class RedisSseStreamService {
                     this.#logger.warn('Display snapshot persistence failed; retaining the bounded uncovered tail')
                 }
             }
+            // Submit the boundary before subscribing to a synchronous source or waiting on PostgreSQL.
             let writes = (async () => {
+                producerId = await this.appendEvent(threadId, runId, { type: 'stream_start' }, protectedTail)
+                failed ||= !producerId
                 await claimWriter()
-                const id = protectedTail
-                    ? await this.appendEvent(threadId, runId, { type: 'stream_start' }, true)
-                    : await this.appendEvent(threadId, runId, { type: 'stream_start' })
-                failed ||= !id
             })()
             const enqueue = (data: unknown, event?: MessageEvent) => {
                 let snapshot: unknown
@@ -202,9 +213,7 @@ export class RedisSseStreamService {
                     return
                 }
                 writes = writes.then(async () => {
-                    const id = protectedTail
-                        ? await this.appendEvent(threadId, runId, snapshot, true)
-                        : await this.appendEvent(threadId, runId, snapshot)
+                    const id = await append(snapshot)
                     failed ||= !id
                     lastWrittenId = id
                     await saveDisplay(display, eventRevision, id)
@@ -245,9 +254,8 @@ export class RedisSseStreamService {
                 writes = writes
                     .then(async () => {
                         await saveDisplay(finalDisplay, finalRevision, lastWrittenId)
-                        if (failed) await this.appendEvent(threadId, runId, { type: 'stream_resync' })
-                        if (protectedTail) await this.appendEvent(threadId, runId, { type: SSE_COMPLETE_EVENT }, true)
-                        else await this.appendCompleteEvent(threadId, runId)
+                        if (failed) await append({ type: 'stream_resync' })
+                        await append({ type: SSE_COMPLETE_EVENT })
                         if (error) subscriber.error(error)
                         else subscriber.complete()
                     })
@@ -271,18 +279,8 @@ export class RedisSseStreamService {
     async createSseStream(options: CreateSseStreamOptions) {
         const { threadId, runId } = options
         const streamKey = this.getStreamKey(threadId, runId)
-        // A POST starts a new stream segment even when tool_after reuses the run id.
-        // Snapshot the tail before the producer starts; '$' would lose events during setup.
-        const cursorKey = `ai:sse:segment:thread:${threadId}:run:${runId}`
-        let startId: string
-        if (options.mode === 'create') {
-            startId = await this.readTailId(streamKey)
-            const ttl = this.getStreamTtlSeconds()
-            await this.redis.set(cursorKey, startId, ttl > 0 ? { EX: ttl } : undefined)
-        } else {
-            const segmentStart = (await this.redis.get(cursorKey)) ?? '0-0'
-            startId = this.joinCursor(options.lastEventId, segmentStart)
-        }
+        // POST registers before subscribing. Its private lower bound must not move any other reader.
+        const beforeCreate = options.mode === 'create' ? ((await this.readTail(streamKey))?.id ?? '0-0') : undefined
         const connectionSetKey = this.getConnectionSetKey(threadId, runId)
         const connectionTtl = this.getConnectionTtlMs()
         const connectionId = randomUUID()
@@ -293,12 +291,20 @@ export class RedisSseStreamService {
         const stream = new Observable<SseMessageEvent>((subscriber) => {
             let active = true
             let readClient: RedisClientType | null = null
-            let lastId = startId
+            let lastId: string
+            let awaitingStart = options.mode === 'create'
             const readBlockMs = this.getReadBlockMs()
             const readCount = this.getReadCount()
 
             const emitEntry = (entry: StreamEntry) => {
                 if (!active) return true
+                // A previous writer may drain (or be closed atomically) between POST registration
+                // and our start. Bind to the first new marker, even if another resume is already queued.
+                lastId = entry.id
+                if (awaitingStart) {
+                    if (!isStreamStart(entry.data)) return false
+                    awaitingStart = false
+                }
                 const isComplete = this.isCompletePayload(entry.data)
                 const message: SseMessageEvent = {
                     id: entry.id,
@@ -306,7 +312,6 @@ export class RedisSseStreamService {
                     ...(isComplete ? { type: SSE_COMPLETE_EVENT } : {})
                 }
                 subscriber.next(message)
-                lastId = entry.id
                 if (isComplete) {
                     active = false
                     subscriber.complete()
@@ -343,6 +348,25 @@ export class RedisSseStreamService {
                         return finished
                     }
                     await checkAccess()
+                    // Discovery can expose a running resume while Redis still ends at the previous
+                    // completion. Wait for the handover or a confirmed terminal state before replay.
+                    if (options.mode === 'join' && options.requireReplayStart && options.isRunFinished && !finished) {
+                        const tail = await this.readTail(streamKey)
+                        if (tail && this.isCompletePayload(tail.data)) {
+                            while (active && !(await checkAccess())) {
+                                if ((await this.readNewEntries(client, streamKey, tail.id, 1, readBlockMs)).length)
+                                    break
+                            }
+                            if (!active) return
+                        }
+                    }
+                    const readJoinCursor = async () =>
+                        this.joinCursor(
+                            options.lastEventId,
+                            (await this.redis.get(this.segmentKey(threadId, runId))) ?? '0-0'
+                        )
+                    let startId = beforeCreate ?? (await readJoinCursor())
+                    lastId = startId
                     const resync = () => {
                         subscriber.next({
                             data: { type: 'stream_resync', ...(options.snapshotScope ? { retryable: !finished } : {}) }
@@ -388,9 +412,18 @@ export class RedisSseStreamService {
                         }
                         return true
                     }
-                    if (options.requireReplayStart && !(await repairGap())) return
-                    if (lastId !== '$') {
+                    while (active && lastId !== '$') {
                         const replayEntries = await this.readRange(client, streamKey, lastId, readCount)
+                        // A handover during the initial XRANGE can leave a complete old batch in memory.
+                        // Once delivery starts the reader stays on its segment until its own completion.
+                        if (options.mode === 'join' && options.requireReplayStart) {
+                            const current = await readJoinCursor()
+                            if (current !== startId) {
+                                startId = lastId = current
+                                await checkAccess()
+                                continue
+                            }
+                        }
                         if (options.requireReplayStart && !(await repairGap())) return
                         for (const entry of replayEntries) {
                             if (!active) return
@@ -399,18 +432,21 @@ export class RedisSseStreamService {
                                 return
                             }
                         }
+                        break
                     }
 
                     while (active) {
                         await checkAccess()
                         if (options.requireReplayStart && !(await repairGap())) return
-                        const entries = await this.readNewEntries(client, streamKey, lastId, readCount, readBlockMs)
+                        let entries = await this.readNewEntries(client, streamKey, lastId, readCount, readBlockMs)
                         if (!entries.length) {
-                            if (await checkAccess()) {
+                            if (!(await checkAccess())) continue
+                            // The final write can race the XREAD timeout or the terminal status read.
+                            entries = await this.readRange(client, streamKey, lastId, readCount)
+                            if (!entries.length) {
                                 resync()
                                 return
                             }
-                            continue
                         }
                         if (options.requireReplayStart && !(await repairGap())) return
                         for (const entry of entries) {
@@ -541,11 +577,12 @@ export class RedisSseStreamService {
         return typeof data === 'object' && data !== null && (data as { type?: string }).type === SSE_COMPLETE_EVENT
     }
 
-    private async readTailId(streamKey: string): Promise<string> {
+    private async readTail(streamKey: string): Promise<StreamEntry | undefined> {
         const entries = (await this.redis.sendCommand(['XREVRANGE', streamKey, '+', '-', 'COUNT', '1'])) as Array<
             [string, string[]]
         > | null
-        return entries?.[0]?.[0] ?? '0-0'
+        const entry = entries?.[0]
+        return entry ? { id: entry[0], data: this.extractData(entry[1]) } : undefined
     }
 
     private joinCursor(lastEventId: string | undefined, segmentStart: string): string {

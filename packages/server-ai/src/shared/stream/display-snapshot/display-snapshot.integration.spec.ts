@@ -3,8 +3,8 @@ import { randomUUID } from 'crypto'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { DataSource, Entity, PrimaryColumn } from 'typeorm'
-import { createClient } from 'redis'
-import { lastValueFrom, Subject, toArray } from 'rxjs'
+import { createClient, type RedisDefaultModules } from 'redis'
+import { lastValueFrom, of, Subject, tap, toArray } from 'rxjs'
 import { RedisSseStreamService, SseMessageEvent } from '../redis-sse.service'
 import { RunDisplaySnapshotEntity } from './display-snapshot.entity'
 import { RunDisplaySnapshotStore } from './display-snapshot.store'
@@ -29,7 +29,7 @@ const frozen = { activeMessageId: 'ai', messages: [{ id: 'ai', role: 'ai' as con
 
 integration('display recovery / real PostgreSQL and Redis', () => {
     const schema = `display_${randomUUID().replace(/-/g, '')}`
-    const redis = createClient({ url: redisUrl })
+    const redis = createClient<RedisDefaultModules, Record<string, never>, Record<string, never>>({ url: redisUrl })
     let database: DataSource
     let store: RunDisplaySnapshotStore
     let service: RedisSseStreamService
@@ -55,7 +55,7 @@ integration('display recovery / real PostgreSQL and Redis', () => {
         )
         await redis.connect()
         store = new RunDisplaySnapshotStore(database)
-        service = new RedisSseStreamService(redis as never, store)
+        service = new RedisSseStreamService(redis, store)
         process.env.AI_SSE_STREAM_MAXLEN = '10'
         process.env.AI_SSE_READ_BLOCK_MS = '20'
     })
@@ -90,6 +90,187 @@ integration('display recovery / real PostgreSQL and Redis', () => {
             ]
         )
     })
+    const event = (data: object) => new MessageEvent('message', { data })
+    const message = (content: string) =>
+        event({ type: 'event', event: 'on_message_start', data: { id: 'ai', role: 'ai', executionId: runId, content } })
+    const target = () => ({
+        transport: 'redis-stream' as const,
+        threadId,
+        runId,
+        snapshotOwner: owner,
+        snapshotScope: scope
+    })
+    const boundary = () => redis.get(`ai:sse:segment:thread:${threadId}:run:${runId}`)
+    const joinRun = (lastEventId?: string) =>
+        service.createSseStream({
+            mode: 'join',
+            threadId,
+            runId,
+            lastEventId,
+            requireReplayStart: true,
+            snapshotScope: scope
+        })
+
+    it('keeps the cursor and writer alive without snapshots and fences stale errors across service instances', async () => {
+        const streamKey = service.getStreamKey(threadId, runId)
+        const cursorKey = `ai:sse:segment:thread:${threadId}:run:${runId}`
+        const producerKey = `ai:sse:producer:thread:${threadId}:run:${runId}`
+        const options = { target: { transport: 'redis-stream' as const, threadId, runId } }
+        const other = redis.duplicate()
+        const old = new Subject<MessageEvent>()
+        const current = new Subject<MessageEvent>()
+        const previous = lastValueFrom(service.wrapChatStream(old, options).pipe(toArray()))
+        await other.connect()
+        const second = new RedisSseStreamService(other, store)
+        try {
+            await waitFor(async () => redis.get(producerKey))
+            const output = lastValueFrom(second.wrapChatStream(current, options).pipe(toArray()))
+            await waitFor(async () => (await redis.xLen(streamKey)) === 3)
+            const owner = await redis.get(producerKey)
+            const cursor = await boundary()
+            await redis.expire(cursorKey, 5)
+            await redis.expire(producerKey, 5)
+            old.error(new Error('previous run failed late'))
+            await expect(previous).rejects.toThrow('previous run failed late')
+            expect(await redis.get(producerKey)).toBe(owner)
+            current.next(message('still active'))
+            await waitFor(async () => (await redis.xLen(streamKey)) === 4)
+            expect(await redis.ttl(cursorKey)).toBeGreaterThan(5)
+            expect(await redis.ttl(producerKey)).toBeGreaterThan(5)
+            current.complete()
+            await output
+            expect(await redis.get(producerKey)).toBeNull()
+            expect(await boundary()).toBe(cursor)
+            const reader = await service.createSseStream({ mode: 'join', threadId, runId, requireReplayStart: true })
+            const events = await lastValueFrom(reader.stream.pipe(toArray()))
+            expect(events.map((item) => item.data)).toEqual([
+                { type: 'stream_start' },
+                message('still active').data,
+                { type: 'complete' }
+            ])
+        } finally {
+            old.complete()
+            current.complete()
+            await other.quit()
+        }
+    })
+
+    it('publishes each server resume before snapshot setup and keeps simultaneous joins on the current segment', async () => {
+        const key = service.getStreamKey(threadId, runId)
+        const first = await service.createSseStream({ mode: 'create', threadId, runId })
+        await lastValueFrom(service.wrapChatStream(of(message('original')), { target: target() }))
+        const history = await lastValueFrom(first.stream.pipe(toArray()))
+        expect(await boundary()).toBe('0-0')
+        let tail = history.at(-1)?.id
+        for (const content of ['original + one', 'original + one + two']) {
+            const source = new Subject<MessageEvent>()
+            const release = new Subject<void>()
+            const blocked = lastValueFrom(release)
+            const begin = store.begin.bind(store)
+            const claim = jest.spyOn(store, 'begin').mockImplementationOnce(async (...args) => {
+                await blocked
+                return begin(...args)
+            })
+            const producer = lastValueFrom(service.wrapChatStream(source, { target: target() }).pipe(toArray()))
+            try {
+                await waitFor(async () => claim.mock.calls.length > 0)
+                expect(await boundary()).toBe(tail)
+                const current = (await redis.xRange(key, '(' + tail, '+'))[0]
+                const connections = await Promise.all([joinRun(), joinRun(history[1].id), joinRun(current.id)])
+                const received = connections.map(() => [] as SseMessageEvent[])
+                const readers = connections.map(({ stream }, index) =>
+                    lastValueFrom(
+                        stream.pipe(
+                            tap((entry) => received[index].push(entry)),
+                            toArray()
+                        )
+                    )
+                )
+                await waitFor(async () => received[0].length && received[1].length)
+                expect(received[0][0].id).toBe(current.id)
+                release.next()
+                release.complete()
+                source.next(message(content))
+                source.next(event({ type: 'message', data: ' live tool progress' }))
+                await waitFor(async () => received.every((items, i) => items.length === (i === 2 ? 2 : 3)))
+                source.complete()
+                await producer
+                const [fresh, stale, inside] = await Promise.all(readers)
+                expect(fresh.map((item) => item.data)).toEqual([
+                    { type: 'stream_start' },
+                    message(content).data,
+                    { type: 'message', data: ' live tool progress' },
+                    { type: 'complete' }
+                ])
+                expect(stale).toEqual(fresh)
+                expect(inside).toEqual(fresh.slice(1))
+                expect(await boundary()).toBe(tail)
+                tail = fresh.at(-1)?.id
+            } finally {
+                release.next()
+                release.complete()
+                source.complete()
+                await producer
+                claim.mockRestore()
+            }
+        }
+        expect(await redis.xLen(key)).toBe(11)
+    })
+
+    it('closes old readers before the next POST and rejects late events, resync and completion from its predecessor', async () => {
+        const key = service.getStreamKey(threadId, runId)
+        const source = new Subject<MessageEvent>()
+        const next = new Subject<MessageEvent>()
+        const old = lastValueFrom(service.wrapChatStream(source, { target: target() }).pipe(toArray()))
+        source.next(message('previous'))
+        await waitFor(async () => (await store.read(scope, threadId, runId))?.cursor)
+        const observer = await joinRun()
+        const seen: SseMessageEvent[] = []
+        const untilClosed = lastValueFrom(
+            observer.stream.pipe(
+                tap((entry) => seen.push(entry)),
+                toArray()
+            )
+        )
+        await waitFor(async () => seen.length === 2)
+        const post = await service.createSseStream({ mode: 'create', threadId, runId })
+        const producer = lastValueFrom(service.wrapChatStream(next, { target: target() }).pipe(toArray()))
+        const output = lastValueFrom(post.stream.pipe(toArray()))
+        try {
+            next.next(message('current'))
+            await waitFor(async () => (await store.read(scope, threadId, runId))?.messages[0].content === 'current')
+            const rejoined = await joinRun()
+            const replay = lastValueFrom(rejoined.stream.pipe(toArray()))
+            source.next(event({ type: 'message', data: 'late' }))
+            source.complete()
+            await old
+            next.next(event({ type: 'message', data: ' tool' }))
+            next.complete()
+            await producer
+            const [previous, created, joined] = await Promise.all([untilClosed, output, replay])
+            expect(previous.map((item) => item.data)).toEqual([
+                { type: 'stream_start' },
+                message('previous').data,
+                { type: 'complete' }
+            ])
+            expect(await boundary()).toBe(previous.at(-1)?.id)
+            expect(created.map((item) => item.data)).toEqual([
+                { type: 'stream_start' },
+                message('current').data,
+                { type: 'message', data: ' tool' },
+                { type: 'complete' }
+            ])
+            expect(joined).toEqual(created)
+            expect(await redis.xLen(key)).toBe(7)
+            const saved = await store.read(scope, threadId, runId)
+            expect(filterMessageText(saved?.messages[0].content)).toBe('current tool')
+        } finally {
+            source.complete()
+            next.complete()
+            await Promise.all([old, producer])
+        }
+    })
+
     it('registers compatible projection columns and cascading foreign keys in TypeORM metadata', async () => {
         const metadataSource = new DataSource({
             type: 'postgres',
@@ -342,9 +523,9 @@ integration('display recovery / real PostgreSQL and Redis', () => {
         expect(events.filter((event) => JSON.stringify(event.data).includes('stream_resync'))).toHaveLength(0)
     })
     it('bounds a failed snapshot tail and explicitly marks a gap instead of applying partial output', async () => {
-        const writer = (await store.begin(scope, threadId, runId, owner))!
         const first = await service.appendEvent(threadId, runId, { type: 'stream_start' }, true)
-        await store.save(writer, 1, first!, { ...frozen, messages: [{ ...frozen.messages[0], executionId: runId }] })
+        const writer = await store.begin(scope, threadId, runId, owner, first)
+        await store.save(writer, 1, first, { ...frozen, messages: [{ ...frozen.messages[0], executionId: runId }] })
         for (let n = 0; n < 220; n++)
             await service.appendEvent(threadId, runId, { type: 'message', data: 'unsafe tail' }, true)
         expect(await redis.xLen(service.getStreamKey(threadId, runId))).toBeLessThan(140)
@@ -352,7 +533,7 @@ integration('display recovery / real PostgreSQL and Redis', () => {
             threadId,
             runId,
             mode: 'join',
-            lastEventId: first!,
+            lastEventId: first,
             requireReplayStart: true,
             snapshotScope: scope
         })
@@ -362,16 +543,17 @@ integration('display recovery / real PostgreSQL and Redis', () => {
     })
     it('rejects stale revisions, old segments, foreign scopes and expired owners', async () => {
         const display = { ...frozen, messages: [{ ...frozen.messages[0], executionId: runId }] }
-        const first = (await store.begin(scope, threadId, runId, owner))!
+        const first = await store.begin(scope, threadId, runId, owner, '1-0')
         expect(first).not.toBeNull()
         expect(await store.save(first, 2, '20-0', display)).not.toBeNull()
         expect(await store.save(first, 1, '10-0', display)).toBeNull()
         expect(await store.save(first, 3, '10-0', display)).toBeNull()
-        const next = (await store.begin(scope, threadId, runId, owner))!
+        const next = await store.begin(scope, threadId, runId, owner, '20-10')
+        expect(await store.begin(scope, threadId, runId, owner, '20-9')).toBeNull()
         expect(await store.save(first, 3, '30-0', display)).toBeNull()
         expect(await store.save(next, 1, '40-0', display)).not.toBeNull()
         expect(await store.read({ ...scope, organizationId: randomUUID() }, threadId, runId)).toBeNull()
-        expect(await store.begin(scope, threadId, runId, 'other-owner')).toBeNull()
+        expect(await store.begin(scope, threadId, runId, 'other-owner', '50-0')).toBeNull()
         await database.query(
             `UPDATE chat_conversation_thread SET metadata = jsonb_set(metadata, '{chatkitRunLease,expiresAt}', '"2000-01-01T00:00:00.000Z"') WHERE "threadId" = $1`,
             [threadId]
