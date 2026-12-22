@@ -19,6 +19,14 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 - Never guess types, categories, or payload meaning from names, display text, localized copy, sample data, or incidental field combinations. Logic that depends on machine-readable distinctions must use explicit typed fields defined in shared contracts, such as discriminated unions or a stable `type`.
 - If the required discriminator or type is missing, do not invent one locally and do not hard-code heuristic detection. Add the type to the shared contract first, or pause and confirm the new type before implementing downstream filtering, routing, rendering, or business logic.
 
+## Application, workspace and business data lifecycles
+
+**应用负责管理自身的生命周期，工作空间负责承载应用资源，业务数据拥有独立且受保护的生命周期。**
+
+- Applications own initialization, repair and reset. A dedicated workspace hosts resources and delegates installation changes to the application domain. Keep personal and organization installations isolated.
+- Preserve installation identity and business history while references exist. Clear obsolete resource bindings on reset. Delete an unused installation only after checking its references in the same transaction and coordinating concurrent writers.
+- Business data removal requires an explicit decision by its owning domain. Review cascade effects before changing workspace deletion or application cleanup.
+
 ## Plugin SDK and Contracts change review
 
 - `packages/plugin-sdk` and `packages/contracts` define shared contracts between the host, plugins and clients. Change them cautiously and prefer existing interfaces and semantics. For performance work, assess queries, batching and internal implementation before extending a public contract.

@@ -761,13 +761,15 @@ export class PluginApplicationService {
 
         const installation = await this.findCurrentInstallation(application)
         if (!installation || pendingInitialization(installation)) return pending
-        const current = await this.refreshHealth(installation, true, application)
+        const wasReady = installation.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY
+        const current = await this.refreshHealth(installation, false, application)
         // Legacy hard deletions left the installation behind. Never delete data on catalog reads.
         if (
             current.status !== PLUGIN_APPLICATION_INSTALLATION_STATUS.READY &&
             (await workspaceWasRemoved(this.workspaceRepo, current))
         )
             return pending
+        if (wasReady && current.status !== PLUGIN_APPLICATION_INSTALLATION_STATUS.READY) await this.saveHealth(current)
         return { installation: current, status: await this.toStatus(current) }
     }
 

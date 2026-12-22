@@ -42,6 +42,7 @@ describe('application configuration lifecycle', () => {
     afterEach(() => jest.restoreAllMocks())
 
     async function setup() {
+        let generation = 0
         let row: PluginApplicationInstallation | null = null
         let workspace: XpertWorkspace | null = null
         let pending: DeepPartial<PluginApplicationInstallation> = {}
@@ -54,7 +55,7 @@ describe('application configuration lifecycle', () => {
             orIgnore: jest.fn().mockReturnThis(),
             execute: jest.fn(async () => {
                 row ??= Object.assign(new PluginApplicationInstallation(), {
-                    id: 'installation',
+                    id: ++generation === 1 ? 'installation' : 'replacement',
                     tenantId: 'tenant',
                     organizationId: 'org',
                     scopeKey: 'org',
@@ -75,7 +76,10 @@ describe('application configuration lifecycle', () => {
             }),
             findOneOrFail: jest.fn(async () => row),
             update: jest.fn(async () => ({ affected: 1 })),
-            delete: jest.fn()
+            delete: jest.fn(async () => {
+                row = null
+                return { affected: 1 }
+            })
         }
         const workspaces = {
             findOneBy: jest.fn(async () => workspace),
@@ -106,6 +110,8 @@ describe('application configuration lifecycle', () => {
         // Use the actual EntityManager dispatch so the unit fixture does not cast repositories.
         const manager = new EntityManager(undefined)
         jest.spyOn(manager, 'update').mockResolvedValue({ affected: 0, raw: [], generatedMaps: [] })
+        const exists = jest.spyOn(manager, 'exists').mockResolvedValue(false)
+        const lock = jest.spyOn(manager, 'query').mockResolvedValue([{ locked: true }])
         const sharing = { revokeSetupSharing: jest.fn() }
         jest.spyOn(manager, 'getRepository').mockImplementation((target) => {
             // Nest provider injection is the mock boundary; callers use their concrete repository contracts.
@@ -158,6 +164,8 @@ describe('application configuration lifecycle', () => {
         return {
             service: module.get(PluginApplicationSetupService),
             sharing,
+            exists,
+            lock,
             installations,
             workspaces,
             toolsetRepository,
@@ -198,9 +206,8 @@ describe('application configuration lifecycle', () => {
                 },
                 lock: { mode: 'pessimistic_write' }
             })
-        expect(h.installations.update).toHaveBeenCalledWith(
-            expect.objectContaining({ ownerUserId: 'owner', scopeKey: 'personal:org:owner' }),
-            expect.objectContaining({ workspaceId: null })
+        expect(h.installations.delete).toHaveBeenCalledWith(
+            expect.objectContaining({ ownerUserId: 'owner', scopeKey: 'personal:org:owner' })
         )
     })
 
@@ -259,8 +266,9 @@ describe('application configuration lifecycle', () => {
         expect(toolsetRepository.delete).not.toHaveBeenCalled()
     })
 
-    it('reuses the same installation after discard, even when no project was visible at discard time', async () => {
+    it('keeps a referenced installation ID after discard', async () => {
         const h = await setup()
+        h.exists.mockResolvedValue(true)
         const id = (await h.service.prepare(resolved)).id
         await h.service.discard(resolved.application)
         expect(h.installations.delete).not.toHaveBeenCalled()
@@ -291,10 +299,72 @@ describe('application configuration lifecycle', () => {
             )
         ).rejects.toThrow()
         expect(h.sharing.revokeSetupSharing).not.toHaveBeenCalled()
+        h.exists.mockResolvedValue(true)
         const receipts = row.roleSharing
         await h.service.resetRemovedWorkspace(row)
         expect(h.sharing.revokeSetupSharing).toHaveBeenCalledWith(h.manager, 'workspace', receipts)
         expect(row).toMatchObject({ id: 'installation', workspaceId: null, status: 'configuring', roleSharing: null })
+    })
+
+    async function interruptedUpdate() {
+        const h = await setup()
+        const prior = await h.service.prepare(resolved)
+        prior.status = 'degraded'
+        prior.updateRelease = {
+            status: 'running',
+            operationId: '6d3b8669-b21e-4c54-9fc9-452a0116dc10',
+            updatedAt: new Date().toISOString(),
+            errorCode: null,
+            receipt: null
+        }
+        h.workspaces.findOneBy.mockResolvedValue(null)
+        h.workspaces.findOne.mockResolvedValue(null)
+        return { ...h, prior }
+    }
+
+    it('lets the initializer clear an interrupted release only after the update worker has stopped', async () => {
+        const h = await interruptedUpdate()
+        h.lock.mockResolvedValueOnce([{ locked: false }])
+        await expect(h.service.resetRemovedWorkspace(h.prior)).rejects.toMatchObject({ status: 409 })
+        expect(h.installations.delete).not.toHaveBeenCalled()
+        await h.service.resetRemovedWorkspace(h.prior)
+        expect(h.installations.delete).toHaveBeenCalledTimes(1)
+        expect(h.lock.mock.calls.map((call) => call[1])).toEqual([
+            ['application-update:installation'],
+            ['application-update:installation']
+        ])
+    })
+
+    it.each(['ready', 'initializing'] as const)(
+        'replaces an unused installation in state %s only after checking its missing workspace',
+        async (status) => {
+            const h = await setup()
+            const prior = await h.service.prepare(resolved)
+            prior.status = status
+            h.workspaces.findOneBy.mockResolvedValue(null)
+            h.workspaces.findOne.mockResolvedValue(null)
+            const next = await h.service.prepare(resolved)
+            expect(next.id).not.toBe(prior.id)
+            expect(h.installations.delete).toHaveBeenCalledTimes(1)
+            expect(next.resourceRefs).toEqual({ workspace: next.workspaceId })
+            expect(h.workspaces.save.mock.calls[1][0].settings.system.applicationInstallationId).toBe(next.id)
+        }
+    )
+
+    it('recovers an interrupted release on a missing workspace only after both locks are available', async () => {
+        const h = await interruptedUpdate()
+        h.exists.mockResolvedValue(true)
+        h.lock.mockResolvedValueOnce([{ locked: false }])
+        await expect(h.service.prepare(resolved)).rejects.toMatchObject({ status: 409 })
+        h.lock.mockResolvedValueOnce([{ locked: true }]).mockResolvedValueOnce([{ locked: false }])
+        await expect(h.service.prepare(resolved)).rejects.toMatchObject({ status: 409 })
+        expect(h.installations.update).not.toHaveBeenCalled()
+        expect(h.installations.delete).not.toHaveBeenCalled()
+        const restored = await h.service.prepare(resolved)
+        expect(h.lock).toHaveBeenLastCalledWith(expect.stringContaining('pg_try_advisory_xact_lock'), [
+            'application-update:installation'
+        ])
+        expect(restored).toMatchObject({ id: 'installation', status: 'configuring', updateRelease: null })
     })
 
     it('never prepares over an in-progress initialization', async () => {
@@ -315,11 +385,10 @@ describe('application configuration lifecycle', () => {
             tenantId: 'tenant',
             organizationId: 'org'
         })
-        expect(installations.delete).not.toHaveBeenCalled()
-        expect(installations.update).toHaveBeenCalledWith(
-            expect.objectContaining({ id: 'installation', tenantId: 'tenant', organizationId: 'org' }),
-            expect.objectContaining({ workspaceId: null, status: 'configuring' })
+        expect(installations.delete).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'installation', tenantId: 'tenant', organizationId: 'org' })
         )
+        expect(installations.update).not.toHaveBeenCalled()
     })
 
     it('discards a prepared Workspace that has connector drafts and sessions without throwing 409 Conflict', async () => {

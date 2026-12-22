@@ -69,6 +69,7 @@ describe('managed App provisioning', () => {
     let selected: PlatformModels
     const deliveries = { findOneByOrFail: jest.fn(), save: jest.fn() }
     const installations = { findOneByOrFail: jest.fn(), findOne: jest.fn() }
+    const transaction = { findOneOrFail: jest.fn(), update: jest.fn() }
     const knowledgebases = { findOneBy: jest.fn() }
     const bindings = { upsert: jest.fn() }
     const runner = {
@@ -122,6 +123,8 @@ describe('managed App provisioning', () => {
         }
         deliveries.findOneByOrFail.mockResolvedValue(row)
         installations.findOneByOrFail.mockResolvedValue(installation)
+        transaction.findOneOrFail.mockResolvedValue(installation)
+        transaction.update.mockResolvedValue({ affected: 1 })
         actors.ensure.mockResolvedValue(actor)
         models.resolve.mockResolvedValue(selected)
         models.toolSources.mockResolvedValue([id(20)])
@@ -148,6 +151,7 @@ describe('managed App provisioning', () => {
                 {
                     provide: DataSource,
                     useValue: {
+                        transaction: (run: (manager: typeof transaction) => Promise<unknown>) => run(transaction),
                         getRepository: (entity: object) => {
                             if (entity === AppPlatformDelivery) return deliveries
                             if (entity === PluginApplicationInstallation) return installations
@@ -203,13 +207,24 @@ describe('managed App provisioning', () => {
             }),
             expect.objectContaining({ primaryModel: selected.primary })
         )
-        expect(installations.findOneByOrFail).toHaveBeenCalledWith({
-            tenantId: row.tenantId,
-            organizationId: row.organizationId,
-            pluginName: 'plugin',
-            appName: 'app',
-            scopeKey: row.organizationId
+        expect(transaction.findOneOrFail).toHaveBeenCalledWith(PluginApplicationInstallation, {
+            where: {
+                tenantId: row.tenantId,
+                organizationId: row.organizationId,
+                pluginName: 'plugin',
+                appName: 'app',
+                scopeKey: row.organizationId
+            },
+            lock: { mode: 'pessimistic_read' }
         })
+        expect(transaction.update).toHaveBeenCalledWith(
+            AppPlatformDelivery,
+            { id: row.id, tenantId: row.tenantId, organizationId: row.organizationId },
+            { apps: [expect.objectContaining({ installationId: installation.id, status: 'initializing' })] }
+        )
+        expect(transaction.update.mock.invocationCallOrder[0]).toBeLessThan(
+            sharing.grantUsers.mock.invocationCallOrder[0]
+        )
         expect(sharing.grantUsers.mock.calls).toEqual([
             [id(11), [row.userId]],
             [id(12), [row.userId]],
@@ -223,6 +238,13 @@ describe('managed App provisioning', () => {
         })
         expect(row.readyAt).toBeInstanceOf(Date)
         expect(currentServiceOperation()).toBeNull()
+    })
+
+    it('does not retain an installation ID or grant access if the binding cannot commit', async () => {
+        transaction.update.mockResolvedValueOnce({ affected: 0 })
+        await expect(provision()).rejects.toThrow('application_preparation_incomplete')
+        expect(row.apps[0].installationId).toBeUndefined()
+        expect(sharing.grantUsers).not.toHaveBeenCalled()
     })
 
     it('provisions saved and unambiguous required system integrations without forwarding provider metadata', async () => {

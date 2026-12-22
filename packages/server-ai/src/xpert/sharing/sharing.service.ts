@@ -121,9 +121,14 @@ export class AssistantSharingService {
     }
 
     async load(id: string, manager = this.repository.manager) {
+        return this.loadAccess(id, manager, false)
+    }
+
+    private async loadAccess(id: string, manager: EntityManager, withDeleted: boolean) {
         const { tenantId, organizationId, userId } = this.scope()
         const xpert = await manager.getRepository(Xpert).findOne({
             where: { id, tenantId, organizationId },
+            withDeleted,
             relations: ['workspace', 'workspace.members', 'organization', 'createdBy']
         })
         if (!xpert) throw new NotFoundException(t('server-ai:Error.AssistantSharingNotFound'))
@@ -150,7 +155,11 @@ export class AssistantSharingService {
     }
 
     async assertManage(id: string, manager = this.repository.manager, groups = false) {
-        const access = await this.load(id, manager)
+        return this.checkManagement(id, manager, groups, false)
+    }
+
+    private async checkManagement(id: string, manager: EntityManager, groups: boolean, withDeleted: boolean) {
+        const access = await this.loadAccess(id, manager, withDeleted)
         if (!access.capabilities.canManageAccess || (groups && !access.capabilities.canUseGroups)) this.denied()
         return access
     }
@@ -167,10 +176,10 @@ export class AssistantSharingService {
             : { id: xpert.id, tenantId: xpert.tenantId, organizationId: xpert.organizationId }
     }
 
-    private async familyGroups(xpert: Xpert, manager = this.repository.manager) {
+    private async familyGroups(xpert: Xpert, manager = this.repository.manager, withDeleted = false) {
         const family = await manager
             .getRepository(Xpert)
-            .find({ where: this.familyWhere(xpert), relations: ['userGroups'] })
+            .find({ where: this.familyWhere(xpert), relations: ['userGroups'], withDeleted })
         const groups = [
             ...new Map(family.flatMap((row) => row.userGroups ?? []).map((group) => [group.id, group])).values()
         ].filter((group) => group.tenantId === xpert.tenantId && group.organizationId === xpert.organizationId)
@@ -303,10 +312,10 @@ export class AssistantSharingService {
         return [...families.keys()].sort().map((key) => families.get(key)!)
     }
 
-    private async lock(manager: EntityManager, xpert: Xpert, groups: boolean) {
+    private async lock(manager: EntityManager, xpert: Xpert, groups: boolean, withDeleted = false) {
         await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [assistantSharingLock(xpert)])
         // Recheck inside the write boundary; do not trust a prior page load or the generic XpertGuard cache.
-        const current = await this.assertManage(xpert.id, manager, groups)
+        const current = await this.checkManagement(xpert.id, manager, groups, withDeleted)
         if (assistantSharingLock(current.xpert) !== assistantSharingLock(xpert))
             throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
         return current.xpert
@@ -408,25 +417,22 @@ export class AssistantSharingService {
         const { tenantId, organizationId } = this.scope()
         const assistants = await manager.find(Xpert, {
             where: { tenantId, organizationId, id: In(ids) },
-            select: { id: true, workspaceId: true },
+            select: { id: true, tenantId: true, organizationId: true, workspaceId: true, slug: true, type: true },
             withDeleted: true
         })
-        const surviving = assistants.filter((assistant) => !workspaceId || assistant.workspaceId !== workspaceId)
-        for (const id of await this.orderedSetupTargets(
-            manager,
-            surviving.map((item) => item.id)
-        )) {
-            const prior = receipts[id]
-            await this.syncSetupSharing(
-                manager,
-                id,
-                {
-                    ...prior,
-                    userIds: prior.addedUserIds,
-                    groupIds: prior.addedGroupIds
-                },
-                { userIds: [], groupIds: [] }
-            )
+        // Soft-deleted versions can be restored. Include them only when removing setup grants.
+        const surviving = assistants.filter((item) => !workspaceId || item.workspaceId !== workspaceId)
+        const families = new Map(surviving.map((item) => [assistantSharingLock(item), item]))
+        if (families.size !== surviving.length)
+            throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
+        const { canManage, canUseGroups } = this.setupCapabilities()
+        for (const key of [...families.keys()].sort()) {
+            const target = families.get(key)!
+            const prior = receipts[target.id]
+            const groups = prior.addedGroupIds.length > 0
+            if (!canManage || (groups && !canUseGroups)) this.denied()
+            const xpert = await this.lock(manager, target, groups, true)
+            await this.applySetupGrants(manager, xpert, prior, null, canUseGroups)
         }
     }
 
@@ -452,7 +458,18 @@ export class AssistantSharingService {
         if (canUseGroups && groups.length !== groupIds.length)
             throw new BadRequestException(t('server-ai:Error.AssistantSharingInvalidGroups'))
 
-        const current = await this.familyGroups(xpert, manager)
+        return this.applySetupGrants(manager, xpert, previous, { userIds, groupIds }, canUseGroups)
+    }
+
+    private async applySetupGrants(
+        manager: EntityManager,
+        xpert: Xpert,
+        previous: SetupSharingReceipt,
+        desired: Selection | null,
+        canUseGroups: boolean
+    ): Promise<SetupSharingReceipt> {
+        const { userIds, groupIds } = desired ?? { userIds: [], groupIds: [] }
+        const current = await this.familyGroups(xpert, manager, desired === null)
         const personal = current.personal.filter((group) => group.managedBy === UserGroupManagedByEnum.XPERT_SHARING)
         const added = userIds.length
             ? (await this.grantPersonal(manager, xpert, current.family, userIds, UserGroupManagedByEnum.XPERT_SHARING))

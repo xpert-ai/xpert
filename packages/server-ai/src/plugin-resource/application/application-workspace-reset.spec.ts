@@ -38,7 +38,7 @@ function fixture() {
     const lookup = jest.spyOn(manager, 'findOne').mockResolvedValueOnce(row).mockResolvedValueOnce(workspace)
     const receipts = jest.spyOn(installations, 'findOneOrFail').mockResolvedValue(row)
     const sharing = { revokeSetupSharing: jest.fn() }
-    const exists = jest.spyOn(manager, 'exists').mockResolvedValue(false)
+    const exists = jest.spyOn(manager, 'exists').mockImplementation(async (target) => target === AssistantAppointment)
     const terms = jest.spyOn(manager, 'update').mockResolvedValue({ affected: 0, raw: [], generatedMaps: [] })
     const removeWorkspace = jest.spyOn(manager, 'delete').mockResolvedValue({ affected: 1, raw: [] })
     const remove = jest.spyOn(installations, 'delete').mockResolvedValue({ affected: 1, raw: [] })
@@ -72,16 +72,19 @@ describe('hard deletion of a dedicated application workspace', () => {
     })
     afterEach(() => jest.restoreAllMocks())
 
-    it('retains even an unreferenced installation ID that a concurrent project creation may already have read', async () => {
+    it('removes an installation with no business references and checks the affected row count', async () => {
         const f = fixture()
-        const project = { applicationInstallationId: f.row.id }
+        f.exists.mockResolvedValue(false)
         await f.run()
-        expect(f.remove).not.toHaveBeenCalled()
-        expect(f.update).toHaveBeenCalledWith(
-            { ...f.scope, id: project.applicationInstallationId, scopeKey: 'org' },
-            expect.objectContaining({ status: 'configuring', workspaceId: null })
-        )
+        expect(f.remove).toHaveBeenCalledWith({ ...f.scope, id: f.row.id, scopeKey: f.row.scopeKey })
+        expect(f.update).not.toHaveBeenCalled()
         expect(f.removeWorkspace).toHaveBeenCalledWith(XpertWorkspace, { ...f.scope, id: f.workspace.id })
+
+        const stale = fixture()
+        stale.exists.mockResolvedValue(false)
+        stale.remove.mockResolvedValue({ affected: 0, raw: [] })
+        await expect(stale.run()).rejects.toBeInstanceOf(ConflictException)
+        expect(stale.removeWorkspace).not.toHaveBeenCalled()
     })
 
     it('checks the metadata ID and the initialization lock before workspaceId is persisted', async () => {
