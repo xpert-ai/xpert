@@ -48,12 +48,12 @@ import { parseCapabilityTemplateDraft } from '../../xpert-template/capabilities/
 import { primaryAgent } from '../../xpert-template/capabilities/capability-state'
 
 import {
-    RequestUserInputCapabilityProvider,
     DesktopShellCapabilityProvider,
     SandboxToolsCapabilityProvider
 } from '../../xpert-template/capabilities/builtin-capabilities'
+import { RequestUserInputCapabilityProvider } from '../../xpert-middleware/request-user-input/request-user-input.capability'
 import { SandboxService } from '../../sandbox/sandbox.service'
-import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../shared/agent/user-input'
+import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../xpert-middleware/request-user-input/constants'
 import { PROJECT_CAPABILITY, ProjectCapabilityProvider } from '../../xpert-project/plugins/project/project.capability'
 import { ProjectTasksCapabilityProvider } from '../../xpert-project/plugins/project-tasks/project-tasks.capability'
 import { ExecutionOverviewCapability } from '../../../../plugins/execution-observability/src/assistant.capability'

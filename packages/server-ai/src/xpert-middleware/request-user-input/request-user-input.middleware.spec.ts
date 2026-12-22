@@ -1,29 +1,27 @@
-jest.mock('../sandbox/sandbox.service', () => ({ SandboxService: class {} }))
-
 import { AIMessage, SystemMessage } from '@langchain/core/messages'
+import { BadRequestException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter'
 import Ajv from 'ajv'
 import { LanguagesEnum, type IXpertAgent } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry, type IAgentMiddlewareContext, type ModelRequest } from '@xpert-ai/plugin-sdk'
-import { createAgentMiddlewareEntries, getRuntimeEnabledMiddlewareNodes } from '../shared/agent/middleware'
-import { FakeStreamingChatModel } from '../shared/agent/fake-streaming-chat-model'
-import type { TXpertAgentRuntimeOptions } from '../shared/agent/state'
-import { REQUEST_USER_INPUT_MIDDLEWARE_NAME, REQUEST_USER_INPUT_SCHEMA } from '../shared/agent/user-input'
-import { RequestUserInputCapabilityProvider } from '../xpert-template/capabilities/builtin-capabilities'
-import { blankAssistantTemplate } from '../xpert-template/capabilities/blank-assistant-template'
-import { primaryAgent } from '../xpert-template/capabilities/capability-state'
-import { parseCapabilityTemplateDraft } from '../xpert-template/capabilities/template-draft'
-import { ClientToolMiddleware } from './client-tool.middleware'
+import { createAgentMiddlewareEntries, getRuntimeEnabledMiddlewareNodes } from '../../shared/agent/middleware'
+import { FakeStreamingChatModel } from '../../shared/agent/fake-streaming-chat-model'
+import type { TXpertAgentRuntimeOptions } from '../../shared/agent/state'
+import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from './constants'
+import { REQUEST_USER_INPUT_SCHEMA } from './user-input-definition'
+import { RequestUserInputCapabilityProvider } from './request-user-input.capability'
+import { blankAssistantTemplate } from '../../xpert-template/capabilities/blank-assistant-template'
+import { primaryAgent } from '../../xpert-template/capabilities/capability-state'
+import { parseCapabilityTemplateDraft } from '../../xpert-template/capabilities/template-draft'
 import { RequestUserInputMiddleware } from './request-user-input.middleware'
-import { EventNameXpertValidate } from '../xpert/shared/index'
+import { EventNameXpertValidate } from '../../xpert/shared/types'
 
 function fixture() {
     const template = blankAssistantTemplate([])
     const draft = parseCapabilityTemplateDraft(template.export_data)
     const provider = new RequestUserInputCapabilityProvider()
-    const clientTools = new ClientToolMiddleware()
-    const strategy = new RequestUserInputMiddleware(clientTools)
+    const strategy = new RequestUserInputMiddleware()
     const get = jest.fn((name: string) => {
         if (name !== REQUEST_USER_INPUT_MIDDLEWARE_NAME) throw new Error(`Unexpected provider: ${name}`)
         return strategy
@@ -54,16 +52,24 @@ function fixture() {
         )
         return entries.map(({ middleware }) => middleware)
     }
-    return { draft, provider, clientTools, strategy, get, apply, load, capabilityContext }
+    return { draft, provider, strategy, get, apply, load, capabilityContext }
 }
 
 describe('RequestUserInputMiddleware capability', () => {
-    it('resolves its client-tool dependency through Nest injection', async () => {
+    it('loads both built-in tools without a client-tool middleware dependency', async () => {
         const module = await Test.createTestingModule({
-            providers: [ClientToolMiddleware, RequestUserInputMiddleware]
+            providers: [RequestUserInputMiddleware]
         }).compile()
-        expect(module.get(RequestUserInputMiddleware).getToolNames()).toEqual(['request_user_input'])
+        expect(module.get(RequestUserInputMiddleware).getToolNames()).toEqual(['request_user_input', 'confirm_plan'])
         await module.close()
+    })
+
+    it('rejects a draft missing its primary Agent before applying the capability', async () => {
+        const f = fixture()
+        f.draft.nodes = f.draft.nodes.filter((node) => node.key !== f.draft.team.agent?.key)
+        const original = structuredClone(f.draft)
+        await expect(f.apply()).rejects.toThrow(BadRequestException)
+        expect(f.draft).toEqual(original)
     })
 
     it('registers the tool only for the primary Agent after explicit capability selection', async () => {
@@ -84,7 +90,7 @@ describe('RequestUserInputMiddleware capability', () => {
         expect(f.provider.isEnabled(f.draft)).toBe(true)
         expect(f.draft.team.features).toEqual(originalFeatures)
         const [middleware] = await f.load()
-        expect(middleware.tools?.map(({ name }) => name)).toEqual(['request_user_input'])
+        expect(middleware.tools?.map(({ name }) => name)).toEqual(['request_user_input', 'confirm_plan'])
         expect(middleware.tools?.[0].metadata?.middlewareIcon).toEqual(f.strategy.meta.icon)
         expect(await f.load(child)).toEqual([])
     })
@@ -93,11 +99,14 @@ describe('RequestUserInputMiddleware capability', () => {
         const f = fixture()
         await f.apply()
         const draft = structuredClone(f.draft)
-        const create = jest.spyOn(f.clientTools, 'createMiddleware')
-        await f.load()
-        await f.load(undefined, { planMode: true })
-        expect(create.mock.calls[0][0].clientTools[0].schema).toBe(JSON.stringify(REQUEST_USER_INPUT_SCHEMA))
-        expect(create.mock.calls[1][0]).toEqual(create.mock.calls[0][0])
+        const create = jest.spyOn(f.strategy, 'createMiddleware')
+        const [ordinary] = await f.load()
+        const [plan] = await f.load(undefined, { planMode: true })
+        expect(ordinary.tools[0].schema).toBe(REQUEST_USER_INPUT_SCHEMA)
+        expect(plan.tools[0].schema).toBe(REQUEST_USER_INPUT_SCHEMA)
+        expect(ordinary.wrapToolCall).toBeUndefined()
+        expect(plan.wrapToolCall).toBeUndefined()
+        expect(create).toHaveBeenCalledTimes(2)
         for (const [, context] of create.mock.calls) {
             expect(context.node.provider).toBe(REQUEST_USER_INPUT_MIDDLEWARE_NAME)
             expect(context).not.toHaveProperty('planMode')
@@ -121,6 +130,61 @@ describe('RequestUserInputMiddleware capability', () => {
         await f.apply()
         agent.options = agentOptions
         expect(() => f.provider.validateDraft({ draft: f.draft })).toThrow()
+    })
+
+    it('filters only its own plan tool and never restores a removed capability', async () => {
+        const f = fixture()
+        await f.apply()
+        const [middleware] = await f.load()
+        const [ask, confirm] = middleware.tools
+        const [other] = await f.load()
+        const unrelated = other.tools[1]
+        const handler = jest.fn(async (_request: ModelRequest) => new AIMessage('done'))
+        const request: ModelRequest = {
+            model: new FakeStreamingChatModel({}),
+            messages: [],
+            tools: [ask, confirm, unrelated],
+            state: { messages: [], human: { planMode: false } },
+            runtime: {}
+        }
+        await middleware.wrapModelCall!(request, handler)
+        expect(handler.mock.calls[0][0].tools).toEqual([ask, unrelated])
+        expect(handler.mock.calls[0][0].tools[1]).toBe(unrelated)
+        await middleware.wrapModelCall!(
+            {
+                ...request,
+                tools: [ask],
+                state: { messages: [], human: { planMode: true } }
+            },
+            handler
+        )
+        expect(handler.mock.calls[1][0].tools).toEqual([ask])
+        expect(handler.mock.calls[1][0].systemMessage.content).toContain('End the turn after the plan.')
+        expect(request.tools).toEqual([ask, confirm, unrelated])
+    })
+
+    it('does not supply prompts or callbacks to a different tool with the same name', async () => {
+        const f = fixture()
+        await f.apply()
+        const [middleware] = await f.load()
+        const [other] = await f.load()
+        const foreignAsk = other.tools[0]
+        const systemMessage = new SystemMessage('Original')
+        const handler = jest.fn(async (_request: ModelRequest) => new AIMessage('done'))
+        await middleware.wrapModelCall!(
+            {
+                model: new FakeStreamingChatModel({}),
+                messages: [],
+                systemMessage,
+                tools: [foreignAsk],
+                state: { messages: [], human: { planMode: false } },
+                runtime: {}
+            },
+            handler
+        )
+        expect(handler.mock.calls[0][0].systemMessage).toBe(systemMessage)
+        expect(handler.mock.calls[0][0].tools[0]).toBe(foreignAsk)
+        expect(middleware.wrapToolCall).toBeUndefined()
     })
 
     it('rejects connecting the question capability to a child at publication', async () => {
@@ -179,7 +243,7 @@ describe('RequestUserInputMiddleware capability', () => {
             ]
         }
         expect(validate(form)).toBe(true)
-        expect(validate(plan)).toBe(true)
+        expect(validate(plan)).toBe(false)
         expect(validate({ ...form, ...plan })).toBe(false)
         expect(validate({})).toBe(false)
         expect(validate({ ...form, mode: 'non_blocking' })).toBe(false)
@@ -199,7 +263,7 @@ describe('RequestUserInputMiddleware capability', () => {
                     middlewares: {
                         [node.key]: {
                             provider: REQUEST_USER_INPUT_MIDDLEWARE_NAME,
-                            disabledTools: ['request_user_input']
+                            disabledTools: ['request_user_input', 'confirm_plan']
                         }
                     }
                 }

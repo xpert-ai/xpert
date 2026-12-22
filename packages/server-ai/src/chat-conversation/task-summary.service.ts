@@ -1,7 +1,8 @@
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { TaskSummaryMessageReader } from './task-summary-message-reader'
 import { FileChangeStatsService } from './file-change-stats.service'
-import { isRequestUserInputForm, mergeFileChanges, type ChatFileChange } from '@xpert-ai/chatkit-types'
+import { pendingUserInput } from '../xpert-middleware/request-user-input/pending'
+import { mergeFileChanges, type ChatFileChange } from '@xpert-ai/chatkit-types'
 import {
     ChatTaskSummaryOutput,
     ChatTaskSummarySource,
@@ -201,23 +202,21 @@ export class ChatTaskSummaryService {
     ) {
         const operationItems = (conversation.status === 'interrupted' ? (conversation.operation?.tasks ?? []) : []).map(
             (task, index) => {
-                const isUserInput = task.name === 'request_user_input' || task.info?.name === 'request_user_input'
-                const userInputCopy = isUserInput ? this.requestUserInputCopy(task) : null
+                const question = pendingUserInput(task)
+                const description = question?.description || task.info?.description
                 return {
                     id: `operation:${task.name}:${index}`,
-                    kind: isUserInput ? ('user_input' as const) : ('approval' as const),
+                    kind: question ? ('user_input' as const) : ('approval' as const),
                     title:
-                        userInputCopy?.title ||
+                        (question?.title && this.compact(question.title, 160)) ||
                         task.info?.title?.trim() ||
                         task.info?.name?.trim() ||
-                        (isUserInput
+                        (question
                             ? t('server-ai:ChatTaskSummary.PendingUserInput', {
                                   defaultValue: 'Waiting for your input'
                               })
                             : task.name),
-                    description:
-                        userInputCopy?.description ||
-                        (task.info?.description ? this.compact(task.info.description, 160) : undefined),
+                    description: description ? this.compact(description, 160) : undefined,
                     messageId: conversation.operation?.messageId,
                     createdAt: this.toIso(conversation.updatedAt)
                 }
@@ -257,50 +256,6 @@ export class ChatTaskSummaryService {
                   ]
                 : []
         return [...operationItems, ...followUps, ...interrupted]
-    }
-
-    private requestUserInputCopy(task: NonNullable<NonNullable<ChatConversation['operation']>['tasks']>[number]) {
-        for (const interrupt of task.interrupts ?? []) {
-            if (!interrupt.value || typeof interrupt.value !== 'object' || Array.isArray(interrupt.value)) {
-                continue
-            }
-            const calls = (interrupt.value as { clientToolCalls?: unknown }).clientToolCalls
-            if (!Array.isArray(calls)) continue
-            for (const call of calls) {
-                if (!call || typeof call !== 'object' || Array.isArray(call)) continue
-                const candidate = call as { name?: unknown; args?: unknown }
-                if (candidate.name !== 'request_user_input') continue
-                if (isRequestUserInputForm(candidate.args)) {
-                    return {
-                        title: this.compact(candidate.args.title, 160),
-                        description: candidate.args.description
-                            ? this.compact(candidate.args.description, 160)
-                            : undefined
-                    }
-                }
-                if (!candidate.args || typeof candidate.args !== 'object' || Array.isArray(candidate.args)) continue
-                const questions = (candidate.args as { questions?: unknown }).questions
-                if (!Array.isArray(questions)) continue
-                const questionTexts = questions.flatMap((question) => {
-                    if (!question || typeof question !== 'object' || Array.isArray(question)) return []
-                    const candidateQuestion = question as { question?: unknown; header?: unknown }
-                    const questionText =
-                        typeof candidateQuestion.question === 'string' && candidateQuestion.question.trim()
-                            ? candidateQuestion.question.trim()
-                            : typeof candidateQuestion.header === 'string'
-                              ? candidateQuestion.header.trim()
-                              : ''
-                    return questionText ? [questionText] : []
-                })
-                if (!questionTexts.length) continue
-                return {
-                    title: this.compact(questionTexts[0], 160),
-                    description:
-                        questionTexts.length > 1 ? this.compact(questionTexts.slice(1).join(' · '), 160) : undefined
-                }
-            }
-        }
-        return null
     }
 
     private mergeLatest<T extends { id: string; updatedAt?: string }>(items: T[]) {

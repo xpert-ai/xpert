@@ -2,14 +2,15 @@ import type { ToolCall } from '@langchain/core/messages/tool'
 import type { ClientToolMessageInput, RequestUserInputForm, RequestUserInputQuestions } from '@xpert-ai/chatkit-types'
 import type { IAgentMiddlewareContext } from '@xpert-ai/plugin-sdk'
 import { WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
-import { REQUEST_USER_INPUT_SCHEMA, resolveUserInputMessage } from './user-input'
+import { REQUEST_USER_INPUT_SCHEMA } from './user-input-definition'
+import { resolveUserInputMessage as resolveReply } from './user-input-response'
+import { parseUserInput } from './user-input-request'
 import Ajv from 'ajv'
 import { Annotation, Command, END, MemorySaver, START, StateGraph } from '@langchain/langgraph'
 import { AIMessage, SystemMessage, ToolMessage } from '@langchain/core/messages'
 import type { ModelRequest } from '@xpert-ai/plugin-sdk'
-import { FakeStreamingChatModel } from './fake-streaming-chat-model'
-import { ClientToolMiddleware } from '../../xpert-middleware/client-tool.middleware'
-import { RequestUserInputMiddleware } from '../../xpert-middleware/request-user-input.middleware'
+import { FakeStreamingChatModel } from '../../shared/agent/fake-streaming-chat-model'
+import { RequestUserInputMiddleware } from './request-user-input.middleware'
 
 function formContext(): IAgentMiddlewareContext {
     return {
@@ -55,7 +56,11 @@ const questions: RequestUserInputQuestions = {
 }
 const questionCall: ToolCall = { ...call, args: questions }
 const optionAnswer = { id: 'implement_plan', type: 'option', value: 'This month' }
-const execute = jest.fn()
+function resolveUserInputMessage(message: ClientToolMessageInput, original: ToolCall) {
+    const result = parseUserInput(original.args)
+    if (!result.request) throw new Error('Invalid test fixture')
+    return resolveReply(message, original.id, result.request)
+}
 function response(overrides: object = {}): ClientToolMessageInput {
     return {
         content: {
@@ -69,11 +74,11 @@ function response(overrides: object = {}): ClientToolMessageInput {
 }
 
 describe('runtime user input', () => {
-    it('exposes distinct ordinary question, field form and legacy Plan schemas', () => {
+    it('accepts versioned questions and forms and rejects unversioned questions', () => {
         const validate = new Ajv({ strict: false }).compile(REQUEST_USER_INPUT_SCHEMA)
         expect(validate(form)).toBe(true)
         expect(validate(questions)).toBe(true)
-        expect(validate({ questions: [{ ...questions.questions[0], id: 'legacy-id' }] })).toBe(true)
+        expect(validate({ questions: questions.questions })).toBe(false)
         expect(validate({ ...questions, questions: [{ ...questions.questions[0], id: 'legacy-id' }] })).toBe(false)
         expect(validate({ ...questions, fields: form.fields })).toBe(false)
         expect(validate({ ...questions, purpose: 'implementation_confirmation' })).toBe(false)
@@ -84,8 +89,7 @@ describe('runtime user input', () => {
             expect(
                 resolveUserInputMessage(
                     response({ answers: [answer], purpose: 'implementation_confirmation' }),
-                    questionCall,
-                    execute
+                    questionCall
                 )
             ).toMatchObject({
                 content: {
@@ -105,56 +109,22 @@ describe('runtime user input', () => {
         { answers: [{ ...optionAnswer, type: 'other', value: '  ' }] },
         { answers: [optionAnswer], requestId: 'stale-call' }
     ])('rejects invalid ordinary question responses: %j', (override) => {
-        expect(() => resolveUserInputMessage(response(override), questionCall, execute)).toThrow()
+        expect(resolveUserInputMessage(response(override), questionCall)).toBeUndefined()
     })
-    const plan = {
-        questions: [
-            {
-                id: 'scope',
-                header: 'Scope',
-                question: 'Scope?',
-                options: [
-                    { label: 'Primary', description: 'Primary only' },
-                    { label: 'All', description: 'All Agents' }
-                ]
-            }
-        ]
-    }
-
     it.each([
-        { planMode: false, args: plan },
-        { planMode: true, args: form },
-        { planMode: true, args: questions },
-        { planMode: false, args: { ...questions, purpose: 'implementation_confirmation' } },
-        { planMode: false, args: { ...questions, mode: 'non_blocking' } },
-        { planMode: false, args: { ...questions, questions: [...questions.questions, ...questions.questions] } },
-        { planMode: true, args: { ...plan, ...form } },
-        { planMode: false, args: { ...plan, ...form } },
-        { planMode: true, args: { questions: [{ ...plan.questions[0], options: [] }] } }
-    ])('rejects arguments outside the current runtime protocol before interrupting: %j', async ({ planMode, args }) => {
-        const middleware = await new RequestUserInputMiddleware(new ClientToolMiddleware()).createMiddleware(
-            {},
-            formContext()
-        )
-        const handler = jest.fn()
-        await expect(
-            middleware.wrapToolCall!(
-                {
-                    toolCall: { ...call, args },
-                    tool: middleware.tools![0],
-                    state: { messages: [], human: { planMode } },
-                    runtime: {}
-                },
-                handler
-            )
-        ).rejects.toThrow()
-        expect(handler).not.toHaveBeenCalled()
+        { questions: questions.questions },
+        { ...questions, purpose: 'implementation_confirmation' },
+        { ...questions, purpose: 'plan_clarification' },
+        { ...questions, mode: 'non_blocking' },
+        { ...questions, questions: [...questions.questions, ...questions.questions] },
+        { ...form, questions: questions.questions },
+        { ...questions, questions: [{ ...questions.questions[0], options: [] }] }
+    ])('rejects arguments outside the clarification protocol: %j', (args) => {
+        expect(parseUserInput(args).issue).toBeDefined()
     })
 
     it('selects prompts from runtime state without re-registering or replacing the tool', async () => {
-        const clientTools = new ClientToolMiddleware()
-        const create = jest.spyOn(clientTools, 'createMiddleware')
-        const middleware = await new RequestUserInputMiddleware(clientTools).createMiddleware({}, formContext())
+        const middleware = await new RequestUserInputMiddleware().createMiddleware({}, formContext())
         const registeredTool = middleware.tools![0]
         const request: ModelRequest = {
             model: new FakeStreamingChatModel({}),
@@ -172,18 +142,16 @@ describe('runtime user input', () => {
         expect(handler.mock.calls[0][0].systemMessage.content).toContain('Prefer a task tool')
         expect(handler.mock.calls[0][0].systemMessage.content).toContain('permission-scoped resource list')
         expect(handler.mock.calls[1][0].systemMessage.content).not.toContain('Prefer a task tool')
-        expect(handler.mock.calls[1][0].systemMessage.content).toContain('Implement this plan?')
-        expect(handler.mock.calls[1][0].systemMessage.content).not.toContain('schemaVersion 1')
+        expect(handler.mock.calls[1][0].systemMessage.content).toContain('confirm_plan')
+        expect(handler.mock.calls[1][0].systemMessage.content).toContain('schemaVersion 1')
         expect(handler.mock.calls[2][0].systemMessage.content).toContain('schemaVersion 1')
-        expect(handler.mock.calls[2][0].systemMessage.content).not.toContain('Implement this plan?')
+        expect(handler.mock.calls[2][0].systemMessage.content).not.toContain('confirm_plan')
         expect(handler.mock.calls.every(([request]) => request.tools[0] === registeredTool)).toBe(true)
-        expect(create).toHaveBeenCalledTimes(1)
+        expect(middleware.wrapToolCall).toBeUndefined()
     })
 
     it('validates typed answers and derives clarification purpose from the server request', () => {
-        expect(
-            resolveUserInputMessage(response({ purpose: 'implementation_confirmation' }), call, execute)
-        ).toMatchObject({
+        expect(resolveUserInputMessage(response({ purpose: 'implementation_confirmation' }), call)).toMatchObject({
             tool_call_id: 'call-1',
             content: { purpose: 'clarification', values: { implement_plan: false, minimum: 0 }, form }
         })
@@ -196,10 +164,10 @@ describe('runtime user input', () => {
         { values: { implement_plan: false, minimum: -1 } },
         { values: { implement_plan: false, minimum: 0, secret: 'unknown' } }
     ])('rejects forged or invalid responses %j', (override) => {
-        expect(() => resolveUserInputMessage(response(override), call, execute)).toThrow()
+        expect(resolveUserInputMessage(response(override), call)).toBeUndefined()
     })
     it('returns explicit cancellation without any supplied answers', () => {
-        const result = resolveUserInputMessage(response({ status: 'cancelled' }), call, execute)
+        const result = resolveUserInputMessage(response({ status: 'cancelled' }), call)
         expect(result).toMatchObject({ content: { status: 'cancelled', purpose: 'clarification', answers: [] } })
         expect(result).not.toHaveProperty('content.values')
     })
@@ -220,17 +188,12 @@ describe('runtime user input', () => {
     ])(
         'persists a real graph interrupt and resumes $status with $toolCall.args',
         async ({ status, toolCall, payload }) => {
-            const strategy = new RequestUserInputMiddleware(new ClientToolMiddleware())
+            const strategy = new RequestUserInputMiddleware()
             const middleware = await strategy.createMiddleware({}, formContext())
             const State = Annotation.Root({ result: Annotation<string> })
             const graph = new StateGraph(State)
                 .addNode('ask', async () => {
-                    const result = await middleware.wrapToolCall!(
-                        { toolCall, tool: middleware.tools![0], state: { messages: [] }, runtime: {} },
-                        async () => {
-                            throw new Error('A client tool must interrupt rather than execute on the server')
-                        }
-                    )
+                    const result = await middleware.tools![0].invoke({ ...toolCall, type: 'tool_call' })
                     if (!(result instanceof ToolMessage) || typeof result.content !== 'string')
                         throw new Error('Expected a tool message')
                     return { result: result.content }
@@ -247,7 +210,12 @@ describe('runtime user input', () => {
                 new Command({ resume: { toolMessages: [{ ...payload, tool_call_id: toolCall.id }] } }),
                 config
             )
-            expect(JSON.parse(completed.result)).toMatchObject({ requestId: call.id, status, purpose: 'clarification' })
+            expect(JSON.parse(completed.result)).toMatchObject({
+                requestId: call.id,
+                status,
+                schemaVersion: 1,
+                purpose: 'clarification'
+            })
             if (status === 'cancelled') expect(JSON.parse(completed.result).answers).toEqual([])
             expect((await graph.getState(config)).next).toEqual([])
         }

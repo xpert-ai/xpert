@@ -1,9 +1,9 @@
 import { BadRequestException } from '@nestjs/common'
 import { type IWFNMiddleware, type IXpertAgent, type TXpertGraph, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
 import { t } from 'i18next'
-import { getRuntimeEnabledMiddlewareNodes } from './middleware'
-import type { TXpertAgentRuntimeOptions } from './state'
-import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from './user-input'
+import { getRuntimeEnabledMiddlewareNodes } from '../../shared/agent/middleware'
+import type { TXpertAgentRuntimeOptions } from '../../shared/agent/state'
+import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from './constants'
 
 // Plan Mode admission requires the configured capability; graph compilation stays mode-independent.
 export function assertPlanModeAvailable(graph: TXpertGraph, agent: IXpertAgent, options: TXpertAgentRuntimeOptions) {

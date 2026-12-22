@@ -4,7 +4,7 @@ import { BadRequestException } from '@nestjs/common'
 import { WorkflowNodeTypeEnum, type TXpertTeamDraft, type IXpertWorkspace } from '@xpert-ai/contracts'
 import { z } from 'zod'
 import { BLANK_ASSISTANT_TEMPLATE_ID } from '../../xpert-template/capabilities/blank-assistant-template'
-import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../shared/agent/user-input'
+import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../xpert-middleware/request-user-input/constants'
 
 export const CREATION = 'assistant-creation'
 export const policy = z

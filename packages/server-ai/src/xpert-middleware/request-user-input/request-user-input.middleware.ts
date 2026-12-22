@@ -1,4 +1,4 @@
-import { builtinIcon } from '../shared/icons/builtin-icons'
+import { builtinIcon } from '../../shared/icons/builtin-icons'
 import { Injectable } from '@nestjs/common'
 import { SystemMessage } from '@langchain/core/messages'
 import { REQUEST_USER_INPUT_TOOL_NAME } from '@xpert-ai/chatkit-types'
@@ -9,9 +9,11 @@ import {
     type IAgentMiddlewareContext,
     type IAgentMiddlewareStrategy
 } from '@xpert-ai/plugin-sdk'
-import { createUserInputMiddleware, REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../shared/agent/user-input'
-import { getPlanModePrompt, isPlanModeEnabledFromState } from '../shared/agent/plan-mode'
-import { ClientToolMiddleware } from './client-tool.middleware'
+import { isPlanModeEnabledFromState } from '../../shared/agent/plan-mode'
+import { CONFIRM_PLAN, REQUEST_USER_INPUT_MIDDLEWARE_NAME } from './constants'
+import { createConfirmPlanTool } from './confirm-plan.tool'
+import { clarificationPrompt, getPlanModePrompt } from './prompts'
+import { RequestUserInputTool } from './request-user-input.tool'
 
 @Injectable()
 @AgentMiddlewareStrategy(REQUEST_USER_INPUT_MIDDLEWARE_NAME)
@@ -31,27 +33,26 @@ export class RequestUserInputMiddleware implements IAgentMiddlewareStrategy {
         configSchema: { type: 'object', properties: {}, additionalProperties: false }
     }
 
-    constructor(private readonly clientTools: ClientToolMiddleware) {}
-
     getToolNames() {
-        return [REQUEST_USER_INPUT_TOOL_NAME]
+        return [REQUEST_USER_INPUT_TOOL_NAME, CONFIRM_PLAN]
     }
 
-    async createMiddleware(_options: unknown, context: IAgentMiddlewareContext): Promise<AgentMiddleware> {
-        const middleware = await createUserInputMiddleware(this.clientTools, context)
+    createMiddleware(_options: unknown, _context: IAgentMiddlewareContext): AgentMiddleware {
+        const ask = new RequestUserInputTool()
+        const confirm = createConfirmPlanTool()
         return {
-            ...middleware,
             name: REQUEST_USER_INPUT_MIDDLEWARE_NAME,
+            tools: [ask, confirm],
             wrapModelCall: (request, handler) => {
-                if (!isPlanModeEnabledFromState(request.state)) {
-                    return middleware.wrapModelCall ? middleware.wrapModelCall(request, handler) : handler(request)
-                }
-                const prompt = getPlanModePrompt(
-                    request.tools.some((tool) => tool.name === REQUEST_USER_INPUT_TOOL_NAME)
-                )
+                const plan = isPlanModeEnabledFromState(request.state)
+                const tools = plan ? request.tools : request.tools.filter((tool) => tool !== confirm)
+                const canAsk = tools.includes(ask)
+                if (!plan && !canAsk) return handler({ ...request, tools })
+                const prompt = plan ? getPlanModePrompt(canAsk, tools.includes(confirm)) : clarificationPrompt
                 const content = request.systemMessage?.content ?? ''
                 return handler({
                     ...request,
+                    tools,
                     systemMessage: new SystemMessage({
                         content:
                             typeof content === 'string'

@@ -18,11 +18,7 @@ import { XpertTemplate } from './xpert-template.entity'
 import { AssistantCapabilityProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { AssistantCapabilityService } from './capabilities/assistant-capability.service'
 import { RealtimeModelCatalog, RealtimeVoiceCapabilityProvider } from './capabilities/realtime-voice.capability'
-import {
-    DesktopComputerCapabilityProvider,
-    DesktopShellCapabilityProvider,
-    RequestUserInputCapabilityProvider
-} from './capabilities/builtin-capabilities'
+import { DesktopComputerCapabilityProvider, DesktopShellCapabilityProvider } from './capabilities/builtin-capabilities'
 import { CommandHandlers } from './commands/handlers'
 
 @Module({
@@ -50,7 +46,6 @@ import { CommandHandlers } from './commands/handlers'
         AssistantCapabilityProviderRegistry,
         DesktopComputerCapabilityProvider,
         DesktopShellCapabilityProvider,
-        RequestUserInputCapabilityProvider,
         RealtimeModelCatalog,
         RealtimeVoiceCapabilityProvider
     ],

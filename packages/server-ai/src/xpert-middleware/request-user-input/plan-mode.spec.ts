@@ -1,13 +1,12 @@
 import { AIMessage, SystemMessage } from '@langchain/core/messages'
 import type { ModelRequest } from '@xpert-ai/plugin-sdk'
 import { WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
-import { FakeStreamingChatModel } from './fake-streaming-chat-model'
-import { hasExplicitPlanModeFlag, isPlanModeEnabledFromState } from './plan-mode'
-import { RequestUserInputMiddleware } from '../../xpert-middleware/request-user-input.middleware'
-import { ClientToolMiddleware } from '../../xpert-middleware/client-tool.middleware'
+import { FakeStreamingChatModel } from '../../shared/agent/fake-streaming-chat-model'
+import { hasExplicitPlanModeFlag, isPlanModeEnabledFromState } from '../../shared/agent/plan-mode'
+import { RequestUserInputMiddleware } from './request-user-input.middleware'
 
 function createMiddleware() {
-    return new RequestUserInputMiddleware(new ClientToolMiddleware()).createMiddleware(
+    return new RequestUserInputMiddleware().createMiddleware(
         {},
         {
             tenantId: 'tenant',
@@ -39,7 +38,7 @@ describe('plan mode middleware helpers', () => {
         expect(hasExplicitPlanModeFlag({ human: { input: 'Plan this' } })).toBe(false)
     })
 
-    it('retains the Plan Mode approval protocol when the question tool is available', async () => {
+    it('asks for clarification and requests approval through distinct tools', async () => {
         const middleware = await createMiddleware()
         const handler = jest.fn(async (request: ModelRequest) => {
             void request
@@ -57,29 +56,18 @@ describe('plan mode middleware helpers', () => {
             handler
         )
 
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain('write the plan directly as Markdown')
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain(
-            'Do not wrap the proposed plan in a fenced code block.'
-        )
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain('strict state machine')
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain('at most once before proposing the plan')
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain(
-            'make conservative assumptions in the proposed plan instead of asking another clarification round'
-        )
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain('content.purpose "plan_clarification"')
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain('They are never approval to implement.')
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain(
-            'do not call request_user_input for more clarification'
-        )
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain(
-            'same assistant response has already presented the proposed plan'
-        )
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain(
-            'content.purpose "implementation_confirmation"'
-        )
-        expect(handler.mock.calls[0][0].systemMessage.content).not.toContain('```markdown')
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain('Implement this plan?')
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain('Yes, implement this plan')
+        const { tools, systemMessage } = handler.mock.calls[0][0]
+        expect(tools.map((tool) => tool.name)).toEqual(['request_user_input', 'confirm_plan'])
+        const text = systemMessage.content
+        expect(text).toContain('one round of clarification')
+        expect(text).toContain('never grant approval')
+        expect(text).toContain('conservative assumptions')
+        expect(text).toContain('complete Markdown plan')
+        expect(text).toContain('Do not use a code fence.')
+        expect(text).toContain('SAME assistant message')
+        expect(text).toContain('confirm_plan alone with {}')
+        expect(text).toContain('On rejection or unverified approval, stop')
+        expect(text).not.toMatch(/implement_plan|implementation_confirmation|Yes, implement this plan/)
     })
 
     it('ends after the plan when no question tool is selected', async () => {

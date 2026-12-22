@@ -63,7 +63,7 @@ import {
     mergeRuntimeContextWithEnv
 } from '../../../environment'
 import { isPlanModeEnabledFromState, XpertWorkAreaResolver } from '../../../shared'
-import { assertPlanModeAvailable } from '../../../shared/agent/plan-mode-admission'
+import { assertPlanModeAvailable } from '../../../xpert-middleware/request-user-input/plan-mode-admission'
 import { getPendingToolCallsAfterTrailingToolMessages } from './agent-navigation'
 import { isInterruptedExecutionError } from './execution-error-status'
 import { AgentInvocationAuthorizationError } from '../../../agent-invocation/invocation-errors'

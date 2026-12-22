@@ -4,7 +4,7 @@ import { Subscriber } from 'rxjs'
 import { WorkflowNodeTypeEnum, type IWFNMiddleware, type IXpertAgent, type TXpertGraph } from '@xpert-ai/contracts'
 import { XpertAgentInvokeCommand } from '../invoke.command'
 import { CompileGraphCommand } from '../compile-graph.command'
-import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../../shared/agent/user-input'
+import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../../xpert-middleware/request-user-input/constants'
 
 function fixture(enabled: boolean, agentOptions?: IXpertAgent['options']) {
     const harness = createInvokeHarness()

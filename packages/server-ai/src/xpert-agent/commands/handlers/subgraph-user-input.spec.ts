@@ -1,10 +1,11 @@
 import { createInputGraphFixture, config, input } from './subgraph-input.test-fixture'
 import { AIMessage } from '@langchain/core/messages'
+import { BaseCallbackHandler } from '@langchain/core/callbacks/base'
 import { Command } from '@langchain/langgraph'
-import type { RequestUserInputForm, RequestUserInputResult, RequestUserInputToolArgs } from '@xpert-ai/chatkit-types'
-import { ClientToolMiddleware } from '../../../xpert-middleware/client-tool.middleware'
-import { RequestUserInputMiddleware } from '../../../xpert-middleware/request-user-input.middleware'
-import { REQUEST_USER_INPUT_MIDDLEWARE_NAME, REQUEST_USER_INPUT_SCHEMA } from '../../../shared/agent/user-input'
+import type { RequestUserInputForm, RequestUserInputResult, RequestUserInputQuestions } from '@xpert-ai/chatkit-types'
+import { RequestUserInputMiddleware } from '../../../xpert-middleware/request-user-input/request-user-input.middleware'
+import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../../xpert-middleware/request-user-input/constants'
+import { userInputDefinition } from '../../../xpert-middleware/request-user-input/user-input-definition'
 
 function planInput(text: string) {
     return { ...input(text), human: { input: text, planMode: true } }
@@ -16,9 +17,7 @@ describe('configured user-input middleware in the compiled Agent graph', () => {
     it.each([false, true])(
         'only the configured middleware supplies Plan Mode instructions (enabled=%s)',
         async (enabled) => {
-            const clientTools = new ClientToolMiddleware()
-            const createClient = jest.spyOn(clientTools, 'createMiddleware')
-            const strategy = new RequestUserInputMiddleware(clientTools)
+            const strategy = new RequestUserInputMiddleware()
             const create = jest.spyOn(strategy, 'createMiddleware')
             const fixture = createInputGraphFixture({
                 middlewareStrategy: strategy,
@@ -29,21 +28,19 @@ describe('configured user-input middleware in the compiled Agent graph', () => {
             const system = fixture.requests[0].find((message) => message.getType() === 'system')?.content
             if (enabled) {
                 expect(create).toHaveBeenCalledTimes(1)
-                expect(createClient.mock.calls[0][0].clientTools[0].schema).toBe(
-                    JSON.stringify(REQUEST_USER_INPUT_SCHEMA)
-                )
-                const context = createClient.mock.calls[0][1]
+                const context = create.mock.calls[0][1]
                 expect(context.node.provider).toBe(REQUEST_USER_INPUT_MIDDLEWARE_NAME)
                 expect(context).not.toHaveProperty('planMode')
                 expect(context).not.toHaveProperty('agentOptions')
+                const { description, parameters } = userInputDefinition
                 expect(fixture.bindTools.mock.calls[0][0]).toEqual([
-                    expect.objectContaining({ name: 'request_user_input' })
+                    expect.objectContaining({ name: 'request_user_input', description, schema: parameters }),
+                    expect.objectContaining({ name: 'confirm_plan' })
                 ])
-                expect(system).toContain('Implement this plan?')
-                expect(system).not.toContain('schemaVersion 1')
+                expect(system).toContain('confirm_plan')
+                expect(system).toContain('schemaVersion 1')
             } else {
                 expect(create).not.toHaveBeenCalled()
-                expect(createClient).not.toHaveBeenCalled()
                 expect(fixture.bindTools).not.toHaveBeenCalled()
                 expect(system).not.toContain('Plan Mode')
                 expect(system).not.toContain('implement_plan')
@@ -51,12 +48,34 @@ describe('configured user-input middleware in the compiled Agent graph', () => {
         }
     )
 
+    it('binds only the current protocol when one compiled graph switches modes', async () => {
+        const strategy = new RequestUserInputMiddleware()
+        const create = jest.spyOn(strategy, 'createMiddleware')
+        const fixture = createInputGraphFixture({ middlewareStrategy: strategy })
+        const graph = await fixture.compile()
+        for (const planMode of [false, true, false]) {
+            await graph.invoke({ ...input('hi'), human: { input: 'hi', planMode } }, config)
+            const { description, parameters } = userInputDefinition
+            expect(fixture.bindTools).toHaveBeenLastCalledWith(
+                [
+                    expect.objectContaining({ name: 'request_user_input', description, schema: parameters }),
+                    ...(planMode ? [expect.objectContaining({ name: 'confirm_plan' })] : [])
+                ],
+                {}
+            )
+        }
+        expect(create).toHaveBeenCalledTimes(1)
+        expect(fixture.bindTools).toHaveBeenCalledTimes(3)
+    })
+
     it.each(['submitted', 'cancelled'] as const)('resumes Plan Mode questions with a %s result', async (status) => {
-        const clientTools = new ClientToolMiddleware()
         const fixture = createInputGraphFixture({
-            middlewareStrategy: new RequestUserInputMiddleware(clientTools)
+            middlewareStrategy: new RequestUserInputMiddleware()
         })
-        const args: RequestUserInputToolArgs = {
+        const args: RequestUserInputQuestions = {
+            schemaVersion: 1,
+            mode: 'blocking',
+            purpose: 'clarification',
             questions: [
                 {
                     id: 'scope',
@@ -83,7 +102,7 @@ describe('configured user-input middleware in the compiled Agent graph', () => {
             type: 'request_user_input_result',
             requestId: call.id,
             status,
-            purpose: 'plan_clarification',
+            purpose: 'clarification',
             answers:
                 status === 'submitted'
                     ? [{ id: 'scope', question: 'Which scope?', type: 'option', value: 'Primary' }]
@@ -95,12 +114,16 @@ describe('configured user-input middleware in the compiled Agent graph', () => {
         if (typeof toolResult?.content !== 'string') throw new Error('Missing Plan Mode result')
         expect(JSON.parse(toolResult.content)).toMatchObject(content)
         expect(fixture.model).toHaveBeenCalledTimes(2)
+        expect(fixture.bindTools.mock.calls.map(([tools]) => tools[0])).toEqual([
+            expect.objectContaining({ schema: userInputDefinition.parameters }),
+            expect.objectContaining({ schema: userInputDefinition.parameters })
+        ])
         expect((await graph.getState(config)).next).toEqual([])
     })
 
     it('returns validated form input to the primary Agent and continues the same task', async () => {
         const fixture = createInputGraphFixture({
-            middlewareStrategy: new RequestUserInputMiddleware(new ClientToolMiddleware())
+            middlewareStrategy: new RequestUserInputMiddleware()
         })
         const form: RequestUserInputForm = {
             schemaVersion: 1,
@@ -115,7 +138,14 @@ describe('configured user-input middleware in the compiled Agent graph', () => {
             return new AIMessage({ content: '', tool_calls: [call] })
         })
         const graph = await fixture.compile({ inputMessageId: 'task-1' })
-        await graph.invoke(input('Collect scope and continue'), config)
+        const start = jest.fn()
+        const end = jest.fn()
+        const callbacks = BaseCallbackHandler.fromMethods({ handleToolStart: start, handleToolEnd: end })
+        callbacks.awaitHandlers = true
+        const traced = { ...config, callbacks: [callbacks] }
+        await graph.invoke(input('Collect scope and continue'), traced)
+        expect(start).not.toHaveBeenCalled()
+        expect(end).not.toHaveBeenCalled()
         const saved = await graph.getState(config)
         expect(saved.tasks.flatMap((task) => task.interrupts).map((item) => item.value)).toContainEqual({
             clientToolCalls: [call]
@@ -137,8 +167,12 @@ describe('configured user-input middleware in the compiled Agent graph', () => {
                     ]
                 }
             }),
-            config
+            traced
         )
+        expect(start).toHaveBeenCalledTimes(1)
+        expect(end).toHaveBeenCalledTimes(1)
+        expect(start.mock.calls[0][5]).toMatchObject({ tool_call_id: call.id })
+        expect(end.mock.calls[0][0]).toMatchObject({ tool_call_id: call.id, name: call.name, status: 'success' })
         const toolResult = fixture.requests[1].find((message) => message.getType() === 'tool')
         expect(typeof toolResult?.content).toBe('string')
         if (typeof toolResult?.content !== 'string') throw new Error('Missing form result')
