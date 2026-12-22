@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
-import { ApiKeyBindingType, IApiKey, IApiPrincipal, IIntegration } from '@xpert-ai/contracts'
+import { UserType, IApiPrincipal, IIntegration } from '@xpert-ai/contracts'
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common'
 import {
 	PluginWebhookAuthRequest,
@@ -8,7 +8,7 @@ import {
 	PluginWebhookCredentialResult
 } from '@xpert-ai/plugin-sdk'
 import { environment as env } from '@xpert-ai/server-config'
-import { ApiKeyService } from '../api-key/api-key.service'
+import { ExecutionUserLoader } from '../user/execution-identity/execution-user-loader'
 import { Integration } from '../integration/integration.entity'
 import { IntegrationService } from '../integration/integration.service'
 
@@ -30,7 +30,7 @@ type WebhookCredentialContext = {
 export class PluginWebhookCredentialService {
 	constructor(
 		private readonly integrationService: IntegrationService,
-		private readonly apiKeyService: ApiKeyService
+		private readonly executionUsers: ExecutionUserLoader
 	) {}
 
 	async ensureCredential(
@@ -175,21 +175,25 @@ export class PluginWebhookCredentialService {
 			throw new UnauthorizedException('Plugin webhook integration principal is incomplete')
 		}
 
-		const apiKey = {
-			token: `integration-webhook:${integration.id}`,
-			name: integration.name || integration.slug || integration.id,
-			type: ApiKeyBindingType.INTEGRATION,
-			entityId: integration.id,
+		const identity = await this.integrationService.ensurePrincipalUser({
+			id: integration.id,
 			tenantId: integration.tenantId,
-			organizationId: integration.organizationId ?? null,
-			createdById: integration.createdById,
-			userId: integration.userId,
-			user: integration.user
-		} as IApiKey & { createdById?: string | null }
-
-		return this.apiKeyService.resolvePrincipal(apiKey, {
-			requestedOrganizationId: integration.organizationId ?? null
+			organizationId: integration.organizationId,
+			name: integration.name,
+			slug: integration.slug,
+			userId: integration.userId
 		})
+		const user = await this.executionUsers.load(identity.id, integration.tenantId)
+		if (!user?.id || user.type !== UserType.COMMUNICATION || user.isActive === false) {
+			throw new UnauthorizedException()
+		}
+		return {
+			...user,
+			principalType: 'api_key',
+			ownerUserId: integration.createdById ?? null,
+			apiKeyUserId: user.id,
+			requestedOrganizationId: integration.organizationId ?? null
+		}
 	}
 
 	private buildPrincipalHeaders(

@@ -1,17 +1,15 @@
 jest.mock('../../user/user.service', () => ({ UserService: class UserService {} }))
-jest.mock('../../integration', () => ({ IntegrationService: class IntegrationService {} }))
 
 import { BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { ApiKeyBindingType, IUser, UserType } from '@xpert-ai/contracts'
+import { IUser, UserType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { IsNull } from 'typeorm'
+import { IsNull, Not } from 'typeorm'
 import { ApiKey } from '../api-key.entity'
 import { ApiKeyService } from '../api-key.service'
 import { UserService } from '../../user/user.service'
 import { ExecutionUserLoader } from '../../user/execution-identity/execution-user-loader'
-import { IntegrationService } from '../../integration'
 import { hashPersonalApiKey } from './personal-api-key-token'
 
 describe('Personal credentials in ApiKeyService', () => {
@@ -40,8 +38,7 @@ describe('Personal credentials in ApiKeyService', () => {
 		jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
 		key = Object.assign(new ApiKey(), {
 			id: 'key',
-			type: ApiKeyBindingType.USER,
-			entityId: owner.id,
+			resourceScope: null,
 			userId: owner.id,
 			tenantId: owner.tenantId,
 			organizationId: null,
@@ -64,11 +61,14 @@ describe('Personal credentials in ApiKeyService', () => {
 				ApiKeyService,
 				{ provide: getRepositoryToken(ApiKey), useValue: repository },
 				{ provide: UserService, useValue: {} },
-				{ provide: IntegrationService, useValue: {} },
 				{
 					provide: ExecutionUserLoader,
 					useValue: {
-						load: async (id: string, tenantId: string) => ({ id, tenantId, type: UserType.COMMUNICATION })
+						load: async (id: string, tenantId: string) => ({
+							id,
+							tenantId,
+							type: id === owner.id ? UserType.USER : UserType.COMMUNICATION
+						})
 					}
 				}
 			]
@@ -82,8 +82,7 @@ describe('Personal credentials in ApiKeyService', () => {
 		expect(result.token).toMatch(/^sk-user-[A-Za-z0-9_-]{43}$/)
 		expect(repository.save).toHaveBeenCalledWith(
 			expect.objectContaining({
-				type: ApiKeyBindingType.USER,
-				entityId: owner.id,
+				resourceScope: null,
 				userId: owner.id,
 				tenantId: owner.tenantId,
 				createdById: owner.id,
@@ -111,7 +110,8 @@ describe('Personal credentials in ApiKeyService', () => {
 		expect(repository.find).toHaveBeenLastCalledWith(
 			expect.objectContaining({
 				where: {
-					type: ApiKeyBindingType.USER,
+					prefix: Not(IsNull()),
+					resourceScope: IsNull(),
 					userId: owner.id,
 					tenantId: owner.tenantId,
 					organizationId: IsNull()
@@ -128,7 +128,8 @@ describe('Personal credentials in ApiKeyService', () => {
 		expect(repository.update).toHaveBeenCalledWith(
 			{
 				id: 'foreign',
-				type: ApiKeyBindingType.USER,
+				prefix: Not(IsNull()),
+				resourceScope: IsNull(),
 				userId: owner.id,
 				tenantId: owner.tenantId,
 				organizationId: IsNull(),
@@ -161,7 +162,7 @@ describe('Personal credentials in ApiKeyService', () => {
 		{ user: { ...owner, deletedAt: new Date() } },
 		{ user: { ...owner, type: UserType.COMMUNICATION } },
 		{ userId: 'other' },
-		{ entityId: 'other' },
+		{ prefix: null },
 		{ tenantId: 'other' },
 		{ organizationId: 'org' }
 	])('rejects an invalid personal owner binding: %j', (change) => {
@@ -183,7 +184,7 @@ describe('Personal credentials in ApiKeyService', () => {
 				expect.objectContaining({
 					id: key.id,
 					token: key.token,
-					type: ApiKeyBindingType.USER,
+					userId: key.userId,
 					revokedAt: IsNull()
 				})
 			]),
@@ -191,18 +192,55 @@ describe('Personal credentials in ApiKeyService', () => {
 		)
 	})
 
-	it('blocks personal mutations and type promotion through legacy CRUD', async () => {
-		await expect(service.create({ type: ApiKeyBindingType.USER })).rejects.toBeInstanceOf(BadRequestException)
-		await expect(service.create({ token })).rejects.toBeInstanceOf(BadRequestException)
-		await expect(service.create({ id: key.id })).rejects.toBeInstanceOf(BadRequestException)
-		await expect(service.update('resource', { type: ApiKeyBindingType.USER })).rejects.toBeInstanceOf(
-			BadRequestException
+	it('rejects empty identities, malformed audiences and human service accounts', async () => {
+		await expect(service.create({ userId: '', resourceScope: null })).rejects.toThrow(BadRequestException)
+		await expect(
+			service.create({ userId: 'u', resourceScope: { kind: 'workspace', workspaceId: '' } })
+		).rejects.toThrow(BadRequestException)
+		await expect(service.create({ userId: owner.id, resourceScope: null })).rejects.toThrow(ForbiddenException)
+		expect(repository.save).not.toHaveBeenCalled()
+	})
+
+	it('scopes management to the exact owner and organization and never changes the binding', async () => {
+		const resourceScope = { kind: 'workspace', workspaceId: 'ws' } as const
+		await service.create({ userId: owner.id, resourceScope })
+		expect(repository.save).toHaveBeenCalledWith(
+			expect.objectContaining({
+				userId: owner.id,
+				createdById: owner.id,
+				resourceScope,
+				token: expect.stringMatching(/^sk-x-/)
+			})
 		)
-		await expect(service.update('resource', { token })).rejects.toBeInstanceOf(BadRequestException)
-		repository.findOne.mockResolvedValue(null)
-		await expect(service.update(key.id, { name: 'renamed' })).rejects.toBeInstanceOf(NotFoundException)
-		await expect(service.delete(key.id)).rejects.toBeInstanceOf(NotFoundException)
-		expect(repository.update).not.toHaveBeenCalled()
-		expect(repository.delete).not.toHaveBeenCalled()
+		await service.revoke({ resourceScope }, 'key')
+		expect(repository.update).toHaveBeenCalledWith(
+			{
+				id: 'key',
+				tenantId: owner.tenantId,
+				organizationId: 'selected-org',
+				prefix: IsNull(),
+				resourceScope: expect.objectContaining({
+					objectLiteralParameters: { boundScope: JSON.stringify(resourceScope) }
+				}),
+				revokedAt: IsNull()
+			},
+			{ revokedAt: expect.any(Date) }
+		)
+	})
+
+	it('rejects missing, malformed or cross-organization credentials before delegation', async () => {
+		const credential = { ...key, token: 'sk-x-' + 'x'.repeat(100), prefix: null, organizationId: 'org' }
+		for (const change of [
+			{ userId: '' },
+			{ resourceScope: undefined },
+			{ resourceScope: { kind: 'workspace' as const, workspaceId: '' } }
+		]) {
+			await expect(
+				service.resolvePrincipal({ ...credential, ...change }, { requestedUserId: 'actor' })
+			).rejects.toThrow(UnauthorizedException)
+		}
+		await expect(service.resolvePrincipal(credential, { requestedOrganizationId: 'another' })).rejects.toThrow(
+			UnauthorizedException
+		)
 	})
 })

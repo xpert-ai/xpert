@@ -1,5 +1,6 @@
 import { activeSharingMemberSql, validSharingGroupSql } from '../xpert/sharing/sharing-policy'
-import { AuthorizationService, businessAreaAccessSql, assistantRuntimeCredential } from '@xpert-ai/server-core'
+import { AuthorizationService, businessAreaAccessSql } from '@xpert-ai/server-core'
+import { assistantRuntimeCredential } from '../xpert/shared/assistant-runtime-credential'
 import { assistantWorkspaceAccess } from '../authorization/assistant-session'
 import { requireAssistantPublication } from '../xpert/shared/assistant-publication-binding'
 import {
@@ -259,8 +260,13 @@ export class XpertWorkspaceAccessService {
         }
 
         // A signed-in ChatKit session can ask what the member may configure in the host UI.
-        // Do not let the synthetic assistant key grant membership or mask the member's own permissions.
         const principal = RequestContext.currentApiPrincipal()
+        const audience = principal?.resourceScope
+        if (audience?.kind === 'workspace') {
+            if (workspace.id !== audience.workspaceId) return this.emptyCapabilities()
+            if (workspace.organizationId && !isOrganizationShared && !isOwner && !isMember)
+                return this.emptyCapabilities()
+        }
         const excludeGrant =
             options?.excludeUserAssistantGrant &&
             principal?.principalType === 'client_secret' &&
@@ -416,6 +422,10 @@ export class XpertWorkspaceAccessService {
                 query.andWhere('workspace.id = :runtimeWorkspaceId', { runtimeWorkspaceId: binding.workspaceId })
             else query.andWhere('1 = 0')
             return
+        }
+        const audience = RequestContext.currentApiPrincipal()?.resourceScope
+        if (audience?.kind === 'workspace') {
+            query.andWhere('workspace.id = :boundWorkspaceId', { boundWorkspaceId: audience.workspaceId })
         }
         const apiKeyBoundWorkspaceId = await this.currentApiKeyBoundWorkspaceIdForUser(user)
         if (user.type === UserType.COMMUNICATION && !RequestContext.currentApiPrincipal()) {
@@ -589,10 +599,6 @@ export class XpertWorkspaceAccessService {
         const isEnterpriseXpertClientSecret =
             apiPrincipal?.principalType === 'client_secret' &&
             clientSecretBindingType === SecretTokenBindingType.ENTERPRISE_XPERT
-
-        if (!isEnterpriseXpertClientSecret && scope?.kind === 'workspace') {
-            return scope.workspaceId || null
-        }
 
         if (scope?.kind !== 'assistant' || !scope.xpertId || !tenantId) {
             return null

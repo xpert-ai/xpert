@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { DataSource } from 'typeorm'
 import {
-    ApiKeyBindingType,
+    type IApiPrincipal,
     SecretTokenBindingType,
     createResourceCardContent,
     resourceCardActionId,
@@ -11,7 +11,7 @@ import {
     type ResourceCardActionOperation,
     type ResourceCardActionRequest
 } from '@xpert-ai/contracts'
-import { buildApiKeyPrincipal, ViewExtensionService } from '@xpert-ai/server-core'
+import { ViewExtensionService } from '@xpert-ai/server-core'
 import { GroupAccessService } from '../../chat-group/group-access.service'
 import { GroupParticipant } from '../../chat-group/group.entity'
 import { GroupMessagesService } from '../../chat-group/group-messages.service'
@@ -325,20 +325,15 @@ describe('ResourceCard action admission and dispatch', () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(tenantId)
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(userId)
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(organizationId)
-        const grant = buildApiKeyPrincipal(
-            {
-                id: randomUUID(),
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: f.runtime.xpertId,
-                tenantId,
-                organizationId,
-                userId,
-                createdById: userId,
-                token: ''
-            },
-            { requestedOrganizationId: organizationId, requestedUserId: userId, principalType: 'client_secret' }
-        )
-        grant.clientSecretBindingType = SecretTokenBindingType.USER_XPERT
+        const grant: IApiPrincipal = {
+            id: userId,
+            tenantId,
+            principalType: 'client_secret',
+            requestedOrganizationId: organizationId,
+            requestedUserId: userId,
+            resourceScope: { kind: 'assistant', xpertId: f.runtime.xpertId },
+            clientSecretBindingType: SecretTokenBindingType.USER_XPERT
+        }
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(grant)
         const call = () =>
             f.submit(

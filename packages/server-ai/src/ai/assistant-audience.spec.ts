@@ -4,11 +4,10 @@ import { assertAssistantAudience } from './assistant-audience'
 
 describe('Assistant audience uses normalized resource scope', () => {
     afterEach(() => jest.restoreAllMocks())
-    it('does not fall back to deprecated API key metadata', () => {
+    it('enforces a session scope without backing API key metadata', () => {
         const principal = {
             principalType: 'client_secret',
-            resourceScope: { kind: 'assistant', xpertId: 'C' },
-            apiKey: { entityId: 'E' }
+            resourceScope: { kind: 'assistant', xpertId: 'C' }
         } as IApiPrincipal
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(principal)
         expect(() => assertAssistantAudience('C')).not.toThrow()

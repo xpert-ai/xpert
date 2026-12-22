@@ -24,7 +24,7 @@ jest.mock('./published-xpert-query', () => ({
 }))
 
 import { ForbiddenException, NotFoundException } from '@nestjs/common'
-import { ApiKeyBindingType, SecretTokenBindingType, XpertTypeEnum } from '@xpert-ai/contracts'
+import { SecretTokenBindingType, XpertTypeEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { Repository } from 'typeorm'
 import { AssertUserXpertGrantQuery, UserOrganization } from '@xpert-ai/server-core'
@@ -200,8 +200,7 @@ describe('PublishedXpertAccessService', () => {
             clientSecretBindingType: 'public_xpert',
             resourceScope: { kind: 'assistant', xpertId: 'xpert-public-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-public-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-public-1' }
             }
         })
         ;(RequestContext.getOrganizationId as jest.Mock).mockReturnValue(null)
@@ -234,8 +233,7 @@ describe('PublishedXpertAccessService', () => {
             clientSecretBindingType: 'public_xpert',
             resourceScope: { kind: 'assistant', xpertId: 'xpert-public-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-public-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-public-1' }
             }
         })
 
@@ -260,8 +258,7 @@ describe('PublishedXpertAccessService', () => {
             },
             resourceScope: { kind: 'assistant', xpertId: 'xpert-enterprise-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-enterprise-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-enterprise-1' }
             }
         })
 
@@ -302,8 +299,7 @@ describe('PublishedXpertAccessService', () => {
             },
             resourceScope: { kind: 'assistant', xpertId: 'xpert-enterprise-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-enterprise-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-enterprise-1' }
             }
         })
         const repository = {
@@ -341,8 +337,7 @@ describe('PublishedXpertAccessService', () => {
             },
             resourceScope: { kind: 'assistant', xpertId: 'xpert-enterprise-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-enterprise-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-enterprise-1' }
             }
         })
 
@@ -366,8 +361,7 @@ describe('PublishedXpertAccessService', () => {
             clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
             resourceScope: { kind: 'assistant', xpertId: 'xpert-user-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-user-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-user-1' }
             }
         })
 
@@ -395,8 +389,7 @@ describe('PublishedXpertAccessService', () => {
             grantSource,
             resourceScope: { kind: 'assistant', xpertId: 'xpert-user-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-user-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-user-1' }
             }
         })
 
@@ -440,7 +433,7 @@ describe('PublishedXpertAccessService', () => {
             principalType: 'client_secret',
             clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
             resourceScope: { kind: 'assistant', xpertId: 'parent' },
-            apiKey: { type: ApiKeyBindingType.ASSISTANT, entityId: 'parent' }
+            apiKey: { resourceScope: { kind: 'assistant', xpertId: 'parent' } }
         })
         const qb = createQueryBuilderMock({ count: 1, rows: [{ id: 'resource' }] })
         const repository = {
@@ -490,7 +483,7 @@ describe('PublishedXpertAccessService', () => {
             principalType: 'client_secret',
             clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
             resourceScope: Object.freeze({ kind: 'assistant', xpertId: 'parent' }),
-            apiKey: { type: ApiKeyBindingType.ASSISTANT, entityId: 'parent' }
+            apiKey: { resourceScope: { kind: 'assistant', xpertId: 'parent' } }
         })
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue(principal)
         const parent = {
@@ -536,7 +529,7 @@ describe('PublishedXpertAccessService', () => {
             principalType: 'client_secret',
             clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
             resourceScope: { kind: 'assistant', xpertId: 'parent' },
-            apiKey: { type: ApiKeyBindingType.ASSISTANT, entityId: 'parent' }
+            apiKey: { resourceScope: { kind: 'assistant', xpertId: 'parent' } }
         })
         const repository = {
             findOne: jest.fn().mockResolvedValue({ id: 'parent', app: { enabled: true, public: true } }),
@@ -588,12 +581,11 @@ describe('PublishedXpertAccessService', () => {
         expect(repository.createQueryBuilder).toHaveBeenCalled()
     })
 
-    it('allows a workspace key to list published assistants in the same workspace without organization context', async () => {
+    it('denies a workspace catalog outside the organization context', async () => {
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
             resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' },
             apiKey: {
-                type: ApiKeyBindingType.WORKSPACE,
-                entityId: 'workspace-1'
+                resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' }
             }
         })
         ;(RequestContext.getOrganizationId as jest.Mock).mockReturnValue(null)
@@ -622,23 +614,14 @@ describe('PublishedXpertAccessService', () => {
                     latest: true
                 }
             })
-        ).resolves.toEqual([
-            expect.objectContaining({
-                id: 'xpert-workspace-1'
-            })
-        ])
-        expect(qb.leftJoin).not.toHaveBeenCalled()
-        expect(qb.andWhere).toHaveBeenCalledWith('xpert.workspaceId = :workspaceId', {
-            workspaceId: 'workspace-1'
-        })
+        ).rejects.toBeInstanceOf(ForbiddenException)
     })
 
-    it('allows a workspace key to access an organization-level assistant in the same workspace', async () => {
+    it('rejects a workspace lookup when the acting user has no organization context', async () => {
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
             resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' },
             apiKey: {
-                type: ApiKeyBindingType.WORKSPACE,
-                entityId: 'workspace-1'
+                resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' }
             }
         })
         ;(RequestContext.getOrganizationId as jest.Mock).mockReturnValue(null)
@@ -655,9 +638,9 @@ describe('PublishedXpertAccessService', () => {
         }
         const service = new PublishedXpertAccessService(asXpertRepository(repository))
 
-        await expect(service.getAccessiblePublishedXpert('xpert-workspace-1')).resolves.toMatchObject({
-            id: 'xpert-workspace-1'
-        })
+        await expect(service.getAccessiblePublishedXpert('xpert-workspace-1')).rejects.toBeInstanceOf(
+            ForbiddenException
+        )
         expect(repository.createQueryBuilder).not.toHaveBeenCalled()
     })
 
@@ -665,8 +648,7 @@ describe('PublishedXpertAccessService', () => {
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
             resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' },
             apiKey: {
-                type: ApiKeyBindingType.WORKSPACE,
-                entityId: 'workspace-1'
+                resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' }
             },
             requestedUserId: 'user-1',
             requestedOrganizationId: 'org-requested'
@@ -693,6 +675,7 @@ describe('PublishedXpertAccessService', () => {
         expect(qb.andWhere).toHaveBeenCalledWith('xpert.workspaceId = :workspaceApiKeyWorkspaceId', {
             workspaceApiKeyWorkspaceId: 'workspace-1'
         })
+        expect(qb.andWhere).toHaveBeenCalledWith("(workspace.status IS NULL OR workspace.status <> 'archived')")
         expect(qb.leftJoin).toHaveBeenCalledWith('userGroup.members', 'member', 'member.id = :userId', {
             userId: 'user-1'
         })
@@ -702,8 +685,7 @@ describe('PublishedXpertAccessService', () => {
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
             resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' },
             apiKey: {
-                type: ApiKeyBindingType.WORKSPACE,
-                entityId: 'workspace-1'
+                resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' }
             },
             requestedUserId: 'user-1',
             requestedOrganizationId: 'org-requested'
@@ -731,8 +713,7 @@ describe('PublishedXpertAccessService', () => {
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
             resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' },
             apiKey: {
-                type: ApiKeyBindingType.WORKSPACE,
-                entityId: 'workspace-1'
+                resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' }
             }
         })
         ;(RequestContext.getOrganizationId as jest.Mock).mockReturnValue(null)

@@ -1,5 +1,4 @@
 jest.mock('../../user/user.service', () => ({ UserService: class UserService {} }))
-jest.mock('../../integration', () => ({ IntegrationService: class IntegrationService {} }))
 jest.mock('../../user/factory-reset/factory-reset.service', () => ({
 	FactoryResetService: class FactoryResetService {}
 }))
@@ -11,11 +10,11 @@ import { getRepositoryToken } from '@nestjs/typeorm'
 import { CACHE_MANAGER } from '@nestjs/cache-manager'
 import { Test } from '@nestjs/testing'
 import { RequestContext, RequestContextMiddleware } from '@xpert-ai/plugin-sdk'
-import { ApiKeyBindingType, IUser, UserType } from '@xpert-ai/contracts'
+import { IUser, UserType } from '@xpert-ai/contracts'
 import { IncomingMessage } from 'node:http'
 import { Strategy } from 'passport'
 import { PassportStrategy } from '@nestjs/passport'
-import { And, Equal, FindOneOptions, IsNull, Not, Or } from 'typeorm'
+import { FindOneOptions } from 'typeorm'
 import { Public } from '../../shared/decorators/public.decorator'
 import { AuthGuard } from '../../shared/guards/auth.guard'
 import { PermissionGuard } from '../../shared/guards/permission.guard'
@@ -24,7 +23,6 @@ import { RequestContextMiddleware as LegacyRequestContextMiddleware } from '../.
 import { ApiKeyOrClientSecretAuthGuard } from '../../shared/guards/api-key-or-client-secret.guard'
 import { PersonalApiKeyController } from './personal-api-key.controller'
 import { ApiKeyService } from '../api-key.service'
-import { ApiKeyController } from '../api-key.controller'
 import { ApiKeyStrategy } from '../api-key.strategy'
 import { ApiKey } from '../api-key.entity'
 import { UseApiKeyHandler } from '../queries/handlers/api-key.use.handler'
@@ -33,7 +31,6 @@ import { UserController } from '../../user/user.controller'
 import { FactoryResetService } from '../../user/factory-reset/factory-reset.service'
 import { UserService } from '../../user/user.service'
 import { ExecutionUserLoader } from '../../user/execution-identity/execution-user-loader'
-import { IntegrationService } from '../../integration'
 import { hashPersonalApiKey } from './personal-api-key-token'
 
 const owner: IUser = {
@@ -119,7 +116,7 @@ describe('Personal API key HTTP authentication and validation', () => {
 			new RegisteredStrategy(family)
 		}
 		const module = await Test.createTestingModule({
-			controllers: [PersonalApiKeyController, IdentityController, ApiKeyController, CurrentUserController],
+			controllers: [PersonalApiKeyController, IdentityController, CurrentUserController],
 			providers: [
 				ApiKeyStrategy,
 				ApiKeyService,
@@ -127,7 +124,6 @@ describe('Personal API key HTTP authentication and validation', () => {
 				{ provide: getRepositoryToken(ApiKey), useValue: repository },
 				{ provide: UserService, useValue: users },
 				{ provide: FactoryResetService, useValue: {} },
-				{ provide: IntegrationService, useValue: {} },
 				{
 					provide: ExecutionUserLoader,
 					useValue: {
@@ -158,9 +154,10 @@ describe('Personal API key HTTP authentication and validation', () => {
 		users.findCurrentUser.mockResolvedValue(owner)
 		const personalKey = Object.assign(new ApiKey(), {
 			id: 'key',
-			type: ApiKeyBindingType.USER,
+			prefix: token.slice(0, 16),
+			resourceScope: null,
 			token: hashPersonalApiKey(token),
-			entityId: owner.id,
+
 			userId: owner.id,
 			tenantId: owner.tenantId,
 			user: { ...owner }
@@ -185,8 +182,7 @@ describe('Personal API key HTTP authentication and validation', () => {
 				['GET', '/identity'],
 				['GET', '/personal'],
 				['POST', '/personal'],
-				['DELETE', '/personal/9becdf78-75b7-412f-8e25-190cc7e72bc3'],
-				['POST', '']
+				['DELETE', '/personal/9becdf78-75b7-412f-8e25-190cc7e72bc3']
 			]) {
 				const response = await fetch(origin + path, {
 					method,
@@ -221,7 +217,7 @@ describe('Personal API key HTTP authentication and validation', () => {
 		})
 		expect(repository.findOne).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: expect.objectContaining({ type: ApiKeyBindingType.USER, token: hashPersonalApiKey(token) })
+				where: expect.objectContaining({ prefix: token.slice(0, 16), token: hashPersonalApiKey(token) })
 			})
 		)
 	})
@@ -251,9 +247,10 @@ describe('Personal API key HTTP authentication and validation', () => {
 			!Array.isArray(options.where) && options.where?.token === hashPersonalApiKey(token)
 				? Object.assign(new ApiKey(), {
 						id: 'key',
-						type: ApiKeyBindingType.USER,
+						prefix: token.slice(0, 16),
+						resourceScope: null,
 						token: hashPersonalApiKey(token),
-						entityId: owner.id,
+
 						userId: owner.id,
 						tenantId: owner.tenantId,
 						user: {
@@ -344,23 +341,26 @@ describe('Personal API key HTTP authentication and validation', () => {
 		expect(revoke).toHaveBeenCalledWith(id)
 	})
 
-	it.each([ApiKeyBindingType.ASSISTANT, ApiKeyBindingType.WORKSPACE])(
+	it.each(['assistant', 'workspace'])(
 		'keeps %s keys on resource APIs without granting management access',
 		async (type) => {
 			const technical: IUser = { id: 'technical', tenantId: owner.tenantId, type: UserType.COMMUNICATION }
 			repository.findOne.mockResolvedValue(
 				Object.assign(new ApiKey(), {
 					id: 'resource-key',
-					token: 'sk-x-resource',
-					type,
-					entityId: 'resource',
+					token: 'sk-x-' + 'x'.repeat(100),
+					tenantId: owner.tenantId,
+					resourceScope:
+						type === 'assistant'
+							? { kind: type, xpertId: 'resource' }
+							: { kind: type, workspaceId: 'resource' },
 					createdBy: owner,
 					createdById: owner.id,
 					user: technical,
 					userId: technical.id
 				})
 			)
-			const headers = { authorization: 'Bearer sk-x-resource' }
+			const headers = { authorization: 'Bearer sk-x-' + 'x'.repeat(100) }
 			const response = await fetch(origin + '/identity/ai', { headers })
 			expect(response.status).toBe(200)
 			expect(await response.json()).toMatchObject({
@@ -368,7 +368,7 @@ describe('Personal API key HTTP authentication and validation', () => {
 					id: technical.id,
 					principalType: 'api_key',
 					resourceScope:
-						type === ApiKeyBindingType.ASSISTANT
+						type === 'assistant'
 							? { kind: 'assistant', xpertId: 'resource' }
 							: { kind: 'workspace', workspaceId: 'resource' }
 				}
@@ -382,8 +382,7 @@ describe('Personal API key HTTP authentication and validation', () => {
 		const collision = Object.assign(new ApiKey(), {
 			id: 'legacy',
 			token,
-			type: ApiKeyBindingType.ASSISTANT,
-			entityId: 'assistant',
+			resourceScope: { kind: 'assistant', xpertId: 'assistant' },
 			createdBy: owner
 		})
 		repository.findOne.mockImplementation(async (options: FindOneOptions<ApiKey>) =>
@@ -395,141 +394,22 @@ describe('Personal API key HTTP authentication and validation', () => {
 		expect(repository.update).not.toHaveBeenCalled()
 	})
 
-	it('rejects personal type/credential injection through the old create and update endpoints', async () => {
-		const headers = { authorization: 'Bearer existing', 'content-type': 'application/json' }
-		for (const body of [{ type: ApiKeyBindingType.USER }, { token }, { revokedAt: null }, { id: owner.id }]) {
-			expect((await fetch(origin, { method: 'POST', headers, body: JSON.stringify(body) })).status).toBe(400)
-		}
-		expect(
-			(
-				await fetch(origin + '/9becdf78-75b7-412f-8e25-190cc7e72bc3', {
-					method: 'PUT',
-					headers,
-					body: JSON.stringify({ type: ApiKeyBindingType.USER })
-				})
-			).status
-		).toBe(400)
-		expect(repository.save).not.toHaveBeenCalled()
-	})
-
-	it('excludes personal rows on legacy list, count, pagination and OR-filtered my routes', async () => {
-		const headers = { authorization: 'Bearer existing', 'organization-id': 'org' }
-		const excluded = Or(IsNull(), Not(ApiKeyBindingType.USER))
-		const selectedUser = And(Equal(ApiKeyBindingType.USER), excluded)
-		const params = new URLSearchParams({
-			$where: JSON.stringify({ type: ApiKeyBindingType.USER }),
-			$select: JSON.stringify({ token: true })
+	it.each(['GET', 'POST', 'PUT', 'DELETE'])('removes the generic %s endpoint', async (method) => {
+		const response = await fetch(origin + (['PUT', 'DELETE'].includes(method) ? '/key' : ''), {
+			method,
+			headers: { authorization: 'Bearer existing' }
 		})
-		expect((await fetch(origin + '?' + params, { headers })).status).toBe(200)
-		expect(repository.findAndCount).toHaveBeenLastCalledWith(
-			expect.objectContaining({
-				select: { token: true },
-				where: { type: selectedUser, tenantId: owner.tenantId, organizationId: 'org' }
-			})
-		)
-		expect((await fetch(origin + '/count?type=user', { headers })).status).toBe(200)
-		expect(repository.count).toHaveBeenLastCalledWith(
-			expect.objectContaining({
-				where: expect.objectContaining({
-					type: expect.anything(),
-					tenantId: owner.tenantId,
-					organizationId: 'org'
-				})
-			})
-		)
-		const my = new URLSearchParams({
-			data: JSON.stringify({ where: [{ type: ApiKeyBindingType.USER }, { id: 'key' }] })
-		})
-		expect((await fetch(origin + '/my?' + my, { headers })).status).toBe(200)
-		expect(repository.findAndCount).toHaveBeenLastCalledWith(
-			expect.objectContaining({
-				where: [
-					{ type: selectedUser, tenantId: owner.tenantId, organizationId: 'org', createdById: owner.id },
-					{
-						id: 'key',
-						type: excluded,
-						tenantId: owner.tenantId,
-						organizationId: 'org',
-						createdById: owner.id
-					}
-				]
-			})
-		)
-		expect((await fetch(origin + '/pagination', { headers })).status).toBe(200)
-		expect(repository.findAndCount).toHaveBeenLastCalledWith(
-			expect.objectContaining({ where: expect.objectContaining({ type: excluded }) })
-		)
-	})
-
-	it('denies legacy read, update, delete, soft-delete and recover for personal rows', async () => {
-		const id = '9becdf78-75b7-412f-8e25-190cc7e72bc3'
-		const headers = {
-			authorization: 'Bearer existing',
-			'organization-id': 'org',
-			'content-type': 'application/json'
-		}
-		repository.findOne.mockResolvedValue(null)
-		for (const [method, suffix] of [
-			['GET', ''],
-			['PUT', ''],
-			['DELETE', ''],
-			['DELETE', '/soft'],
-			['PUT', '/recover']
-		]) {
-			const response = await fetch(origin + '/' + id + suffix, {
-				method,
-				headers,
-				...(method === 'PUT' ? { body: JSON.stringify({ name: 'changed' }) } : {})
-			})
-			expect(response.status).toBe(404)
-			expect(repository.findOne).toHaveBeenLastCalledWith(
-				expect.objectContaining({
-					where: expect.objectContaining({
-						id,
-						tenantId: owner.tenantId,
-						organizationId: 'org',
-						type: expect.anything()
-					})
-				})
-			)
-		}
-		for (const mutation of [repository.update, repository.delete, repository.softRemove, repository.recover])
-			expect(mutation).not.toHaveBeenCalled()
-	})
-
-	it('preserves resource key creation and its trusted tenant/organization scope', async () => {
-		repository.create.mockImplementation((value: Partial<ApiKey>) => Object.assign(new ApiKey(), value))
-		repository.save.mockImplementation(async (value: ApiKey) => value)
-		const response = await fetch(origin, {
-			method: 'POST',
-			headers: { authorization: 'Bearer existing', 'organization-id': 'org', 'content-type': 'application/json' },
-			body: JSON.stringify({
-				type: ApiKeyBindingType.WORKSPACE,
-				entityId: 'workspace',
-				token: 'custom-resource-token',
-				tenantId: 'foreign',
-				organizationId: 'foreign'
-			})
-		})
-		expect(response.status).toBe(201)
-		expect(repository.save).toHaveBeenCalledWith(
-			expect.objectContaining({
-				type: ApiKeyBindingType.WORKSPACE,
-				entityId: 'workspace',
-				token: 'custom-resource-token',
-				tenantId: owner.tenantId,
-				organizationId: 'org'
-			})
-		)
+		expect(response.status).toBe(404)
 	})
 
 	it('rejects the next request after the personal key is revoked through its management route', async () => {
 		const id = '9becdf78-75b7-412f-8e25-190cc7e72bc3'
 		const row = Object.assign(new ApiKey(), {
 			id,
-			type: ApiKeyBindingType.USER,
+			prefix: token.slice(0, 16),
+			resourceScope: null,
 			token: hashPersonalApiKey(token),
-			entityId: owner.id,
+
 			userId: owner.id,
 			tenantId: owner.tenantId,
 			user: owner
@@ -558,8 +438,9 @@ describe('Personal API key HTTP authentication and validation', () => {
 		async (change) => {
 			repository.findOne.mockResolvedValue(
 				Object.assign(new ApiKey(), {
-					type: ApiKeyBindingType.USER,
-					entityId: owner.id,
+					prefix: token.slice(0, 16),
+					resourceScope: null,
+
 					userId: owner.id,
 					tenantId: owner.tenantId,
 					user: owner,

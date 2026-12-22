@@ -1,6 +1,6 @@
-import { ApiKeyBindingType } from '@xpert-ai/contracts'
+import { UserType } from '@xpert-ai/contracts'
 import { UnauthorizedException } from '@nestjs/common'
-import { ApiKeyService } from '../api-key/api-key.service'
+import { ExecutionUserLoader } from '../user/execution-identity/execution-user-loader'
 import { IntegrationService } from '../integration/integration.service'
 import { PluginWebhookCredentialService } from './plugin-webhook-credential.service'
 
@@ -28,7 +28,7 @@ describe('PluginWebhookCredentialService', () => {
 				readOneById: jest.fn().mockResolvedValue(integration),
 				update
 			} as unknown as IntegrationService,
-			{} as ApiKeyService
+			{} as ExecutionUserLoader
 		)
 
 		const result = await service.ensureCredential('integration-1', {
@@ -56,20 +56,20 @@ describe('PluginWebhookCredentialService', () => {
 		const integration = createIntegration()
 		const update = jest.fn().mockResolvedValue({})
 		const readOneById = jest.fn().mockResolvedValue(integration)
-		const apiKeyService = {
-			resolvePrincipal: jest.fn().mockImplementation(async (apiKey) => ({
+		const executionUsers = {
+			load: jest.fn().mockResolvedValue({
 				id: 'integration-user-1',
 				tenantId: 'tenant-1',
-				apiKey,
-				principalType: 'api_key'
-			}))
+				type: UserType.COMMUNICATION
+			})
 		}
 		const service = new PluginWebhookCredentialService(
 			{
 				readOneById,
+				ensurePrincipalUser: jest.fn().mockResolvedValue({ id: 'integration-user-1' }),
 				update
 			} as unknown as IntegrationService,
-			apiKeyService as unknown as ApiKeyService
+			executionUsers as unknown as ExecutionUserLoader
 		)
 		const credential = await service.rotateCredential('integration-1', {
 			provider: '@xpert-ai/plugin-community-wechat'
@@ -86,12 +86,9 @@ describe('PluginWebhookCredentialService', () => {
 		).resolves.toEqual({
 			integration,
 			user: expect.objectContaining({
-				apiKey: expect.objectContaining({
-					type: ApiKeyBindingType.INTEGRATION,
-					entityId: 'integration-1',
-					tenantId: 'tenant-1',
-					organizationId: 'org-1'
-				})
+				id: 'integration-user-1',
+				requestedOrganizationId: 'org-1',
+				principalType: 'api_key'
 			}),
 			headers: {
 				'tenant-id': 'tenant-1',
@@ -99,16 +96,7 @@ describe('PluginWebhookCredentialService', () => {
 				'x-scope-level': 'organization'
 			}
 		})
-		expect(apiKeyService.resolvePrincipal).toHaveBeenCalledWith(
-			expect.objectContaining({
-				token: 'integration-webhook:integration-1',
-				type: ApiKeyBindingType.INTEGRATION,
-				entityId: 'integration-1'
-			}),
-			{
-				requestedOrganizationId: 'org-1'
-			}
-		)
+		expect(executionUsers.load).toHaveBeenCalledWith('integration-user-1', 'tenant-1')
 	})
 
 	it('rejects revoked credentials', async () => {
@@ -118,7 +106,7 @@ describe('PluginWebhookCredentialService', () => {
 				readOneById: jest.fn().mockResolvedValue(integration),
 				update: jest.fn().mockResolvedValue({})
 			} as unknown as IntegrationService,
-			{} as ApiKeyService
+			{} as ExecutionUserLoader
 		)
 		const credential = await service.rotateCredential('integration-1')
 		integration.options = {
