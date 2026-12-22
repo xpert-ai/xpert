@@ -157,6 +157,7 @@ class RouteAuthentication extends ApiKeyOrClientSecretAuthGuard {
 				apiKeyUserId: 'technical',
 				resourceScope: { kind: 'assistant', xpertId: 'assistant' },
 				apiKey: {
+					resourceScope: { kind: 'assistant', xpertId: 'assistant' },
 					token: 'fixture',
 					userId: 'technical',
 					tenantId: 'tenant',
@@ -250,18 +251,14 @@ describe('role-independent HTTP permissions after authentication', () => {
 			userId: 'user'
 		})
 	})
-	it.each(['key', 'secret'])(
-		'accepts roleless technical %s runtime credentials without granting configuration access',
-		async (kind) => {
-			const headers = { 'x-technical': kind }
-			expect((await fetch(`${origin}/runtime/chat`, { headers })).status).toBe(200)
-			expect((await fetch(`${origin}/runtime/configuration`, { headers })).status).toBe(403)
-			expect(
-				(await fetch(`${origin}/runtime/chat`, { headers: { ...headers, 'x-technical-revoked': 'true' } }))
-					.status
-			).toBe(403)
-		}
-	)
+	it.each(['key', 'secret'])('denies scoped %s credentials when the host provides no domain policy', async (kind) => {
+		const headers = { 'x-technical': kind }
+		expect((await fetch(`${origin}/runtime/chat`, { headers })).status).toBe(403)
+		expect((await fetch(`${origin}/runtime/configuration`, { headers })).status).toBe(403)
+		expect(
+			(await fetch(`${origin}/runtime/chat`, { headers: { ...headers, 'x-technical-revoked': 'true' } })).status
+		).toBe(403)
+	})
 	it.each([RolesEnum.APP_USER, RolesEnum.ADMIN, 'BID_CUSTOMER'])(
 		'applies the same grants to %s',
 		async (authorization) => {

@@ -68,8 +68,7 @@
           @case ('apiKeys') {
             <xpert-develop-api-key
               class="p-0!"
-              [bindingType]="apiKeyBindingType.WORKSPACE"
-              [bindingId]="workspaceId()"
+              [workspaceId]="workspaceId()"
               [subjectName]="workspace()?.name ?? null"
               [showCloseButton]="false"
             />

@@ -16,8 +16,7 @@ import {
     AssistantRuntimeAccess,
     assistantEnvironmentAccess,
     assistantWorkspaceAccess,
-    authorizeSideChat,
-    canAdoptAssistantPrincipal
+    authorizeSideChat
 } from './assistant-session'
 
 class Rules extends PolicySource {
@@ -229,7 +228,6 @@ describe('Assistant dependency authorization', () => {
         expect(rules.load).not.toHaveBeenCalled()
     })
     it('fails closed without an authorizer and preserves the authenticated actor', async () => {
-        expect(canAdoptAssistantPrincipal(subject)).toBe(false)
         await expect(assistantWorkspaceAccess(undefined)).rejects.toThrow(ForbiddenException)
         await expect(assistantEnvironmentAccess(undefined)).rejects.toThrow(ForbiddenException)
         await expect(

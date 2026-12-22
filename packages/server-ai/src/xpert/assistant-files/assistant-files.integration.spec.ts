@@ -13,7 +13,6 @@ import sharp from 'sharp'
 import { Test, TestingModule } from '@nestjs/testing'
 import {
     AIPermissionsEnum,
-    ApiKeyBindingType,
     IApiPrincipal,
     IUser,
     RolesEnum,
@@ -176,7 +175,8 @@ describe('Assistant file authority integration', () => {
             manager: { createQueryBuilder: () => runQuery }
         } as unknown as Repository<XpertWorkspace>
         workspaceAccess = new XpertWorkspaceAccessService(workspaceRepository)
-        published = new PublishedXpertAccessService(repository, workspaceAccess)
+        const grants = { execute: jest.fn().mockResolvedValue(undefined) } as unknown as QueryBus
+        published = new PublishedXpertAccessService(repository, workspaceAccess, grants)
         xperts = new XpertService(repository, workspaceAccess, null, null, null, null, null, null)
         resolve = jest.fn((scope: XpertDataVolumeScope) => {
             const relative =
@@ -557,12 +557,9 @@ describe('Assistant file authority integration', () => {
             clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
             grantSource: { kind: 'project', projectId: 'project-1' },
             resourceScope: { kind: 'assistant', xpertId: assistant.id },
-            apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: assistant.id,
-                tenantId: actor.tenantId,
-                organizationId: 'org-1'
-            }
+            requestedOrganizationId: 'org-1',
+            requestedUserId: actor.id,
+            clientSecretId: 'session'
         } as IApiPrincipal
         const runtime = files.forRuntime(assistant.id)
         const batch = () =>
@@ -617,6 +614,9 @@ describe('Assistant file authority integration', () => {
             principalType: 'client_secret',
             clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
             grantSource: { kind: 'project', projectId: 'project-1' },
+            requestedOrganizationId: 'org-1',
+            requestedUserId: actor.id,
+            clientSecretId: 'session',
             resourceScope: { kind: 'assistant', xpertId: assistant.id }
         } as IApiPrincipal
         const task = templateAuthority()

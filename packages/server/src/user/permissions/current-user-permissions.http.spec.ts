@@ -7,7 +7,7 @@ import { CqrsModule } from '@nestjs/cqrs'
 import { Reflector } from '@nestjs/core'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { ApiKeyBindingType, PermissionsEnum, RolesEnum, UserType } from '@xpert-ai/contracts'
+import { PermissionsEnum, RolesEnum, UserType } from '@xpert-ai/contracts'
 import { RequestContextMiddleware } from '@xpert-ai/plugin-sdk'
 import { sign } from 'jsonwebtoken'
 import { AuthService } from '../../auth/auth.service'
@@ -125,7 +125,8 @@ describe('current request permissions through real authentication and scope chec
 		resolvePrincipal.mockResolvedValue(user)
 		jest.spyOn(apiKeyStrategy, 'validateToken').mockResolvedValue(
 			Object.assign(new ApiKey(), {
-				type: ApiKeyBindingType.WORKSPACE,
+				userId: user.id,
+				resourceScope: { kind: 'workspace', workspaceId: 'workspace' },
 				createdBy: user
 			})
 		)

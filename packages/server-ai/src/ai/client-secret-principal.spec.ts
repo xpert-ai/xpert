@@ -9,7 +9,7 @@ describe('client secret domain principals', () => {
     const ORGANIZATION_SCOPE = 'organization'
     function createStrategy() {
         const secretTokenService = { findBySecret: jest.fn() }
-        const apiKeyService = { findOneOrFailByIdString: jest.fn(), resolvePrincipal: jest.fn() }
+        const apiKeyService = { findForSession: jest.fn(), resolvePrincipal: jest.fn() }
         const userService = {
             findOneByIdWithinTenant: jest.fn().mockResolvedValue({
                 id: 'end-user-1',
@@ -78,7 +78,7 @@ describe('client secret domain principals', () => {
 
         const principal = await authenticate(strategy, req)
 
-        expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
+        expect(apiKeyService.findForSession).not.toHaveBeenCalled()
         expect(userService.findOneByIdWithinTenant).toHaveBeenCalledWith(
             'anonymous-user-1',
             'tenant-1',
@@ -93,12 +93,9 @@ describe('client secret domain principals', () => {
             clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
             resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
             clientSecretId: 'secret-token-1',
-            requestedOrganizationId: 'org-1',
-            apiKey: {
-                type: 'assistant',
-                entityId: 'xpert-1'
-            }
+            requestedOrganizationId: 'org-1'
         })
+        expect(principal).not.toHaveProperty('apiKey')
         expect(req.headers).toMatchObject({
             'organization-id': 'org-1',
             'x-scope-level': ORGANIZATION_SCOPE
@@ -229,7 +226,7 @@ describe('client secret domain principals', () => {
 
         const principal = await authenticate(strategy, req)
 
-        expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
+        expect(apiKeyService.findForSession).not.toHaveBeenCalled()
         expect(userService.findOneByIdWithinTenant).toHaveBeenCalledWith(
             'end-user-1',
             'tenant-1',
@@ -245,13 +242,9 @@ describe('client secret domain principals', () => {
             resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
             clientSecretId: 'secret-token-user-1',
             requestedUserId: 'end-user-1',
-            requestedOrganizationId: 'org-1',
-            apiKey: {
-                type: 'assistant',
-                entityId: 'xpert-1',
-                userId: 'end-user-1'
-            }
+            requestedOrganizationId: 'org-1'
         })
+        expect(principal).not.toHaveProperty('apiKey')
         expect(req.headers).toMatchObject({
             'organization-id': 'org-1',
             'x-scope-level': ORGANIZATION_SCOPE
@@ -288,7 +281,7 @@ describe('client secret domain principals', () => {
 
         const principal = await authenticate(strategy, req)
 
-        expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
+        expect(apiKeyService.findForSession).not.toHaveBeenCalled()
         expect(queryBuilder.andWhere).toHaveBeenCalledWith(
             `jsonb_extract_path_text((xpert.app)::jsonb, 'channels', :enterpriseH5Platform, 'integrationId') = :enterpriseH5IntegrationId`,
             { enterpriseH5Platform: 'dingtalk', enterpriseH5IntegrationId: 'integration-1' }
@@ -305,13 +298,9 @@ describe('client secret domain principals', () => {
                 integrationId: 'integration-1'
             },
             requestedUserId: 'dingtalk-user-1',
-            requestedOrganizationId: 'org-1',
-            apiKey: {
-                type: 'assistant',
-                entityId: 'xpert-1',
-                userId: 'dingtalk-user-1'
-            }
+            requestedOrganizationId: 'org-1'
         })
+        expect(principal).not.toHaveProperty('apiKey')
         expect(req.headers).toMatchObject({
             'organization-id': 'org-1',
             'x-scope-level': ORGANIZATION_SCOPE
@@ -338,7 +327,7 @@ describe('client secret domain principals', () => {
                 }
             })
         ).rejects.toBeInstanceOf(UnauthorizedException)
-        expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
+        expect(apiKeyService.findForSession).not.toHaveBeenCalled()
         expect(userService.findOneByIdWithinTenant).not.toHaveBeenCalled()
     })
 

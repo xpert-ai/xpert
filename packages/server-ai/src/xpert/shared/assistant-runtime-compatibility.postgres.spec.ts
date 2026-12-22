@@ -1,5 +1,4 @@
 jest.mock('@xpert-ai/server-core', () => ({
-    ...jest.requireActual('../../../../server/src/api-key/assistant-runtime-compatibility'),
     ...jest.requireActual('../../../../server/src/business-area/access/business-area-access.sql'),
     ...jest.requireActual('../../../../server/src/shared/guards/credential-access.policy'),
     UserOrganization: class UserOrganization {}
@@ -17,7 +16,7 @@ import { CqrsModule, QueryBus } from '@nestjs/cqrs'
 import { Test, TestingModule } from '@nestjs/testing'
 import { GetAccessiblePublishedXpertHandler } from '../published-agent/get-accessible-published-xpert.query'
 import { runWithPublishedAgent } from '../published-agent/with-published-agent'
-import { assistantRuntimeCredential } from '@xpert-ai/server-core'
+import { assistantRuntimeCredential } from './assistant-runtime-credential'
 import { Knowledgebase } from '../../knowledgebase/persistence/knowledgebase.entity'
 import { AssistantKnowledgeRetrievalService } from '../../knowledgebase/retrieval/assistant-knowledge-retrieval.service'
 import { KnowledgeResourceAccessService } from '../../knowledgebase/runtime/knowledge-resource-access.service'
@@ -231,7 +230,12 @@ integration('Assistant technical credential lists and point reads / PostgreSQL',
             apiKeyUserId: user,
             ownerUserId: owner,
             resourceScope: { kind: 'assistant', xpertId: assistantId },
-            apiKey: { token: 'fixture', tenantId: tenant, userId: user }
+            apiKey: {
+                token: 'fixture',
+                tenantId: tenant,
+                userId: user,
+                resourceScope: { kind: 'assistant', xpertId: assistantId }
+            }
         }
     })
     it('searches only live published knowledge bindings with the Assistant runtime credential', async () => {
@@ -427,32 +431,44 @@ integration('Assistant technical credential lists and point reads / PostgreSQL',
             permission.mockRestore()
         }
     })
-    it.each(['unpublished', 'rebound user', 'foreign tenant', 'archived workspace', 'delivery disabled'] as const)(
-        'rechecks %s for lists and point reads',
-        async (change) => {
-            const repository = database.getRepository(Xpert)
-            try {
-                if (change === 'unpublished') await repository.update(assistantId, { publishAt: null })
-                if (change === 'rebound user') await repository.update(assistantId, { userId: randomUUID() })
-                if (change === 'foreign tenant') await repository.update(assistantId, { tenantId: randomUUID() })
-                if (change === 'archived workspace')
-                    await database.getRepository(XpertWorkspace).update(workspaceId, { status: 'archived' })
-                if (change === 'delivery disabled')
-                    await database.query(
-                        'INSERT INTO app_platform_delivery ("tenantId", "organizationId", "userId", apps) VALUES ($1,$2,$3,$4)',
-                        [tenant, org, owner, '[]']
-                    )
-                await inRequest(assertDenied)
-            } finally {
-                await repository.update(assistantId, { publishAt: new Date(), userId: user, tenantId: tenant })
-                await database.getRepository(XpertWorkspace).update(workspaceId, { status: null })
-                await database.query('DELETE FROM app_platform_delivery')
-            }
-            await inRequest(async () =>
-                expect((await workspaces.assertCanRun(workspaceId)).capabilities).toEqual(capabilities)
-            )
+    it.each([
+        'unpublished',
+        'rebound user',
+        'removed user',
+        'archived Assistant',
+        'foreign tenant',
+        'archived workspace',
+        'delivery disabled'
+    ] as const)('rechecks %s for lists and point reads', async (change) => {
+        const repository = database.getRepository(Xpert)
+        try {
+            if (change === 'unpublished') await repository.update(assistantId, { publishAt: null })
+            if (change === 'rebound user') await repository.update(assistantId, { userId: randomUUID() })
+            if (change === 'removed user') await repository.update(assistantId, { userId: null })
+            if (change === 'archived Assistant') await repository.update(assistantId, { active: false })
+            if (change === 'foreign tenant') await repository.update(assistantId, { tenantId: randomUUID() })
+            if (change === 'archived workspace')
+                await database.getRepository(XpertWorkspace).update(workspaceId, { status: 'archived' })
+            if (change === 'delivery disabled')
+                await database.query(
+                    'INSERT INTO app_platform_delivery ("tenantId", "organizationId", "userId", apps) VALUES ($1,$2,$3,$4)',
+                    [tenant, org, user, '[]']
+                )
+            await inRequest(assertDenied)
+        } finally {
+            await repository.update(assistantId, {
+                publishAt: new Date(),
+                userId: user,
+                tenantId: tenant,
+                active: true
+            })
+            await database.getRepository(XpertWorkspace).update(workspaceId, { status: null })
+            await database.query('DELETE FROM app_platform_delivery')
         }
-    )
+        await inRequest(async () =>
+            expect((await workspaces.assertCanRun(workspaceId)).capabilities).toEqual(capabilities)
+        )
+    })
     it.each(['revoked', 'expired', 'disabled user', 'mismatched user'] as const)(
         'denies %s credentials consistently',
         async (change) => {

@@ -1,5 +1,5 @@
 import { SecretTokenStrategy } from './secret-token.strategy'
-import { ApiKeyBindingType, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
+import { SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { UnauthorizedException } from '@nestjs/common'
 import type { QueryBus } from '@nestjs/cqrs'
 import { IncomingHttpHeaders, IncomingMessage } from 'http'
@@ -22,6 +22,8 @@ describe('SecretTokenStrategy', () => {
 	function createStrategy(requestedOrganizationId: string | null) {
 		const secretTokenService = {
 			findBySecret: jest.fn().mockResolvedValue({
+				type: SecretTokenBindingType.API_KEY,
+				tenantId: 'tenant-1',
 				entityId: 'api-key-1',
 				createdById: 'end-user-1',
 				validUntil: new Date(Date.now() + 60_000),
@@ -29,12 +31,10 @@ describe('SecretTokenStrategy', () => {
 			})
 		}
 		const apiKeyService = {
-			findOneOrFailByIdString: jest.fn().mockResolvedValue({
-				record: {
-					id: 'api-key-1',
-					tenantId: 'tenant-1',
-					createdById: 'owner-user-1'
-				}
+			findForSession: jest.fn().mockResolvedValue({
+				id: 'api-key-1',
+				tenantId: 'tenant-1',
+				createdById: 'owner-user-1'
 			}),
 			recordUse: jest.fn().mockResolvedValue(undefined),
 			resolvePrincipal: jest.fn().mockResolvedValue({
@@ -110,13 +110,11 @@ describe('SecretTokenStrategy', () => {
 
 	it('rejects a personal key row used as an API_KEY client-secret binding', async () => {
 		const { strategy, apiKeyService } = createStrategy(null)
-		apiKeyService.findOneOrFailByIdString.mockResolvedValue({
-			record: {
-				id: 'personal',
-				tenantId: 'tenant-1',
-				createdById: 'owner-user-1',
-				type: ApiKeyBindingType.USER
-			}
+		apiKeyService.findForSession.mockResolvedValue({
+			id: 'personal',
+			tenantId: 'tenant-1',
+			createdById: 'owner-user-1',
+			prefix: 'sk-user-12345678'
 		})
 		await expect(authenticate(strategy, { headers: { 'x-client-secret': 'cs-x-test' } })).rejects.toBeInstanceOf(
 			UnauthorizedException
@@ -175,7 +173,7 @@ describe('SecretTokenStrategy', () => {
 		expect(JSON.stringify(query)).not.toMatch(/stored-secret|raw-secret/)
 		expect(req.headers).toMatchObject({ 'tenant-id': 'tenant', 'organization-id': 'org' })
 		expect(req.headers).not.toHaveProperty('x-principal-user-id')
-		expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
+		expect(apiKeyService.findForSession).not.toHaveBeenCalled()
 	})
 
 	it.each([
@@ -200,7 +198,7 @@ describe('SecretTokenStrategy', () => {
 		await expect(authenticate(strategy, { headers: { 'x-client-secret': 'cs-x-test' } })).rejects.toBeInstanceOf(
 			UnauthorizedException
 		)
-		expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
+		expect(apiKeyService.findForSession).not.toHaveBeenCalled()
 	})
 
 	it.each([SecretTokenBindingType.USER_XPERT, SecretTokenBindingType.ENTERPRISE_XPERT])(
@@ -256,7 +254,7 @@ describe('SecretTokenStrategy', () => {
 				authenticate(strategy, { headers: { 'x-client-secret': 'cs-x-test' } })
 			).rejects.toBeInstanceOf(UnauthorizedException)
 		}
-		expect(apiKeyService.findOneOrFailByIdString).not.toHaveBeenCalled()
+		expect(apiKeyService.findForSession).not.toHaveBeenCalled()
 	})
 
 	it('returns 401 for an expired conversation credential', async () => {

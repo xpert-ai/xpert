@@ -1,6 +1,5 @@
-import { ApiKeyBindingType } from '@xpert-ai/contracts'
 import { hashPersonalApiKey } from '../../personal-api-key/personal-api-key-token'
-import { IsNull, Not, Or } from 'typeorm'
+import { IsNull } from 'typeorm'
 import { UnauthorizedException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
@@ -45,7 +44,7 @@ describe('UseApiKeyHandler', () => {
 	it('records usage for a valid API key', async () => {
 		const apiKey = new ApiKey()
 		apiKey.id = 'api-key-1'
-		apiKey.token = 'valid-token'
+		apiKey.token = 'sk-x-' + 'a'.repeat(100)
 		repository.findOne.mockResolvedValue(apiKey)
 		apiKeyService.recordUse.mockResolvedValue(apiKey)
 		const handler = await createHandler()
@@ -53,15 +52,15 @@ describe('UseApiKeyHandler', () => {
 		await expect(handler.execute(new UseApiKeyQuery(apiKey.token))).resolves.toBe(apiKey)
 		expect(apiKeyService.recordUse).toHaveBeenCalledWith(apiKey)
 	})
-	it('looks up personal keys only by digest and the persisted USER binding', async () => {
+	it('looks up personal keys only by digest and its persisted prefix', async () => {
 		const token = `sk-user-${'a'.repeat(43)}`
-		const key = Object.assign(new ApiKey(), { type: ApiKeyBindingType.USER })
+		const key = Object.assign(new ApiKey(), { prefix: token.slice(0, 16) })
 		repository.findOne.mockResolvedValue(key)
 		const handler = await createHandler()
 		await handler.execute(new UseApiKeyQuery(token))
 		expect(repository.findOne).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: { token: hashPersonalApiKey(token), type: ApiKeyBindingType.USER, revokedAt: IsNull() }
+				where: { token: hashPersonalApiKey(token), prefix: token.slice(0, 16), revokedAt: IsNull() }
 			})
 		)
 		expect(apiKeyService.resolvePersonalUser).toHaveBeenCalledWith(key)
@@ -73,15 +72,7 @@ describe('UseApiKeyHandler', () => {
 		await expect((await createHandler()).execute(new UseApiKeyQuery(token))).rejects.toBeInstanceOf(
 			UnauthorizedException
 		)
-		expect(repository.findOne).toHaveBeenCalledWith(
-			expect.objectContaining({
-				where: {
-					token,
-					type: Or(IsNull(), Not(ApiKeyBindingType.USER)),
-					revokedAt: IsNull()
-				}
-			})
-		)
+		expect(repository.findOne).not.toHaveBeenCalled()
 	})
 
 	it('rejects malformed personal tokens before looking in any key family', async () => {

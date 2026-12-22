@@ -19,7 +19,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => {
     }
 })
 
-import { ApiKeyBindingType, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { SecretTokenBindingType } from '@xpert-ai/contracts'
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -158,12 +158,6 @@ describe('ThreadCreateHandler', () => {
             principalType: 'client_secret',
             clientSecretBindingType: SecretTokenBindingType.ENTERPRISE_XPERT,
             resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
-            apiKey: {
-                id: 'secret-1',
-                token: '',
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
-            },
             enterpriseH5Scope: {
                 platform: 'dingtalk',
                 integrationId: 'integration-1'
@@ -278,13 +272,7 @@ describe('ThreadCreateHandler', () => {
             id: 'session-user-1',
             principalType: 'client_secret',
             clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
-            resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
-            apiKey: {
-                id: 'api-key-1',
-                token: 'test-api-key',
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
-            }
+            resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
         })
         jest.mocked(RequestContext.currentUserId).mockReturnValue('session-user-1')
         queryBus.execute.mockResolvedValue({

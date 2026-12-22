@@ -10,7 +10,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
     }
 }))
 
-import { ApiKeyBindingType, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { SecretTokenBindingType } from '@xpert-ai/contracts'
 import { ForbiddenException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import {
@@ -126,8 +126,7 @@ describe('restricted xpert conversation scope', () => {
             clientSecretBindingType: SecretTokenBindingType.ENTERPRISE_XPERT,
             resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
             }
         })
 
@@ -163,8 +162,7 @@ describe('restricted xpert conversation scope', () => {
             clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
             resourceScope: { kind: 'assistant', xpertId: 'xpert-current' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-current'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-current' }
             }
         })
         queryBus.execute.mockResolvedValueOnce(true)

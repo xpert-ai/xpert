@@ -3,7 +3,6 @@ import { QueryBus } from '@nestjs/cqrs'
 import { PassportStrategy } from '@nestjs/passport'
 import { IncomingMessage } from 'http'
 import { Strategy } from 'passport'
-import { ApiKeyBindingType } from '@xpert-ai/contracts'
 import {
 	applyRequestedOrganizationScopeHeaders,
 	resolveApiKeyRequestedOrganizationId,
@@ -11,6 +10,12 @@ import {
 } from './api-key-principal'
 import { ApiKeyService } from './api-key.service'
 import { UseApiKeyQuery } from './queries'
+
+// Personal credentials authenticate as the human, while credential issuance still requires a login.
+const personalRequests = new WeakSet<IncomingMessage>()
+export function isPersonalApiKeyRequest(request: IncomingMessage) {
+	return personalRequests.has(request)
+}
 
 @Injectable()
 export class ApiKeyStrategy extends PassportStrategy(Strategy, 'api-key') {
@@ -44,12 +49,11 @@ export class ApiKeyStrategy extends PassportStrategy(Strategy, 'api-key') {
 
 		this.validateToken(token)
 			.then(async (apiKey) => {
-				if (apiKey.type === ApiKeyBindingType.USER) {
+				if (apiKey.prefix != null) {
 					// Keep the requested organization while restoring the fixed human owner.
-					return this.success(this.apiKeyService.resolvePersonalUser(apiKey, requestedUserId))
-				}
-				if (!apiKey.createdBy) {
-					return this.fail(new UnauthorizedException('Invalid token'))
+					const user = this.apiKeyService.resolvePersonalUser(apiKey, requestedUserId)
+					personalRequests.add(req)
+					return this.success(user)
 				}
 
 				const principal = await this.apiKeyService.resolvePrincipal(apiKey, {

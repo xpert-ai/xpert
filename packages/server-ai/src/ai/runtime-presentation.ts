@@ -3,7 +3,7 @@ import { callSchema } from '../shared/stream/agent-timeline'
 import type { ResolvedMessageWidget } from '../chat-message/widgets/message-widgets'
 import { readMessageWidgetDelta } from '../chat-message/widgets/message-widget-stream'
 import { runDisplaySnapshotSchema } from '../shared/stream/display-snapshot/display-snapshot.schema'
-import { assistantRuntimeCredential } from '@xpert-ai/server-core'
+import { assistantRuntimeCredential } from '../xpert/shared/assistant-runtime-credential'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import {
     IChatMessage,

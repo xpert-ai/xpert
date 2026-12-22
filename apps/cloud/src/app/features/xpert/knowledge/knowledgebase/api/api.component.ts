@@ -10,7 +10,6 @@ import { XpSpinComponent } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { environment } from '@cloud/environments/environment'
 import {
-  ApiKeyBindingType,
   getErrorMessage,
   injectApiBaseUrl,
   injectToastr,
@@ -73,8 +72,8 @@ export class XpertKBAPIComponent {
         backdropClass: 'backdrop-blur-xs-black',
         panelClass: 'xp-overlay-pane-dialog',
         data: {
-          id: this.id(),
-          type: ApiKeyBindingType.KNOWLEDGEBASE
+          kind: 'knowledgebase',
+          knowledgebaseId: this.id()
         }
       })
       .closed.subscribe({

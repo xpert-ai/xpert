@@ -13,14 +13,15 @@ describe('Personal API key persistence registration', () => {
 		const source = new MetadataDataSource({ type: 'postgres', entities: coreEntities })
 		await source.buildSchemaMetadata()
 		const metadata = source.getMetadata(ApiKey)
+		expect(metadata.findColumnWithPropertyName('resourceScope')?.type).toBe('jsonb')
+		expect(metadata.findColumnWithPropertyName('userId')?.isNullable).toBe(false)
+		for (const field of ['type', 'entityId']) expect(metadata.findColumnWithPropertyName(field)).toBeUndefined()
 		expect(metadata.tableName).toBe('api_key')
 		expect(source.entityMetadatas.some((item) => item.tableName === 'personal_api_key')).toBe(false)
 		expect(
 			metadata.indices.some(
 				(index) =>
-					index.isUnique &&
-					index.where === `"type" = 'user'` &&
-					index.columns.some((column) => column.propertyName === 'token')
+					index.isUnique && !index.where && index.columns.some((column) => column.propertyName === 'token')
 			)
 		).toBe(true)
 		expect(metadata.findColumnWithPropertyName('revokedAt')?.isNullable).toBe(true)

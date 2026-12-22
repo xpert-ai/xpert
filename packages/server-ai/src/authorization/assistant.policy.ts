@@ -1,3 +1,4 @@
+import { assistantRuntimeCredential } from '../xpert/shared/assistant-runtime-credential'
 import { Injectable } from '@nestjs/common'
 import { AIPermissionsEnum, UserType } from '@xpert-ai/contracts'
 import {
@@ -37,6 +38,25 @@ const workbenchActions = new Set<ActionKey>([
 @ResourcePolicy('assistant')
 export class AssistantPolicy implements ResourceAccessPolicy {
     resolve({ subject, resource, action, context }: AuthorizationInput) {
+        if (action === 'credential.access') {
+            if (
+                !('apiKey' in subject) ||
+                !subject.apiKey ||
+                !context.http ||
+                resource.kind !== 'assistant' ||
+                !('xpertId' in resource) ||
+                context.http.endpointPermission !== AIPermissionsEnum.CHAT_VIEW
+            )
+                return
+            const credential = assistantRuntimeCredential(subject)
+            if (
+                credential
+                    ? !credential.allowed || credential.assistantId !== resource.xpertId
+                    : subject.type !== UserType.USER
+            )
+                return
+            return { resourceId: resource.xpertId, role: 'runtime', permission: AIPermissionsEnum.CHAT_VIEW }
+        }
         const visitor = isPublicVisitorSession(subject)
         const enterprise = isEnterpriseSession(subject)
         if (

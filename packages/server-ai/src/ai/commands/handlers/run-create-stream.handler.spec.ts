@@ -64,12 +64,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => {
 })
 
 import { EMPTY, of } from 'rxjs'
-import {
-    ApiKeyBindingType,
-    ChatMessageEventTypeEnum,
-    ChatMessageTypeEnum,
-    SecretTokenBindingType
-} from '@xpert-ai/contracts'
+import { ChatMessageEventTypeEnum, ChatMessageTypeEnum, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { hydrateSendRequestHumanInput } from '../../../shared/agent/human-input'
@@ -831,8 +826,7 @@ describe('assistant request principal', () => {
             organizationId: 'org-1'
         }
         ;(RequestContext.currentApiKey as jest.Mock).mockReturnValue({
-            type: ApiKeyBindingType.ASSISTANT,
-            entityId: 'xpert-1'
+            resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
         })
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
             ...currentUser,
@@ -875,8 +869,7 @@ describe('RunCreateStreamHandler execute', () => {
 
     it('forwards the full context, environment and enterprise attribution to Xpert chat', async () => {
         ;(RequestContext.currentApiKey as jest.Mock).mockReturnValue({
-            type: ApiKeyBindingType.ASSISTANT,
-            entityId: 'xpert-1'
+            resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
         })
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
             id: 'employee-1',
@@ -886,8 +879,7 @@ describe('RunCreateStreamHandler execute', () => {
             apiKey: {
                 id: 'secret-1',
                 token: '',
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
             },
             enterpriseH5Scope: {
                 platform: 'dingtalk',
@@ -1226,14 +1218,16 @@ describe('RunCreateStreamHandler execute', () => {
         })
     })
 
-    it('resolves assistant api keys in tenant scope and promotes the assistant principal', async () => {
+    it('keeps the authenticated API key account when resolving tenant Assistants', async () => {
         const request = {
             headers: {
                 'organization-id': 'org-created-by-owner'
             },
             user: {
-                id: 'owner-user-1',
+                id: 'assistant-user-1',
                 tenantId: 'tenant-1',
+                apiKeyUserId: 'assistant-user-1',
+                requestedOrganizationId: null,
                 ownerUserId: 'owner-user-1',
                 principalType: 'api_key'
             }
@@ -1241,9 +1235,16 @@ describe('RunCreateStreamHandler execute', () => {
         ;(RequestContext.currentApiKey as jest.Mock).mockReturnValue({
             id: 'key-1',
             tenantId: 'tenant-1',
-            type: 'assistant',
-            entityId: 'xpert-tenant-1',
+            userId: 'assistant-user-1',
+            resourceScope: { kind: 'assistant', xpertId: 'xpert-tenant-1' },
             createdById: 'owner-user-1'
+        })
+        const authenticated = request.user
+        const apiKey = RequestContext.currentApiKey()
+        ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
+            ...authenticated,
+            apiKey,
+            resourceScope: apiKey.resourceScope
         })
         ;(RequestContext.currentRequest as jest.Mock).mockReturnValue(request)
         ;(RequestContext.currentUser as jest.Mock).mockImplementation(() => request.user)
@@ -1325,6 +1326,7 @@ describe('RunCreateStreamHandler execute', () => {
         })
         expect(request.headers['organization-id']).toBeUndefined()
         expect(request.headers['x-scope-level']).toBe('tenant')
+        expect(request.user).toBe(authenticated)
         expect(request.user).toMatchObject({
             id: 'assistant-user-1',
             tenantId: 'tenant-1',
@@ -1343,6 +1345,8 @@ describe('RunCreateStreamHandler execute', () => {
             user: {
                 id: 'end-user-1',
                 tenantId: 'tenant-1',
+                apiKeyUserId: 'assistant-user-1',
+                requestedOrganizationId: null,
                 ownerUserId: 'owner-user-1',
                 requestedUserId: 'end-user-1',
                 principalType: 'api_key'
@@ -1351,9 +1355,16 @@ describe('RunCreateStreamHandler execute', () => {
         ;(RequestContext.currentApiKey as jest.Mock).mockReturnValue({
             id: 'key-1',
             tenantId: 'tenant-1',
-            type: 'assistant',
-            entityId: 'xpert-tenant-1',
+            userId: 'assistant-user-1',
+            resourceScope: { kind: 'assistant', xpertId: 'xpert-tenant-1' },
             createdById: 'owner-user-1'
+        })
+        const authenticated = request.user
+        const apiKey = RequestContext.currentApiKey()
+        ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
+            ...authenticated,
+            apiKey,
+            resourceScope: apiKey.resourceScope
         })
         ;(RequestContext.currentRequest as jest.Mock).mockReturnValue(request)
         ;(RequestContext.currentUser as jest.Mock).mockImplementation(() => request.user)
@@ -1431,6 +1442,7 @@ describe('RunCreateStreamHandler execute', () => {
 
         expect(request.headers['organization-id']).toBeUndefined()
         expect(request.headers['x-scope-level']).toBe('tenant')
+        expect(request.user).toBe(authenticated)
         expect(request.user).toMatchObject({
             id: 'end-user-1',
             tenantId: 'tenant-1',
@@ -1455,8 +1467,8 @@ describe('RunCreateStreamHandler execute', () => {
         ;(RequestContext.currentApiKey as jest.Mock).mockReturnValue({
             id: 'key-1',
             tenantId: 'tenant-1',
-            type: ApiKeyBindingType.WORKSPACE,
-            entityId: 'workspace-1',
+            resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' },
+            userId: 'owner-user-1',
             createdById: 'owner-user-1'
         })
         ;(RequestContext.currentRequest as jest.Mock).mockReturnValue(request)
@@ -1549,8 +1561,8 @@ describe('RunCreateStreamHandler execute', () => {
         ;(RequestContext.currentApiKey as jest.Mock).mockReturnValue({
             id: 'key-1',
             tenantId: 'tenant-1',
-            type: ApiKeyBindingType.WORKSPACE,
-            entityId: 'workspace-1',
+            resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' },
+            userId: 'owner-user-1',
             createdById: 'owner-user-1'
         })
         ;(RequestContext.currentRequest as jest.Mock).mockReturnValue({

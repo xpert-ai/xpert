@@ -20,13 +20,15 @@ import { uniq } from 'lodash'
 import { Brackets, FindOneOptions, FindOptionsRelations, IsNull, Not, Repository, SelectQueryBuilder } from 'typeorm'
 import { Xpert } from '../xpert.entity'
 import { RequestContext, type OrganizationRuntimeActor } from '@xpert-ai/plugin-sdk'
-import { assistantRuntimeCredential, UserOrganization } from '@xpert-ai/server-core'
+import { UserOrganization } from '@xpert-ai/server-core'
+import { assistantRuntimeCredential } from '../shared/assistant-runtime-credential'
 import { applyAssistantRuntimeCredential } from '../shared/assistant-runtime-compatibility'
 import { t } from 'i18next'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { applyDataXpertGroupAudience } from './data-xpert-group-audience'
 import { applyAppPlatformPublishedFilter } from '../shared/published-app-platform-filter'
 
+const ORG_SHARED_WORKSPACE_FILTER = `COALESCE((workspace.settings)::jsonb -> 'access' ->> 'visibility', 'private') = 'organization-shared'`
 const TENANT_SHARED_WORKSPACE_FILTER = `COALESCE((workspace.settings)::jsonb -> 'access' ->> 'visibility', 'private') = 'tenant-shared'`
 
 type PublishedXpertQueryOptions = {
@@ -64,23 +66,6 @@ export class PublishedXpertAccessService {
         if (!userId) {
             throw new ForbiddenException('User context is required to access published assistants.')
         }
-        const principal = this.currentApiPrincipal()
-        const usesApiKey =
-            principal?.principalType === 'api_key' ||
-            (principal?.principalType === 'client_secret' &&
-                principal.clientSecretBindingType === SecretTokenBindingType.API_KEY)
-        if (
-            usesApiKey &&
-            principal.type === UserType.COMMUNICATION &&
-            principal.apiKeyUserId === userId &&
-            principal.apiKey?.userId === userId &&
-            principal.tenantId === this.currentTenantId() &&
-            principal.apiKey.tenantId === principal.tenantId &&
-            !principal.requestedUserId
-        ) {
-            // Inherit authorization only; execution and file ownership keep the technical user id.
-            return principal.ownerUserId?.trim() || userId
-        }
         return userId
     }
 
@@ -90,6 +75,7 @@ export class PublishedXpertAccessService {
 
     private currentWorkspaceApiKeyWorkspaceId() {
         const scope = this.currentApiPrincipal()?.resourceScope
+        if (scope?.kind === 'knowledgebase') throw new ForbiddenException()
         if (scope?.kind !== 'workspace') {
             return null
         }
@@ -122,6 +108,12 @@ export class PublishedXpertAccessService {
      */
     private currentUserXpertId() {
         const apiPrincipal = this.currentApiPrincipal() as IApiPrincipal | null
+        if (
+            apiPrincipal?.apiKey &&
+            apiPrincipal.resourceScope?.kind === 'assistant' &&
+            apiPrincipal.type === UserType.USER
+        )
+            return apiPrincipal.resourceScope.xpertId
         if (
             apiPrincipal?.principalType !== 'client_secret' ||
             apiPrincipal.clientSecretBindingType !== SecretTokenBindingType.USER_XPERT
@@ -162,12 +154,6 @@ export class PublishedXpertAccessService {
             platform,
             integrationId
         }
-    }
-
-    private currentRequestedUserId() {
-        const apiPrincipal = this.currentApiPrincipal() as IApiPrincipal | null
-        const userId = apiPrincipal?.requestedUserId?.trim()
-        return userId || null
     }
 
     private currentOrganizationId() {
@@ -229,37 +215,6 @@ export class PublishedXpertAccessService {
                     .orWhere('LOWER(xpert.description) LIKE :search', { search: `%${term}%` })
             })
         )
-
-        return qb
-    }
-
-    private buildWorkspaceBoundQuery(workspaceId: string, options?: PublishedXpertQueryOptions) {
-        const tenantId = this.currentTenantId()
-        const qb = this.repository
-            .createQueryBuilder('xpert')
-            .where('xpert.tenantId = :tenantId', {
-                tenantId
-            })
-            .andWhere('xpert.publishAt IS NOT NULL')
-            .andWhere('xpert.workspaceId = :workspaceId', {
-                workspaceId
-            })
-
-        this.applyBoundGroupAudience(qb)
-        this.applyPublishedFilters(qb, options?.where)
-        this.applySearchFilter(qb, options?.search)
-
-        if (options?.order) {
-            Object.entries(options.order).forEach(([name, direction]) => {
-                qb.addOrderBy(`xpert.${name}`, direction?.toUpperCase() === 'DESC' ? 'DESC' : 'ASC')
-            })
-        }
-        if (options?.take != null) {
-            qb.take(options.take)
-        }
-        if (options?.skip != null) {
-            qb.skip(options.skip)
-        }
 
         return qb
     }
@@ -372,7 +327,7 @@ export class PublishedXpertAccessService {
                     query,
                     credential.tenantId,
                     credential.organizationId ?? RequestContext.getOrganizationId(),
-                    credential.ownerUserId,
+                    credential.userId,
                     false
                 )
             }
@@ -394,10 +349,6 @@ export class PublishedXpertAccessService {
         }
 
         const workspaceId = actor ? null : this.currentWorkspaceApiKeyWorkspaceId()
-        if (workspaceId && !this.currentRequestedUserId()) {
-            return this.buildWorkspaceBoundQuery(workspaceId, options)
-        }
-
         const tenantId = actor?.tenantId ?? this.currentTenantId()
         const organizationId = actor?.organizationId ?? this.currentOrganizationId()
         const userId = actor?.userId ?? this.currentAccessUserId()
@@ -442,9 +393,21 @@ export class PublishedXpertAccessService {
         }
 
         if (workspaceId) {
+            // An Assistant grant alone cannot keep a workspace key active after membership is removed.
             qb.andWhere('xpert.workspaceId = :workspaceApiKeyWorkspaceId', {
                 workspaceApiKeyWorkspaceId: workspaceId
             })
+                .andWhere('workspace.tenantId = :tenantId')
+                .andWhere("(workspace.status IS NULL OR workspace.status <> 'archived')")
+                .andWhere(
+                    new Brackets((access) =>
+                        access
+                            .where('workspace.ownerId = :userId')
+                            .orWhere('workspaceMember.id = :userId')
+                            .orWhere(`workspace.organizationId = :organizationId AND ${ORG_SHARED_WORKSPACE_FILTER}`)
+                            .orWhere(`workspace.organizationId IS NULL AND ${TENANT_SHARED_WORKSPACE_FILTER}`)
+                    )
+                )
         }
 
         qb.andWhere(
@@ -479,9 +442,7 @@ export class PublishedXpertAccessService {
                             organizationSharedQb
                                 .where('workspace.tenantId = :tenantId', { tenantId })
                                 .andWhere('workspace.organizationId = :organizationId', { organizationId })
-                                .andWhere(
-                                    `COALESCE((workspace.settings)::jsonb -> 'access' ->> 'visibility', 'private') = 'organization-shared'`
-                                )
+                                .andWhere(ORG_SHARED_WORKSPACE_FILTER)
                                 .andWhere("(workspace.status IS NULL OR workspace.status <> 'archived')")
                         })
                     )
@@ -844,9 +805,10 @@ export class PublishedXpertAccessService {
             if (xpert.workspaceId !== workspaceId) {
                 throw new ForbiddenException('You do not have access to this assistant.')
             }
-            if (!this.currentRequestedUserId()) {
-                await this.assertBoundGroupAudience(id, xpert, !!options?.select)
-                return xpert
+            // Tenant publications use a direct lookup without the organization catalog joins below.
+            if (!xpert.organizationId) {
+                if (!this.workspaceAccessService) throw new ForbiddenException()
+                await this.workspaceAccessService.assertCanRun(workspaceId)
             }
         }
 
