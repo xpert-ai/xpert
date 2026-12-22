@@ -63,6 +63,18 @@ describe('XpertToolsetService', () => {
         return { service, repository, entity, tag, tagRepository, query }
     }
 
+    it('persists explicit MCP annotation trust on creation and update', async () => {
+        const { service, repository, entity } = tagWriteFixture()
+        const options = { disableToolDefault: false, trustToolAnnotations: true }
+        await service.create({ workspaceId: entity.workspaceId, category: XpertToolsetCategoryEnum.MCP, options })
+        expect(repository.save).toHaveBeenLastCalledWith(expect.objectContaining({ options }))
+
+        repository.findOne.mockResolvedValue({ ...entity, tags: [], category: XpertToolsetCategoryEnum.MCP, options })
+        const updated = { ...options, trustToolAnnotations: false }
+        await service.updateToolset(entity.id, { options: updated })
+        expect(repository.save).toHaveBeenLastCalledWith(expect.objectContaining({ id: entity.id, options: updated }))
+    })
+
     it.each(['create', 'save', 'updateToolset'] as const)(
         'protects installed MCP tool names and versions through %s',
         async (method) => {
