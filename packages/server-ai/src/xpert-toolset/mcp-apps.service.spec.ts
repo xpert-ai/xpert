@@ -104,7 +104,7 @@ describe('McpAppsService RPC approval orchestration', () => {
 
     beforeEach(() => {
         approvals = {
-            risk: jest.fn().mockReturnValue('write'),
+            risk: jest.fn(McpAppToolApprovalService.prototype.risk),
             request: jest.fn().mockResolvedValue({
                 approvalId: 'approval-1',
                 risk: 'write',
@@ -150,6 +150,16 @@ describe('McpAppsService RPC approval orchestration', () => {
         jest.restoreAllMocks()
         jest.clearAllMocks()
     })
+
+    function mockToolsetTrust(trustToolAnnotations?: boolean) {
+        const instance = mockGetMcpAppInstance('app-1')
+        if (!instance) throw new Error('Expected an App instance')
+        mockGetMcpAppInstance.mockReturnValueOnce({
+            ...instance,
+            toolset: { ...instance.toolset, options: { trustToolAnnotations } }
+        })
+        return instance.toolMeta
+    }
 
     it('tears down a lease through one versioned persistence operation', async () => {
         await expect(service.teardown('app-1')).resolves.toEqual({ removed: true })
@@ -198,6 +208,7 @@ describe('McpAppsService RPC approval orchestration', () => {
     })
 
     it('authorizes view tools through RPC without executing the similarly named server tool', async () => {
+        mockToolsetTrust(true)
         const params = { viewId: 'view-1', name: 'edit', arguments: { text: 'report' } }
         const approvalId = '11111111-1111-4111-8111-111111111111'
         const pending = await service.handleRpc('app-1', { id: 1, method: MCP_APP_TOOL_AUTHORIZE, params })
@@ -373,16 +384,32 @@ describe('McpAppsService RPC approval orchestration', () => {
         expect(mockCallMcpAppTool).not.toHaveBeenCalled()
     })
 
-    it('executes an app-visible read tool without creating an approval', async () => {
-        approvals.risk.mockReturnValueOnce('read')
-
-        const response = await service.handleRpc('app-1', {
-            jsonrpc: '2.0',
-            id: 3,
-            method: 'tools/call',
-            params: { name: 'write_file', arguments: { path: 'report.txt' } }
+    it.each([
+        { trust: undefined, annotations: { readOnlyHint: true }, risk: 'write' },
+        { trust: false, annotations: { readOnlyHint: true }, risk: 'write' },
+        { trust: JSON.parse('"true"'), annotations: { readOnlyHint: true }, risk: 'write' },
+        { trust: true, annotations: { readOnlyHint: true }, risk: 'read' },
+        { trust: true, annotations: {}, risk: 'write' },
+        { trust: true, annotations: { readOnlyHint: false }, risk: 'write' },
+        { trust: true, annotations: { readOnlyHint: true, openWorldHint: true }, risk: 'write' },
+        { trust: true, annotations: { readOnlyHint: true, destructiveHint: true }, risk: 'destructive' }
+    ])('classifies $annotations as $risk with toolset trust=$trust', async ({ trust, annotations, risk }) => {
+        const toolMeta = mockToolsetTrust(trust)
+        mockGetMcpAppToolMetadata.mockResolvedValueOnce({
+            ...toolMeta,
+            name: 'inspect',
+            displayName: 'inspect',
+            annotations
         })
 
+        const response = await service.handleRpc('app-1', { id: 3, method: 'tools/call', params: { name: 'inspect' } })
+
+        if (risk !== 'read') {
+            expect(response).toMatchObject({ error: { code: -32001 } })
+            expect(approvals.request).toHaveBeenCalledWith(expect.objectContaining({ risk }))
+            expect(mockCallMcpAppTool).not.toHaveBeenCalled()
+            return
+        }
         expect(response).toMatchObject({ result: { content: [{ type: 'text', text: 'done' }] } })
         expect(approvals.request).not.toHaveBeenCalled()
         expect(approvals.consume).not.toHaveBeenCalled()
@@ -664,14 +691,14 @@ describe('McpAppsService RPC approval orchestration', () => {
         expect(JSON.stringify(mockRestoreMcpAppInstance.mock.calls)).not.toContain('renewed')
     })
 
-    it.each([true])('restores an unexpired Redis lease with persisted execution context: %s', async (withContext) => {
+    it('restores the execution context and uses the loaded Toolset trust for a historical App call', async () => {
         const executionContext = {
             xpertId: 'assistant-1',
             conversationId: 'conversation-1',
             executionId: 'execution-1',
             projectId: 'project-1'
         }
-        if (withContext) instanceStore.get.mockResolvedValue({ executionContext })
+        instanceStore.get.mockResolvedValue({ executionContext })
         const client = { close: jest.fn() } as unknown as MultiServerMCPClient
         const toolset = {
             id: 'toolset-history',
@@ -679,27 +706,18 @@ describe('McpAppsService RPC approval orchestration', () => {
             tenantId: 'tenant-1',
             workspaceId: 'workspace-1',
             tools: [],
-            options: {},
+            options: { disableToolDefault: false, trustToolAnnotations: true },
             schema: JSON.stringify({ mcpServers: {} })
         }
         const toolMeta: TMcpToolAppMeta = {
             serverName: 'default',
             name: 'history_tool',
             displayName: 'history_tool',
+            annotations: { readOnlyHint: true },
             visibility: ['model', 'app'],
             ui: { resourceUri: 'ui://history/app.html' }
         }
-        const restored: McpAppInstance = {
-            id: 'app-history',
-            client,
-            toolset,
-            toolMeta,
-            messages: [],
-            logs: [],
-            stateVersion: 1,
-            createdAt: Date.now(),
-            expiresAt: Date.now() + 60_000
-        }
+        const support = jest.requireActual<typeof import('./provider/mcp/app-support')>('./provider/mcp/app-support')
         mockGetMcpAppInstance.mockReturnValueOnce(null)
         mockIsMcpAppTokenRequired.mockReturnValueOnce(true).mockReturnValueOnce(true)
         toolsetService.findOne.mockResolvedValue(toolset)
@@ -721,7 +739,7 @@ describe('McpAppsService RPC approval orchestration', () => {
         })
         mockCreateMcpClient.mockResolvedValue({ client, destroy: jest.fn(async () => undefined), logs: [] })
         mockListMcpToolAppMetadata.mockResolvedValue([toolMeta])
-        mockRestoreMcpAppInstance.mockReturnValue(restored)
+        mockRestoreMcpAppInstance.mockImplementationOnce(support.restoreMcpAppInstance)
         mockReadMcpAppResource.mockResolvedValue({
             uri: toolMeta.ui.resourceUri,
             mimeType: 'text/html;profile=mcp-app',
@@ -760,16 +778,30 @@ describe('McpAppsService RPC approval orchestration', () => {
             expect.any(Object),
             {},
             undefined,
-            expect.objectContaining({ appInstanceId: 'app-history', ...(withContext ? executionContext : {}) })
+            expect.objectContaining({ appInstanceId: 'app-history', ...executionContext })
         )
         expect(mockRestoreMcpAppInstance).toHaveBeenCalledWith(
             expect.objectContaining({
                 id: 'app-history',
-                executionContext: withContext ? executionContext : undefined,
+                executionContext,
                 toolset,
                 toolMeta,
                 toolCallId: 'call-history'
             })
         )
+        mockGetMcpAppInstance.mockImplementationOnce(support.getMcpAppInstance)
+        mockGetMcpAppToolMetadata.mockResolvedValueOnce(toolMeta)
+        try {
+            const response = await service.handleRpc(
+                'app-history',
+                { id: 1, method: 'tools/call', params: { name: toolMeta.name } },
+                { token: 'refreshed-token' }
+            )
+            expect(response).toMatchObject({ result: { content: [{ type: 'text', text: 'done' }] } })
+            expect(approvals.request).not.toHaveBeenCalled()
+            expect(mockCallMcpAppTool).toHaveBeenCalledTimes(1)
+        } finally {
+            support.detachMcpAppInstancesForClient(client)
+        }
     })
 })
