@@ -2,6 +2,45 @@
 @let selectedCategory = category();
 @let selectedState = state();
 
+@if (canInitialize()) {
+  <div class="mb-5 flex flex-wrap items-center gap-2">
+    @if (management()) {
+      <button type="button" z-button zType="ghost" (click)="switchManagement(null)">
+        {{ 'XP.Explore.Application.Marketplace' | translate }}
+      </button>
+      @for (scope of scopes; track scope) {
+        <button
+          type="button"
+          z-button
+          [zType]="management() === scope ? 'default' : 'outline'"
+          [attr.aria-pressed]="management() === scope"
+          (click)="switchManagement(scope)"
+        >
+          {{
+            (scope === 'organization' ? 'XP.Explore.Lifecycle.Organization' : 'XP.Explore.Lifecycle.Personal')
+              | translate
+          }}
+        </button>
+      }
+    } @else {
+      <button type="button" z-button zType="outline" (click)="switchManagement('organization')">
+        <z-icon zType="huge-settings" zSize="sm" />
+        {{ 'XP.Explore.Lifecycle.Management' | translate }}
+      </button>
+    }
+  </div>
+}
+@if (needsOrganization()) {
+  <button type="button" z-button zType="outline" (click)="switchManagement(management())">
+    {{ 'XP.Explore.Application.Action.SwitchOrganization' | translate }}
+  </button>
+}
+@for (row of unavailable(); track row.pluginName + ':' + row.appName) {
+  <div class="mb-4 rounded-lg bg-muted px-4 py-3 text-sm">
+    <strong class="break-words">{{ row.appName }} · {{ row.pluginName }}</strong>
+    <p class="text-muted-foreground">{{ 'XP.Explore.Lifecycle.Unavailable' | translate }}</p>
+  </div>
+}
 @if (cards.error() || partialFailure()) {
   <div role="alert" class="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-muted px-4 py-3 text-sm">
     <z-icon zType="huge-alert" class="text-text-warning" />
@@ -70,16 +109,18 @@
   </section>
 }
 
-@if (view.groups.length || !view.featured.length || busy()) {
+@if (!needsOrganization() && (view.groups.length || !view.featured.length || busy())) {
   <section aria-labelledby="more-applications" [attr.aria-busy]="busy()">
     <div class="mb-5 flex flex-wrap items-center justify-between gap-3 @4xl/explore:mb-7">
       <h2 id="more-applications" class="text-lg font-medium">
         {{
-          (view.featured.length
-            ? 'XP.Explore.AppDirectory.More'
-            : view.filtering
-              ? 'XP.Explore.AppDirectory.Results'
-              : 'XP.Explore.AppDirectory.All'
+          (management()
+            ? 'XP.Explore.Lifecycle.Management'
+            : view.featured.length
+              ? 'XP.Explore.AppDirectory.More'
+              : view.filtering
+                ? 'XP.Explore.AppDirectory.Results'
+                : 'XP.Explore.AppDirectory.All'
           ) | translate
         }}
       </h2>
@@ -130,9 +171,11 @@
         <h3 class="mb-2 flex items-center gap-3 text-base font-normal @4xl/explore:gap-4" [class.mt-7]="!$first">
           <z-icon [zType]="groupIcons[group.key]" class="size-6" />
           {{
-            (group.key === 'installed' && view.groups.length === 1
-              ? 'XP.Onboarding.InstalledApplications'
-              : 'XP.Explore.AppDirectory.Group.' + group.key
+            (management()
+              ? 'XP.Explore.AppDirectory.All'
+              : group.key === 'installed' && view.groups.length === 1
+                ? 'XP.Onboarding.InstalledApplications'
+                : 'XP.Explore.AppDirectory.Group.' + group.key
             ) | translate
           }}
           <span class="h-px flex-1 bg-border" aria-hidden="true"></span>
@@ -194,7 +237,7 @@
           }
         </ul>
       } @empty {
-        @if (!busy() && !partialFailure() && (!view.featured.length || view.filtering)) {
+        @if (!busy() && !unavailable().length && !partialFailure() && (!view.featured.length || view.filtering)) {
           <div
             role="status"
             class="flex min-h-52 flex-col items-center justify-center gap-4 text-sm text-muted-foreground"
@@ -276,7 +319,7 @@
     zType="outline"
     [zSize]="featured ? 'default' : 'lg'"
     [zLoading]="working"
-    [zDisabled]="working || row.state === 'initializing' || (!row.card && !!confirming())"
+    [zDisabled]="working || (!management() && row.state === 'initializing') || (!row.card && !!confirming())"
     class="relative z-[1] cursor-pointer text-sm font-normal pointer-coarse:min-h-11"
     [class]="
       !row.card && !working

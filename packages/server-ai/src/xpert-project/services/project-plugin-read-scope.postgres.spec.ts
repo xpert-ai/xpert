@@ -9,6 +9,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { recordProviderOrigin } from '../../../../server/src/plugin/provider-origin'
 import { pluginCallerOwner, withPluginCaller as invoke, type LoadedPluginRecord } from '@xpert-ai/server-core'
+import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
 import { Xpert } from '../../xpert/xpert.entity'
 import { noAssistantPrincipal } from '../../xpert/assistant-principal/testing/no-assistant-principal.fixture'
 import { XpertProject } from '../entities/project.entity'
@@ -69,6 +70,11 @@ integration('Project runtime application isolation', () => {
             url,
             schema,
             entities: [
+                new EntitySchema<PluginApplicationInstallation>({
+                    name: 'PluginApplicationInstallation',
+                    target: PluginApplicationInstallation,
+                    columns: { ...base, archivedAt: { type: 'timestamptz', nullable: true, deleteDate: true } }
+                }),
                 new EntitySchema<Xpert>({ name: 'Xpert', target: Xpert, columns: base }),
                 new EntitySchema<XpertProject>({
                     name: 'XpertProject',
@@ -79,6 +85,7 @@ integration('Project runtime application isolation', () => {
                         ownerId: text,
                         status: text,
                         applicationKey: { ...text, nullable: true },
+                        applicationInstallationId: { ...text, nullable: true },
                         projectTypeKey: { ...text, nullable: true }
                     },
                     relations: { xperts: { type: 'many-to-many', target: 'Xpert', joinTable: true } }
@@ -205,6 +212,24 @@ integration('Project runtime application isolation', () => {
                 installation
             )
         ).toEqual([])
+    })
+    it('keeps historical projects readable to their members but outside a fresh application', async () => {
+        const projects = db.getRepository(XpertProject)
+        const scope = { tenantId: actor.tenantId, organizationId: actor.organizationId }
+        await db.getRepository(PluginApplicationInstallation).insert([
+            { ...scope, id: 'retired', archivedAt: new Date() },
+            { ...scope, id: installation.installationId }
+        ])
+        try {
+            await projects.update('own', { applicationInstallationId: 'retired' })
+            expect(await list(['own'])).toEqual(['own'])
+            expect(await withPluginCaller(source, actor, list, installation)).toEqual([])
+            expect(await withPluginCaller(source, actor, () => list(['own']))).toEqual([])
+            await projects.update('own', { applicationInstallationId: installation.installationId })
+            expect(await withPluginCaller(source, actor, list, installation)).toEqual(['own'])
+        } finally {
+            await projects.update('own', { applicationInstallationId: null })
+        }
     })
     it('never offers a global project directory to an extension without registered project types', async () => {
         plugins[0] = loaded([])

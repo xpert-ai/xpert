@@ -121,9 +121,14 @@ export class AssistantSharingService {
     }
 
     async load(id: string, manager = this.repository.manager) {
+        return this.loadAccess(id, manager, false)
+    }
+
+    private async loadAccess(id: string, manager: EntityManager, withDeleted: boolean) {
         const { tenantId, organizationId, userId } = this.scope()
         const xpert = await manager.getRepository(Xpert).findOne({
             where: { id, tenantId, organizationId },
+            withDeleted,
             relations: ['workspace', 'workspace.members', 'organization', 'createdBy']
         })
         if (!xpert) throw new NotFoundException(t('server-ai:Error.AssistantSharingNotFound'))
@@ -150,7 +155,11 @@ export class AssistantSharingService {
     }
 
     async assertManage(id: string, manager = this.repository.manager, groups = false) {
-        const access = await this.load(id, manager)
+        return this.checkManagement(id, manager, groups, false)
+    }
+
+    private async checkManagement(id: string, manager: EntityManager, groups: boolean, withDeleted: boolean) {
+        const access = await this.loadAccess(id, manager, withDeleted)
         if (!access.capabilities.canManageAccess || (groups && !access.capabilities.canUseGroups)) this.denied()
         return access
     }
@@ -167,10 +176,10 @@ export class AssistantSharingService {
             : { id: xpert.id, tenantId: xpert.tenantId, organizationId: xpert.organizationId }
     }
 
-    private async familyGroups(xpert: Xpert, manager = this.repository.manager) {
+    private async familyGroups(xpert: Xpert, manager = this.repository.manager, withDeleted = false) {
         const family = await manager
             .getRepository(Xpert)
-            .find({ where: this.familyWhere(xpert), relations: ['userGroups'] })
+            .find({ where: this.familyWhere(xpert), relations: ['userGroups'], withDeleted })
         const groups = [
             ...new Map(family.flatMap((row) => row.userGroups ?? []).map((group) => [group.id, group])).values()
         ].filter((group) => group.tenantId === xpert.tenantId && group.organizationId === xpert.organizationId)
@@ -300,13 +309,19 @@ export class AssistantSharingService {
             if (families.has(key)) throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
             families.set(key, id)
         }
-        return [...families.keys()].sort().map((key) => families.get(key)!)
+        return this.orderedFamilies(families)
     }
 
-    private async lock(manager: EntityManager, xpert: Xpert, groups: boolean) {
+    private orderedFamilies<T>(families: Map<string, T>): T[] {
+        return [...families.entries()]
+            .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+            .map(([, target]) => target)
+    }
+
+    private async lock(manager: EntityManager, xpert: Xpert, groups: boolean, withDeleted = false) {
         await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [assistantSharingLock(xpert)])
         // Recheck inside the write boundary; do not trust a prior page load or the generic XpertGuard cache.
-        const current = await this.assertManage(xpert.id, manager, groups)
+        const current = await this.checkManagement(xpert.id, manager, groups, withDeleted)
         if (assistantSharingLock(current.xpert) !== assistantSharingLock(xpert))
             throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
         return current.xpert
@@ -395,6 +410,60 @@ export class AssistantSharingService {
         })
     }
 
+    /** Workspace-local assistants cascade on deletion. Revoke only setup-owned shares on surviving assistants. */
+    private async setupRevocations(
+        manager: EntityManager,
+        workspaceId: string | null | undefined,
+        receipts: NonNullable<PluginApplicationInstallation['roleSharing']>
+    ) {
+        const ids = Object.keys(receipts).filter(
+            (id) => receipts[id].addedUserIds.length || receipts[id].addedGroupIds.length
+        )
+        if (!ids.length) return []
+        const { tenantId, organizationId } = this.scope()
+        const assistants = await manager.find(Xpert, {
+            where: { tenantId, organizationId, id: In(ids) },
+            select: { id: true, tenantId: true, organizationId: true, workspaceId: true, slug: true, type: true },
+            withDeleted: true
+        })
+        // Soft-deleted versions can be restored. Include them only when removing setup grants.
+        const surviving = assistants.filter((item) => !workspaceId || item.workspaceId !== workspaceId)
+        const families = new Map(surviving.map((item) => [assistantSharingLock(item), item]))
+        if (families.size !== surviving.length)
+            throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
+        const { canManage, canUseGroups } = this.setupCapabilities()
+        for (const target of surviving) {
+            if (!canManage || (receipts[target.id].addedGroupIds.length && !canUseGroups)) this.denied()
+        }
+        return this.orderedFamilies(families)
+    }
+
+    async previewSetupRevocations(
+        manager: EntityManager,
+        workspaceId: string,
+        receipts: NonNullable<PluginApplicationInstallation['roleSharing']>
+    ) {
+        const targets = await this.setupRevocations(manager, workspaceId, receipts)
+        for (const target of targets) {
+            await this.checkManagement(target.id, manager, receipts[target.id].addedGroupIds.length > 0, true)
+        }
+        return targets.map(({ id }) => id)
+    }
+
+    async revokeSetupSharing(
+        manager: EntityManager,
+        workspaceId: string | null | undefined,
+        receipts: NonNullable<PluginApplicationInstallation['roleSharing']>
+    ) {
+        const targets = await this.setupRevocations(manager, workspaceId, receipts)
+        const { canUseGroups } = this.setupCapabilities()
+        for (const target of targets) {
+            const prior = receipts[target.id]
+            const xpert = await this.lock(manager, target, prior.addedGroupIds.length > 0, true)
+            await this.applySetupGrants(manager, xpert, prior, null, canUseGroups)
+        }
+    }
+
     /** Runs in the installation transaction. Only the grants contributed by this setup can be removed. */
     async syncSetupSharing(
         manager: EntityManager,
@@ -417,7 +486,18 @@ export class AssistantSharingService {
         if (canUseGroups && groups.length !== groupIds.length)
             throw new BadRequestException(t('server-ai:Error.AssistantSharingInvalidGroups'))
 
-        const current = await this.familyGroups(xpert, manager)
+        return this.applySetupGrants(manager, xpert, previous, { userIds, groupIds }, canUseGroups)
+    }
+
+    private async applySetupGrants(
+        manager: EntityManager,
+        xpert: Xpert,
+        previous: SetupSharingReceipt,
+        desired: Selection | null,
+        canUseGroups: boolean
+    ): Promise<SetupSharingReceipt> {
+        const { userIds, groupIds } = desired ?? { userIds: [], groupIds: [] }
+        const current = await this.familyGroups(xpert, manager, desired === null)
         const personal = current.personal.filter((group) => group.managedBy === UserGroupManagedByEnum.XPERT_SHARING)
         const added = userIds.length
             ? (await this.grantPersonal(manager, xpert, current.family, userIds, UserGroupManagedByEnum.XPERT_SHARING))

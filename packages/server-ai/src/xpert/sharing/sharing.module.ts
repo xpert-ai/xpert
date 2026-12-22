@@ -4,7 +4,7 @@ import { Module } from '@nestjs/common'
 import { CqrsModule, CommandHandler, ICommandHandler } from '@nestjs/cqrs'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { UserGroupManagedByEnum } from '@xpert-ai/contracts'
-import { XpertWorkspaceModule } from '../../xpert-workspace/workspace.module'
+import { WorkspaceRuntimeModule } from '../../xpert-workspace/runtime/workspace-runtime.module'
 import { Xpert } from '../xpert.entity'
 import { AssistantSharingService } from './sharing.service'
 
@@ -16,7 +16,7 @@ export class GrantAssistantAccessHandler implements ICommandHandler<GrantAssista
     }
 }
 @Module({
-    imports: [TypeOrmModule.forFeature([Xpert]), XpertWorkspaceModule, CqrsModule],
+    imports: [TypeOrmModule.forFeature([Xpert]), WorkspaceRuntimeModule, CqrsModule],
     providers: [AssistantSharingService, PublishedXpertAccessService, GrantAssistantAccessHandler],
     exports: [AssistantSharingService, PublishedXpertAccessService]
 })

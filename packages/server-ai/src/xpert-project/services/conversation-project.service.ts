@@ -22,6 +22,7 @@ import { XpertProject } from '../entities/project.entity'
 import { XpertProjectFeatureGuard } from '../guards/project-feature.guard'
 import { XpertProjectContentService } from './project-content.service'
 import { XpertProjectTypeService } from './project-type.service'
+import { lockProjectInstallation } from './project-installation'
 import { XpertProjectXpertBindingService } from './project-xpert-binding.service'
 import { ConversationFileLink } from '../../file-understanding/entities/conversation-file-link.entity'
 import { AttachFileToConversationCommand } from '../../file-understanding/commands/attach-file-to-conversation.command'
@@ -195,6 +196,7 @@ export class ConversationProjectService {
                     transaction: { save: (entity) => manager.save(entity) }
                 }
             )
+            await lockProjectInstallation(manager, classification.applicationInstallationId)
             const project = await projects.save(
                 projects.create({
                     id: projectId,

@@ -1,3 +1,5 @@
+import { AssistantSharingService } from '../xpert/sharing/sharing.service'
+import { deleteApplicationWorkspace } from '../plugin-resource/application/application-workspace-reset'
 import { assertAuthoringUser } from '../shared/authoring-access'
 import { IUser, TXpertWorkspaceAccessPurpose, TXpertWorkspaceVisibility } from '@xpert-ai/contracts'
 import {
@@ -28,7 +30,8 @@ export class XpertWorkspaceService extends TenantOrganizationAwareCrudService<Xp
         @InjectRepository(UserOrganization)
         private readonly userOrganizationRepository: Repository<UserOrganization>,
         private readonly userOrganizationService: UserOrganizationService,
-        private readonly workspaceAccessService: XpertWorkspaceAccessService
+        private readonly workspaceAccessService: XpertWorkspaceAccessService,
+        private readonly sharing: AssistantSharingService
     ) {
         super(workspaceRepository)
     }
@@ -210,8 +213,24 @@ export class XpertWorkspaceService extends TenantOrganizationAwareCrudService<Xp
         return this.workspaceRepository.save(workspace)
     }
 
+    async assertCanResetApplicationWorkspace(id: string) {
+        const { workspace } = await this.workspaceAccessService.assertCanManage(id)
+        await this.checkUpdateAuthorization(id)
+        return workspace
+    }
+
     async deleteWorkspace(id: string) {
-        await this.workspaceAccessService.assertCanManage(id)
+        const { workspace } = await this.workspaceAccessService.assertCanManage(id)
+        if (workspace.settings?.system?.kind === 'plugin-app') {
+            await this.checkUpdateAuthorization(id)
+            const result = await deleteApplicationWorkspace(this.workspaceRepository.manager, workspace, this.sharing)
+            this.#logger.log({
+                event: 'application.workspace.legacy-delete',
+                workspaceId: id,
+                actor: RequestContext.currentUserId()
+            })
+            return result
+        }
         return super.delete(id)
     }
 

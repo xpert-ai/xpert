@@ -35,10 +35,13 @@ describe('installation bindings on managed projects', () => {
         canManage: true,
         applicationKey: '@vendor/plugin:orders'
     }
-    function managedProject() {
+    function managedProject(applicationInstallationId?: string) {
         const findOne = jest.fn()
         const service = new ProjectAccessRuntimeService(
-            { manager: { getRepository: () => ({ findOne }) } } as never,
+            {
+                findOne: async () => ({ applicationInstallationId }),
+                manager: { getRepository: () => ({ findOne }) }
+            } as never,
             {} as never,
             noAssistantPrincipal
         )
@@ -63,6 +66,15 @@ describe('installation bindings on managed projects', () => {
             })
         }
     )
+
+    it('never resolves a replacement installation for an old project', async () => {
+        const { service, findOne, request } = managedProject('old')
+        findOne.mockImplementation(async ({ where }) =>
+            where.id === 'old' ? null : { status: 'ready', xpertId: 'new' }
+        )
+        await expect(service.assertManage(request)).resolves.toEqual(project)
+        expect(findOne).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'old' }) }))
+    })
 
     it('keeps the published roles on an older ready installation with no saved settings', async () => {
         const { service, findOne, request } = managedProject()
@@ -91,7 +103,7 @@ describe('installation bindings on managed projects', () => {
             organizationSettings: settings
         })
         const service = new ProjectAccessRuntimeService(
-            { manager: { getRepository: () => ({ findOne }) } } as never,
+            { findOne: async () => ({ id: 'project-b' }), manager: { getRepository: () => ({ findOne }) } } as never,
             {} as never,
             noAssistantPrincipal
         )

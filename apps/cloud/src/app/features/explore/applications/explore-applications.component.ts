@@ -31,7 +31,11 @@ import {
 import { catchError, firstValueFrom, map, type Observable, of, shareReplay, tap } from 'rxjs'
 import { injectLanguage } from '@cloud/app/@core/providers/translate'
 import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
-import { PluginApplicationService } from '@cloud/app/@core/services/plugin-application.service'
+import {
+  PluginApplicationService,
+  type ManagementScope,
+  type ManagementList
+} from '@cloud/app/@core/services/plugin-application.service'
 import { MarketplacePluginActivation } from './marketplace-plugin-activation'
 import { Store } from '@cloud/app/@core/state'
 import { IconComponent } from '@cloud/app/@shared/avatar'
@@ -64,6 +68,13 @@ import {
 })
 export class ExploreApplicationsComponent {
   readonly search = input('')
+  readonly installationScope = input<string | null>(null)
+  readonly management = computed<ManagementScope | null>(() => {
+    const scope = this.installationScope()
+    return this.canInitialize() && (scope === 'organization' || scope === 'personal') ? scope : null
+  })
+  readonly scopes = ['organization', 'personal'] as const
+  readonly needsOrganization = computed(() => !!this.management() && this.scope.isTenant())
   readonly clearSearch = output<void>()
   private readonly api = inject(PluginApplicationService)
   private readonly store = inject(Store)
@@ -75,13 +86,14 @@ export class ExploreApplicationsComponent {
   private readonly language = injectLanguage()
   private readonly permissions = toSignal(this.store.userRolePermissions$)
   readonly activation = inject(MarketplacePluginActivation)
-  private readonly canInitialize = computed(() => {
+  readonly canInitialize = computed(() => {
     this.permissions()
     return this.store.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL)
   })
   readonly canInstall = computed(() => {
     this.permissions()
     return (
+      !this.management() &&
       !this.scope.isTenant() &&
       this.canInitialize() &&
       (this.store.hasPermission(AIPermissionsEnum.XPERT_EDIT) ||
@@ -97,8 +109,11 @@ export class ExploreApplicationsComponent {
     })
   }
   readonly cards = rxResource({
-    params: () => this.scope.key(),
-    stream: () => this.api.getCards()
+    params: () => (this.needsOrganization() ? undefined : { key: this.scope.key(), scope: this.management() }),
+    stream: ({ params }): Observable<ManagementList> =>
+      params.scope
+        ? this.api.managementList(params.scope)
+        : this.api.getCards().pipe(map((cards) => ({ cards, unavailable: [] })))
   })
   readonly market = rxResource({
     params: () => (this.canInstall() ? this.scope.key() : undefined),
@@ -107,12 +122,31 @@ export class ExploreApplicationsComponent {
   readonly rows = computed(() =>
     directoryApplications(
       this.cards.hasValue()
-        ? this.cards.value().filter((card) => card.status.status === 'ready' || this.canInitialize())
+        ? this.cards.value().cards.filter((card) => card.status.status === 'ready' || this.canInitialize())
         : [],
       this.cards.hasValue() && this.canInstall() && this.market.hasValue() ? this.market.value() : undefined,
       this.language() ?? this.i18n.currentLang
     )
   )
+  readonly unavailable = computed(() => {
+    const term = this.search().trim().toLocaleLowerCase()
+    if (!this.management() || !this.cards.hasValue() || this.category() || this.state()) return []
+    return this.cards
+      .value()
+      .unavailable.filter((row) => (row.pluginName + ' ' + row.appName).toLocaleLowerCase().includes(term))
+  })
+
+  async switchManagement(installationScope: ManagementScope | null) {
+    if (installationScope && this.scope.isTenant() && !(await this.scope.choose(true))) return
+    if (this.destroy.destroyed) return
+    this.state.set(null)
+    this.category.set(null)
+    await this.router.navigate(['/explore'], {
+      queryParams: { tab: 'agent-square', catalog: 'applications', installationScope },
+      queryParamsHandling: 'merge'
+    })
+  }
+
   readonly category = signal<PluginMarketplaceCategory | null>(null)
   readonly state = signal<ApplicationState | null>(null)
   readonly categoryOptions = computed(() => [null, ...this.categories()])
@@ -127,7 +161,14 @@ export class ExploreApplicationsComponent {
   private readonly missingCovers = signal(new Set<string>())
   private readonly covers = new Map<string, Observable<string | null>>()
   readonly directory = computed(() =>
-    partitionApplications(this.rows(), this.search(), this.category(), this.state(), this.missingCovers())
+    partitionApplications(
+      this.rows(),
+      this.search(),
+      this.category(),
+      this.state(),
+      this.missingCovers(),
+      !!this.management()
+    )
   )
   readonly officialPreviewSize = 4
   readonly showAllOfficial = signal(false)
@@ -184,12 +225,15 @@ export class ExploreApplicationsComponent {
   }
 
   canReconfigure(row: DirectoryApplication) {
-    return this.canInitialize() && canReconfigure(row.card?.status)
+    return !this.management() && this.canInitialize() && canReconfigure(row.card?.status)
   }
 
   details(row: DirectoryApplication, setup = false) {
     const installationScope =
-      setup && row.state === 'ready' ? (row.card?.status.installationScope ?? row.card?.application.scope) : undefined
+      this.management() ??
+      (row.card && (setup || row.state === 'ready')
+        ? (row.card.status.installationScope ?? row.card.application.scope)
+        : undefined)
     void this.router.navigate(['/explore/apps', row.item.appName], {
       queryParams: {
         plugin: row.item.pluginName,
@@ -210,10 +254,12 @@ export class ExploreApplicationsComponent {
     initialize: 'XP.Explore.AppDirectory.Initialize'
   }
   action(row: DirectoryApplication) {
+    if (this.management()) return 'XP.Explore.Lifecycle.Manage'
     return this.actionKeys[applicationAction(row.card?.status)]
   }
 
   async run(row: DirectoryApplication) {
+    if (this.management()) return this.details(row)
     const status = row.card?.status
     const action = applicationAction(status)
     if (action === 'install') return this.install(row)

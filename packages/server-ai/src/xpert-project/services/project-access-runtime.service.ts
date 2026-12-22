@@ -211,11 +211,22 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
         if (!input.includeApplicationBindings || !input.actor.organizationId || !access.applicationKey) return access
         const separator = access.applicationKey.lastIndexOf(':')
         if (separator < 1) return access
+        const project = await this.projects.findOne({
+            select: { id: true, applicationInstallationId: true },
+            where: {
+                id: input.projectId,
+                tenantId: input.actor.tenantId,
+                organizationId: input.actor.organizationId,
+                applicationKey: access.applicationKey
+            }
+        })
+        if (!project) throw new ForbiddenException(t('server-ai:Error.ProjectManagerRequired'))
         const installation = await this.projects.manager.getRepository(PluginApplicationInstallation).findOne({
             select: { status: true, errorCode: true, xpertId: true, resourceRefs: true, organizationSettings: true },
             where: {
                 tenantId: input.actor.tenantId,
                 organizationId: input.actor.organizationId,
+                ...(project.applicationInstallationId && { id: project.applicationInstallationId }),
                 scopeKey: input.actor.organizationId,
                 declaredScope: 'organization',
                 pluginName: access.applicationKey.slice(0, separator),

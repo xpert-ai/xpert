@@ -7,6 +7,7 @@ import { t } from 'i18next'
 import { omit } from 'lodash'
 import type { DeepPartial, Repository, EntityManager } from 'typeorm'
 import { XpertProject } from '../entities/project.entity'
+import { lockProjectInstallation } from './project-installation'
 import { XpertProjectXpertBindingService } from './project-xpert-binding.service'
 
 // Type the insert by its identity columns to avoid expanding TypeORM's recursive relations.
@@ -50,6 +51,7 @@ export async function createProjectWithAssistants(
         })
         try {
             await store.repository.manager.transaction(async (manager) => {
+                await lockProjectInstallation(manager, project.applicationInstallationId)
                 await insertProjectMembers(manager, project, members)
             })
             project.xperts = members
@@ -62,7 +64,7 @@ export async function createProjectWithAssistants(
         await store.initialize(project)
         return project
     }
-    const project = await store.create({
+    const input: DeepPartial<XpertProject> = {
         ...fields,
         ...(settings
             ? {
@@ -75,7 +77,22 @@ export async function createProjectWithAssistants(
             : {}),
         ownerId: RequestContext.currentUserId(),
         xperts: members.map((member) => ({ id: member.id }))
-    })
+    }
+    const project = input.applicationInstallationId
+        ? await store.repository.manager.transaction(async (manager) => {
+              await lockProjectInstallation(manager, input.applicationInstallationId)
+              const repository = manager.getRepository(XpertProject)
+              return repository.save(
+                  repository.create({
+                      ...omit(input, ['tenant', 'organization', 'createdBy', 'updatedBy']),
+                      tenantId: RequestContext.currentTenantId(),
+                      organizationId: RequestContext.getOrganizationId(),
+                      createdById: RequestContext.currentUserId(),
+                      updatedById: RequestContext.currentUserId()
+                  })
+              )
+          })
+        : await store.create(input)
     await store.initialize(project)
     return project
 }

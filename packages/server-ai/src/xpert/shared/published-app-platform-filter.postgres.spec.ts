@@ -40,7 +40,7 @@ integration('managed published Assistant boundary / PostgreSQL', () => {
             CREATE TEMP TABLE xpert (id uuid, "tenantId" uuid, "organizationId" uuid, "workspaceId" uuid, slug varchar) ON COMMIT DROP;
             CREATE TEMP TABLE knowledgebase (id uuid, "tenantId" uuid, "organizationId" uuid, "deletedAt" timestamptz) ON COMMIT DROP;
             CREATE TEMP TABLE plugin_application_installation (id uuid, "tenantId" uuid, "organizationId" uuid,
-                "workspaceId" varchar, "pluginName" varchar, "appName" varchar, status varchar, "resourceRefs" jsonb) ON COMMIT DROP;
+                "workspaceId" varchar, "pluginName" varchar, "appName" varchar, status varchar, "resourceRefs" jsonb, "archivedAt" timestamptz) ON COMMIT DROP;
             CREATE TEMP TABLE app_platform_delivery ("tenantId" uuid, "organizationId" uuid, "userId" uuid,
                 "readyAt" timestamptz, apps jsonb, configuration jsonb) ON COMMIT DROP`)
         await runner.query('INSERT INTO "role" VALUES ($1,$2)', [role, RolesEnum.APP_USER])
@@ -188,6 +188,10 @@ integration('managed published Assistant boundary / PostgreSQL', () => {
         const organization = jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(org)
         try {
             expect(await appPlatformKnowledgeIds(runner.manager, workspace)).toEqual([library])
+            await runner.query('UPDATE pg_temp.plugin_application_installation SET "archivedAt"=now()')
+            expect(await visible()).toEqual([])
+            expect(await appPlatformKnowledgeIds(runner.manager, workspace)).toEqual([])
+            await runner.query('UPDATE pg_temp.plugin_application_installation SET "archivedAt"=NULL')
             await runner.query('UPDATE pg_temp.role_permission SET enabled=false')
             expect(await appPlatformKnowledgeIds(runner.manager, workspace)).toEqual([])
             await runner.query('UPDATE pg_temp.role_permission SET enabled=true')

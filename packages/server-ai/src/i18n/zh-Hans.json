@@ -462,6 +462,8 @@
         "GroupInputInvalid": "群消息或请求格式无效。",
         "GroupMessageConflict": "此群消息当前无法发送。",
         "ApplicationSetupScopeRequired": "请先选择组织，再配置应用。",
+        "ApplicationResetChanged": "应用绑定或重置影响已变化，或预览已过期。请刷新后重新查看影响。",
+        "ApplicationWorkspaceProjectInUse": "此工作空间仍有关联项目，暂时无法删除。请先迁移项目。",
         "ApplicationSetupConflict": "应用状态已变化，或其工作空间已包含其他资源。请刷新配置后重试。",
         "WorkspaceIdInvalid": "需要有效的工作空间 ID。",
         "ApplicationToolsetDependencyInvalid": "应用的工具集依赖声明无效或存在冲突。",

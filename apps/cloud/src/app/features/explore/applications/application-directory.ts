@@ -156,15 +156,17 @@ export function partitionApplications(
   search: string,
   category: PluginMarketplaceCategory | null,
   state: ApplicationState | null,
-  missingCovers?: ReadonlySet<string>
+  missingCovers?: ReadonlySet<string>,
+  management = false
 ) {
   const term = search.trim()
   const filtering = !!(term || category || state)
-  const featured = filtering
-    ? []
-    : featuredIds.flatMap((id) =>
-        rows.filter((row) => row.item.id === id && row.card?.hasCardImages && !missingCovers?.has(id))
-      )
+  const featured =
+    filtering || management
+      ? []
+      : featuredIds.flatMap((id) =>
+          rows.filter((row) => row.item.id === id && row.card?.hasCardImages && !missingCovers?.has(id))
+        )
   const more = rows.filter((row) => !featured.includes(row) && matchesApplication(row, term, category, state))
   const groups = (['official', 'community', 'installed'] as const)
     .map((key) => ({ key, rows: more.filter((row) => row.group === key) }))

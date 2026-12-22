@@ -49,6 +49,7 @@ describe('first-send Project creation', () => {
     const access = jest.fn()
     const feature = jest.fn()
     const classification = jest.fn()
+    const lookupInstallation = jest.fn()
     const transactionalSave = jest.fn(async (entity: object) => entity)
     let service: ConversationProjectService
 
@@ -81,6 +82,7 @@ describe('first-send Project creation', () => {
         })
         const manager = Object.assign(new EntityManager(undefined), {
             save: transactionalSave,
+            findOne: lookupInstallation,
             getRepository: jest.fn((entity) =>
                 entity === ChatConversation
                     ? { findOneOrFail: locked, findOneByOrFail: bound, query, save: saveConversation }
@@ -146,6 +148,26 @@ describe('first-send Project creation', () => {
         expect(query).toHaveBeenCalledWith(expect.stringContaining('NOT EXISTS'), ['conversation', 'project'])
         expect(initialize).toHaveBeenCalledTimes(1)
         expect(configureApplicationDefaults).toHaveBeenCalledWith(expect.objectContaining({ id: 'project' }), [xpert])
+    })
+
+    it('rejects a stale application binding before saving the first project or linking the conversation', async () => {
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('human')
+        classification.mockResolvedValue({
+            classification: { applicationKey: 'bids', projectTypeKey: 'tender', applicationInstallationId: 'stale' },
+            name: 'Tender'
+        })
+        lookupInstallation.mockResolvedValue(null)
+        await expect(service.prepare(conversation, xpert)).rejects.toMatchObject({ status: 409 })
+        expect(lookupInstallation).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({
+                lock: { mode: 'pessimistic_read' },
+                where: expect.arrayContaining([expect.objectContaining({ id: 'stale', status: 'ready' })])
+            })
+        )
+        expect(save).not.toHaveBeenCalled()
+        expect(query).not.toHaveBeenCalled()
+        expect(initialize).not.toHaveBeenCalled()
     })
 
     it.each(['create', 'confirm'] as const)('initializes recursive optional members through %s', async (mode) => {

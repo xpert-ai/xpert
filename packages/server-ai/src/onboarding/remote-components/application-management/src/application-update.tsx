@@ -8,11 +8,13 @@ import { watchRelease, type ReleaseState } from './application-release'
 
 export function ApplicationUpdate({
     item,
+    updateFocus,
     disabled,
     labels: { t, text },
     onComplete
 }: {
     item: ApplicationOverview
+    updateFocus?: number
     disabled?: boolean
     labels: Labels
     onComplete: () => void
@@ -33,10 +35,19 @@ export function ApplicationUpdate({
         control.current = watcher
         return watcher.dispose
     }, [pluginName, appName, installationScope])
+    const button = useRef<HTMLButtonElement>(null)
+    const lastFocus = useRef(0)
+    useEffect(() => {
+        if (!updateFocus || lastFocus.current === updateFocus || disabled || loading || sending) return
+        lastFocus.current = updateFocus
+        button.current?.focus()
+        button.current?.scrollIntoView({ block: 'center' })
+    }, [updateFocus, disabled, loading, sending])
     const running = sending || receipt?.status === 'running'
     return (
         <section className="space-y-2 text-sm lg:text-right">
             <Button
+                ref={button}
                 variant="outline"
                 title={t('updateHint')}
                 disabled={disabled || loading || sending}

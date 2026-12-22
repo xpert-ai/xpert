@@ -620,6 +620,56 @@ describe('application primary model selection', () => {
         }
     )
 
+    it('presents a missing workspace with an interrupted release as pending', async () => {
+        const f = fixture({ existing: true, workspaceMissing: true, primaryRequired: false })
+        const stale = await f.installationRepo.findOne()
+        f.xpertRepo.findOne.mockResolvedValue(null)
+        Object.assign(stale, {
+            updateRelease: {
+                operationId: '6d3b8669-b21e-4c54-9fc9-452a0116dc10',
+                status: 'running',
+                updatedAt: '2026-10-01T00:00:00.000Z',
+                receipt: null,
+                errorCode: null
+            }
+        })
+        const detail = await f.service.getDetail(input.pluginName, input.appName)
+        expect(detail.status.status).toBe('not_installed')
+    })
+
+    it.each(['ready', 'initializing'] as const)(
+        'presents a %s installation with a deleted workspace as pending without persisting degradation',
+        async (status) => {
+            const f = fixture({ existing: true, workspaceMissing: true, primaryRequired: false })
+            Object.assign(await f.installationRepo.findOne(), { status })
+            f.xpertRepo.exists.mockResolvedValue(false)
+            f.xpertRepo.findOne.mockResolvedValue(null)
+            const detail = await f.service.getDetail(input.pluginName, input.appName)
+            expect(detail.status.status).toBe('not_installed')
+            expect(detail.status).not.toHaveProperty('workspaceId')
+            expect(detail.status).not.toHaveProperty('xpertId')
+            expect(f.installationRepo.update).not.toHaveBeenCalled()
+        }
+    )
+
+    it('returns a fresh setup for a legacy deleted workspace without writing or probing the old assistant', async () => {
+        const { service, installationRepo } = fixture({ existing: true, workspaceMissing: true })
+        const canUpdate = jest.fn().mockRejectedValue(new Error('stale assistant'))
+        Object.assign(service, { applicationUpdates: { canUpdate } })
+        const detail = await service.getDetail(input.pluginName, input.appName)
+        expect(detail.status).toEqual({
+            appId: '@acme/app:example',
+            installationScope: 'organization',
+            initializationAccess: 'allowed',
+            status: 'not_installed'
+        })
+        expect(detail.canUpdate).toBe(false)
+        expect(detail.preflight.modelRequirements.primary).toBe(true)
+        expect(canUpdate).not.toHaveBeenCalled()
+        expect(installationRepo.update).not.toHaveBeenCalled()
+        expect(installationRepo.save).not.toHaveBeenCalled()
+    })
+
     it('requires a model before replacing a missing workspace whose old Assistant cannot be reused', async () => {
         const { initialize, workspaceService } = fixture({ existing: true, workspaceMissing: true })
         await expect(initialize()).rejects.toThrow(message)

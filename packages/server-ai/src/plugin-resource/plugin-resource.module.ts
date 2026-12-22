@@ -1,3 +1,6 @@
+import { ApplicationManagementController } from './application-management/application-management.controller'
+import { ApplicationManagementService } from './application-management/application-management.service'
+import { AssistantSharingModule } from '../xpert/sharing/sharing.module'
 import { Organization } from '@xpert-ai/server-core'
 import { NotificationChannelsModule } from '../user-notification/channels/notification-channels.module'
 import { ApplicationNotificationsService } from './application-setup/application-notifications.service'
@@ -135,6 +138,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         forwardRef(() => XpertModule),
         XpertTemplateModule,
         AssistantAppointmentModule,
+        AssistantSharingModule,
         forwardRef(() => SkillPackageModule),
         forwardRef(() => XpertToolsetModule),
         forwardRef(() => XpertWorkspaceModule),
@@ -144,6 +148,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         McpPublicationModule
     ],
     controllers: [
+        ApplicationManagementController,
         ApplicationModelSetupController,
         PluginResourceController,
         PluginApplicationController,
@@ -152,6 +157,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         AppPlatformController
     ],
     providers: [
+        ApplicationManagementService,
         ApplicationNotificationsService,
         ApplicationModelSetupService,
         ApplicationModelReaderService,

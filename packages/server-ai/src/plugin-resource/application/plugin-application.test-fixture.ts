@@ -1,3 +1,5 @@
+import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
+import { SYSTEM_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
 import { PluginApplicationService } from './plugin-application.service'
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
 
@@ -12,6 +14,7 @@ export function withToolsets(service: PluginApplicationService) {
             service['queryBus']
         ),
         initializationLocks: { run: async (_key: string, action: () => Promise<unknown>) => action() },
+        applicationSetup: { resetRemovedWorkspace: jest.fn() },
         applicationAccess: {
             assertMembership: jest.fn().mockResolvedValue(undefined),
             assertCanInitialize: jest.fn().mockResolvedValue(undefined)
@@ -25,4 +28,46 @@ export function withToolsets(service: PluginApplicationService) {
         }
     })
     return service
+}
+
+export function createService(
+    contents: unknown[],
+    scopeKey = SYSTEM_GLOBAL_SCOPE,
+    queryBus: { execute?: (query: object) => Promise<unknown> } = {},
+    marketplace: object = {}
+) {
+    return withToolsets(
+        new PluginApplicationService(
+            {} as never,
+            { validate: jest.fn(), save: jest.fn() } as never,
+            { findOne: jest.fn().mockResolvedValue(null) } as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {
+                execute: (query: object) =>
+                    query instanceof ListAgentPluginApplicationsQuery ? Promise.resolve([]) : queryBus.execute?.(query)
+            } as never,
+            {} as never,
+            [
+                {
+                    name: '@acme/plugin-example-app',
+                    packageName: '@acme/plugin-example-app@0.2.2',
+                    scopeKey,
+                    instance: {
+                        meta: {
+                            name: '@acme/plugin-example-app',
+                            version: '0.2.2',
+                            targetAppMeta: {
+                                xpert: { marketplace: { ...marketplace, contents } }
+                            }
+                        }
+                    }
+                }
+            ] as never
+        )
+    )
 }

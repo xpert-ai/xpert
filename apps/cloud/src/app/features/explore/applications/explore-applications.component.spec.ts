@@ -25,6 +25,7 @@ describe('Explore application actions', () => {
     const scope = { key: signal('org-a'), isTenant: signal(tenant), organizationName: signal('Acme') }
     const api = {
       getCards: jest.fn(() => of(cards)),
+      managementList: jest.fn(() => of({ cards, unavailable: [{ appName: 'old', pluginName: 'plugin' }] })),
       getCardImages: jest.fn(() => of({ cover: '/app/screenshot.webp', icon: null })),
       getMarketplaceApplications: jest.fn(() =>
         of({ items: [{ name: 'pkg', level: 'organization', contributions: [{ name: 'app', type: 'app' }] }] })
@@ -56,7 +57,7 @@ describe('Explore application actions', () => {
     fixture.detectChanges()
     await fixture.whenStable()
     const component = fixture.componentInstance
-    return { component, api, confirm, setup, scope, grants, router: TestBed.inject(Router) }
+    return { fixture, component, api, confirm, setup, scope, grants, router: TestBed.inject(Router) }
   }
 
   const pluginName = '@xpert-ai/plugin-live-dashboard'
@@ -98,6 +99,37 @@ describe('Explore application actions', () => {
     expect(router.navigate).toHaveBeenLastCalledWith(['/chat/x', 'active', 'c'])
     grants.next([])
     expect(component.canReconfigure(row)).toBe(false)
+  })
+
+  it('keeps the exact management scope when switching and opens details without preparing a workspace', async () => {
+    const { fixture, component, router, api } = await render(undefined, false, [featured])
+    for (const installationScope of ['organization', 'personal']) {
+      fixture.componentRef.setInput('installationScope', installationScope)
+      fixture.detectChanges()
+      await fixture.whenStable()
+      expect(api.managementList).toHaveBeenLastCalledWith(installationScope)
+      expect(component.unavailable()).toEqual([{ appName: 'old', pluginName: 'plugin' }])
+      expect(component.directory().featured).toHaveLength(0)
+      const row = component.rows()[0]
+      expect(component.action(row)).toBe('XP.Explore.Lifecycle.Manage')
+      await component.run(row)
+      expect(router.navigate).toHaveBeenLastCalledWith(['/explore/apps', appName], {
+        queryParams: { plugin: pluginName, installationScope }
+      })
+    }
+    expect(api.getMarketplaceApplications).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not load management data for a tenant scope or after permission loss', async () => {
+    const { fixture, component, api, grants } = await render(undefined, true)
+    fixture.componentRef.setInput('installationScope', 'organization')
+    fixture.detectChanges()
+    await fixture.whenStable()
+    expect(component.needsOrganization()).toBe(true)
+    grants.next([])
+    fixture.detectChanges()
+    expect(component.management()).toBeNull()
+    expect(api.managementList).not.toHaveBeenCalled()
   })
 
   it('shares the real cover across filters and refreshes it for a new image revision', async () => {
@@ -158,7 +190,7 @@ describe('Explore application actions', () => {
     if (!setupRow) throw new Error('Expected a loaded application requiring setup')
     await component.run(setupRow)
     expect(router.navigate).toHaveBeenCalledWith(['/explore/apps', 'pending'], {
-      queryParams: { plugin: 'p', setup: 1 }
+      queryParams: { plugin: 'p', setup: 1, installationScope: 'organization' }
     })
     grants.next([])
     expect(component.rows().map((r) => r.item.id)).toEqual(['p:assistant'])

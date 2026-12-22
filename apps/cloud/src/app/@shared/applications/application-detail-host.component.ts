@@ -1,4 +1,4 @@
-import { Component, Injectable, computed, effect, inject, input, output, signal } from '@angular/core'
+import { Component, Injectable, computed, effect, inject, input, output, signal, viewChild } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { of, throwError } from 'rxjs'
 import { z } from 'zod/v3'
@@ -98,8 +98,24 @@ export class ApplicationDetailHostComponent {
   readonly failed = signal(false)
   private readonly retry = signal(0)
   private readonly revision = signal(0)
+  private readonly updateFocus = signal(0)
+  private readonly renderer = viewChild(RemoteComponentRendererComponent)
+  focusUpdate() {
+    if (!this.detail().canUpdate || this.disabled()) return
+    // The dialog restores focus to the reset trigger. Focus the isolated frame
+    // from the host before asking its document to focus the update button.
+    const frame = this.renderer()?.frame()?.nativeElement
+    frame?.focus({ preventScroll: true })
+    frame?.scrollIntoView({ block: 'start' })
+    this.updateFocus.update((value) => value + 1)
+  }
   readonly query = computed(() => ({
-    parameters: { overview: true, revision: this.revision(), disabled: this.disabled() }
+    parameters: {
+      overview: true,
+      revision: this.revision(),
+      disabled: this.disabled(),
+      updateFocus: this.updateFocus()
+    }
   }))
   reload() {
     this.retry.update((n) => n + 1)
@@ -143,6 +159,7 @@ export class ApplicationDetailHostComponent {
     })
     effect(() => {
       this.detail()
+      this.updateFocus.set(0)
       this.revision.update((n) => n + 1)
     })
     effect((cleanup) => {

@@ -1,4 +1,4 @@
-import { RequestScopeLevel } from '@xpert-ai/contracts'
+import { AiFeatureEnum, RequestScopeLevel } from '@xpert-ai/contracts'
 import {
   OverlayAnimation1,
   ThemesEnum,
@@ -129,14 +129,19 @@ export class HeaderUserComponent {
     return this.canUseEntryGuide() && this.store.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL)
   })
   openOrganizationApplications() {
-    return this.router.navigate(['/organization/setup'], { queryParams: { task: 'applications' } })
+    if (!this.store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_MARKETPLACE)) {
+      return this.router.navigate(['/organization/setup'], { queryParams: { task: 'applications' } })
+    }
+    return this.router.navigate(['/explore'], {
+      queryParams: { tab: 'agent-square', catalog: 'applications', installationScope: 'organization' }
+    })
   }
 
   readonly firstLetter = computed(() => new UserPipe().transform(this.user())?.[0].toUpperCase())
 
   constructor() {
     effect(() => {
-      this.user()?.imageUrl
+      this.user()
       this.avatarImageFailed.set(false)
     })
   }

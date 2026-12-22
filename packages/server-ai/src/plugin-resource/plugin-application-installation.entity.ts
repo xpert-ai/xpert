@@ -10,7 +10,7 @@ import {
     PluginApplicationScope
 } from '@xpert-ai/contracts'
 import { TenantOrganizationBaseEntity } from '@xpert-ai/server-core'
-import { Check, Column, Entity, ForeignKey, Index } from 'typeorm'
+import { Check, Column, DeleteDateColumn, Entity, ForeignKey, Index } from 'typeorm'
 
 /**
  * Control-plane record for one governed plugin App installation.
@@ -24,12 +24,19 @@ import { Check, Column, Entity, ForeignKey, Index } from 'typeorm'
 )
 @ForeignKey('user', ['ownerUserId'], ['id'], { name: 'FK_plugin_application_owner', onDelete: 'RESTRICT' })
 @Index('IDX_plugin_application_owner', ['tenantId', 'organizationId', 'ownerUserId'])
-@Index(['tenantId', 'pluginName', 'appName', 'scopeKey'], { unique: true })
+@Index('IDX_plugin_application_active_scope', ['tenantId', 'pluginName', 'appName', 'scopeKey'], {
+    unique: true,
+    where: '"archivedAt" IS NULL'
+})
 @Index(['tenantId', 'organizationId', 'status'])
 export class PluginApplicationInstallation
     extends TenantOrganizationBaseEntity
     implements IPluginApplicationInstallation
 {
+    /** Only explicit historical queries may read a retired installation. */
+    @DeleteDateColumn({ type: 'timestamptz', nullable: true, select: false })
+    archivedAt?: Date | null
+
     @Column({
         type: 'jsonb',
         nullable: true,
