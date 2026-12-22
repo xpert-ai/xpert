@@ -447,7 +447,7 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
                         'Project changed before execution admission'
                     )
             }
-            if (['busy', 'pausing', 'paused'].includes(thread.status))
+            if (thread.runControl || thread.operation || ['busy', 'pausing', 'paused'].includes(thread.status))
                 throw threadControlConflict(
                     'ThreadHasActiveOperation',
                     'Thread already has a running or paused operation.'

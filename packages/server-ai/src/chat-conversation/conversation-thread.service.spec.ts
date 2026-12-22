@@ -123,8 +123,13 @@ describe('ChatConversationThreadService', () => {
         expect(find.mock.calls[2][0].where.id).toEqual(expect.objectContaining({ _value: ['internal', 'answer'] }))
     })
 
-    it.each(['pausing', 'paused'])('blocks automatic or user run admission while %s', async (status) => {
-        const thread = { id: 'row', threadId: 'thread', status } as ChatConversationThread
+    it.each(['pausing', 'paused', 'interrupted'])('blocks automatic or user run admission while %s', async (status) => {
+        const thread = {
+            id: 'row',
+            threadId: 'thread',
+            status,
+            ...(status === 'interrupted' ? { operation: { tasks: [] } } : {})
+        } as ChatConversationThread
         const save = jest.fn()
         const manager = {
             query: jest.fn(),
