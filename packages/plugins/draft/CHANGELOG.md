@@ -1,5 +1,16 @@
 # @xpert-ai/plugin-draft
 
+## 12.1.9
+
+### Patch Changes
+
+- b8223da: Upgrade ChatKit UI and types to 0.33.1. Match plan approvals to their tool calls,
+  keep Workbench recovery available after project access is denied, and refresh
+  stale widgets without interrupting an active reply.
+- Updated dependencies [b8223da]
+  - @xpert-ai/contracts@3.44.2
+  - @xpert-ai/plugin-sdk@3.44.2
+
 ## 12.1.8
 
 ### Patch Changes
