@@ -1,5 +1,5 @@
-import { AIPermissionsEnum, type XpertViewHostContext } from '@xpert-ai/contracts'
-import type { PublicPluginView, PublicPluginViews } from '@xpert-ai/server-core'
+import { AGENT_WORKBENCH_SLOT, AIPermissionsEnum, type XpertViewHostContext } from '@xpert-ai/contracts'
+import type { PublicPluginView, PublicPluginViews, RestrictedViewPresentation } from '@xpert-ai/server-core'
 import { projectViewActions } from '../xpert-project/services/project-action.policy'
 
 const slot = 'project.content'
@@ -13,9 +13,13 @@ export class ProjectPluginReads {
     readonly permissions = new Set<ReturnType<typeof pluginReadKey>>()
     readonly views = new Map<string, PublicPluginView>()
 
-    private constructor(declarations: PublicPluginView[]) {
+    private constructor(declarations: PublicPluginView[], expectedSlot = slot) {
         for (const view of declarations) {
-            if (view.slot !== slot || projectViewActions.some((builtin) => builtin.viewKey === view.viewKey)) continue
+            if (
+                view.slot !== expectedSlot ||
+                (expectedSlot === slot && projectViewActions.some((builtin) => builtin.viewKey === view.viewKey))
+            )
+                continue
             this.views.set(view.viewKey, view)
             this.permissions.add(pluginReadKey(view))
             for (const key of view.actions.keys()) this.permissions.add(pluginReadKey(view, key))
@@ -28,6 +32,22 @@ export class ProjectPluginReads {
         if (!catalog) return this.empty
         const views = await catalog.list(context, slot, AIPermissionsEnum.XPERT_PROJECT_VIEW, viewKey)
         return new ProjectPluginReads(views)
+    }
+
+    static async workbench(
+        catalog: PublicPluginViews,
+        context: XpertViewHostContext,
+        presentation: RestrictedViewPresentation,
+        viewKey?: string
+    ) {
+        const views = await catalog.list(
+            context,
+            AGENT_WORKBENCH_SLOT,
+            AIPermissionsEnum.CHAT_VIEW,
+            viewKey,
+            presentation
+        )
+        return new ProjectPluginReads(views, AGENT_WORKBENCH_SLOT)
     }
 
     allows(action: string) {

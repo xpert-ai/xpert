@@ -1,6 +1,6 @@
 import { INestApplication, BadRequestException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import type { AnalyticsBinding, AnalyticsSourceRef } from '@xpert-ai/contracts'
 import {
     AnalyticsProviderRegistry,
@@ -104,6 +104,7 @@ describe('one Analytics Runtime for governed sources', () => {
             controllers: [AnalyticsController],
             providers: [
                 AnalyticsRuntimeService,
+                { provide: QueryBus, useValue: { execute: jest.fn() } },
                 { provide: CommandBus, useValue: { execute: groupBinding } },
                 { provide: AnalyticsProviderRegistry, useValue: { list } },
                 {
@@ -352,7 +353,8 @@ describe('one Analytics Runtime for governed sources', () => {
                     list: async () => [{ source, name: 'Private script', providers: [restricted] }]
                 }
             ],
-            app.get(CommandBus)
+            app.get(CommandBus),
+            app.get(QueryBus)
         )
         expect((await service.list(actor))[0].providers[0].sharing).toEqual(restricted.sharing)
         register.mockReturnValue([{ ...provider, descriptor: restricted }])
@@ -371,7 +373,8 @@ describe('one Analytics Runtime for governed sources', () => {
                     ]
                 }
             ],
-            app.get(CommandBus)
+            app.get(CommandBus),
+            app.get(QueryBus)
         )
         expect((await publicSource.list(actor))[0].providers[0].sharing?.mode).toBe('owner_only')
     })
@@ -578,6 +581,7 @@ describe('one Analytics Runtime for governed sources', () => {
                 ) => Pick<AnalyticsQueryProvider, 'execute' | 'discover'>
             } = require(process.env.ANALYTICS_DATAX_CLIENT_MODULE)
             const client = new clientModule.DataXpertAnalyticsClient({
+                get: () => undefined,
                 require: () => ({
                     createScopedApi: () => ({ getToken: async () => ({ token: 'private-viewer-token' }) })
                 })

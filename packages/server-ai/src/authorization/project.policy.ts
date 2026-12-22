@@ -61,7 +61,8 @@ export class ProjectAssistantRuntimeAccess {
         readonly subjectId: string,
         readonly assistantId: string,
         readonly project: ProjectRuntimeProject,
-        readonly role: ProjectRuntimeRole
+        readonly role: ProjectRuntimeRole,
+        readonly workbench?: ProjectPluginReads
     ) {}
 }
 
@@ -108,10 +109,14 @@ export class ProjectPolicy implements ResourceAccessPolicy {
     async resolve({ subject, resource, action, context }: AuthorizationInput): Promise<ProjectGrant | undefined> {
         if (resource.kind !== 'project' || !('projectId' in resource) || !resource.projectId) return
         const { projectId } = resource
-        if (action === ProjectOperations.UseAssistantRuntime && !context.http) {
+        if (!context.http && context.access instanceof ProjectAssistantRuntimeAccess) {
             const access = context.access
             if (
-                !(access instanceof ProjectAssistantRuntimeAccess) ||
+                action !== ProjectOperations.UseAssistantRuntime &&
+                (!isPublicVisitorSession(subject) || !access.workbench?.allows(action))
+            )
+                return
+            if (
                 access.subjectId !== subject.id ||
                 access.project.id !== projectId ||
                 !access.assistantId.trim() ||

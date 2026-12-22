@@ -1,3 +1,5 @@
+import { XpertProjectFeatureGuard } from '../xpert-project/guards/project-feature.guard'
+import { allowedProjectActions } from './projects/project-runtime-actions'
 import { loadRoleSnapshots } from '../copilot/llm-defaults'
 import { AssistantOperations } from '../authorization/assistant-operations'
 import { usesRuntimePresentation } from './runtime-presentation'
@@ -66,7 +68,8 @@ export class AssistantsController {
         private readonly commandBus: CommandBus,
         private readonly assistantModelSelectionService: AssistantModelSelectionService,
         private readonly queryBus: QueryBus,
-        @Inject(AuthorizationService) private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>
+        @Inject(AuthorizationService) private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>,
+        @Inject(XpertProjectFeatureGuard) private readonly projectFeature: Pick<XpertProjectFeatureGuard, 'isEnabled'>
     ) {}
 
     @Post('search')
@@ -130,7 +133,11 @@ export class AssistantsController {
         }
         const xpert = resolveRuntimeXpert(sourceXpert, parseQueryBoolean(isDraft))
         const capabilities = await this.commandBus.execute(new GetRuntimeCapabilitiesCommand(xpert, id, projectId))
-        return { ...capabilities, allowedActions: await allowedRuntimeActions(this.authorization, id) }
+        const [runtime, projects] = await Promise.all([
+            allowedRuntimeActions(this.authorization, id),
+            allowedProjectActions(id, this.projectFeature)
+        ])
+        return { ...capabilities, allowedActions: [...runtime, ...projects] }
     }
 
     @Get(':id/models')

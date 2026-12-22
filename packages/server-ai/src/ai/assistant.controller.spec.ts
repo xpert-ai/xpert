@@ -57,7 +57,8 @@ function createController(
             setPreference: jest.fn()
         } as unknown as ConstructorParameters<typeof AssistantsController>[2],
         { execute: jest.fn() } as never,
-        { evaluateMany: jest.fn().mockResolvedValue({}) }
+        { evaluateMany: jest.fn().mockResolvedValue({}) },
+        { isEnabled: jest.fn().mockResolvedValue(false) }
     )
 }
 
@@ -76,9 +77,14 @@ describe('AssistantsController', () => {
             findAccessiblePublishedXperts: jest.fn().mockResolvedValue([assistant])
         }
         const queryBus = { execute: jest.fn().mockResolvedValue(1000000) }
-        const controller = new AssistantsController(access as never, {} as never, {} as never, queryBus as never, {
-            evaluateMany: jest.fn()
-        })
+        const controller = new AssistantsController(
+            access as never,
+            {} as never,
+            {} as never,
+            queryBus as never,
+            { evaluateMany: jest.fn() },
+            { isEnabled: jest.fn().mockResolvedValue(false) }
+        )
         expect(await controller.getOne('assistant')).toMatchObject({
             metadata: { context_size: 1000000 },
             config: { configurable: { context_size: 1000000 } }
@@ -92,6 +98,7 @@ describe('AssistantsController', () => {
         expect(primary).not.toHaveProperty('options')
     })
     it('keeps technical credentials on published presentation even with authoring role permissions', async () => {
+        const apiKey = { token: 'fixture', tenantId: 'tenant', userId: 'technical', resourceScope: null }
         const principal: IApiPrincipal = {
             id: 'technical',
             tenantId: 'tenant',
@@ -99,7 +106,7 @@ describe('AssistantsController', () => {
             principalType: 'api_key',
             apiKeyUserId: 'technical',
             resourceScope: { kind: 'assistant', xpertId: 'assistant' },
-            apiKey: { token: 'fixture', tenantId: 'tenant', userId: 'technical' }
+            apiKey
         }
         jest.spyOn(RequestContext, 'currentUser').mockReturnValue(principal)
         const access = {
@@ -117,7 +124,8 @@ describe('AssistantsController', () => {
             commands as never,
             {} as never,
             { execute: jest.fn() } as never,
-            { evaluateMany: jest.fn().mockResolvedValue({}) }
+            { evaluateMany: jest.fn().mockResolvedValue({}) },
+            { isEnabled: jest.fn().mockResolvedValue(false) }
         )
         await expect(controller.getRuntimeCapabilities('assistant', true)).rejects.toMatchObject({ status: 403 })
         expect(commands.execute).not.toHaveBeenCalled()
@@ -136,7 +144,8 @@ describe('AssistantsController', () => {
             commands as never,
             {} as never,
             { execute: jest.fn() } as never,
-            { evaluateMany: jest.fn().mockResolvedValue({}) }
+            { evaluateMany: jest.fn().mockResolvedValue({}) },
+            { isEnabled: jest.fn().mockResolvedValue(false) }
         )
         await expect(controller.getRuntimeCapabilities('assistant', true)).rejects.toMatchObject({ status: 403 })
         expect(commands.execute).not.toHaveBeenCalled()
@@ -164,7 +173,8 @@ describe('AssistantsController', () => {
                 typeof AssistantsController
             >[2],
             { execute: jest.fn() } as never,
-            { evaluateMany: jest.fn().mockResolvedValue({}) }
+            { evaluateMany: jest.fn().mockResolvedValue({}) },
+            { isEnabled: jest.fn().mockResolvedValue(false) }
         )
 
         await controller.getRuntimeCapabilities('assistant-1', undefined, 'project-1')

@@ -6,6 +6,8 @@ import {
 	type XpertViewHostContext
 } from '@xpert-ai/contracts'
 import { SYSTEM_GLOBAL_SCOPE, ViewExtensionProviderRegistry, type StrategySource } from '@xpert-ai/plugin-sdk'
+import type { RestrictedViewPresentation } from './host-definition.interface'
+import { restrictedViewContext } from './view-host-permissions'
 import { ViewHostDefinitionRegistry } from './host-definition.registry'
 import { isPublicPluginRead } from './view-access.schema'
 import { isManifestActiveForContext, normalizeManifest } from './view-extension.utils'
@@ -57,7 +59,8 @@ export class PublicPluginViews {
 		base: XpertViewHostContext,
 		slot: string,
 		permission: string,
-		requestedView?: string
+		requestedView?: string,
+		presentation?: RestrictedViewPresentation
 	): Promise<PublicPluginView[]> {
 		if (!base.organizationId) return []
 		const definition = this.hosts.get(base.hostType)?.slots.find((item) => item.key === slot)
@@ -79,7 +82,7 @@ export class PublicPluginViews {
 				locale: base.locale,
 				permissions: [permission],
 				slots: [definition],
-				hostState: { restricted: true }
+				...restrictedViewContext(presentation)
 			}
 			try {
 				if (!(await provider.supports(context))) continue

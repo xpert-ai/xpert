@@ -131,6 +131,11 @@ export class AssistantPolicy implements ResourceAccessPolicy {
             const { hostType, hostId } = context.http.params
             if (hostType !== 'agent' || hostId !== resource.xpertId) return
         } else if (!assistantActions.has(action)) return
-        return { resourceId: resource.xpertId, role: 'visitor', permission: AIPermissionsEnum.CHAT_VIEW }
+        return {
+            resourceId: resource.xpertId,
+            role: 'visitor',
+            permission: AIPermissionsEnum.CHAT_VIEW,
+            ...(workbenchActions.has(action) && { cacheControl: 'no-store' as const })
+        }
     }
 }

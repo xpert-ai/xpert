@@ -8,6 +8,7 @@ import { AIPermissionsEnum, type XpertViewHostContext, type XpertViewHostAccessL
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import type {
     PublicPluginViews,
+    RestrictedViewAccess,
     ViewAuthorization,
     ViewHostAccess,
     ViewHostPermissions,
@@ -17,7 +18,7 @@ import { configurationHostState } from '../../authorization/project-configuratio
 import { projectMemberActions } from '../../authorization/project-member-actions'
 import { authorizedVisitorAccess, currentProjectPluginReads } from '../../authorization/project.policy'
 import { ForbiddenException } from '@nestjs/common'
-import { withProjectViewRead } from '../../xpert-project/services/project-view-read-access'
+import { withProjectViewRead, type ProjectReadAudience } from '../../xpert-project/services/project-view-read-access'
 import type { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
 
 export async function resolveProjectViewAccess(
@@ -42,22 +43,12 @@ export async function resolveProjectViewAccess(
     const { views } = await authorizedVisitorAccess(policy, context.hostId)
     const plugins = currentProjectPluginReads()
     const { hostId: projectId, tenantId, organizationId, userId } = context
+    const bindings = views.map((view) => ({ ...view, plugin: plugins.views.get(view.viewKey) }))
     return {
         mode: 'restricted',
         hostState: configurationHostState(views),
-        views: views.map((view) => {
-            const plugin = plugins.views.get(view.viewKey)
-            return plugin ? { ...view, plugin } : view
-        }),
+        views: bindings,
         async withRead(viewKey, invoke, operation) {
-            const view = views.find((view) => view.viewKey === viewKey)
-            if (!view || (operation && !view.readActions.includes(operation.actionKey))) throw new ForbiddenException()
-            const plugin = plugins.views.get(viewKey)
-            const selector = operation && plugin?.actions.get(operation.actionKey)
-            const input = operation?.input
-            const resourceId =
-                selector && input && Object.hasOwn(input, selector.idField) ? input[selector.idField] : null
-            if (selector && (typeof resourceId !== 'string' || !resourceId)) throw new ForbiddenException()
             const row = await findPublicProject(projectId, { tenantId, organizationId })
             if (
                 !row?.ownerId ||
@@ -66,30 +57,50 @@ export async function resolveProjectViewAccess(
                 row.tenantId !== tenantId
             )
                 throw new ForbiddenException()
-            return withProjectViewRead(
-                {
-                    projectId,
-                    tenantId,
-                    organizationId,
-                    userId,
-                    viewKey,
-                    ownerId: row.ownerId,
-                    readActions: view.readActions,
-                    actionKey: operation?.actionKey,
-                    document:
-                        plugin && selector && typeof resourceId === 'string'
-                            ? {
-                                  resourceId,
-                                  systemPlugin: plugin.systemPlugin,
-                                  sourceProvider: selector.sourceProvider,
-                                  modelKey: selector.modelKey
-                              }
-                            : undefined
-                },
-                invoke
+            return dispatchVisitorRead(
+                { projectId, tenantId, organizationId, userId, ownerId: row.ownerId },
+                bindings,
+                viewKey,
+                invoke,
+                operation
             )
         }
     }
+}
+
+/** Scope the read to the dispatch, including the exact document selector approved by the host. */
+export function dispatchVisitorRead<T>(
+    scope: ProjectReadAudience,
+    views: RestrictedViewAccess['views'],
+    viewKey: string,
+    invoke: () => Promise<T>,
+    operation?: Parameters<RestrictedViewAccess['withRead']>[2]
+) {
+    const view = views.find((view) => view.viewKey === viewKey)
+    if (!view || (operation && !view.readActions.includes(operation.actionKey))) throw new ForbiddenException()
+    const plugin = view.plugin
+    const selector = operation && plugin?.actions.get(operation.actionKey)
+    const input = operation?.input
+    const resourceId = selector && input && Object.hasOwn(input, selector.idField) ? input[selector.idField] : null
+    if (selector && (typeof resourceId !== 'string' || !resourceId)) throw new ForbiddenException()
+    return withProjectViewRead(
+        {
+            ...scope,
+            viewKey,
+            readActions: view.readActions,
+            actionKey: operation?.actionKey,
+            document:
+                plugin && selector && typeof resourceId === 'string'
+                    ? {
+                          resourceId,
+                          systemPlugin: plugin.systemPlugin,
+                          sourceProvider: selector.sourceProvider,
+                          modelKey: selector.modelKey
+                      }
+                    : undefined
+        },
+        invoke
+    )
 }
 
 // Only resolved member contexts reach this hook. Both a Project and an Assistant may host the same View.

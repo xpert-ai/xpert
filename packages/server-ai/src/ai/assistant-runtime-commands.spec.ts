@@ -51,7 +51,8 @@ function createController(
             setPreference: jest.fn()
         } as unknown as ConstructorParameters<typeof AssistantsController>[2],
         { execute: jest.fn() } as never,
-        { evaluateMany: jest.fn().mockResolvedValue({}) }
+        { evaluateMany: jest.fn().mockResolvedValue({}) },
+        { isEnabled: jest.fn().mockResolvedValue(false) }
     )
 }
 
