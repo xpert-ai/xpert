@@ -34,7 +34,15 @@ import { PublishedXpertAccessService } from '../published-access/published-xpert
 import { XpertPublishCommand } from '../commands/publish.command'
 import { draftRevision } from '../shared/draft-revision'
 import { installationKey, sourcePrefix, assertCreationPermissions, authorizeCreation, type Origin } from './actor'
-import { createInput, privateSpace, safeGraph, type CreationPolicy, type CreateInput, type lookup } from './policy'
+import {
+    creationCapabilities,
+    createInput,
+    privateSpace,
+    safeGraph,
+    type CreationPolicy,
+    type CreateInput,
+    type lookup
+} from './policy'
 
 /** Per-invocation inputs to asEditor. Keep the live execution ID separate from the compiled host scope. */
 export type CreationCall = {
@@ -145,7 +153,7 @@ export class CreationService {
             templates: managedTemplates,
             workspaces: spaces.slice(skip, skip + 12).map(({ id, name }) => ({ id, name })),
             destination: 'personal',
-            capabilities: ['request-user-input'],
+            capabilities: [...creationCapabilities],
             canInstall: setup.canInstall,
             reason: setup.reason,
             recommended: setup.defaultModelId,

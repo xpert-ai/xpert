@@ -80,7 +80,6 @@ export type TXpertAgentRuntimeOptions = EventRunOptions &
         runtimeResources?: import('../../agent-plugin/runtime/runtime-resource.service').ResolvedRuntimeResources
         shouldPause?: (nodeKey?: string) => Promise<boolean>
         toolPreferences?: IAssistantBindingToolPreferences | null
-        planMode?: boolean
         runtimeCapabilities?: TRuntimeCapabilitiesSelectionWithRecommended | null
         workspacePath?: string | null
         workspaceRoot?: string | null

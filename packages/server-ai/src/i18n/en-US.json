@@ -2115,6 +2115,10 @@
     "MemoryReply": {
         "StructuredOutputConflict": "Turn off Standard replies or select the default text output for agent \"{{agent}}\". Standard replies and structured output cannot be used together on the same agent."
     },
+    "PlanMode": {
+        "RequiresCapability": "Enable the Plan mode capability for this Assistant before using Plan mode.",
+        "UnsupportedAgent": "Plan mode requires a visible primary Agent without structured output."
+    },
     "UserInput": {
         "Shape": "Use schemaVersion 1 (integer), mode blocking, purpose clarification. Provide questions or title with fields. Use native JSON arrays for questions, fields and options. Do not encode numbers or arrays as strings.",
         "Mixed": "Questions and fields are mutually exclusive. Use only one format.",
@@ -2132,8 +2136,7 @@
         "InvalidReply": "The reply could not be verified against the original question. No answer was accepted.",
         "InvalidResponse": "The user input response is invalid. Please submit the requested fields again.",
         "UnsupportedMode": "Non-blocking user input is not supported by this runtime.",
-        "UnsupportedAgent": "User input requires a visible primary Agent without structured output.",
-        "PlanModeRequiresCapability": "Enable Ask for user input for this Assistant before using Plan Mode."
+        "UnsupportedAgent": "User input requires a visible primary Agent without structured output."
     },
     "TemplateSync": {
         "Summary": "Built-in template synchronization: {{added}} added, {{updated}} updated, {{adopted}} adopted, {{preserved}} preserved, {{conflicted}} conflicts.",

@@ -78,7 +78,7 @@ describe('template invocation lifecycle', () => {
         await rm(directory, { recursive: true, force: true })
     })
 
-    function fixture(pause = false) {
+    function fixture(pause = false, planMode = false) {
         const store = new MemoryInvocationStore()
         const registry = new AgentRuntimeRegistry({} as DiscoveryService, new Reflector())
         registry.register('xpert', new NativeAgentRuntimeStrategy(), {
@@ -199,7 +199,8 @@ describe('template invocation lifecycle', () => {
                 tool_call_id: 'tool-1',
                 runtimeState: {
                     messages: [new HumanMessage('private parent history')],
-                    human: { input: 'parent', selectedSkillIds: ['private-skill'] },
+                    human: { input: 'parent', planMode, selectedSkillIds: ['private-skill'] },
+                    planDecision: planMode ? { decision: 'approved', turn: 'parent', toolCallId: 'approval' } : null,
                     sys: { language: 'en', timezone: 'UTC', date: '2026-10-15', profile: 'private parent profile' }
                 }
             }
@@ -236,6 +237,16 @@ describe('template invocation lifecycle', () => {
             owner
         }
     }
+
+    it('keeps plan mode and approval out of template sub-agent state and options', async () => {
+        const f = fixture(false, true)
+        await f.invoke()
+        expect(f.calls[0].state.human).toEqual({ input: 'case' })
+        expect(f.calls[0].state).not.toHaveProperty('planMode')
+        expect(f.calls[0].state).not.toHaveProperty('planDecision')
+        expect(f.compile.mock.calls[0][0].options).not.toHaveProperty('planDecision')
+        expect(f.compile.mock.calls[0][0].options).not.toHaveProperty('planMode')
+    })
 
     it('is lazy, uses a task definition and does not create or publish an Assistant', async () => {
         const f = fixture()

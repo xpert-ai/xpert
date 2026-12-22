@@ -14,6 +14,13 @@ it('defaults to simple draft-only and rejects model-supplied privilege changes a
     ])
         expect(createInput.safeParse({ instructions: 'summarize', title: 'test', ...patch }).success).toBe(false)
 })
+it('allows independent clarification and planning choices without duplicates', () => {
+    const input = { instructions: 'summarize', title: 'test' }
+    for (const capabilities of [[], ['request-user-input'], ['plan-mode'], ['request-user-input', 'plan-mode']]) {
+        expect(createInput.parse({ ...input, capabilities }).capabilities).toEqual(capabilities)
+    }
+    expect(createInput.safeParse({ ...input, capabilities: ['plan-mode', 'plan-mode'] }).success).toBe(false)
+})
 it('denies automatic publication for unclassified nodes and shared spaces', () => {
     const draft = parse(blankAssistantTemplate([]).export_data)
     expect(safeGraph(draft)).toBe(true)

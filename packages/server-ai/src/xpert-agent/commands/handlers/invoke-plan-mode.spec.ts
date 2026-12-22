@@ -4,9 +4,9 @@ import { Subscriber } from 'rxjs'
 import { WorkflowNodeTypeEnum, type IWFNMiddleware, type IXpertAgent, type TXpertGraph } from '@xpert-ai/contracts'
 import { XpertAgentInvokeCommand } from '../invoke.command'
 import { CompileGraphCommand } from '../compile-graph.command'
-import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../../xpert-middleware/request-user-input/constants'
+import { PLAN_MODE_MIDDLEWARE } from '../../../xpert-middleware/plan-mode/constants'
 
-function fixture(enabled: boolean, agentOptions?: IXpertAgent['options']) {
+function fixture(enabled: boolean, agentOptions?: IXpertAgent['options'], provider = PLAN_MODE_MIDDLEWARE) {
     const harness = createInvokeHarness()
     const graph = createGraph()
     const compiled = createCompiledGraph(graph)
@@ -14,7 +14,7 @@ function fixture(enabled: boolean, agentOptions?: IXpertAgent['options']) {
         id: 'input',
         key: 'input',
         type: WorkflowNodeTypeEnum.MIDDLEWARE,
-        provider: REQUEST_USER_INPUT_MIDDLEWARE_NAME,
+        provider,
         required: true
     }
     const definition: TXpertGraph = {
@@ -65,37 +65,40 @@ describe('Plan Mode invocation admission', () => {
         jest.clearAllMocks()
     })
 
-    it.each(['human', 'options'] as const)(
-        'rejects %s Plan Mode before model execution without the capability',
+    it('rejects Plan Mode before model execution without the capability', async () => {
+        const f = fixture(false)
+        await expect(f.invoke('human')).rejects.toThrow('server-ai:PlanMode.RequiresCapability')
+        expect(f.graph.streamEvents).not.toHaveBeenCalled()
+        expect(f.executionCancelService.unregister).toHaveBeenCalledWith('execution-1')
+    })
+
+    it('does not infer Plan Mode from a previously combined question capability', async () => {
+        const f = fixture(true, {}, 'RequestUserInputMiddleware')
+        await expect(f.invoke('human')).rejects.toThrow('server-ai:PlanMode.RequiresCapability')
+        expect(f.graph.streamEvents).not.toHaveBeenCalled()
+    })
+
+    it('delivers Plan Mode through runtime state when enabled', async () => {
+        const f = fixture(true)
+        await consumeStream(await f.invoke('human'))
+        expect(f.graph.streamEvents.mock.calls[0][0]).toMatchObject({ human: { planMode: true } })
+    })
+
+    it.each(['off', 'options'] as const)(
+        'preserves ordinary invocation without the capability (%s)',
         async (source) => {
             const f = fixture(false)
-            await expect(f.invoke(source)).rejects.toThrow('server-ai:UserInput.PlanModeRequiresCapability')
-            expect(f.graph.streamEvents).not.toHaveBeenCalled()
-            expect(f.executionCancelService.unregister).toHaveBeenCalledWith('execution-1')
-        }
-    )
-
-    it.each(['human', 'options'] as const)(
-        'delivers %s Plan Mode through runtime state when enabled',
-        async (source) => {
-            const f = fixture(true)
             await consumeStream(await f.invoke(source))
-            expect(f.graph.streamEvents.mock.calls[0][0]).toMatchObject({ human: { planMode: true } })
+            expect(f.graph.streamEvents).toHaveBeenCalledTimes(1)
+            expect(f.graph.streamEvents.mock.calls[0][0].human.planMode).toBeUndefined()
         }
     )
-
-    it('preserves ordinary invocation without the capability', async () => {
-        const f = fixture(false)
-        await consumeStream(await f.invoke('off'))
-        expect(f.graph.streamEvents).toHaveBeenCalledTimes(1)
-        expect(f.graph.streamEvents.mock.calls[0][0].human.planMode).toBeUndefined()
-    })
 
     it.each<NonNullable<IXpertAgent['options']>>([{ hidden: true }, { structuredOutputMethod: 'jsonMode' }])(
         'rejects unsupported Agent options for Plan Mode: %j',
         async (options) => {
             const f = fixture(true, options)
-            await expect(f.invoke('human')).rejects.toThrow('server-ai:UserInput.UnsupportedAgent')
+            await expect(f.invoke('human')).rejects.toThrow('server-ai:PlanMode.UnsupportedAgent')
             expect(f.graph.streamEvents).not.toHaveBeenCalled()
         }
     )

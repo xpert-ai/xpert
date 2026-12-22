@@ -51,6 +51,8 @@ import {
     DesktopShellCapabilityProvider,
     SandboxToolsCapabilityProvider
 } from '../../xpert-template/capabilities/builtin-capabilities'
+import { PlanModeCapabilityProvider } from '../../xpert-middleware/plan-mode/plan-mode.capability'
+import { PLAN_MODE_MIDDLEWARE } from '../../xpert-middleware/plan-mode/constants'
 import { RequestUserInputCapabilityProvider } from '../../xpert-middleware/request-user-input/request-user-input.capability'
 import { SandboxService } from '../../sandbox/sandbox.service'
 import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../xpert-middleware/request-user-input/constants'
@@ -343,25 +345,37 @@ describe('Assistant configuration authoring', () => {
 })
 
 describe('Dialog capability draft composition', () => {
-    it('round trips optional user input through the settings capability list', async () => {
-        const { service, entity } = fixture([new RequestUserInputCapabilityProvider()])
+    it.each(
+        [['request-user-input'], ['plan-mode'], ['request-user-input', 'plan-mode']].map((capabilities) => ({
+            capabilities
+        }))
+    )('round trips the explicit capabilities $capabilities', async ({ capabilities }) => {
+        const { service, entity } = fixture([
+            new RequestUserInputCapabilityProvider(),
+            new PlanModeCapabilityProvider()
+        ])
         const original = structuredClone(entity.draft)
         const initial = await service.getCapabilities('expert', language)
         expect(initial.options).toContainEqual(expect.objectContaining({ key: 'request-user-input', required: false }))
         expect(initial.selected).toEqual([])
         entity.draft = await service.previewCapabilities('expert', language, {
             revision: initial.revision,
-            capabilities: ['request-user-input']
+            capabilities
         })
-        expect(hasAssistantMiddleware(entity.draft, REQUEST_USER_INPUT_MIDDLEWARE_NAME)).toBe(true)
+        expect(initial.options).toContainEqual(expect.objectContaining({ key: 'plan-mode', required: false }))
+        expect(hasAssistantMiddleware(entity.draft, REQUEST_USER_INPUT_MIDDLEWARE_NAME)).toBe(
+            capabilities.includes('request-user-input')
+        )
+        expect(hasAssistantMiddleware(entity.draft, PLAN_MODE_MIDDLEWARE)).toBe(capabilities.includes('plan-mode'))
         expect(entity.draft.team.features).toEqual(original.team.features)
         const enabled = await service.getCapabilities('expert', language)
-        expect(enabled.selected).toEqual(['request-user-input'])
+        expect([...enabled.selected].sort()).toEqual([...capabilities].sort())
         const disabled = await service.previewCapabilities('expert', language, {
             revision: enabled.revision,
             capabilities: []
         })
         expect(hasAssistantMiddleware(disabled, REQUEST_USER_INPUT_MIDDLEWARE_NAME)).toBe(false)
+        expect(hasAssistantMiddleware(disabled, PLAN_MODE_MIDDLEWARE)).toBe(false)
         expect(disabled.team.features).toEqual(original.team.features)
         expect(disabled.connections).toEqual(original.connections)
         expect(disabled.nodes.map(({ key }) => key)).toEqual(original.nodes.map(({ key }) => key))

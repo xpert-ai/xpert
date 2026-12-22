@@ -2115,6 +2115,10 @@
     "MemoryReply": {
         "StructuredOutputConflict": "请关闭智能体“{{agent}}”的标准问答，或将输出格式切回默认文本。同一智能体不能同时启用标准问答和结构化输出。"
     },
+    "PlanMode": {
+        "RequiresCapability": "请先为此助手启用「计划模式」能力。",
+        "UnsupportedAgent": "计划模式需要主 Agent 可见且未启用结构化输出。"
+    },
     "UserInput": {
         "Shape": "请使用整数 schemaVersion 1、mode blocking、purpose clarification。选择 questions 或 title 配合 fields。questions、fields 和 options 应使用 JSON 数组。请勿将整数或数组编码成字符串。",
         "Mixed": "questions 与 fields 互斥，请只使用一种格式。",
@@ -2132,8 +2136,7 @@
         "InvalidReply": "未能按原问题核实答复，本次答复未被采纳。",
         "InvalidResponse": "用户输入无效，请重新提交所需字段。",
         "UnsupportedMode": "当前运行时暂不支持非阻塞式用户输入。",
-        "UnsupportedAgent": "向用户提问需要主 Agent 可见且未启用结构化输出。",
-        "PlanModeRequiresCapability": "请先为此助手启用「向用户提问」能力，再使用 Plan Mode。"
+        "UnsupportedAgent": "向用户提问需要主 Agent 可见且未启用结构化输出。"
     },
     "TemplateSync": {
         "Summary": "内置模板同步：新增 {{added}}，更新 {{updated}}，接管 {{adopted}}，保留 {{preserved}}，冲突 {{conflicted}}。",

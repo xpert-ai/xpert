@@ -1,5 +1,5 @@
 ---
-title: 'Runtime user input: question cards and forms'
+title: 'Runtime user input and plan approval'
 ---
 
 An Assistant can ask for missing information during an ordinary conversation, collect suggested choices, free-text answers or structured form values, and then continue the original task without enabling Plan Mode. This page documents the blocking functionality implemented for [Issue #1288](https://github.com/xpert-ai/xpert/issues/1288). Source implementation and local integration testing do not mean that the shared packages have been published or the feature has been deployed to production.
@@ -10,9 +10,20 @@ Non-blocking questions are not implemented. Their persistence, human-message del
 
 `RequestUserInputMiddleware` exposes `request_user_input` to the model for questions and ordinary forms. To search authorized records in the message list beside the relevant tool step and resume that business tool, use [Blocking A2UI](/en/guides/blocking-widget-interaction). There is no preliminary question-tool call. See [Collect business context in chat](/en/guides/conversation-context-input) for other paths.
 
-## Usage
+## Choose Assistant capabilities
 
-Enable **Ask for user input** in the Assistant’s **Capabilities** settings and choose **Save and publish**. The capability defaults to off. The capability attaches a user-input middleware to the primary Agent and applies to its ChatKit, API and trigger runs. Sub-agents do not inherit this tool. Leave it off when a run must finish without waiting for a form response.
+Select **Ask for user input** and **Plan mode** independently in the Assistant’s **Capabilities** settings, then choose **Save and publish**. Both require a visible primary Agent, a model with tool calling and no structured output setting. Only the primary Agent prepares the plan and requests approval. It may delegate read-only research before approval and implementation after approval. Sub-agents follow their task instructions within their own tool permissions. They do not inherit the primary Agent’s question tool, plan mode, or approval state.
+
+| Enabled capabilities    | Ordinary chat                         | Using `/plan`                                                                              |
+| ----------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Neither                 | Neither interactive tool is available | Prompts you to enable Plan mode                                                            |
+| Ask for user input only | Questions and forms                   | Prompts you to enable Plan mode                                                            |
+| Plan mode only          | The plan approval tool stays hidden   | Plans can be reviewed independently. The Assistant states assumptions for missing details. |
+| Both                    | Questions and forms                   | The Assistant can clarify details before requesting approval                               |
+
+**Existing Assistants require manual configuration.** An Assistant previously configured with only **Ask for user input** keeps that capability. Select **Plan mode** separately and publish again to enable plan review. Pending legacy requests are not migrated. Avoid interactions that require human replies for unattended runs.
+
+## Use question cards and forms
 
 1. Start a task in an ordinary Assistant conversation, for example: “Arrange an internal training session. First ask me for the training goals, budget, and participating departments.” The model checks existing context before asking for missing information that affects the result.
 2. A question panel appears near the ChatKit composer. Execution waits for input; filling a field does not submit the form automatically.
@@ -26,7 +37,7 @@ Reloading the page restores a pending request from its persisted interrupt. Unsu
 
 ## Question cards
 
-Ordinary conversations also support a Markdown question body, two or three suggested options, and an always-available free-text answer. Clicking an option submits immediately. For multiple questions, selecting an option advances to the next question; the final selection submits all completed answers. Free answers support multiple lines: use **Send** or Ctrl/Cmd+Enter to submit, while Enter inserts a newline. **Skip** and the top-right close button return an explicit cancellation. The microphone is hidden while answer dictation is unavailable. The existing Plan Mode option-click behavior is unchanged.
+Ordinary conversations also support a Markdown question body, two or three suggested options, and an always-available free-text answer. Clicking an option submits immediately. For multiple questions, selecting an option advances to the next question; the final selection submits all completed answers. Free answers support multiple lines: use **Send** or Ctrl/Cmd+Enter to submit, while Enter inserts a newline. **Skip** and the top-right close button return an explicit cancellation. The microphone is hidden while answer dictation is unavailable.
 
 Use the versioned clarification envelope below. Include 1–3 questions with unique IDs and distinct option labels. Do not add an “Other” option: ChatKit supplies the free-answer control. Never combine `questions` and `fields`.
 
@@ -49,7 +60,7 @@ Use the versioned clarification envelope below. Include 1–3 questions with uni
 }
 ```
 
-The result includes `schemaVersion: 1`, the original `requestId`, `purpose: clarification`, `status`, and `answers`. Each answer has the question `id`, the original Markdown `question`, a `type` of `option` or `other`, and a string `value`. An option value must match a declared label. Blank free answers, unknown/duplicate IDs and stale requests are rejected. Cancellation discards all answers. Even a question named `implement_plan` remains ordinary clarification; it cannot grant Plan Mode implementation approval.
+The result includes `schemaVersion: 1`, the original `requestId`, `purpose: clarification`, `status`, and `answers`. Each answer has the question `id`, the original Markdown `question`, a `type` of `option` or `other`, and a string `value`. An option value must match a declared label. Blank free answers, unknown/duplicate IDs and stale requests are rejected. Cancellation discards all answers.
 
 The pending card and answer history use the existing Markdown renderer, including paragraphs, lists, links, inline code and fenced code. Raw HTML is not executed and unsafe URL protocols are filtered.
 
@@ -78,7 +89,7 @@ Controls use the repository's shadcn/ui components and inherit theme colors, rad
 
 ## Tool protocol
 
-The tool is named `request_user_input`. Ordinary mode uses a versioned question card or form. Currently, only `schemaVersion: 1`, `mode: blocking`, and `purpose: clarification` are supported.
+The tool is named `request_user_input`. Both ordinary chat and clarification in Plan mode use a versioned question card or form. Currently, only `schemaVersion: 1`, `mode: blocking`, and `purpose: clarification` are supported.
 
 Example tool arguments:
 
@@ -121,51 +132,56 @@ sequenceDiagram
 
 Ordinary input recovery reuses the existing conversation, execution identity, permissions, and LangGraph checkpoint. `run-create-stream.handler.ts` resolves and validates the target execution first, then delegates the single input-resume claim to shared chat admission. This avoids overwriting `input_wait` prematurely and causing the same resume request to fail with 409. Replaying an already consumed request is rejected without clearing or rewriting the current execution.
 
-`client-tool.middleware.ts` creates the server-side tool execution receipt only after the interrupt and input-result resolver have returned. This avoids leaving an in-flight receipt during suspension that would cause recovery to be rejected as a duplicate tool call. Reading history restores only the built-in question panel; it does not execute other client tools.
+`RequestUserInputTool` records execution after the interrupt resumes and the response has been verified. The model and the execution path share the ChatKit parameter definitions for questions and forms. For malformed arguments, `INVALID_QUESTION_ARGUMENTS` identifies the affected field and the cause. When `presentedToUser: false` is returned, no question has reached the user. The model can correct the arguments or explain the limitation. The platform does not retry automatically.
 
-## Plan Mode and authorization boundaries
+## Submit and review a plan
 
-- The capability attaches the tool to the primary Agent. Capability composition and publication validation reject connections to sub-agents, hidden Agents or Agents with structured output.
-- Plan Mode requires the Assistant's **Ask for user input** capability. The invocation entry rejects Plan Mode when that capability is absent. With it enabled, Plan Mode retains the `questions` protocol, plan clarification, and `implement_plan` implementation-confirmation flow. If tool preferences disable the question tool on the configured middleware, it presents the plan and ends without requesting implementation confirmation.
-- The middleware registers one fixed tool schema containing mutually exclusive `fields` and `questions` formats. It uses the existing `state.human.planMode` in runtime hooks to add the appropriate instructions and validate the allowed format. Subgraph construction does not inject Plan Mode prompts or rewrite providers or schemas, and the plugin SDK context has no additional mode or Agent-options fields.
-- The server validates question IDs, selected options and response identity, and derives the result purpose from the original request. Cancellation discards supplied answers.
-- Ordinary question cards and forms always use `purpose: clarification`. Even a question or field named `implement_plan` cannot authorize implementation.
-- Input collection and tool HITL authorization remain separate. Forms do not collect passwords, tokens, or other credentials.
+1. Choose **Plan mode** in the ChatKit mode menu or enter `/plan` followed by the task. Plan review works on its own.
+2. When the question tool is also available, the Assistant can ask for essential details. Answering a question or submitting a form provides information only. It cannot approve a plan. If clarification is cancelled, the Assistant should explain what is missing and stop.
+3. The Assistant presents one Markdown plan with a level-one heading and steps between separate `<proposed_plan>` and `</proposed_plan>` lines. The same message calls only `confirm_plan` with the empty object `{}`. Do not include plan text, `changeSummary` or an approval decision in the arguments.
+4. Review the actual plan in the ChatKit approval panel and choose **Approve** or **Reject**. Refreshing the page restores a pending review. Disabling the question tool leaves plan approval available. If the confirmation tool alone is disabled, the Assistant should stop after presenting the plan.
+5. After approval, the Assistant continues the original task within existing permissions. Each action still requires its own authorization where applicable. On rejection or an unverifiable response, the Assistant should stop implementation and explain the outcome.
+
+`PLAN_REQUIRED` means the call lacks a complete reviewable plan and no approval panel was opened. The model can correct its proposal. The platform binds the receipt to the thread, execution, tool call and plan text. `PLAN_DECISION_UNVERIFIED` signals an invalid or mismatched receipt. Once a decision is recorded, the confirmation tool stays hidden for the remainder of that request. Duplicate calls return `PLAN_ALREADY_REVIEWED`. A new request or a change of task during execution cannot reuse the previous approval.
+
+## Implementation boundaries
+
+- `request-user-input` installs `RequestUserInputMiddleware`. It supplies only `request_user_input`, with guidance in the tool description and no model or tool call hooks.
+- `plan-mode` installs `PlanModeMiddleware`. Assistant configuration determines availability. `state.human.planMode` records the choice for the current request. The generic execution options no longer carry `options.planMode`.
+- Dynamic sub-agents receive neither `planMode` nor `planDecision` state in `task` or `fork` mode. Message history in `fork` mode provides context only. Template sub-agents reserve both names for the runtime and cannot declare them as business inputs.
+- The planning middleware uses a single `wrapModelCall` hook to select instructions and confirmation tool visibility based on the verified decision for this request. It mentions clarification only when the question tool is available. Both capabilities use ChatKit interrupts and resumption, with separate response checks.
 
 ## Implementation locations
 
 ChatKit paths are relative to the separate `chatkit-js` repository. Other paths are relative to this repository.
 
-| Responsibility                 | Key files                                                                                                                                           |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shared protocol and validation | ChatKit `packages/chatkit/src/user-input-form.ts`, `user-input-questions.ts` and `interrupt.ts`.                                                    |
-| Tool and trusted results       | `packages/server-ai/src/xpert-middleware/request-user-input.middleware.ts` and `packages/server-ai/src/shared/agent/user-input.ts`.                 |
-| Plan question results          | `packages/server-ai/src/shared/agent/user-input-plan.ts`.                                                                                           |
-| Capability composition         | `packages/server-ai/src/xpert-template/capabilities/builtin-capabilities.ts`.                                                                       |
-| Form and date components       | ChatKit `packages/chatkit-ui/src/components/composer/user-input-form-panel.tsx` and `user-input-date-field.tsx`.                                    |
-| Client submission and recovery | ChatKit `packages/chatkit-ui/src/providers/stream/interrupts/useStreamUserInput.ts` and `useStreamInterrupts.ts`.                                   |
-| History card                   | ChatKit `packages/chatkit-ui/src/components/thread/messages/request-user-input-result-card.tsx`.                                                    |
-| Server recovery and receipts   | `packages/server-ai/src/ai/commands/handlers/run-create-stream.handler.ts` and `packages/server-ai/src/xpert-middleware/client-tool.middleware.ts`. |
+| Responsibility           | Key files                                                                                                                                                                              |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shared protocol          | `packages/chatkit/src/user-input-form.ts`, `packages/chatkit/src/user-input-questions.ts`, `packages/chatkit/src/interrupt.ts`                                                         |
+| Questions and forms      | `packages/server-ai/src/xpert-middleware/request-user-input/request-user-input.capability.ts`, `packages/server-ai/src/xpert-middleware/request-user-input/request-user-input.tool.ts` |
+| Arguments and responses  | `packages/server-ai/src/xpert-middleware/request-user-input/user-input-definition.ts`, `packages/server-ai/src/xpert-middleware/request-user-input/user-input-response.ts`             |
+| Plan capability          | `packages/server-ai/src/xpert-middleware/plan-mode/plan-mode.capability.ts`, `packages/server-ai/src/xpert-middleware/plan-mode/plan-mode.middleware.ts`                               |
+| Approval and turn state  | `packages/server-ai/src/xpert-middleware/plan-mode/confirm-plan.tool.ts`, `packages/server-ai/src/xpert-middleware/plan-mode/plan-mode-state.ts`                                       |
+| Form and approval panels | `packages/chatkit-ui/src/components/composer/user-input-form-panel.tsx`, `packages/chatkit-ui/src/components/composer/hitl-approval-panel.tsx`                                         |
+| Client recovery          | `packages/chatkit-ui/src/providers/stream/interrupts/useStreamUserInput.ts`, `packages/chatkit-ui/src/providers/stream/interrupts/useStreamInterrupts.ts`                              |
+| History card             | `packages/chatkit-ui/src/components/thread/messages/request-user-input-result-card.tsx`                                                                                                |
+| Server recovery          | `packages/server-ai/src/ai/commands/handlers/run-create-stream.handler.ts`                                                                                                             |
 
 ## Verification scope and known limitations
 
-Local verification on October 30–31, 2026 used Node 22.22.2 / Corepack pnpm 10.24.0 for Xpert and Node 24.14.1 / Corepack pnpm 10.11.0 for ChatKit.
+Local verification used a real `qwen3.6-plus` model with ChatKit in Chromium. All 611 server regression tests across 44 suites passed. Configuration previews covered all four combinations. Of 18 browser sessions, 17 met every check.
 
-- The ChatKit full-suite baseline passed 324 files and 2,327 tests, with one existing skipped test. Subsequent shadcn changes passed 49 focused tests across seven files; the focus-ring fix passed four form-component tests. These results are not a full-suite rerun after the final styling change.
-- The initial server verification passed 46 tests, including real LangGraph + MemorySaver checkpoint recovery. After integration fixes, 64 related regression tests passed. The final dependency-injection and isolation group encountered an existing TS2589 error and passed with a temporary isolatedModules configuration; the repository test configuration was unchanged.
-- The shared-package build, UI type check and library/app builds, and full server-library and API builds passed.
-- A real Assistant using the existing `qwen3.6-plus` model was tested through the official SDK for all eight field types, preservation of `0`/`false`, submission and continuation, multiple clarification rounds, cancellation, duplicate submission returning 409, Plan Mode cancellation, and reload recovery.
-- Browser component checks covered submission/cancellation, required-field errors, keyboard date selection, light/dark themes, rounded/sharp presets, three densities, and narrow layouts. Automated cross-iframe clicking in a real conversation was not completed; SDK integration testing is not equivalent to browser end-to-end form submission.
+- Questions, forms, cancellation and autonomous correction passed. When a question deliberately included an extra `title`, the model corrected it using the `#/title` diagnostic without another human message.
+- All 10 fixed-response cases showed one approval panel each and delivered the requested text after approval. Both rejection cases stopped after clarification. Eight sessions tested restoration after a refresh.
+- The calculation and translation tasks each needed one model correction to the plan format before opening a review. Both final answers were correct. **The initial draft in the translation case revealed the translation before approval**, so that session did not fully pass.
 
-**Cross-client real-time synchronization remains limited:** submitting from another client can leave a stale pending panel on the original page. Reloading restores the correct state. This scenario is not counted as passing real-time synchronization; the proposal covers future state convergence. Unsubmitted draft persistence is also outside the current capability.
+Approval governs the review and authorization process. Generated text, including a malformed draft, can be visible before approval. Do not rely on plan review to conceal sensitive results. Unsubmitted drafts are not persisted. After a submission in another client, the original page may need a refresh.
 
 ## Development checks and release dependencies
 
-The frontend and backend must use matching shared-protocol and ChatKit UI changes that include the new exports. An older `@xpert-ai/chatkit-types` package cannot run this server source directly. Local integration used a link to the sibling ChatKit package; Xpert's dependency version and lockfile have not yet been updated.
+Use the ChatKit types and UI packages paired with the current Xpert version. Verify local cross-repository integration and published package dependencies separately.
 
-The ChatKit changeset declares minor changes for both the shared and UI packages. Publish the matching packages, then update Xpert's dependencies and lockfile and verify the installed versions. Local package-link testing does not replace verification of released dependencies.
-
-Run these commands in `chatkit-js` with the Node version noted above:
+Run the following commands in the `chatkit-js` repository.
 
 ```sh
 corepack pnpm --filter @xpert-ai/chatkit-types build
@@ -180,4 +196,4 @@ The component preview uses real components with synthetic data and does not conn
 corepack pnpm --filter @xpert-ai/chatkit-ui exec vite --port 5188 --host 127.0.0.1 --strictPort
 ```
 
-Open `/dev/user-input/`. Separately verify the complete business flow with a real Assistant: empty-submit errors, a mixed form containing `0` and `false`, continuation after submission, cancellation in a second round, reload recovery, and Plan Mode compatibility.
+Open `/dev/user-input/`. With a real Assistant, also verify empty submissions, `0` and `false`, repeated clarification, cancellation, approval, rejection and recovery after a refresh. Inspect all visible text before approval and compare final replies, tool receipts and the number of approval panels.

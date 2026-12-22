@@ -22,7 +22,6 @@ type Preferences = Pick<
     | 'toolPreferences'
     | 'language'
     | 'timeZone'
-    | 'planMode'
     | 'primaryModelSource'
     | 'primaryAgentKey'
     | 'primaryCopilotModel'
@@ -68,7 +67,6 @@ export class WorkerAdmission {
                     toolPreferences,
                     language,
                     timeZone,
-                    planMode,
                     primaryModelSource,
                     primaryAgentKey,
                     primaryCopilotModel: model
@@ -83,7 +81,6 @@ export class WorkerAdmission {
                         toolPreferences,
                         language,
                         timeZone,
-                        planMode,
                         primaryModelSource,
                         primaryAgentKey,
                         primaryCopilotModel: model

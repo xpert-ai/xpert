@@ -257,7 +257,6 @@ export class TemplateSubagentRuntimeService {
                                             store: options.store,
                                             subscriber: options.subscriber,
                                             shouldPause: options.shouldPause,
-                                            planMode: options.planMode,
                                             conversationId: options.conversationId,
                                             projectId: context.projectId,
                                             language: options.language,

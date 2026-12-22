@@ -7,9 +7,7 @@ import { resolveUserInputMessage as resolveReply } from './user-input-response'
 import { parseUserInput } from './user-input-request'
 import Ajv from 'ajv'
 import { Annotation, Command, END, MemorySaver, START, StateGraph } from '@langchain/langgraph'
-import { AIMessage, SystemMessage, ToolMessage } from '@langchain/core/messages'
-import type { ModelRequest } from '@xpert-ai/plugin-sdk'
-import { FakeStreamingChatModel } from '../../shared/agent/fake-streaming-chat-model'
+import { ToolMessage } from '@langchain/core/messages'
 import { RequestUserInputMiddleware } from './request-user-input.middleware'
 
 function formContext(): IAgentMiddlewareContext {
@@ -123,30 +121,14 @@ describe('runtime user input', () => {
         expect(parseUserInput(args).issue).toBeDefined()
     })
 
-    it('selects prompts from runtime state without re-registering or replacing the tool', async () => {
-        const middleware = await new RequestUserInputMiddleware().createMiddleware({}, formContext())
-        const registeredTool = middleware.tools![0]
-        const request: ModelRequest = {
-            model: new FakeStreamingChatModel({}),
-            messages: [],
-            tools: middleware.tools!,
-            systemMessage: new SystemMessage('base'),
-            state: { messages: [], human: { planMode: false } },
-            runtime: {}
-        }
-        const handler = jest.fn(async (_request: ModelRequest) => new AIMessage('done'))
-        await middleware.wrapModelCall!(request, handler)
-        await middleware.wrapModelCall!({ ...request, state: { messages: [], human: { planMode: true } } }, handler)
-        await middleware.wrapModelCall!(request, handler)
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain('schemaVersion 1')
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain('Prefer a task tool')
-        expect(handler.mock.calls[0][0].systemMessage.content).toContain('permission-scoped resource list')
-        expect(handler.mock.calls[1][0].systemMessage.content).not.toContain('Prefer a task tool')
-        expect(handler.mock.calls[1][0].systemMessage.content).toContain('confirm_plan')
-        expect(handler.mock.calls[1][0].systemMessage.content).toContain('schemaVersion 1')
-        expect(handler.mock.calls[2][0].systemMessage.content).toContain('schemaVersion 1')
-        expect(handler.mock.calls[2][0].systemMessage.content).not.toContain('confirm_plan')
-        expect(handler.mock.calls.every(([request]) => request.tools[0] === registeredTool)).toBe(true)
+    it('keeps ordinary clarification instructions on the registered tool', async () => {
+        const middleware = new RequestUserInputMiddleware().createMiddleware({}, formContext())
+        expect(middleware.tools).toHaveLength(1)
+        const [tool] = middleware.tools!
+        expect(tool.description).toContain('Prefer a task tool')
+        expect(tool.description).toContain('never grants approval')
+        expect(tool.description).not.toContain('confirm_plan')
+        expect(middleware.wrapModelCall).toBeUndefined()
         expect(middleware.wrapToolCall).toBeUndefined()
     })
 

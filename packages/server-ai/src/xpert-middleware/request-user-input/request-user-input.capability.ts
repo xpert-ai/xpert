@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { OnEvent } from '@nestjs/event-emitter'
-import { ModelFeature, WorkflowNodeTypeEnum, type IWFNMiddleware, type TXpertTeamDraft } from '@xpert-ai/contracts'
+import { ModelFeature, type TXpertTeamDraft } from '@xpert-ai/contracts'
 import {
     AssistantCapabilityProvider,
     applyAssistantMiddleware,
@@ -12,6 +12,7 @@ import {
 import { t } from 'i18next'
 import { builtinIconDefinition } from '../../shared/icons/builtin-icons'
 import { EventNameXpertValidate, type XpertDraftValidateEvent } from '../../xpert/shared/types'
+import { checkVisiblePrimaryAgent, validatePrimaryAgentConnections } from '../interactive-agent'
 import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from './constants'
 
 @Injectable()
@@ -50,11 +51,7 @@ export class RequestUserInputCapabilityProvider implements IAssistantCapabilityP
         return hasAssistantMiddleware(draft, REQUEST_USER_INPUT_MIDDLEWARE_NAME)
     }
     async check({ draft }: AssistantCapabilityContext) {
-        const agent = draft.nodes.find((node) => node.type === 'agent' && node.key === draft.team.agent?.key)
-        if (agent?.type !== 'agent') throw new BadRequestException(t('server-ai:Error.TemplateCapabilityDraftInvalid'))
-        const options = agent.entity.options
-        const available = !options?.hidden && !options?.structuredOutputMethod
-        return { available, reason: available ? undefined : t('server-ai:UserInput.UnsupportedAgent') }
+        return checkVisiblePrimaryAgent(draft, t('server-ai:UserInput.UnsupportedAgent'))
     }
     async apply(context: AssistantCapabilityApplyContext) {
         const availability = await this.check(context)
@@ -70,28 +67,10 @@ export class RequestUserInputCapabilityProvider implements IAssistantCapabilityP
 
     @OnEvent(EventNameXpertValidate, { suppressErrors: false })
     validateDraft({ draft }: XpertDraftValidateEvent) {
-        const middlewareKeys = new Set(
-            draft.nodes
-                .filter(
-                    (node) =>
-                        node.type === 'workflow' &&
-                        node.entity.type === WorkflowNodeTypeEnum.MIDDLEWARE &&
-                        (node.entity as IWFNMiddleware).provider === REQUEST_USER_INPUT_MIDDLEWARE_NAME
-                )
-                .map(({ key }) => key)
+        return validatePrimaryAgentConnections(
+            draft,
+            REQUEST_USER_INPUT_MIDDLEWARE_NAME,
+            t('server-ai:UserInput.UnsupportedAgent')
         )
-        for (const connection of draft.connections) {
-            if (connection.type !== 'workflow' || !middlewareKeys.has(connection.to.split('/')[0])) continue
-            const node = draft.nodes.find((node) => node.type === 'agent' && node.key === connection.from)
-            if (
-                node?.type !== 'agent' ||
-                node.key !== draft.team.agent?.key ||
-                node.entity.options?.hidden ||
-                node.entity.options?.structuredOutputMethod
-            ) {
-                throw new BadRequestException(t('server-ai:UserInput.UnsupportedAgent'))
-            }
-        }
-        return []
     }
 }

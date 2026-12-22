@@ -47,6 +47,8 @@ export function templateInputParameters(definition: AssistantTemplateDefinition)
         '__proto__',
         'constructor',
         'prototype',
+        'planMode',
+        'planDecision',
         'selectedSkillIds',
         'runtimeResources',
         'runtimeCapabilities',

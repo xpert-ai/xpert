@@ -43,7 +43,7 @@ import { WorkerReplyHandler, resultMessages } from './queries/handlers/worker-re
 import { WorkerAdmission, openJob } from './worker-admission'
 import { WorkerRunner } from './worker-runner'
 import { DynamicSubagentsMiddleware } from './dynamic-subagents.middleware'
-import { captureSeed, finalResult, resolveTask, settingsSchema } from './worker-context'
+import { captureSeed, finalResult, initialState, resolveTask, seedSchema, settingsSchema } from './worker-context'
 import { SPAWN } from './worker-host'
 import type { IXpertAgent } from '@xpert-ai/contracts'
 
@@ -828,6 +828,29 @@ describe('dynamic workers on the compiled Assistant graph', () => {
             'boundary'
         )
     })
+    it.each(['task', 'fork'] as const)('keeps plan mode and approval local to the parent in %s mode', (context) => {
+        const agent = { key: 'agent-1' } as IXpertAgent
+        const messages = [
+            new HumanMessage('request'),
+            new AIMessage({ content: '', tool_calls: [{ id: 'call', name: SPAWN, args: {} }] })
+        ]
+        const parent = {
+            ...input('root'),
+            [agentChannel]: { messages },
+            human: { input: 'root', planMode: true },
+            planDecision: { decision: 'approved', turn: 'root', toolCallId: 'approval' }
+        }
+        const seed = captureSeed(parent, agent, 'call', context)
+        expect(seed).not.toHaveProperty('planMode')
+        expect(seed).not.toHaveProperty('planDecision')
+        expect(seed.history).toHaveLength(context === 'fork' ? 1 : 0)
+        const task = resolveTask(settingsSchema.parse({}), { input: 'child', context })
+        const child = initialState(seedSchema.parse(JSON.parse(JSON.stringify(seed))), task, 'worker', 'id')
+        expect(child.human).toEqual({ input: 'child' })
+        expect(child).not.toHaveProperty('planMode')
+        expect(child).not.toHaveProperty('planDecision')
+    })
+
     it('never reuses an inherited answer or an unpaired tool round', () => {
         expect(() => finalResult([new AIMessage('former')], 'worker', 'key')).toThrow('no final')
         const agent = { key: 'agent-1' } as IXpertAgent

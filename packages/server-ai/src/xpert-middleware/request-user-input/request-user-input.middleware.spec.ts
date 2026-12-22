@@ -1,12 +1,10 @@
-import { AIMessage, SystemMessage } from '@langchain/core/messages'
 import { BadRequestException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter'
 import Ajv from 'ajv'
 import { LanguagesEnum, type IXpertAgent } from '@xpert-ai/contracts'
-import { AgentMiddlewareRegistry, type IAgentMiddlewareContext, type ModelRequest } from '@xpert-ai/plugin-sdk'
+import { AgentMiddlewareRegistry, type IAgentMiddlewareContext } from '@xpert-ai/plugin-sdk'
 import { createAgentMiddlewareEntries, getRuntimeEnabledMiddlewareNodes } from '../../shared/agent/middleware'
-import { FakeStreamingChatModel } from '../../shared/agent/fake-streaming-chat-model'
 import type { TXpertAgentRuntimeOptions } from '../../shared/agent/state'
 import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from './constants'
 import { REQUEST_USER_INPUT_SCHEMA } from './user-input-definition'
@@ -56,11 +54,11 @@ function fixture() {
 }
 
 describe('RequestUserInputMiddleware capability', () => {
-    it('loads both built-in tools without a client-tool middleware dependency', async () => {
+    it('loads only the question tool without a client-tool middleware dependency', async () => {
         const module = await Test.createTestingModule({
             providers: [RequestUserInputMiddleware]
         }).compile()
-        expect(module.get(RequestUserInputMiddleware).getToolNames()).toEqual(['request_user_input', 'confirm_plan'])
+        expect(module.get(RequestUserInputMiddleware).getToolNames()).toEqual(['request_user_input'])
         await module.close()
     })
 
@@ -80,7 +78,6 @@ describe('RequestUserInputMiddleware capability', () => {
         expect(f.provider.isEnabled(f.draft)).toBe(false)
         expect(await f.provider.check(f.capabilityContext)).toMatchObject({ available: true })
         expect(await f.load()).toEqual([])
-        expect(await f.load(undefined, { planMode: true })).toEqual([])
         expect(f.get).not.toHaveBeenCalled()
 
         await f.apply()
@@ -90,7 +87,7 @@ describe('RequestUserInputMiddleware capability', () => {
         expect(f.provider.isEnabled(f.draft)).toBe(true)
         expect(f.draft.team.features).toEqual(originalFeatures)
         const [middleware] = await f.load()
-        expect(middleware.tools?.map(({ name }) => name)).toEqual(['request_user_input', 'confirm_plan'])
+        expect(middleware.tools?.map(({ name }) => name)).toEqual(['request_user_input'])
         expect(middleware.tools?.[0].metadata?.middlewareIcon).toEqual(f.strategy.meta.icon)
         expect(await f.load(child)).toEqual([])
     })
@@ -101,11 +98,11 @@ describe('RequestUserInputMiddleware capability', () => {
         const draft = structuredClone(f.draft)
         const create = jest.spyOn(f.strategy, 'createMiddleware')
         const [ordinary] = await f.load()
-        const [plan] = await f.load(undefined, { planMode: true })
+        const [second] = await f.load()
         expect(ordinary.tools[0].schema).toBe(REQUEST_USER_INPUT_SCHEMA)
-        expect(plan.tools[0].schema).toBe(REQUEST_USER_INPUT_SCHEMA)
+        expect(second.tools[0].schema).toBe(REQUEST_USER_INPUT_SCHEMA)
         expect(ordinary.wrapToolCall).toBeUndefined()
-        expect(plan.wrapToolCall).toBeUndefined()
+        expect(second.wrapToolCall).toBeUndefined()
         expect(create).toHaveBeenCalledTimes(2)
         for (const [, context] of create.mock.calls) {
             expect(context.node.provider).toBe(REQUEST_USER_INPUT_MIDDLEWARE_NAME)
@@ -130,61 +127,6 @@ describe('RequestUserInputMiddleware capability', () => {
         await f.apply()
         agent.options = agentOptions
         expect(() => f.provider.validateDraft({ draft: f.draft })).toThrow()
-    })
-
-    it('filters only its own plan tool and never restores a removed capability', async () => {
-        const f = fixture()
-        await f.apply()
-        const [middleware] = await f.load()
-        const [ask, confirm] = middleware.tools
-        const [other] = await f.load()
-        const unrelated = other.tools[1]
-        const handler = jest.fn(async (_request: ModelRequest) => new AIMessage('done'))
-        const request: ModelRequest = {
-            model: new FakeStreamingChatModel({}),
-            messages: [],
-            tools: [ask, confirm, unrelated],
-            state: { messages: [], human: { planMode: false } },
-            runtime: {}
-        }
-        await middleware.wrapModelCall!(request, handler)
-        expect(handler.mock.calls[0][0].tools).toEqual([ask, unrelated])
-        expect(handler.mock.calls[0][0].tools[1]).toBe(unrelated)
-        await middleware.wrapModelCall!(
-            {
-                ...request,
-                tools: [ask],
-                state: { messages: [], human: { planMode: true } }
-            },
-            handler
-        )
-        expect(handler.mock.calls[1][0].tools).toEqual([ask])
-        expect(handler.mock.calls[1][0].systemMessage.content).toContain('End the turn after the plan.')
-        expect(request.tools).toEqual([ask, confirm, unrelated])
-    })
-
-    it('does not supply prompts or callbacks to a different tool with the same name', async () => {
-        const f = fixture()
-        await f.apply()
-        const [middleware] = await f.load()
-        const [other] = await f.load()
-        const foreignAsk = other.tools[0]
-        const systemMessage = new SystemMessage('Original')
-        const handler = jest.fn(async (_request: ModelRequest) => new AIMessage('done'))
-        await middleware.wrapModelCall!(
-            {
-                model: new FakeStreamingChatModel({}),
-                messages: [],
-                systemMessage,
-                tools: [foreignAsk],
-                state: { messages: [], human: { planMode: false } },
-                runtime: {}
-            },
-            handler
-        )
-        expect(handler.mock.calls[0][0].systemMessage).toBe(systemMessage)
-        expect(handler.mock.calls[0][0].tools[0]).toBe(foreignAsk)
-        expect(middleware.wrapToolCall).toBeUndefined()
     })
 
     it('rejects connecting the question capability to a child at publication', async () => {
@@ -249,42 +191,23 @@ describe('RequestUserInputMiddleware capability', () => {
         expect(validate({ ...form, mode: 'non_blocking' })).toBe(false)
     })
 
-    it.each([false, true])(
-        'respects per-tool disabling without adding question prompts (Plan Mode: %s)',
-        async (planMode) => {
-            const f = fixture()
-            await f.apply()
-            const node = f.draft.nodes.find((node) => node.type === 'workflow')
-            if (!node || node.type !== 'workflow') throw new Error('Missing middleware node')
-            const [middleware] = await f.load(undefined, {
-                planMode,
-                toolPreferences: {
-                    version: 1,
-                    middlewares: {
-                        [node.key]: {
-                            provider: REQUEST_USER_INPUT_MIDDLEWARE_NAME,
-                            disabledTools: ['request_user_input', 'confirm_plan']
-                        }
+    it('respects per-tool disabling without adding question prompts', async () => {
+        const f = fixture()
+        await f.apply()
+        const node = f.draft.nodes.find((node) => node.type === 'workflow')
+        if (!node || node.type !== 'workflow') throw new Error('Missing middleware node')
+        const [middleware] = await f.load(undefined, {
+            toolPreferences: {
+                version: 1,
+                middlewares: {
+                    [node.key]: {
+                        provider: REQUEST_USER_INPUT_MIDDLEWARE_NAME,
+                        disabledTools: ['request_user_input']
                     }
                 }
-            })
-            expect(middleware.tools).toEqual([])
-            const handler = jest.fn(async (request: ModelRequest) => {
-                expect(request.systemMessage?.content).not.toContain('schemaVersion 1')
-                expect(request.systemMessage?.content).not.toContain('implement_plan')
-                if (planMode) expect(request.systemMessage?.content).toContain('End the turn after the plan.')
-                return new AIMessage('done')
-            })
-            const request: ModelRequest = {
-                model: new FakeStreamingChatModel({}),
-                messages: [],
-                tools: middleware.tools,
-                systemMessage: new SystemMessage('base'),
-                state: { messages: [], human: { planMode } },
-                runtime: {}
             }
-            await middleware.wrapModelCall!(request, handler)
-            expect(handler).toHaveBeenCalledTimes(1)
-        }
-    )
+        })
+        expect(middleware.tools).toEqual([])
+        expect(middleware.wrapModelCall).toBeUndefined()
+    })
 })

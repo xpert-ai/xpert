@@ -167,7 +167,6 @@ export function initialState(
     task: Task,
     key: string,
     id: string,
-    planMode: boolean,
     paths: { workspace_path?: string; workspace_root?: string; memory_workspace_path?: string } = {}
 ) {
     const restore = () =>
@@ -190,7 +189,7 @@ export function initialState(
         messages: restore(),
         [channelName(key)]: { messages: restore(), summary: seed.summary },
         inputIdentity: { id },
-        human: { input: task.input, planMode },
+        human: { input: task.input },
         input: task.input,
         sys: {
             language: '',

@@ -1,5 +1,5 @@
 ---
-title: '运行中用户输入：问题卡片与表单'
+title: '运行中用户输入与计划审批'
 ---
 
 Assistant 可以在普通对话中主动询问缺失信息，通过选项、自由回答或结构化表单收集答案，再继续原任务，无需开启 Plan Mode。本文描述 [Issue #1288](https://github.com/xpert-ai/xpert/issues/1288) 已实现的阻塞式功能。源码实现与本地联调完成不代表共享包已经发布或生产环境已经部署。
@@ -10,9 +10,20 @@ Assistant 可以在普通对话中主动询问缺失信息，通过选项、自�
 
 本页的 `RequestUserInputMiddleware` 向模型提供 `request_user_input` 工具，适合提问和普通表单。需要让选择组件紧随对应的工具步骤、在消息列表里检索受权对象并继续原业务工具时，使用[阻塞式 A2UI](/zh-Hans/guides/blocking-widget-interaction)。这个场景不需要先调用提问工具。其他路径见[对话中收集业务上下文](/zh-Hans/guides/conversation-context-input)。
 
-## 使用方式
+## 选择助手能力
 
-在 Assistant 的「能力」设置中打开「向用户提问」，点击「保存并发布」。此能力默认关闭。此能力为主 Agent 挂载提问中间件，对其 ChatKit、API 和触发器运行生效，子 Agent 不继承该工具。如果任务必须在无人值守时完成，请关闭此能力。
+在助手的「能力」设置中分别选择「向用户提问」和「计划模式」，然后点「保存并发布」。两项都要求主 Agent 可见、使用支持工具调用的模型，并关闭结构化输出。只有主 Agent 负责制定计划和请求审批。审批前，主 Agent 可以委派只读调研，审批后再委派实施。子 Agent 按任务说明和自身工具权限执行，不继承主 Agent 的提问工具、计划模式或审批状态。
+
+| 启用的能力   | 普通对话                 | 使用 `/plan` 时                      |
+| ------------ | ------------------------ | ------------------------------------ |
+| 都不启用     | 不提供提问和计划审批工具 | 提示先启用计划模式                   |
+| 仅向用户提问 | 可使用选择题和表单       | 提示先启用计划模式                   |
+| 仅计划模式   | 不显示计划审批工具       | 可以提交计划审批，缺失信息以假设说明 |
+| 两项都启用   | 可使用选择题和表单       | 可先澄清，再独立审批计划             |
+
+**已有助手需要手动配置。** 原来只启用「向用户提问」的助手保留提问能力。要继续使用计划审批，请另选「计划模式」并重新发布。旧版挂起请求不做迁移。无人值守任务应避免启用需要真人回复的交互。
+
+## 使用问题卡和表单
 
 1. 在普通 Assistant 对话中提出任务，例如“安排一次内部培训，先向我收集培训目标、预算和参与部门”。模型先检查已有上下文，只对影响结果的缺失信息发起提问。
 2. 提问面板显示在 ChatKit 输入区附近。此时执行等待输入，填写字段不会自动提交。
@@ -26,7 +37,7 @@ Assistant 可以在普通对话中主动询问缺失信息，通过选项、自�
 
 ## 问题卡片
 
-普通对话也支持 Markdown 题干、两个或三个建议选项，以及始终可用的自由回答。点击选项立即提交。多题时，选择选项后进入下一题，最后一题选择完成后提交全部已回答内容。自由回答支持多行：Enter 换行，点击「发送」或按 Ctrl/Cmd+Enter 提交。「跳过」与右上角关闭按钮都返回明确的取消结果。麦克风在问答语音输入接入前保持隐藏。现有 Plan Mode 点击选项即提交的行为保持不变。
+普通对话也支持 Markdown 题干、两个或三个建议选项，以及始终可用的自由回答。点击选项立即提交。多题时，选择选项后进入下一题，最后一题选择完成后提交全部已回答内容。自由回答支持多行：Enter 换行，点击「发送」或按 Ctrl/Cmd+Enter 提交。「跳过」与右上角关闭按钮都返回明确的取消结果。麦克风在问答语音输入接入前保持隐藏。
 
 使用以下带版本的普通澄清请求。每次包含 1–3 个问题，问题 ID 唯一，选项标签不重复。无需添加「其他」选项，ChatKit 会提供自由回答入口。`questions` 与 `fields` 不能混用。
 
@@ -49,7 +60,7 @@ Assistant 可以在普通对话中主动询问缺失信息，通过选项、自�
 }
 ```
 
-结果包含 `schemaVersion: 1`、原始 `requestId`、`purpose: clarification`、`status` 和 `answers`。每个答案包含问题 `id`、原始 Markdown `question`、`type: option | other` 和字符串 `value`。选项答案必须匹配声明的标签；空白自由回答、未知或重复 ID、过期请求会被拒绝。取消时丢弃全部答案。即使问题 ID 为 `implement_plan`，也仍是普通澄清，不能产生 Plan Mode 实施授权。
+结果包含 `schemaVersion: 1`、原始 `requestId`、`purpose: clarification`、`status` 和 `answers`。每个答案包含问题 `id`、原始 Markdown `question`、`type: option | other` 和字符串 `value`。选项答案必须匹配声明的标签；空白自由回答、未知或重复 ID、过期请求会被拒绝。取消时丢弃全部答案。
 
 待答卡片与回答历史复用现有 Markdown 渲染器，支持段落、列表、链接、行内代码和代码块。不执行原始 HTML，并过滤不安全的 URL 协议。
 
@@ -78,7 +89,7 @@ Assistant 可以在普通对话中主动询问缺失信息，通过选项、自�
 
 ## 工具协议
 
-工具名为 `request_user_input`。普通模式使用版本化问题卡片或表单，当前只支持 `schemaVersion: 1`、`mode: blocking`、`purpose: clarification`。
+工具名为 `request_user_input`。普通对话和计划中的澄清都使用版本化问题卡片或表单，当前只支持 `schemaVersion: 1`、`mode: blocking`、`purpose: clarification`。
 
 以下是工具参数示例：
 
@@ -121,51 +132,56 @@ sequenceDiagram
 
 普通输入恢复复用现有会话、执行身份、权限及 LangGraph 检查点。`run-create-stream.handler.ts` 先解析并校验目标执行，将输入恢复的唯一接管交给统一 chat admission，避免提前改写 `input_wait` 导致同一次恢复返回 409。重放已消费请求被拒绝，不清理或改写当前执行。
 
-`client-tool.middleware.ts` 在 interrupt 和输入结果解析都返回后才创建服务端工具执行回执，避免挂起时留下在途回执、恢复时被判为重复工具调用。读取历史只恢复内置提问面板，不触发其他客户端工具。
+`RequestUserInputTool` 在中断恢复并核对回答后记录工具执行。工具描述与执行端共用 ChatKit 问题卡和表单的参数定义。模型传入不合规的字段时，`INVALID_QUESTION_ARGUMENTS` 会指出字段位置和原因。若返回 `presentedToUser: false`，用户还没见到问题。模型可据此更正参数或说明限制，平台不会自动重试。
 
-## Plan Mode 与授权边界
+## 提交和审批计划
 
-- 此能力将工具挂载到主 Agent；能力配置与发布校验会拒绝连接到子 Agent、隐藏 Agent 或启用了结构化输出的 Agent。
-- Plan Mode 要求助手已启用「向用户提问」能力；未启用时，调用入口拒绝进入 Plan Mode。启用后保留 `questions` 协议、计划澄清和 `implement_plan` 实施确认流程。如果用户工具偏好关闭了已配置中间件中的提问工具，则给出计划后结束，不请求实施确认。
-- 中间件固定注册一份工具 schema，包含互斥的 `fields` 与 `questions` 格式，再通过运行时钩子中的现有 `state.human.planMode` 添加对应提示并校验允许的格式。subgraph 构建不再注入 Plan Mode 提示，也不改写 provider 或 schema；插件 SDK 上下文不增加模式或 Agent 选项字段。
-- 服务端校验问题 ID、所选选项和回答所属请求，并从原始请求确定结果用途；取消时丢弃附带的答案。
-- 普通问题卡片与表单的 purpose 固定为 `clarification`，即使某个问题或字段名为 `implement_plan`，也不能产生实施授权。
-- 输入收集与工具 HITL 授权分别处理；表单不收集密码、令牌等凭证。
+1. 在 ChatKit 的模式菜单选择「计划模式」，或使用 `/plan` 加任务描述。助手只启用计划能力时也可以请求审批。
+2. 如果同时有提问工具，助手可以先询问必要信息。回答问题或提交表单只补充信息，不会批准计划。取消澄清时，助手应说明仍缺少哪些信息并停止。
+3. 助手把完整的 Markdown 计划放在独立的 `<proposed_plan>` 和 `</proposed_plan>` 行之间，使用一级标题和具体步骤。同一条消息只调用 `confirm_plan`，参数必须是空对象 `{}`。不要传入计划正文、`changeSummary` 或审批决定。
+4. 在 ChatKit 的「操作审核」面板核对实际计划，再选「批准」或「拒绝」。刷新页面后可以恢复待审批面板。禁用提问工具后仍可审批。若只禁用确认工具，助手应在给出计划后结束本轮。
+5. 批准后，助手在既有权限内继续原任务。批准计划不会替代具体操作的独立授权。拒绝或无法核验回执时，助手应停止实施并说明情况。
+
+`PLAN_REQUIRED` 表示没有可供本次调用审批的完整计划，尚未弹出审批。模型可以自行修正。平台将回执与线程、执行、工具调用和计划正文关联。`PLAN_DECISION_UNVERIFIED` 表示回执不匹配或格式无效。一个请求已有决定后，确认工具在该请求的后续模型调用中隐藏。重复调用返回 `PLAN_ALREADY_REVIEWED`。新请求或中途变更任务不能沿用上一次批准。
+
+## 实现边界
+
+- `request-user-input` 挂载 `RequestUserInputMiddleware`。它只提供 `request_user_input`，提问指引位于工具描述中，没有模型或工具调用钩子。
+- `plan-mode` 挂载 `PlanModeMiddleware`。助手配置决定能否使用计划模式，`state.human.planMode` 表示本次请求是否选择该模式。通用执行选项不再传递 `options.planMode`。
+- 动态子 Agent 的 `task` 和 `fork` 都不传递 `planMode` 或 `planDecision` 状态。`fork` 中的历史消息仅提供上下文。模板子 Agent 将这两个名称保留给运行时，不能声明为业务输入。
+- 计划中间件使用一层 `wrapModelCall`，依据本轮已核验的决定选择提示和确认工具的可见性。只有提问工具可用时才提示可以澄清。两项能力共用 ChatKit 的中断和恢复机制，各自校验回执。
 
 ## 实现位置
 
 ChatKit 路径相对于独立的 `chatkit-js` 仓库，其余路径相对于本仓库。
 
-| 责任             | 关键文件                                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 共享协议与校验   | ChatKit `packages/chatkit/src/user-input-form.ts`、`user-input-questions.ts`、`interrupt.ts`。                                                    |
-| 工具及可信结果   | `packages/server-ai/src/xpert-middleware/request-user-input.middleware.ts`、`packages/server-ai/src/shared/agent/user-input.ts`。                 |
-| 计划问答结果     | `packages/server-ai/src/shared/agent/user-input-plan.ts`。                                                                                        |
-| 能力挂载         | `packages/server-ai/src/xpert-template/capabilities/builtin-capabilities.ts`。                                                                    |
-| 表单与日期组件   | ChatKit `packages/chatkit-ui/src/components/composer/user-input-form-panel.tsx`、`user-input-date-field.tsx`。                                    |
-| 客户端提交及恢复 | ChatKit `packages/chatkit-ui/src/providers/stream/interrupts/useStreamUserInput.ts`、`useStreamInterrupts.ts`。                                   |
-| 历史卡           | ChatKit `packages/chatkit-ui/src/components/thread/messages/request-user-input-result-card.tsx`。                                                 |
-| 服务端恢复及回执 | `packages/server-ai/src/ai/commands/handlers/run-create-stream.handler.ts`、`packages/server-ai/src/xpert-middleware/client-tool.middleware.ts`。 |
+| 职责           | 关键文件                                                                                                                                                                               |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 共享协议       | `packages/chatkit/src/user-input-form.ts`、`packages/chatkit/src/user-input-questions.ts`、`packages/chatkit/src/interrupt.ts`                                                         |
+| 提问与表单     | `packages/server-ai/src/xpert-middleware/request-user-input/request-user-input.capability.ts`、`packages/server-ai/src/xpert-middleware/request-user-input/request-user-input.tool.ts` |
+| 参数与回执     | `packages/server-ai/src/xpert-middleware/request-user-input/user-input-definition.ts`、`packages/server-ai/src/xpert-middleware/request-user-input/user-input-response.ts`             |
+| 计划能力       | `packages/server-ai/src/xpert-middleware/plan-mode/plan-mode.capability.ts`、`packages/server-ai/src/xpert-middleware/plan-mode/plan-mode.middleware.ts`                               |
+| 审批与本轮状态 | `packages/server-ai/src/xpert-middleware/plan-mode/confirm-plan.tool.ts`、`packages/server-ai/src/xpert-middleware/plan-mode/plan-mode-state.ts`                                       |
+| 表单与审批面板 | `packages/chatkit-ui/src/components/composer/user-input-form-panel.tsx`、`packages/chatkit-ui/src/components/composer/hitl-approval-panel.tsx`                                         |
+| 客户端恢复     | `packages/chatkit-ui/src/providers/stream/interrupts/useStreamUserInput.ts`、`packages/chatkit-ui/src/providers/stream/interrupts/useStreamInterrupts.ts`                              |
+| 历史卡         | `packages/chatkit-ui/src/components/thread/messages/request-user-input-result-card.tsx`                                                                                                |
+| 服务端恢复     | `packages/server-ai/src/ai/commands/handlers/run-create-stream.handler.ts`                                                                                                             |
 
 ## 验证范围与已知限制
 
-2026-10-30 至 2026-10-31 的本地验证使用 Xpert Node 22.22.2 / Corepack pnpm 10.24.0、ChatKit Node 24.14.1 / Corepack pnpm 10.11.0。
+本地验证使用真实模型 `qwen3.6-plus` 和 Chromium 中的 ChatKit。服务端 44 组、611 项回归通过。配置预览核对了四种能力组合。18 个浏览器会话中，17 个满足所有检查项。
 
-- ChatKit 全量基线为 324 个文件、2327 条通过，另有 1 条已有跳过；后续 shadcn 组件改动针对性运行 7 个文件、49 条测试通过，焦点边框修复后表单组件 4 条测试通过。这些记录并非最后一次样式修改后的全量重跑。
-- 服务端初期 46 条测试通过，包含真实 LangGraph + MemorySaver 检查点恢复；联调修复后关联回归共 64 条通过。最后一组依赖注入与隔离测试受既有 TS2589 影响，使用临时 isolatedModules 配置运行通过，未修改仓库测试配置。
-- 共享包构建、UI 类型检查及 library/app 构建、完整服务端库与 API 构建通过。
-- 真实 Assistant 使用已有 `qwen3.6-plus` 模型，经官方 SDK 验证八类字段、保留 `0`／`false`、提交继续、多轮澄清、取消、重复提交返回 409、Plan Mode 取消及刷新恢复。
-- 浏览器组件验证包含提交／取消、必填提示、键盘日期选择、浅色／深色、圆角／直角、三种密度和窄屏；真实会话的跨 iframe 自动点击未完成，SDK 联调不能等同于浏览器端到端自动填写验收。
+- 普通提问、表单、取消和错误参数自主纠正通过。故意在选择题中额外传入 `title` 后，模型按 `#/title` 指示更正，没有要求用户重新输入。
+- 10 次固定回复测试均只显示一次审批，获批后直接交付指定内容。先澄清再拒绝的两次测试均停止。共 8 次验证了刷新恢复。
+- 计算和翻译任务各有一次计划格式错误，模型自行更正后才弹出审批。最终答案都正确。**翻译任务最初的计划草稿提前写出了译文**，因此该会话未完全通过。
 
-**跨客户端实时同步仍有限制：** 从另一个客户端提交后，原页面可能残留旧待答面板；重新加载可恢复正确状态。该场景不计入实时同步通过项，后续收敛方案见 proposal。未提交草稿持久化也不属于当前能力。
+审批控制的是确认流程和授权边界。模型生成的文本可能在审批前可见，包括格式有误的草稿。请勿依赖计划审批来隐藏敏感结果。未提交的草稿不会持久化，跨客户端提交后，原页面可能需要刷新。
 
 ## 开发验证与发布依赖
 
-前后端必须使用包含新导出的同一组共享协议与 ChatKit UI。旧版本 `@xpert-ai/chatkit-types` 不能直接运行这些服务端源码。本地真实联调使用同级 ChatKit 包链接；Xpert 的依赖版本和 lockfile 尚未更新。
+在开发环境中使用与当前 Xpert 版本配套的 ChatKit 类型和 UI 包。跨仓库本地联调与正式依赖发布分别验证。
 
-ChatKit changeset 已声明共享包和 UI 包的 minor 变更。发布时先完成配套包发布，再更新 Xpert 依赖及锁文件并验证实际安装版本；本地链接验证不替代正式依赖验收。
-
-在 `chatkit-js` 仓库、上述 Node 版本下运行：
+在 `chatkit-js` 仓库运行以下命令。
 
 ```sh
 corepack pnpm --filter @xpert-ai/chatkit-types build
@@ -180,4 +196,4 @@ corepack pnpm --filter @xpert-ai/chatkit-ui exec vitest run --maxWorkers=4
 corepack pnpm --filter @xpert-ai/chatkit-ui exec vite --port 5188 --host 127.0.0.1 --strictPort
 ```
 
-打开 `/dev/user-input/`。完整业务回归应另外在真实 Assistant 中验证：空提交提示、包含 `0` 与 `false` 的混合表单、提交后继续、第二轮取消、刷新恢复以及 Plan Mode 兼容。
+打开 `/dev/user-input/`。在真实助手中另外验证空提交、`0` 和 `false`、多轮澄清、取消、批准、拒绝以及刷新后恢复。核查审批前的全部可见消息，并对比最终回答、工具回执和实际显示的审批次数。

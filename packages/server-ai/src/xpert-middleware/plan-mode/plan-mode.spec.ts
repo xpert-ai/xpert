@@ -3,10 +3,12 @@ import type { ModelRequest } from '@xpert-ai/plugin-sdk'
 import { WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
 import { FakeStreamingChatModel } from '../../shared/agent/fake-streaming-chat-model'
 import { hasExplicitPlanModeFlag, isPlanModeEnabledFromState } from '../../shared/agent/plan-mode'
-import { RequestUserInputMiddleware } from './request-user-input.middleware'
+import { createConfirmPlanTool } from './confirm-plan.tool'
+import { PlanModeMiddleware } from './plan-mode.middleware'
+import { RequestUserInputTool } from '../request-user-input/request-user-input.tool'
 
 function createMiddleware() {
-    return new RequestUserInputMiddleware().createMiddleware(
+    return new PlanModeMiddleware().createMiddleware(
         {},
         {
             tenantId: 'tenant',
@@ -17,13 +19,21 @@ function createMiddleware() {
                 id: 'input',
                 key: 'input',
                 type: WorkflowNodeTypeEnum.MIDDLEWARE,
-                provider: 'RequestUserInputMiddleware'
+                provider: 'PlanModeMiddleware'
             }
         }
     )
 }
 
 describe('plan mode middleware helpers', () => {
+    it('exposes and enforces an empty argument object for confirmation', () => {
+        const confirmation = createConfirmPlanTool()
+        expect(confirmation.description).toContain('exactly {}')
+        expect(confirmation.schema.safeParse({}).success).toBe(true)
+        expect(confirmation.schema.safeParse({ changeSummary: 'Approve' }).success).toBe(false)
+        expect(confirmation.schema.safeParse({ approved: true }).success).toBe(false)
+    })
+
     it('detects plan mode from human state', () => {
         expect(
             isPlanModeEnabledFromState({
@@ -48,7 +58,7 @@ describe('plan mode middleware helpers', () => {
             {
                 model: new FakeStreamingChatModel({}),
                 messages: [],
-                tools: middleware.tools!,
+                tools: [new RequestUserInputTool(), ...middleware.tools!],
                 systemMessage: new SystemMessage('base'),
                 state: { messages: [], human: { planMode: true } },
                 runtime: {}
@@ -62,6 +72,7 @@ describe('plan mode middleware helpers', () => {
         expect(text).toContain('one round of clarification')
         expect(text).toContain('never grant approval')
         expect(text).toContain('conservative assumptions')
+        expect(text).toContain('withhold the deliverable')
         expect(text).toContain('complete Markdown plan')
         expect(text).toContain('Do not use a code fence.')
         expect(text).toContain('SAME assistant message')
@@ -70,7 +81,7 @@ describe('plan mode middleware helpers', () => {
         expect(text).not.toMatch(/implement_plan|implementation_confirmation|Yes, implement this plan/)
     })
 
-    it('ends after the plan when no question tool is selected', async () => {
+    it('ends after the plan when confirmation is disabled', async () => {
         const middleware = await createMiddleware()
         const handler = jest.fn(async (request: ModelRequest) => {
             const content = request.systemMessage?.content
@@ -92,5 +103,28 @@ describe('plan mode middleware helpers', () => {
             handler
         )
         expect(handler).toHaveBeenCalledTimes(1)
+    })
+
+    it('removes only its own confirmation tool in ordinary chat and preserves the original prompt', async () => {
+        const middleware = createMiddleware()
+        const foreign = createMiddleware().tools![0]
+        const own = middleware.tools![0]
+        const systemMessage = new SystemMessage('original')
+        const handler = jest.fn(async (_request: ModelRequest) => new AIMessage('done'))
+        const tools = [own, foreign]
+        await middleware.wrapModelCall!(
+            {
+                model: new FakeStreamingChatModel({}),
+                messages: [],
+                tools,
+                systemMessage,
+                state: { messages: [], human: { planMode: false } },
+                runtime: {}
+            },
+            handler
+        )
+        expect(handler.mock.calls[0][0].tools).toEqual([foreign])
+        expect(handler.mock.calls[0][0].systemMessage).toBe(systemMessage)
+        expect(tools).toEqual([own, foreign])
     })
 })

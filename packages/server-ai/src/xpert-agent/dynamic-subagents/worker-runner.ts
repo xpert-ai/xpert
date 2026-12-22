@@ -139,7 +139,6 @@ export class WorkerRunner {
                     mute: [],
                     unmutes: [],
                     environment: options.environment,
-                    planMode: options.planMode,
                     language: options.language,
                     timeZone: options.timeZone,
                     xpertId: team.id,
@@ -202,7 +201,7 @@ export class WorkerRunner {
                     signal.throwIfAborted()
                     const saved = await graph.getState(cfg)
                     const started = !!saved?.config?.configurable?.checkpoint_id
-                    const state = initialState(seed, task, key, id, !!options.planMode, {
+                    const state = initialState(seed, task, key, id, {
                         workspace_path: workingDirectory,
                         workspace_root: area.workspaceRoot,
                         memory_workspace_path: `${workingDirectory}/.memory`

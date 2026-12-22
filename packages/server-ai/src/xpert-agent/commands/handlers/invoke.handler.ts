@@ -63,7 +63,7 @@ import {
     mergeRuntimeContextWithEnv
 } from '../../../environment'
 import { isPlanModeEnabledFromState, XpertWorkAreaResolver } from '../../../shared'
-import { assertPlanModeAvailable } from '../../../xpert-middleware/request-user-input/plan-mode-admission'
+import { assertPlanModeAvailable } from '../../../xpert-middleware/plan-mode/plan-mode-admission'
 import { getPendingToolCallsAfterTrailingToolMessages } from './agent-navigation'
 import { isInterruptedExecutionError } from './execution-error-status'
 import { AgentInvocationAuthorizationError } from '../../../agent-invocation/invocation-errors'
@@ -214,7 +214,6 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
             sandbox: sandboxContext,
             workArea: { ...workArea, workingDirectory: workspacePath }
         }
-        const planMode = options.planMode === true || isPlanModeEnabledFromState(state)
         const { graph, agent, xpertGraph } = await withExecutionContext(executionContext, () =>
             this.commandBus.execute(
                 new CompileGraphCommand(agentKeyOrName, xpert, {
@@ -223,7 +222,6 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
                         this.threadRunControl && options.thread_id && execution?.id
                             ? (nodeKey) => this.threadRunControl.shouldPause(options.thread_id, execution.id, nodeKey)
                             : undefined,
-                    planMode,
                     execution,
                     rootController: abortController,
                     signal: abortController.signal,
@@ -235,7 +233,7 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
             )
         )
 
-        if (planMode) {
+        if (isPlanModeEnabledFromState(state)) {
             try {
                 assertPlanModeAvailable(xpertGraph, agent, options)
             } catch (error) {
@@ -429,10 +427,7 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
                      */
                     input: state[STATE_VARIABLE_HUMAN].input,
                     [STATE_VARIABLE_SYS]: runtimeSystemState,
-                    [STATE_VARIABLE_HUMAN]: {
-                        ...state[STATE_VARIABLE_HUMAN],
-                        ...(planMode ? { planMode: true } : {})
-                    },
+                    [STATE_VARIABLE_HUMAN]: state[STATE_VARIABLE_HUMAN],
                     inputIdentity: {
                         id: options.inputMessageId ?? execution.id,
                         ...(options.continuation ? { continuation: options.continuation } : {})
