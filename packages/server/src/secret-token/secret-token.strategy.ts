@@ -3,16 +3,9 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { PassportStrategy } from '@nestjs/passport'
-import {
-	API_PRINCIPAL_USER_ID_HEADER,
-	ApiKeyBindingType,
-	IApiPrincipal,
-	ISecretToken,
-	SecretTokenBindingType
-} from '@xpert-ai/contracts'
+import { API_PRINCIPAL_USER_ID_HEADER, IApiPrincipal, ISecretToken, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { IncomingMessage } from 'http'
 import { Strategy } from 'passport'
-import { EntityNotFoundError } from 'typeorm'
 import { ApiKeyService } from '../api-key/api-key.service'
 import {
 	applyRequestedOrganizationScopeHeaders,
@@ -80,20 +73,19 @@ export class SecretTokenStrategy extends PassportStrategy(Strategy, 'client-secr
 			throw new UnauthorizedException('Token expired')
 		}
 
-		// Only legacy untyped credentials and explicit API_KEY bindings reference an API key.
-		if (secretToken.type != null && secretToken.type !== SecretTokenBindingType.API_KEY) {
+		if (!secretToken.type) throw new UnauthorizedException()
+		if (secretToken.type !== SecretTokenBindingType.API_KEY) {
 			diagnostics.stage = 'principal'
 			return this.resolveBoundPrincipal(secretToken, diagnostics)
 		}
 		diagnostics.stage = 'api_key'
-		const { record: apiKey, error: lookupError } = await this.apiKeyService.findOneOrFailByIdString(
-			secretToken.entityId,
-			{
-				relations: ['createdBy', 'user']
-			}
-		)
+		const apiKey = await this.apiKeyService.findForSession(secretToken.entityId)
 		if (apiKey) {
-			if (apiKey.type === ApiKeyBindingType.USER) {
+			if (
+				apiKey.prefix != null ||
+				apiKey.tenantId !== secretToken.tenantId ||
+				(apiKey.organizationId ?? null) !== (secretToken.organizationId ?? null)
+			) {
 				diagnostics.reason = 'scope_denied'
 				throw new UnauthorizedException()
 			}
@@ -103,7 +95,7 @@ export class SecretTokenStrategy extends PassportStrategy(Strategy, 'client-secr
 			}
 			await this.apiKeyService.recordUse(apiKey)
 		} else {
-			diagnostics.reason = lookupError instanceof EntityNotFoundError ? 'not_found' : 'internal_error'
+			diagnostics.reason = 'not_found'
 		}
 
 		if (!apiKey || !secretToken.createdById) throw new UnauthorizedException()
@@ -115,6 +107,7 @@ export class SecretTokenStrategy extends PassportStrategy(Strategy, 'client-secr
 		})
 		principal.clientSecretBindingType = SecretTokenBindingType.API_KEY
 		principal.clientSecretId = secretToken.id ?? null
+		principal.clientSecretExpiresAt = new Date(secretToken.validUntil)
 		return principal
 	}
 

@@ -4,16 +4,58 @@ title: 'API 调用身份与请求范围'
 
 排查 API 权限时，先识别请求代表谁，再查它在什么范围访问哪个资源。凭据持有人、实际执行业务的用户和计费用户可能不同。核对同一次调用的租户、组织、用户、Assistant 和请求 ID 可以避免把技术账号当成付款人。
 
-## 身份从哪里来
+## API Key 的身份和资源范围
 
-| 入口           | 身份解析                                                                                                            |
-| -------------- | ------------------------------------------------------------------------------------------------------------------- |
-| 个人 API Key   | 限定到绑定用户。指定其他用户会被拒绝。                                                                              |
-| 资源 API Key   | 优先读取绑定的有效用户。未绑定时，集成和客户端按实体解析技术用户。其他兼容路径按创建人 ID 重新加载用户。            |
-| Client Secret  | 首先检查有效期和撤销状态。显式绑定按其类型解析。旧的无类型凭据和 API Key 绑定走关联密钥路径，使用凭据创建人的身份。 |
-| Assistant 执行 | 技术用户以 `xpert:<id>` 标识。调用链保留明确指定的业务用户，访问具体 Assistant 仍需满足对应授权。                   |
+每个有效的长期密钥都绑定一个 `userId`。它指向签发时确定的人类用户或技术账号。`createdById` 只记录签发人。认证时平台加载绑定账号，检查租户、账号状态、撤销状态和有效期，直接恢复 `resourceScope`。账号缺失或停用、范围损坏时，请求会被拒绝。
 
-集成与客户端使用租户内的 `integration:<id>`、`client:<entityId>` 复用通信用户。轮换密钥不需要为同一业务主体创建新的技术账号。资源密钥路径上的 `x-principal-user-id` 表达请求的用户，服务端在当前租户解析该身份。该字段本身不授予资源权限。
+`resourceScope` 限制凭据可以访问的资源。`null` 表示没有额外的单资源限制，调用仍须通过角色、组织和业务权限检查。指定资源也不会自动获得该资源的操作权限。
+
+| 凭据          | 签发时绑定的用户                        | 资源范围及使用限制                                                                   |
+| ------------- | --------------------------------------- | ------------------------------------------------------------------------------------ |
+| 个人          | 当前登录用户                            | `null`。仅本人使用，不能委托或换取 ChatKit 会话                                      |
+| Assistant     | `xpert.userId` 对应的通信用户           | `{ kind: 'assistant', xpertId }`。仅限该助手，运行时检查发布状态、账号绑定和访问权限 |
+| Workspace     | 有管理权限的签发人                      | `{ kind: 'workspace', workspaceId }`。仅限该空间，成员和操作权限实时生效             |
+| Knowledgebase | 有写权限的签发人                        | `{ kind: 'knowledgebase', knowledgebaseId }`。仅限该库和所属文档，不能新建其他库     |
+| Integration   | `integration.userId` 对应的通信用户     | `null`。由集成模块管理，删除集成时撤销关联密钥                                       |
+| Client        | 租户内 `client:<clientCode>` 的通信用户 | `null`。仅通过可信服务端签发                                                         |
+
+Assistant、Integration 和 Client 在签发时准备技术账号。轮换密钥可复用同一账号。只有绑定技术账号的密钥可以通过 `x-principal-user-id` 指定其他业务用户。平台会检查绑定账号、当前租户和目标用户，委托不能扩大资源范围。个人、工作空间和知识库密钥只能以绑定用户的身份使用。项目和会话范围用于短期凭据，没有对应的长期密钥签发入口。
+
+### 签发、认证与业务授权的分工
+
+共享契约 `IApiKey` 使用必填的 `userId: string` 和 `resourceScope: ApiPrincipalResourceScope | null`。原来的 `type`、`entityId` 字段已移除。客户端创建密钥时不能指定或覆盖这两个新字段。
+
+以 Assistant 为例，`server-ai` 在签发时确认操作人有编辑权限，读取或创建助手的通信账号，将该账号 ID 和助手范围一起传给 `ApiKeyService.create`。通用 `server` 负责密钥存储、有效性检查和用户身份加载。认证过程中无需查询 Assistant，也不维护资源类型白名单。实际访问助手时，`server-ai` 再校验目标、发布状态和访问权限。这样即使密钥仍在有效期内，资源权限的变化也会生效。
+
+## 创建、查看与撤销
+
+在 Assistant 的 API 页面、工作空间设置或知识库 API 页面管理对应资源的密钥。管理员需要密钥管理权限和对应资源权限。使用同一租户和组织上下文访问以下接口。
+
+| 管理对象      | 接口路径                            |
+| ------------- | ----------------------------------- |
+| Assistant     | `/api/xpert/:id/api-keys`           |
+| Workspace     | `/api/xpert-workspace/:id/api-keys` |
+| Knowledgebase | `/api/knowledgebase/:id/api-keys`   |
+| Integration   | `/api/integration/:id/api-keys`     |
+| 个人          | `/api/api-key/personal`             |
+
+在资源路径使用 `GET` 列出未撤销的密钥，使用 `POST` 签发，使用 `DELETE <路径>/:keyId` 撤销。创建时可传空对象或指定 `name` 和带时区的 `validUntil`。服务端根据路径和当前用户选择绑定身份和范围。更换身份或范围需要重新签发并撤销原密钥。通用资源密钥 CRUD 已移除。
+
+个人密钥沿用独立的名称和有效期选项。`sk-user-` 密钥只在创建时显示一次，服务端保存摘要与展示前缀。资源和服务密钥沿用 `sk-x-` 格式。请将长期密钥保存在调用方后端。
+
+## Client Secret、插件和异步执行
+
+使用 API Key 签发的 Client Secret 通过密钥 ID 引用原凭据。每次认证会检查原密钥的有效期、撤销状态和账号，沿用原范围。会话的业务用户在签发时确定。其他类型的 Client Secret 按各自的授权来源校验。详见 [ChatKit 第三方接入](/zh-Hans/guides/chatkit-third-party-integration)。
+
+插件从 `RequestContext.currentApiPrincipal()?.resourceScope` 读取资源边界。内部 Agent 派发、Webhook 和独立短期凭据可能只有执行身份和范围，没有 `apiKey`。出站 Actor Token 保留真实密钥 ID，移除 `api_key_type` 和 `api_key_entity_id`。受管队列仅保存恢复身份和范围所需的元数据，不传递密钥值。
+
+## 升级与重新签发
+
+本次升级会使 `api_key` 表中**全部旧密钥**和其派生会话失效，包含个人密钥和已绑定账号的密钥。Model Gateway 和 MCP 独立凭据不受影响。
+
+1. 升级前盘点调用方，完成依赖旧版 `IApiKey` 及 `ApiKeyBindingType` 的插件、客户端升级。停止旧版 API 与 Worker，避免两个版本同时签发或消费任务。
+2. 部署时通过受管迁移执行 `core.api-key.20261222010000-principal-resource-scope`。迁移仅归档旧记录 ID、租户、组织、创建人及时间，移除旧凭据与绑定列。新表结构要求 `userId` 非空，`resourceScope` 使用 JSONB。旧 Token 无法恢复。
+3. 启动新版本，通过以上入口重新签发，更新各调用方的密钥并重新建立会话。旧格式队列委托会被拒绝。核对原任务是否已经产生业务结果后，再决定是否重新发起。
 
 ## 选择请求范围
 

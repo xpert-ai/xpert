@@ -1,3 +1,4 @@
+import { assistantRuntimeCredential } from '../xpert/shared/assistant-runtime-credential'
 import { Injectable } from '@nestjs/common'
 import { AIPermissionsEnum, type IApiPrincipal, type IUser } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
@@ -55,7 +56,15 @@ export class SandboxServicePolicy implements ResourceAccessPolicy {
                 return
         }
         const permission = sandboxPermissions[action]
-        if (!evaluatePermissions(subject, [permission]).allowed) return
+        const credential = assistantRuntimeCredential(subject)
+        if (credential) {
+            if (
+                !credential.allowed ||
+                credential.assistantId !== resource.id ||
+                permission !== AIPermissionsEnum.CHAT_VIEW
+            )
+                return
+        } else if (!evaluatePermissions(subject, [permission]).allowed) return
         return { resourceId: resource.id, role: 'runtime', permission }
     }
 }

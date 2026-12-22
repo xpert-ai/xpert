@@ -1,3 +1,5 @@
+import { ApiKeyModule } from '@xpert-ai/server-core'
+import { WorkspaceApiKeyController } from './workspace-api-key.controller'
 import { TenantModule, User, UserOrganization, UserOrganizationModule } from '@xpert-ai/server-core'
 import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -12,6 +14,7 @@ import { CommandHandlers } from './commands/handlers'
 
 @Module({
     imports: [
+        ApiKeyModule,
         RouterModule.register([{ path: '/xpert-workspace', module: XpertWorkspaceModule }]),
         TypeOrmModule.forFeature([XpertWorkspace, User, UserOrganization]),
         WorkspaceRuntimeModule,
@@ -19,7 +22,7 @@ import { CommandHandlers } from './commands/handlers'
         UserOrganizationModule,
         CqrsModule
     ],
-    controllers: [XpertWorkspaceController],
+    controllers: [WorkspaceApiKeyController, XpertWorkspaceController],
     providers: [XpertWorkspaceService, ...QueryHandlers, ...CommandHandlers],
     exports: [XpertWorkspaceService, WorkspaceRuntimeModule]
 })

@@ -73,6 +73,7 @@ describe('ManagedQueueProcessor', () => {
 					principalType: 'api_key',
 					ownerUserId: 'owner-user-1',
 					apiKeyUserId: 'assistant-user-1',
+					resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
 					requestedUserId: 'business-user-1',
 					clientSecretBindingType: SecretTokenBindingType.ENTERPRISE_XPERT,
 					enterpriseH5Scope: {
@@ -80,8 +81,7 @@ describe('ManagedQueueProcessor', () => {
 						integrationId: 'integration-1'
 					},
 					apiKey: {
-						type: 'assistant',
-						entityId: 'xpert-1',
+						id: 'key-1',
 						tenantId: 'tenant-1',
 						organizationId: 'org-1',
 						userId: 'assistant-user-1'
@@ -113,8 +113,7 @@ describe('ManagedQueueProcessor', () => {
 					},
 					apiKey: expect.objectContaining({
 						token: '[managed-queue-delegation]',
-						type: 'assistant',
-						entityId: 'xpert-1'
+						id: 'key-1'
 					})
 				}),
 				headers: expect.objectContaining({
@@ -223,7 +222,7 @@ describe('ManagedQueueProcessor', () => {
 		{ resourceScope: { kind: 'conversation' as const, conversationId: 'group-1' }, apiKey: undefined },
 		{
 			resourceScope: { kind: 'assistant' as const, xpertId: 'canonical-assistant' },
-			apiKey: { type: 'assistant', entityId: 'old-assistant', tenantId: 'tenant-1', organizationId: 'org-1' }
+			apiKey: { id: 'key-1', userId: 'assistant-user-1', tenantId: 'tenant-1', organizationId: 'org-1' }
 		}
 	])(
 		'restores canonical scope without deriving it from credential metadata: $resourceScope.kind',
@@ -252,6 +251,7 @@ describe('ManagedQueueProcessor', () => {
 						principalType: 'client_secret',
 						requestedUserId: 'user-1',
 						resourceScope,
+						apiKeyUserId: apiKey?.userId,
 						apiKey,
 						clientSecretExpiresAt: expiry
 					},

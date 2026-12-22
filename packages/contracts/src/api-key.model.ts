@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { IBasePerTenantAndOrganizationEntityModel } from './base-entity.model'
 import { SecretTokenBindingType, TEnterpriseH5TokenScope, TClientSecretGrantSource } from './secret-token.model'
 import { IUser } from './user.model'
@@ -6,37 +7,19 @@ import { IUser } from './user.model'
  * Represents an API key used for authentication and authorization.
  */
 export interface IApiKey extends IBasePerTenantAndOrganizationEntityModel {
-  /** Plaintext for resource keys; SHA-256 digest for USER credentials. */
+  /** Service credentials use sk-x- tokens. Personal credentials contain only the SHA-256 digest. */
   token: string
   name?: string
-  /**
-   * Stable persisted binding kind for resolving the human or resource principal behind this key.
-   * @deprecated Reading IApiPrincipal.apiKey.type for resource authorization is deprecated;
-   * use IApiPrincipal.resourceScope.kind. This persisted identity discriminator remains supported.
-   */
-  type?: ApiKeyBindingType
-  /**
-   * Persisted identity binding. Examples:
-   * - user => human owner userId
-   * - assistant => xpertId
-   * - workspace => workspaceId
-   * - integration => integrationId
-   * - client => clientCode
-   * @deprecated Business authorization via IApiPrincipal.apiKey.entityId is deprecated;
-   * consume the authentication-normalized IApiPrincipal.resourceScope instead.
-   */
-  entityId?: string
+  /** Active human or service account bound at issuance, independent of the key creator. */
+  userId: string
+  /** Additional boundary on the account's permissions. Null grants no resource access by itself. */
+  resourceScope: ApiPrincipalResourceScope | null
   validUntil?: Date
   expired?: boolean
   lastUsedAt?: Date
   /** Display prefix for one-time personal credentials. */
   prefix?: string | null
   revokedAt?: Date | null
-  /**
-   * Bound principal: a fixed human owner for USER keys, otherwise the technical principal.
-   * USER bindings must also match entityId; resource bindings prefer this explicit principal.
-   */
-  userId?: string
   user?: IUser
 }
 
@@ -45,22 +28,6 @@ export interface IApiKey extends IBasePerTenantAndOrganizationEntityModel {
  * business user represented by the current request context.
  */
 export const API_PRINCIPAL_USER_ID_HEADER = 'x-principal-user-id'
-
-/**
- * Stable binding kinds used to resolve personal or resource credentials.
- */
-export enum ApiKeyBindingType {
-  /** A fixed human owner, without an Assistant or workspace audience. */
-  USER = 'user',
-  ASSISTANT = 'assistant',
-  WORKSPACE = 'workspace',
-  INTEGRATION = 'integration',
-  CLIENT = 'client',
-  /**
-   * @deprecated legacy type, do not use for new keys. Will be resolved as assistant for backward compatibility.
-   */
-  KNOWLEDGEBASE = 'knowledgebase'
-}
 
 export type ApiPrincipalType = 'api_key' | 'client_secret'
 
@@ -74,10 +41,26 @@ export type ApiPrincipalResourceScope =
   | { kind: 'assistant'; xpertId: string }
   /** One workspace; membership and operation policy determine which resources are accessible. */
   | { kind: 'workspace'; workspaceId: string }
+  /** One knowledge base and its own documents, subject to current access checks. */
+  | { kind: 'knowledgebase'; knowledgebaseId: string }
   /** One Project audience. Access requires current authorization for the Project and the requested resource. */
   | { kind: 'project'; projectId: string }
   /** One shared conversation; never grants direct access to members' Assistant runtime threads. */
   | { kind: 'conversation'; conversationId: string }
+
+const resourceId = z
+  .string()
+  .min(1)
+  .refine((id) => id.trim() === id)
+
+/** A resource boundary must contain exactly the identifier for its declared kind. */
+export const apiPrincipalResourceScopeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('assistant'), xpertId: resourceId }).strict(),
+  z.object({ kind: z.literal('workspace'), workspaceId: resourceId }).strict(),
+  z.object({ kind: z.literal('knowledgebase'), knowledgebaseId: resourceId }).strict(),
+  z.object({ kind: z.literal('project'), projectId: resourceId }).strict(),
+  z.object({ kind: z.literal('conversation'), conversationId: resourceId }).strict()
+])
 
 /** Returns the bound resource ID. Its meaning is scoped to the resource kind. */
 export function getPrincipalResourceId(scope: ApiPrincipalResourceScope): string {
@@ -86,6 +69,8 @@ export function getPrincipalResourceId(scope: ApiPrincipalResourceScope): string
       return scope.xpertId
     case 'workspace':
       return scope.workspaceId
+    case 'knowledgebase':
+      return scope.knowledgebaseId
     case 'project':
       return scope.projectId
     case 'conversation':
@@ -97,12 +82,7 @@ export function getPrincipalResourceId(scope: ApiPrincipalResourceScope): string
 
 export interface IApiPrincipal extends IUser {
   principalType: ApiPrincipalType
-  /**
-   * Backing credential metadata. Real API keys retain their persistence binding.
-   * @deprecated Reading apiKey.type/entityId for resource authorization, or using
-   * a synthetic API key as an audience, is deprecated. Use resourceScope instead.
-   * Synthetic Assistant keys remain temporarily for existing metadata consumers.
-   */
+  /** Real backing credential metadata. Resource authorization uses resourceScope. */
   apiKey?: IApiKey
   /**
    * Binding target kind for short-lived client_secret principals.
@@ -129,7 +109,7 @@ export interface IApiPrincipal extends IUser {
    */
   ownerUserId?: string | null
   /**
-   * Technical principal resolved from apiKey.userId or stable type/entityId binding.
+   * Identity bound to the API key, independent of a delegated actor.
    */
   apiKeyUserId?: string | null
   /**

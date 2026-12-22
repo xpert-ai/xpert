@@ -2,7 +2,7 @@ jest.mock('../xpert/published-access/published-xpert-query', () => ({
     executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
 }))
 
-import { ApiKeyBindingType, IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
+import { IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { ForbiddenException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/server-core'
 import { RequestContext as PluginRequestContext } from '@xpert-ai/plugin-sdk'
@@ -31,8 +31,7 @@ describe('technical principal attachment authorization', () => {
             requestedOrganizationId: 'org-1',
             apiKey: {
                 token: 'test-only',
-                type: ApiKeyBindingType.INTEGRATION,
-                entityId: 'integration-1',
+                resourceScope: null,
                 userId: 'technical-user',
                 tenantId: 'tenant-1',
                 organizationId: 'org-1'
@@ -87,13 +86,14 @@ describe('technical principal attachment authorization', () => {
         return { xpert, access, publishedAccess, readers }
     }
 
-    it('authorizes attachment registration using the owning human permission', async () => {
+    it('denies attachment registration based on the issuer permission alone', async () => {
         const { access } = fixture()
-        await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).resolves.toMatchObject({ id: 'xpert-1' })
+        await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).rejects.toBeInstanceOf(ForbiddenException)
     })
 
     it('registers a real file while retaining the technical execution identity and file ownership', async () => {
-        const { access } = fixture()
+        const { access, readers } = fixture()
+        readers.add('technical-user')
         const root = await fs.mkdtemp(path.join(os.tmpdir(), 'technical-user-attachment-'))
         try {
             await fs.writeFile(path.join(root, 'note.txt'), 'WeChat attachment')
@@ -138,12 +138,12 @@ describe('technical principal attachment authorization', () => {
         }
     })
 
-    it('uses the human workspace or user-group grant and observes its revocation', async () => {
+    it('uses the technical account grant and observes its revocation', async () => {
         const { access, xpert, readers } = fixture()
         xpert.createdById = 'another-creator'
-        readers.add('human-owner')
+        readers.add('technical-user')
         await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).resolves.toBeDefined()
-        readers.delete('human-owner')
+        readers.delete('technical-user')
         await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).rejects.toBeInstanceOf(ForbiddenException)
     })
 
@@ -183,11 +183,11 @@ describe('technical principal attachment authorization', () => {
         }
     )
 
-    it('inherits permissions for a short-lived session backed by the same API key', async () => {
+    it('retains the same account limits for a short-lived session backed by the key', async () => {
         const { access } = fixture()
         principal.principalType = 'client_secret'
         principal.clientSecretBindingType = SecretTokenBindingType.API_KEY
-        await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).resolves.toBeDefined()
+        await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).rejects.toBeInstanceOf(ForbiddenException)
     })
 
     it('preserves the requested organization boundary', async () => {
@@ -198,8 +198,6 @@ describe('technical principal attachment authorization', () => {
 
     it('preserves a workspace API key audience even when the owner can access another assistant', async () => {
         const { access, xpert } = fixture()
-        principal.apiKey.type = ApiKeyBindingType.WORKSPACE
-        principal.apiKey.entityId = 'bound-workspace'
         principal.resourceScope = { kind: 'workspace', workspaceId: 'bound-workspace' }
         xpert.workspaceId = 'other-workspace'
         await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).rejects.toBeInstanceOf(ForbiddenException)
@@ -211,8 +209,6 @@ describe('technical principal attachment authorization', () => {
             const { access } = fixture()
             principal.principalType = 'client_secret'
             principal.clientSecretBindingType = bindingType
-            principal.apiKey.type = ApiKeyBindingType.ASSISTANT
-            principal.apiKey.entityId = 'bound-assistant'
             principal.resourceScope = { kind: 'assistant', xpertId: 'bound-assistant' }
             await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).rejects.toBeInstanceOf(
                 ForbiddenException

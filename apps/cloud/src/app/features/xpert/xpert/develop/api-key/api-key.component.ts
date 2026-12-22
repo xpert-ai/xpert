@@ -16,16 +16,15 @@ import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import {
-  ApiKeyBindingType,
+  type ApiKeyTarget,
   ApiKeyService,
   DateFormatPipe,
   DateRelativePipe,
   getErrorMessage,
   IApiKey,
-  injectToastr,
-  XpertAPIService
+  injectToastr
 } from 'apps/cloud/src/app/@core'
-import { EMPTY, firstValueFrom, of } from 'rxjs'
+import { EMPTY, firstValueFrom } from 'rxjs'
 import { switchMap } from 'rxjs/operators'
 
 import { derivedAsync } from 'ngxtension/derived-async'
@@ -58,35 +57,29 @@ const EMPTY_API_KEYS: ApiKeyListItem[] = []
 export class XpertDevelopApiKeyComponent {
   readonly #dialogRef = inject(DialogRef, { optional: true })
   readonly #dialog = inject(Dialog)
-  readonly #data = inject<{ type: ApiKeyBindingType; id: string } | null>(DIALOG_DATA, { optional: true })
+  readonly #data = inject<ApiKeyTarget | null>(DIALOG_DATA, { optional: true })
   readonly apiKeyService = inject(ApiKeyService)
-  readonly xpertService = inject(XpertAPIService)
   readonly #clipboard = inject(Clipboard)
   readonly #toastr = injectToastr()
   readonly #translate = inject(TranslateService)
 
-  readonly bindingType = input<ApiKeyBindingType | null>(null)
-  readonly bindingId = input<string | null>(null)
+  readonly workspaceId = input<string | null>(null)
   readonly subjectName = input<string | null>(null)
   readonly showCloseButton = input(true)
 
-  readonly resolvedBindingType = computed(() => this.bindingType() ?? this.#data?.type ?? null)
-  readonly resolvedBindingId = computed(() => this.bindingId() ?? this.#data?.id ?? null)
-  readonly isWorkspaceBinding = computed(() => this.resolvedBindingType() === ApiKeyBindingType.WORKSPACE)
+  readonly target = computed<ApiKeyTarget | null>(() => {
+    const workspaceId = this.workspaceId()
+    return workspaceId ? { kind: 'workspace', workspaceId } : this.#data
+  })
+  readonly isWorkspaceBinding = computed(() => this.target()?.kind === 'workspace')
 
   readonly refreshVersion = signal(0)
   readonly keys = derivedAsync<ApiKeyListItem[]>(
     async () => {
       this.refreshVersion()
 
-      const type = this.resolvedBindingType()
-      const entityId = this.resolvedBindingId()
-      if (!type || !entityId) {
-        return EMPTY_API_KEYS
-      }
-
-      const { items } = await firstValueFrom(this.apiKeyService.getAll({ where: { type, entityId } }))
-      return items.map((item) => ({ ...item }))
+      const target = this.target()
+      return target ? firstValueFrom(this.apiKeyService.list(target)) : EMPTY_API_KEYS
     },
     { initialValue: EMPTY_API_KEYS }
   )
@@ -94,16 +87,10 @@ export class XpertDevelopApiKeyComponent {
   readonly loading = signal(false)
 
   createApiKey() {
-    const type = this.resolvedBindingType()
-    const entityId = this.resolvedBindingId()
-    if (!type || !entityId) {
-      return
-    }
-
+    const target = this.target()
+    if (!target) return
     this.loading.set(true)
-    const ensurePrincipal$ =
-      type === ApiKeyBindingType.ASSISTANT ? this.xpertService.ensurePrincipalUser(entityId) : of(null)
-    ensurePrincipal$.pipe(switchMap(() => this.apiKeyService.create({ type, entityId }))).subscribe({
+    this.apiKeyService.create(target).subscribe({
       next: () => {
         this.loading.set(false)
         this.refreshVersion.update((value) => value + 1)
@@ -116,6 +103,8 @@ export class XpertDevelopApiKeyComponent {
   }
 
   delete(key: ApiKeyListItem) {
+    const target = this.target()
+    if (!target) return
     this.#dialog
       .open(CdkConfirmDeleteComponent, {
         backdropClass: 'backdrop-blur-xs-black',
@@ -131,7 +120,7 @@ export class XpertDevelopApiKeyComponent {
         switchMap((confirm) => {
           if (confirm) {
             this.loading.set(true)
-            return this.apiKeyService.delete(key.id)
+            return this.apiKeyService.revoke(target, key.id)
           }
           return EMPTY
         })

@@ -1,4 +1,4 @@
-import { assistantRuntimeCredential } from '@xpert-ai/server-core'
+import { assistantRuntimeCredential } from '../xpert/shared/assistant-runtime-credential'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException } from '@nestjs/common'

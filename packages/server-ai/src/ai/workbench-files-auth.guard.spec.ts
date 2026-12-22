@@ -1,7 +1,7 @@
 import { ExecutionContext, ForbiddenException, NotFoundException } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { Reflector } from '@nestjs/core'
-import { ApiKeyBindingType, IApiPrincipal, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { IApiPrincipal, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { Repository } from 'typeorm'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { WorkbenchFilesAuthGuard } from './workbench-files-auth.guard'
@@ -19,7 +19,11 @@ describe('Workbench files route authorization', () => {
         principalType: 'client_secret',
         clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
         resourceScope: { kind: 'assistant', xpertId: 'assistant' },
-        apiKey: { type: ApiKeyBindingType.ASSISTANT, entityId: 'assistant', tenantId: 'tenant', organizationId: 'org' }
+        apiKey: {
+            resourceScope: { kind: 'assistant', xpertId: 'assistant' },
+            tenantId: 'tenant',
+            organizationId: 'org'
+        }
     } as IApiPrincipal
     function context(user = principal): ExecutionContext {
         const request = {

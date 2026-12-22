@@ -74,9 +74,17 @@ async function seedLegacyCalls(source) {
 
 const readCalls = (source) => source.query('SELECT to_jsonb(c) AS row FROM model_gateway_call c ORDER BY id')
 
+// The initial entity synchronization already created these indexes before SQL took ownership.
+const readApiKeyIndexes = (source) =>
+  source.query(`SELECT idx.relname, idx.oid FROM pg_index i JOIN pg_class idx ON idx.oid = i.indexrelid
+    WHERE i.indrelid = 'api_key'::regclass AND idx.relname IN ('IDX_api_key_token','IDX_api_key_user','IDX_api_key_scope')
+    ORDER BY idx.relname`)
+
 async function verifyLegacyAdoption(source, bundle, migrate) {
   await seedLegacyCalls(source)
   const before = await readCalls(source)
+  const apiKeyIndexes = await readApiKeyIndexes(source)
+  assert.equal(apiKeyIndexes.length, 3)
   await assert.rejects(() => migrate(source, bundle), /BASELINE_REQUIRED/)
 
   const [{ definition }] = await source.query(`SELECT pg_get_constraintdef(oid) AS definition
@@ -115,8 +123,23 @@ async function verifyLegacyAdoption(source, bundle, migrate) {
   await assert.rejects(() => migrate(source, bundle, 'verify'), /MIGRATIONS_PENDING/)
   await migrate(source, bundle)
   await migrate(source, bundle, 'verify')
+  assert.deepEqual(await readApiKeyIndexes(source), apiKeyIndexes)
+
+  // A unique index on the wrong column must not satisfy the token uniqueness check.
+  await source.query('ALTER INDEX "IDX_api_key_token" RENAME TO original_api_key_token')
+  try {
+    await source.query('CREATE UNIQUE INDEX "IDX_api_key_token" ON api_key (id)')
+    await assert.rejects(() => migrate(source, bundle, 'verify'), {
+      message: 'SCHEMA_VERIFICATION_FAILED: api_key.index:IDX_api_key_token'
+    })
+  } finally {
+    await source.query('DROP INDEX IF EXISTS "IDX_api_key_token"')
+    await source.query('ALTER INDEX original_api_key_token RENAME TO "IDX_api_key_token"')
+  }
   await migrate(source, bundle)
   await migrate(source, bundle, 'verify')
+  assert.deepEqual(await readApiKeyIndexes(source), apiKeyIndexes)
+  console.log('PASS API key adoption reuses TypeORM indexes and rejects a mismatched token index')
   assert.deepEqual(await readCalls(source), before)
   assert.equal(
     (await source.query('SELECT count(*)::int AS n FROM xpert_schema_migrations'))[0].n,

@@ -96,8 +96,6 @@ function buildAct(
 		...(inputAct ?? {}),
 		...(principal?.principalType ? { principal_type: principal.principalType } : {}),
 		...(principal?.apiKey?.id ? { api_key_id: principal.apiKey.id } : {}),
-		...(principal?.apiKey?.type ? { api_key_type: principal.apiKey.type } : {}),
-		...(principal?.apiKey?.entityId ? { api_key_entity_id: principal.apiKey.entityId } : {}),
 		...(principal?.clientSecretBindingType
 			? { client_secret_binding_type: principal.clientSecretBindingType }
 			: {}),

@@ -553,35 +553,39 @@ export class UserService extends TenantAwareCrudService<User> {
 		imageUrl?: string | null
 		preferredLanguage?: LanguagesEnum
 	}) {
-		const existing = await this.repository.findOne({
-			where: {
-				tenantId: input.tenantId,
-				thirdPartyId: input.thirdPartyId
-			},
-			relations: [...REQUEST_CONTEXT_USER_RELATIONS]
+		const where = { tenantId: input.tenantId, thirdPartyId: input.thirdPartyId }
+		const relations = [...REQUEST_CONTEXT_USER_RELATIONS]
+		const existing = await this.repository.findOne({ where, relations })
+		if (existing) return existing
+
+		// Concurrent requests for the same external identity must share one account across server instances.
+		// Only the creation path needs serialization. Recheck after acquiring the transaction lock.
+		const hash = await this.getPasswordHash(nanoid(32))
+		const userId = await this.repository.manager.transaction(async (manager) => {
+			if (manager.connection.options.type === 'postgres') {
+				await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+					`communication-user:${input.tenantId}:${input.thirdPartyId}`
+				])
+			}
+			const users = manager.getRepository(User)
+			const current = await users.findOne({ where, select: { id: true } })
+			if (current) return current.id
+			const created = await users.save(
+				users.create({
+					...where,
+					tenant: { id: input.tenantId },
+					username: buildTechnicalUsername(input.username ?? input.thirdPartyId),
+					imageUrl: input.imageUrl ?? undefined,
+					type: UserType.COMMUNICATION,
+					preferredLanguage: input.preferredLanguage ?? LanguagesEnum.English,
+					emailVerified: true,
+					hash
+				})
+			)
+			return created.id
 		})
 
-		if (existing) {
-			return existing
-		}
-
-		const created = await this.repository.save(
-			this.repository.create({
-				tenant: { id: input.tenantId } as any,
-				tenantId: input.tenantId,
-				thirdPartyId: input.thirdPartyId,
-				username: buildTechnicalUsername(input.username ?? input.thirdPartyId),
-				imageUrl: input.imageUrl ?? undefined,
-				type: UserType.COMMUNICATION,
-				preferredLanguage: input.preferredLanguage ?? LanguagesEnum.English,
-				emailVerified: true,
-				hash: await this.getPasswordHash(nanoid(32))
-			})
-		)
-
-		return this.findOneByIdWithinTenant(created.id, input.tenantId, {
-			relations: [...REQUEST_CONTEXT_USER_RELATIONS]
-		})
+		return this.findOneByIdWithinTenant(userId, input.tenantId, { relations })
 	}
 
 	async getIfExistsThirdParty(thirdPartyId: string): Promise<User> {

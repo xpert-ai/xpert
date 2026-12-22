@@ -2,7 +2,7 @@ import { Test, type TestingModule } from '@nestjs/testing'
 import { AuthorizationService } from '@xpert-ai/server-core'
 import { aiAuthorization } from '../authorization/ai-authorization'
 import { AIPermissionsEnum, UserType } from '@xpert-ai/contracts'
-import { ApiKeyBindingType, IApiPrincipal, IUser, RolesEnum, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { IApiPrincipal, IUser, RolesEnum, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { Brackets, Repository } from 'typeorm'
 import { XpertWorkspaceAccessService } from './workspace-access.service'
@@ -408,8 +408,7 @@ describe('XpertWorkspaceAccessService', () => {
             apiKey: {
                 tenantId: 'tenant-1',
                 userId: 'assistant-user-1',
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
             },
             apiKeyUserId: 'assistant-user-1',
             principalType: 'api_key',
@@ -447,8 +446,7 @@ describe('XpertWorkspaceAccessService', () => {
             role: { name: RolesEnum.VIEWER },
             resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
             },
             apiKeyUserId: 'assistant-user-1',
             principalType: 'api_key',
@@ -485,8 +483,7 @@ describe('XpertWorkspaceAccessService', () => {
             role: { name: RolesEnum.VIEWER },
             resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
             },
             apiKeyUserId: 'assistant-user-1',
             principalType: 'api_key',
@@ -615,8 +612,7 @@ describe('XpertWorkspaceAccessService', () => {
             requestedOrganizationId: 'org-1',
             resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
             },
             principalType: 'client_secret',
             clientSecretBindingType: SecretTokenBindingType.ENTERPRISE_XPERT,
@@ -665,18 +661,17 @@ describe('XpertWorkspaceAccessService', () => {
         )
     })
 
-    it('allows workspace api keys to read and run their bound workspace', async () => {
+    it('limits a workspace key to the bound workspace and current membership', async () => {
         const principal = {
             id: 'owner-1',
             tenantId: 'tenant-1',
             role: { name: RolesEnum.VIEWER },
             resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' },
             apiKey: {
-                type: ApiKeyBindingType.WORKSPACE,
-                entityId: 'workspace-1'
+                resourceScope: { kind: 'workspace', workspaceId: 'workspace-1' }
             },
             principalType: 'api_key',
-            type: UserType.COMMUNICATION
+            type: UserType.USER
         } as IApiPrincipal
         ;(RequestContext.currentUser as jest.Mock).mockReturnValue(principal)
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue(principal)
@@ -690,13 +685,14 @@ describe('XpertWorkspaceAccessService', () => {
             members: []
         })
 
-        await expect(service.getCapabilities(workspace)).resolves.toEqual({
-            canRead: true,
-            canRun: true,
-            canWrite: false,
-            canManage: false
+        workspace.members = [{ id: principal.id }]
+        await expect(service.getCapabilities(workspace)).resolves.toMatchObject({ canRead: true, canRun: true })
+        await expect(service.getCapabilities({ ...workspace, id: 'other' })).resolves.toMatchObject({
+            canRead: false,
+            canRun: false
         })
-        expect(workspaceRepository.manager.createQueryBuilder).not.toHaveBeenCalled()
+        workspace.members = []
+        await expect(service.getCapabilities(workspace)).resolves.toMatchObject({ canRead: false, canRun: false })
     })
 
     it('does not grant public xpert client secrets access to other workspaces', async () => {
@@ -729,8 +725,7 @@ describe('XpertWorkspaceAccessService', () => {
             role: { name: RolesEnum.VIEWER },
             resourceScope: { kind: 'workspace', workspaceId: 'workspace-2' },
             apiKey: {
-                type: ApiKeyBindingType.WORKSPACE,
-                entityId: 'workspace-2'
+                resourceScope: { kind: 'workspace', workspaceId: 'workspace-2' }
             },
             principalType: 'api_key',
             type: UserType.COMMUNICATION
@@ -762,8 +757,7 @@ describe('XpertWorkspaceAccessService', () => {
             role: { name: RolesEnum.VIEWER },
             resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
             },
             apiKeyUserId: 'assistant-user-1',
             principalType: 'api_key',
@@ -799,8 +793,7 @@ describe('XpertWorkspaceAccessService', () => {
             role: { name: RolesEnum.VIEWER },
             resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
             },
             apiKeyUserId: 'assistant-user-1',
             principalType: 'api_key',
@@ -836,8 +829,7 @@ describe('XpertWorkspaceAccessService', () => {
             role: { name: RolesEnum.VIEWER },
             resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
             },
             principalType: 'api_key',
             type: UserType.COMMUNICATION
