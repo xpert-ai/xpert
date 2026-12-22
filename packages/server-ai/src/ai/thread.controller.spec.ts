@@ -603,6 +603,10 @@ describe('ThreadsController', () => {
             expect(redisSseStreamService.createSseStream.mock.invocationCallOrder[0]).toBeLessThan(
                 subscribe.mock.invocationCallOrder[0]
             )
+            const { isRunFinished } = redisSseStreamService.createSseStream.mock.calls[0][0]
+            await expect(isRunFinished()).resolves.toBe(false)
+            subscribe.mock.calls[0][0].complete()
+            await expect(isRunFinished()).resolves.toBe(true)
         } finally {
             response.emit('close')
         }

@@ -29,8 +29,11 @@ export class RunDisplaySnapshotStore {
         scope: DisplaySnapshotScope,
         threadId: string,
         runId: string,
-        owner: string
+        owner: string,
+        startId: string
     ): Promise<DisplaySnapshotWriter | null> {
+        // A lease owner can resume the same run twice. A delayed begin (including a retry)
+        // must not replace the newer segment, even before its first display is saved.
         const segmentId = randomUUID()
         const rows: { segmentId: string }[] = await this.database.query(
             `
@@ -42,12 +45,15 @@ export class RunDisplaySnapshotStore {
                   AND (t.metadata -> 'chatkitRunLease' ->> 'expiresAt')::timestamptz > CURRENT_TIMESTAMP
                 FOR UPDATE
             )
-            INSERT INTO chat_run_display_snapshot ("threadId", "runId", "tenantId", "organizationId", "segmentId")
-            SELECT t."threadId", $2::uuid, t."tenantId", t."organizationId", $5 FROM owned_thread t
+            INSERT INTO chat_run_display_snapshot AS previous ("threadId", "runId", "tenantId", "organizationId", "segmentId", cursor)
+            SELECT t."threadId", $2::uuid, t."tenantId", t."organizationId", $5, $7 FROM owned_thread t
             ON CONFLICT ("threadId", "runId") DO UPDATE SET "segmentId" = EXCLUDED."segmentId",
-                revision = 0, cursor = NULL, snapshot = NULL, "savedAt" = CURRENT_TIMESTAMP
+                revision = 0, cursor = EXCLUDED.cursor, snapshot = NULL, "savedAt" = CURRENT_TIMESTAMP
+            WHERE previous.cursor IS NULL OR
+                (split_part(previous.cursor, '-', 1)::numeric, split_part(previous.cursor, '-', 2)::numeric) <
+                (split_part(EXCLUDED.cursor, '-', 1)::numeric, split_part(EXCLUDED.cursor, '-', 2)::numeric)
             RETURNING "segmentId"`,
-            [threadId, runId, scope.tenantId, scope.organizationId ?? null, segmentId, owner]
+            [threadId, runId, scope.tenantId, scope.organizationId ?? null, segmentId, owner, startId]
         )
         return rows.length ? { ...scope, threadId, runId, segmentId, owner, startedAt: new Date().toISOString() } : null
     }
