@@ -395,6 +395,41 @@ export class AssistantSharingService {
         })
     }
 
+    /** Workspace-local assistants cascade on deletion. Revoke only setup-owned shares on surviving assistants. */
+    async revokeSetupSharing(
+        manager: EntityManager,
+        workspaceId: string | null | undefined,
+        receipts: NonNullable<PluginApplicationInstallation['roleSharing']>
+    ) {
+        const ids = Object.keys(receipts).filter(
+            (id) => receipts[id].addedUserIds.length || receipts[id].addedGroupIds.length
+        )
+        if (!ids.length) return
+        const { tenantId, organizationId } = this.scope()
+        const assistants = await manager.find(Xpert, {
+            where: { tenantId, organizationId, id: In(ids) },
+            select: { id: true, workspaceId: true },
+            withDeleted: true
+        })
+        const surviving = assistants.filter((assistant) => !workspaceId || assistant.workspaceId !== workspaceId)
+        for (const id of await this.orderedSetupTargets(
+            manager,
+            surviving.map((item) => item.id)
+        )) {
+            const prior = receipts[id]
+            await this.syncSetupSharing(
+                manager,
+                id,
+                {
+                    ...prior,
+                    userIds: prior.addedUserIds,
+                    groupIds: prior.addedGroupIds
+                },
+                { userIds: [], groupIds: [] }
+            )
+        }
+    }
+
     /** Runs in the installation transaction. Only the grants contributed by this setup can be removed. */
     async syncSetupSharing(
         manager: EntityManager,

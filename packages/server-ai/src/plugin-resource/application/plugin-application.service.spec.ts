@@ -12,8 +12,10 @@ import {
 } from '@xpert-ai/contracts'
 import { RequestContext, SYSTEM_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
 import { NotFoundException } from '@nestjs/common'
+import { DataSource } from 'typeorm'
+import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
-import { withToolsets, removedWorkspaceManager } from './plugin-application.test-fixture'
+import { withToolsets } from './plugin-application.test-fixture'
 import { PluginApplicationService } from './plugin-application.service'
 import { CopilotOneByRoleQuery, FindCopilotModelsQuery } from '../../copilot/queries'
 
@@ -697,7 +699,6 @@ describe('PluginApplicationService', () => {
         })
         const savedKnowledgebaseIds: string[][] = []
         const installationRepo = {
-            manager: removedWorkspaceManager(degraded),
             findOne: jest
                 .fn()
                 .mockResolvedValueOnce(isNew ? null : degraded)
@@ -714,10 +715,11 @@ describe('PluginApplicationService', () => {
             execute: jest.fn().mockResolvedValue({ xpert: { id: 'xpert-1', slug: 'example-app' } })
         }
         const existingWorkspace = { id: 'workspace-1', settings: { access: { visibility: 'organization-shared' } } }
-        const workspaceService = {
-            create: jest.fn().mockResolvedValue({ id: 'replacement-workspace' }),
-            delete: jest.fn().mockResolvedValue(undefined)
-        }
+        const workspaceService = { create: jest.fn().mockResolvedValue({ id: 'replacement-workspace' }) }
+        const workspaceRepo = Object.assign(new DataSource({ type: 'postgres' }).getRepository(XpertWorkspace), {
+            findOne: jest.fn().mockResolvedValue(hasWorkspace ? existingWorkspace : null),
+            delete: jest.fn().mockResolvedValue({ affected: 1 })
+        })
         const knowledgebaseService = {
             create: jest.fn().mockResolvedValue({ id: 'replacement-knowledge' }),
             findOneOrFail: jest.fn().mockResolvedValue({ success: false })
@@ -732,7 +734,7 @@ describe('PluginApplicationService', () => {
                 {} as never,
                 { validate: jest.fn(), save: jest.fn() } as never,
                 installationRepo as never,
-                { findOne: jest.fn().mockResolvedValue(hasWorkspace ? existingWorkspace : null) } as never,
+                workspaceRepo,
                 new ApplicationKnowledgebasesService(
                     installationRepo as never,
                     new KnowledgebaseApplicationService(knowledgebaseRepo as never, knowledgebaseService as never)
@@ -870,7 +872,7 @@ describe('PluginApplicationService', () => {
                 'toolset:test': 'managed-toolset'
             })
             expect(service['applicationToolsets'].rollback).not.toHaveBeenCalled()
-            expect(workspaceService.delete).not.toHaveBeenCalled()
+            expect(workspaceRepo.delete).not.toHaveBeenCalled()
             return
         }
         if (scenario.endsWith('failed-template')) {
@@ -887,11 +889,19 @@ describe('PluginApplicationService', () => {
                 claimed
             )
             if (configured) {
-                expect(workspaceService.delete).not.toHaveBeenCalled()
+                expect(workspaceRepo.delete).not.toHaveBeenCalled()
                 expect(claimed.workspaceId).toBe('workspace-1')
                 expect(claimed.resourceRefs?.['toolset:test']).toBe('managed-toolset')
             } else {
-                expect(workspaceService.delete).toHaveBeenCalledWith('replacement-workspace')
+                expect(workspaceRepo.delete).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        id: 'replacement-workspace',
+                        tenantId: 'tenant-1',
+                        organizationId: 'org-1',
+                        ownerId: 'installer-1',
+                        settings: expect.anything()
+                    })
+                )
                 expect(claimed.resourceRefs?.['toolset:test']).toBeUndefined()
             }
             expect(claimed.status).toBe('failed')
@@ -917,6 +927,8 @@ describe('PluginApplicationService', () => {
                 installOptions
             )
         ).resolves.toMatchObject({ status: 'ready', xpertId: 'xpert-1', assistantSlug: 'example-app' })
+        if (scenario === 'repair-missing-workspace')
+            expect(service['applicationSetup'].resetRemovedWorkspace).toHaveBeenCalledWith(degraded)
         if (scenario === 'agent-plugin') {
             expect(commandBus.execute).toHaveBeenCalledWith(
                 expect.objectContaining({ templateId: `${pluginName}/example-assistant` })

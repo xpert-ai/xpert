@@ -11,7 +11,7 @@ import { checkAssignmentInput, supportsAssignments } from '../../assistant-appoi
 import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
 import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
-import { pendingInitialization, resetRemovedWorkspace, workspaceWasRemoved } from './application-workspace-reset'
+import { pendingInitialization, rollbackCreatedWorkspace, workspaceWasRemoved } from './application-workspace-reset'
 import { applicationStatus } from './application-status'
 import { ApplicationInitializationLocks } from './application-initialization-locks'
 import { ApplicationInstallOptions, ApplicationReadOptions } from './application-install-options'
@@ -428,7 +428,7 @@ export class PluginApplicationService {
                 ? await this.organizationSettings.validate(application, input.organizationSettings)
                 : undefined
         const preparedToolsets = await this.applicationToolsets.prepare(application, input.toolsets, existing, options)
-        if (removed) await resetRemovedWorkspace(this.installationRepo, removed)
+        if (removed) await this.applicationSetup.resetRemovedWorkspace(removed)
         const claim = await claimApplicationInstallation(this.installationRepo, resolved, operationId, true)
         const installation = claim.installation
 
@@ -582,7 +582,7 @@ export class PluginApplicationService {
             // per-role receipts so retries cannot duplicate or orphan part of its graph.
             if (!suiteProvisioningStarted) {
                 await this.applicationToolsets.rollback(toolsetChanges, installation).catch(() => undefined)
-                await this.compensate(createdWorkspaceId, createdKnowledgebaseIds, createdXpertId)
+                await this.compensate(installation, createdWorkspaceId, createdKnowledgebaseIds, createdXpertId)
                 installation.workspaceId = previousResourceState.workspaceId
                 installation.knowledgebaseIds = previousResourceState.knowledgebaseIds
                 installation.xpertId = previousResourceState.xpertId
@@ -923,15 +923,21 @@ export class PluginApplicationService {
      * Deleting a newly created workspace normally cascades to its Knowledge
      * bases; if that delete fails, each created Knowledge base is retried.
      */
-    private async compensate(workspaceId: string | null, knowledgebaseIds: string[], xpertId: string | null) {
+    private async compensate(
+        installation: PluginApplicationInstallation,
+        workspaceId: string | null,
+        knowledgebaseIds: string[],
+        xpertId: string | null
+    ) {
         if (xpertId) {
             await this.xpertService.delete(xpertId).catch(() => undefined)
         }
         if (workspaceId) {
-            const workspaceDeleted = await this.workspaceService
-                .delete(workspaceId)
-                .then(() => true)
-                .catch(() => false)
+            const workspaceDeleted = await rollbackCreatedWorkspace(
+                this.workspaceRepo,
+                installation,
+                workspaceId
+            ).catch(() => false)
             if (workspaceDeleted) {
                 return
             }

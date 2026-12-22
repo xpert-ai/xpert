@@ -1,3 +1,4 @@
+import { AssistantSharingService } from '../xpert/sharing/sharing.service'
 import { deleteApplicationWorkspace } from '../plugin-resource/application/application-workspace-reset'
 import { assertAuthoringUser } from '../shared/authoring-access'
 import { IUser, TXpertWorkspaceAccessPurpose, TXpertWorkspaceVisibility } from '@xpert-ai/contracts'
@@ -29,7 +30,8 @@ export class XpertWorkspaceService extends TenantOrganizationAwareCrudService<Xp
         @InjectRepository(UserOrganization)
         private readonly userOrganizationRepository: Repository<UserOrganization>,
         private readonly userOrganizationService: UserOrganizationService,
-        private readonly workspaceAccessService: XpertWorkspaceAccessService
+        private readonly workspaceAccessService: XpertWorkspaceAccessService,
+        private readonly sharing: AssistantSharingService
     ) {
         super(workspaceRepository)
     }
@@ -215,7 +217,7 @@ export class XpertWorkspaceService extends TenantOrganizationAwareCrudService<Xp
         const { workspace } = await this.workspaceAccessService.assertCanManage(id)
         if (workspace.settings?.system?.kind === 'plugin-app') {
             await this.checkUpdateAuthorization(id)
-            return deleteApplicationWorkspace(this.workspaceRepository.manager, workspace)
+            return deleteApplicationWorkspace(this.workspaceRepository.manager, workspace, this.sharing)
         }
         return super.delete(id)
     }

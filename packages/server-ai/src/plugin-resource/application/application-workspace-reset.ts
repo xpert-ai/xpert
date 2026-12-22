@@ -2,12 +2,11 @@ import { BadRequestException, ConflictException } from '@nestjs/common'
 import { PLUGIN_APPLICATION_INSTALLATION_STATUS as Status } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
-import { EntityManager, IsNull, Not, Raw, Repository } from 'typeorm'
+import { EntityManager, IsNull, JsonContains, Repository } from 'typeorm'
 import { AssistantAppointment } from '../../assistant-appointment/assistant-appointment.entity'
-import { ActionNotificationDelivery } from '../../user-notification/channels/notification-delivery.entity'
+import type { AssistantSharingService } from '../../xpert/sharing/sharing.service'
 import { XpertProject } from '../../xpert-project/entities/project.entity'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
-import { AppPlatformDelivery } from '../app-platform/app-platform-delivery.entity'
 import { PluginApplicationInstallation as Installation } from '../plugin-application-installation.entity'
 import { applicationInstallationIdentity } from './application-scope'
 
@@ -31,39 +30,17 @@ export async function workspaceWasRemoved(workspaces: Repository<XpertWorkspace>
     return !workspace
 }
 
-async function hasBusinessReferences(manager: EntityManager, row: Installation) {
-    const scope = { tenantId: row.tenantId, organizationId: row.organizationId }
-    const reference = { ...scope, installationId: row.id }
-    return (
-        !!row.notifications ||
-        (await manager.exists(Installation, {
-            where: { ...scope, id: row.id, organizationSettings: Not(IsNull()) }
-        })) ||
-        (await manager.exists(XpertProject, {
-            where: { ...scope, applicationInstallationId: row.id },
-            withDeleted: true
-        })) ||
-        (await manager.existsBy(AssistantAppointment, reference)) ||
-        (await manager.existsBy(ActionNotificationDelivery, reference)) ||
-        (await manager.existsBy(AppPlatformDelivery, {
-            ...scope,
-            apps: Raw((column) => `${column} @> CAST(:boundApp AS jsonb)`, {
-                boundApp: JSON.stringify([{ installationId: row.id }])
-            })
-        }))
-    )
-}
+type SetupSharing = Pick<AssistantSharingService, 'revokeSetupSharing'>
 
-/** Caller holds the installation row lock. Never delete a shared resource by its reference. */
-export async function resetApplication(manager: EntityManager, row: Installation, reuse = false) {
+/** The caller holds the installation lock. Projects may already have read this ID before their inserts commit. */
+export async function resetApplication(manager: EntityManager, row: Installation, sharing: SetupSharing) {
     if (row.status === Status.INITIALIZING || row.updateRelease?.status === 'running') conflict()
     const { id, tenantId, organizationId, scopeKey, ownerUserId } = row
     const key = { id, tenantId, organizationId, scopeKey, ...(ownerUserId ? { ownerUserId } : {}) }
     const repository = manager.getRepository(Installation)
-    if (!reuse && !(await hasBusinessReferences(manager, row))) {
-        await repository.delete(key)
-        return
-    }
+    // Receipts are private (select: false). Load them only for reset, without exposing them on setup responses.
+    const { roleSharing } = await repository.findOneOrFail({ where: key, select: { id: true, roleSharing: true } })
+    if (roleSharing) await sharing.revokeSetupSharing(manager, row.workspaceId, roleSharing)
     await manager.update(
         AssistantAppointment,
         { tenantId, organizationId, installationId: id, endsAt: IsNull() },
@@ -81,25 +58,44 @@ export async function resetApplication(manager: EntityManager, row: Installation
         errorCode: null,
         errorMessage: null
     }
-    await repository.update(key, cleared)
+    const result = await repository.update(key, cleared)
+    if (result.affected !== 1) conflict()
     Object.assign(row, cleared)
 }
 
-/** Recheck the old binding after preflight, before reusing its ID for explicit reinitialization. */
-export async function resetRemovedWorkspace(repository: Repository<Installation>, previous: Installation) {
-    await repository.manager.transaction(async (manager) => {
-        const { id, tenantId, organizationId, workspaceId, scopeKey } = previous
-        const row = await manager.findOne(Installation, {
-            where: { id, tenantId, organizationId, workspaceId, scopeKey },
-            lock: { mode: 'pessimistic_write' }
-        })
-        if (!row || !(await workspaceWasRemoved(manager.getRepository(XpertWorkspace), row))) conflict()
-        await resetApplication(manager, row, true)
+/** The initializer already owns the session lock. Only compensate its own newly created workspace. */
+export async function rollbackCreatedWorkspace(
+    workspaces: Repository<XpertWorkspace>,
+    installation: Installation,
+    workspaceId: string
+) {
+    const { id, tenantId, organizationId, pluginName, appName } = installation
+    const ownerId = RequestContext.currentUserId()
+    if (
+        !id ||
+        !tenantId ||
+        !organizationId ||
+        !ownerId ||
+        installation.status !== Status.INITIALIZING ||
+        workspaceId !== installation.workspaceId
+    )
+        return false
+    const result = await workspaces.delete({
+        id: workspaceId,
+        tenantId,
+        organizationId,
+        ownerId,
+        settings: JsonContains({ system: { kind: 'plugin-app', pluginName, appName, applicationInstallationId: id } })
     })
+    return result.affected === 1
 }
 
 /** Hard deletion and reset commit together. The same advisory key excludes initialization and updates. */
-export async function deleteApplicationWorkspace(manager: EntityManager, workspace: XpertWorkspace) {
+export async function deleteApplicationWorkspace(
+    manager: EntityManager,
+    workspace: XpertWorkspace,
+    sharing: SetupSharing
+) {
     const { id, tenantId, organizationId } = workspace
     const owner = workspace.settings?.system
     if (
@@ -113,10 +109,14 @@ export async function deleteApplicationWorkspace(manager: EntityManager, workspa
     )
         conflict()
     return manager.transaction(async (transaction) => {
+        // Direct initialization commits the workspace before it writes installation.workspaceId.
+        // Older workspaces may only have the reverse binding.
+        const installationId = owner.applicationInstallationId
         const row = await transaction.findOne(Installation, {
-            where: { tenantId, organizationId, workspaceId: id },
+            where: { tenantId, organizationId, ...(installationId ? { id: installationId } : { workspaceId: id }) },
             lock: { mode: 'pessimistic_write' }
         })
+        if (installationId && !row) conflict()
         if (row) {
             if (
                 owner.pluginName !== row.pluginName ||
@@ -131,7 +131,7 @@ export async function deleteApplicationWorkspace(manager: EntityManager, workspa
                 'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS locked',
                 ['application-initialize:' + JSON.stringify(identity)]
             )
-            if (!locks[0]?.locked) conflict()
+            if (!locks[0]?.locked || row.workspaceId !== id) conflict()
         }
         const where = { id, tenantId, organizationId }
         const current = await transaction.findOne(XpertWorkspace, {
@@ -154,7 +154,7 @@ export async function deleteApplicationWorkspace(manager: EntityManager, workspa
             })
         )
             throw new BadRequestException(t('server-ai:Error.ApplicationWorkspaceProjectInUse'))
-        if (row) await resetApplication(transaction, row)
+        if (row) await resetApplication(transaction, row, sharing)
         const result = await transaction.delete(XpertWorkspace, where)
         if (result.affected !== 1) conflict()
         return result

@@ -1,3 +1,4 @@
+import { AssistantSharingService } from '../../xpert/sharing/sharing.service'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
@@ -72,9 +73,9 @@ describe('application configuration lifecycle', () => {
                 row = value
                 return value
             }),
-            delete: jest.fn(async () => {
-                row = null
-            })
+            findOneOrFail: jest.fn(async () => row),
+            update: jest.fn(async () => ({ affected: 1 })),
+            delete: jest.fn()
         }
         const workspaces = {
             findOneBy: jest.fn(async () => workspace),
@@ -104,8 +105,8 @@ describe('application configuration lifecycle', () => {
         }
         // Use the actual EntityManager dispatch so the unit fixture does not cast repositories.
         const manager = new EntityManager(undefined)
-        jest.spyOn(manager, 'exists').mockResolvedValue(false)
-        jest.spyOn(manager, 'existsBy').mockResolvedValue(false)
+        jest.spyOn(manager, 'update').mockResolvedValue({ affected: 0, raw: [], generatedMaps: [] })
+        const sharing = { revokeSetupSharing: jest.fn() }
         jest.spyOn(manager, 'getRepository').mockImplementation((target) => {
             // Nest provider injection is the mock boundary; callers use their concrete repository contracts.
             return repositories.get(target)
@@ -117,6 +118,7 @@ describe('application configuration lifecycle', () => {
         const module = await Test.createTestingModule({
             providers: [
                 PluginApplicationSetupService,
+                { provide: AssistantSharingService, useValue: sharing },
                 { provide: getRepositoryToken(PluginApplicationInstallation), useValue: installations },
                 { provide: getRepositoryToken(XpertWorkspace), useValue: workspaces },
                 { provide: getRepositoryToken(XpertToolset), useValue: toolsetRepository },
@@ -155,6 +157,7 @@ describe('application configuration lifecycle', () => {
         })
         return {
             service: module.get(PluginApplicationSetupService),
+            sharing,
             installations,
             workspaces,
             toolsetRepository,
@@ -195,8 +198,9 @@ describe('application configuration lifecycle', () => {
                 },
                 lock: { mode: 'pessimistic_write' }
             })
-        expect(h.installations.delete).toHaveBeenCalledWith(
-            expect.objectContaining({ ownerUserId: 'owner', scopeKey: 'personal:org:owner' })
+        expect(h.installations.update).toHaveBeenCalledWith(
+            expect.objectContaining({ ownerUserId: 'owner', scopeKey: 'personal:org:owner' }),
+            expect.objectContaining({ workspaceId: null })
         )
     })
 
@@ -255,6 +259,44 @@ describe('application configuration lifecycle', () => {
         expect(toolsetRepository.delete).not.toHaveBeenCalled()
     })
 
+    it('reuses the same installation after discard, even when no project was visible at discard time', async () => {
+        const h = await setup()
+        const id = (await h.service.prepare(resolved)).id
+        await h.service.discard(resolved.application)
+        expect(h.installations.delete).not.toHaveBeenCalled()
+        const again = await h.service.prepare(resolved)
+        expect(again.id).toBe(id)
+        expect(h.workspaces.save).toHaveBeenCalledTimes(2)
+    })
+
+    it('rechecks the legacy workspace and binding under lock before releasing grants', async () => {
+        const h = await setup()
+        const row = await h.service.prepare(resolved)
+        row.status = 'degraded'
+        row.roleSharing = {
+            child: {
+                roleKey: 'hr',
+                revision: 'prior',
+                userIds: ['u'],
+                addedUserIds: ['u'],
+                groupIds: [],
+                addedGroupIds: []
+            }
+        }
+        await expect(h.service.resetRemovedWorkspace(row)).rejects.toThrow()
+        h.workspaces.findOne.mockResolvedValue(null)
+        await expect(
+            h.service.resetRemovedWorkspace(
+                Object.assign(new PluginApplicationInstallation(), row, { workspaceId: 'different' })
+            )
+        ).rejects.toThrow()
+        expect(h.sharing.revokeSetupSharing).not.toHaveBeenCalled()
+        const receipts = row.roleSharing
+        await h.service.resetRemovedWorkspace(row)
+        expect(h.sharing.revokeSetupSharing).toHaveBeenCalledWith(h.manager, 'workspace', receipts)
+        expect(row).toMatchObject({ id: 'installation', workspaceId: null, status: 'configuring', roleSharing: null })
+    })
+
     it('never prepares over an in-progress initialization', async () => {
         const { service, workspaces } = await setup()
         const row = await service.prepare(resolved)
@@ -273,8 +315,10 @@ describe('application configuration lifecycle', () => {
             tenantId: 'tenant',
             organizationId: 'org'
         })
-        expect(installations.delete).toHaveBeenCalledWith(
-            expect.objectContaining({ id: 'installation', tenantId: 'tenant', organizationId: 'org' })
+        expect(installations.delete).not.toHaveBeenCalled()
+        expect(installations.update).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'installation', tenantId: 'tenant', organizationId: 'org' }),
+            expect.objectContaining({ workspaceId: null, status: 'configuring' })
         )
     })
 

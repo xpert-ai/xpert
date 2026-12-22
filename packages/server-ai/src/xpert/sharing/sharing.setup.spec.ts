@@ -57,6 +57,7 @@ const entities = [
             ...scopeColumns,
             workspaceId: nullable,
             declaredScope: { type: 'varchar', default: 'organization' },
+            resourceRefs: { type: 'simple-json', nullable: true },
             roleSharing: { type: 'simple-json', nullable: true, select: false }
         }
     }),
@@ -234,6 +235,55 @@ describe('Application setup uses the Assistant sharing ACL', () => {
         })
         return row.roleSharing.assistant
     }
+
+    it('revokes only setup additions on surviving assistants, including earlier versions', async () => {
+        await provision(false)
+        await service.grantUsers('assistant', ['manual'])
+        await service.setGroups('assistant', ['manual-team'])
+        const receipt = await sync(empty, select(['manual', 'reviewer'], ['manual-team', 'team']))
+        await db.transaction((manager) =>
+            service.revokeSetupSharing(manager, 'deleted-workspace', {
+                assistant: { ...receipt, roleKey: 'hr', revision: 'initial' }
+            })
+        )
+        for (const id of ['assistant', 'old']) {
+            const remaining = await service.get(id)
+            expect(remaining.users.map((u) => u.id)).toEqual(['manual'])
+            expect(remaining.groups.map((g) => g.id)).toEqual(['manual-team'])
+        }
+    })
+
+    it('skips local or already deleted assistants and refuses unauthorized external revocation', async () => {
+        await provision()
+        const receipt = await readReceipt()
+        configure(false)
+        await db.transaction((manager) =>
+            service.revokeSetupSharing(manager, 'workspace', { assistant: receipt, missing: receipt })
+        )
+        await expect(
+            db.transaction((manager) => service.revokeSetupSharing(manager, 'elsewhere', { assistant: receipt }))
+        ).rejects.toBeInstanceOf(ForbiddenException)
+        expect((await service.get('assistant')).users).toHaveLength(2)
+    })
+
+    it('preserves manually restored grants on a standalone assistant managed by another workspace', async () => {
+        await provision()
+        await db.getRepository(PluginApplicationInstallation).update('install', {
+            workspaceId: 'app-workspace',
+            resourceRefs: { 'role:hr': 'assistant', 'workspace:role:hr': 'workspace' }
+        })
+        await service.revokeUser('old', 'manual')
+        await service.grantUsers('assistant', ['manual'])
+        await service.setGroups('assistant', ['team'])
+        await service.setGroups('old', ['team', 'manual-team'])
+        const receipt = await readReceipt()
+        expect(receipt.addedUserIds).toEqual(['reviewer'])
+        expect(receipt.addedGroupIds).toEqual(['team'])
+        await db.transaction((manager) => service.revokeSetupSharing(manager, 'app-workspace', { assistant: receipt }))
+        const remaining = await service.get('assistant')
+        expect(remaining.users.map((u) => u.id)).toEqual(['manual'])
+        expect(remaining.groups.map((g) => g.id)).toEqual(['manual-team'])
+    })
 
     it('orders targets by sharing lock, denies two versions of one family, and checks every resource', async () => {
         await db.getRepository(Xpert).update('other', { slug: 'aaaa' })

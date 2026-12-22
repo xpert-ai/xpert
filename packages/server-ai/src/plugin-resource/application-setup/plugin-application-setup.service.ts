@@ -1,8 +1,9 @@
-import { resetApplication, workspaceWasRemoved } from '../application/application-workspace-reset'
-import { applicationInstallationIdentity } from '../application/application-scope'
 // Invariants: preparation and discard lock the scoped installation row. Workspace creation
 // and its installation reference commit together; configuration never publishes an Assistant.
 // Credentials remain in the existing toolset APIs. Closing setup never deletes configuration.
+import { AssistantSharingService } from '../../xpert/sharing/sharing.service'
+import { resetApplication, workspaceWasRemoved } from '../application/application-workspace-reset'
+import { applicationInstallationIdentity } from '../application/application-scope'
 import {
     PLUGIN_APPLICATION_INSTALLATION_STATUS as Status,
     IPluginApplicationInstallation,
@@ -51,9 +52,24 @@ export class PluginApplicationSetupService {
         private readonly installations: Repository<PluginApplicationInstallation>,
         private readonly access: XpertWorkspaceAccessService,
         private readonly toolsets: PluginApplicationToolsetsService,
+        private readonly sharing: AssistantSharingService,
         @Optional()
         private readonly connectors?: PluginApplicationConnectorsService
     ) {}
+
+    /** Recheck the old binding after preflight, before reusing its ID for explicit reinitialization. */
+    async resetRemovedWorkspace(previous: PluginApplicationInstallation) {
+        await this.installations.manager.transaction(async (manager) => {
+            const row = await this.lock(manager, { ...previous, scope: previous.declaredScope })
+            if (
+                row.id !== previous.id ||
+                row.workspaceId !== previous.workspaceId ||
+                !(await workspaceWasRemoved(manager.getRepository(XpertWorkspace), row))
+            )
+                this.conflict()
+            await resetApplication(manager, row, this.sharing)
+        })
+    }
 
     async prepare(resolved: ResolvedApplication) {
         const scope = this.scope(resolved.application)
@@ -96,7 +112,7 @@ export class PluginApplicationSetupService {
             }
             if (installation.workspaceId) {
                 if (!(await workspaceWasRemoved(workspaces, installation))) this.conflict()
-                await resetApplication(manager, installation, true)
+                await resetApplication(manager, installation, this.sharing)
             }
             if (!canDiscardApplicationConfiguration(installation)) this.conflict()
             const application = resolved.application
@@ -213,7 +229,7 @@ export class PluginApplicationSetupService {
                     })
                 }
             }
-            await resetApplication(manager, installation)
+            await resetApplication(manager, installation, this.sharing)
         })
     }
 
@@ -241,7 +257,10 @@ export class PluginApplicationSetupService {
         await connectorRepo.delete({ tenantId, workspaceId })
     }
 
-    private async lock(manager: EntityManager, application: PluginTemplateApplicationSummary) {
+    private async lock(
+        manager: EntityManager,
+        application: Pick<PluginTemplateApplicationSummary, 'pluginName' | 'appName' | 'scope'>
+    ) {
         const installation = await manager.getRepository(PluginApplicationInstallation).findOne({
             where: this.scope(application),
             lock: { mode: 'pessimistic_write' }
@@ -250,7 +269,7 @@ export class PluginApplicationSetupService {
         return installation
     }
 
-    private scope(application: PluginTemplateApplicationSummary) {
+    private scope(application: Pick<PluginTemplateApplicationSummary, 'pluginName' | 'appName' | 'scope'>) {
         return applicationInstallationIdentity(application)
     }
 

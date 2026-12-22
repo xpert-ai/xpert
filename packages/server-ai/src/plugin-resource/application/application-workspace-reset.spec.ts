@@ -2,16 +2,10 @@ import { BadRequestException, ConflictException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { DataSource, EntityManager } from 'typeorm'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
-import { XpertProject } from '../../xpert-project/entities/project.entity'
 import { AssistantAppointment } from '../../assistant-appointment/assistant-appointment.entity'
 import { PluginApplicationInstallation as Installation } from '../plugin-application-installation.entity'
 import { applicationInstallationIdentity } from './application-scope'
-import {
-    deleteApplicationWorkspace,
-    pendingInitialization,
-    resetRemovedWorkspace,
-    workspaceWasRemoved
-} from './application-workspace-reset'
+import { deleteApplicationWorkspace, pendingInitialization, workspaceWasRemoved } from './application-workspace-reset'
 
 function fixture() {
     const manager = new DataSource({ type: 'postgres' }).manager
@@ -41,9 +35,10 @@ function fixture() {
         transaction: async <T>(run: (transaction: EntityManager) => Promise<T>) => run(manager)
     })
     const lock = jest.spyOn(manager, 'query').mockResolvedValue([{ locked: true }])
-    jest.spyOn(manager, 'findOne').mockResolvedValueOnce(row).mockResolvedValueOnce(workspace)
+    const lookup = jest.spyOn(manager, 'findOne').mockResolvedValueOnce(row).mockResolvedValueOnce(workspace)
+    const receipts = jest.spyOn(installations, 'findOneOrFail').mockResolvedValue(row)
+    const sharing = { revokeSetupSharing: jest.fn() }
     const exists = jest.spyOn(manager, 'exists').mockResolvedValue(false)
-    const references = jest.spyOn(manager, 'existsBy').mockResolvedValue(false)
     const terms = jest.spyOn(manager, 'update').mockResolvedValue({ affected: 0, raw: [], generatedMaps: [] })
     const removeWorkspace = jest.spyOn(manager, 'delete').mockResolvedValue({ affected: 1, raw: [] })
     const remove = jest.spyOn(installations, 'delete').mockResolvedValue({ affected: 1, raw: [] })
@@ -55,14 +50,17 @@ function fixture() {
         workspace,
         lock,
         exists,
-        references,
+        manager,
+        lookup,
+        receipts,
+        sharing,
         terms,
         remove,
         removeWorkspace,
         update,
         workspaces,
         installations,
-        run: () => deleteApplicationWorkspace(manager, workspace)
+        run: () => deleteApplicationWorkspace(manager, workspace, sharing)
     }
 }
 
@@ -74,19 +72,96 @@ describe('hard deletion of a dedicated application workspace', () => {
     })
     afterEach(() => jest.restoreAllMocks())
 
-    it('removes the exact unreferenced installation in the workspace transaction', async () => {
+    it('retains even an unreferenced installation ID that a concurrent project creation may already have read', async () => {
         const f = fixture()
+        const project = { applicationInstallationId: f.row.id }
         await f.run()
-        expect(f.remove).toHaveBeenCalledWith({ ...f.scope, id: f.row.id, scopeKey: 'org' })
+        expect(f.remove).not.toHaveBeenCalled()
+        expect(f.update).toHaveBeenCalledWith(
+            { ...f.scope, id: project.applicationInstallationId, scopeKey: 'org' },
+            expect.objectContaining({ status: 'configuring', workspaceId: null })
+        )
         expect(f.removeWorkspace).toHaveBeenCalledWith(XpertWorkspace, { ...f.scope, id: f.workspace.id })
+    })
+
+    it('checks the metadata ID and the initialization lock before workspaceId is persisted', async () => {
+        const f = fixture()
+        f.row.status = 'initializing'
+        f.row.workspaceId = null
+        f.lock.mockResolvedValue([{ locked: false }])
+        await expect(f.run()).rejects.toBeInstanceOf(ConflictException)
+        expect(f.lookup).toHaveBeenCalledWith(Installation, {
+            where: { ...f.scope, id: f.row.id },
+            lock: { mode: 'pessimistic_write' }
+        })
+        expect(f.lock).toHaveBeenCalled()
+        expect(f.removeWorkspace).not.toHaveBeenCalled()
         expect(f.update).not.toHaveBeenCalled()
     })
 
-    it('keeps the project identity but clears invalid bindings and ends old appointments', async () => {
+    it('rejects a metadata ID with no matching installation', async () => {
         const f = fixture()
-        f.exists.mockImplementation(
-            async (entity, options) => entity === XpertProject && 'applicationInstallationId' in options.where
+        f.lookup.mockReset().mockResolvedValueOnce(null)
+        await expect(f.run()).rejects.toBeInstanceOf(ConflictException)
+        expect(f.removeWorkspace).not.toHaveBeenCalled()
+    })
+
+    it('uses the reverse binding for legacy workspaces without installation metadata', async () => {
+        const f = fixture()
+        delete f.workspace.settings.system.applicationInstallationId
+        await f.run()
+        expect(f.lookup).toHaveBeenCalledWith(Installation, {
+            where: { ...f.scope, workspaceId: f.workspace.id },
+            lock: { mode: 'pessimistic_write' }
+        })
+        expect(f.lock).toHaveBeenCalled()
+        expect(pendingInitialization(f.row)).toBe(true)
+    })
+
+    it('revokes grants using private receipts before ending terms and clearing bindings', async () => {
+        const f = fixture()
+        const roleSharing = {
+            child: {
+                roleKey: 'hr',
+                revision: 'prior',
+                userIds: ['u'],
+                addedUserIds: ['u'],
+                groupIds: [],
+                addedGroupIds: []
+            }
+        }
+        f.receipts.mockResolvedValue(Object.assign(new Installation(), { roleSharing }))
+        await f.run()
+        expect(f.receipts).toHaveBeenCalledWith(expect.objectContaining({ select: { id: true, roleSharing: true } }))
+        expect(f.sharing.revokeSetupSharing).toHaveBeenCalledWith(f.manager, f.workspace.id, roleSharing)
+        expect(f.sharing.revokeSetupSharing.mock.invocationCallOrder[0]).toBeLessThan(
+            f.terms.mock.invocationCallOrder[0]
         )
+        expect(f.terms.mock.invocationCallOrder[0]).toBeLessThan(f.update.mock.invocationCallOrder[0])
+        expect(f.update.mock.invocationCallOrder[0]).toBeLessThan(f.removeWorkspace.mock.invocationCallOrder[0])
+    })
+
+    it('keeps the installation and workspace intact if grant revocation fails', async () => {
+        const f = fixture()
+        f.row.roleSharing = {
+            child: {
+                roleKey: 'hr',
+                revision: 'prior',
+                userIds: ['u'],
+                addedUserIds: ['u'],
+                groupIds: [],
+                addedGroupIds: []
+            }
+        }
+        f.sharing.revokeSetupSharing.mockRejectedValue(new Error('cannot revoke'))
+        await expect(f.run()).rejects.toThrow('cannot revoke')
+        expect(f.terms).not.toHaveBeenCalled()
+        expect(f.update).not.toHaveBeenCalled()
+        expect(f.removeWorkspace).not.toHaveBeenCalled()
+    })
+
+    it('clears invalid bindings and ends old appointments', async () => {
+        const f = fixture()
         await f.run()
         expect(f.remove).not.toHaveBeenCalled()
         expect(f.terms).toHaveBeenCalledWith(
@@ -122,12 +197,13 @@ describe('hard deletion of a dedicated application workspace', () => {
         expect(f.lock).toHaveBeenCalledWith(expect.stringContaining('pg_try_advisory_xact_lock'), [
             'application-initialize:' + JSON.stringify(identity)
         ])
-        expect(f.remove).toHaveBeenCalledWith(
-            expect.objectContaining({ ownerUserId: 'owner', scopeKey: identity.scopeKey })
+        expect(f.update).toHaveBeenCalledWith(
+            expect.objectContaining({ ownerUserId: 'owner', scopeKey: identity.scopeKey }),
+            expect.objectContaining({ workspaceId: null })
         )
     })
 
-    it.each(['tenant', 'organization', 'owner', 'installation', 'busy', 'initializing', 'updating'])(
+    it.each(['tenant', 'organization', 'owner', 'installation', 'workspace', 'busy', 'initializing', 'updating'])(
         'rejects a conflicting %s without deleting either record',
         async (scenario) => {
             const f = fixture()
@@ -135,6 +211,7 @@ describe('hard deletion of a dedicated application workspace', () => {
             if (scenario === 'organization') f.workspace.organizationId = 'foreign'
             if (scenario === 'owner') Object.assign(f.row, { declaredScope: 'personal', ownerUserId: 'foreign' })
             if (scenario === 'installation') f.workspace.settings.system.applicationInstallationId = 'foreign'
+            if (scenario === 'workspace') f.row.workspaceId = 'foreign'
             if (scenario === 'busy') f.lock.mockResolvedValue([{ locked: false }])
             if (scenario === 'initializing') f.row.status = 'initializing'
             if (scenario === 'updating') Object.assign(f.row, { updateRelease: { status: 'running' } })
@@ -153,14 +230,13 @@ describe('hard deletion of a dedicated application workspace', () => {
         expect(f.removeWorkspace).not.toHaveBeenCalled()
     })
 
-    it('keeps a recoverable soft deletion and rechecks legacy missing workspaces under lock', async () => {
+    it('keeps a recoverable soft deletion', async () => {
         const f = fixture()
         const lookup = jest.spyOn(f.workspaces, 'findOne').mockResolvedValue(f.workspace)
         expect(await workspaceWasRemoved(f.workspaces, f.row)).toBe(false)
         expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ withDeleted: true }))
         lookup.mockResolvedValue(null)
-        await resetRemovedWorkspace(f.installations, f.row)
-        expect(pendingInitialization(f.row)).toBe(true)
+        expect(await workspaceWasRemoved(f.workspaces, f.row)).toBe(true)
         expect(f.removeWorkspace).not.toHaveBeenCalled()
     })
 })

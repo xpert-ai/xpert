@@ -1,6 +1,3 @@
-import { DataSource, EntityManager } from 'typeorm'
-import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
-import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
 import { PluginApplicationService } from './plugin-application.service'
 
@@ -14,6 +11,7 @@ export function withToolsets(service: PluginApplicationService) {
             service['queryBus']
         ),
         initializationLocks: { run: async (_key: string, action: () => Promise<unknown>) => action() },
+        applicationSetup: { resetRemovedWorkspace: jest.fn() },
         applicationAccess: {
             assertMembership: jest.fn().mockResolvedValue(undefined),
             assertCanInitialize: jest.fn().mockResolvedValue(undefined)
@@ -27,20 +25,4 @@ export function withToolsets(service: PluginApplicationService) {
         }
     })
     return service
-}
-
-export function removedWorkspaceManager(row: PluginApplicationInstallation) {
-    const manager = new DataSource({ type: 'postgres' }).manager
-    Object.assign(manager, {
-        transaction: async <T>(run: (transaction: EntityManager) => Promise<T>) => run(manager)
-    })
-    jest.spyOn(manager, 'findOne').mockResolvedValue(row)
-    jest.spyOn(manager.getRepository(XpertWorkspace), 'findOne').mockResolvedValue(null)
-    jest.spyOn(manager.getRepository(PluginApplicationInstallation), 'update').mockResolvedValue({
-        affected: 1,
-        raw: [],
-        generatedMaps: []
-    })
-    jest.spyOn(manager, 'update').mockResolvedValue({ affected: 1, raw: [], generatedMaps: [] })
-    return manager
 }

@@ -1,3 +1,4 @@
+import { AssistantSharingModule } from '../xpert/sharing/sharing.module'
 import { Organization } from '@xpert-ai/server-core'
 import { NotificationChannelsModule } from '../user-notification/channels/notification-channels.module'
 import { ApplicationNotificationsService } from './application-setup/application-notifications.service'
@@ -133,6 +134,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         forwardRef(() => XpertModule),
         XpertTemplateModule,
         AssistantAppointmentModule,
+        AssistantSharingModule,
         forwardRef(() => SkillPackageModule),
         forwardRef(() => XpertToolsetModule),
         forwardRef(() => XpertWorkspaceModule),
