@@ -263,8 +263,9 @@ the user's organizations and accessible published Agents from the existing
 `/api/mobile/bootstrap` and `/api/mobile/xperts` APIs. The sidebar initially shows all accessible assistants in the organization. Its workspace selector filters the assistant list and sets the destination in **发现与添加**, available from the `+` menu:
 
 - **专家:** use accessible experts immediately, or submit an access request and reason.
-- **应用:** use installed applications, or review installation requirements and select
-  the available embedding/vision models before host-managed initialization.
+- **应用:** select an application to review screenshots, scope and resources. Use the shared
+  application view to initialize, reconfigure or update it. Desktop opens the assistant
+  and handles credential and connector editors.
 - **Skills:** search the skill index and install a skill in the current editable workspace.
 - **插件:** accounts with organization installation permission can browse inherited tenant and organization plugins and install an Agent Plugin into the current organization from a local ZIP package (up to 100 MiB) or a Git repository. Members select available plugins directly in the conversation Plugins menu.
 - **连接器:** workspace managers can configure and disconnect shared connections. Enter API keys in Bosi or open the selected provider in Xpert for OAuth and application credentials.
@@ -272,7 +273,9 @@ the user's organizations and accessible published Agents from the existing
 
 With all workspaces selected, choose an editable workspace in discovery before writing. A completed template installation can be opened in ChatKit.
 
-Application cards use `config.presentation.screenshots` as a lightly blurred background with a theme-aware text scrim. Select the application name or **View details** to browse full screenshots, including for installed applications. The detail carousel supports previous/next buttons, numbered indicators and arrow keys, without autoplay. Missing screenshots keep the plain card; failed images can be retried in the detail view. Screenshot URLs are normalized at the host boundary, accepting inline images, HTTPS and loopback development URLs; root-relative assets resolve against the configured Web URL.
+Application cards preview covers on hover or keyboard focus. Select the application name
+to view screenshots. Use the previous/next controls, numbered indicators or arrow keys.
+The isolated view displays HTTPS and inline images. Failed images can be retried.
 
 The frame URL must point at a trusted deployment of Xpert ChatKit. Check both its
 HTML and referenced JS/CSS assets if the panel is blank. After updating ChatKit

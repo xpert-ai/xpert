@@ -282,43 +282,6 @@ test('expert access request rechecks access and submits only the reason, not ren
   await assert.rejects(service.requestExpertAccess({ id: 'expert-1', reason: 'x'.repeat(501) }), { status: 400 })
 })
 
-test('application initialization validates models and forwards only trusted selections and operation ID', async () => {
-  const { service, calls } = fixture((path) =>
-    path.endsWith('/initialize') ? { status: 'ready', xpertId: 'new-assistant' } : detail
-  )
-  const setup = await service.applicationSetup(app)
-  assert.deepEqual(setup.embeddingModels, [{ id: 'model-1', label: '嵌入模型' }])
-  await assert.rejects(service.initializeApplication({ ...app, operationId: 'op-1', embeddingModelId: 'forged' }), {
-    status: 400
-  })
-  assert.ok(!calls.some((call) => call.method === 'POST'))
-  const result = await service.initializeApplication({
-    ...app,
-    operationId: 'op-1',
-    embeddingModelId: 'model-1',
-    workspaceId: 'forged',
-    organizationId: 'forged'
-  })
-  assert.equal(result.botId, 'new-assistant')
-  assert.deepEqual(calls.at(-1).body, {
-    pluginName: '@test/app',
-    appName: 'office',
-    operationId: 'op-1',
-    embeddingModelId: 'model-1'
-  })
-})
-
-test('application preflight denial and initializing state prevent writes; ready applications open without reinstalling', async () => {
-  let result = { ...detail, preflight: { ...detail.preflight, canInitialize: false, reason: 'role_required' } }
-  const { service, calls } = fixture(() => result)
-  await assert.rejects(service.initializeApplication(app), { status: 403 })
-  result = { ...detail, status: { status: 'initializing' } }
-  await assert.rejects(service.initializeApplication(app), { status: 409 })
-  result = { ...detail, status: { status: 'ready', xpertId: 'existing' } }
-  assert.deepEqual(await service.initializeApplication(app), { botId: 'existing' })
-  assert.ok(calls.every((call) => call.method === 'GET'))
-})
-
 test('application primary models expose only an eligible default and require an authorized selection', async () => {
   const response = structuredClone(detail)
   response.preflight.modelRequirements = { primary: true }
@@ -339,19 +302,7 @@ test('application primary models expose only an eligible default and require an 
   assert.equal((await service.applicationSetup(app)).defaultPrimaryModelId, '')
   delete response.preflight.defaultPrimaryModelId
   assert.equal((await service.applicationSetup(app)).defaultPrimaryModelId, '')
-  await assert.rejects(service.initializeApplication({ ...app, operationId: 'op-primary' }), { status: 400 })
-  await assert.rejects(service.initializeApplication({ ...app, operationId: 'op-primary', primaryModelId: 'forged' }), {
-    status: 400
-  })
-  assert.ok(!calls.some((call) => call.method === 'POST'))
-  await service.initializeApplication({ ...app, operationId: 'op-primary', primaryModelId: 'provider/selected' })
-  assert.deepEqual(calls.at(-1).body, {
-    pluginName: '@test/app',
-    appName: 'office',
-    operationId: 'op-primary',
-    primaryModelId: 'provider/selected'
-  })
-  assert.ok(calls.every((call) => !call.path.includes('role-defaults')))
+  assert.ok(calls.every((call) => call.method === 'GET'))
 })
 
 test('application repair omits a stale primary selection when fresh preflight reuses the assistant', async () => {
@@ -368,29 +319,6 @@ test('application repair omits a stale primary selection when fresh preflight re
   assert.equal(setup.requirePrimary, false)
   assert.deepEqual(setup.primaryModels, [])
   assert.equal(setup.defaultPrimaryModelId, '')
-  for (const primaryModelId of [undefined, 'provider/previous-selection']) {
-    const result = await service.initializeApplication({ ...app, operationId: 'op-repair', primaryModelId })
-    assert.equal(result.botId, 'existing-assistant')
-  }
-  assert.deepEqual(
-    calls.filter((call) => call.method === 'POST').map((call) => call.body),
-    Array.from({ length: 2 }, () => ({
-      pluginName: '@test/app',
-      appName: 'office',
-      operationId: 'op-repair'
-    }))
-  )
-})
-
-test('application repair still rejects an unavailable optional embedding selection', async () => {
-  const response = structuredClone(detail)
-  response.status = { status: 'failed', initializationAccess: 'allowed', xpertId: 'existing-assistant' }
-  response.preflight.modelRequirements = { primary: false, embedding: false }
-  const { service, calls } = fixture(() => response)
-  await assert.rejects(
-    service.initializeApplication({ ...app, operationId: 'op-repair', embeddingModelId: 'unavailable' }),
-    { status: 400 }
-  )
   assert.ok(calls.every((call) => call.method === 'GET'))
 })
 
@@ -644,7 +572,7 @@ test('blank assistant creation offers and installs Project management with organ
   assert.equal(calls.at(-1).headers['organization-id'], 'org-1')
 })
 
-test('multi-scope App setup uses personal status and forwards the selected target on every initialization', async () => {
+test('advanced tool preflight reads personal status and rejects invalid installation scopes', async () => {
   const scopedApp = { ...app, scope: 'organization', config: { ...app.config, scope: ['organization', 'personal'] } }
   const { service, calls } = fixture((path, options, url) => {
     const selected = url.searchParams.get('installationScope') || 'organization'
@@ -659,7 +587,6 @@ test('multi-scope App setup uses personal status and forwards the selected targe
       }
     }
     if (path.endsWith('/detail')) return value
-    if (path.endsWith('/initialize')) return { status: 'ready', xpertId: 'personal-assistant' }
     throw new Error(`Unexpected path: ${path}`)
   })
   const setup = await service.applicationSetup({
@@ -671,79 +598,9 @@ test('multi-scope App setup uses personal status and forwards the selected targe
   assert.equal(setup.application.status, 'not_installed')
   assert.equal(setup.application.botId, null)
   assert.deepEqual(setup.application.installationScopes, ['organization', 'personal'])
-  await service.initializeApplication({
-    pluginName: app.pluginName,
-    appName: app.appName,
-    installationScope: 'personal',
-    operationId: 'personal-operation',
-    embeddingModelId: 'model-1',
-    ownerUserId: 'spoofed'
-  })
-  const initialize = calls.find((call) => call.path.endsWith('/initialize'))
-  assert.equal(initialize.body.installationScope, 'personal')
-  assert.equal(initialize.body.ownerUserId, undefined)
   await assert.rejects(
     service.applicationSetup({ pluginName: app.pluginName, appName: app.appName, installationScope: ['personal'] })
   )
-})
-
-test('organization setup uses organization requests, handles stale forms and saves existing apps without initializing', async () => {
-  const endpoint = '/api/plugin-applications/organization-settings'
-  const target = {
-    pluginName: app.pluginName,
-    appName: app.appName,
-    installationScope: 'organization',
-    organizationId: 'org-1'
-  }
-  const organizationSettings = { revision: 2, members: { reviewers: ['user-one'] }, queries: {} }
-  const { service, calls } = fixture((path, options) => {
-    if (path === endpoint && options.method === 'PUT') return { revision: 3 }
-    if (path === endpoint) return { settings: organizationSettings, users: [], sources: [] }
-    if (path.endsWith('/detail'))
-      return {
-        ...detail,
-        application: {
-          ...app,
-          scope: 'organization',
-          config: { organizationSetup: [{ kind: 'members', key: 'reviewers', label: { en_US: 'Reviewers' } }] }
-        },
-        preflight: { ...detail.preflight, modelRequirements: {} }
-      }
-    if (path.endsWith('/initialize')) return { status: 'ready', xpertId: 'installed' }
-    throw Error('Unexpected endpoint')
-  })
-  const setup = await service.applicationSetup(target)
-  assert.deepEqual(setup.organizationFields, [
-    { kind: 'members', key: 'reviewers', label: 'Reviewers', optional: false }
-  ])
-  assert.equal((await dispatch(service, 'applicationOrganizationSettings', target)).value.settings.revision, 2)
-  assert.equal(
-    (await dispatch(service, 'saveApplicationOrganizationSettings', { ...target, organizationSettings })).value
-      .revision,
-    3
-  )
-  const saved = calls.at(-1)
-  assert.equal(saved.path, endpoint)
-  assert.equal(saved.method, 'PUT')
-  assert.equal(saved.headers['organization-id'], 'org-1')
-  assert.deepEqual(Object.keys(saved.body).sort(), [
-    'appName',
-    'installationScope',
-    'organizationSettings',
-    'pluginName'
-  ])
-  assert.equal(
-    calls.some((c) => c.path.endsWith('/initialize')),
-    false
-  )
-  await service.initializeApplication({ ...target, operationId: 'install', organizationSettings })
-  assert.deepEqual(calls.at(-1).body.organizationSettings, organizationSettings)
-  service.profile.organizationId = 'org-2'
-  const previous = calls.length
-  await assert.rejects(service.saveApplicationOrganizationSettings({ ...target, organizationSettings }), {
-    status: 409
-  })
-  assert.equal(calls.length, previous)
 })
 
 test('the native catalog rejects app lists and image requests without contacting the server', async () => {

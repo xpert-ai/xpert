@@ -1,3 +1,7 @@
+import type { PluginApplicationDetail, PluginTemplateApplicationSummary } from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import type { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
+import { pendingInitialization, workspaceWasRemoved } from './application-workspace-reset'
 import {
     IPluginApplicationInstallation,
     PluginApplicationStatusSummary,
@@ -6,7 +10,7 @@ import {
 import { IsNull, Repository } from 'typeorm'
 import type { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { Xpert } from '../../xpert/xpert.entity'
-import { applicationInitializationAccess } from './application-scope'
+import { applicationInitializationAccess, applicationInstallationIdentity } from './application-scope'
 import { canDiscardApplicationConfiguration } from '../application-setup/plugin-application-setup.service'
 
 export async function applicationStatus(
@@ -65,4 +69,79 @@ export async function saveApplicationHealth(
         }
     )
     return installation
+}
+
+/** Public discovery projection. Keep workspace, installation and setup details private. */
+export function applicationOverview({
+    application,
+    composition,
+    status,
+    canUpdate
+}: Pick<PluginApplicationDetail, 'application' | 'composition' | 'status' | 'canUpdate'>) {
+    const { pluginName, appName } = application
+    const { id, displayName, description, scope, icon, config } = application
+    return {
+        application: {
+            id,
+            pluginName,
+            appName,
+            displayName,
+            description,
+            scope,
+            icon,
+            config: { scope: config.scope, presentation: config.presentation }
+        },
+        status: {
+            appId: status.appId,
+            status: status.status,
+            installationScope: scope,
+            initializationAccess: status.initializationAccess,
+            xpertId: status.xpertId
+        },
+        composition,
+        canUpdate,
+        hasSettings: !!config.organizationSetup?.length
+    }
+}
+
+export async function readApplicationState(
+    application: PluginTemplateApplicationSummary,
+    installations: Repository<PluginApplicationInstallation>,
+    workspaces: Repository<XpertWorkspace>,
+    xperts: Repository<Xpert>,
+    refreshHealth: (installation: PluginApplicationInstallation) => Promise<PluginApplicationInstallation>
+) {
+    const tenantId = RequestContext.currentTenantId()
+    const organizationId = RequestContext.getOrganizationId()
+    const initializationAccess = applicationInitializationAccess(application)
+    const pending = {
+        installation: null,
+        status: {
+            appId: application.id,
+            installationScope: application.scope,
+            status: 'not_installed',
+            initializationAccess
+        } satisfies PluginApplicationStatusSummary
+    }
+    if (
+        !tenantId ||
+        !organizationId ||
+        initializationAccess === 'unsupported' ||
+        (application.scope === 'personal' && !RequestContext.currentUserId())
+    )
+        return pending
+
+    const installation = await installations.findOne({ where: applicationInstallationIdentity(application) })
+    if (!installation || pendingInitialization(installation)) return pending
+    const wasReady = installation.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY
+    const current = await refreshHealth(installation)
+    // Legacy hard deletions left the installation behind. Never delete data on catalog reads.
+    if (
+        current.status !== PLUGIN_APPLICATION_INSTALLATION_STATUS.READY &&
+        (await workspaceWasRemoved(workspaces, current))
+    )
+        return pending
+    if (wasReady && current.status !== PLUGIN_APPLICATION_INSTALLATION_STATUS.READY)
+        await saveApplicationHealth(installations, current)
+    return { installation: current, status: await applicationStatus(xperts, current) }
 }

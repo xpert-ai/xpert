@@ -30,7 +30,9 @@ jest.mock('@cloud/app/@shared/avatar', () => ({ IconComponent: class {} }))
 jest.mock('../../setting/plugins/marketplace/marketplace-mcp-provider.component', () => ({
   PluginMarketplaceMcpProviderComponent: class {}
 }))
-jest.mock('./app-update.component', () => ({ ApplicationUpdateComponent: class {} }))
+jest.mock('@cloud/app/@shared/applications/application-detail-host.component', () => ({
+  ApplicationDetailHostComponent: class {}
+}))
 jest.mock('../explore-scope.component', () => ({ ExploreScopeComponent: class {} }))
 const detail = {
   application: {
@@ -125,7 +127,7 @@ describe('Marketplace detail and shared application host', () => {
     const focusUpdate = jest.fn()
     view.previewReset('Orders')
     expect(dialog.open.mock.calls[0][1].data.canUpdate).toBe(true)
-    Object.defineProperty(view, 'update', { value: () => ({ focusUpdate }) })
+    Object.defineProperty(view, 'detailHost', { value: () => ({ focusUpdate }) })
     closed.next('upgrade')
     expect(focusUpdate).toHaveBeenCalledTimes(1)
     expect(api.refreshResources).not.toHaveBeenCalled()

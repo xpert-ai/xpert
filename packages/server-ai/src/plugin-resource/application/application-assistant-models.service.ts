@@ -72,6 +72,7 @@ export class ApplicationAssistantModelsService {
         const models = await applicationModelOptions(this.queries, AiModelTypeEnum.LLM, undefined, catalog)
         return {
             required: true,
+            catalog: models,
             models: models.filter((model) =>
                 checks.every((check) => !check.requiresModel || check.models.some((option) => option.id === model.id))
             )

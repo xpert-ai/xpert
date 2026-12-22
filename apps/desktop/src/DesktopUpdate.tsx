@@ -3,6 +3,7 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogT
 import { Download, LoaderCircle, RefreshCw, RotateCw } from '@/icons/hugeicons'
 import { t } from './i18n'
 import type { UpdateState } from './update-types'
+import { migrationPrompt } from '../electron/updates/migration.mjs'
 
 export function DesktopUpdate({ compact = false }: { compact?: boolean }) {
   const bridge = window.xpertDesktop?.updates
@@ -33,6 +34,9 @@ export function DesktopUpdate({ compact = false }: { compact?: boolean }) {
     }
   }, [bridge])
   useEffect(() => {
+    if (state?.promptMigration) setOpen(true)
+  }, [state?.promptMigration])
+  useEffect(() => {
     if (state?.status === 'downloaded' && prompted.current !== state.version) {
       prompted.current = state.version
       setOpen(true)
@@ -44,18 +48,23 @@ export function DesktopUpdate({ compact = false }: { compact?: boolean }) {
   const installing = state?.status === 'installing'
   const ready = state?.status === 'downloaded' || (state?.status === 'error' && state.operation === 'install')
   const failed = hostError || state?.status === 'error'
+  const migration = migrationPrompt(state, t)
   const percent = Math.floor(state?.percent || 0)
   const errorText = hostError
     ? t('Cannot connect to the desktop service. Please retry.')
-    : state?.operation === 'install'
-      ? t('Could not install the update. Please retry.')
-      : state?.operation === 'download'
-        ? t('Could not download the update. Check your connection and retry.')
-        : t('Could not check for updates. Check your connection and retry.')
+    : state?.operation === 'manual'
+      ? t('Could not open the installer link. Please retry.')
+      : state?.operation === 'install'
+        ? t('Could not install the update. Please retry.')
+        : state?.operation === 'download'
+          ? t('Could not download the update. Check your connection and retry.')
+          : t('Could not check for updates. Check your connection and retry.')
   const action = async (method: 'check' | 'download' | 'install' | 'getState') => {
     setHostError(false)
     try {
-      accept(await bridge[method]())
+      const next = await bridge[method]()
+      accept(next)
+      if (method === 'download' && next.status === 'manual') setOpen(false)
     } catch {
       setHostError(true)
       setOpen(true)
@@ -69,7 +78,7 @@ export function DesktopUpdate({ compact = false }: { compact?: boolean }) {
         ? t('Retry update')
         : ready
           ? t('Install and restart')
-          : t('Update')
+          : (migration?.title ?? t('Update'))
   const icon =
     downloading || installing ? (
       <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
@@ -90,7 +99,7 @@ export function DesktopUpdate({ compact = false }: { compact?: boolean }) {
         title={failed ? errorText : label}
         aria-haspopup="dialog"
         onClick={() => {
-          if (state?.status === 'available' && !hostError) void action('download')
+          if (state?.status === 'available' && !hostError && !migration) void action('download')
           else setOpen(true)
         }}
       >
@@ -123,17 +132,22 @@ export function DesktopUpdate({ compact = false }: { compact?: boolean }) {
         >
           <DialogHeader>
             <DialogTitle>
-              {ready ? t('Update ready to install') : installing ? t('Installing update…') : t('Desktop update')}
+              {ready
+                ? t('Update ready to install')
+                : installing
+                  ? t('Installing update…')
+                  : (migration?.title ?? t('Desktop update'))}
             </DialogTitle>
             <DialogDescription>
-              {ready
-                ? t(
-                    'Bosi {{version}} is ready. Save your work before restarting. The app will quit, install the update, and reopen.',
-                    { version: state?.version || '' }
-                  )
-                : installing
-                  ? t('Bosi will quit and restart to finish updating.')
-                  : t('Current version: {{version}}', { version: state?.currentVersion || '' })}
+              {migration?.detail ??
+                (ready
+                  ? t(
+                      'Bosi {{version}} is ready. Save your work before restarting. The app will quit, install the update, and reopen.',
+                      { version: state?.version || '' }
+                    )
+                  : installing
+                    ? t('Bosi will quit and restart to finish updating.')
+                    : t('Current version: {{version}}', { version: state?.currentVersion || '' }))}
             </DialogDescription>
           </DialogHeader>
           {failed && (
@@ -171,7 +185,7 @@ export function DesktopUpdate({ compact = false }: { compact?: boolean }) {
                   )
                 }
               >
-                {hostError ? t('Retry') : ready ? t('Install and restart') : failed ? t('Retry') : t('Update')}
+                {failed ? t('Retry') : ready ? t('Install and restart') : (migration?.button ?? t('Update'))}
               </Button>
             )}
           </div>

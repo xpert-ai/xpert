@@ -37,12 +37,11 @@ import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import type {
     ApplicationNotificationForm,
     OrganizationApplicationSetupForm,
-    PluginApplicationDetail,
     PluginApplicationScope,
     PluginApplicationInitializeInput
 } from '@xpert-ai/contracts'
 import type { Labels, Message } from './i18n'
-import { action, api, command, isConflict, signalHost, type CardItem } from './gateway'
+import { action, api, command, isConflict, signalHost, type CardItem, type ViewDetail } from './gateway'
 import {
     identity,
     integrationForm,
@@ -74,6 +73,7 @@ export type ToolChoice = { key: string; id: string; owner: string }
 type Props = {
     detailRevision: number
     setup: boolean
+    fixedScope?: boolean
     single?: boolean
     settingsOnly?: boolean
     canRestart?: boolean
@@ -85,6 +85,7 @@ type Props = {
 }
 export function SetupDialog({
     setup,
+    fixedScope,
     single,
     settingsOnly,
     canRestart,
@@ -100,7 +101,7 @@ export function SetupDialog({
         setup ? 'organization' : (row.status?.installationScope ?? row.application.scope)
     )
     const input = { ...identity(row), installationScope: scope }
-    const [detail, setDetail] = useState<PluginApplicationDetail>()
+    const [detail, setDetail] = useState<ViewDetail>()
     const [drafts, setDrafts] = useState<QueryDrafts>({})
     const loaded = useRef<{ scope: PluginApplicationScope; version: number; detailRevision: number }>()
     const [form, setForm] = useState<OrganizationApplicationSetupForm>()
@@ -136,13 +137,14 @@ export function SetupDialog({
     const running = status?.status === 'initializing'
     const config = app.config
     const declared = config.scope
-    const scopes = single
-        ? [scope]
-        : setup
-          ? ['organization' as const]
-          : Array.isArray(declared)
-            ? declared
-            : [declared]
+    const scopes =
+        single || fixedScope
+            ? [scope]
+            : setup
+              ? ['organization' as const]
+              : Array.isArray(declared)
+                ? declared
+                : [declared]
     const settingsEdit =
         settingsOnly &&
         !!status?.xpertId &&

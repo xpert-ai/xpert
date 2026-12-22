@@ -22,14 +22,24 @@ function sameInstaller(original, alternate) {
 }
 
 class DesktopUpdater extends EventEmitter {
-  constructor({ updater, enabled, currentVersion, getSources, beforeInstall = async () => {} }) {
+  constructor({
+    updater,
+    enabled,
+    currentVersion,
+    getSources,
+    beforeInstall = async () => {},
+    macMigration = false,
+    openInstaller
+  }) {
     super()
     this.updater = updater
     this.getSources = getSources
     this.beforeInstall = beforeInstall
+    this.openInstaller = openInstaller
     this.state = {
       status: enabled ? 'idle' : 'disabled',
       currentVersion,
+      macMigration: enabled && macMigration,
       version: null,
       percent: 0,
       operation: null,
@@ -72,7 +82,14 @@ class DesktopUpdater extends EventEmitter {
   }
   set(patch) {
     this.state = { ...this.state, ...patch, revision: this.state.revision + 1 }
-    this.emit('state', this.snapshot())
+    const next = this.snapshot()
+    // Manual checks already have a native dialog. Never replay a startup prompt
+    // on window recreation or when a later background check finds the same build.
+    if (next.macMigration && ['manual', 'available'].includes(next.status) && this.notifiedVersion !== next.version) {
+      this.notifiedVersion = next.version
+      if (!this.manualCheck) next.promptMigration = true
+    }
+    this.emit('state', next)
   }
   fail(operation) {
     this.set({ status: 'error', operation })
@@ -83,7 +100,8 @@ class DesktopUpdater extends EventEmitter {
       return this.checkPromise
     }
     if (
-      !['idle', 'error'].includes(this.state.status) ||
+      this.openingInstaller ||
+      !['idle', 'manual', 'error'].includes(this.state.status) ||
       (this.state.status === 'error' && this.state.operation !== 'check')
     )
       return this.snapshot()
@@ -106,10 +124,12 @@ class DesktopUpdater extends EventEmitter {
       this.release = await checkReleaseSources(await this.getSources(), {
         checkFeed: (feed) => this.checkFeed(feed),
         isManual: () => this.manualCheck,
-        currentVersion: this.state.currentVersion
+        currentVersion: this.state.currentVersion,
+        macMigration: this.state.macMigration
       })
       this.activeFeed = this.release?.feed
-      if (this.release) this.set({ status: 'available', version: this.release.info.version })
+      if (this.release?.manualInstaller) this.set({ status: 'manual', version: this.state.currentVersion })
+      else if (this.release) this.set({ status: 'available', version: this.release.info.version })
       else this.set({ status: 'idle' })
     } catch {
       this.fail('check')
@@ -117,6 +137,15 @@ class DesktopUpdater extends EventEmitter {
     return this.snapshot()
   }
   async download() {
+    if (this.state.status === 'manual' || (this.state.status === 'error' && this.state.operation === 'manual')) {
+      if (this.openingInstaller) return this.openingInstaller
+      this.openingInstaller = this.openNativeInstaller()
+      try {
+        return await this.openingInstaller
+      } finally {
+        this.openingInstaller = null
+      }
+    }
     if (this.state.status !== 'available' && !(this.state.status === 'error' && this.state.operation === 'download'))
       return this.snapshot()
     this.set({ status: 'downloading', percent: 0, operation: null })
@@ -137,6 +166,15 @@ class DesktopUpdater extends EventEmitter {
       }
     }
     this.fail('download')
+    return this.snapshot()
+  }
+  async openNativeInstaller() {
+    try {
+      await this.openInstaller(this.release.manualInstaller)
+      this.set({ status: 'manual', operation: null })
+    } catch {
+      this.fail('manual')
+    }
     return this.snapshot()
   }
   async install() {

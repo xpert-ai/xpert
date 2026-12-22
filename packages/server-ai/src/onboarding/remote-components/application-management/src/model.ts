@@ -1,43 +1,60 @@
+import {
+    directoryCategories,
+    applicationBadge,
+    matchesApplication,
+    applicationState,
+    applicationKeywords,
+    type ApplicationState
+} from '../../../../../../../libs/utils/application-directory'
 import type {
     PluginApplicationDetail,
     PluginApplicationInitializeInput,
     PluginApplicationToolsetSelection
 } from '@xpert-ai/contracts'
 import { integrationChoice, integrationSelections } from './system-integrations'
-import type { CardItem } from './gateway'
+import type { CardItem, ViewDetail } from './gateway'
 import type { Message } from './i18n'
-export const categoryKeys = [
-    'featured',
-    'business-operations',
-    'communication',
-    'creativity',
-    'data-analytics',
-    'developer-tools',
-    'education-research',
-    'finance',
-    'productivity',
-    'research',
-    'security',
-    'travel',
-    'sales',
-    'other'
-] as const satisfies readonly Message[]
+export const categoryKeys = directoryCategories satisfies readonly Message[]
 export const identity = (row: CardItem) => ({
     pluginName: row.application.pluginName,
     appName: row.application.appName
 })
-export function matches(row: CardItem, key: string) {
-    return key === 'all' || (key === 'featured' ? row.marketplace?.featured : row.marketplace?.category === key)
+export function matches(
+    row: CardItem,
+    key: string,
+    term = '',
+    text?: (value?: string | object | null) => string,
+    status?: ApplicationState
+) {
+    const app = row.application
+    const presentation = app.config.presentation
+    const keywords = applicationKeywords({
+        title: text?.(app.displayName) ?? app.appName,
+        description: text?.(app.description),
+        tagline: text?.(presentation?.tagline),
+        appName: app.appName,
+        pluginName: app.pluginName,
+        developer: presentation?.developer,
+        category: row.marketplace?.category,
+        tags: row.marketplace?.tags
+    })
+    return matchesApplication(
+        {
+            keywords,
+            category: row.marketplace?.category,
+            featured: row.marketplace?.featured,
+            state: applicationState(row.status)
+        },
+        term,
+        key,
+        status
+    )
 }
 export function ready(row: CardItem) {
     return row.availability === 'available' && row.status?.status === 'ready'
 }
 export function state(row: CardItem): Message | undefined {
-    if (row.availability === 'activating' || row.availability === 'unavailable') return row.availability
-    const status = row.status?.status
-    if (status === 'failed' || status === 'degraded') return 'degraded'
-    if (status === 'initializing' || status === 'configuring' || status === 'ready') return status
-    return undefined
+    return applicationBadge(row.availability, row.status)
 }
 export const capabilities = ['primary', 'embedding', 'vision', 'speechToText'] as const
 export type Capability = (typeof capabilities)[number]
@@ -59,21 +76,25 @@ export function modelFields(detail: PluginApplicationDetail) {
         }))
 }
 export type Models = Partial<Record<Capability, string>> & { primaryRole?: 'primary' }
-export function selections(detail: PluginApplicationDetail, previous: Models = {}) {
+export function selections(detail: ViewDetail, previous: Models = {}) {
     const models: Models = {}
     for (const { key, options, selected } of modelFields(detail)) {
-        const id = [previous[key], selected, options.length === 1 ? options[0].id : undefined].find(
-            (id) => id && options.some((v) => v.id === id)
-        )
-        if (
-            key === 'primary' &&
-            selected &&
-            options.some((option) => option.id === selected) &&
-            (!previous.primary || previous.primaryRole)
-        ) {
-            models.primary = selected
-            models.primaryRole = 'primary'
-        } else if (id) models[key] = id
+        const available = (id?: string | null): id is string => !!id && options.some((item) => item.id === id)
+        const saved = previous[key]
+        if (key === 'primary' && (previous.primaryRole || detail.primaryDefaultHint)) {
+            // A lost role must never turn into a fixed selection on refresh.
+            if (!previous.primaryRole && available(saved)) models.primary = saved
+            else if (!detail.primaryDefaultHint?.issue && available(selected)) {
+                models.primary = selected
+                models.primaryRole = 'primary'
+            }
+            continue
+        }
+        if (available(saved)) models[key] = saved
+        else if (available(selected)) {
+            models[key] = selected
+            if (key === 'primary') models.primaryRole = 'primary'
+        } else if (options.length === 1) models[key] = options[0].id
     }
     return models
 }

@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@xpert-ai/shadcn-ui'
 import { WorkspaceConnectors } from '../WorkspaceConnectors'
 import { RemoteProfileView } from '../profile/RemoteProfileView'
-import { CatalogSetup } from '../CatalogSetup'
+import { ApplicationToolsetEditor } from './ApplicationToolsetEditor'
 import { invoke } from '../host'
 import { t } from '../i18n'
-import type { ApplicationInput, ApplicationItem } from '../catalog-types'
+import type { ApplicationInput, ApplicationToolsetRequirement, ApplicationToolsetSelection } from '../catalog-types'
 
 export type ApplicationHost = {
   installationScope: string
@@ -41,7 +41,9 @@ function target(value: unknown, setup: boolean): ApplicationInput {
 }
 const noop = () => {}
 export function ApplicationView(props: Props) {
-  const [advanced, setAdvanced] = useState<ApplicationItem>()
+  const [advanced, setAdvanced] = useState<{ input: ApplicationInput; requirement: ApplicationToolsetRequirement }>()
+  const [toolChoice, setToolChoice] = useState<{ toolKey: string; toolId: string; toolOwner: string }>()
+  const opening = useRef(false)
   const [connector, setConnector] = useState<{
     sessionId: string
     provider: string
@@ -51,7 +53,17 @@ export function ApplicationView(props: Props) {
   }>()
   const [detailRevision, setDetailRevision] = useState(0)
   const [failure, setFailure] = useState('')
-  function closeEditor() {
+  function closeEditor(selection?: ApplicationToolsetSelection) {
+    const owner = advanced?.input
+    setToolChoice(
+      owner && selection && selection.key === advanced.requirement.key
+        ? {
+            toolKey: selection.key,
+            toolId: selection.toolsetId,
+            toolOwner: JSON.stringify([owner.pluginName, owner.appName, owner.installationScope])
+          }
+        : undefined
+    )
     setConnector(undefined)
     setAdvanced(undefined)
     setFailure('')
@@ -91,43 +103,65 @@ export function ApplicationView(props: Props) {
     if (key === 'changed') return props.onChanged()
     if (key === 'models') return props.onModels()
     if (key === 'advanced') {
+      if (advanced || connector || opening.current) throw new Error(t('Unavailable'))
       const input = target(payload, setup)
-      if (
-        payload &&
-        typeof payload === 'object' &&
-        'connectorKey' in payload &&
-        typeof payload.connectorKey === 'string'
-      ) {
-        const result = await invoke('applicationViewRequest', {
-          sessionId,
-          operation: 'action',
-          actionKey: 'prepare-connector',
-          input: { ...input, key: payload.connectorKey }
-        })
-        const data = result && typeof result === 'object' && 'data' in result ? result.data : null
+      opening.current = true
+      try {
         if (
-          !data ||
-          typeof data !== 'object' ||
-          !('provider' in data) ||
-          typeof data.provider !== 'string' ||
-          !('workspaceId' in data) ||
-          typeof data.workspaceId !== 'string'
+          payload &&
+          typeof payload === 'object' &&
+          'connectorKey' in payload &&
+          typeof payload.connectorKey === 'string'
+        ) {
+          const result = await invoke('applicationViewRequest', {
+            sessionId,
+            operation: 'action',
+            actionKey: 'prepare-connector',
+            input: { ...input, key: payload.connectorKey }
+          })
+          const data = result && typeof result === 'object' && 'data' in result ? result.data : null
+          if (
+            !data ||
+            typeof data !== 'object' ||
+            !('provider' in data) ||
+            typeof data.provider !== 'string' ||
+            !('workspaceId' in data) ||
+            typeof data.workspaceId !== 'string'
+          )
+            throw new Error(t('Unavailable'))
+          if (mounted.current)
+            setConnector({
+              sessionId,
+              provider: data.provider,
+              workspaceId: data.workspaceId,
+              key: payload.connectorKey,
+              input
+            })
+          return
+        }
+        if (
+          !payload ||
+          typeof payload !== 'object' ||
+          !('toolsetKey' in payload) ||
+          typeof payload.toolsetKey !== 'string'
         )
           throw new Error(t('Unavailable'))
-        if (mounted.current)
-          setConnector({
-            sessionId,
-            provider: data.provider,
-            workspaceId: data.workspaceId,
-            key: payload.connectorKey,
-            input
-          })
+        const data = await invoke('applicationSetup', input)
+        const requirement = data.toolsetRequirements.find((item) => item.key === payload.toolsetKey)
+        if (
+          !data.canConfigure ||
+          !requirement?.providerAvailable ||
+          data.application.installationScope !== input.installationScope ||
+          data.application.pluginName !== input.pluginName ||
+          data.application.appName !== input.appName ||
+          ['ready', 'initializing'].includes(data.application.status)
+        )
+          throw new Error(t('Unavailable'))
+        if (mounted.current) setAdvanced({ input, requirement })
         return
+      } finally {
+        opening.current = false
       }
-      const { application } = await invoke('applicationSetup', input)
-      if (mounted.current)
-        setAdvanced({ ...application, installationScopes: input.installationScope ? [input.installationScope] : [] })
-      return
     }
     if (!setup && payload && typeof payload === 'object') {
       if (
@@ -153,10 +187,14 @@ export function ApplicationView(props: Props) {
           search: props.search,
           revision: props.revision,
           detailRevision,
+          toolChoice,
           onCommand
         }}
         active={!advanced && !connector}
-        onBusy={(_, busy) => props.onBusy?.(busy)}
+        onBusy={(_, busy) => {
+          if (!busy) setToolChoice(undefined)
+          props.onBusy?.(busy)
+        }}
         onClose={noop}
       />
       {connector && (
@@ -195,22 +233,21 @@ export function ApplicationView(props: Props) {
           }}
         >
           <DialogContent
-            className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-3xl"
+            className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
             showCloseButton={!editing}
             aria-describedby={undefined}
           >
-            <DialogTitle>{advanced.name}</DialogTitle>
-            <CatalogSetup
-              installationScope={props.installationScope}
-              organizationId={props.organizationId}
-              workspaceId={props.workspaceId ?? ''}
-              item={advanced}
+            <DialogTitle>{t('Configure tools')}</DialogTitle>
+            <ApplicationToolsetEditor
+              application={advanced.input}
+              requirement={advanced.requirement}
               webUrl={props.webUrl}
               onBusy={setEditing}
-              onUse={props.onUse}
-              onRequested={noop}
-              onItemUpdated={noop}
-              onInstalled={props.onChanged}
+              onClose={() => closeEditor()}
+              onSaved={(selection) => {
+                closeEditor(selection)
+                props.onChanged()
+              }}
             />
           </DialogContent>
         </Dialog>

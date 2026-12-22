@@ -15,7 +15,7 @@ import { NotFoundException } from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
-import { withToolsets } from './plugin-application.test-fixture'
+import { createService, withToolsets } from './plugin-application.test-fixture'
 import { PluginApplicationService } from './plugin-application.service'
 import { CopilotOneByRoleQuery, FindCopilotModelsQuery } from '../../copilot/queries'
 
@@ -23,50 +23,6 @@ describe('PluginApplicationService', () => {
     afterEach(() => {
         jest.restoreAllMocks()
     })
-
-    function createService(
-        contents: unknown[],
-        scopeKey = SYSTEM_GLOBAL_SCOPE,
-        queryBus: { execute?: (query: object) => Promise<unknown> } = {},
-        marketplace: object = {}
-    ) {
-        return withToolsets(
-            new PluginApplicationService(
-                {} as never,
-                { validate: jest.fn(), save: jest.fn() } as never,
-                { findOne: jest.fn().mockResolvedValue(null) } as never,
-                {} as never,
-                {} as never,
-                {} as never,
-                {} as never,
-                {} as never,
-                {} as never,
-                {
-                    execute: (query: object) =>
-                        query instanceof ListAgentPluginApplicationsQuery
-                            ? Promise.resolve([])
-                            : queryBus.execute?.(query)
-                } as never,
-                {} as never,
-                [
-                    {
-                        name: '@acme/plugin-example-app',
-                        packageName: '@acme/plugin-example-app@0.2.2',
-                        scopeKey,
-                        instance: {
-                            meta: {
-                                name: '@acme/plugin-example-app',
-                                version: '0.2.2',
-                                targetAppMeta: {
-                                    xpert: { marketplace: { ...marketplace, contents } }
-                                }
-                            }
-                        }
-                    }
-                ] as never
-            )
-        )
-    }
 
     it('requires a confirmed first assignment and routes ready edits through the scoped initializer only', async () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
@@ -345,6 +301,17 @@ describe('PluginApplicationService', () => {
         expect(detail.canUpdate).toBe(false)
         expect(updates.canUpdate).not.toHaveBeenCalled()
         expect((await service.getCatalog())[0].application.config.presentation.screenshots).toEqual(screenshots)
+        const overview = await service.getOverview({
+            pluginName: '@acme/plugin-example-app',
+            appName: 'sample',
+            installationScope: 'organization'
+        })
+        expect(overview.application.config.presentation?.tagline).toBe('Visible')
+        expect(overview.application.config.presentation?.screenshots?.length).toBeGreaterThan(0)
+        expect(overview.application.config).not.toHaveProperty('workspace')
+        expect(overview.status).not.toHaveProperty('workspaceId')
+        expect(overview).not.toHaveProperty('preflight')
+        expect(overview).not.toHaveProperty('roleAssignments')
         const full = await service.getDetail('@acme/plugin-example-app', 'sample')
         expect(full.application.config.presentation.screenshots).toEqual(screenshots)
     })

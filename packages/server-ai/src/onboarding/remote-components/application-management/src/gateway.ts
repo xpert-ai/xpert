@@ -1,3 +1,5 @@
+import type { ApplicationPrimaryHint } from '../../../../plugin-resource/application/application-primary-hint'
+import type { ApplicationOverview } from '../../../../../../../libs/utils/application-directory'
 import { request } from '@xpert-ai/plugin-sdk/remote-component'
 import type {
     OrganizationApplicationOnboardingProgress,
@@ -49,7 +51,12 @@ export async function catalog() {
     return result
 }
 
-function detail(value: unknown): value is PluginApplicationDetail {
+export type ViewDetail = PluginApplicationDetail & {
+    providerIcons?: Record<string, string>
+    primaryDefaultHint?: ApplicationPrimaryHint
+}
+
+function detail(value: unknown): value is ViewDetail {
     return (
         !!value &&
         typeof value === 'object' &&
@@ -105,7 +112,16 @@ async function read<T>(key: string, input: object, validate: (value: unknown) =>
     if (!validate(value)) throw new Error()
     return value
 }
+type DiscoveryItem = Pick<ApplicationOverview, 'application' | 'composition' | 'canUpdate'> & {
+    status: ApplicationOverview['status'] & Pick<PluginApplicationStatusSummary, 'xpertId'>
+    hasSettings: boolean
+}
+function isDiscoveryItem(value: unknown): value is DiscoveryItem {
+    return hasOverviewFields(value) && 'hasSettings' in value && typeof value.hasSettings === 'boolean'
+}
+
 export const api = {
+    overview: (input: object) => read('overview', input, isDiscoveryItem),
     detail: (input: object) => read('detail', input, detail),
     progress: (input: object) => read('progress', input, progress),
     settings: (input: object) => read('settings', input, settings),
@@ -117,7 +133,17 @@ export const api = {
     install: (input: object) => read('ensure-plugin', input, installation)
 }
 export function command(
-    commandKey: 'changed' | 'open' | 'finished' | 'restart' | 'models' | 'integrations' | 'advanced' | 'count' | 'busy',
+    commandKey:
+        | 'detail'
+        | 'changed'
+        | 'open'
+        | 'finished'
+        | 'restart'
+        | 'models'
+        | 'integrations'
+        | 'advanced'
+        | 'count'
+        | 'busy',
     input: object = {}
 ) {
     return request('invokeClientCommand', { commandKey, payload: input })
@@ -127,4 +153,26 @@ export function signalHost(key: Parameters<typeof command>[0], input: object = {
 }
 export function isConflict(error: unknown) {
     return error instanceof Error && error.message === 'conflict'
+}
+
+function hasOverviewFields(
+    value: unknown
+): value is Pick<ApplicationOverview, 'application' | 'status' | 'composition'> {
+    return (
+        !!value &&
+        typeof value === 'object' &&
+        'application' in value &&
+        'composition' in value &&
+        Array.isArray(value.composition) &&
+        'status' in value &&
+        status(value.status)
+    )
+}
+function isOverview(value: unknown): value is ApplicationOverview {
+    return hasOverviewFields(value) && 'canOpen' in value && 'canEditSettings' in value
+}
+export async function overview() {
+    const result = await request('requestData')
+    if (!result || typeof result !== 'object' || !('item' in result) || !isOverview(result.item)) throw new Error()
+    return result.item
 }

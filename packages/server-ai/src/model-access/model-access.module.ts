@@ -11,6 +11,7 @@ import { ModelAccessController } from './model-access.controller'
 import { ModelAccessEvent } from './model-access-event.entity'
 import { ModelAccessRequest } from './model-access-request.entity'
 import { ModelAccessSchedulerService } from './lifecycle/model-access-scheduler.service'
+import { ModelAccessPolicyService } from './policy/model-access-policy.service'
 import { ModelAccessService } from './model-access.service'
 import { MODEL_ACCESS_PROVIDERS } from './model-access.providers'
 import { UserModelGrant } from './user-model-grant.entity'
@@ -37,6 +38,6 @@ import { ModelGatewayPublication } from '../model-gateway/model-gateway-publicat
     ],
     controllers: [ModelAccessController],
     providers: [...MODEL_ACCESS_PROVIDERS, ModelAccessSchedulerService],
-    exports: [ModelAccessService]
+    exports: [ModelAccessService, ModelAccessPolicyService]
 })
 export class ModelAccessModule {}

@@ -15,7 +15,7 @@ import {
 import type { CardItem } from './gateway'
 import type { Labels } from './i18n'
 
-export function Logo({ row, compact = false }: { row: CardItem; compact?: boolean }) {
+export function Logo({ row, compact = false, large = false }: { row: CardItem; large?: boolean; compact?: boolean }) {
     const icon = row.application.icon
     const [broken, setBroken] = useState(false)
     const url =
@@ -26,11 +26,17 @@ export function Logo({ row, compact = false }: { row: CardItem; compact?: boolea
               : null
     return (
         <div
-            className={`flex shrink-0 items-center justify-center overflow-hidden bg-muted/55 ${compact ? 'size-9 rounded-lg text-xl' : 'size-12 rounded-xl text-2xl'}`}
+            className={`flex shrink-0 items-center justify-center overflow-hidden bg-muted/55 ${large ? 'size-16 rounded-2xl text-4xl ring-1 ring-border sm:size-28 sm:rounded-3xl' : compact ? 'size-9 rounded-lg text-xl' : 'size-12 rounded-xl text-2xl'}`}
         >
             {url && !broken ? (
                 <img
-                    className={compact ? 'size-8 object-contain' : 'size-10 object-contain'}
+                    className={
+                        large
+                            ? 'size-10 object-contain sm:size-16'
+                            : compact
+                              ? 'size-8 object-contain'
+                              : 'size-10 object-contain'
+                    }
                     alt=""
                     src={url}
                     referrerPolicy="no-referrer"

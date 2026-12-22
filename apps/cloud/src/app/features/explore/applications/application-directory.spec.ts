@@ -1,5 +1,11 @@
 import type { ApplicationCard } from '@cloud/app/@core/services/plugin-application.service'
 import type { PluginMarketplaceResponse } from '@xpert-ai/contracts'
+import {
+  applicationAction,
+  applicationBadge,
+  canReconfigure,
+  directoryCategories
+} from '../../../../../../../libs/utils/application-directory'
 import { directoryApplications, partitionApplications } from './application-directory'
 
 jest.mock('@cloud/app/@core', () => ({ resolveI18nText: jest.requireActual('@xpert-ai/contracts').resolveI18nText }))
@@ -119,5 +125,53 @@ describe('Explore application directory', () => {
         'en'
       )
     ).toEqual([])
+  })
+})
+
+describe('Shared application actions and filters', () => {
+  it('offers only the operation permitted by the selected installation', () => {
+    const status: ApplicationCard['status'] = { appId: id, status: 'ready', initializationAccess: 'role_required' }
+    expect(applicationAction()).toBe('install')
+    expect(applicationAction(status)).toBe('open')
+    expect(canReconfigure(status)).toBe(false)
+    expect(canReconfigure({ ...status, initializationAccess: 'allowed' })).toBe(true)
+    expect(applicationAction({ ...status, status: 'failed' })).toBe('details')
+    expect(
+      applicationAction({ ...status, status: 'not_installed', initializationAccess: 'organization_required' })
+    ).toBe('switchOrganization')
+    for (const [state, action] of [
+      ['not_installed', 'initialize'],
+      ['configuring', 'resume'],
+      ['failed', 'repair'],
+      ['degraded', 'repair'],
+      ['initializing', 'initializing']
+    ] as const) {
+      const current = { ...status, status: state, initializationAccess: 'allowed' as const }
+      expect(applicationAction(current)).toBe(action)
+      expect(canReconfigure(current)).toBe(false)
+      expect(applicationBadge('activating', current)).toBe('activating')
+    }
+  })
+  it('finds featured apps by localized description, tagline, plugin, developer, category and tags', () => {
+    const rows = directoryApplications(
+      [
+        {
+          ...card,
+          application: {
+            ...card.application,
+            description: { en_US: 'Actual spend' },
+            config: { scope: 'organization', presentation: { developer: 'Reports team', tagline: 'Overview' } }
+          },
+          marketplace: { ...card.marketplace, featured: true }
+        }
+      ],
+      undefined,
+      'en'
+    )
+    for (const term of [' SPEND ', 'overview', pluginName, 'reports team', 'data-analytics', 'METRICS']) {
+      const found = partitionApplications(rows, term, 'featured', 'ready')
+      expect(found.groups.flatMap((g) => g.rows.map((r) => r.item.id))).toEqual([id])
+    }
+    expect(directoryCategories).toEqual(jest.requireActual('@xpert-ai/contracts').PLUGIN_MARKETPLACE_CATEGORIES)
   })
 })

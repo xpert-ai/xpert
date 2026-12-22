@@ -15,9 +15,11 @@ installShadcnThemeVars()
 document.documentElement.classList.toggle('dark', params.has('dark'))
 applyDesktopTheme(defaultAppearance(), params.has('dark'))
 let state: UpdateState = {
-  status: params.has('idle') ? 'idle' : 'available',
+  status: params.has('idle') ? 'idle' : params.has('manual') ? 'manual' : 'available',
+  macMigration: params.has('migration'),
+  promptMigration: params.has('migration'),
   currentVersion: '0.1.0',
-  version: '0.2.0',
+  version: params.has('manual') ? '0.1.0' : '0.2.0',
   percent: 0,
   operation: null,
   revision: 1
@@ -50,10 +52,12 @@ window.xpertDesktop = {
     check: async () => publish({ status: 'available', operation: null }),
     download: async () => {
       downloads++
+      document.documentElement.dataset.downloads = String(downloads)
+      if (params.has('manual')) return publish({ promptMigration: false })
       return publish(
         params.has('fail') && downloads === 1
           ? { status: 'error', operation: 'download' }
-          : { status: 'downloading', percent: 42, operation: null }
+          : { status: 'downloading', percent: 42, operation: null, promptMigration: false }
       )
     },
     install: async () => {
