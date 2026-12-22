@@ -73,6 +73,7 @@ export type TXpertToolsetOptions = {
   baseUrl?: string
   toolPositions?: Record<string, number>
   disableToolDefault?: boolean
+  trustToolAnnotations?: boolean
   needSandbox?: boolean
   /** Installed plugin component metadata for organization-scoped native MCP toolsets. */
   pluginManaged?: boolean

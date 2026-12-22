@@ -77,6 +77,7 @@ export function ApplicationDetail({
     dispatch,
     selectScope,
     onHeight,
+    updateFocus,
     disabled
 }: {
     item: ApplicationOverview
@@ -84,6 +85,7 @@ export function ApplicationDetail({
     dispatch: (event: DetailEvent) => void
     selectScope: (value: Scope) => void
     onHeight?: (height: number) => void
+    updateFocus?: number
     disabled?: boolean
 }) {
     const ref = useRef<HTMLElement>(null)
@@ -174,6 +176,7 @@ export function ApplicationDetail({
                     </div>
                     {item.canUpdate && allowed && (
                         <ApplicationUpdate
+                            updateFocus={updateFocus}
                             disabled={disabled}
                             item={item}
                             labels={labels}

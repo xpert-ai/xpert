@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing'
 import { CommandBus } from '@nestjs/cqrs'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { ForbiddenException } from '@nestjs/common'
+import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import {
     IXpert,
     TXpertTeamDraft,
@@ -66,6 +66,17 @@ describe('App update uses the shared suite release engine', () => {
         }).compile()
         service = module.get(ApplicationUpdateService)
     })
+    it('hides update for a deleted assistant but keeps failures visible on actual updates', async () => {
+        xperts.assertCanAuthorById.mockRejectedValueOnce(new NotFoundException())
+        await expect(service.canUpdate(installation)).resolves.toBe(false)
+        xperts.getTeam.mockRejectedValueOnce(new NotFoundException())
+        await expect(service.canUpdate(installation)).resolves.toBe(false)
+        xperts.assertCanAuthorById.mockRejectedValueOnce(new Error('database unavailable'))
+        await expect(service.canUpdate(installation)).rejects.toThrow('database unavailable')
+        xperts.assertCanAuthorById.mockRejectedValueOnce(new NotFoundException())
+        await expect(service.progress(installation)).rejects.toBeInstanceOf(NotFoundException)
+    })
+
     beforeEach(() => {
         jest.clearAllMocks()
         jest.spyOn(RequestContext, 'getLanguageCode').mockReturnValue(LanguagesEnum.English)

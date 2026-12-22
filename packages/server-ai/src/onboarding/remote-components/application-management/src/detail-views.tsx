@@ -12,6 +12,7 @@ function heightChanged(height: number) {
     signalHost('detail', { height })
 }
 export function EmbeddedDetail({
+    updateFocus,
     labels,
     revision,
     disabled
@@ -19,6 +20,7 @@ export function EmbeddedDetail({
     labels: Labels
     revision: number
     disabled: boolean
+    updateFocus?: number
 }) {
     const [item, setItem] = useState<ApplicationOverview>()
     const [failure, setFailure] = useState(false)
@@ -43,6 +45,7 @@ export function EmbeddedDetail({
             item={item}
             labels={labels}
             disabled={disabled}
+            updateFocus={updateFocus}
             onHeight={heightChanged}
             selectScope={(scope) => signalHost('detail', { scope })}
             dispatch={(event) => signalHost('detail', { event })}

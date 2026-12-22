@@ -1,3 +1,5 @@
+import { AssistantSharingService } from '../xpert/sharing/sharing.service'
+import { Xpert } from '../xpert/xpert.entity'
 import { IUser } from '@xpert-ai/contracts'
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import {
@@ -8,7 +10,7 @@ import {
     UserOrganizationService
 } from '@xpert-ai/server-core'
 import { RequestContext as SdkRequestContext } from '@xpert-ai/plugin-sdk'
-import { Repository } from 'typeorm'
+import { DataSource, Repository } from 'typeorm'
 import { XpertWorkspaceAccessService } from './workspace-access.service'
 import { XpertWorkspace } from './workspace.entity'
 import { XpertWorkspaceService } from './workspace.service'
@@ -68,12 +70,18 @@ describe('XpertWorkspaceService', () => {
             buildAccess: jest.fn((workspace) => ({ workspace }))
         }
 
+        const dataSource = new DataSource({ type: 'postgres' })
+        const access = Object.assign(
+            new XpertWorkspaceAccessService(dataSource.getRepository(XpertWorkspace)),
+            workspaceAccessService
+        )
         service = new XpertWorkspaceService(
             workspaceRepository as unknown as Repository<XpertWorkspace>,
             userRepository as unknown as Repository<User>,
             userOrganizationRepository as unknown as Repository<UserOrganization>,
             userOrganizationService as unknown as UserOrganizationService,
-            workspaceAccessService as unknown as XpertWorkspaceAccessService
+            access,
+            new AssistantSharingService(dataSource.getRepository(Xpert), access)
         )
 
         jest.spyOn(RequestContext, 'currentUser').mockReturnValue({

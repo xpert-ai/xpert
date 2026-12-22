@@ -1,0 +1,121 @@
+<form xpDialogLayout="standard" class="max-h-[88dvh]" (ngSubmit)="confirm()">
+  <header xpDialogHeader>
+    <h2 xpDialogHeading class="break-words">{{ action | translate }} · {{ data.name }}</h2>
+    <p xpDialogDescription class="break-words">
+      {{ data.organization }} · {{ data.scopeLabel }} · {{ data.target.pluginName }}
+    </p>
+    <button
+      xpDialogCloseButton
+      z-button
+      zType="ghost"
+      zSize="icon"
+      type="button"
+      [zDisabled]="saving()"
+      [attr.aria-label]="'XP.ACTIONS.Close' | translate"
+      (click)="close()"
+    >
+      <z-icon zType="huge-close" aria-hidden="true" />
+    </button>
+  </header>
+  <div xpDialogBody>
+    @if (error(); as message) {
+      <p role="alert" class="text-destructive">{{ message | translate }}</p>
+    } @else if (data.discard) {
+      <p class="text-destructive">{{ 'XP.Explore.Lifecycle.DiscardWarning' | translate }}</p>
+    } @else if (impact(); as info) {
+      <div class="space-y-4 text-sm">
+        <section class="space-y-2">
+          <p class="font-medium">{{ 'XP.Explore.Lifecycle.UpgradeHint' | translate }}</p>
+          @if (data.canUpdate) {
+            <button z-button zType="outline" type="button" [zDisabled]="saving()" (click)="goToUpdate()">
+              {{ 'XP.Explore.Lifecycle.GoUpdate' | translate }}
+            </button>
+          }
+          @if (info.business.retained) {
+            <p role="alert" class="font-medium text-destructive">{{ 'XP.Explore.Lifecycle.Disconnect' | translate }}</p>
+          }
+        </section>
+        @if (info.occupyingProjects) {
+          <p role="alert" class="font-medium text-destructive">
+            {{ 'XP.Explore.Lifecycle.Blocked' | translate: { count: info.occupyingProjects } }}
+          </p>
+        }
+        <section class="space-y-1">
+          <h3 class="font-semibold text-destructive">{{ 'XP.Explore.Lifecycle.Permanent' | translate }}</h3>
+          <p class="break-words">{{ 'XP.Explore.Lifecycle.Space' | translate }} · {{ info.workspaceName }}</p>
+          <p>{{ 'XP.Explore.Lifecycle.Resources' | translate: info.resources }}</p>
+          @if (info.resources.other) {
+            <p>{{ 'XP.Explore.Lifecycle.Other' | translate: info.resources }}</p>
+          }
+          <p class="font-medium text-destructive">
+            @if (info.resources.conversations === null || info.resources.documents === null) {
+              {{ 'XP.Explore.Lifecycle.Uncounted' | translate }}
+            } @else {
+              {{ 'XP.Explore.Lifecycle.Cascade' | translate: info.resources }}
+            }
+          </p>
+          @if (!info.business.retained) {
+            <p>{{ 'XP.Explore.Lifecycle.DeleteRecord' | translate }}</p>
+          }
+        </section>
+        <section class="space-y-1">
+          <h3 class="font-semibold">{{ 'XP.Explore.Lifecycle.End' | translate }}</h3>
+          <p>
+            {{
+              'XP.Explore.Lifecycle.Grants'
+                | translate: { active: info.business.activeAppointments, external: info.externalAssistants }
+            }}
+          </p>
+        </section>
+        <section class="space-y-1">
+          <h3 class="font-semibold">{{ 'XP.Explore.Lifecycle.Keep' | translate }}</h3>
+          <p>{{ 'XP.Explore.Lifecycle.Unchanged' | translate }}</p>
+          @if (info.business.retained) {
+            <p>{{ 'XP.Explore.Lifecycle.ArchiveRecord' | translate }}</p>
+            <p>{{ 'XP.Explore.Lifecycle.Business' | translate: info.business }}</p>
+            @if (info.business.savedSettings) {
+              <p>{{ 'XP.Explore.Lifecycle.Settings' | translate }}</p>
+            }
+          }
+        </section>
+      </div>
+    } @else {
+      <p role="status">{{ 'XP.Explore.Lifecycle.Loading' | translate }}</p>
+    }
+    @if ((data.discard || impact()?.version) && !error()) {
+      <div class="space-y-2">
+        @if (impact()?.business.retained) {
+          <z-checkbox
+            name="acknowledgeArchive"
+            [zDisabled]="saving()"
+            [ngModel]="acknowledgeArchive()"
+            (ngModelChange)="acknowledgeArchive.set($event)"
+            >{{ 'XP.Explore.Lifecycle.AcknowledgeArchive' | translate }}</z-checkbox
+          >
+        }
+        <label for="reset-app-name" class="block break-words font-medium">{{
+          'XP.Explore.Lifecycle.Enter' | translate: { name: data.name }
+        }}</label>
+        <input
+          id="reset-app-name"
+          z-input
+          name="confirmation"
+          autocomplete="off"
+          [disabled]="saving()"
+          [ngModel]="confirmation()"
+          (ngModelChange)="confirmation.set($event)"
+        />
+      </div>
+    }
+  </div>
+  <footer xpDialogFooter>
+    <button z-button zType="outline" type="button" [zDisabled]="saving()" (click)="close()">
+      {{ (error() ? 'XP.Explore.Lifecycle.Refresh' : 'XP.ACTIONS.Cancel') | translate }}
+    </button>
+    @if ((data.discard || impact()?.version) && !error()) {
+      <button z-button zType="destructive" type="submit" [zDisabled]="!canConfirm()" [zLoading]="saving()">
+        {{ action | translate }}
+      </button>
+    }
+  </footer>
+</form>

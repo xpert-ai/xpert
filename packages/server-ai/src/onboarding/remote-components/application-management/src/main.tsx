@@ -20,6 +20,7 @@ import { SetupDialog, type ToolChoice } from './setup-dialog'
 
 type ViewProps = {
     overview?: boolean
+    updateFocus?: number
     disabled?: boolean
     setup: boolean
     system: boolean
@@ -491,6 +492,11 @@ function App() {
                         overview: initialQuery
                             ? viewKey === 'platform.application-management__single' && params?.overview === true
                             : prev?.overview,
+                        updateFocus: initialQuery
+                            ? typeof params?.updateFocus === 'number'
+                                ? params.updateFocus
+                                : 0
+                            : prev?.updateFocus,
                         disabled: initialQuery ? params?.disabled === true : prev?.disabled,
                         single: initialQuery ? single : prev?.single,
                         settingsOnly: initialQuery ? params?.settingsOnly === true : !!prev?.settingsOnly,
@@ -527,6 +533,7 @@ function App() {
                 key={generation}
                 revision={view.revision}
                 disabled={!!view.disabled}
+                updateFocus={view.updateFocus}
                 labels={labels(view.locale)}
             />
         )

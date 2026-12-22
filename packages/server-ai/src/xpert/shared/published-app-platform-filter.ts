@@ -32,7 +32,7 @@ export function applyAppPlatformPublishedFilter(
     OR EXISTS (
       SELECT 1 FROM app_platform_delivery delivery
       CROSS JOIN LATERAL jsonb_array_elements(delivery.apps) state
-      JOIN plugin_application_installation installation ON installation.id::text = state->>'installationId'
+      JOIN plugin_application_installation installation ON installation.id::text = state->>'installationId' AND installation."archivedAt" IS NULL
       CROSS JOIN LATERAL jsonb_array_elements(delivery.configuration->'definition'->'apps') entry
       CROSS JOIN LATERAL jsonb_each_text(installation."resourceRefs"::jsonb) visible(key, id)
       JOIN xpert exported ON exported.id::text = visible.id

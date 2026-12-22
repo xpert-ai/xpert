@@ -16,9 +16,19 @@ import {
     type ApplicationDefaultChoice
 } from './application-primary-defaults'
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
-import { applicationStatus } from './application-status'
+import { pendingInitialization, rollbackCreatedWorkspace, workspaceWasRemoved } from './application-workspace-reset'
+import {
+    applicationStatus,
+    saveApplicationHealth,
+    applicationOverview,
+    readApplicationState
+} from './application-status'
 import { ApplicationInitializationLocks } from './application-initialization-locks'
-import { ApplicationInstallOptions, ApplicationReadOptions } from './application-install-options'
+import {
+    ApplicationInstallOptions,
+    ApplicationReadOptions,
+    assertExpectedInstallation
+} from './application-install-options'
 import { ApplicationDetailQuery } from './application-scope.schema'
 import { ApplicationUpdateService } from '../application-update/application-update.service'
 import { ApplicationUpdateInput } from '../application-update/application-update.schema'
@@ -65,7 +75,7 @@ import {
 } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { IsNull, Repository } from 'typeorm'
 import { Xpert } from '../../xpert/xpert.entity'
 import { XpertService } from '../../xpert/xpert.service'
 import { PluginTemplateInstallCommand } from '../commands/install-template.command'
@@ -189,32 +199,36 @@ export class PluginApplicationService {
     ) {
         await this.applicationAccess.assertMembership()
         const resolved = await this.resolveApplication(pluginName, appName, installationScope, !options.setup)
+        const { installation, ...fields } = await this.overviewFields(resolved, !!options.setup)
         const overview = {
             ...(supportsAssignments(resolved) && applicationInitializationAccess(resolved.application) === 'allowed'
-                ? await this.appointments.form(resolved, await this.findCurrentInstallation(resolved.application))
+                ? await this.appointments.form(resolved, installation)
                 : {}),
-            ...(await this.overviewFields(resolved, !!options.setup))
+            ...fields
         }
         const { primaryChoice, ...preflight } = await this.getPreflightForApplication(
             resolved.application,
-            undefined,
+            installation,
             options
         )
         return { ...overview, preflight, primaryDefaultHint: primaryChoice?.hint }
     }
 
     private async overviewFields(resolved: ResolvedApplication, setup: boolean) {
+        const { status, installation } = await this.readApplicationState(resolved.application)
         return {
+            installation,
             canUpdate:
                 !setup &&
                 resolved.source === 'native' &&
+                installation &&
                 this.applicationUpdates &&
                 applicationInitializationAccess(resolved.application) === 'allowed'
-                    ? await this.applicationUpdates.canUpdate(await this.findCurrentInstallation(resolved.application))
+                    ? await this.applicationUpdates.canUpdate(installation)
                     : false,
             application: setup ? withoutApplicationScreenshots(resolved.application) : resolved.application,
             composition: applicationComposition(resolved.application),
-            status: await this.getStatusForApplication(resolved.application)
+            status
         }
     }
 
@@ -223,29 +237,7 @@ export class PluginApplicationService {
         await this.applicationAccess.assertMembership()
         const resolved = await this.resolveApplication(pluginName, appName, installationScope, true)
         const { application, composition, status, canUpdate } = await this.overviewFields(resolved, false)
-        const { id, displayName, description, scope, icon, config } = application
-        return {
-            application: {
-                id,
-                pluginName,
-                appName,
-                displayName,
-                description,
-                scope,
-                icon,
-                config: { scope: config.scope, presentation: config.presentation }
-            },
-            status: {
-                appId: status.appId,
-                status: status.status,
-                installationScope: scope,
-                initializationAccess: status.initializationAccess,
-                xpertId: status.xpertId
-            },
-            composition,
-            canUpdate,
-            hasSettings: !!config.organizationSetup?.length
-        }
+        return applicationOverview({ application, composition, status, canUpdate })
     }
 
     async updateApplication(input: ApplicationUpdateInput, options: ApplicationInstallOptions = {}) {
@@ -259,6 +251,7 @@ export class PluginApplicationService {
         const resolved = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         await this.applicationAccess.assertCanInitialize(resolved.application)
         const installation = await this.findCurrentInstallation(resolved.application)
+        assertExpectedInstallation(options, installation)
         if (resolved.source !== 'native' || !installation)
             throw new BadRequestException(t('server-ai:Error.ApplicationUpdateUnavailable'))
         return this.applicationUpdates.update(
@@ -274,7 +267,12 @@ export class PluginApplicationService {
                 refreshed.errorMessage = null
                 const health = await this.refreshHealth(refreshed)
                 await this.installationRepo.update(
-                    { id: health.id, tenantId: health.tenantId, organizationId: health.organizationId },
+                    {
+                        id: health.id,
+                        tenantId: health.tenantId,
+                        organizationId: health.organizationId,
+                        archivedAt: IsNull()
+                    },
                     { status: health.status, errorCode: health.errorCode, errorMessage: health.errorMessage }
                 )
             },
@@ -317,6 +315,18 @@ export class PluginApplicationService {
                 status: await this.getStatusForApplication(application)
             }))
         )
+    }
+
+    /** List scope-specific definitions without expanding configuration or running a health check per row. */
+    async managementCards(scope: 'personal' | 'organization') {
+        await this.applicationAccess.assertMembership()
+        return (await this.getApplications(scope, false))
+            .filter(({ application }) => getPluginApplicationScopes(application.config.scope).includes(scope))
+            .map(({ application, marketplace, pluginVersion }) => ({
+                ...applicationCard({ ...application, scope }),
+                marketplace,
+                imageRevision: pluginVersion
+            }))
     }
 
     async getCards(options: { withMembers?: boolean } = {}) {
@@ -402,7 +412,8 @@ export class PluginApplicationService {
 
         await this.applicationAccess.assertCanInitialize(application)
 
-        const existing = await this.findCurrentInstallation(application)
+        let existing = await this.findCurrentInstallation(application)
+        assertExpectedInstallation(options, existing)
         checkAssignmentInput(
             resolved,
             input.roleAssignments,
@@ -429,6 +440,12 @@ export class PluginApplicationService {
         }
 
         checkAssignmentInput(resolved, input.roleAssignments, true)
+        const removed =
+            existing && (pendingInitialization(existing) || (await workspaceWasRemoved(this.workspaceRepo, existing)))
+                ? existing
+                : null
+        if (removed) existing = null
+        assertExpectedInstallation(options, existing)
         assertRoleBinding(input.primaryModelRole, options.primaryModel)
         // Recompute the role and its eligibility under the installation lock, never trust a previous view response.
         const preflight = await this.getPreflightForApplication(application, existing, options, input.primaryModelRole)
@@ -470,6 +487,7 @@ export class PluginApplicationService {
                 ? await this.organizationSettings.validate(application, input.organizationSettings)
                 : undefined
         const preparedToolsets = await this.applicationToolsets.prepare(application, input.toolsets, existing, options)
+        if (removed) await this.applicationSetup.resetRemovedWorkspace(removed)
         const claim = await claimApplicationInstallation(this.installationRepo, resolved, operationId, true)
         const installation = claim.installation
 
@@ -623,7 +641,7 @@ export class PluginApplicationService {
             // per-role receipts so retries cannot duplicate or orphan part of its graph.
             if (!suiteProvisioningStarted) {
                 await this.applicationToolsets.rollback(toolsetChanges, installation).catch(() => undefined)
-                await this.compensate(createdWorkspaceId, createdKnowledgebaseIds, createdXpertId)
+                await this.compensate(installation, createdWorkspaceId, createdKnowledgebaseIds, createdXpertId)
                 installation.workspaceId = previousResourceState.workspaceId
                 installation.knowledgebaseIds = previousResourceState.knowledgebaseIds
                 installation.xpertId = previousResourceState.xpertId
@@ -784,30 +802,13 @@ export class PluginApplicationService {
     private async getStatusForApplication(
         application: PluginTemplateApplicationSummary
     ): Promise<PluginApplicationStatusSummary> {
-        const tenantId = RequestContext.currentTenantId()
-        const organizationId = RequestContext.getOrganizationId()
-        if (
-            !tenantId ||
-            !organizationId ||
-            applicationInitializationAccess(application) === 'unsupported' ||
-            (application.scope === 'personal' && !RequestContext.currentUserId())
-        ) {
-            return {
-                appId: application.id,
-                installationScope: application.scope,
-                status: 'not_installed',
-                initializationAccess: applicationInitializationAccess(application)
-            }
-        }
-        const installation = await this.findCurrentInstallation(application)
-        return installation
-            ? this.toStatus(await this.refreshHealth(installation, true, application))
-            : {
-                  appId: application.id,
-                  installationScope: application.scope,
-                  status: 'not_installed',
-                  initializationAccess: applicationInitializationAccess(application)
-              }
+        return (await this.readApplicationState(application)).status
+    }
+
+    private readApplicationState(application: PluginTemplateApplicationSummary) {
+        return readApplicationState(application, this.installationRepo, this.workspaceRepo, this.xpertRepo, (row) =>
+            this.refreshHealth(row, false, application)
+        )
     }
 
     /**
@@ -829,8 +830,45 @@ export class PluginApplicationService {
             installation.status = PLUGIN_APPLICATION_INSTALLATION_STATUS.DEGRADED
             installation.errorCode = 'application_definition_missing'
             installation.errorMessage = 'The trusted plugin App definition is no longer available.'
-            return persist ? this.saveHealth(installation) : installation
+            return persist ? saveApplicationHealth(this.installationRepo, installation) : installation
         }
+        const issue = application.config.systemIntegrations?.length
+            ? await this.systemIntegrations.health(application.config.systemIntegrations, installation)
+            : undefined
+        if (issue) {
+            installation.status = PLUGIN_APPLICATION_INSTALLATION_STATUS.DEGRADED
+            installation.errorCode = issue.code
+            installation.errorMessage = t('server-ai:Error.ApplicationSystemIntegrationRequired', {
+                integrationKey: issue.key
+            })
+            return persist ? saveApplicationHealth(this.installationRepo, installation) : installation
+        }
+        if ((await this.missingResources(installation, application)).length) {
+            installation.status = PLUGIN_APPLICATION_INSTALLATION_STATUS.DEGRADED
+            installation.errorCode = 'resource_missing'
+            installation.errorMessage = 'One or more initialized App resources are missing.'
+            return persist ? saveApplicationHealth(this.installationRepo, installation) : installation
+        }
+        if (application.config.modelRequirements?.speechToText) {
+            const assistant = await this.xpertRepo.findOne({
+                where: {
+                    id: installation.xpertId,
+                    tenantId: installation.tenantId,
+                    organizationId: installation.organizationId
+                }
+            })
+            if (!hasApplicationSpeechModel(assistant)) {
+                installation.status = PLUGIN_APPLICATION_INSTALLATION_STATUS.DEGRADED
+                installation.errorCode = 'speech_to_text_model_missing'
+                installation.errorMessage = t('server-ai:Error.ApplicationSpeechModelRequired')
+                return persist ? saveApplicationHealth(this.installationRepo, installation) : installation
+            }
+        }
+        return installation
+    }
+
+    /** The repair hint and health status must use the same scoped resource checks. */
+    async missingResources(installation: PluginApplicationInstallation, application: PluginTemplateApplicationSummary) {
         const [workspaceExists, xpertExists, knowledgebaseExists] = await Promise.all([
             installation.workspaceId
                 ? this.workspaceRepo.exists({
@@ -855,61 +893,20 @@ export class PluginApplicationService {
                 : Promise.resolve(false),
             this.applicationKnowledgebases.healthy(installation, application.config)
         ])
-        const issue = application.config.systemIntegrations?.length
-            ? await this.systemIntegrations.health(application.config.systemIntegrations, installation)
-            : undefined
-        if (issue) {
-            installation.status = PLUGIN_APPLICATION_INSTALLATION_STATUS.DEGRADED
-            installation.errorCode = issue.code
-            installation.errorMessage = t('server-ai:Error.ApplicationSystemIntegrationRequired', {
-                integrationKey: issue.key
-            })
-            return persist ? this.saveHealth(installation) : installation
-        }
         const suiteHealthy =
             !application.config.assistantSuite ||
             (this.assistantSuites && (await this.assistantSuites.healthy(application, installation)))
         const toolsetsHealthy = await this.applicationToolsets.healthy(installation)
-        if (!workspaceExists || !xpertExists || !knowledgebaseExists || !suiteHealthy || !toolsetsHealthy) {
-            installation.status = PLUGIN_APPLICATION_INSTALLATION_STATUS.DEGRADED
-            installation.errorCode = 'resource_missing'
-            installation.errorMessage = 'One or more initialized App resources are missing.'
-            return persist ? this.saveHealth(installation) : installation
+        const health = {
+            workspace: workspaceExists,
+            assistant: xpertExists,
+            knowledgebase: knowledgebaseExists,
+            suite: suiteHealthy,
+            toolset: toolsetsHealthy
         }
-        if (application.config.modelRequirements?.speechToText) {
-            const assistant = await this.xpertRepo.findOne({
-                where: {
-                    id: installation.xpertId,
-                    tenantId: installation.tenantId,
-                    organizationId: installation.organizationId
-                }
-            })
-            if (!hasApplicationSpeechModel(assistant)) {
-                installation.status = PLUGIN_APPLICATION_INSTALLATION_STATUS.DEGRADED
-                installation.errorCode = 'speech_to_text_model_missing'
-                installation.errorMessage = t('server-ai:Error.ApplicationSpeechModelRequired')
-                return persist ? this.saveHealth(installation) : installation
-            }
-        }
-        return installation
-    }
-
-    private async saveHealth(installation: PluginApplicationInstallation) {
-        // Health reads must never overwrite a newer release checkpoint.
-        await this.installationRepo.update(
-            {
-                id: installation.id,
-                tenantId: installation.tenantId,
-                organizationId: installation.organizationId,
-                status: PLUGIN_APPLICATION_INSTALLATION_STATUS.READY
-            },
-            {
-                status: installation.status,
-                errorCode: installation.errorCode,
-                errorMessage: installation.errorMessage
-            }
-        )
-        return installation
+        return Object.entries(health)
+            .filter(([, healthy]) => !healthy)
+            .map(([name]) => name)
     }
 
     private toStatus(installation: IPluginApplicationInstallation, resolvedSlug?: string | null) {
@@ -949,15 +946,21 @@ export class PluginApplicationService {
      * Deleting a newly created workspace normally cascades to its Knowledge
      * bases; if that delete fails, each created Knowledge base is retried.
      */
-    private async compensate(workspaceId: string | null, knowledgebaseIds: string[], xpertId: string | null) {
+    private async compensate(
+        installation: PluginApplicationInstallation,
+        workspaceId: string | null,
+        knowledgebaseIds: string[],
+        xpertId: string | null
+    ) {
         if (xpertId) {
             await this.xpertService.delete(xpertId).catch(() => undefined)
         }
         if (workspaceId) {
-            const workspaceDeleted = await this.workspaceService
-                .delete(workspaceId)
-                .then(() => true)
-                .catch(() => false)
+            const workspaceDeleted = await rollbackCreatedWorkspace(
+                this.workspaceRepo,
+                installation,
+                workspaceId
+            ).catch(() => false)
             if (workspaceDeleted) {
                 return
             }
