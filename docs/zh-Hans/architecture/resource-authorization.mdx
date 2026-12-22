@@ -89,6 +89,21 @@ const allowed = await authorization.evaluateMany({
 
 `POST /api/view-hosts/project/:id/views/:viewKey/actions/:actionKey` 可以执行 `pipeline-list` 或 `download` 等只读查询。前提是策略允许该查询、宿主将它列入 `readActions`，且当前清单将它声明为 `requiredHostAccess: 'read'` 的 JSON `invoke` 动作。下载还须同时满足 `file.read` 和 `file.download`。GET 数据接口的参数不能触发动作。
 
+### 受限视图的授权范围
+
+请求中的 `runtimeScope` 只表达用户选中的范围。宿主依据当前会话和资源策略独立解析 `authorizedScope`。通用视图服务逐项比对两个范围，拒绝缺失、多余或不同的选择器。未声明授权范围的受限宿主只接受无范围请求。带范围的访问还要求当前请求的有效凭证授权和系统插件绑定。
+
+清单发现和执行阶段使用相同的 `hostState` 与功能列表。它们只描述界面状态与功能，不能授予权限。通用服务不会把授权范围、内部回调或成员运行上下文传给 Provider。
+
+### 公开助手选择项目后的工作台权限
+
+访客通过 ChatKit 选择项目后，仍使用原来的公开助手会话。服务端检查助手发布状态、项目功能开关、租户、组织、项目公开状态和助手关联。请求只能指向当前助手的 `agent.workbench`，不能同时指定草稿、对话或群组。未选择项目的助手会话、独立的公开项目凭证和成员会话各自沿用原有权限。
+
+- 系统级安装的插件须对 View 显式声明 `access.publicVisitor: 'allow'`。清单中的 `activation.requiredFeatures` 须非空，且全部由已发布的助手提供。此路径仅提供 `CHAT_VIEW` 权限。
+- 每个允许公开读取的 Action 也须单独声明 `allow`，采用 JSON 的 `invoke` 和 `requiredHostAccess: 'read'`。平台按当前项目分别评估 View 和 Action 的 `project.plugin:…` 权限。列表和直接调用都受检查。无获准视图时返回 403，前端可提示切换项目。
+- 助手宿主根据通过项目策略校验的项目设置 `hostState.publicProjectId`。Provider 通过 `hostState.restricted` 识别受限请求。项目 ID 仅用于定位范围，资源服务仍需检查每条数据的项目归属和可见性。操作声明 `publishedDocument` 时，只有本次调用选中的已提交文档可读。平台在数据和操作返回前再次校验授权。
+- 此路径不创建成员运行上下文，不授予项目所有者身份、草稿、文件会话、写入或通用数据源查询权限。不要将待公开的 View 与成员编辑操作共用未过滤的响应。
+
 ### 插件 View 如何接入授权
 
 系统插件可以通过 Manifest 在现有的 `project.content` 插槽声明公开读取能力，无需修改平台代码或配置插件包名单。项目策略与资源校验决定实际可用的操作。

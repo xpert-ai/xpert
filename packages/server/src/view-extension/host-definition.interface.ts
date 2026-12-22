@@ -5,6 +5,7 @@ import {
 	XpertResolvedViewHostContext,
 	XpertResolvedViewAccess,
 	XpertViewActionRequest,
+	XpertViewHostCapabilities,
 	XpertViewHostContext,
 	XpertViewHostState,
 	XpertViewHostAccessLevel,
@@ -34,11 +35,17 @@ export interface ViewHostResolutionOptions {
 
 export type ViewAuthorization = Extract<AuthorizationDecision, { allowed: true }>
 
-/** The host limits grants and binds the resource scope. The platform resolves and invokes the provider. */
-export interface RestrictedViewAccess {
-	mode: 'restricted'
-	/** Display state selected by the authorized host. Never used as proof of access. */
+/** Provider-facing state for discovery and dispatch. Neither field conveys authority. */
+export interface RestrictedViewPresentation {
 	readonly hostState?: XpertViewHostState
+	readonly capabilities?: Pick<XpertViewHostCapabilities, 'features'>
+}
+
+/** The host limits grants and binds the resource scope. The platform resolves and invokes the provider. */
+export interface RestrictedViewAccess extends RestrictedViewPresentation {
+	mode: 'restricted'
+	/** Selectors independently approved by the host. Absence permits only unscoped reads. */
+	readonly authorizedScope?: Readonly<XpertViewRuntimeScopeInput>
 	views: readonly {
 		readonly slot: string
 		readonly viewKey: string
@@ -79,7 +86,8 @@ export interface ViewHostDefinitionContract {
 	/** Select the execution path before loading member data. A scoped grant requires explicit host support. */
 	resolveViewAccess?(
 		context: XpertViewHostContext,
-		authorization?: ViewAuthorization
+		authorization?: ViewAuthorization,
+		options?: ViewHostResolutionOptions
 	): ViewHostAccess | Promise<ViewHostAccess>
 
 	resolve(

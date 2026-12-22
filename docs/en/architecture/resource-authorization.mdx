@@ -89,6 +89,21 @@ Public project reads use the restricted path. The host rechecks project visibili
 
 `POST /api/view-hosts/project/:id/views/:viewKey/actions/:actionKey` can run a read query such as `pipeline-list` or `download` only when the policy permits it, the host lists it in `readActions`, and the current manifest declares a JSON `invoke` action with `requiredHostAccess: 'read'`. A download also requires both `file.read` and `file.download`. GET data parameters cannot execute actions.
 
+### Authorization scope for restricted Views
+
+The request's `runtimeScope` describes the user's selection. The host independently resolves `authorizedScope` from the current session and resource policy. The View service rejects missing, extra or mismatched selectors. A restricted host that omits the authorized scope accepts only unscoped requests. Scoped reads also require a valid request grant and a system plugin binding.
+
+Discovery and dispatch use the same `hostState` and feature list. These describe presentation and available features and confer no permissions. The View service keeps the authorized scope, internal callbacks and member runtime out of the provider context.
+
+### Workbench access after selecting a project in a public assistant
+
+Visitors who select a project in ChatKit keep their public assistant session. The server verifies publication, the project feature, tenant, organization, active public status and the assistant link. Requests must target the current assistant’s `agent.workbench` without a draft, conversation or group scope. Unselected assistant sessions, direct public project credentials and member sessions retain their existing policies.
+
+- A system installation must explicitly declare `access.publicVisitor: 'allow'` on each eligible View. Its nonempty `activation.requiredFeatures` must all be available on the published assistant. This path supplies only `CHAT_VIEW`.
+- Each public Action needs its own `allow` declaration, a JSON `invoke` and `requiredHostAccess: 'read'`. The platform evaluates separate `project.plugin:…` permissions for Views and Actions on the selected project. Both discovery and direct calls are checked. If no View qualifies, a 403 response lets the client offer project recovery.
+- The assistant host sets `hostState.publicProjectId` from the project approved by policy. Providers identify restricted requests through `hostState.restricted`. The identifier selects a scope. Resource services must still enforce ownership and visibility for every record. A `publishedDocument` selector permits only the selected committed document during that operation. The platform rechecks authorization before returning data and action results.
+- This path creates no member runtime and grants no owner identity, drafts, file sessions, writes or general data source queries. Keep public results separate from unfiltered authoring data.
+
 ### Authorizing a plugin View
 
 A system plugin can declare public reads on the existing `project.content` slot without adding platform code or configuring a package list. The project policy and resource checks determine which declared operations are available.

@@ -1,3 +1,6 @@
+import { ProjectAssistantRuntimeAuthorizationService } from '../../authorization/project-assistant-runtime.service'
+import { XpertProjectFeatureGuard } from '../../xpert-project/guards/project-feature.guard'
+import { resolveVisitorWorkbench } from './visitor-workbench'
 import { agentViewGrants } from './agent-view-grants'
 import { projectHostPermissions } from './project-view-access'
 import { agentViewFeatures } from './agent-view-features'
@@ -89,7 +92,9 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         @Inject(AuthorizationService)
         private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>,
         @Inject(QueryBus) private readonly queries: Pick<QueryBus, 'execute'>,
-        @Optional() private readonly pluginViews?: PublicPluginViews
+        @Optional() private readonly pluginViews?: PublicPluginViews,
+        @Optional() private readonly projectRuntimeAuthorization?: ProjectAssistantRuntimeAuthorizationService,
+        @Optional() private readonly projectFeature?: XpertProjectFeatureGuard
     ) {}
 
     async resolve(hostId: string, options?: ViewHostResolutionOptions) {
@@ -106,12 +111,40 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         return { xpert, resolution }
     }
 
-    resolveViewAccess(context: XpertViewHostContext, authorization?: ViewAuthorization): ViewHostAccess {
+    async resolveViewAccess(
+        context: XpertViewHostContext,
+        authorization?: ViewAuthorization,
+        options?: ViewHostResolutionOptions
+    ): Promise<ViewHostAccess> {
         if (!authorization) return { mode: 'standard' }
         if (authorization.permission !== AIPermissionsEnum.CHAT_VIEW || authorization.resourceId !== context.hostId)
             return { mode: 'denied' }
         const { allowedSlots } = authorizeAgentViewHost(context.hostType, context.hostId)
-        return { mode: 'standard', allowedSlots }
+        const scope = options?.runtimeScope
+        if (!scope?.projectId) return { mode: 'standard', allowedSlots }
+        const projectId = scope.projectId
+        const projectAccess = this.projectRuntimeAuthorization
+        if (
+            options?.isDraft ||
+            scope.groupId ||
+            scope.conversationId ||
+            !allowedSlots?.includes(AGENT_WORKBENCH_SLOT) ||
+            !projectAccess ||
+            !this.pluginViews
+        )
+            throw new ForbiddenException()
+        return resolveVisitorWorkbench(context, projectId, this.pluginViews, this.authorization, async () => {
+            if (!(await this.projectFeature?.isEnabled())) throw new ForbiddenException()
+            const assistant = await this.loadRuntimeAssistant(context.hostId)
+            if (
+                !assistant ||
+                assistant.tenantId !== context.tenantId ||
+                assistant.organizationId !== context.organizationId
+            )
+                throw new ForbiddenException()
+            const { project } = await projectAccess.assertAllowed(projectId, context.hostId)
+            return { project, features: agentCapabilities(assistant, this.agentMiddlewareRegistry).features }
+        })
     }
 
     private async loadRuntimeAssistant(hostId: string, options?: ViewHostResolutionOptions) {

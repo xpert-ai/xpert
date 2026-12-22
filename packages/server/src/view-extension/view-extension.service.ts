@@ -5,7 +5,12 @@ import {
 	withPluginCaller
 } from '../plugin/plugin-caller'
 import { forView, restrictManifest, checkPage } from './view-grants'
-import { bindHostPermissions, hostPermissions } from './view-host-permissions'
+import {
+	assertRestrictedViewAccess,
+	bindHostPermissions,
+	hostPermissions,
+	restrictedViewContext
+} from './view-host-permissions'
 import { createHash } from 'node:crypto'
 import { t } from 'i18next'
 import {
@@ -704,18 +709,17 @@ export class ViewExtensionService {
 			!RequestContext.currentApiPrincipal()
 		const resolutionOptions = viewRequestOptions(draftSettings ? { ...options, isDraft: true } : options)
 		const access: ViewHostAccess = definition.resolveViewAccess
-			? await definition.resolveViewAccess(baseContext, grant)
+			? await definition.resolveViewAccess(baseContext, grant, resolutionOptions)
 			: { mode: 'standard' }
 		if (access?.mode === 'restricted') {
-			if (resolutionOptions?.isDraft || resolutionOptions?.runtimeScope || !access.views.length)
-				throw new ForbiddenException()
+			assertRestrictedViewAccess(access, grant, resolutionOptions)
 			return {
 				restriction: access,
 				context: bindHostPermissions(
 					{
 						...baseContext,
 						appAccess: undefined,
-						hostState: { ...access.hostState, restricted: true },
+						...restrictedViewContext(access),
 						permissions: grant ? [grant.permission] : baseContext.permissions,
 						slots: definition.slots.filter((slot) => access.views.some((view) => view.slot === slot.key))
 					},
