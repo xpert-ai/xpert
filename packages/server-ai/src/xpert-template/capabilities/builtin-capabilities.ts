@@ -249,19 +249,25 @@ export class SandboxToolsCapabilityProvider implements IAssistantCapabilityProvi
         return hasMiddleware(draft, 'SandboxShell') && hasMiddleware(draft, 'SandboxFile')
     }
     constructor(private readonly sandbox: SandboxService) {}
-    async check({ draft, sandboxProviders }: AssistantCapabilityContext) {
+    // Template installation requires a server sandbox even when local shell is the platform default.
+    private async serverProvider({ draft, sandboxProviders }: AssistantCapabilityContext) {
         const providers = await this.sandbox.listProviders()
         const desired = draft.team.features?.sandbox?.provider
-        const available = providers.some(
+        return providers.find(
             ({ type }) =>
+                type !== 'local-shell-sandbox' &&
                 (!desired || type === desired) &&
                 (!sandboxProviders || sandboxProviders.some((item) => item.type === type))
-        )
+        )?.type
+    }
+    async check(context: AssistantCapabilityContext) {
+        const available = !!(await this.serverProvider(context))
         return { available, reason: available ? undefined : t('server-ai:Error.AssistantSandboxUnavailable') }
     }
-    async apply({ draft }: AssistantCapabilityApplyContext) {
-        const provider = draft.team.features?.sandbox?.provider ?? (await this.sandbox.getDefaultProviderType())
+    async apply(context: AssistantCapabilityApplyContext) {
+        const provider = await this.serverProvider(context)
         if (!provider) throw new BadRequestException(t('server-ai:Error.AssistantSandboxUnavailable'))
+        const { draft } = context
         draft.team.features = {
             ...draft.team.features,
             sandbox: { ...draft.team.features?.sandbox, enabled: true, provider }
