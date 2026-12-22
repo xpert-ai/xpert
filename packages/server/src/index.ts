@@ -37,6 +37,7 @@ export * from './runtime-control/index'
 export * from './referral/index'
 export * from './actor-token/index'
 
+export { currentAnalyticsActorToken } from './analytics/analytics-actor-token'
 export * from './analytics/analytics.module'
 export * from './analytics/analytics-runtime.service'
 export * from './analytics/commands/group-analytics-binding.command'
