@@ -15,6 +15,9 @@ for (const dependency of Object.keys(manifest.dependencies ?? {})) {
     `Runtime dependency missing from app.asar: ${dependency}`
   )
 }
+const contracts = packaged('@xpert-ai/contracts')
+assert.equal(contracts.uuid().length, 10)
+assert.equal(typeof contracts.defaultModelRoleSchema.parse, 'function')
 assert.equal(typeof packaged('@xpert-ai/desktop-protocol').parseCommand, 'function')
 assert.equal(typeof packaged('@xpert-ai/desktop-protocol').parseAudioCapturePayload, 'function')
 assert.equal(typeof packaged('./electron/audio-capture/controller.cjs').AudioCaptureController, 'function')

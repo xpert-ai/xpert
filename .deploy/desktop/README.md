@@ -131,6 +131,11 @@ committed pnpm lock. The root API, Angular application and server-native modules
 are not installed. Electron's download script is run explicitly after an
 `--ignore-scripts` install; repository preparation hooks are not run in CI.
 
+The Desktop build bundles the runtime imports of the linked contracts package
+except for Node builtins and the host's shared Zod dependency. Each entry point's
+CommonJS and ESM outputs are checked against Desktop's production dependencies
+so a hoisted build dependency cannot silently become a required external import.
+
 The build checks and compiles contracts from source, runs Desktop/protocol tests,
 typechecks and bundles the renderer, packages with electron-builder, then runs the
 packaged Electron in Node mode to verify its version, host modules and renderer

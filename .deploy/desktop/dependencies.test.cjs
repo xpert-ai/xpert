@@ -3,7 +3,19 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
-const { packages, forbidden, prepare, checkInstalled } = require('./dependencies.cjs')
+const { packages, forbidden, prepare, checkInstalled, checkRuntimeImports } = require('./dependencies.cjs')
+test('Desktop bundles may only leave Node builtins and app runtime dependencies external', () => {
+  const desktop = require('../../apps/desktop/package.json')
+  const output = (...names) => ({ imports: names.map((path) => ({ path, external: true })) })
+  const outputs = { 'index.cjs.js': output('node:crypto', 'path', 'zod/v3', '@xpert-ai/desktop-protocol') }
+  checkRuntimeImports({ outputs }, desktop.dependencies)
+  for (const missing of ['short-unique-id', '@xpert-ai/chatkit-types', 'zod-extra']) {
+    const files = { ...outputs, 'index.esm.js': output(missing) }
+    assert.throws(() => checkRuntimeImports({ outputs: files }, desktop.dependencies), {
+      message: new RegExp(`index.esm.js imports ${missing} outside Desktop runtime dependencies`)
+    })
+  }
+})
 test('Desktop lock selects only four required workspace packages and excludes server modules', () => {
   const lock = fs.readFileSync(path.join(__dirname, 'pnpm-lock.yaml'), 'utf8')
   const importers = lock.split('\nimporters:\n')[1].split('\npackages:\n')[0]
