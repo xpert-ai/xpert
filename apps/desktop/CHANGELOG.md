@@ -1,5 +1,22 @@
 # @xpert-ai/desktop
 
+## 0.7.0
+
+### Minor Changes
+
+- bbb1179: Show remaining usage in the sidebar, support membership purchases on Pro servers, and manage personal model provider connections in Desktop. View platform-managed plan connections, included models and their availability alongside personal connections. SchemaForm can retain or replace stored keys. Private connection edits keep saved keys on the server and require new keys when the destination changes.
+
+### Patch Changes
+
+- 08d47de: Resume the last workspace, assistant, group or project after restarting Desktop, including task and configuration tabs for each project.
+- 84c4161: Upgrade the shared ChatKit packages to 0.33.0. Users can follow the assistant's
+  default model and preview project setup before creation. Deploy the matching
+  project APIs and enable the Office preview views for document previews.
+- Updated dependencies [84c4161]
+- Updated dependencies [9865f01]
+  - @xpert-ai/contracts@3.44.1
+  - @xpert-ai/desktop-protocol@0.5.15
+
 ## 0.6.2
 
 ### Patch Changes

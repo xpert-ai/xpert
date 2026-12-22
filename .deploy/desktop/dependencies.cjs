@@ -3,6 +3,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
+const { isBuiltin } = require('node:module')
 const { spawnSync } = require('node:child_process')
 
 const root = path.resolve(__dirname, '../..')
@@ -73,6 +74,18 @@ function maintainLock(update) {
     fs.rmSync(temporary, { recursive: true, force: true })
   }
 }
+function checkRuntimeImports({ outputs }, dependencies) {
+  const runtime = Object.keys(dependencies)
+  for (const [file, output] of Object.entries(outputs)) {
+    for (const { path: specifier, external } of output.imports) {
+      if (!external || isBuiltin(specifier)) continue
+      if (runtime.some((name) => specifier === name || specifier.startsWith(name + '/'))) continue
+      throw new Error(
+        `${file} imports ${specifier} outside Desktop runtime dependencies. Bundle it or declare it in apps/desktop/package.json.`
+      )
+    }
+  }
+}
 function checkInstalled(directory = process.cwd()) {
   for (const name of forbidden) {
     // node-linker=hoisted: inspect this workspace, not a developer's parent checkout.
@@ -88,4 +101,4 @@ if (require.main === module) {
   else if (command === 'check-installed') checkInstalled()
   else throw new Error('Usage: dependencies.cjs update|check|prepare <directory>|check-installed')
 }
-module.exports = { packages, forbidden, prepare, checkInstalled }
+module.exports = { packages, forbidden, prepare, checkInstalled, checkRuntimeImports }

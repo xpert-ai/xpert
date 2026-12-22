@@ -1,5 +1,14 @@
 # @xpert-ai/plugin-sdk
 
+## 3.44.1
+
+### Patch Changes
+
+- 9865f01: Declare application system integrations, configure knowledgebase parsers during setup, and add workspace permissions, member lookup, and `workspaces` volume catalog support to plugin runtime capabilities.
+- Updated dependencies [84c4161]
+- Updated dependencies [9865f01]
+  - @xpert-ai/contracts@3.44.1
+
 ## 3.44.0
 
 ### Minor Changes
