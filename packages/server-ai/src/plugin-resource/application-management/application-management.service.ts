@@ -168,6 +168,21 @@ export class ApplicationManagementService {
         return { pluginName, appName, installationScope }
     }
 
+    // A view can outlive its original permissions. Scope every operation to the current
+    // binding, including saves and advanced editors opened after the initial detail read.
+    async assertInstalledConfiguration(pluginName: string, appName: string, requireBound = false) {
+        const row = await this.installations.findOneBy({ ...this.boundary('organization'), pluginName, appName })
+        if (!row || (row.status !== Status.READY && row.status !== Status.DEGRADED)) {
+            if (requireBound) conflict()
+            return
+        }
+        await this.access.assertMembership()
+        if (!row.workspaceId) conflict()
+        const { workspace } = await this.workspaceAccess.assertCanManage(row.workspaceId)
+        if (workspace.status === 'archived' || !(await this.uniqueBinding(this.installations.manager, row, workspace)))
+            conflict()
+    }
+
     async detail(target: ManagementTarget) {
         const { where, definition } = await this.target(target)
         const row = await this.installations.findOneBy(where)

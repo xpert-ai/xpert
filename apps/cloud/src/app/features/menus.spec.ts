@@ -350,3 +350,12 @@ describe('getFeatureMenus', () => {
     expect(data).toBeUndefined()
   })
 })
+
+it('offers an organization application link without authoring menus to chat members', () => {
+  const entry = getFeatureMenus(RequestScopeLevel.ORGANIZATION, null, true).find(
+    (item) => item.data.sidebarSection === 'explore'
+  )
+  expect(entry?.link).toBe('/explore')
+  expect(entry?.data.panel).toBe('applications')
+  expect(entry?.data.permissionKeys).toContain(AIPermissionsEnum.CHAT_VIEW)
+})

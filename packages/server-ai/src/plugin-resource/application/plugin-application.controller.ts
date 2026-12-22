@@ -118,12 +118,24 @@ export class PluginApplicationController {
         return this.applications.getCatalog(query.installationScope)
     }
 
+    @Get('catalog/team-entry')
+    @Permissions(AIPermissionsEnum.APPLICATION_INSTALL, AIPermissionsEnum.CHAT_VIEW)
+    async teamEntry(
+        @Query(new ZodValidationPipe(applicationDetailQuerySchema, invalidApplicationInitializeRequest))
+        query: ApplicationDetailQuery
+    ) {
+        const { status } = await this.applications.installedTeam(query)
+        return { installed: ['ready', 'degraded'].includes(status.status) }
+    }
+
     @Get('catalog/cards')
+    @Permissions(AIPermissionsEnum.APPLICATION_INSTALL, AIPermissionsEnum.CHAT_VIEW)
     getCards() {
         return this.applications.getCards()
     }
 
     @Get('catalog/images')
+    @Permissions(AIPermissionsEnum.APPLICATION_INSTALL, AIPermissionsEnum.CHAT_VIEW)
     getCardImages(
         @Query(new ZodValidationPipe(applicationDetailQuerySchema, invalidApplicationInitializeRequest))
         query: ApplicationDetailQuery

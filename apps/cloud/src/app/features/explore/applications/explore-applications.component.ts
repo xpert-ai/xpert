@@ -122,7 +122,14 @@ export class ExploreApplicationsComponent {
   readonly rows = computed(() =>
     directoryApplications(
       this.cards.hasValue()
-        ? this.cards.value().cards.filter((card) => card.status.status === 'ready' || this.canInitialize())
+        ? this.cards
+            .value()
+            .cards.filter(
+              (card) =>
+                card.status.status === 'ready' ||
+                (card.status.status === 'degraded' && card.application.scope === 'organization') ||
+                this.canInitialize()
+            )
         : [],
       this.cards.hasValue() && this.canInstall() && this.market.hasValue() ? this.market.value() : undefined,
       this.language() ?? this.i18n.currentLang
@@ -224,14 +231,20 @@ export class ExploreApplicationsComponent {
     this.clearSearch.emit()
   }
 
+  private team(row: DirectoryApplication) {
+    return (
+      (row.card?.status.installationScope ?? row.card?.application.scope) === 'organization' &&
+      ['ready', 'degraded'].includes(row.state)
+    )
+  }
   canReconfigure(row: DirectoryApplication) {
-    return !this.management() && this.canInitialize() && canReconfigure(row.card?.status)
+    return !this.team(row) && !this.management() && this.canInitialize() && canReconfigure(row.card?.status)
   }
 
   details(row: DirectoryApplication, setup = false) {
     const installationScope =
       this.management() ??
-      (row.card && (setup || row.state === 'ready')
+      (row.card && (setup || this.team(row) || row.state === 'ready')
         ? (row.card.status.installationScope ?? row.card.application.scope)
         : undefined)
     void this.router.navigate(['/explore/apps', row.item.appName], {
@@ -255,11 +268,12 @@ export class ExploreApplicationsComponent {
   }
   action(row: DirectoryApplication) {
     if (this.management()) return 'XP.Explore.Lifecycle.Manage'
+    if (this.team(row)) return this.actionKeys.details
     return this.actionKeys[applicationAction(row.card?.status)]
   }
 
   async run(row: DirectoryApplication) {
-    if (this.management()) return this.details(row)
+    if (this.management() || this.team(row)) return this.details(row)
     const status = row.card?.status
     const action = applicationAction(status)
     if (action === 'install') return this.install(row)

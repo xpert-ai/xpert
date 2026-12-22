@@ -1,3 +1,4 @@
+import { TeamAccess, installedOrganization } from './team-access'
 import {
     isListed,
     directoryStates,
@@ -19,6 +20,7 @@ import { PreviewCard } from './preview-card'
 import { SetupDialog, type ToolChoice } from './setup-dialog'
 
 type ViewProps = {
+    team?: boolean
     overview?: boolean
     updateFocus?: number
     disabled?: boolean
@@ -53,6 +55,7 @@ function Directory({
     const [error, setError] = useState('')
     const [working, setWorking] = useState(false)
     const [loading, setLoading] = useState(true)
+    const [configuring, configure] = useState(false)
     const [row, setRow] = useState<CardItem>()
     const [selected, select] = useState<CardItem>()
     const [settingsOnly, settings] = useState(false)
@@ -117,6 +120,7 @@ function Directory({
         }
     }
     function choose(item: CardItem) {
+        if (!system && installedOrganization(item)) return setRow(item)
         void run(async () => {
             if (progress && progress.status !== 'completed') {
                 const saved = await api.progress({
@@ -187,6 +191,7 @@ function Directory({
                         requestAnimationFrame(() => trigger.current?.focus())
                     }}
                     configure={(item, edit) => {
+                        configure(true)
                         settings(edit)
                         setRow(item)
                     }}
@@ -300,19 +305,23 @@ function Directory({
                             const app = item.application
                             const badge = state(item)
                             const action = applicationAction(item.status)
-                            const canOpen = !setup && !!item.status?.xpertId && action === 'open'
+                            const team = !system && installedOrganization(item)
+                            const canOpen = !team && !setup && !!item.status?.xpertId && action === 'open'
                             const canConfigure =
+                                team ||
                                 setup ||
                                 (action === 'open'
                                     ? canReconfigure(item.status)
                                     : ['initialize', 'resume', 'repair'].includes(action))
-                            const label = ready(item)
-                                ? 'configure'
-                                : action === 'resume'
-                                  ? 'resume'
-                                  : !setup && action === 'repair'
-                                    ? 'repair'
-                                    : 'initialize'
+                            const label = team
+                                ? 'details'
+                                : ready(item)
+                                  ? 'configure'
+                                  : action === 'resume'
+                                    ? 'resume'
+                                    : !setup && action === 'repair'
+                                      ? 'repair'
+                                      : 'initialize'
                             const title = text(app.displayName) || app.appName
                             return (
                                 <PreviewCard
@@ -331,7 +340,8 @@ function Directory({
                                                     className="block max-w-full truncate text-left after:absolute after:inset-0"
                                                     onClick={(event) => {
                                                         trigger.current = event.currentTarget
-                                                        select(item)
+                                                        if (team) setRow(item)
+                                                        else select(item)
                                                     }}
                                                 >
                                                     {title}
@@ -425,28 +435,46 @@ function Directory({
                     </div>
                 </footer>
             )}
-            {row && (
-                <SetupDialog
-                    key={row.application.id}
+            {row && !system && installedOrganization(row) && !configuring ? (
+                <TeamAccess
                     row={row}
-                    settingsOnly={settingsOnly}
-                    fixedScope={!!selected}
-                    detailRevision={detailRevision}
-                    integrationSettings={setup && integrationSettings}
-                    setup={setup}
-                    canRestart={canRestart}
-                    toolChoice={toolChoice}
                     labels={strings}
-                    onClose={(changed) => {
+                    revision={revision}
+                    close={() => {
                         setRow(undefined)
-                        settings(false)
-                        refresh((n) => n + 1)
-                        if (changed) {
-                            signalHost('changed')
-                            void load()
-                        }
+                        trigger.current?.focus()
                     }}
+                    setup={setup}
+                    toolChoice={toolChoice}
+                    detailRevision={detailRevision}
+                    integrationSettings={integrationSettings}
+                    onChanged={() => void load()}
                 />
+            ) : (
+                row && (
+                    <SetupDialog
+                        key={row.application.id}
+                        row={row}
+                        settingsOnly={settingsOnly}
+                        fixedScope={!!selected}
+                        detailRevision={detailRevision}
+                        integrationSettings={setup && integrationSettings}
+                        setup={setup}
+                        canRestart={canRestart}
+                        toolChoice={toolChoice}
+                        labels={strings}
+                        onClose={(changed) => {
+                            setRow(undefined)
+                            configure(false)
+                            settings(false)
+                            refresh((n) => n + 1)
+                            if (changed) {
+                                signalHost('changed')
+                                void load()
+                            }
+                        }}
+                    />
+                )
             )}
         </main>
     )
@@ -489,6 +517,7 @@ function App() {
                             viewKey === 'platform.application-management__setup' ||
                             viewKey === 'platform.application-management__system',
                         system: viewKey === 'platform.application-management__system',
+                        team: initialQuery ? params?.team === true : prev?.team,
                         overview: initialQuery
                             ? viewKey === 'platform.application-management__single' && params?.overview === true
                             : prev?.overview,
@@ -535,6 +564,20 @@ function App() {
                 disabled={!!view.disabled}
                 updateFocus={view.updateFocus}
                 labels={labels(view.locale)}
+            />
+        )
+    if (view?.single && view.team)
+        return (
+            <TeamAccess
+                key={JSON.stringify([generation, view.single.application.id])}
+                single
+                row={view.single}
+                labels={labels(view.locale)}
+                close={() => signalHost('finished')}
+                detailRevision={view.detailRevision}
+                toolChoice={view.toolChoice}
+                integrationSettings={view.integrationSettings}
+                revision={view.revision}
             />
         )
     if (view?.single)

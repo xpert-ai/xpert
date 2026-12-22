@@ -12,7 +12,12 @@ import { AssistantSharingService } from './sharing.service'
 export class GrantAssistantAccessHandler implements ICommandHandler<GrantAssistantAccessCommand> {
     constructor(private readonly sharing: AssistantSharingService) {}
     execute(command: GrantAssistantAccessCommand) {
-        return this.sharing.grantUsers(command.xpertId, [command.userId], UserGroupManagedByEnum.XPERT_MARKETPLACE)
+        return this.sharing.grantUsers(
+            command.xpertId,
+            [command.userId],
+            UserGroupManagedByEnum.XPERT_MARKETPLACE,
+            command.manager
+        )
     }
 }
 @Module({

@@ -77,6 +77,12 @@ export class PluginApplicationService {
   readonly #workspaces = inject(XpertWorkspaceService)
   readonly #xperts = inject(XpertAPIService)
 
+  teamEntry(pluginName: string, appName: string) {
+    return this.#http.get<{ installed: boolean }>(this.#baseUrl + '/catalog/team-entry', {
+      params: { pluginName, appName }
+    })
+  }
+
   getCards() {
     return this.#http.get<ApplicationCard[]>(`${this.#baseUrl}/catalog/cards`)
   }

@@ -1,3 +1,5 @@
+import { ApplicationManagementService } from '../../plugin-resource/application-management/application-management.service'
+import { ApplicationTeamService } from './application-team.service'
 import { ApplicationModelSetupService } from '../../plugin-resource/application-setup/application-model-setup.service'
 import { ApplicationRoleSharingService } from '../../plugin-resource/role-sharing/role-sharing.service'
 import { BadRequestException, ForbiddenException, type INestApplication } from '@nestjs/common'
@@ -34,6 +36,12 @@ describe('organization application remote views', () => {
     const queries = { execute: jest.fn() }
     const templates = { getPluginAvatars: jest.fn() }
     const sharing = { form: jest.fn(), candidates: jest.fn() }
+    const management = {
+        assertInstalledConfiguration: jest.fn(),
+        detail: jest.fn(),
+        preview: jest.fn(),
+        reset: jest.fn()
+    }
     const models = { run: jest.fn() }
     const apps = {
         getOverview: jest.fn(),
@@ -65,6 +73,8 @@ describe('organization application remote views', () => {
             providers: [
                 { provide: SystemApplicationsScopeService, useValue: scope },
                 ApplicationViewProvider,
+                { provide: ApplicationManagementService, useValue: management },
+                { provide: ApplicationTeamService, useValue: { run: jest.fn() } },
                 { provide: ApplicationRoleSharingService, useValue: sharing },
                 { provide: XpertTemplateService, useValue: templates },
                 { provide: QueryBus, useValue: queries },
@@ -86,6 +96,7 @@ describe('organization application remote views', () => {
     afterAll(() => http.close())
     beforeEach(() => {
         jest.clearAllMocks()
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user')
@@ -93,6 +104,32 @@ describe('organization application remote views', () => {
         scope.context.mockResolvedValue(context)
     })
     afterEach(() => jest.restoreAllMocks())
+    it('limits ordinary organization members to discovery without setup and preflight', async () => {
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
+        expect(provider.getViewManifests(context, applicationSlot).map((item) => item.key)).toEqual(['discover'])
+        await expect(provider.getViewData(context, 'setup')).rejects.toThrow(ForbiddenException)
+        for (const action of [
+            'initialize',
+            'detail',
+            'role-sharing',
+            'update',
+            'settings',
+            'management',
+            'reset-preview',
+            'reset',
+            'save-settings',
+            'save-notifications',
+            'initialize-with-sharing'
+        ]) {
+            await expect(provider.embeddedAction('single', action, target)).rejects.toThrow(ForbiddenException)
+            await expect(provider.executeViewAction(context, 'discover', action, { input: target })).rejects.toThrow(
+                ForbiddenException
+            )
+        }
+        await expect(provider.embeddedAction('single', 'team', target)).resolves.toMatchObject({ success: true })
+        expect(apps.getViewDetail).not.toHaveBeenCalled()
+    })
+
     it('keeps embedded views out of the general registry and forbids switching onboarding owners', async () => {
         for (const mode of ['system', 'single'] as const) {
             const manifest = provider.embeddedManifest(mode)
@@ -158,6 +195,51 @@ describe('organization application remote views', () => {
         ).rejects.toThrow(BadRequestException)
         expect(apps.getViewDetail).not.toHaveBeenCalled()
         expect(apps.initialize).not.toHaveBeenCalled()
+    })
+    it('keeps reset previews and decisions inside an authorized, bound organization installation', async () => {
+        const version = '1234567890123.' + 'a'.repeat(64)
+        for (const action of ['management', 'reset-preview', 'reset']) {
+            await expect(provider.embeddedAction('system', action, target)).rejects.toThrow(ForbiddenException)
+            await expect(provider.executeViewAction(context, 'setup', action, { input: target })).rejects.toThrow(
+                ForbiddenException
+            )
+            await expect(
+                provider.embeddedAction('single', action, { ...target, installationScope: 'personal' })
+            ).rejects.toThrow(ForbiddenException)
+            await expect(
+                provider.embeddedAction('single', action, { ...target, workspaceId: 'injected' })
+            ).rejects.toThrow(BadRequestException)
+        }
+        await expect(provider.embeddedAction('single', 'reset', target)).rejects.toThrow(BadRequestException)
+        expect(management.reset).not.toHaveBeenCalled()
+        await provider.embeddedAction('single', 'management', target)
+        await provider.executeViewAction(context, 'discover', 'reset-preview', { input: target })
+        await provider.embeddedAction('single', 'reset', { ...target, version, acknowledgeArchive: true })
+        expect(management.assertInstalledConfiguration).toHaveBeenCalledWith(target.pluginName, target.appName, true)
+        expect(management.detail).toHaveBeenCalledWith(target)
+        expect(management.preview).toHaveBeenCalledWith(target)
+        expect(management.reset).toHaveBeenCalledWith({ ...target, version, acknowledgeArchive: true })
+    })
+    it('checks management again before configuration reads, saves or resets', async () => {
+        for (const key of [
+            'detail',
+            'role-sharing',
+            'initialize',
+            'settings',
+            'save-settings',
+            'notifications',
+            'save-notifications',
+            'prepare-connector',
+            'bind-connector',
+            'update',
+            'reset'
+        ]) {
+            management.assertInstalledConfiguration.mockRejectedValueOnce(new ForbiddenException())
+            await expect(provider.embeddedAction('single', key, target)).rejects.toThrow(ForbiddenException)
+        }
+        expect(apps.getViewDetail).not.toHaveBeenCalled()
+        expect(apps.initialize).not.toHaveBeenCalled()
+        expect(management.reset).not.toHaveBeenCalled()
     })
     it('limits scoped releases to detail and discovery, without accepting resource bindings', async () => {
         const update = { ...target, operationId: id, resume: true }
@@ -296,10 +378,10 @@ describe('organization application remote views', () => {
             expect((await post('initialize-with-sharing', edit)).status).toBe(403)
         }
     )
-    it('binds the organization host to the current member and checks the install permission before serving a view', async () => {
+    it('binds the organization host to the current member and checks active membership before serving a view', async () => {
         expect(host.resolve('another')).toBeNull()
         expect(await host.canRead(context)).toBe(true)
-        expect(scope.context).toHaveBeenCalledWith(true)
+        expect(scope.context).toHaveBeenCalledWith(false)
         for (const mismatch of [
             { hostId: 'other' },
             { userId: 'other' },

@@ -1,3 +1,4 @@
+import { Router } from '@angular/router'
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
 import { Component, DestroyRef, Injector, computed, effect, inject, input, output, signal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
@@ -75,8 +76,10 @@ export class ApplicationManagementHostComponent {
   readonly hostId = input.required<string>()
   readonly selectionId = input<string>()
   readonly application = input<PluginApplicationSetupInput>()
+  readonly team = input(false)
   readonly settingsOnly = input(false)
   readonly busy = output<boolean>()
+  readonly editState = output<{ dirty: boolean; saving: boolean }>()
   readonly finished = output<boolean>()
   readonly manifest = signal<XpertExtensionViewManifest | null>(null)
   readonly failed = signal(false)
@@ -102,6 +105,7 @@ export class ApplicationManagementHostComponent {
         detailRevision: this.revision(),
         integrationSettings: true,
         settingsOnly: this.settingsOnly(),
+        team: this.team(),
         canRestart: this.mode() === 'system' && this.runtime.canRestart(),
         ...(app ? { pluginName: app.pluginName, appName: app.appName, installationScope: app.installationScope } : {}),
         ...(tool ? { toolKey: tool.key, toolId: tool.toolsetId, toolOwner: tool.owner } : {})
@@ -114,6 +118,22 @@ export class ApplicationManagementHostComponent {
 
   constructor() {
     const registry = inject(ViewClientCommandRegistry)
+    registry.register('open', (payload, ctx) => {
+      const parsed = z
+        .object({
+          slug: z
+            .string()
+            .trim()
+            .min(1)
+            .max(255)
+            .regex(/^[^/?#]+$/)
+        })
+        .safeParse(payload)
+      if (ctx.hostId !== this.hostId() || this.mode() === 'system' || !parsed.success) return { success: false }
+      if (this.mode() === 'organization') this.finished.emit(false)
+      void this.injector.get(Router).navigate(['/chat/x', parsed.data.slug, 'c'])
+      return { success: true }
+    })
     registry.register('finished', (payload, ctx) => {
       if (ctx.hostId !== this.hostId()) return { success: false }
       this.finished.emit(!!payload && typeof payload === 'object' && 'changed' in payload && payload.changed === true)
@@ -126,8 +146,16 @@ export class ApplicationManagementHostComponent {
     })
     registry.register('busy', (payload, ctx) => {
       if (ctx.hostId !== this.hostId()) return { success: false }
-      this.tool.set(undefined)
-      this.busy.emit(!!payload && typeof payload === 'object' && 'busy' in payload && payload.busy === true)
+      const state = payload && typeof payload === 'object' ? payload : {}
+      const busy = 'busy' in state && state.busy === true
+      if (this.mode() === 'single') {
+        this.editState.emit({
+          dirty: busy && 'dirty' in state && state.dirty === true,
+          saving: busy && 'saving' in state && state.saving === true
+        })
+      }
+      if (!busy || this.mode() !== 'single') this.tool.set(undefined)
+      this.busy.emit(busy)
       return { success: true }
     })
     for (const [key, path] of [

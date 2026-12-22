@@ -17,6 +17,7 @@ import { XpertTemplateService } from '../../xpert-template/xpert-template.servic
 import type { PluginTemplateInstallCommand } from '../commands/install-template.command'
 
 jest.mock('@xpert-ai/plugin-sdk', () => ({ RequestContext: { getLanguageCode: () => 'en-US' } }))
+jest.mock('../../xpert/xpert.entity', () => ({ Xpert: class Xpert {} }))
 jest.mock('../../xpert/xpert.service', () => ({ XpertService: class XpertService {} }))
 jest.mock('../../xpert-template/xpert-template.service', () => ({
     XpertTemplateService: class XpertTemplateService {}
@@ -88,11 +89,7 @@ async function harness(definitionSuite = suite) {
     }
     const xperts = {
         assertCanAuthorById: jest.fn(async (_id: string) => undefined),
-        findAll: jest.fn(async ({ where }: { where: { workspaceId: string; id: FindOperator<string[]> }[] }) => ({
-            items: [...teams.values()].filter((team) =>
-                where.some(({ workspaceId, id }) => team.workspaceId === workspaceId && id.value.includes(team.id))
-            )
-        })),
+        findAll: jest.fn().mockRejectedValue(new Error('No workspace access')),
         getTeam: jest.fn(async (id: string) => {
             const team = teams.get(id)
             if (!team) throw new NotFoundException()
@@ -114,7 +111,19 @@ async function harness(definitionSuite = suite) {
         })
     }
     const templates = { getTemplateDetail: jest.fn(async (_templateId: string) => ({ pluginName })) }
-    const repo = { save: jest.fn(async (value: PluginApplicationInstallation) => value) }
+    const repo = {
+        manager: {
+            find: jest.fn(
+                async (_entity, { where }: { where: { workspaceId: string; id: FindOperator<string[]> }[] }) =>
+                    [...teams.values()].filter((team) =>
+                        where.some(
+                            ({ workspaceId, id }) => team.workspaceId === workspaceId && id.value.includes(team.id)
+                        )
+                    )
+            )
+        },
+        save: jest.fn(async (value: PluginApplicationInstallation) => value)
+    }
     const module = await Test.createTestingModule({
         providers: [
             PluginApplicationSuiteService,
@@ -167,7 +176,7 @@ describe('application suite standalone Assistant provisioning', () => {
         for (const assistant of h.teams.values()) expect(assistant.copilotModel).toEqual(primaryModel)
     })
 
-    it('batches health reads by workspace and fails closed on denied access', async () => {
+    it('checks bound resources without caller ACLs and never treats a failed query as a missing resource', async () => {
         const h = await harness()
         await h.service.ensure(application, h.installation, h.installation.workspaceId)
         h.xperts.getTeam.mockClear()
@@ -177,19 +186,31 @@ describe('application suite standalone Assistant provisioning', () => {
         h.teams.get(standalone).workspaceId = 'original-workspace'
         await expect(h.service.healthy(application, h.installation)).resolves.toBe(true)
         expect(h.xperts.getTeam).not.toHaveBeenCalled()
-        expect(h.xperts.findAll).toHaveBeenCalledTimes(1)
-        expect(h.xperts.findAll).toHaveBeenCalledWith(
+        expect(h.xperts.findAll).not.toHaveBeenCalled()
+        expect(h.repo.manager.find).toHaveBeenCalledTimes(1)
+        expect(h.repo.manager.find).toHaveBeenCalledWith(
+            expect.any(Function),
             expect.objectContaining({
                 where: [
-                    { workspaceId, id: In([xpertId, resourceRefs['role:quality']]) },
-                    { workspaceId: 'original-workspace', id: In([standalone]) }
+                    {
+                        tenantId: h.installation.tenantId,
+                        organizationId: h.installation.organizationId,
+                        workspaceId,
+                        id: In([xpertId, resourceRefs['role:quality']])
+                    },
+                    {
+                        tenantId: h.installation.tenantId,
+                        organizationId: h.installation.organizationId,
+                        workspaceId: 'original-workspace',
+                        id: In([standalone])
+                    }
                 ],
                 relations: ['agent'],
                 loadEagerRelations: false
             })
         )
-        h.xperts.findAll.mockRejectedValueOnce(new Error('denied'))
-        await expect(h.service.healthy(application, h.installation)).resolves.toBe(false)
+        h.repo.manager.find.mockRejectedValueOnce(new Error('denied'))
+        await expect(h.service.healthy(application, h.installation)).rejects.toThrow('denied')
     })
 
     it('preserves explicit standalone workspace associations across health checks and repair', async () => {

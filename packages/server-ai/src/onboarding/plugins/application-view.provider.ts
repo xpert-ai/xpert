@@ -1,3 +1,10 @@
+import { ApplicationManagementService } from '../../plugin-resource/application-management/application-management.service'
+import {
+    managementTargetSchema,
+    confirmResetSchema
+} from '../../plugin-resource/application-management/application-management.schema'
+import { ApplicationTeamService, teamActions } from './application-team.service'
+import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { ApplicationModelSetupService } from '../../plugin-resource/application-setup/application-model-setup.service'
 import { modelSetupSchema } from '../../plugin-resource/application-setup/application-model-setup.schema'
 import { ForbiddenException } from '@nestjs/common'
@@ -47,7 +54,8 @@ import {
     recipientSearchQuery
 } from '../../plugin-resource/role-sharing/role-sharing.schema'
 
-const releases = ['update-progress', 'update']
+const lifecycle = ['management', 'reset-preview', 'reset']
+const releases = ['update-progress', 'update', ...lifecycle]
 const common = [
     'cover',
     'detail',
@@ -83,7 +91,9 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
         private readonly notifications: ApplicationNotificationsService,
         private readonly templates: XpertTemplateService,
         private readonly queries: QueryBus,
-        private readonly sharing: ApplicationRoleSharingService
+        private readonly sharing: ApplicationRoleSharingService,
+        private readonly team: ApplicationTeamService,
+        private readonly management: ApplicationManagementService
     ) {}
 
     supports(context: XpertResolvedViewHostContext) {
@@ -100,7 +110,10 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
 
     getViewManifests(context: XpertResolvedViewHostContext, slot: string): XpertExtensionViewManifest[] {
         if (!this.supports(context) || slot !== applicationSlot) return []
-        const modes = getConfig().appPlatform ? (['discover'] as const) : (['setup', 'discover'] as const)
+        const modes =
+            getConfig().appPlatform || !RequestContext.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL)
+                ? (['discover'] as const)
+                : (['setup', 'discover'] as const)
         return modes.map((key) => this.manifest(key))
     }
 
@@ -138,7 +151,12 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
                 ...(key === 'discover' ? [] : ['integrations']),
                 ...(key === 'system' ? ['restart'] : [])
             ].map((key) => ({ key })),
-            actions: [...common, ...actions].map((action) => ({
+            actions: [
+                ...(key === 'system' ? [] : teamActions),
+                ...(RequestContext.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL)
+                    ? [...common, ...actions]
+                    : ['cover'])
+            ].map((action) => ({
                 key: action,
                 label: { en_US: action },
                 actionType: 'invoke'
@@ -223,7 +241,12 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
             const cards = await this.applications.getCards({ withMembers: true })
             return { items: await this.withPortraits(cards.map((card) => ({ ...card, availability: 'available' }))) }
         }
-        if (key !== 'setup' || getConfig().appPlatform) throw new ForbiddenException()
+        if (
+            key !== 'setup' ||
+            getConfig().appPlatform ||
+            !RequestContext.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL)
+        )
+            throw new ForbiddenException()
         const [items, summary] = await Promise.all([
             this.catalog.catalog({ setup: true }),
             this.onboarding.applicationContext()
@@ -254,13 +277,24 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
     ) {
         if (!this.supports(context) || !['setup', 'discover'].includes(key)) throw new ForbiddenException()
         const setup = key === 'setup'
+        if (
+            (setup && getConfig().appPlatform) ||
+            (!RequestContext.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL) &&
+                (setup || (!teamActions.includes(action) && action !== 'cover')))
+        )
+            throw new ForbiddenException()
         if (action === 'overview') {
             if (setup) throw new ForbiddenException()
             const query = parseInput(applicationDetailQuerySchema, request.input)
             if (!query.installationScope) throw invalidApplicationInitializeRequest()
             return { success: true, data: await this.applications.getOverview(query) }
         }
-        if (!common.includes(action) && !onboarding.includes(action) && !releases.includes(action))
+        if (
+            !teamActions.includes(action) &&
+            !common.includes(action) &&
+            !onboarding.includes(action) &&
+            !releases.includes(action)
+        )
             throw invalidApplicationInitializeRequest()
         if (
             (setup && (getConfig().appPlatform || releases.includes(action))) ||
@@ -271,6 +305,7 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
     }
 
     private async run(setup: boolean, action: string, input: unknown) {
+        if (teamActions.includes(action)) return this.team.run(action, input)
         if (action === 'progress')
             return this.onboarding.saveApplications(parseInput(saveOrganizationOnboardingSchema, input))
         if (action === 'complete')
@@ -280,8 +315,18 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
             await this.onboarding.defer('applications', true)
             return null
         }
+        const submission = action === 'initialize-with-sharing' ? parseInput(initializeWithSharing, input) : undefined
+        const target = submission?.initialization ?? parseInput(applicationDetailQuerySchema.strip(), input)
+        const { pluginName, appName, installationScope } = target
+        if (lifecycle.includes(action) && (setup || installationScope !== 'organization'))
+            throw new ForbiddenException()
+        if (installationScope === 'organization' && action !== 'cover' && action !== 'ensure-plugin') {
+            await this.management.assertInstalledConfiguration(pluginName, appName, lifecycle.includes(action))
+        }
+        if (action === 'management') return this.management.detail(parseInput(managementTargetSchema, input))
+        if (action === 'reset-preview') return this.management.preview(parseInput(managementTargetSchema, input))
+        if (action === 'reset') return this.management.reset(parseInput(confirmResetSchema, input))
         if (action === 'update' || action === 'update-progress') {
-            const target = parseInput(applicationDetailQuerySchema.strip(), input)
             if (setup || !target.installationScope || target.installationScope === 'tenant')
                 throw new ForbiddenException()
             if (action === 'update-progress')
@@ -299,9 +344,6 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
             await this.applications.resolveSharingApplication(query)
             return this.sharing.candidates(query, action === 'share-groups')
         }
-        const submission = action === 'initialize-with-sharing' ? parseInput(initializeWithSharing, input) : undefined
-        const target = submission?.initialization ?? parseInput(applicationDetailQuerySchema.strip(), input)
-        const { pluginName, appName, installationScope } = target
         if (setup && installationScope !== 'organization') throw new ForbiddenException()
         if (!installationScope || installationScope === 'tenant') throw invalidApplicationInitializeRequest()
         if (action === 'cover') {

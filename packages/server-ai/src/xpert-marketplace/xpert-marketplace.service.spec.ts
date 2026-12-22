@@ -3,7 +3,7 @@ jest.mock('../xpert/xpert.entity', () => ({
     Xpert: class Xpert {}
 }))
 
-import { ForbiddenException, Logger } from '@nestjs/common'
+import { ConflictException, ForbiddenException, Logger } from '@nestjs/common'
 import {
     LanguagesEnum,
     RolesEnum,
@@ -17,7 +17,7 @@ import {
 } from '@xpert-ai/contracts'
 import { User, UserGroup } from '@xpert-ai/server-core'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { DataSource, Repository } from 'typeorm'
+import { DataSource, EntityManager, Repository } from 'typeorm'
 import type { Xpert } from '../xpert/xpert.entity'
 import { XpertWorkspaceAccessService } from '../xpert-workspace'
 import type { XpertWorkspace } from '../xpert-workspace/workspace.entity'
@@ -132,7 +132,12 @@ function createService(options?: {
         createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
         save: jest.fn().mockImplementation(async (entity: Xpert) => entity)
     }
+    const transaction = { getRepository: () => requestRepository }
     const requestRepository = {
+        manager: {
+            transaction: jest.fn(async (work: (manager: typeof transaction) => Promise<unknown>) => work(transaction))
+        },
+        findOneOrFail: jest.fn().mockResolvedValue(options?.decisionRequest),
         createQueryBuilder: jest.fn().mockReturnValue(requestQueryBuilder),
         find: jest.fn().mockResolvedValue(options?.reviewableRequests ?? []),
         findOne: jest.fn().mockResolvedValueOnce(options?.existingRequest ?? options?.decisionRequest ?? null),
@@ -198,7 +203,10 @@ function createService(options?: {
     const commandBus = { execute: jest.fn().mockResolvedValue({ groupId: options?.managedGroup?.id ?? 'group-1' }) }
     const service = new XpertMarketplaceService(
         asRepository<Xpert>(xpertRepository),
-        asRepository<XpertAccessRequest>(requestRepository),
+        asRepository<XpertAccessRequest>({
+            ...requestRepository,
+            manager: requestRepository.manager as unknown as EntityManager
+        }),
         workspaceAccessService,
         xpertTemplateService as never,
         commandBus as never,
@@ -447,6 +455,19 @@ describe('XpertMarketplaceService', () => {
         expect(empty.businessAreas).toEqual([financeArea, salesArea])
     })
 
+    it('allows a new request when an approved grant has been revoked', async () => {
+        const existingRequest = createRequest({ status: XpertAccessRequestStatusEnum.APPROVED })
+        const { service, requestRepository } = createService({ existingRequest })
+        await service.requestAccess('xpert-1', { reason: 'Access needed again' })
+        expect(requestRepository.save).toHaveBeenCalledWith(
+            expect.objectContaining({
+                status: XpertAccessRequestStatusEnum.REQUESTED,
+                reviewedAt: null,
+                reason: 'Access needed again'
+            })
+        )
+    })
+
     it('returns the existing requested access request instead of creating a duplicate', async () => {
         const existingRequest = createRequest()
         const { service, requestRepository } = createService({
@@ -499,6 +520,47 @@ describe('XpertMarketplaceService', () => {
         await expect(service.findReviewableRequests()).resolves.toEqual([])
         expect(workspaceAccessService.getCapabilities).not.toHaveBeenCalled()
     })
+
+    it('limits the application queue to the selected expert and current organization', async () => {
+        const { service, requestRepository } = createService()
+        await service.findReviewableRequests('xpert-1')
+        expect(requestRepository.find).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { tenantId: 'tenant-1', organizationId: 'org-1', xpertId: 'xpert-1', status: 'requested' }
+            })
+        )
+    })
+    it.each(['approveRequest', 'rejectRequest'] as const)(
+        'blocks %s for a decided, mismatched or resubmitted request',
+        async (method) => {
+            const request = createRequest({
+                requesterId: 'other',
+                xpert: createDiscoverableXpert({ workspace: createWorkspace() })
+            })
+            for (const [status, xpertId, submittedAt] of [
+                [XpertAccessRequestStatusEnum.REJECTED, request.xpertId, request.updatedAt.toISOString()],
+                [XpertAccessRequestStatusEnum.APPROVED, request.xpertId, request.updatedAt.toISOString()],
+                [XpertAccessRequestStatusEnum.REQUESTED, 'different', request.updatedAt.toISOString()],
+                [XpertAccessRequestStatusEnum.REQUESTED, request.xpertId, '2025-01-01T00:00:00.000Z']
+            ] as const) {
+                const { service, requestRepository, commandBus } = createService({
+                    decisionRequest: createRequest({ ...request, status }),
+                    canManageWorkspace: true
+                })
+                await expect(service[method](request.id, undefined, { xpertId, submittedAt })).rejects.toThrow(
+                    ConflictException
+                )
+                expect(requestRepository.findOne).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        where: { id: request.id, xpertId, tenantId: 'tenant-1', organizationId: 'org-1' },
+                        lock: { mode: 'pessimistic_write' }
+                    })
+                )
+                expect(requestRepository.save).not.toHaveBeenCalled()
+                expect(commandBus.execute).not.toHaveBeenCalled()
+            }
+        }
+    )
 
     it('rejects approve decisions when global xpert edit permission lacks workspace management access', async () => {
         jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
@@ -594,7 +656,13 @@ describe('XpertMarketplaceService', () => {
             response: 'Approved'
         })
 
-        expect(commandBus.execute).toHaveBeenCalledWith(new GrantAssistantAccessCommand('xpert-1', 'user-1'))
+        expect(commandBus.execute).toHaveBeenCalledWith(
+            new GrantAssistantAccessCommand(
+                'xpert-1',
+                'user-1',
+                expect.objectContaining({ getRepository: expect.any(Function) })
+            )
+        )
         expect(userGroupRepository.save).not.toHaveBeenCalled()
         expect(xpertRepository.save).not.toHaveBeenCalled()
         expect(requestRepository.save).toHaveBeenCalledWith(
@@ -648,7 +716,13 @@ describe('XpertMarketplaceService', () => {
 
         const result = await service.approveRequest('request-1')
 
-        expect(commandBus.execute).toHaveBeenCalledWith(new GrantAssistantAccessCommand('xpert-1', 'user-1'))
+        expect(commandBus.execute).toHaveBeenCalledWith(
+            new GrantAssistantAccessCommand(
+                'xpert-1',
+                'user-1',
+                expect.objectContaining({ getRepository: expect.any(Function) })
+            )
+        )
         expect(userGroupRepository.save).not.toHaveBeenCalled()
         expect(xpertRepository.save).not.toHaveBeenCalled()
         expect(requestRepository.save).toHaveBeenCalledWith(

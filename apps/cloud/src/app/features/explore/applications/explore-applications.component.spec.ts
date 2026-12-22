@@ -78,7 +78,7 @@ describe('Explore application actions', () => {
     marketplace: { tags: [] }
   }
 
-  it('routes ready configuration to the installed scope without changing the open action', async () => {
+  it('checks expert access before opening a ready organization application', async () => {
     const card: ApplicationCard = {
       ...featured,
       status: {
@@ -90,13 +90,15 @@ describe('Explore application actions', () => {
     }
     const { component, grants, router } = await render(undefined, false, [card])
     const row = component.directory().featured[0]
-    expect(component.canReconfigure(row)).toBe(true)
+    expect(component.canReconfigure(row)).toBe(false)
     component.details(row, true)
     expect(router.navigate).toHaveBeenCalledWith(['/explore/apps', appName], {
       queryParams: { plugin: pluginName, setup: 1, installationScope: 'organization' }
     })
     await component.run(row)
-    expect(router.navigate).toHaveBeenLastCalledWith(['/chat/x', 'active', 'c'])
+    expect(router.navigate).toHaveBeenLastCalledWith(['/explore/apps', appName], {
+      queryParams: { plugin: pluginName, installationScope: 'organization' }
+    })
     grants.next([])
     expect(component.canReconfigure(row)).toBe(false)
   })
@@ -195,7 +197,9 @@ describe('Explore application actions', () => {
     grants.next([])
     expect(component.rows().map((r) => r.item.id)).toEqual(['p:assistant'])
     await component.run(component.rows()[0])
-    expect(router.navigate).toHaveBeenCalledWith(['/chat/x', 'active', 'c'])
+    expect(router.navigate).toHaveBeenCalledWith(['/explore/apps', 'assistant'], {
+      queryParams: { plugin: 'p', installationScope: 'organization' }
+    })
   })
 
   it('skips the installation directory in tenant scope', async () => {

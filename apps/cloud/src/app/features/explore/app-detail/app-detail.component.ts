@@ -66,7 +66,7 @@ import { ExploreScopeComponent } from '../explore-scope.component'
   ],
   templateUrl: './app-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block w-full min-h-full bg-background' }
+  host: { class: 'block w-full min-h-full bg-background', '(window:beforeunload)': 'beforeUnload($event)' }
 })
 export class ApplicationDetailComponent {
   private readonly route = inject(ActivatedRoute)
@@ -109,6 +109,25 @@ export class ApplicationDetailComponent {
   }))
 
   #resetDialog?: DialogRef<ResetResult>
+  readonly team = signal<ManagementTarget | null>(null)
+  dialogEdits = { dirty: false, saving: false }
+
+  beforeUnload(event: BeforeUnloadEvent) {
+    if (!this.dialogEdits.dirty && !this.dialogEdits.saving) return
+    event.preventDefault()
+    event.returnValue = true
+  }
+
+  canLeave() {
+    if (this.dialogEdits.saving) return false
+    return !this.dialogEdits.dirty || window.confirm(this.#translate.instant('XP.Knowledgebase.DiscardUnsavedChanges'))
+  }
+
+  closeTeam() {
+    // The embedded dialog already confirmed the discard before emitting finished.
+    this.dialogEdits = { dirty: false, saving: false }
+    void this.router.navigate(['/explore'], { queryParams: { tab: 'agent-square', catalog: 'applications' } })
+  }
   private loadVersion = 0
   private timer?: ReturnType<typeof setTimeout>
   readonly detail = signal<PluginApplicationDetail | null>(null)
@@ -143,6 +162,8 @@ export class ApplicationDetailComponent {
         this.#resetDialog?.close()
         this.management.set(null)
         this.outcome.set(null)
+        this.dialogEdits = { dirty: false, saving: false }
+        this.team.set(null)
         this.summaryFailed.set(false)
         this.detail.set(null)
         this.mcpProviders.set([])
@@ -196,6 +217,14 @@ export class ApplicationDetailComponent {
     this.definitionMissing.set(false)
     try {
       if (!plugin || !name) throw new Error(this.#translate.instant('XP.Explore.Application.MissingIdentifier'))
+      if (!this.scope.isTenant() && this.installationScope() !== 'personal') {
+        const entry = await firstValueFrom(this.api.teamEntry(plugin, name))
+        if (version !== this.loadVersion) return
+        if (entry.installed) {
+          this.team.set({ pluginName: plugin, appName: name, installationScope: 'organization' })
+          return
+        }
+      }
       const detail = await firstValueFrom(this.api.getDetail(plugin, name, this.installationScope()))
       if (version !== this.loadVersion) return
       if (
@@ -349,6 +378,7 @@ export class ApplicationDetailComponent {
   }
 
   async closeSetup(changed: boolean) {
+    this.dialogEdits = { dirty: false, saving: false }
     this.setupOpen.set(false)
     if (changed) this.api.refreshResources()
     if (this.route.snapshot.queryParamMap.has('setup')) await this.clearSetupParam()

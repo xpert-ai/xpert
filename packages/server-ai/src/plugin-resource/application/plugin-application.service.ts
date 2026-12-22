@@ -43,6 +43,7 @@ import { PluginApplicationSuiteService } from '../application-suite/plugin-appli
 import { applicationDefaultModel, applicationModelOptions } from './application-models'
 import {
     AiModelTypeEnum,
+    AIPermissionsEnum,
     DefaultModelRole,
     LlmDefaultRole,
     IPluginApplicationInstallation,
@@ -85,7 +86,7 @@ import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
 import { XpertWorkspaceService } from '../../xpert-workspace/workspace.service'
 import { loadedApplications, ResolvedApplication } from './loaded-applications'
 import { withoutApplicationScreenshots } from './plugin-application-assets'
-import { applicationCard, applicationCardImages } from './application-card'
+import { applicationCard, applicationCardImages, discoveryCards } from './application-card'
 import {
     ApplicationToolsetChanges,
     PluginApplicationToolsetsService
@@ -123,6 +124,11 @@ export class PluginApplicationService {
         return resolved
     }
 
+    async installedTeam(query: ApplicationDetailQuery) {
+        await this.applicationAccess.assertMembership()
+        const resolved = await this.resolveApplication(query.pluginName, query.appName, 'organization', false)
+        return { resolved, ...(await this.readApplicationState(resolved.application)) }
+    }
     async getDefinition(pluginName: string, appName: string, scope: PluginApplicationScope) {
         return (await this.resolveApplication(pluginName, appName, scope)).application
     }
@@ -331,24 +337,16 @@ export class PluginApplicationService {
 
     async getCards(options: { withMembers?: boolean } = {}) {
         await this.applicationAccess.assertMembership()
-        return Promise.all(
-            (await this.getApplications(undefined, false)).map(async ({ application, marketplace, pluginVersion }) => {
-                const scopes = getPluginApplicationScopes(application.config.scope)
-                const effective = scopes.includes('personal')
-                    ? { ...application, scope: 'personal' as const }
-                    : application
-                return {
-                    ...applicationCard(effective, options.withMembers),
-                    marketplace,
-                    imageRevision: pluginVersion,
-                    status: await this.getStatusForApplication(effective)
-                }
-            })
-        )
+        const manager = RequestContext.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL)
+        const apps = await this.getApplications(manager ? undefined : 'organization', false)
+        return discoveryCards(apps, manager, options.withMembers, (app) => this.getStatusForApplication(app))
     }
 
     async getCardImages(pluginName: string, appName: string) {
-        await this.applicationAccess.assertMembership()
+        if (!RequestContext.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL)) {
+            const { status } = await this.installedTeam({ pluginName, appName })
+            if (!['ready', 'degraded'].includes(status.status)) throw new ForbiddenException()
+        } else await this.applicationAccess.assertMembership()
         return applicationCardImages(await this.resolveApplication(pluginName, appName))
     }
 
@@ -826,7 +824,8 @@ export class PluginApplicationService {
         let application: PluginTemplateApplicationSummary
         try {
             application = definition ?? (await this.getDefinition(pluginName, appName, declaredScope))
-        } catch {
+        } catch (error) {
+            if (!(error instanceof NotFoundException)) throw error
             installation.status = PLUGIN_APPLICATION_INSTALLATION_STATUS.DEGRADED
             installation.errorCode = 'application_definition_missing'
             installation.errorMessage = 'The trusted plugin App definition is no longer available.'

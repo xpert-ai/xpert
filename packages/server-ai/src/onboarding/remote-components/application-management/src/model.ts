@@ -133,7 +133,9 @@ export function integrationForm(detail: PluginApplicationDetail | undefined, cho
     return { requirements, selected, missing }
 }
 export type Page = 'check' | 'models' | 'integrations' | 'org' | 'roles' | 'tools' | 'notice'
-export function pagesFor(detail: PluginApplicationDetail) {
+export type ConfigurationSection = 'roles' | 'maintenance'
+export function pagesFor(detail: PluginApplicationDetail, section?: ConfigurationSection): Page[] {
+    if (section === 'roles') return ['roles']
     const {
         application: { config },
         preflight: p
@@ -142,7 +144,7 @@ export function pagesFor(detail: PluginApplicationDetail) {
     if (detail.status.status !== 'ready' && modelFields(detail).length) pages.push('models')
     if (integrationRequirements(detail).length) pages.push('integrations')
     if (config.organizationSetup?.length) pages.push('org')
-    if (detail.composition.some((c) => c.kind === 'assistant')) pages.push('roles')
+    if (!section && detail.composition.some((c) => c.kind === 'assistant')) pages.push('roles')
     if (p.toolsetRequirements?.length || p.connectorRequirements?.length) pages.push('tools')
     if (config.notifications) pages.push('notice')
     return pages

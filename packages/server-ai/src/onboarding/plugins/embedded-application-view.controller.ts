@@ -47,7 +47,7 @@ export class SystemApplicationViewController extends EmbeddedApplicationView {
 }
 
 @Controller('plugin-applications/view')
-@Permissions(AIPermissionsEnum.APPLICATION_INSTALL)
+@Permissions(AIPermissionsEnum.APPLICATION_INSTALL, AIPermissionsEnum.CHAT_VIEW)
 export class MarketplaceApplicationViewController extends EmbeddedApplicationView {
     protected readonly mode = 'single'
 }

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useDiscardChanges } from './discard-changes'
+import { ConfigurationLifecycle, managementSchema, type Management } from './configuration-lifecycle'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
     AlertDialog,
     AlertDialogAction,
@@ -51,11 +53,12 @@ import {
     pagesFor,
     selections,
     toolSelections,
+    type ConfigurationSection,
     type Models,
     type Page
 } from './model'
 import type { QueryDrafts } from './analytics'
-import { loadSharing, RolesPage } from './sharing'
+import { loadSharing, RolesPage, type InstalledExpert } from './sharing'
 import { type Roles, type Selections, type Sharing, requestsSharing, sharingChanges } from './sharing-model'
 import { Choice, Done, Feedback, Logo, Members } from './shared'
 import { IntegrationsPage, ModelsPage, OrganizationPage, validSettings, NotificationsPage, ToolsPage } from './fields'
@@ -71,6 +74,17 @@ const icons = {
 }
 export type ToolChoice = { key: string; id: string; owner: string }
 type Props = {
+    embedded?: {
+        section: ConfigurationSection
+        experts: InstalledExpert[]
+        continueRepair: () => void
+        close: () => void
+        setDirty: (value: boolean) => void
+        setBusy: (value: boolean) => void
+        leave: (fn: () => void) => void
+        changed: () => void
+        removed: () => void
+    }
     detailRevision: number
     setup: boolean
     fixedScope?: boolean
@@ -84,6 +98,7 @@ type Props = {
     onClose: (changed: boolean) => void
 }
 export function SetupDialog({
+    embedded,
     setup,
     fixedScope,
     single,
@@ -101,6 +116,9 @@ export function SetupDialog({
         setup ? 'organization' : (row.status?.installationScope ?? row.application.scope)
     )
     const input = { ...identity(row), installationScope: scope }
+    const [summary, setSummary] = useState<Management>()
+    const [lifecycleBusy, setLifecycleBusy] = useState(false)
+    const baseline = useRef({ form: '', notice: '' })
     const [detail, setDetail] = useState<ViewDetail>()
     const [drafts, setDrafts] = useState<QueryDrafts>({})
     const loaded = useRef<{ scope: PluginApplicationScope; version: number; detailRevision: number }>()
@@ -150,8 +168,9 @@ export function SetupDialog({
         !!status?.xpertId &&
         (ready || status?.status === 'degraded') &&
         !!detail?.application.config.organizationSetup?.length
-    const pages: Page[] = detail ? (settingsEdit ? ['org'] : pagesFor(detail)) : []
-    const active = pages.includes(page) ? page : 'check'
+    const rolesOnly = embedded?.section === 'roles'
+    const pages: Page[] = detail ? (settingsEdit ? ['org'] : pagesFor(detail, embedded?.section)) : []
+    const active = pages.includes(page) ? page : (pages[0] ?? 'check')
     const step = pages.indexOf(active)
     const end = step === pages.length - 1
     const assigned = detail?.composition.filter((r) => r.kind === 'assistant') ?? []
@@ -179,14 +198,42 @@ export function SetupDialog({
         editable &&
         (ready || settingsEdit) &&
         ((active === 'roles' && !!Object.keys(roles).length) || active === 'org' || active === 'notice')
-    const busy = pending || loading
-    const suspended = !!error || running || busy
+    const busy = pending || loading || lifecycleBusy
+    const grantChanges = sharingChanges(sharing ?? undefined, recipients, roles, detail?.roleAssignments)
+    const dirty =
+        !!detail &&
+        (Object.keys(grantChanges).length > 0 ||
+            JSON.stringify(roles) !== JSON.stringify(detail.roleAssignments ?? {}) ||
+            JSON.stringify(form?.settings) !== baseline.current.form ||
+            JSON.stringify(notice?.settings) !== baseline.current.notice ||
+            !!Object.keys(drafts).length ||
+            (!ready &&
+                (JSON.stringify(modelInput(models)) !== JSON.stringify(modelInput(selections(detail))) ||
+                    integrationChoices.size > 0 ||
+                    Object.keys(tools).length > 0)))
+    useLayoutEffect(() => {
+        embedded?.setDirty(dirty)
+        return () => embedded?.setDirty(false)
+    }, [dirty, embedded?.setDirty])
+    useLayoutEffect(() => {
+        embedded?.setBusy(pending || lifecycleBusy)
+        return () => embedded?.setBusy(false)
+    }, [pending, lifecycleBusy, embedded?.setBusy])
+    const { guard, prompt } = useDiscardChanges(labels, dirty, pending, 'unsavedConfiguration')
+    const leave = embedded?.leave ?? guard
+    const guardedReload = () => leave(reload)
+    const maintenance = summary?.state === 'busy'
+    const suspended = !!error || running || busy || maintenance
     const Icon = icons[active]
     const advanced = (toolsetKey: string) =>
         void command('advanced', { ...input, toolsetKey }).catch(() => setError('failAction'))
-    const finish = () => onClose(changed.current)
+    const finish = () => leave(embedded?.close ?? (() => onClose(changed.current)))
     useEffect(() => {
-        signalHost('busy', { busy: true })
+        if (single && !embedded) signalHost('busy', { busy: true, dirty, saving: pending })
+    }, [single, dirty, pending])
+    useEffect(() => {
+        if (embedded) return
+        if (!single) signalHost('busy', { busy: true })
         return () => signalHost('busy', { busy: false })
     }, [])
     useEffect(() => {
@@ -199,14 +246,35 @@ export function SetupDialog({
                 const value = await api.detail(input)
                 if (!live) return
                 const canEdit = value.status.initializationAccess === 'allowed'
-                const [org, notifications, access] = await Promise.all([
-                    canEdit && value.application.config.organizationSetup?.length ? api.settings(input) : undefined,
-                    canEdit && !settingsOnly && value.application.config.notifications
+                if (
+                    embedded &&
+                    (!canEdit ||
+                        value.application.scope !== 'organization' ||
+                        value.application.appName !== input.appName ||
+                        value.application.pluginName !== input.pluginName)
+                )
+                    throw new Error()
+                const loadConfiguration = canEdit && (!rolesOnly || value.status.status === 'degraded')
+                const [org, notifications, access, management] = await Promise.all([
+                    loadConfiguration && value.application.config.organizationSetup?.length
+                        ? api.settings(input)
+                        : undefined,
+                    loadConfiguration && !settingsOnly && value.application.config.notifications
                         ? api.notifications(input)
                         : undefined,
-                    requestsSharing(value, scope, settingsOnly) ? loadSharing(input).catch(() => null) : undefined
+                    !embedded && requestsSharing(value, scope, settingsOnly)
+                        ? loadSharing(input).catch(() => null)
+                        : undefined,
+                    embedded && !setup && ['ready', 'degraded'].includes(value.status.status)
+                        ? action('management', input).then((v) => managementSchema.parse(v))
+                        : undefined
                 ])
                 if (!live) return
+                setSummary(management)
+                baseline.current = {
+                    form: JSON.stringify(org?.settings),
+                    notice: JSON.stringify(notifications?.settings)
+                }
                 // A credential editor refreshes preflight. Keep local edits only against the same saved revisions.
                 const previous = loaded.current
                 const advancedRefresh =
@@ -236,7 +304,7 @@ export function SetupDialog({
                             advancedRefresh &&
                             toolChoice?.key === item.key &&
                             toolChoice.owner === JSON.stringify([input.pluginName, input.appName, scope])
-                        const id = applies ? toolChoice.id : prev[item.key]
+                        const id = applies ? toolChoice.id : embedded && !advancedRefresh ? undefined : prev[item.key]
                         if (id && item.options.some((o) => o.id === id)) result[item.key] = id
                     }
                     return result
@@ -249,9 +317,13 @@ export function SetupDialog({
                 setDetail(value)
                 setWaiting(false)
                 setRestart(false)
-                setIntegrationChoices((prev) => retainIntegrationChoices(value, prev))
-                setModels((prev) => selections(value, prev))
-                setPage((current) => (pagesFor(value).includes(current) ? current : 'check'))
+                setIntegrationChoices((prev) =>
+                    retainIntegrationChoices(value, embedded && !advancedRefresh ? new Map() : prev)
+                )
+                setModels((prev) => selections(value, embedded && !advancedRefresh ? {} : prev))
+                setPage((current) =>
+                    management?.state !== 'busy' && pagesFor(value).includes(current) ? current : 'check'
+                )
                 if (value.status.status === 'ready' && (single ? running : row.status?.status !== 'ready'))
                     changed.current = true
             } catch (e) {
@@ -312,8 +384,7 @@ export function SetupDialog({
                           }
                         : {})
                 }
-                const changes = sharingChanges(sharing ?? undefined, recipients, roles, detail.roleAssignments)
-                const grants = Object.keys(changes).length ? changes : undefined
+                const grants = !embedded && Object.keys(grantChanges).length ? grantChanges : undefined
                 const signature = JSON.stringify([params, grants])
                 if (operation.current?.signature !== signature)
                     operation.current = { signature, id: createSecureUuid() }
@@ -327,16 +398,25 @@ export function SetupDialog({
             if (!ready || settingsEdit) onClose(true)
             else {
                 setSaved(true)
+                embedded?.changed()
                 reload()
             }
         })
     }
     function stepChange(key: string) {
         const next = pages.find((item) => item === key)
-        if (next) {
+        if (!next || next === active || busy) return
+        const switchPage = () => {
             setPage(next)
             setSaved(false)
         }
+        // Ready installations save one section at a time. Repair steps share one submission.
+        if (ready && dirty)
+            leave(() => {
+                switchPage()
+                reload()
+            })
+        else switchPage()
     }
     const previous = pages[step - 1]
     const showForm = detail && !install && !waiting && !running
@@ -373,6 +453,343 @@ export function SetupDialog({
               ? 'chooseIntegration'
               : undefined
     const editablePage = savePage && (active === 'org' ? validOrg : active === 'roles' ? validRoles : !!notice)
+    const refreshButton = (
+        <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={t('reload')} onClick={guardedReload}>
+            <RefreshCw className={loading ? 'animate-spin' : ''} />
+        </Button>
+    )
+    const fields = showForm && (
+        <fieldset disabled={busy || (maintenance && rolesOnly)} className="min-w-0 space-y-5">
+            {!embedded && (
+                <div className="flex items-center justify-between gap-3">
+                    <h3 className="flex items-center gap-2 text-lg font-semibold">
+                        <Icon className="size-5" />
+                        {t(active)}
+                    </h3>
+                    {refreshButton}
+                </div>
+            )}
+            {active === 'check' && (
+                <>
+                    {scopes.length > 1 && (
+                        <Choice
+                            id="installationScope"
+                            label={t('scope')}
+                            options={scopes.map((id) => ({ id, label: t(id) }))}
+                            value={scope}
+                            update={(value) => leave(() => switchScope(value))}
+                            placeholder={t('select')}
+                        />
+                    )}
+                    {!embedded && config.presentation?.initializationSummary && (
+                        <p>{text(config.presentation.initializationSummary)}</p>
+                    )}
+                    {!embedded && !!config.presentation?.initializationSteps?.length && (
+                        <ol className="ml-5 list-decimal space-y-1 text-muted-foreground">
+                            {config.presentation.initializationSteps.map((s, i) => (
+                                <li key={i}>{text(s)}</li>
+                            ))}
+                        </ol>
+                    )}
+                    {maintenance ? (
+                        <p role="status">{t('configurationBusy')}</p>
+                    ) : ready || (p?.canInitialize && !integrationIssue) ? (
+                        <Done>{t(ready ? 'ready' : 'passed')}</Done>
+                    ) : (
+                        <p className="text-warning">
+                            {t(blocked ? 'denied' : needsModel ? 'missing' : (integrationIssue ?? 'chooseTools'))}
+                        </p>
+                    )}
+                    {status?.errorMessage && <p className="text-destructive">{status.errorMessage}</p>}
+                    {embedded && summary ? (
+                        <ConfigurationLifecycle
+                            summary={summary}
+                            detail={detail}
+                            labels={labels}
+                            disabled={!!suspended || dirty}
+                            setBusy={setLifecycleBusy}
+                            removed={embedded.removed}
+                            changed={() => {
+                                embedded.changed()
+                                reload()
+                            }}
+                        />
+                    ) : (
+                        <div className="divide-y rounded-xl border px-4">
+                            {detail.composition.map((entry) => (
+                                <div key={entry.key} className="flex items-center gap-2 py-3">
+                                    <Boxes className="size-4 text-muted-foreground" />
+                                    {text(entry.title)}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </>
+            )}
+            {active === 'models' && (
+                <ModelsPage
+                    labels={labels}
+                    detail={detail}
+                    models={models}
+                    update={(key, value, role) =>
+                        setModels({
+                            ...models,
+                            [key]: value,
+                            ...(key === 'primary' ? { primaryRole: role } : {})
+                        })
+                    }
+                    manage={() => void command('models').catch(() => setError('failAction'))}
+                />
+            )}
+            {active === 'integrations' && (
+                <IntegrationsPage
+                    labels={labels}
+                    form={integrations}
+                    update={(key, id) =>
+                        setIntegrationChoices((prev) => {
+                            const choices = new Map(prev)
+                            if (id) choices.set(key, id)
+                            else choices.delete(key)
+                            return choices
+                        })
+                    }
+                    manage={
+                        integrationSettings
+                            ? () => void command('integrations').catch(() => setError('failAction'))
+                            : undefined
+                    }
+                />
+            )}
+            {rolesOnly && maintenance && <p role="status">{t('configurationBusy')}</p>}
+            {active === 'roles' && (
+                <RolesPage
+                    experts={embedded?.experts}
+                    input={input}
+                    labels={labels}
+                    detail={detail}
+                    roles={roles}
+                    sharing={sharing ?? undefined}
+                    recipients={recipients}
+                    setRoles={setRoles}
+                    setRecipients={setRecipients}
+                />
+            )}
+            {active === 'tools' && (
+                <ToolsPage
+                    detail={detail}
+                    choices={tools}
+                    connect={(key) =>
+                        void perform(async () => {
+                            await command('advanced', { ...input, connectorKey: key })
+                            changed.current = true
+                        })
+                    }
+                    update={setTools}
+                    advanced={advanced}
+                    labels={labels}
+                />
+            )}
+            {active === 'org' && form && (
+                <OrganizationPage
+                    drafts={drafts}
+                    onDrafts={setDrafts}
+                    detail={detail}
+                    form={form}
+                    update={setForm}
+                    labels={labels}
+                />
+            )}
+            {active === 'notice' && notice && <NotificationsPage form={notice} update={setNotice} labels={labels} />}
+            {((active === 'org' && !form) || (active === 'notice' && !notice)) && <p>{t('denied')}</p>}
+        </fieldset>
+    )
+    const body = (
+        <>
+            {showForm && embedded && pages.length === 1 ? (
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7">{fields}</div>
+            ) : (
+                showForm && (
+                    <Tabs
+                        value={active}
+                        onValueChange={stepChange}
+                        className={embedded ? 'min-h-0 flex-1 gap-0' : 'min-h-0 gap-0'}
+                    >
+                        <TabsHeader
+                            className={
+                                embedded
+                                    ? 'mx-5 justify-between overflow-x-auto border-0 pt-4 sm:mx-7'
+                                    : 'mx-5 min-h-10 overflow-x-auto sm:mx-7'
+                            }
+                        >
+                            <TabsList
+                                variant={embedded ? 'default' : 'line'}
+                                className={embedded ? 'shrink-0' : 'w-full justify-start gap-4'}
+                            >
+                                {pages.map((key) => (
+                                    <TabsTrigger
+                                        key={key}
+                                        value={key}
+                                        disabled={busy || (maintenance && key !== 'check')}
+                                        className="shrink-0 flex-none px-2 data-[state=active]:after:bg-primary"
+                                    >
+                                        {!embedded && key === 'check' && p?.canInitialize && !integrationIssue && (
+                                            <CheckCircle2 className="text-success" />
+                                        )}
+                                        {t(key)}
+                                    </TabsTrigger>
+                                ))}
+                            </TabsList>
+                        </TabsHeader>
+                        <TabsContent value={active} key={active} className="min-h-0 overflow-y-auto px-5 py-5 sm:px-7">
+                            {fields}
+                        </TabsContent>
+                    </Tabs>
+                )
+            )}
+            {!showForm && (
+                <div className="overflow-auto px-6 py-5">
+                    {loading ? (
+                        <Feedback busy labels={labels} />
+                    ) : (
+                        <p role="status">
+                            {restart
+                                ? t('restart')
+                                : install
+                                  ? t('installHint')
+                                  : waiting
+                                    ? t('activating')
+                                    : running
+                                      ? t('initializing')
+                                      : row.errorMessage || (!error ? t('unavailable') : '')}
+                        </p>
+                    )}
+                </div>
+            )}
+            {(error || (sharing === null && !loading)) && (
+                <div className="px-6 py-3">
+                    <Feedback labels={labels} error={t(error ?? 'sharingFailed')} retry={guardedReload} />
+                </div>
+            )}
+            <footer className="mt-auto flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-5 py-4 sm:px-7">
+                {!rolesOnly && status?.canDiscardConfiguration && (
+                    <Button variant="destructive" size="sm" disabled={busy} onClick={() => setDiscard(true)}>
+                        {t('discard')}
+                    </Button>
+                )}
+                {previous && showForm && !(embedded && ready) && (
+                    <Button className="mr-auto" variant="outline" disabled={busy} onClick={() => stepChange(previous)}>
+                        <ArrowLeft />
+                        {t('back')}
+                    </Button>
+                )}
+                {(!previous || !showForm || (embedded && ready)) && (
+                    <Button
+                        variant={embedded ? 'outline' : 'ghost'}
+                        disabled={pending || lifecycleBusy}
+                        onClick={finish}
+                    >
+                        {t('close')}
+                    </Button>
+                )}
+                {pending && <LoaderCircle role="status" className="size-4 animate-spin" />}
+                {restart && canRestart && (
+                    <Button disabled={busy} onClick={() => void command('restart').catch(() => setError('failAction'))}>
+                        {t('restartService')}
+                    </Button>
+                )}
+                {install ? (
+                    <Button
+                        disabled={busy}
+                        onClick={() =>
+                            void perform(async () => {
+                                const info = await api.install(input)
+                                changed.current = true
+                                setRestart(!!info.restartRequired)
+                                setWaiting(true)
+                                setInstall(false)
+                            })
+                        }
+                    >
+                        {t('install')}
+                    </Button>
+                ) : !showForm ? (
+                    (waiting || running) && (
+                        <Button disabled={busy} onClick={guardedReload}>
+                            {t('reload')}
+                        </Button>
+                    )
+                ) : (
+                    <>
+                        {saved && !dirty && <Done>{t('saved')}</Done>}
+                        {savePage && (
+                            <Button disabled={!!suspended || !editablePage || (!!embedded && !dirty)} onClick={submit}>
+                                {t('save')}
+                            </Button>
+                        )}
+                        {!end && !(embedded && ready) && (
+                            <Button
+                                disabled={busy}
+                                variant={savePage ? 'outline' : 'default'}
+                                onClick={() => stepChange(pages[step + 1])}
+                            >
+                                {t('next')}
+                                <ArrowRight />
+                            </Button>
+                        )}
+                        {rolesOnly && !ready && (
+                            <Button disabled={!!suspended || !validRoles} onClick={embedded.continueRepair}>
+                                {t('next')} <ArrowRight />
+                            </Button>
+                        )}
+                        {!rolesOnly && end && !ready && !settingsEdit && (
+                            <>
+                                <span className="text-xs text-muted-foreground">
+                                    {!valid && t(blocked ? 'denied' : (integrationIssue ?? 'required'))}
+                                </span>
+                                <Button disabled={!!suspended || !valid} onClick={submit}>
+                                    {t('initialize')}
+                                </Button>
+                            </>
+                        )}
+                        {!embedded && end && previous && ready && !savePage && (
+                            <Button onClick={finish}>{t('close')}</Button>
+                        )}
+                    </>
+                )}
+            </footer>
+        </>
+    )
+    const confirmation = (
+        <AlertDialog open={discard} onOpenChange={setDiscard}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>{t('discard')}</AlertDialogTitle>
+                    <AlertDialogDescription>{t('discardHint')}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+                    <AlertDialogAction
+                        variant="destructive"
+                        onClick={() =>
+                            void perform(async () => {
+                                await action('discard', input)
+                                onClose(true)
+                            })
+                        }
+                    >
+                        {t('discard')}
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    )
+    if (embedded)
+        return (
+            <div className="flex min-h-0 flex-1 flex-col text-sm">
+                {body}
+                {confirmation}
+            </div>
+        )
     return (
         // The single-app frame already lives in a modal host. Only the directory owns a focus trap.
         <Dialog
@@ -421,296 +838,10 @@ export function SetupDialog({
                         </div>
                     )}
                 </header>
-                {showForm && (
-                    <Tabs value={active} onValueChange={stepChange} className="min-h-0 gap-0">
-                        <TabsHeader className="mx-5 min-h-10 overflow-x-auto sm:mx-7">
-                            <TabsList variant="line" className="w-full justify-start gap-4">
-                                {pages.map((key) => (
-                                    <TabsTrigger
-                                        key={key}
-                                        value={key}
-                                        disabled={busy}
-                                        className="shrink-0 flex-none px-2 data-[state=active]:after:bg-primary"
-                                    >
-                                        {key === 'check' && p?.canInitialize && !integrationIssue && (
-                                            <CheckCircle2 className="text-success" />
-                                        )}
-                                        {t(key)}
-                                    </TabsTrigger>
-                                ))}
-                            </TabsList>
-                        </TabsHeader>
-                        <TabsContent value={active} key={active} className="min-h-0 overflow-y-auto px-5 py-5 sm:px-7">
-                            <fieldset disabled={busy} className="min-w-0 space-y-5">
-                                <div className="flex items-center justify-between gap-3">
-                                    <h3 className="flex items-center gap-2 text-lg font-semibold">
-                                        <Icon className="size-5" />
-                                        {t(active)}
-                                    </h3>
-                                    <Button size="icon-sm" variant="ghost" aria-label={t('reload')} onClick={reload}>
-                                        <RefreshCw className={loading ? 'animate-spin' : ''} />
-                                    </Button>
-                                </div>
-                                {active === 'check' && (
-                                    <>
-                                        {scopes.length > 1 && (
-                                            <Choice
-                                                id="installationScope"
-                                                label={t('scope')}
-                                                options={scopes.map((id) => ({ id, label: t(id) }))}
-                                                value={scope}
-                                                update={switchScope}
-                                                placeholder={t('select')}
-                                            />
-                                        )}
-                                        {config.presentation?.initializationSummary && (
-                                            <p>{text(config.presentation.initializationSummary)}</p>
-                                        )}
-                                        {!!config.presentation?.initializationSteps?.length && (
-                                            <ol className="ml-5 list-decimal space-y-1 text-muted-foreground">
-                                                {config.presentation.initializationSteps.map((s, i) => (
-                                                    <li key={i}>{text(s)}</li>
-                                                ))}
-                                            </ol>
-                                        )}
-                                        {ready || (p?.canInitialize && !integrationIssue) ? (
-                                            <Done>{t(ready ? 'ready' : 'passed')}</Done>
-                                        ) : (
-                                            <p className="text-warning">
-                                                {t(
-                                                    blocked
-                                                        ? 'denied'
-                                                        : needsModel
-                                                          ? 'missing'
-                                                          : (integrationIssue ?? 'chooseTools')
-                                                )}
-                                            </p>
-                                        )}
-                                        {status?.errorMessage && (
-                                            <p className="text-destructive">{status.errorMessage}</p>
-                                        )}
-                                        <div className="divide-y rounded-xl border px-4">
-                                            {detail.composition.map((entry) => (
-                                                <div key={entry.key} className="flex items-center gap-2 py-3">
-                                                    <Boxes className="size-4 text-muted-foreground" />
-                                                    {text(entry.title)}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </>
-                                )}
-                                {active === 'models' && (
-                                    <ModelsPage
-                                        labels={labels}
-                                        detail={detail}
-                                        models={models}
-                                        update={(key, value, role) =>
-                                            setModels({
-                                                ...models,
-                                                [key]: value,
-                                                ...(key === 'primary' ? { primaryRole: role } : {})
-                                            })
-                                        }
-                                        manage={() => void command('models').catch(() => setError('failAction'))}
-                                    />
-                                )}
-                                {active === 'integrations' && (
-                                    <IntegrationsPage
-                                        labels={labels}
-                                        form={integrations}
-                                        update={(key, id) =>
-                                            setIntegrationChoices((prev) => {
-                                                const choices = new Map(prev)
-                                                if (id) choices.set(key, id)
-                                                else choices.delete(key)
-                                                return choices
-                                            })
-                                        }
-                                        manage={
-                                            integrationSettings
-                                                ? () => void command('integrations').catch(() => setError('failAction'))
-                                                : undefined
-                                        }
-                                    />
-                                )}
-                                {active === 'roles' && (
-                                    <RolesPage
-                                        input={input}
-                                        labels={labels}
-                                        detail={detail}
-                                        roles={roles}
-                                        sharing={sharing ?? undefined}
-                                        recipients={recipients}
-                                        setRoles={setRoles}
-                                        setRecipients={setRecipients}
-                                    />
-                                )}
-                                {active === 'tools' && (
-                                    <ToolsPage
-                                        detail={detail}
-                                        choices={tools}
-                                        connect={(key) =>
-                                            void perform(async () => {
-                                                await command('advanced', { ...input, connectorKey: key })
-                                                changed.current = true
-                                            })
-                                        }
-                                        update={setTools}
-                                        advanced={advanced}
-                                        labels={labels}
-                                    />
-                                )}
-                                {active === 'org' && form && (
-                                    <OrganizationPage
-                                        drafts={drafts}
-                                        onDrafts={setDrafts}
-                                        detail={detail}
-                                        form={form}
-                                        update={setForm}
-                                        labels={labels}
-                                    />
-                                )}
-                                {active === 'notice' && notice && (
-                                    <NotificationsPage form={notice} update={setNotice} labels={labels} />
-                                )}
-                                {((active === 'org' && !form) || (active === 'notice' && !notice)) && (
-                                    <p>{t('denied')}</p>
-                                )}
-                            </fieldset>
-                        </TabsContent>
-                    </Tabs>
-                )}
-                {!showForm && (
-                    <div className="overflow-auto px-6 py-5">
-                        {loading ? (
-                            <Feedback busy labels={labels} />
-                        ) : (
-                            <p role="status">
-                                {restart
-                                    ? t('restart')
-                                    : install
-                                      ? t('installHint')
-                                      : waiting
-                                        ? t('activating')
-                                        : running
-                                          ? t('initializing')
-                                          : row.errorMessage || (!error ? t('unavailable') : '')}
-                            </p>
-                        )}
-                    </div>
-                )}
-                {(error || (sharing === null && !loading)) && (
-                    <div className="px-6 py-3">
-                        <Feedback labels={labels} error={t(error ?? 'sharingFailed')} retry={reload} />
-                    </div>
-                )}
-                <footer className="mt-auto flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-5 py-4 sm:px-7">
-                    {status?.canDiscardConfiguration && (
-                        <Button variant="destructive" size="sm" disabled={busy} onClick={() => setDiscard(true)}>
-                            {t('discard')}
-                        </Button>
-                    )}
-                    {previous && showForm && (
-                        <Button
-                            className="mr-auto"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => stepChange(previous)}
-                        >
-                            <ArrowLeft />
-                            {t('back')}
-                        </Button>
-                    )}
-                    {(!previous || !showForm) && (
-                        <Button variant="ghost" disabled={pending} onClick={finish}>
-                            {t('close')}
-                        </Button>
-                    )}
-                    {pending && <LoaderCircle role="status" className="size-4 animate-spin" />}
-                    {restart && canRestart && (
-                        <Button
-                            disabled={busy}
-                            onClick={() => void command('restart').catch(() => setError('failAction'))}
-                        >
-                            {t('restartService')}
-                        </Button>
-                    )}
-                    {install ? (
-                        <Button
-                            disabled={busy}
-                            onClick={() =>
-                                void perform(async () => {
-                                    const info = await api.install(input)
-                                    changed.current = true
-                                    setRestart(!!info.restartRequired)
-                                    setWaiting(true)
-                                    setInstall(false)
-                                })
-                            }
-                        >
-                            {t('install')}
-                        </Button>
-                    ) : !showForm ? (
-                        (waiting || running) && (
-                            <Button disabled={busy} onClick={reload}>
-                                {t('reload')}
-                            </Button>
-                        )
-                    ) : (
-                        <>
-                            {saved && <Done>{t('saved')}</Done>}
-                            {savePage && (
-                                <Button disabled={!!suspended || !editablePage} onClick={submit}>
-                                    {t('save')}
-                                </Button>
-                            )}
-                            {!end && (
-                                <Button
-                                    disabled={busy}
-                                    variant={savePage ? 'outline' : 'default'}
-                                    onClick={() => stepChange(pages[step + 1])}
-                                >
-                                    {t('next')}
-                                    <ArrowRight />
-                                </Button>
-                            )}
-                            {end && !ready && !settingsEdit && (
-                                <>
-                                    <span className="text-xs text-muted-foreground">
-                                        {!valid && t(blocked ? 'denied' : (integrationIssue ?? 'required'))}
-                                    </span>
-                                    <Button disabled={!!suspended || !valid} onClick={submit}>
-                                        {t('initialize')}
-                                    </Button>
-                                </>
-                            )}
-                            {end && previous && ready && !savePage && <Button onClick={finish}>{t('close')}</Button>}
-                        </>
-                    )}
-                </footer>
+                {body}
             </DialogContent>
-            <AlertDialog open={discard} onOpenChange={setDiscard}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{t('discard')}</AlertDialogTitle>
-                        <AlertDialogDescription>{t('discardHint')}</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-                        <AlertDialogAction
-                            variant="destructive"
-                            onClick={() =>
-                                void perform(async () => {
-                                    await action('discard', input)
-                                    onClose(true)
-                                })
-                            }
-                        >
-                            {t('discard')}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            {confirmation}
+            {prompt}
         </Dialog>
     )
 }

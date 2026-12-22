@@ -20,7 +20,14 @@ import {
     isTenantSharedXpertWorkspace
 } from '@xpert-ai/contracts'
 import { getErrorMessage } from '@xpert-ai/server-common'
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import {
+    BadRequestException,
+    ConflictException,
+    ForbiddenException,
+    Injectable,
+    Logger,
+    NotFoundException
+} from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
@@ -43,6 +50,8 @@ const CARD_MATCH_SCORE = `(
     COALESCE(jsonb_array_length(NULLIF(xpert.marketplace::jsonb #> '{technical,categories}', 'null'::jsonb)), 0) +
     COALESCE((xpert.marketplace #>> '{technical,agentCount}')::int, 0)
 )`
+
+type ReviewedSubmission = { xpertId: string; submittedAt: string }
 
 interface ExpertCardRow {
     updatedAt: Date
@@ -313,10 +322,8 @@ export class XpertMarketplaceService {
             relations: ['xpert', 'requester', 'reviewer']
         })
 
-        if (
-            existing?.status === XpertAccessRequestStatusEnum.REQUESTED ||
-            existing?.status === XpertAccessRequestStatusEnum.APPROVED
-        ) {
+        // A historical approval no longer grants access once its sharing relation has been revoked.
+        if (existing?.status === XpertAccessRequestStatusEnum.REQUESTED) {
             return this.toPublicRequest(existing)
         }
 
@@ -355,11 +362,12 @@ export class XpertMarketplaceService {
         return requests.map((request) => this.toPublicRequest(request))
     }
 
-    async findReviewableRequests(): Promise<IXpertAccessRequest[]> {
+    async findReviewableRequests(xpertId?: string): Promise<IXpertAccessRequest[]> {
         const requests = await this.requestRepository.find({
             where: {
                 tenantId: this.currentTenantId(),
                 organizationId: this.currentOrganizationId(),
+                ...(xpertId ? { xpertId } : {}),
                 status: XpertAccessRequestStatusEnum.REQUESTED
             },
             relations: [
@@ -390,34 +398,74 @@ export class XpertMarketplaceService {
         return reviewableRequests
     }
 
-    async approveRequest(id: string, input?: TXpertAccessRequestDecisionInput): Promise<IXpertAccessRequest> {
-        const request = await this.findRequestForDecision(id)
-        const xpert = await this.assertCanReviewRequest(request)
-
-        const response = this.normalizeText(input?.response, MAX_RESPONSE_LENGTH, 'response')
-        const { groupId } = await this.commandBus.execute(
-            new GrantAssistantAccessCommand(xpert.id, request.requesterId)
-        )
-
-        request.status = XpertAccessRequestStatusEnum.APPROVED
-        request.reviewerId = this.currentUserId()
-        request.response = response
-        request.reviewedAt = new Date()
-        request.accessGroupId = groupId
-
-        return this.toPublicRequest(await this.requestRepository.save(request))
+    approveRequest(id: string, input?: TXpertAccessRequestDecisionInput, expected?: ReviewedSubmission) {
+        return this.decideRequest(id, true, input, expected)
     }
 
-    async rejectRequest(id: string, input?: TXpertAccessRequestDecisionInput): Promise<IXpertAccessRequest> {
-        const request = await this.findRequestForDecision(id)
-        await this.assertCanReviewRequest(request)
+    rejectRequest(id: string, input?: TXpertAccessRequestDecisionInput, expected?: ReviewedSubmission) {
+        return this.decideRequest(id, false, input, expected)
+    }
 
-        request.status = XpertAccessRequestStatusEnum.REJECTED
-        request.reviewerId = this.currentUserId()
-        request.response = this.normalizeText(input?.response, MAX_RESPONSE_LENGTH, 'response')
-        request.reviewedAt = new Date()
-
-        return this.toPublicRequest(await this.requestRepository.save(request))
+    private async decideRequest(
+        id: string,
+        approve: boolean,
+        input?: TXpertAccessRequestDecisionInput,
+        expected?: ReviewedSubmission
+    ): Promise<IXpertAccessRequest> {
+        const where = {
+            id,
+            tenantId: this.currentTenantId(),
+            organizationId: this.currentOrganizationId(),
+            ...(expected ? { xpertId: expected.xpertId } : {})
+        }
+        return this.requestRepository.manager.transaction(async (manager) => {
+            const requests = manager.getRepository(XpertAccessRequest)
+            // Lock only the request, before loading its nullable relations. A new submission reuses this id.
+            const locked = await requests.findOne({
+                where,
+                select: { id: true },
+                loadEagerRelations: false,
+                lock: { mode: 'pessimistic_write' }
+            })
+            if (!locked)
+                throw new NotFoundException(
+                    t('server-ai:Error.XpertMarketplaceRequestNotFound', {
+                        defaultValue: 'The access request was not found.'
+                    })
+                )
+            const request = await requests.findOneOrFail({
+                where,
+                relations: [
+                    'xpert',
+                    'xpert.workspace',
+                    'xpert.workspace.members',
+                    'xpert.createdBy',
+                    'xpert.userGroups',
+                    'xpert.userGroups.members',
+                    'requester',
+                    'reviewer',
+                    'accessGroup'
+                ]
+            })
+            const xpert = await this.assertCanReviewRequest(request)
+            if (
+                request.status !== XpertAccessRequestStatusEnum.REQUESTED ||
+                (expected &&
+                    (expected.xpertId !== xpert.id || expected.submittedAt !== request.updatedAt.toISOString()))
+            )
+                throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
+            request.response = this.normalizeText(input?.response, MAX_RESPONSE_LENGTH, 'response')
+            if (approve) {
+                const { groupId } = await this.commandBus.execute(
+                    new GrantAssistantAccessCommand(xpert.id, request.requesterId, manager)
+                )
+                request.accessGroupId = groupId
+            }
+            request.status = approve ? XpertAccessRequestStatusEnum.APPROVED : XpertAccessRequestStatusEnum.REJECTED
+            request.reviewerId = this.currentUserId()
+            request.reviewedAt = new Date()
+            return this.toPublicRequest(await requests.save(request))
+        })
     }
 
     private async findDiscoverableXperts(search?: string | null) {
@@ -521,37 +569,6 @@ export class XpertMarketplaceService {
                 xpertId
             }
         })
-    }
-
-    private async findRequestForDecision(id: string) {
-        const request = await this.requestRepository.findOne({
-            where: {
-                id,
-                tenantId: this.currentTenantId(),
-                organizationId: this.currentOrganizationId()
-            },
-            relations: [
-                'xpert',
-                'xpert.workspace',
-                'xpert.workspace.members',
-                'xpert.createdBy',
-                'xpert.userGroups',
-                'xpert.userGroups.members',
-                'requester',
-                'reviewer',
-                'accessGroup'
-            ]
-        })
-
-        if (!request) {
-            throw new NotFoundException(
-                t('server-ai:Error.XpertMarketplaceRequestNotFound', {
-                    defaultValue: 'The access request was not found.'
-                })
-            )
-        }
-
-        return request
     }
 
     private async toMarketplaceItem(xpert: Xpert, request?: XpertAccessRequest | null): Promise<IXpertMarketplaceItem> {
