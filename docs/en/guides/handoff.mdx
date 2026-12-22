@@ -50,7 +50,7 @@ A `HandoffMessage` should include at least:
 When `runtimePrincipal.type === 'assistant'`, the handoff processor ensures and loads the technical account for the target Assistant/Xpert:
 
 - the technical account is `xpert.userId`; if missing, `XpertPrincipalService` lazily creates a `UserType.COMMUNICATION` user and binds it back to the Xpert
-- the internal principal uses `apiKey.type = assistant`, `apiKey.entityId = xpertId`, and `apiKey.userId = xpert.userId`
+- The internal principal carries `resourceScope: { kind: 'assistant', xpertId }` and `apiKeyUserId = xpert.userId` without fabricating an API key.
 - `tenant-id` and `organization-id` come from the target Xpert's actual scope, not from handoff headers as an authorization source
 - external channel users belong in `fromEndUserId`, `channelUserId`, or business metadata, not in the platform executor
 - `sourceIntegrationId` is for audit and troubleshooting only; it does not mean the Agent runs as `integration.userId`

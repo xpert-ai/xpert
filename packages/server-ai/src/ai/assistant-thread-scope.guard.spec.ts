@@ -1,5 +1,5 @@
 import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common'
-import { ApiKeyBindingType, IApiPrincipal, IUser, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { IApiPrincipal, IUser, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { AssistantThreadScopeGuard } from './assistant-thread-scope.guard'
 
 describe('AssistantThreadScopeGuard', () => {
@@ -26,7 +26,7 @@ describe('AssistantThreadScopeGuard', () => {
             principalType: 'client_secret',
             clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
             resourceScope: { kind: 'assistant', xpertId: 'assistant' },
-            apiKey: { token: '', type: ApiKeyBindingType.ASSISTANT, entityId: 'assistant', tenantId: 'tenant' }
+            apiKey: { token: '', resourceScope: { kind: 'assistant', xpertId: 'assistant' }, tenantId: 'tenant' }
         } as IApiPrincipal
         threads.findOne.mockResolvedValue({
             conversation: { xpertId: 'assistant', tenantId: 'tenant', organizationId: null, createdById: 'user' }

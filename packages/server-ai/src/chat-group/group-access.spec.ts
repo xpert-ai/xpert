@@ -2,7 +2,7 @@ import { CommandBus } from '@nestjs/cqrs'
 import { executionIdentityFixture } from '../shared/testing/execution-identity.fixture'
 import { ChatMessage } from '../chat-message/chat-message.entity'
 import { withGroupRuntime } from './group-runtime-context'
-import { ApiKeyBindingType, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { SecretTokenBindingType } from '@xpert-ai/contracts'
 import { Test } from '@nestjs/testing'
 import { DataSource } from 'typeorm'
 import { randomUUID } from 'node:crypto'
@@ -154,8 +154,8 @@ describe('group authorization boundary', () => {
     it('rejects an Assistant-scoped credential even when a human user ID is present', async () => {
         jest.spyOn(RequestContext, 'currentApiKey').mockReturnValue({
             token: 'test-only',
-            type: ApiKeyBindingType.ASSISTANT,
-            entityId: randomUUID()
+            userId: 'actor',
+            resourceScope: { kind: 'assistant', xpertId: randomUUID() }
         })
         await expect(access.authorize(groupId)).rejects.toMatchObject({ status: 403 })
     })

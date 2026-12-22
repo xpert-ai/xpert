@@ -105,6 +105,7 @@ describe('ManagedQueueService', () => {
 			principalType: 'api_key',
 			ownerUserId: 'owner-user-1',
 			apiKeyUserId: 'assistant-user-1',
+			resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
 			requestedUserId: 'business-user-1',
 			requestedOrganizationId: 'org-1',
 			clientSecretBindingType: SecretTokenBindingType.ENTERPRISE_XPERT,
@@ -114,8 +115,7 @@ describe('ManagedQueueService', () => {
 			},
 			apiKey: {
 				token: 'must-not-enter-redis',
-				type: 'assistant',
-				entityId: 'xpert-1',
+				id: 'key-1',
 				tenantId: 'tenant-1',
 				organizationId: 'org-1',
 				userId: 'assistant-user-1'
@@ -150,8 +150,7 @@ describe('ManagedQueueService', () => {
 					integrationId: 'integration-1'
 				},
 				apiKey: {
-					type: 'assistant',
-					entityId: 'xpert-1',
+					id: 'key-1',
 					tenantId: 'tenant-1',
 					organizationId: 'org-1',
 					userId: 'assistant-user-1'
@@ -244,8 +243,7 @@ describe('ManagedQueueService', () => {
 			requestedOrganizationId: 'org-1',
 			apiKey: {
 				token: 'secret',
-				type: 'assistant',
-				entityId: 'xpert-1',
+				id: 'key-1',
 				tenantId: 'tenant-1',
 				organizationId: 'org-1'
 			}

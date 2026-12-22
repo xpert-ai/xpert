@@ -61,6 +61,10 @@ export class XpertPrincipalService {
         }
     }
 
+    async principalForApiKey(xpert: XpertPrincipalTarget) {
+        return xpert.userId ? this.resolveExistingPrincipalUser(xpert, xpert.tenantId) : this.ensurePrincipalUser(xpert)
+    }
+
     async ensurePrincipalUser(xpert: XpertPrincipalTarget): Promise<IUser> {
         const xpertId = this.normalizeString(xpert.id)
         const tenantId = this.normalizeString(xpert.tenantId)

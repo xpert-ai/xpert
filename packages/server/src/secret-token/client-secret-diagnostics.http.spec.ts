@@ -14,7 +14,7 @@ import {
 import { QueryBus } from '@nestjs/cqrs'
 import { PassportModule, PassportStrategy } from '@nestjs/passport'
 import { Test } from '@nestjs/testing'
-import { ApiKeyBindingType, ISecretToken, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
+import { ISecretToken, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import type { AddressInfo } from 'node:net'
 import { EntityNotFoundError } from 'typeorm'
 import { Strategy } from 'passport'
@@ -82,7 +82,7 @@ describe('client-secret failure diagnostics over HTTP', () => {
 	const resolvePrincipal = jest.fn()
 	const checkGrant = jest.fn()
 	const queries = { execute: jest.fn() }
-	const keys = { findOneOrFailByIdString: jest.fn(), recordUse: jest.fn(), resolvePrincipal: jest.fn() }
+	const keys = { findForSession: jest.fn(), recordUse: jest.fn(), resolvePrincipal: jest.fn() }
 
 	beforeAll(async () => {
 		const module = await Test.createTestingModule({
@@ -231,12 +231,11 @@ describe('client-secret failure diagnostics over HTTP', () => {
 
 	it('identifies an expired parent API key while retaining the client-secret record ID', async () => {
 		credentials.findBySecret.mockResolvedValue(record({ type: SecretTokenBindingType.API_KEY }))
-		keys.findOneOrFailByIdString.mockResolvedValue({
-			record: {
-				id: 'parent-key',
-				type: ApiKeyBindingType.ASSISTANT,
-				validUntil: new Date(0)
-			}
+		keys.findForSession.mockResolvedValue({
+			id: 'parent-key',
+			tenantId: 'tenant',
+			organizationId: 'org',
+			validUntil: new Date(0)
 		})
 		const response = await fetch(endpoint, { headers: { authorization: `Bearer ${secret}` } })
 		expect(response.status).toBe(401)
@@ -249,7 +248,8 @@ describe('client-secret failure diagnostics over HTTP', () => {
 		['internal_error', new Error(`query failed for ${secret} ${digest}`)]
 	])('classifies a failed parent API-key lookup as %s', async (reason, error) => {
 		credentials.findBySecret.mockResolvedValue(record({ type: SecretTokenBindingType.API_KEY }))
-		keys.findOneOrFailByIdString.mockResolvedValue({ success: false, error })
+		if (error instanceof EntityNotFoundError) keys.findForSession.mockResolvedValue(null)
+		else keys.findForSession.mockRejectedValue(error)
 		const response = await fetch(endpoint, { headers: { authorization: `Bearer ${secret}` } })
 		expect(response.status).toBe(401)
 		expect(await response.json()).toMatchObject({ statusCode: 401, message: 'Unauthorized' })

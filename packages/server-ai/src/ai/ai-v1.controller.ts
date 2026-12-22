@@ -1,4 +1,4 @@
-import { Permissions } from '@xpert-ai/server-core'
+import { isPersonalApiKeyRequest, Permissions } from '@xpert-ai/server-core'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import {
     IApiKey,
@@ -51,7 +51,7 @@ import { randomBytes } from 'crypto'
 import { In } from 'typeorm'
 import { ChatCommand } from '../chat/commands'
 import { CreateKnowledgebaseDTO, KnowledgebaseService } from '../knowledgebase'
-import { KnowledgebaseOwnerGuard } from './guards/knowledgebase'
+import { KnowledgebaseOperation } from './guards/knowledgebase'
 import { KnowledgeDocumentService } from '../knowledge-document'
 import { KnowledgeDocument } from '../core/entities/internal'
 import { PublishedXpertAccessService } from '../xpert'
@@ -114,7 +114,7 @@ export class AIV1Controller {
         return this.kbService.create(body)
     }
 
-    @UseGuards(KnowledgebaseOwnerGuard)
+    @KnowledgebaseOperation()
     @Put('kb/:id')
     @ApiBody({
         type: CreateKnowledgebaseDTO,
@@ -125,14 +125,14 @@ export class AIV1Controller {
         return this.kbService.updateKnowledgebase(id, body)
     }
 
-    @UseGuards(KnowledgebaseOwnerGuard)
+    @KnowledgebaseOperation()
     @Delete('kb/:id')
-    async deleteKnowledgebase(@Param('id') id: string, @ApiKeyDecorator() apiKey: IApiKey) {
+    async deleteKnowledgebase(@Param('id') id: string) {
         await this.kbService.assertKnowledgebaseWriteAccess(id)
         return this.kbService.delete(id)
     }
 
-    @UseGuards(KnowledgebaseOwnerGuard)
+    @KnowledgebaseOperation()
     @Post('kb/:id/bulk')
     @ApiBody({
         type: [KnowledgeDocument],
@@ -146,14 +146,14 @@ export class AIV1Controller {
         return await this.docService.createBulk(documents)
     }
 
-    @UseGuards(KnowledgebaseOwnerGuard)
+    @KnowledgebaseOperation()
     @Post('kb/:id/process')
     async start(@Param('id') id: string, @Body() ids: string[]) {
         await this.docService.assertDocumentsWriteAccessInKnowledgebase(ids, id)
         return this.docService.startProcessing(ids, id)
     }
 
-    @UseGuards(KnowledgebaseOwnerGuard)
+    @KnowledgebaseOperation()
     @Get('kb/:id/status')
     async getStatus(@Param('id') knowledgebaseId: string, @Query('ids') _ids: string) {
         const ids = _ids.split(',').map((id) => id.trim())
@@ -228,6 +228,7 @@ export class AIV1Controller {
         @ApiKeyDecorator() apiKey: IApiKey,
         @Body(new ZodValidationPipe(chatkitSessionSchema, chatkitSessionInvalid)) body: ChatkitSessionInput
     ) {
+        if (isPersonalApiKeyRequest(RequestContext.currentRequest())) throw new ForbiddenException()
         // A conversation credential cannot mint another credential, even via an internal caller.
         if (
             RequestContext.currentApiPrincipal()?.clientSecretBindingType === SecretTokenBindingType.USER_CONVERSATION

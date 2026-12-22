@@ -1,7 +1,6 @@
 import { executionIdentityFixture } from '../../../shared/testing/execution-identity.fixture'
 import { Observable, of } from 'rxjs'
 import { BadRequestException } from '@nestjs/common'
-import { ApiKeyBindingType } from '@xpert-ai/contracts'
 import type { AgentChatDispatchPayload, HandoffMessage } from '@xpert-ai/plugin-sdk'
 import {
     AGENT_CHAT_DISPATCH_ERROR_STEER_TARGET_NOT_RUNNING,
@@ -221,14 +220,10 @@ describe('AgentChatDispatchHandoffProcessor', () => {
                 ownerUserId: 'owner-user',
                 apiKeyUserId: 'assistant-tech-user',
                 requestedOrganizationId: 'org-1',
-                apiKey: expect.objectContaining({
-                    type: ApiKeyBindingType.ASSISTANT,
-                    entityId: 'xpert-id',
-                    userId: 'assistant-tech-user',
-                    organizationId: 'org-1'
-                })
+                resourceScope: { kind: 'assistant', xpertId: 'xpert-id' }
             })
         )
+        expect(capturedUser).not.toHaveProperty('apiKey')
         expect(capturedHeaders).toEqual(
             expect.objectContaining({
                 'tenant-id': 'tenant-id',

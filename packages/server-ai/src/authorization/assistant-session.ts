@@ -25,11 +25,6 @@ export function getPublicXpertSessionAssistantId() {
     return assistantId
 }
 
-/** Neither the visitor nor an explicitly delegated business user can be replaced by a technical account. */
-export function canAdoptAssistantPrincipal(principal: IApiPrincipal | null | undefined) {
-    return !isPublicVisitorSession(principal) && !principal?.requestedUserId
-}
-
 type Conversation = Pick<
     IChatConversation,
     'id' | 'threadId' | 'purpose' | 'projectId' | 'xpertId' | 'tenantId' | 'organizationId' | 'createdById'

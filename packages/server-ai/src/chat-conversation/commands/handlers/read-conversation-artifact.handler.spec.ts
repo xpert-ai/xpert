@@ -9,7 +9,7 @@ jest.mock('../../../authorization/assistant-conversation-access', () => ({
     assertPublicXpertSessionConversationAccess: jest.fn()
 }))
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { ApiKeyBindingType, SecretTokenBindingType, type IApiPrincipal } from '@xpert-ai/contracts'
+import { SecretTokenBindingType, type IApiPrincipal } from '@xpert-ai/contracts'
 import { Test, type TestingModule } from '@nestjs/testing'
 import { CommandBus, CqrsModule, QueryBus } from '@nestjs/cqrs'
 import { ForbiddenException, NotFoundException, GoneException, Injectable, Module } from '@nestjs/common'
@@ -127,8 +127,7 @@ describe('conversation artifact access through CommandBus', () => {
             requestedOrganizationId: 'org',
             resourceScope: { kind: 'assistant', xpertId: 'assistant' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'assistant',
+                resourceScope: { kind: 'assistant', xpertId: 'assistant' },
                 tenantId: 'tenant',
                 organizationId: 'org'
             }
@@ -142,7 +141,11 @@ describe('conversation artifact access through CommandBus', () => {
         { requestedOrganizationId: 'other' },
         {
             resourceScope: { kind: 'assistant', xpertId: 'other' },
-            apiKey: { type: ApiKeyBindingType.ASSISTANT, entityId: 'other', tenantId: 'tenant', organizationId: 'org' }
+            apiKey: {
+                resourceScope: { kind: 'assistant', xpertId: 'other' },
+                tenantId: 'tenant',
+                organizationId: 'org'
+            }
         }
     ])('rejects delegated credentials outside their tenant/organization/Assistant binding: %p', async (override) => {
         jest.mocked(RequestContext.currentApiPrincipal).mockReturnValue({
@@ -153,8 +156,7 @@ describe('conversation artifact access through CommandBus', () => {
             requestedOrganizationId: 'org',
             resourceScope: { kind: 'assistant', xpertId: 'assistant' },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'assistant',
+                resourceScope: { kind: 'assistant', xpertId: 'assistant' },
                 tenantId: 'tenant',
                 organizationId: 'org'
             },

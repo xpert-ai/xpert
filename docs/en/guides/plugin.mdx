@@ -334,7 +334,7 @@ options: {
 }
 ```
 
-When the host receives `runtimePrincipal.type = 'assistant'`, it uses `XpertPrincipalService` to ensure the target `xpert.userId` exists and runs the Agent as an internal `assistant` API principal. That principal has `apiKey.entityId = xpertId`, `apiKey.userId = xpert.userId`, and `requestedOrganizationId` from the target Xpert's actual organization scope.
+For `runtimePrincipal.type = 'assistant'`, the host uses `XpertPrincipalService` to load or create the target account. The internal principal carries `apiKeyUserId = xpert.userId`, `resourceScope: { kind: 'assistant', xpertId }` and the target organization in `requestedOrganizationId`. It has no backing API key.
 
 Plugins should also put channel audit fields in `options`, such as `integrationId`, `channelType`, `channelUserId`, and `sourceMessageLogIds`. The host persists these fields together with `runtimePrincipal.sourceIntegrationId` and the handoff trace into the root `xpert_agent_execution.metadata`, so Agent logs or run APIs can answer which Integration triggered a run.
 

@@ -116,12 +116,7 @@
       }
     </div>
     <div xpDialogActionGroup="inline" class="mt-4">
-      <button
-        z-button
-        type="button"
-        [zDisabled]="!resolvedBindingType() || !resolvedBindingId() || loading()"
-        (click)="createApiKey()"
-      >
+      <button z-button type="button" [zDisabled]="!target() || loading()" (click)="createApiKey()">
         <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         @if (isWorkspaceBinding()) {
           {{ 'XP.Xpert.CreateWorkspaceSecretKey' | translate: { Default: 'Create workspace secret key' } }}

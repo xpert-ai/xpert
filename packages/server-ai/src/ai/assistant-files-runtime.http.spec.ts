@@ -5,7 +5,7 @@ import { ConfigService } from '@nestjs/config'
 import { Reflector, RouterModule } from '@nestjs/core'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { ApiKeyBindingType, IApiPrincipal, IUser, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { IApiPrincipal, IUser, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext, RequestContextMiddleware } from '@xpert-ai/plugin-sdk'
 import { User, ViewExtensionService } from '@xpert-ai/server-core'
 import type { Request } from 'express'
@@ -208,8 +208,8 @@ describe('workspace file HTTP authentication', () => {
                 resourceScope: { kind: 'assistant', xpertId: assistantId },
                 apiKey: {
                     token: '',
-                    type: ApiKeyBindingType.ASSISTANT,
-                    entityId: assistantId,
+                    userId: user.id,
+                    resourceScope: { kind: 'assistant', xpertId: assistantId },
                     tenantId: user.tenantId,
                     organizationId: 'org-1'
                 }
