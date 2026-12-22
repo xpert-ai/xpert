@@ -34,6 +34,7 @@ import { UserOrganizationModule } from './user-organization/user-organization.mo
 import { UserGroupModule } from './user-group/user-group.module'
 import { UserModule } from './user/index'
 import { IntegrationModule } from './integration/integration.module'
+import { ClientApiKeyService } from './client/client-api-key.service'
 import { ApiKeyModule } from './api-key/api-key.module'
 import { HealthModule } from './health'
 import { ViewExtensionModule } from './view-extension/view-extension.module'
@@ -109,6 +110,7 @@ import { BusinessAreaModule } from './business-area'
 	controllers: [AppController],
 	providers: [
 		AppService,
+		ClientApiKeyService,
 		PluginWebhookCredentialService,
 		{
 			provide: PLUGIN_WEBHOOK_CREDENTIAL_SERVICE_TOKEN,
@@ -119,6 +121,6 @@ import { BusinessAreaModule } from './business-area'
 			useExisting: PluginWebhookCredentialService
 		}
 	],
-	exports: []
+	exports: [ClientApiKeyService]
 })
 export class ServerAppModule {}

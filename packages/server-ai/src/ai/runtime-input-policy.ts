@@ -1,4 +1,5 @@
-import { assistantRuntimeCredential, isPublicVisitorSession } from '@xpert-ai/server-core'
+import { isPublicVisitorSession } from '@xpert-ai/server-core'
+import { assistantRuntimeCredential } from '../xpert/shared/assistant-runtime-credential'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { BadRequestException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'

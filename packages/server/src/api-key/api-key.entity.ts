@@ -1,4 +1,4 @@
-import { ApiKeyBindingType, IApiKey } from '@xpert-ai/contracts'
+import { ApiPrincipalResourceScope, IApiKey } from '@xpert-ai/contracts'
 import { ApiProperty } from '@nestjs/swagger'
 import { IsString, IsOptional } from 'class-validator'
 import { differenceInMinutes } from 'date-fns'
@@ -6,10 +6,11 @@ import { AfterLoad, Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm
 import { TenantOrganizationBaseEntity, User } from '../core/entities/internal'
 
 @Entity('api_key')
-@Index('IDX_api_key_personal_token', ['token'], { unique: true, where: `"type" = 'user'` })
+@Index('IDX_api_key_token', ['token'], { unique: true })
+@Index('IDX_api_key_user', ['tenantId', 'organizationId', 'userId'])
+@Index('IDX_api_key_scope', ['tenantId', 'organizationId', 'resourceScope'])
 export class ApiKey extends TenantOrganizationBaseEntity implements IApiKey {
 	@ApiProperty({ type: () => String })
-	@Index()
 	@Column()
 	token: string
 
@@ -25,19 +26,8 @@ export class ApiKey extends TenantOrganizationBaseEntity implements IApiKey {
 	@Column({ nullable: true })
 	name?: string
 
-	@ApiProperty({ type: () => String })
-	/**
-	 * Stable binding kind for resolving the human or resource principal behind this key.
-	 */
-	@Column({ type: 'varchar', nullable: true })
-	type?: ApiKeyBindingType
-
-	/**
-	 * Stable binding target used together with `type` to resolve the principal.
-	 */
-	@ApiProperty({ type: () => String })
-	@Column({ nullable: true })
-	entityId?: string
+	@Column({ type: 'jsonb', nullable: true })
+	resourceScope: ApiPrincipalResourceScope | null
 
 	@ApiProperty({
 		type: 'string',
@@ -63,14 +53,10 @@ export class ApiKey extends TenantOrganizationBaseEntity implements IApiKey {
 	})
 	lastUsedAt?: Date
 
-	/**
-	 * Bound principal: a fixed human owner for USER keys, otherwise the technical principal.
-	 * USER bindings must also match entityId; resource bindings prefer this explicit principal.
-	 */
-	@Column({ nullable: true })
-	userId?: string
+	@Column({ type: 'uuid' })
+	userId: string
 
-	@ManyToOne(() => User, { nullable: true })
+	@ManyToOne(() => User, { nullable: false })
 	@JoinColumn()
 	user?: User
 

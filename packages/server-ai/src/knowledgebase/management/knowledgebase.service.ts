@@ -31,12 +31,8 @@ import {
     normalizeKnowledgebaseFAQRecall
 } from '@xpert-ai/contracts'
 
-import {
-    assistantRuntimeCredential,
-    isPublicVisitorSession,
-    IntegrationService,
-    PaginationParams
-} from '@xpert-ai/server-core'
+import { isPublicVisitorSession, IntegrationService, PaginationParams } from '@xpert-ai/server-core'
+import { assistantRuntimeCredential } from '../../xpert/shared/assistant-runtime-credential'
 import { InjectQueue } from '@nestjs/bull'
 import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { Queue } from 'bull'

@@ -1,4 +1,4 @@
-import { ApiKeyBindingType, IApiPrincipal, IUser } from '@xpert-ai/contracts'
+import { IApiPrincipal, IUser } from '@xpert-ai/contracts'
 import { environment as env } from '@xpert-ai/server-config'
 import { decode, verify, type JwtPayload } from 'jsonwebtoken'
 import { RequestContext } from '../core/context'
@@ -47,8 +47,8 @@ describe('LocalOutboundActorTokenProvider', () => {
 			apiKey: {
 				id: 'api-key-1',
 				token: 'redacted',
-				type: ApiKeyBindingType.ASSISTANT,
-				entityId: 'xpert-1'
+				userId: 'technical-user-1',
+				resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
 			},
 			apiKeyUserId: 'technical-user-1',
 			requestedUserId: 'user-1'
@@ -98,8 +98,7 @@ describe('LocalOutboundActorTokenProvider', () => {
 			xpert_id: 'xpert-1',
 			principal_type: 'api_key',
 			api_key_id: 'api-key-1',
-			api_key_type: ApiKeyBindingType.ASSISTANT,
-			api_key_entity_id: 'xpert-1',
+
 			technical_user_id: 'technical-user-1',
 			requested_user_id: 'user-1'
 		})

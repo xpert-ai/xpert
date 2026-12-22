@@ -14,8 +14,9 @@ describe('api-key principal helpers', () => {
 				token: 'sk-x-token',
 				tenantId: 'tenant-1',
 				userId: 'api-user-1',
+				resourceScope: null,
 				createdById: 'owner-user-1'
-			} as any,
+			},
 			{
 				actingUser: {
 					id: 'end-user-1',
@@ -87,33 +88,21 @@ describe('api-key principal helpers', () => {
 	})
 })
 
-describe('normalized principal resource audiences', () => {
+describe('persisted resource audiences', () => {
 	it.each([
-		['assistant', { kind: 'assistant', xpertId: 'target' }],
-		['workspace', { kind: 'workspace', workspaceId: 'target' }]
-	] as const)('normalizes persisted %s bindings once during authentication', (type, resourceScope) => {
-		const principal = buildApiKeyPrincipal({ token: 'test-only', type, entityId: ' target ' } as Parameters<
-			typeof buildApiKeyPrincipal
-		>[0])
-		expect(principal.resourceScope).toEqual(resourceScope)
+		{ kind: 'assistant', xpertId: 'target' },
+		{ kind: 'workspace', workspaceId: 'target' },
+		{ kind: 'knowledgebase', knowledgebaseId: 'target' },
+		null
+	] as const)('restores only the stored scope %j', (resourceScope) => {
+		const user = { id: 'actor', tenantId: 'tenant' }
+		const principal = buildApiKeyPrincipal({
+			token: 'fixture',
+			userId: user.id,
+			user,
+			tenantId: user.tenantId,
+			resourceScope
+		})
+		expect(principal.resourceScope).toEqual(resourceScope ?? undefined)
 	})
-	it.each(['integration', 'client'] as const)(
-		'does not turn %s technical identity into a resource audience',
-		(type) => {
-			const principal = buildApiKeyPrincipal({ token: 'test-only', type, entityId: 'target' } as Parameters<
-				typeof buildApiKeyPrincipal
-			>[0])
-			expect(principal.resourceScope).toBeUndefined()
-		}
-	)
-	it.each(['assistant', 'workspace'] as const)(
-		'rejects an empty %s binding instead of restoring an unscoped principal',
-		(type) => {
-			expect(() =>
-				buildApiKeyPrincipal({ token: 'test-only', type, entityId: ' ' } as Parameters<
-					typeof buildApiKeyPrincipal
-				>[0])
-			).toThrow()
-		}
-	)
 })

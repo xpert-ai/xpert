@@ -16,7 +16,6 @@ import { EmojiAvatarComponent } from 'apps/cloud/src/app/@shared/avatar'
 import { injectParams } from 'ngxtension/inject-params'
 import { catchError, EMPTY } from 'rxjs'
 import {
-  ApiKeyBindingType,
   getErrorMessage,
   injectHelpWebsite,
   IKnowledgebase,
@@ -229,8 +228,8 @@ export class KnowledgebaseComponent {
         backdropClass: 'backdrop-blur-xs-black',
         panelClass: 'xp-overlay-pane-dialog',
         data: {
-          id: this.knowledgebase().id,
-          type: ApiKeyBindingType.KNOWLEDGEBASE
+          kind: 'knowledgebase',
+          knowledgebaseId: this.knowledgebase().id
         }
       })
       .closed.subscribe({

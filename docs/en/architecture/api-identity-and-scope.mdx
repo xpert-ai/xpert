@@ -4,16 +4,58 @@ title: 'API identity and request scope'
 
 When an API request fails, identify the acting user, the selected scope and the resource in that order. The credential owner, acting user and billing account can differ. Correlate the tenant, organization, user, Assistant and request ID before attributing a charge.
 
-## How the host resolves identity
+## API key identity and resource scope
 
-| Entry point         | Identity                                                                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Personal API key    | Restricted to the bound user. A different requested user is rejected.                                                                                               |
-| Resource API key    | Loads the active bound user first. Unbound integrations and clients resolve a technical user from the entity. The compatibility fallback reloads the creator by ID. |
-| Client secret       | Checks expiry and revocation first. Explicit bindings follow their type. Legacy untyped secrets and API key bindings use the referenced key and the secret creator. |
-| Assistant execution | The technical user has the identifier `xpert:<id>`. An explicit business user is preserved. Access to the particular Assistant is checked separately.               |
+Every active key has a required `userId` for its human or service account. `createdById` records the issuer for auditing. Authentication checks the account, tenant, expiration and revocation, then restores the stored `resourceScope`. Missing or inactive accounts and malformed scopes fail authentication.
 
-Integration and client identities reuse the tenant's communication user under `integration:<id>` and `client:<entityId>`. Rotating a key does not require a new technical account for the same entity. On the resource key path, `x-principal-user-id` identifies the requested user within the tenant. The header grants no resource access on its own.
+A scope limits the resources the credential can address. A null scope adds no single-resource restriction. Role grants, organization membership and operation checks still apply.
+
+| Credential     | Bound identity at issuance                             | Scope and limits                                                                                                 |
+| -------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Personal       | Signed-in human                                        | `null`. No delegation or ChatKit session issuance                                                                |
+| Assistant      | Communication account from `xpert.userId`              | `{ kind: 'assistant', xpertId }`. Runtime checks publication, account binding and access                         |
+| Workspace      | Issuer with management access                          | `{ kind: 'workspace', workspaceId }`. Current workspace permissions apply                                        |
+| Knowledge base | Issuer with write access                               | `{ kind: 'knowledgebase', knowledgebaseId }`. Only this library and its documents. Cannot create another library |
+| Integration    | Communication account from `integration.userId`        | `null`. Deleting the integration revokes its service keys                                                        |
+| Client         | Tenant communication account for `client:<clientCode>` | `null`. Trusted server-side issuance only                                                                        |
+
+Assistant, Integration and Client issuers prepare the service account before issuing a key and can reuse it during rotation. Only keys bound to a service account may specify a different human user in `x-principal-user-id`. Tenant and account checks and the original resource boundary still apply. Personal, workspace and knowledge base keys always act as the bound user. Project and conversation scopes remain limited to short-lived credentials.
+
+### Issuance, authentication and resource authorization
+
+The shared `IApiKey` contract requires `userId: string` and `resourceScope: ApiPrincipalResourceScope | null`. The former `type` and `entityId` fields have been removed. Clients cannot supply or override either new field when requesting a key.
+
+For an Assistant, `server-ai` checks the issuer's authoring access, resolves or creates the communication account and passes its ID and the Assistant scope to `ApiKeyService.create`. The shared `server` package stores credentials, validates them and loads the account. Authentication requires no Assistant lookup or resource type allowlist. When the caller uses the Assistant, `server-ai` checks the target, publication status and access rights. Changes to resource permissions take effect even while a key remains valid.
+
+## Issue, list and revoke keys
+
+Manage keys on the Assistant API page, in workspace settings or on the knowledge base API page. Resource administrators need key management permission and access to the target. Keep the same tenant and organization context for all operations.
+
+| Owner          | Management path                     |
+| -------------- | ----------------------------------- |
+| Assistant      | `/api/xpert/:id/api-keys`           |
+| Workspace      | `/api/xpert-workspace/:id/api-keys` |
+| Knowledge base | `/api/knowledgebase/:id/api-keys`   |
+| Integration    | `/api/integration/:id/api-keys`     |
+| Personal       | `/api/api-key/personal`             |
+
+Use `GET` on a resource path to list unrevoked keys, `POST` to issue a key and `DELETE <path>/:keyId` to revoke one. A resource creation request accepts an empty object or optional `name` and ISO `validUntil` with a time zone. The server derives the account and scope. To change either, issue a replacement and revoke the original. The generic resource CRUD endpoints have been removed.
+
+Personal keys keep their own name and lifetime options. The `sk-user-` secret appears once at creation. The server stores a digest and a display prefix. Resource and service keys use `sk-x-`. Keep long-lived credentials on your backend.
+
+## Client secrets, plugins and queued work
+
+An API-key-backed client secret references its parent key by ID. Authentication rechecks the parent, its account, expiration and revocation, and preserves the original scope. The business actor is fixed at issuance. Other client secrets use their own grants.
+
+Plugins should read `RequestContext.currentApiPrincipal()?.resourceScope`. Internal agent dispatch, webhooks and standalone client secrets may carry identity and scope without an `apiKey`. Outbound actor tokens retain the real key ID and omit `api_key_type` and `api_key_entity_id`. Queue snapshots carry identity and scope metadata without tokens.
+
+## Upgrade and reissue credentials
+
+The upgrade invalidates **all existing credentials** in `api_key`, including personal keys, keys with an existing user and their derived sessions. Separate Model Gateway and MCP credentials are unaffected.
+
+1. Inventory callers and upgrade plugins and clients that depend on the old `IApiKey` fields or `ApiKeyBindingType`. Stop old API and worker processes before the cutover.
+2. Apply the managed migration `core.api-key.20261222010000-principal-resource-scope` during deployment. It archives only IDs, tenant, organization, creator and timestamps, retires existing credentials and removes the legacy binding columns. The new schema requires `userId` and stores `resourceScope` as JSONB. Old tokens cannot be recovered.
+3. Start the new version, issue replacements, update callers and establish new sessions. Legacy queue delegations are rejected. Check for previous side effects before submitting work again.
 
 ## Select a scope
 

@@ -582,10 +582,6 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
     return this.httpClient.put<void>(this.apiBaseUrl + `/${id}/app`, app)
   }
 
-  ensurePrincipalUser(id: string) {
-    return this.httpClient.post<{ userId: string }>(this.apiBaseUrl + `/${id}/principal-user`, {})
-  }
-
   getByPrincipalUser(userId: string) {
     return this.httpClient.get<IXpertPrincipalReference | null>(this.apiBaseUrl + `/principal-users/${userId}`)
   }

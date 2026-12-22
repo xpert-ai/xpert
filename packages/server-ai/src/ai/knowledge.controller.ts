@@ -1,7 +1,6 @@
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { Permissions } from '@xpert-ai/server-core'
-import { IApiKey } from '@xpert-ai/contracts'
-import { ApiKeyOrClientSecretAuthGuard, ApiKeyDecorator, Public, TransformInterceptor } from '@xpert-ai/server-core'
+import { ApiKeyOrClientSecretAuthGuard, Public, TransformInterceptor } from '@xpert-ai/server-core'
 import {
     Body,
     Controller,
@@ -21,7 +20,7 @@ import { In } from 'typeorm'
 import { KnowledgeDocument } from '../core/entities/internal'
 import { KnowledgeDocumentService } from '../knowledge-document/document.service'
 import { KnowledgebaseService } from '../knowledgebase/management/knowledgebase.service'
-import { KnowledgebaseOwnerGuard } from './guards/knowledgebase'
+import { KnowledgebaseOperation } from './guards/knowledgebase'
 import { CreateKnowledgebaseDTO } from '../knowledgebase/dto'
 
 /**
@@ -53,7 +52,7 @@ export class KnowledgesController {
         return this.kbService.create(body)
     }
 
-    @UseGuards(KnowledgebaseOwnerGuard)
+    @KnowledgebaseOperation()
     @Put(':id')
     @ApiBody({
         type: CreateKnowledgebaseDTO,
@@ -64,14 +63,14 @@ export class KnowledgesController {
         return this.kbService.updateKnowledgebase(id, body)
     }
 
-    @UseGuards(KnowledgebaseOwnerGuard)
+    @KnowledgebaseOperation()
     @Delete(':id')
-    async deleteKnowledgebase(@Param('id') id: string, @ApiKeyDecorator() apiKey: IApiKey) {
+    async deleteKnowledgebase(@Param('id') id: string) {
         await this.kbService.assertKnowledgebaseWriteAccess(id)
         return this.kbService.delete(id)
     }
 
-    @UseGuards(KnowledgebaseOwnerGuard)
+    @KnowledgebaseOperation()
     @Post(':id/bulk')
     @ApiBody({
         type: [KnowledgeDocument],
@@ -85,14 +84,14 @@ export class KnowledgesController {
         return await this.docService.createBulk(documents)
     }
 
-    @UseGuards(KnowledgebaseOwnerGuard)
+    @KnowledgebaseOperation()
     @Post(':id/process')
     async start(@Param('id') id: string, @Body() ids: string[]) {
         await this.docService.assertDocumentsWriteAccessInKnowledgebase(ids, id)
         return this.docService.startProcessing(ids, id)
     }
 
-    @UseGuards(KnowledgebaseOwnerGuard)
+    @KnowledgebaseOperation()
     @Get(':id/status')
     async getStatus(@Param('id') knowledgebaseId: string, @Query('ids') _ids: string) {
         const ids = _ids.split(',').map((id) => id.trim())

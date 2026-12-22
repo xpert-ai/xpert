@@ -1,3 +1,5 @@
+import { ApiKeyModule } from '@xpert-ai/server-core'
+import { KnowledgebaseApiKeyController } from './knowledgebase-api-key.controller'
 import { KnowledgeProcessingLifecycleModule } from '../../knowledge-document/processing-lifecycle.module'
 import { KnowledgebaseRebuildRecoveryController } from '../embedding/knowledgebase-rebuild-recovery.controller'
 import { TenantLibraryAccessService } from '../tenant-library/tenant-library-access.service'
@@ -84,6 +86,7 @@ import { KeywordTitleSubscriber } from '../analyzer/keyword-title.subscriber'
 
 @Module({
     imports: [
+        ApiKeyModule,
         KnowledgeProcessingLifecycleModule,
         XpertProjectAccessModule,
         RagVStoreModule,
@@ -120,6 +123,7 @@ import { KeywordTitleSubscriber } from '../analyzer/keyword-title.subscriber'
         )
     ],
     controllers: [
+        KnowledgebaseApiKeyController,
         KnowledgebaseRebuildRecoveryController,
         KnowledgebaseController,
         KnowledgeFAQController,

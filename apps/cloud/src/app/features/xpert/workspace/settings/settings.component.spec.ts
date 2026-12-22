@@ -19,8 +19,7 @@ jest.mock('./members/members.component', () => {
 jest.mock('../../xpert/develop', () => {
   const { Component, input } = require('@angular/core')
   class XpertDevelopApiKeyComponent {
-    bindingType = input()
-    bindingId = input()
+    workspaceId = input()
     subjectName = input()
     showCloseButton = input()
   }

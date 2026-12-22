@@ -1,3 +1,5 @@
+import { ApiKeyModule } from '../api-key/api-key.module'
+import { IntegrationApiKeyController } from './integration-api-key.controller'
 import { forwardRef, Module } from '@nestjs/common'
 import { DiscoveryModule, RouterModule } from '@nestjs/core'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -19,6 +21,7 @@ import { ResolveConnectorIntegrationHandler } from './connector-app/resolve-conn
 
 @Module({
 	imports: [
+		ApiKeyModule,
 		RedisModule,
 		RouterModule.register([{ path: '/integration', module: IntegrationModule }]),
 		TypeOrmModule.forFeature([Integration]),
@@ -27,7 +30,12 @@ import { ResolveConnectorIntegrationHandler } from './connector-app/resolve-conn
 		DiscoveryModule,
 		CqrsModule
 	],
-	controllers: [IntegrationSharingController, IntegrationController, IntegrationQrController],
+	controllers: [
+		IntegrationApiKeyController,
+		IntegrationSharingController,
+		IntegrationController,
+		IntegrationQrController
+	],
 	providers: [
 		IntegrationService,
 		ConnectorAppIntegrationService,

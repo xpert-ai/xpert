@@ -5,13 +5,7 @@ jest.mock('../installations/agent-plugin-installations.service', () => ({ AgentP
 import { ModuleRef } from '@nestjs/core'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
-import {
-    ApiKeyBindingType,
-    SecretTokenBindingType,
-    IXpert,
-    IWFNMiddleware,
-    WorkflowNodeTypeEnum
-} from '@xpert-ai/contracts'
+import { SecretTokenBindingType, IXpert, IWFNMiddleware, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
 import { AgentPluginService } from '../packages/agent-plugin.service'
 import { RuntimeResourceService } from './runtime-resource.service'
 import { ChatConversationService } from '../../chat-conversation/conversation.service'
@@ -204,7 +198,11 @@ describe('runtime resource authorization and persistence', () => {
                 principalType,
                 clientSecretBindingType: SecretTokenBindingType.API_KEY,
                 resourceScope: { kind: 'assistant', xpertId: 'other-assistant' },
-                apiKey: { token: 'test-only', type: ApiKeyBindingType.ASSISTANT, entityId: 'other-assistant' }
+                apiKey: {
+                    token: 'test-only',
+                    userId: 'actor',
+                    resourceScope: { kind: 'assistant', xpertId: 'other-assistant' }
+                }
             })
             await expect(service.catalog('assistant', {})).rejects.toBeInstanceOf(ForbiddenException)
             await expect(service.resolve('assistant', selection)).rejects.toBeInstanceOf(ForbiddenException)
@@ -223,8 +221,8 @@ describe('runtime resource authorization and persistence', () => {
     it('allows the bound Assistant and its separately authorized expert resources', async () => {
         jest.spyOn(RequestContext, 'currentApiKey').mockReturnValue({
             token: 'test-only',
-            type: ApiKeyBindingType.ASSISTANT,
-            entityId: 'assistant'
+            userId: 'actor',
+            resourceScope: { kind: 'assistant', xpertId: 'assistant' }
         })
         find.mockResolvedValue({
             ...binding,
