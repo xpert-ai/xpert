@@ -223,6 +223,7 @@ describe('PluginApplicationService', () => {
                 }
             }
         ])
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
         const cards = await service.getCards()
         expect((await service.managementCards('organization'))[0].application.scope).toBe('organization')
         expect((await service.managementCards('personal'))[0].application.scope).toBe('personal')

@@ -11,12 +11,14 @@ export function ApplicationUpdate({
     updateFocus,
     disabled,
     labels: { t, text },
+    onBusy,
     onComplete
 }: {
     item: ApplicationOverview
     updateFocus?: number
     disabled?: boolean
     labels: Labels
+    onBusy?: (sending: boolean) => void
     onComplete: () => void
 }) {
     const { pluginName, appName, scope: installationScope } = item.application
@@ -43,6 +45,9 @@ export function ApplicationUpdate({
         button.current?.focus()
         button.current?.scrollIntoView({ block: 'center' })
     }, [updateFocus, disabled, loading, sending])
+    useEffect(() => {
+        onBusy?.(sending)
+    }, [sending, onBusy])
     const running = sending || receipt?.status === 'running'
     return (
         <section className="space-y-2 text-sm lg:text-right">

@@ -47,9 +47,9 @@ const detail = {
 }
 const tenant = { ...detail, preflight: { reason: 'organization_scope_required' } }
 describe('Marketplace detail and shared application host', () => {
-  const scope = { key: signal('one'), organizationName: signal('North'), choose: jest.fn() }
+  const scope = { isTenant: signal(false), key: signal('one'), organizationName: signal('North'), choose: jest.fn() }
   const dialog = { open: jest.fn() }
-  const api = { getDetail: jest.fn(), managementDetail: jest.fn(), refreshResources: jest.fn() }
+  const api = { teamEntry: jest.fn(), getDetail: jest.fn(), managementDetail: jest.fn(), refreshResources: jest.fn() }
   const router = { navigate: jest.fn() }
   const render = async (setup = false, installationScope?: string) => {
     TestBed.configureTestingModule({
@@ -78,7 +78,8 @@ describe('Marketplace detail and shared application host', () => {
     const fixture = TestBed.createComponent(ApplicationDetailComponent)
     const settle = async () => {
       fixture.detectChanges()
-      await fixture.whenStable()
+      // Let the team lookup and the chained detail and management promises settle.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
       fixture.detectChanges()
       await fixture.whenStable()
     }
@@ -87,11 +88,42 @@ describe('Marketplace detail and shared application host', () => {
   }
   beforeEach(() => {
     jest.clearAllMocks()
+    api.teamEntry.mockReset().mockReturnValue(of({ installed: false }))
     api.getDetail.mockReset().mockReturnValue(of(detail))
     api.managementDetail.mockReset().mockReturnValue(of({ state: 'new', canReset: false }))
     scope.key.set('one')
   })
-  afterEach(() => TestBed.resetTestingModule())
+  afterEach(() => {
+    jest.restoreAllMocks()
+    TestBed.resetTestingModule()
+  })
+
+  it('uses the team dialog without fetching privileged details for an installed organization app', async () => {
+    api.teamEntry.mockReturnValueOnce(of({ installed: true }))
+    const { view } = await render(false, 'organization')
+    expect(view.team()).toEqual({ pluginName: 'plugin', appName: 'app', installationScope: 'organization' })
+    expect(api.getDetail).not.toHaveBeenCalled()
+    expect(api.managementDetail).not.toHaveBeenCalled()
+    expect(view.setupOpen()).toBe(false)
+  })
+
+  it('protects team edits during navigation and unload and avoids a second prompt on confirmed close', async () => {
+    api.teamEntry.mockReturnValueOnce(of({ installed: true }))
+    const { view } = await render(false, 'organization')
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    expect(view.canLeave()).toBe(true)
+    view.dialogEdits = { dirty: true, saving: false }
+    expect(view.canLeave()).toBe(false)
+    expect(view.canLeave()).toBe(true)
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    view.dialogEdits = { dirty: true, saving: true }
+    expect(view.canLeave()).toBe(false)
+    view.closeTeam()
+    expect(view.canLeave()).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(2)
+  })
   it('directs setup links to a single app and clears the query parameter on finish', async () => {
     const { view } = await render(true)
     expect(view.setupOpen()).toBe(true)

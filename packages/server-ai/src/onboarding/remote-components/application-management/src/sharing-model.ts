@@ -27,6 +27,8 @@ export type Roles = NonNullable<PluginApplicationDetail['roleAssignments']>
 export function requestsSharing(detail: PluginApplicationDetail, scope: PluginApplicationScope, settingsOnly = false) {
     return (
         !settingsOnly &&
+        detail.status.status !== 'ready' &&
+        detail.status.status !== 'degraded' &&
         scope === 'organization' &&
         detail.application.scope === scope &&
         detail.status.initializationAccess === 'allowed' &&

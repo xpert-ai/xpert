@@ -15,6 +15,10 @@ export function modulePanelLinks(kind: CloudMenuData['panel'], access: SidebarMo
     icon
   })
   switch (kind) {
+    case 'applications': {
+      const app = exploreLinks.applications
+      return [{ ...item(app.id, app.label, app.fallback, '/explore', app.icon), queryParams: app.params }]
+    }
     case 'evolution':
       return [
         item('overview', 'XP.AgentEvolution.TabOverview', 'Overview', '/agent-evolution/overview', 'huge-dashboard'),

@@ -44,7 +44,11 @@ export const directoryStates = [
   'failed'
 ] as const satisfies readonly ApplicationState[]
 export function isListed(status?: Status) {
-  return status?.status === 'ready' || status?.initializationAccess !== 'role_required'
+  return (
+    status?.status === 'ready' ||
+    (status?.status === 'degraded' && status.installationScope === 'organization') ||
+    status?.initializationAccess !== 'role_required'
+  )
 }
 
 export function applicationState(status?: Status): ApplicationState {

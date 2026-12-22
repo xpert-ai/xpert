@@ -116,17 +116,33 @@ describe('application management setup dialog', () => {
         expect(toolSelections(detail, { file: 'gone' })).toBeUndefined()
         expect(toolSelections(detail, { file: 'valid' })).toEqual([{ key: 'file', toolsetId: 'valid' }])
     })
-    it('loads the server sharing capabilities for editable organization roles on both install and reconfigure', () => {
+    it('loads recipient controls for initial organization setup only', () => {
         const detail = application()
         expect(requestsSharing(detail, 'organization')).toBe(false)
         detail.roleAssignments = { 'assistant:primary': { roleKey: null, appointmentId: null } }
         expect(requestsSharing(detail, 'organization')).toBe(true)
-        detail.status.status = 'ready'
+        detail.status.status = 'configuring'
         expect(requestsSharing(detail, 'organization')).toBe(true)
+        for (const status of ['ready', 'degraded'] as const) {
+            detail.status.status = status
+            expect(requestsSharing(detail, 'organization')).toBe(false)
+        }
+        detail.status.status = 'not_installed'
         expect(requestsSharing(detail, 'organization', true)).toBe(false)
         expect(requestsSharing(detail, 'personal')).toBe(false)
         detail.status.initializationAccess = 'organization_required'
         expect(requestsSharing(detail, 'organization')).toBe(false)
+    })
+    it('keeps roles separate from maintenance while retaining the complete first-install wizard', () => {
+        const detail = application([reader])
+        detail.composition = [{ key: 'assistant:primary', kind: 'assistant', title: 'Assistant' }]
+        expect(pagesFor(detail)).toEqual(['check', 'models', 'integrations', 'roles'])
+        detail.status.status = 'ready'
+        expect(pagesFor(detail, 'roles')).toEqual(['roles'])
+        expect(pagesFor(detail, 'maintenance')).toEqual(['check'])
+        detail.status.status = 'degraded'
+        expect(pagesFor(detail, 'roles')).toEqual(['roles'])
+        expect(pagesFor(detail, 'maintenance')).toEqual(['check', 'models', 'integrations'])
     })
     it('does not transfer recipients to a replacement role and restores saved recipients on undo', () => {
         const roles = { primary: { roleKey: 'reader', appointmentId: 'original' } }

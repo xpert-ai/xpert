@@ -229,7 +229,11 @@ export function getSettingsMenuItems(scopeLevel: RequestScopeLevel): SettingsMen
   return items.filter((item) => matchesScope(item.scopeContext ?? 'dual-scope', scopeLevel))
 }
 
-export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganization | null): CloudMenuItem[] {
+export function getFeatureMenus(
+  scopeLevel: RequestScopeLevel,
+  _org: IOrganization | null,
+  applicationsOnly = false
+): CloudMenuItem[] {
   void _org
 
   const menus: ScopedMenuItem[] = [
@@ -273,13 +277,15 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
       icon: 'huge-discover-circle',
       link: '/explore',
       pathMatch: 'prefix',
-      scopeContext: 'dual-scope',
+      scopeContext: applicationsOnly ? 'organization-only' : 'dual-scope',
       data: {
         translationKey: 'Explore',
         sidebarSection: 'explore',
-        panel: 'explore',
+        panel: applicationsOnly ? 'applications' : 'explore',
         featureKey: AiFeatureEnum.FEATURE_XPERT,
-        permissionKeys: [AIPermissionsEnum.XPERT_EDIT]
+        permissionKeys: applicationsOnly
+          ? [AIPermissionsEnum.CHAT_VIEW, AIPermissionsEnum.APPLICATION_INSTALL]
+          : [AIPermissionsEnum.XPERT_EDIT]
       }
     },
     {

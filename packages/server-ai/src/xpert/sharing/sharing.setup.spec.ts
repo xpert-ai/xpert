@@ -300,6 +300,35 @@ describe('Application setup uses the Assistant sharing ACL', () => {
         )
     })
 
+    it('commits individual and group changes together, rejecting stale groups and inactive users', async () => {
+        const { groupRevision: revision } = await service.get('assistant')
+        await service.saveSelection('assistant', {
+            add: ['reviewer'],
+            remove: [],
+            groups: { groupIds: ['team'], revision }
+        })
+        const saved = await service.get('old')
+        expect(saved.users.map((user) => user.id)).toEqual(['reviewer'])
+        expect(saved.groups.map((group) => group.id)).toEqual(['team'])
+        await expect(
+            service.saveSelection('old', { add: [], remove: ['reviewer'], groups: { groupIds: [], revision } })
+        ).rejects.toThrow(ConflictException)
+        await expect(
+            service.saveSelection('assistant', {
+                add: ['disabled'],
+                remove: ['reviewer'],
+                groups: { groupIds: [], revision: saved.groupRevision }
+            })
+        ).rejects.toThrow()
+        expect(await service.get('old')).toMatchObject({ users: saved.users, groups: saved.groups })
+        await service.saveSelection('old', {
+            add: ['manual'],
+            remove: ['reviewer'],
+            groups: { groupIds: [], revision: saved.groupRevision }
+        })
+        expect(await service.get('assistant')).toMatchObject({ users: [{ id: 'manual' }], groups: [] })
+    })
+
     it('locks installations before the family and protects new manual user grants across versions', async () => {
         await provision()
         jest.mocked(EntityManager.prototype.query).mockClear()

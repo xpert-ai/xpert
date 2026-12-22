@@ -27,7 +27,12 @@ describe('assistant sharing module boundary', () => {
         await expect(
             module.get(CommandBus).execute(new GrantAssistantAccessCommand('assistant', 'recipient'))
         ).resolves.toEqual({ groupId: 'group' })
-        expect(grant).toHaveBeenCalledWith('assistant', ['recipient'], UserGroupManagedByEnum.XPERT_MARKETPLACE)
+        expect(grant).toHaveBeenCalledWith(
+            'assistant',
+            ['recipient'],
+            UserGroupManagedByEnum.XPERT_MARKETPLACE,
+            undefined
+        )
         await module.close()
     })
 })

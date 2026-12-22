@@ -21,7 +21,10 @@ import {
 export async function loadSharing(input: PluginApplicationSetupInput) {
     return grants.parse(await action('role-sharing', input))
 }
+export type InstalledExpert = { key: string; name: string; avatar: string; primary: boolean }
+
 export function RolesPage({
+    experts,
     input,
     labels,
     detail,
@@ -31,6 +34,7 @@ export function RolesPage({
     setRoles,
     setRecipients
 }: {
+    experts?: InstalledExpert[]
     input: PluginApplicationSetupInput
     labels: Labels
     detail: PluginApplicationDetail
@@ -44,6 +48,11 @@ export function RolesPage({
     const original = detail.roleAssignments ?? {}
     return (
         <>
+            {experts && (
+                <p className="text-sm text-muted-foreground">
+                    {t(Object.keys(roles).length ? 'roleAssignmentHint' : 'noRoleAssignments')}
+                </p>
+            )}
             {sharing && (
                 <p className="text-sm text-muted-foreground">
                     {t(sharing.canManage ? 'sharingHint' : 'sharingDenied')}
@@ -52,9 +61,10 @@ export function RolesPage({
             {detail.composition
                 .filter((member) => member.kind === 'assistant')
                 .map(({ key, title }) => {
+                    const expert = experts?.find((item) => item.key === key)
                     const assignment = roles[key]
                     const options = detail.roleChoices?.[key]
-                    if (!assignment || !options)
+                    if (!expert && (!assignment || !options))
                         return (
                             <div key={key} className="flex items-center gap-2">
                                 <Users className="size-4" />
@@ -63,27 +73,58 @@ export function RolesPage({
                         )
                     const selected = recipients[key] ?? { users: [], groups: [] }
                     return (
-                        <div className="space-y-3" key={key}>
-                            <Choice
-                                id={key}
-                                label={text(title)}
-                                placeholder={t('unavailableRole')}
-                                options={[
-                                    { id: 'none', label: t('noRole') },
-                                    ...options.map((o) => ({ id: o.key, label: text(o.title) }))
-                                ]}
-                                value={assignment.roleKey ?? 'none'}
-                                update={(id) => {
-                                    const roleKey = id === 'none' ? null : id
-                                    if (roleKey === assignment.roleKey) return
-                                    setRecipients({ ...recipients, [key]: changeRole(key, roleKey, original, sharing) })
-                                    setRoles({ ...roles, [key]: { ...assignment, roleKey } })
-                                }}
-                            />
+                        <div
+                            className={expert ? 'grid items-center gap-3 border-t pt-4 sm:grid-cols-2' : 'space-y-3'}
+                            key={key}
+                        >
+                            {expert && (
+                                <label
+                                    htmlFor={assignment && options ? key : undefined}
+                                    className="flex min-w-0 items-center gap-3"
+                                >
+                                    <img
+                                        className="size-11 shrink-0 rounded-full bg-muted object-cover"
+                                        alt=""
+                                        src={expert.avatar}
+                                    />
+                                    <span className="truncate font-medium">{expert.name}</span>
+                                    {expert.primary && (
+                                        <span className="shrink-0 rounded-md bg-primary/15 px-2 py-1 text-xs">
+                                            {t('mainExpert')}
+                                        </span>
+                                    )}
+                                </label>
+                            )}
+                            {assignment && options && (
+                                <Choice
+                                    id={key}
+                                    label={expert ? expert.name : text(title)}
+                                    hideLabel={!!expert}
+                                    placeholder={t('unavailableRole')}
+                                    options={[
+                                        { id: 'none', label: t('noRole') },
+                                        ...options.map((o) => ({ id: o.key, label: text(o.title) }))
+                                    ]}
+                                    value={assignment.roleKey ?? 'none'}
+                                    update={(id) => {
+                                        const roleKey = id === 'none' ? null : id
+                                        if (roleKey === assignment.roleKey) return
+                                        if (sharing)
+                                            setRecipients({
+                                                ...recipients,
+                                                [key]: changeRole(key, roleKey, original, sharing)
+                                            })
+                                        setRoles({ ...roles, [key]: { ...assignment, roleKey } })
+                                    }}
+                                />
+                            )}
+                            {expert && original[key]?.roleKey && original[key].roleKey !== assignment?.roleKey && (
+                                <p className="text-sm text-warning sm:col-span-2">{t('roleAccessWarning')}</p>
+                            )}
                             {sharing?.rows[key] && original[key]?.roleKey !== assignment.roleKey && (
                                 <p className="text-sm text-warning">{t('sharingChanged')}</p>
                             )}
-                            {assignment.roleKey && sharing?.canManage && (
+                            {assignment?.roleKey && sharing?.canManage && (
                                 <div
                                     className={sharing.canUseGroups ? 'grid gap-3 sm:grid-cols-2' : ''}
                                     key={assignment.roleKey}

@@ -1,4 +1,15 @@
-@if (loading() && !detail()) {
+@if (team(); as app) {
+  <div class="flex h-[calc(100dvh-4rem)] min-h-80 flex-col">
+    <xp-application-management-host
+      mode="single"
+      [hostId]="app.pluginName + ':' + app.appName"
+      [application]="app"
+      [team]="true"
+      (editState)="dialogEdits = $event"
+      (finished)="closeTeam()"
+    />
+  </div>
+} @else if (loading() && !detail()) {
   <div class="flex min-h-[70vh] items-center justify-center text-sm text-muted-foreground">
     {{ 'XP.Explore.Application.LoadingDetails' | translate: { Default: 'Loading application details…' } }}
   </div>
@@ -235,6 +246,7 @@
         [application]="applicationInput()"
         [hostId]="appDetail.application.id"
         [settingsOnly]="settingsOnly()"
+        (editState)="dialogEdits = $event"
         (finished)="closeSetup($event)"
       />
     </ng-template>

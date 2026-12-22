@@ -163,8 +163,9 @@ export function ApplicationView(props: Props) {
         opening.current = false
       }
     }
-    if (!setup && payload && typeof payload === 'object') {
+    if (payload && typeof payload === 'object') {
       if (
+        !setup &&
         key === 'count' &&
         'total' in payload &&
         typeof payload.total === 'number' &&

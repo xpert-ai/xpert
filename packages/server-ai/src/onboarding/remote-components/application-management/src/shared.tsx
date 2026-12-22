@@ -133,6 +133,7 @@ export function Done({ children }: { children: React.ReactNode }) {
 export function Choice({
     id,
     label,
+    hideLabel,
     value,
     options,
     update,
@@ -143,6 +144,7 @@ export function Choice({
 }: {
     id: string
     label: string
+    hideLabel?: boolean
     value?: string
     options: { id: string; label: string; icon?: string }[]
     update: (id: string) => void
@@ -153,10 +155,12 @@ export function Choice({
 }) {
     return (
         <div className="space-y-2">
-            <label className="block font-medium" htmlFor={id}>
-                {label}
-                {required && <span className="ml-1 text-destructive">*</span>}
-            </label>
+            {!hideLabel && (
+                <label className="block font-medium" htmlFor={id}>
+                    {label}
+                    {required && <span className="ml-1 text-destructive">*</span>}
+                </label>
+            )}
             <Select
                 value={options.some((o) => o.id === value) ? value : ''}
                 onValueChange={update}

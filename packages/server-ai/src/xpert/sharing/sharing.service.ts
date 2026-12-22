@@ -339,17 +339,26 @@ export class AssistantSharingService {
         })
     }
 
-    async grantUsers(id: string, userIds: string[], source = UserGroupManagedByEnum.XPERT_SHARING) {
-        return this.repository.manager.transaction(async (manager) => {
+    async grantUsers(
+        id: string,
+        userIds: string[],
+        source = UserGroupManagedByEnum.XPERT_SHARING,
+        transaction?: EntityManager
+    ) {
+        const grant = async (manager: EntityManager) => {
             const xpert = await this.lock(manager, (await this.assertManage(id, manager)).xpert, false)
             const ids = [...new Set(userIds)]
             if (!ids.length) throw new BadRequestException(t('server-ai:Error.InvalidUserGroupMembers'))
-            const users = await this.activeUsers(manager).andWhere('user.id IN (:...ids)', { ids }).getMany()
+            const users = await this.activeUsers(manager)
+                .andWhere({ isActive: true })
+                .andWhere('user.id IN (:...ids)', { ids })
+                .getMany()
             if (users.length !== ids.length) throw new BadRequestException(t('server-ai:Error.InvalidUserGroupMembers'))
             const { family } = await this.familyGroups(xpert, manager)
             const { groupId } = await this.grantPersonal(manager, xpert, family, ids, source)
             return { groupId }
-        })
+        }
+        return transaction ? grant(transaction) : this.repository.manager.transaction(grant)
     }
 
     private async grantPersonal(
@@ -600,39 +609,80 @@ export class AssistantSharingService {
 
     async setGroups(id: string, ids: string[], expectedRevision?: string) {
         await this.editShares(id, true, async (manager, xpert, installs) => {
-            const unique = [...new Set(ids)]
-            const groups = unique.length
-                ? await manager.getRepository(UserGroup).find({
-                      where: {
-                          id: In(unique),
-                          tenantId: xpert.tenantId,
-                          organizationId: xpert.organizationId,
-                          managedBy: IsNull()
-                      }
-                  })
-                : []
-            if (groups.length !== unique.length)
-                throw new BadRequestException(t('server-ai:Error.AssistantSharingInvalidGroups'))
-            const current = await this.familyGroups(xpert, manager)
-            if (expectedRevision && expectedRevision !== revision(current.groups.map((group) => group.id)))
-                throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
-            const removed = current.groups.filter((group) => !unique.includes(group.id)).map((group) => group.id)
-            if (removed.length) await releaseSetupGrants(manager, installs, current.family, { groupIds: removed })
-            for (const row of current.family) {
-                const previous = (row.userGroups ?? []).filter(
-                    (group) => !group.managedBy && group.organizationId === xpert.organizationId
-                )
-                await manager
-                    .createQueryBuilder()
-                    .relation(Xpert, 'userGroups')
-                    .of(row.id)
-                    .addAndRemove(
-                        unique.filter((id) => !previous.some((group) => group.id === id)),
-                        previous.filter((group) => !unique.includes(group.id)).map((group) => group.id)
-                    )
-                await manager.getRepository(Xpert).update(row.id, { updatedById: RequestContext.currentUserId() })
-            }
+            await this.replaceGroups(manager, xpert, installs, ids, expectedRevision)
         })
         return (await this.get(id)).groups
+    }
+
+    private async replaceGroups(
+        manager: EntityManager,
+        xpert: Xpert,
+        installs: PluginApplicationInstallation[],
+        ids: string[],
+        expectedRevision?: string
+    ) {
+        const unique = [...new Set(ids)]
+        const groups = unique.length
+            ? await manager.getRepository(UserGroup).find({
+                  where: {
+                      id: In(unique),
+                      tenantId: xpert.tenantId,
+                      organizationId: xpert.organizationId,
+                      managedBy: IsNull()
+                  }
+              })
+            : []
+        if (groups.length !== unique.length)
+            throw new BadRequestException(t('server-ai:Error.AssistantSharingInvalidGroups'))
+        const current = await this.familyGroups(xpert, manager)
+        if (expectedRevision && expectedRevision !== revision(current.groups.map((group) => group.id)))
+            throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
+        const removed = current.groups.filter((group) => !unique.includes(group.id)).map((group) => group.id)
+        if (removed.length) await releaseSetupGrants(manager, installs, current.family, { groupIds: removed })
+        for (const row of current.family) {
+            const previous = (row.userGroups ?? []).filter(
+                (group) => !group.managedBy && group.organizationId === xpert.organizationId
+            )
+            await manager
+                .createQueryBuilder()
+                .relation(Xpert, 'userGroups')
+                .of(row.id)
+                .addAndRemove(
+                    unique.filter((id) => !previous.some((group) => group.id === id)),
+                    previous.filter((group) => !unique.includes(group.id)).map((group) => group.id)
+                )
+            await manager.getRepository(Xpert).update(row.id, { updatedById: RequestContext.currentUserId() })
+        }
+    }
+
+    /** One submit, one locked family. Only explicit edits affect personal grants. */
+    async saveSelection(
+        id: string,
+        changes: {
+            add: string[]
+            remove: string[]
+            groups?: { groupIds: string[]; revision: string }
+        }
+    ) {
+        await this.editShares(id, !!changes.groups, async (manager, xpert, installs) => {
+            const add = [...new Set(changes.add)]
+            const remove = [...new Set(changes.remove)]
+            if (add.some((user) => remove.includes(user)))
+                throw new BadRequestException(t('server-ai:Error.AssistantSharingInvalidInput'))
+            if (changes.groups)
+                await this.replaceGroups(manager, xpert, installs, changes.groups.groupIds, changes.groups.revision)
+            const { family, personal } = await this.familyGroups(xpert, manager)
+            if (add.length) {
+                const users = await this.activeUsers(manager)
+                    .andWhere({ isActive: true })
+                    .andWhere('user.id IN (:...ids)', { ids: add })
+                    .getMany()
+                if (users.length !== add.length)
+                    throw new BadRequestException(t('server-ai:Error.InvalidUserGroupMembers'))
+                await this.grantPersonal(manager, xpert, family, add, UserGroupManagedByEnum.XPERT_SHARING)
+            }
+            await this.removePersonal(manager, personal, remove)
+            for (const userId of remove) await releaseSetupGrants(manager, installs, family, { userId })
+        })
     }
 }

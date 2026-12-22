@@ -7,8 +7,8 @@ import {
     PluginApplicationStatusSummary,
     PLUGIN_APPLICATION_INSTALLATION_STATUS
 } from '@xpert-ai/contracts'
-import { IsNull, Repository } from 'typeorm'
-import type { PluginApplicationInstallation } from '../plugin-application-installation.entity'
+import { Raw, IsNull, Repository } from 'typeorm'
+import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { Xpert } from '../../xpert/xpert.entity'
 import { applicationInitializationAccess, applicationInstallationIdentity } from './application-scope'
 import { canDiscardApplicationConfiguration } from '../application-setup/plugin-application-setup.service'
@@ -134,6 +134,40 @@ export async function readApplicationState(
     const installation = await installations.findOne({ where: applicationInstallationIdentity(application) })
     if (!installation || pendingInitialization(installation)) return pending
     const wasReady = installation.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY
+    // Revalidate legacy suite false negatives without reviving a replaced or archived installation.
+    const recheck =
+        application.config.assistantSuite &&
+        installation.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.DEGRADED &&
+        installation.errorCode === 'resource_missing' &&
+        installation.xpertId &&
+        installation.workspaceId
+    if (recheck) {
+        const candidate = Object.assign(new PluginApplicationInstallation(), installation, {
+            status: PLUGIN_APPLICATION_INSTALLATION_STATUS.READY,
+            errorCode: null,
+            errorMessage: null
+        })
+        const verified = await refreshHealth(candidate)
+        if (verified.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY) {
+            const result = await installations.update(
+                {
+                    ...applicationInstallationIdentity(application),
+                    id: installation.id,
+                    archivedAt: IsNull(),
+                    status: installation.status,
+                    errorCode: 'resource_missing',
+                    workspaceId: installation.workspaceId,
+                    xpertId: installation.xpertId,
+                    updatedAt: Raw((alias) => `date_trunc('milliseconds', ${alias}) = :observed`, {
+                        observed: installation.updatedAt
+                    })
+                },
+                { status: verified.status, errorCode: null, errorMessage: null }
+            )
+            if (result.affected === 1)
+                return { installation: verified, status: await applicationStatus(xperts, verified) }
+        }
+    }
     const current = await refreshHealth(installation)
     // Legacy hard deletions left the installation behind. Never delete data on catalog reads.
     if (
