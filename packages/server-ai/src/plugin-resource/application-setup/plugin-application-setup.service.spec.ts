@@ -104,6 +104,8 @@ describe('application configuration lifecycle', () => {
         }
         // Use the actual EntityManager dispatch so the unit fixture does not cast repositories.
         const manager = new EntityManager(undefined)
+        jest.spyOn(manager, 'exists').mockResolvedValue(false)
+        jest.spyOn(manager, 'existsBy').mockResolvedValue(false)
         jest.spyOn(manager, 'getRepository').mockImplementation((target) => {
             // Nest provider injection is the mock boundary; callers use their concrete repository contracts.
             return repositories.get(target)

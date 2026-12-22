@@ -13,6 +13,7 @@ describe('XpertWorkspaceSettingsGeneralComponent', () => {
     canManage: jest.fn((workspace?: IXpertWorkspace) => workspace?.capabilities?.canManage ?? false),
     update: jest.fn(),
     updateVisibility: jest.fn(),
+    delete: jest.fn(),
     refresh: jest.fn()
   }
   const toastr = { success: jest.fn(), error: jest.fn() }
@@ -53,8 +54,31 @@ describe('XpertWorkspaceSettingsGeneralComponent', () => {
     TestBed.inject(TranslateService).setTranslation('en', {
       XP: { Xpert: { OrganizationShared: 'Organization shared', TenantShared: 'Tenant shared' } }
     })
+    TestBed.inject(TranslateService).setTranslation(
+      'en',
+      {
+        XP: { Xpert: { Workspace: { ConfirmDelApplicationWorkspace: 'Initialize the app again.' } } }
+      },
+      true
+    )
     TestBed.inject(TranslateService).use('en')
     fixture = TestBed.createComponent(XpertWorkspaceSettingsGeneralComponent)
+  })
+
+  it.each([true, false])('shows reset consequences only for app workspaces (managed=%s)', async (managed) => {
+    const value = workspace('private')
+    if (managed) value.settings.system = { kind: 'plugin-app', pluginName: 'example', appName: 'example' }
+    await render(value)
+    const dialog = jest.mocked(TestBed.inject(Dialog).open)
+    dialog.mockReturnValue({ closed: of(false) } as ReturnType<Dialog['open']>)
+    const deleted = jest.fn()
+    fixture.componentInstance.deleted.subscribe(deleted)
+    fixture.componentInstance.delete()
+    expect(fixture.nativeElement.textContent.includes('Initialize the app again.')).toBe(managed)
+    expect(dialog.mock.calls[0][1]?.data).toMatchObject({
+      information: managed ? 'Initialize the app again.' : expect.not.stringContaining('Initialize the app')
+    })
+    expect(deleted).not.toHaveBeenCalled()
   })
 
   it('renders existing organization sharing and saves it as private when switched off', async () => {

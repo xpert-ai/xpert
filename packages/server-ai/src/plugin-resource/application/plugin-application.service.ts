@@ -11,6 +11,7 @@ import { checkAssignmentInput, supportsAssignments } from '../../assistant-appoi
 import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
 import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
+import { pendingInitialization, resetRemovedWorkspace, workspaceWasRemoved } from './application-workspace-reset'
 import { applicationStatus } from './application-status'
 import { ApplicationInitializationLocks } from './application-initialization-locks'
 import { ApplicationInstallOptions, ApplicationReadOptions } from './application-install-options'
@@ -166,21 +167,23 @@ export class PluginApplicationService {
     ): Promise<PluginApplicationDetail> {
         await this.applicationAccess.assertMembership()
         const resolved = await this.resolveApplication(pluginName, appName, installationScope, !options.setup)
+        const { status, installation } = await this.readApplicationState(resolved.application)
         return {
             ...(supportsAssignments(resolved) && applicationInitializationAccess(resolved.application) === 'allowed'
-                ? await this.appointments.form(resolved, await this.findCurrentInstallation(resolved.application))
+                ? await this.appointments.form(resolved, installation)
                 : {}),
             canUpdate:
                 !options.setup &&
                 resolved.source === 'native' &&
+                installation &&
                 this.applicationUpdates &&
                 applicationInitializationAccess(resolved.application) === 'allowed'
-                    ? await this.applicationUpdates.canUpdate(await this.findCurrentInstallation(resolved.application))
+                    ? await this.applicationUpdates.canUpdate(installation)
                     : false,
             application: options.setup ? withoutApplicationScreenshots(resolved.application) : resolved.application,
             composition: applicationComposition(resolved.application),
-            status: await this.getStatusForApplication(resolved.application),
-            preflight: await this.getPreflightForApplication(resolved.application, undefined, options)
+            status,
+            preflight: await this.getPreflightForApplication(resolved.application, installation, options)
         }
     }
 
@@ -338,7 +341,7 @@ export class PluginApplicationService {
 
         await this.applicationAccess.assertCanInitialize(application)
 
-        const existing = await this.findCurrentInstallation(application)
+        let existing = await this.findCurrentInstallation(application)
         checkAssignmentInput(
             resolved,
             input.roleAssignments,
@@ -365,6 +368,8 @@ export class PluginApplicationService {
         }
 
         checkAssignmentInput(resolved, input.roleAssignments, true)
+        const removed = existing && (await workspaceWasRemoved(this.workspaceRepo, existing)) ? existing : null
+        if (removed) existing = null
         const preflight = await this.getPreflightForApplication(application, existing, options)
         assertApplicationPreflight(preflight)
         const bindings = selectSystemIntegrations(
@@ -423,6 +428,7 @@ export class PluginApplicationService {
                 ? await this.organizationSettings.validate(application, input.organizationSettings)
                 : undefined
         const preparedToolsets = await this.applicationToolsets.prepare(application, input.toolsets, existing, options)
+        if (removed) await resetRemovedWorkspace(this.installationRepo, removed)
         const claim = await claimApplicationInstallation(this.installationRepo, resolved, operationId, true)
         const installation = claim.installation
 
@@ -729,30 +735,40 @@ export class PluginApplicationService {
     private async getStatusForApplication(
         application: PluginTemplateApplicationSummary
     ): Promise<PluginApplicationStatusSummary> {
+        return (await this.readApplicationState(application)).status
+    }
+
+    private async readApplicationState(application: PluginTemplateApplicationSummary) {
         const tenantId = RequestContext.currentTenantId()
         const organizationId = RequestContext.getOrganizationId()
-        if (
-            !tenantId ||
-            !organizationId ||
-            applicationInitializationAccess(application) === 'unsupported' ||
-            (application.scope === 'personal' && !RequestContext.currentUserId())
-        ) {
-            return {
+        const initializationAccess = applicationInitializationAccess(application)
+        const pending = {
+            installation: null,
+            status: {
                 appId: application.id,
                 installationScope: application.scope,
                 status: 'not_installed',
-                initializationAccess: applicationInitializationAccess(application)
-            }
+                initializationAccess
+            } satisfies PluginApplicationStatusSummary
         }
+        if (
+            !tenantId ||
+            !organizationId ||
+            initializationAccess === 'unsupported' ||
+            (application.scope === 'personal' && !RequestContext.currentUserId())
+        )
+            return pending
+
         const installation = await this.findCurrentInstallation(application)
-        return installation
-            ? this.toStatus(await this.refreshHealth(installation, true, application))
-            : {
-                  appId: application.id,
-                  installationScope: application.scope,
-                  status: 'not_installed',
-                  initializationAccess: applicationInitializationAccess(application)
-              }
+        if (!installation || pendingInitialization(installation)) return pending
+        const current = await this.refreshHealth(installation, true, application)
+        // Legacy hard deletions left the installation behind. Never delete data on catalog reads.
+        if (
+            current.status !== PLUGIN_APPLICATION_INSTALLATION_STATUS.READY &&
+            (await workspaceWasRemoved(this.workspaceRepo, current))
+        )
+            return pending
+        return { installation: current, status: await this.toStatus(current) }
     }
 
     /**

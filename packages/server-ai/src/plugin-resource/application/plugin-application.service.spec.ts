@@ -13,34 +13,9 @@ import {
 import { RequestContext, SYSTEM_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
 import { NotFoundException } from '@nestjs/common'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
-import { ApplicationAssistantModelsService } from './application-assistant-models.service'
+import { withToolsets, removedWorkspaceManager } from './plugin-application.test-fixture'
 import { PluginApplicationService } from './plugin-application.service'
 import { CopilotOneByRoleQuery, FindCopilotModelsQuery } from '../../copilot/queries'
-
-function withToolsets(service: PluginApplicationService) {
-    Object.assign(service, {
-        assistantModels: new ApplicationAssistantModelsService(
-            service['xpertRepo'],
-            service['workspaceRepo'],
-            { getTemplateModelSetup: jest.fn().mockResolvedValue({ requiresModel: false }) } as never,
-            service['assistantSuites'],
-            service['queryBus']
-        ),
-        initializationLocks: { run: async (_key: string, action: () => Promise<unknown>) => action() },
-        applicationAccess: {
-            assertMembership: jest.fn().mockResolvedValue(undefined),
-            assertCanInitialize: jest.fn().mockResolvedValue(undefined)
-        },
-        applicationToolsets: {
-            preflight: jest.fn().mockResolvedValue([]),
-            prepare: jest.fn().mockResolvedValue([]),
-            ensure: jest.fn().mockResolvedValue(undefined),
-            rollback: jest.fn().mockResolvedValue(undefined),
-            healthy: jest.fn().mockResolvedValue(true)
-        }
-    })
-    return service
-}
 
 describe('PluginApplicationService', () => {
     afterEach(() => {
@@ -722,6 +697,7 @@ describe('PluginApplicationService', () => {
         })
         const savedKnowledgebaseIds: string[][] = []
         const installationRepo = {
+            manager: removedWorkspaceManager(degraded),
             findOne: jest
                 .fn()
                 .mockResolvedValueOnce(isNew ? null : degraded)

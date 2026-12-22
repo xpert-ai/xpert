@@ -9162,6 +9162,7 @@
       "NameOnlyContain": "名稱只能包含[a-zA-Z0-9 _-]",
       "NameExisted": "名稱已存在！",
       "Workspace": {
+        "ConfirmDelApplicationWorkspace": "此工作空間內的助手和工具集將永久刪除。應用將回到「待初始化」狀態，重新初始化後才能使用。",
         "ConfirmDelWorkspace": "工作空間包含的專家和工具集等將一並被刪除",
         "ArchiveWorkspace": "歸檔工作空間",
         "ArchiveWorkspaceInfo": "工作空間的事物將不再可用"

@@ -66,6 +66,7 @@ export class XpertWorkspaceSettingsGeneralComponent {
     const workspace = this.workspace()
     return !!workspace && !workspace.organizationId
   })
+  readonly isApplicationWorkspace = computed(() => this.workspace()?.settings?.system?.kind === 'plugin-app')
   readonly canManageWorkspace = computed(() => this.workspaceService.canManage(this.workspace()))
   readonly canEditVisibility = computed(() => !!this.workspace() && this.canManageWorkspace())
   readonly currentVisibility = computed(() => this.savedVisibility())
@@ -151,8 +152,10 @@ export class XpertWorkspaceSettingsGeneralComponent {
     this.confirmDel(
       {
         value: this.workspace().name,
-        information:
-          this.i18n()?.ConfirmDelWorkspace || 'The experts and toolsets contained in the workspace will be deleted.'
+        information: this.isApplicationWorkspace()
+          ? this.i18n()?.ConfirmDelApplicationWorkspace ||
+            'This will permanently delete the assistants and toolsets in this workspace. Initialize the app again to use it.'
+          : this.i18n()?.ConfirmDelWorkspace || 'The experts and toolsets contained in the workspace will be deleted.'
       },
       this.workspaceService.delete(this.workspace().id)
     ).subscribe({

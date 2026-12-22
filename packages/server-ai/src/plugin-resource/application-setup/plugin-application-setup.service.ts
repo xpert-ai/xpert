@@ -1,3 +1,4 @@
+import { resetApplication, workspaceWasRemoved } from '../application/application-workspace-reset'
 import { applicationInstallationIdentity } from '../application/application-scope'
 // Invariants: preparation and discard lock the scoped installation row. Workspace creation
 // and its installation reference commit together; configuration never publishes an Assistant.
@@ -92,6 +93,10 @@ export class PluginApplicationSetupService {
                     this.conflict()
                 await this.access.assertCanAuthor(workspace.id)
                 return installation
+            }
+            if (installation.workspaceId) {
+                if (!(await workspaceWasRemoved(workspaces, installation))) this.conflict()
+                await resetApplication(manager, installation, true)
             }
             if (!canDiscardApplicationConfiguration(installation)) this.conflict()
             const application = resolved.application
@@ -208,9 +213,7 @@ export class PluginApplicationSetupService {
                     })
                 }
             }
-            await manager
-                .getRepository(PluginApplicationInstallation)
-                .delete({ id: installation.id, ...this.scope(application) })
+            await resetApplication(manager, installation)
         })
     }
 

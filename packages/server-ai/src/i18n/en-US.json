@@ -462,6 +462,7 @@
         "GroupInputInvalid": "Invalid group message or request.",
         "GroupMessageConflict": "This group message can no longer be sent.",
         "ApplicationSetupScopeRequired": "Select an organization before configuring the application.",
+        "ApplicationWorkspaceProjectInUse": "Projects still use this workspace. Move them before deleting it.",
         "ApplicationSetupConflict": "The application state has changed or its Workspace contains other resources. Refresh setup before continuing.",
         "WorkspaceIdInvalid": "A valid Workspace ID is required.",
         "ApplicationToolsetDependencyInvalid": "The application has conflicting or invalid toolset dependencies.",

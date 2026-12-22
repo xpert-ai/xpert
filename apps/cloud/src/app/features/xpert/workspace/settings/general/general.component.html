@@ -139,10 +139,14 @@
             {{ 'XP.Xpert.DeleteWorkspace' | translate: { Default: 'Delete this workspace' } }}
           </div>
           <div class="mt-1 text-sm text-muted-foreground">
-            {{
-              'XP.Xpert.DeleteWorkspaceDesc'
-                | translate: { Default: 'Once deleted, it will be gone forever. Please be certain' }
-            }}.
+            @if (isApplicationWorkspace()) {
+              {{ 'XP.Xpert.Workspace.ConfirmDelApplicationWorkspace' | translate }}
+            } @else {
+              {{
+                'XP.Xpert.DeleteWorkspaceDesc'
+                  | translate: { Default: 'Once deleted, it will be gone forever. Please be certain' }
+              }}.
+            }
           </div>
         </div>
 

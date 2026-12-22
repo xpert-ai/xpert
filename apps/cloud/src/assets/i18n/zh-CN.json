@@ -6339,6 +6339,9 @@
       "ProjectUpdated": "项目更新成功"
     },
     "Xpert": {
+      "Workspace": {
+        "ConfirmDelApplicationWorkspace": "此工作空间内的助手和工具集将永久删除。应用将回到「待初始化」状态，重新初始化后才能使用。"
+      },
       "ProjectManagement": {
         "Title": "项目管理",
         "Description": "拆解项目任务、跟踪进度、委托已授权的执行器并验收结果。在项目会话中使用。",

@@ -7813,6 +7813,9 @@
       }
     },
     "Xpert": {
+      "Workspace": {
+        "ConfirmDelApplicationWorkspace": "This will permanently delete the assistants and toolsets in this workspace. The app will return to “Pending initialization”. Initialize it again to use it."
+      },
       "ProjectManagement": {
         "Title": "Project management",
         "Description": "Plan project tasks, track progress, delegate to authorized executors and review results. Use in a project conversation.",

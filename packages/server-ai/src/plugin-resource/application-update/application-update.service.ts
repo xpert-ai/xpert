@@ -1,7 +1,14 @@
 // The database lock serializes releases across API replicas. Receipts survive browser
 // disconnects and process restarts; resumption rechecks scope, source and live revisions.
 import { applyApplicationVisionModel } from '../application/application-vision-model'
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common'
+import {
+    BadRequestException,
+    ConflictException,
+    ForbiddenException,
+    Injectable,
+    Logger,
+    NotFoundException
+} from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Not, Repository } from 'typeorm'
@@ -42,7 +49,7 @@ export class ApplicationUpdateService {
             await this.load(installation.xpertId, installation)
             return true
         } catch (error) {
-            if (error instanceof ForbiddenException) return false
+            if (error instanceof ForbiddenException || error instanceof NotFoundException) return false
             throw error
         }
     }

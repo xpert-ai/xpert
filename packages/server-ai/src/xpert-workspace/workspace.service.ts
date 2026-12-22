@@ -1,3 +1,4 @@
+import { deleteApplicationWorkspace } from '../plugin-resource/application/application-workspace-reset'
 import { assertAuthoringUser } from '../shared/authoring-access'
 import { IUser, TXpertWorkspaceAccessPurpose, TXpertWorkspaceVisibility } from '@xpert-ai/contracts'
 import {
@@ -211,7 +212,11 @@ export class XpertWorkspaceService extends TenantOrganizationAwareCrudService<Xp
     }
 
     async deleteWorkspace(id: string) {
-        await this.workspaceAccessService.assertCanManage(id)
+        const { workspace } = await this.workspaceAccessService.assertCanManage(id)
+        if (workspace.settings?.system?.kind === 'plugin-app') {
+            await this.checkUpdateAuthorization(id)
+            return deleteApplicationWorkspace(this.workspaceRepository.manager, workspace)
+        }
         return super.delete(id)
     }
 
