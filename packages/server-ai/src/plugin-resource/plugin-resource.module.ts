@@ -198,6 +198,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         ...QueryHandlers
     ],
     exports: [
+        ApplicationModelSetupService,
         PluginResourceInstallerService,
         PluginMcpServerService,
         PluginApplicationService,

@@ -1,3 +1,10 @@
+import {
+  directoryCategories,
+  directoryStates,
+  applicationAction,
+  canReconfigure,
+  type DirectoryAction
+} from '../../../../../../../libs/utils/application-directory'
 import { AsyncPipe, NgClass, NgTemplateOutlet } from '@angular/common'
 import {
   ChangeDetectionStrategy,
@@ -111,8 +118,12 @@ export class ExploreApplicationsComponent {
   readonly categoryOptions = computed(() => [null, ...this.categories()])
   readonly stateOptions = computed(() => [null, ...this.states()])
   readonly statusKeys = applicationStatusKeys
-  readonly categories = computed(() => [...new Set(this.rows().flatMap((row) => (row.category ? [row.category] : [])))])
-  readonly states = computed(() => [...new Set(this.rows().map((row) => row.state))])
+  readonly categories = computed(() =>
+    directoryCategories.filter((key) =>
+      this.rows().some((row) => row.category === key || (key === 'featured' && row.featured))
+    )
+  )
+  readonly states = computed(() => directoryStates.filter((key) => this.rows().some((row) => row.state === key)))
   private readonly missingCovers = signal(new Set<string>())
   private readonly covers = new Map<string, Observable<string | null>>()
   readonly directory = computed(() =>
@@ -173,7 +184,7 @@ export class ExploreApplicationsComponent {
   }
 
   canReconfigure(row: DirectoryApplication) {
-    return row.state === 'ready' && this.canInitialize() && row.card?.status.initializationAccess === 'allowed'
+    return this.canInitialize() && canReconfigure(row.card?.status)
   }
 
   details(row: DirectoryApplication, setup = false) {
@@ -188,37 +199,34 @@ export class ExploreApplicationsComponent {
     })
   }
 
+  private readonly actionKeys: Record<DirectoryAction, string> = {
+    install: 'XP.Explore.AppDirectory.Install',
+    open: 'XP.Explore.AppDirectory.Open',
+    switchOrganization: 'XP.Explore.Application.Action.SwitchOrganization',
+    details: 'XP.Explore.AppDirectory.Details',
+    resume: 'XP.Explore.Application.Action.ContinueConfiguration',
+    initializing: 'XP.Explore.Application.Action.Initializing',
+    repair: 'XP.Explore.Application.Action.Repair',
+    initialize: 'XP.Explore.AppDirectory.Initialize'
+  }
   action(row: DirectoryApplication) {
-    if (!row.card) return 'XP.Explore.AppDirectory.Install'
-    if (row.state === 'ready') return 'XP.Explore.AppDirectory.Open'
-    const access = row.card.status.initializationAccess
-    if (access === 'organization_required') return 'XP.Explore.Application.Action.SwitchOrganization'
-    if (access !== 'allowed') return 'XP.Explore.AppDirectory.Details'
-    switch (row.state) {
-      case 'configuring':
-        return 'XP.Explore.Application.Action.ContinueConfiguration'
-      case 'initializing':
-        return 'XP.Explore.Application.Action.Initializing'
-      case 'failed':
-      case 'degraded':
-        return 'XP.Explore.Application.Action.Repair'
-      default:
-        return 'XP.Explore.AppDirectory.Initialize'
-    }
+    return this.actionKeys[applicationAction(row.card?.status)]
   }
 
   async run(row: DirectoryApplication) {
-    if (!row.card) return this.install(row)
-    const { status } = row.card
-    if (status.status === 'ready' && status.assistantSlug) {
+    const status = row.card?.status
+    const action = applicationAction(status)
+    if (action === 'install') return this.install(row)
+    if (action === 'initializing') return
+    if (action === 'open' && status?.assistantSlug) {
       await this.router.navigate(['/chat/x', status.assistantSlug, 'c'])
       return
     }
-    if (status.status !== 'ready' && status.initializationAccess === 'organization_required') {
+    if (action === 'switchOrganization') {
       if (await this.scope.choose(true)) this.details(row, true)
       return
     }
-    this.details(row, status.status !== 'ready' && status.initializationAccess === 'allowed')
+    this.details(row, action !== 'open' && action !== 'details')
   }
 
   private async install(row: DirectoryApplication) {

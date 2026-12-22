@@ -1,3 +1,4 @@
+import { BusinessModelField } from './business-model-field'
 import { ModelCascader, distinguishConnections } from '../../../../shared/remote-components/model-cascader'
 import {
     approvalChoiceKeys,
@@ -169,7 +170,17 @@ export function OrganizationPage({
     const { users, groups, settings } = form
     return (
         <>
+            {form.modelSetup && (
+                <BusinessModelField
+                    key={settings.revision}
+                    detail={detail}
+                    form={form}
+                    labels={labels}
+                    update={update}
+                />
+            )}
             {detail.application.config.organizationSetup?.map((f) => {
+                if (f.kind === 'analytics' && form.modelSetup) return null
                 if (f.kind === 'analytics')
                     return (
                         <AnalyticsField

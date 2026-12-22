@@ -512,24 +512,6 @@ export interface HostMethods extends UsageManagementMethods {
   listCatalog: { input: CatalogListItem['kind']; output: CatalogListItem[] }
   requestExpertAccess: { input: { id: string; reason: string }; output: ExpertItem }
   applicationSetup: { input: ApplicationInput; output: ApplicationSetup }
-  applicationNotificationSettings: {
-    input: ApplicationInput
-    output: import('@xpert-ai/contracts').ApplicationNotificationForm
-  }
-  saveApplicationNotificationSettings: {
-    input: ApplicationInput & { notifications: import('@xpert-ai/contracts').ApplicationNotificationSettings }
-    output: import('@xpert-ai/contracts').ApplicationNotificationForm
-  }
-  applicationOrganizationSettings: { input: OrganizationSettingsTarget; output: OrganizationSettingsForm }
-  applicationOrganizationModelSetup: {
-    input: OrganizationSettingsTarget & { operation: import('./catalog-types').OrganizationModelStep }
-    output: import('./catalog-types').OrganizationModelResult
-  }
-  saveApplicationOrganizationSettings: {
-    input: OrganizationSettingsTarget & { organizationSettings: OrganizationSettings }
-    output: { revision: number }
-  }
-  initializeApplication: { input: InitializeApplicationInput; output: { botId: string } }
   applicationToolsetSetup: {
     input: import('./catalog-types').ApplicationToolsetInput
     output: import('./catalog-types').ApplicationToolsetSetup
@@ -538,7 +520,6 @@ export interface HostMethods extends UsageManagementMethods {
     input: import('./catalog-types').SaveApplicationToolsetInput
     output: import('./catalog-types').ApplicationToolsetSelection
   }
-  discardApplicationConfiguration: { input: ApplicationInput; output: ApplicationSetup }
   discoveryWorkspaces: { input: undefined; output: DiscoveryWorkspace[] }
   templateWorkspaces: { input: undefined; output: WorkspaceOption[] }
   templateOverview: { input: { id: string }; output: import('@xpert-ai/contracts').AssistantTemplateOverview }
@@ -632,9 +613,5 @@ import type {
   DiscoveryWorkspace,
   SkillCatalogItem,
   ExpertItem,
-  OrganizationSettingsTarget,
-  OrganizationSettingsForm,
-  OrganizationSettings,
-  InitializeApplicationInput,
   WorkspaceOption
 } from './catalog-types'

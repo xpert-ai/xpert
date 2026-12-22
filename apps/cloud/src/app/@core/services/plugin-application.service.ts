@@ -2,8 +2,6 @@ import type { ApplicationNotificationForm, ApplicationNotificationSettings } fro
 import { HttpClient, HttpParams } from '@angular/common/http'
 import { inject, Injectable, InjectionToken } from '@angular/core'
 import {
-  PluginApplicationUpdateInput,
-  PluginApplicationUpdateProgress,
   PluginApplicationScope,
   getPluginApplicationScopes,
   PluginApplicationCatalogItem,
@@ -98,26 +96,6 @@ export class PluginApplicationService {
 
   private scopeParams(installationScope?: PluginApplicationScope) {
     return installationScope ? new HttpParams().set('installationScope', installationScope) : new HttpParams()
-  }
-
-  getUpdateProgress(input: PluginApplicationSetupInput) {
-    const params = this.scopeParams(input.installationScope)
-      .set('pluginName', input.pluginName)
-      .set('appName', input.appName)
-    return this.#http.get<PluginApplicationUpdateProgress | null>(`${this.#baseUrl}/update`, {
-      params
-    })
-  }
-
-  updateApplication(input: PluginApplicationUpdateInput) {
-    return this.#http.post<PluginApplicationUpdateProgress>(`${this.#baseUrl}/update`, input).pipe(
-      tap((release) => {
-        if (release.status === 'completed') {
-          this.#workspaces.refresh()
-          this.#xperts.refresh()
-        }
-      })
-    )
   }
 
   notificationSettings(app: PluginApplicationSetupInput) {

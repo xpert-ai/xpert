@@ -3,7 +3,7 @@ const { projectTemplateReadiness } = require('./template-readiness.cjs')
 const { localizedText } = require('./i18n/index.mjs')
 const { parseBusinessArea } = require('./business-area.cjs')
 const { parseAvatarUrl } = require('./avatar-url.cjs')
-const { applicationToolsets, selectedApplicationToolsets } = require('./application-toolsets.cjs')
+const { applicationToolsets } = require('./application-toolsets.cjs')
 const { modelOptions: projectModelOptions } = require('./model-options.cjs')
 const { discoverWorkspaces } = require('./workspace-discovery.cjs')
 // A narrow marketplace boundary: credentials, template DSL and plugin configuration stay in the host.
@@ -84,40 +84,6 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
       access: choice(value.accessStatus, ['owned', 'accessible', 'approved', 'requested', 'not_requested', 'rejected'])
     }
   }
-  // Renderer identity is only a stale-form guard. The session supplies request scope.
-  const organizationTarget = (service, input) => {
-    if (
-      input?.installationScope !== 'organization' ||
-      !input.organizationId ||
-      input.organizationId !== service.profile?.organizationId
-    )
-      throw new ClientError('The session changed. Please retry.', 409)
-    return {
-      pluginName: required(input.pluginName, 'Plugin name'),
-      appName: required(input.appName, 'App name'),
-      installationScope: 'organization'
-    }
-  }
-  const organizationFields = (config, locale) =>
-    list(config.organizationSetup ?? []).map((field) => {
-      const key = required(field?.key, 'Field key', 64)
-      const label = localizedText(field.label, locale) || key
-      if (field.kind === 'approvers')
-        return {
-          kind: field.kind,
-          key,
-          label,
-          projectRoles: strings(field.projectRoles).map((role) => choice(role, ['owner', 'manager', 'editor']))
-        }
-      if (field.kind === 'members') return { kind: field.kind, key, label, optional: field.optional === true }
-      return {
-        kind: choice(field.kind, ['analytics']),
-        key,
-        label,
-        providerId: required(field.providerId, 'Query provider'),
-        requiredNumericFields: strings(field.requiredNumericFields)
-      }
-    })
   const applicationIcon = (icon, webUrl) => {
     if (typeof icon?.value !== 'string') return null
     if (icon.type === 'emoji') return { type: 'emoji', value: icon.value.slice(0, 64) }
@@ -341,11 +307,6 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
         canInitialize: check.supported === true && check.canInitialize,
         canConfigure: check.supported === true && detail.status?.initializationAccess === 'allowed',
         canDiscardConfiguration: detail.status?.canDiscardConfiguration === true,
-        notificationChannels: detail.application.config?.notifications?.channels,
-        organizationFields:
-          (detail.status?.installationScope ?? detail.application.scope) === 'organization'
-            ? organizationFields(detail.application.config ?? {}, this.config.locale)
-            : [],
         toolsetRequirements: applicationToolsets(check.toolsetRequirements, this.config.locale, ClientError),
         reason:
           preflightReasons[check.reason] ||
@@ -362,145 +323,6 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
         defaultEmbeddingModelId: embeddingModels.find((item) => item.id === check.defaultEmbeddingModelId)?.id || '',
         defaultVisionModelId: visionModels.find((item) => item.id === check.defaultVisionModelId)?.id || ''
       }
-    },
-    async applicationNotificationSettings(input) {
-      scope(this)
-      const parameters = {
-        pluginName: required(input?.pluginName, 'Plugin name'),
-        appName: required(input?.appName, 'App name')
-      }
-      if (input?.installationScope !== undefined)
-        parameters.installationScope = choice(input.installationScope, ['organization', 'personal', 'tenant'])
-      return this.request(`/api/plugin-applications/notification-settings?${new URLSearchParams(parameters)}`, {
-        scope: 'organization',
-        includeServerMessage: true
-      })
-    },
-    async saveApplicationNotificationSettings(input) {
-      scope(this)
-      return this.request('/api/plugin-applications/notification-settings', {
-        method: 'PUT',
-        scope: 'organization',
-        includeServerMessage: true,
-        body: {
-          pluginName: required(input?.pluginName, 'Plugin name'),
-          appName: required(input?.appName, 'App name'),
-          installationScope: choice(input.installationScope, ['organization', 'personal', 'tenant']),
-          notifications: input.notifications
-        }
-      })
-    },
-    async applicationOrganizationSettings(input) {
-      const target = organizationTarget(this, input)
-      const form = await this.request('/api/plugin-applications/organization-settings?' + new URLSearchParams(target), {
-        scope: 'organization',
-        includeServerMessage: true
-      })
-      const bootstrap = form?.modelSetup?.bootstrap
-      if (bootstrap) {
-        bootstrap.modes = bootstrap.modes.map(({ id, label }) => ({
-          id,
-          label: localizedText(label, this.config.locale) || id
-        }))
-      }
-      return form
-    },
-    async applicationOrganizationModelSetup(input) {
-      const target = organizationTarget(this, input)
-      const op = input.operation
-      if (
-        !op ||
-        ![
-          'connections',
-          'models',
-          'preview',
-          'confirm',
-          'bootstrap-workspaces',
-          'bootstrap-sources',
-          'bootstrap-plan',
-          'bootstrap-apply'
-        ].includes(op.step)
-      )
-        throw new ClientError('Invalid model setup operation.', 400)
-      const body = { ...target, step: op.step }
-      if (op.step !== 'connections') body.integrationId = required(op.integrationId, 'Connection ID', 128)
-      if (op.step === 'preview' || op.step === 'confirm') {
-        body.modelId = required(op.modelId, 'Model ID', 160)
-        body.revision = op.revision
-      }
-      if (['bootstrap-sources', 'bootstrap-plan', 'bootstrap-apply'].includes(op.step))
-        body.workspaceId = required(op.workspaceId, 'Workspace ID', 128)
-      if (op.step === 'bootstrap-plan' || op.step === 'bootstrap-apply') {
-        body.dataSourceId = required(op.dataSourceId, 'Data source ID', 128)
-        body.mode = required(op.mode, 'Mode', 64)
-        body.revision = op.revision
-        if (!Array.isArray(op.userIds) || !op.userIds.length || op.userIds.length > 50)
-          throw new ClientError('Select between 1 and 50 organization members.', 400)
-        body.userIds = op.userIds.map((id) => required(id, 'User ID', 128))
-      }
-      if (op.step === 'confirm' || op.step === 'bootstrap-apply')
-        body.receipt = required(op.receipt, 'Preview receipt', 64)
-      return this.request('/api/plugin-applications/organization-settings/model', {
-        method: 'POST',
-        scope: 'organization',
-        includeServerMessage: true,
-        timeout: 100000,
-        body
-      })
-    },
-    async saveApplicationOrganizationSettings(input) {
-      const target = organizationTarget(this, input)
-      return this.request('/api/plugin-applications/organization-settings', {
-        method: 'PUT',
-        scope: 'organization',
-        includeServerMessage: true,
-        timeout: 180000,
-        body: { ...target, organizationSettings: input.organizationSettings }
-      })
-    },
-    async initializeApplication(input) {
-      const setup = await this.applicationSetup(input)
-      if (setup.application.status === 'ready' && setup.application.botId) return { botId: setup.application.botId }
-      if (!setup.canInitialize) throw new ClientError(setup.reason, 403)
-      if (setup.application.status === 'initializing')
-        throw new ClientError('The app is installing. Refresh shortly.', 409)
-      const body = {
-        pluginName: setup.application.pluginName,
-        appName: setup.application.appName,
-        ...(setup.application.installationScope ? { installationScope: setup.application.installationScope } : {}),
-        operationId: required(input?.operationId, 'Installation operation ID', 128)
-      }
-      for (const [field, options, needed] of [
-        ['primaryModelId', setup.primaryModels, setup.requirePrimary],
-        ['embeddingModelId', setup.embeddingModels, setup.requireEmbedding],
-        ['visionModelId', setup.visionModels, setup.requireVision]
-      ]) {
-        if (field === 'primaryModelId' && !needed) continue
-        const id = input?.[field]
-        if (id && !options.some((item) => item.id === id))
-          throw new ClientError('The selected model is no longer available. Select another model.')
-        if (needed && !id) throw new ClientError('Select the models required for installation.')
-        if (id) body[field] = id
-      }
-      if (input?.notifications) body.notifications = input.notifications
-      const toolsets = selectedApplicationToolsets(input?.toolsets, setup.toolsetRequirements, ClientError)
-      if (toolsets.length || input?.toolsets !== undefined) body.toolsets = toolsets
-      if (setup.organizationFields.length) {
-        organizationTarget(this, input)
-        if (!input.organizationSettings) throw new ClientError('Complete the organization settings.', 400)
-        body.organizationSettings = input.organizationSettings
-      }
-      // Only the installation choice from fresh preflight is forwarded; owner and resource IDs remain server-owned.
-      const result = await this.request('/api/plugin-applications/initialize', {
-        method: 'POST',
-        body,
-        timeout: 180000,
-        scope: 'organization',
-        includeServerMessage: true
-      })
-      if (result?.status !== 'ready' || !result.xpertId)
-        throw new ClientError('The app is not ready yet. Refresh the catalog to check its status.', 409)
-      return { botId: required(result.xpertId, 'Assistant ID') }
     },
     async discoveryWorkspaces() {
       scope(this)

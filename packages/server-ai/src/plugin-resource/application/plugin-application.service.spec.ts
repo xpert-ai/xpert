@@ -366,6 +366,17 @@ describe('PluginApplicationService', () => {
         expect(detail.canUpdate).toBe(false)
         expect(updates.canUpdate).not.toHaveBeenCalled()
         expect((await service.getCatalog())[0].application.config.presentation.screenshots).toEqual(screenshots)
+        const overview = await service.getOverview({
+            pluginName: '@acme/plugin-example-app',
+            appName: 'sample',
+            installationScope: 'organization'
+        })
+        expect(overview.application.config.presentation?.tagline).toBe('Visible')
+        expect(overview.application.config.presentation?.screenshots?.length).toBeGreaterThan(0)
+        expect(overview.application.config).not.toHaveProperty('workspace')
+        expect(overview.status).not.toHaveProperty('workspaceId')
+        expect(overview).not.toHaveProperty('preflight')
+        expect(overview).not.toHaveProperty('roleAssignments')
         const full = await service.getDetail('@acme/plugin-example-app', 'sample')
         expect(full.application.config.presentation.screenshots).toEqual(screenshots)
     })

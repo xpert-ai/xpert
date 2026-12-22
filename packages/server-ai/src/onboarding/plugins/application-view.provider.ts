@@ -1,3 +1,5 @@
+import { ApplicationModelSetupService } from '../../plugin-resource/application-setup/application-model-setup.service'
+import { modelSetupSchema } from '../../plugin-resource/application-setup/application-model-setup.schema'
 import { ForbiddenException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { AIModelGetIconQuery } from '../../ai-model/queries/get-model-icon.query'
@@ -15,6 +17,7 @@ import { XpertTemplateService } from '../../xpert-template/xpert-template.servic
 import { catalogThumbnail } from '../../shared/catalog-thumbnail'
 import { PluginApplicationService } from '../../plugin-resource/application/plugin-application.service'
 import { applicationCard } from '../../plugin-resource/application/application-card'
+import { applicationUpdateSchema } from '../../plugin-resource/application-update/application-update.schema'
 import { applicationDetailQuerySchema } from '../../plugin-resource/application/application-scope.schema'
 import {
     applicationInitializeSchema,
@@ -44,6 +47,7 @@ import {
     recipientSearchQuery
 } from '../../plugin-resource/role-sharing/role-sharing.schema'
 
+const releases = ['update-progress', 'update']
 const common = [
     'cover',
     'detail',
@@ -56,6 +60,7 @@ const common = [
     'bind-connector',
     'discard',
     'settings',
+    'model-setup',
     'notifications',
     'save-settings',
     'save-notifications'
@@ -74,6 +79,7 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
         private readonly applications: PluginApplicationService,
         private readonly onboarding: OrganizationOnboardingService,
         private readonly settings: OrganizationSettingsService,
+        private readonly models: ApplicationModelSetupService,
         private readonly notifications: ApplicationNotificationsService,
         private readonly templates: XpertTemplateService,
         private readonly queries: QueryBus,
@@ -99,7 +105,14 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
     }
 
     private manifest(key: 'setup' | 'discover' | 'system' | 'single'): XpertExtensionViewManifest {
-        const actions = key === 'setup' ? onboarding : key === 'system' ? ['ensure-plugin'] : []
+        const actions =
+            key === 'setup'
+                ? onboarding
+                : key === 'system'
+                  ? ['ensure-plugin']
+                  : key === 'discover'
+                    ? ['overview', ...releases]
+                    : releases
         return {
             key,
             title,
@@ -241,8 +254,18 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
     ) {
         if (!this.supports(context) || !['setup', 'discover'].includes(key)) throw new ForbiddenException()
         const setup = key === 'setup'
-        if (!common.includes(action) && !onboarding.includes(action)) throw invalidApplicationInitializeRequest()
-        if ((setup && getConfig().appPlatform) || (!setup && onboarding.includes(action)))
+        if (action === 'overview') {
+            if (setup) throw new ForbiddenException()
+            const query = parseInput(applicationDetailQuerySchema, request.input)
+            if (!query.installationScope) throw invalidApplicationInitializeRequest()
+            return { success: true, data: await this.applications.getOverview(query) }
+        }
+        if (!common.includes(action) && !onboarding.includes(action) && !releases.includes(action))
+            throw invalidApplicationInitializeRequest()
+        if (
+            (setup && (getConfig().appPlatform || releases.includes(action))) ||
+            (!setup && onboarding.includes(action))
+        )
             throw new ForbiddenException()
         return { success: true, data: await this.run(setup, action, request.input) }
     }
@@ -256,6 +279,16 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
             parseInput(z.object({}).strict(), input)
             await this.onboarding.defer('applications', true)
             return null
+        }
+        if (action === 'update' || action === 'update-progress') {
+            const target = parseInput(applicationDetailQuerySchema.strip(), input)
+            if (setup || !target.installationScope || target.installationScope === 'tenant')
+                throw new ForbiddenException()
+            if (action === 'update-progress')
+                return this.applications.updateProgress(parseInput(applicationDetailQuerySchema, input))
+            const update = parseInput(applicationUpdateSchema, input)
+            if (update.standaloneBindings) throw invalidApplicationInitializeRequest()
+            return this.applications.updateApplication(update)
         }
         if (action === 'role-sharing') {
             const app = await this.applications.resolveSharingApplication(parseInput(roleSharingQuery, input))
@@ -314,6 +347,10 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
         const definition = await this.applications.getDefinition(pluginName, appName, installationScope)
         if (setup && !getPluginApplicationScopes(definition.config.scope).includes('organization'))
             throw new ForbiddenException()
+        if (action === 'model-setup') {
+            const operation = parseInput(modelSetupSchema, input)
+            return this.models.run(definition, operation)
+        }
         if (action === 'save-settings')
             return this.settings.complete(
                 definition,

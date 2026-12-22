@@ -9,7 +9,7 @@ const {
   installation,
   templateResult
 } = require('./fixtures/discovery-catalog.cjs')
-const { mountCatalog, mountApplicationEditor } = require('./helpers/catalog-renderer.cjs')
+const { mountCatalog, mountApplicationView } = require('./helpers/catalog-renderer.cjs')
 
 test('discovery embeds one live application view and forwards search and refresh without a second catalog load', async (t) => {
   let props,
@@ -84,189 +84,12 @@ test('dialog caches plugins, refreshes explicitly, and resets with organization'
   assert.equal(view.count('listCatalog', 'applications'), 0)
 })
 
-test('refreshing advanced settings reports the new installation status to its host', async (t) => {
-  let status
-  let ready = false
-  const view = await mountApplicationEditor(
-    t,
-    app,
-    (method, input) =>
-      method === 'applicationSetup'
-        ? {
-            application: { ...app, status: ready ? 'ready' : 'initializing', botId: ready ? 'bot' : null },
-            canInitialize: false,
-            reason: '',
-            defaultEmbeddingModelId: '',
-            defaultVisionModelId: '',
-            requireEmbedding: false,
-            requireVision: false,
-            embeddingModels: [],
-            visionModels: [],
-            toolsetRequirements: []
-          }
-        : defaultResult(method, input),
-    {
-      onItemUpdated: (item) => {
-        status = item.status
-      }
-    }
-  )
-  assert.equal(status, 'initializing')
-  ready = true
-  await view.click('Refresh settings')
-  assert.ok(document.querySelector('form').textContent.includes('Installation complete.'))
-  assert.equal(status, 'ready')
-  assert.equal(view.count('listCatalog', 'applications'), 0)
-})
-
-test('the host is notified of installation even if opening the assistant fails', async (t) => {
-  let installed = 0
-  const view = await mountApplicationEditor(
-    t,
-    app,
-    (method, input) => {
-      if (method === 'initializeApplication') return { botId: 'bot' }
-      if (method === 'applicationSetup')
-        return {
-          application: app,
-          canInitialize: true,
-          reason: '',
-          defaultEmbeddingModelId: '',
-          defaultVisionModelId: '',
-          requireEmbedding: false,
-          requireVision: false,
-          embeddingModels: [],
-          visionModels: [],
-          toolsetRequirements: []
-        }
-      return defaultResult(method, input)
-    },
-    {
-      onInstalled: () => {
-        installed++
-      },
-      onUse: async () => {
-        throw new Error('Assistant not published yet')
-      }
-    }
-  )
-  await view.click('Install & use')
-  assert.ok(document.querySelector('form').textContent.includes('Assistant not published yet'))
-  assert.equal(view.count('initializeApplication'), 1)
-  assert.equal(installed, 1)
-})
-
-test('app tool selection blocks installation, survives refresh and submits only the selected configuration', async (t) => {
-  let revoked = false
-  const setup = () => ({
-    application: app,
-    canInitialize: true,
-    canConfigure: true,
-    reason: '',
-    defaultEmbeddingModelId: '',
-    defaultVisionModelId: '',
-    embeddingModels: [],
-    visionModels: [],
-    requireEmbedding: false,
-    requireVision: false,
-    toolsetRequirements: [
-      {
-        key: 'images',
-        label: 'Image tools',
-        provider: 'seedream',
-        providerAvailable: true,
-        options: revoked ? [] : [{ id: 'chosen', name: 'Seedream', workspaceName: 'Organization' }]
-      }
-    ]
-  })
-  const view = await mountApplicationEditor(t, app, (method, input) => {
-    if (method === 'applicationSetup') return setup()
-    if (method === 'initializeApplication') return { botId: 'installed' }
-    return defaultResult(method, input)
-  })
-  const submit = () => document.querySelector('button[type="submit"]')
-  assert.equal(submit().disabled, true)
-  await React.act(async () => {
-    const select = document.getElementById('app-toolset-images')
-    select.value = 'chosen'
-    select.dispatchEvent(new view.dom.window.Event('change', { bubbles: true }))
-  })
-  assert.equal(submit().disabled, false)
-  await view.click('Refresh settings')
-  assert.equal(document.getElementById('app-toolset-images').value, 'chosen')
-  revoked = true
-  await view.click('Refresh settings')
-  assert.equal(submit().disabled, true)
-  assert.equal(document.getElementById('app-toolset-images').value, '')
-  revoked = false
-  await view.click('Refresh settings')
-  assert.equal(submit().disabled, true, 'an available configuration is not silently selected')
-  await React.act(async () => {
-    const select = document.getElementById('app-toolset-images')
-    select.value = 'chosen'
-    select.dispatchEvent(new view.dom.window.Event('change', { bubbles: true }))
-  })
-  await view.click('Install & use')
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(view.calls.find((call) => call.method === 'initializeApplication').input.toolsets)),
-    [{ key: 'images', toolsetId: 'chosen' }]
-  )
-})
-
-test('App primary model requires a choice, prefills the default, and preserves selection after initialization failure', async (t) => {
-  let defaultPrimaryModelId = ''
-  const view = await mountApplicationEditor(t, app, (method, input) => {
-    if (method === 'applicationSetup')
-      return {
-        application: app,
-        canInitialize: true,
-        reason: '',
-        requirePrimary: true,
-        primaryModels: [
-          { id: 'provider/first', label: 'First' },
-          { id: 'provider/default', label: 'Default' },
-          { id: 'provider/selected', label: 'Selected' }
-        ],
-        defaultPrimaryModelId,
-        defaultEmbeddingModelId: '',
-        defaultVisionModelId: '',
-        embeddingModels: [],
-        visionModels: [],
-        requireEmbedding: false,
-        requireVision: false,
-        toolsetRequirements: []
-      }
-    if (method === 'initializeApplication') throw new Error('The selected primary model is no longer available.')
-    return defaultResult(method, input)
-  })
-  const submit = () => document.querySelector('button[type="submit"]')
-  const selector = () => document.getElementById('primary-model')
-  assert.equal(selector().value, '')
-  assert.equal(submit().disabled, true)
-  defaultPrimaryModelId = 'provider/default'
-  await view.click('Refresh settings')
-  assert.equal(selector().value, 'provider/default')
-  assert.equal(submit().disabled, false)
-  await React.act(async () => {
-    selector().value = 'provider/selected'
-    selector().dispatchEvent(new view.dom.window.Event('change', { bubbles: true }))
-  })
-  await view.click('Install & use')
-  assert.equal(
-    view.calls.find((call) => call.method === 'initializeApplication').input.primaryModelId,
-    'provider/selected'
-  )
-  assert.ok(document.querySelector('form').textContent.includes('The selected primary model is no longer available.'))
-  assert.equal(selector().value, 'provider/selected')
-  assert.equal(submit().disabled, false)
-})
-
 test('native tool configuration requires an enabled tool and refreshes the saved app binding', async (t) => {
   let saved = false
-  const view = await mountApplicationEditor(t, app, (method, input) => {
+  const view = await mountApplicationView(t, (method, input) => {
     if (method === 'applicationSetup')
       return {
-        application: { ...app, status: saved ? 'configuring' : 'not_installed' },
+        application: { ...app, installationScope: 'organization', status: saved ? 'configuring' : 'not_installed' },
         canInitialize: saved,
         canConfigure: true,
         reason: '',
@@ -300,8 +123,13 @@ test('native tool configuration requires an enabled tool and refreshes the saved
     }
     return defaultResult(method, input)
   })
-  await view.click('New configuration')
-  assert.equal(document.querySelector('button[type="submit"]').disabled, true)
+  const target = { pluginName: app.pluginName, appName: app.appName, installationScope: 'organization' }
+  await assert.rejects(view.frame().application.onCommand('advanced', { ...target, toolsetKey: 'missing' }, 'session'))
+  await React.act(async () =>
+    view.frame().application.onCommand('advanced', { ...target, toolsetKey: 'images' }, 'session')
+  )
+  assert.equal(view.frame().active, false)
+  assert.equal(document.querySelector('button[type="submit"]'), null)
   const save = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Save configuration')
   assert.equal(save.disabled, true)
   await React.act(async () => document.getElementById('app-tool-generate_image').click())
@@ -310,11 +138,15 @@ test('native tool configuration requires an enabled tool and refreshes the saved
   const call = view.calls.find((call) => call.method === 'saveApplicationToolset')
   assert.deepEqual(Array.from(call.input.tools), ['generate_image'])
   assert.equal(call.input.name, 'Images')
-  assert.equal(document.getElementById('app-toolset-images').value, 'managed')
-  assert.equal(document.querySelector('button[type="submit"]').disabled, false)
+  assert.equal(view.frame().active, true)
+  assert.equal(view.frame().application.detailRevision, 1)
+  const { toolKey, toolId, toolOwner } = view.frame().application.toolChoice
+  assert.deepEqual(
+    [toolKey, toolId, toolOwner],
+    ['images', 'managed', JSON.stringify([app.pluginName, app.appName, 'organization'])]
+  )
   assert.equal(view.count('initializeApplication'), 0)
 })
-
 test('native reactivation preserves template cards, filters and scroll without fetching again', async (t) => {
   const view = await mountCatalog(t, templateResult)
   await view.click('Agent templates')
@@ -726,32 +558,6 @@ test('language changes replace cached catalog metadata without reinstalling temp
   assert.ok(reads > before)
 })
 
-test('App setup defaults to personal and rechecks the selected installation when its radio changes', async (t) => {
-  const scoped = { ...app, installationScopes: ['organization', 'personal'], installationScope: 'personal' }
-  const view = await mountApplicationEditor(t, scoped, (method, input) => {
-    if (method === 'applicationSetup')
-      return {
-        application: { ...scoped, installationScope: input.installationScope },
-        canInitialize: true,
-        canConfigure: true,
-        reason: '',
-        toolsetRequirements: [],
-        embeddingModels: [],
-        visionModels: [],
-        defaultEmbeddingModelId: '',
-        defaultVisionModelId: ''
-      }
-    return defaultResult(method, input)
-  })
-  assert.equal(document.querySelector('input[value="personal"]').checked, true)
-  await React.act(async () => document.querySelector('input[value="organization"]').click())
-  assert.equal(document.querySelector('input[value="organization"]').checked, true)
-  assert.equal(
-    view.calls.filter((call) => call.method === 'applicationSetup').at(-1).input.installationScope,
-    'organization'
-  )
-})
-
 test('skills respect workspace edit access while plugins remain available across workspace selections', async (t) => {
   const view = await mountCatalog(t, (method, input) => {
     if (method === 'skillCatalog')
@@ -816,5 +622,3 @@ test('workspace discovery gates writes and sends each resource action to the sel
 })
 
 require('./fixtures/discovery-permissions.cjs')(mountCatalog)
-
-require('./fixtures/catalog-organization-settings.cjs')(mountApplicationEditor)

@@ -37,37 +37,7 @@ function applicationToolsets(value, locale, ClientError) {
   return items
 }
 
-function selectedApplicationToolsets(input, requirements, ClientError) {
-  const selections = input ?? []
-  if (
-    !Array.isArray(selections) ||
-    selections.length > 100 ||
-    selections.some(
-      (item) =>
-        !object(item) ||
-        typeof item.key !== 'string' ||
-        typeof item.toolsetId !== 'string' ||
-        Object.keys(item).some((key) => !['key', 'toolsetId'].includes(key)) ||
-        !requirements.some((requirement) => requirement.key === item.key)
-    ) ||
-    new Set(selections.map((item) => item.key)).size !== selections.length
-  )
-    throw new ClientError('Invalid tool configuration. Refresh settings and try again.', 400)
-  return requirements.map((requirement) => {
-    const selected = selections.find((item) => item.key === requirement.key)?.toolsetId
-    const id = requirement.configuredToolsetId || selected
-    if (
-      !requirement.providerAvailable ||
-      !id ||
-      !requirement.options.some((option) => option.id === id) ||
-      (requirement.configuredToolsetId && selected && selected !== id)
-    )
-      throw new ClientError('Select or configure the tools required for installation.', 400)
-    return { key: requirement.key, toolsetId: id }
-  })
-}
-
-module.exports = { applicationToolsets, selectedApplicationToolsets }
+module.exports = { applicationToolsets }
 
 // Scope, provider, target Workspace and managed IDs always come from fresh host preflight.
 // Existing secrets never cross IPC; only edited credential fields are accepted from the form.
@@ -240,22 +210,6 @@ module.exports.createApplicationToolsetMethods = function (ClientError) {
           includeServerMessage: true
         })
       return { key: requirement.key, toolsetId }
-    },
-    async discardApplicationConfiguration(input) {
-      const setup = await this.applicationSetup(input)
-      if (
-        !setup.canConfigure ||
-        !setup.canDiscardConfiguration ||
-        ['ready', 'initializing'].includes(setup.application.status)
-      )
-        throw new ClientError('Application setup changed. Refresh settings before continuing.', 409)
-      await request(this, '/api/plugin-applications/discard-configuration', {
-        method: 'POST',
-        body: appInput(setup),
-        retry: false,
-        includeServerMessage: true
-      })
-      return this.applicationSetup(input)
     }
   }
 }

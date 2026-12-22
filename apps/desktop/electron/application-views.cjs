@@ -6,14 +6,20 @@ const actions = [
   'cover',
   'detail',
   'initialize',
+  'role-sharing',
+  'share-users',
+  'share-groups',
+  'initialize-with-sharing',
   'prepare-connector',
   'bind-connector',
   'discard',
   'settings',
+  'model-setup',
   'notifications',
   'save-settings',
   'save-notifications'
 ]
+const detailActions = ['overview', 'update-progress', 'update']
 const setupActions = ['ensure-plugin', 'progress', 'defer', 'complete']
 
 // Only the host selects the organization, endpoint and view. The frame never receives credentials.
@@ -99,7 +105,9 @@ function createApplicationViewMethods(ClientError) {
       const action = operation === 'action'
       if (action) {
         if (
-          !(actions.includes(actionKey) || (session.mode === 'setup' && setupActions.includes(actionKey))) ||
+          !(
+            actions.includes(actionKey) || (session.mode === 'setup' ? setupActions : detailActions).includes(actionKey)
+          ) ||
           !session.manifest.actions?.some((item) => item.key === actionKey)
         )
           reject()

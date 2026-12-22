@@ -74,6 +74,7 @@ export type ToolChoice = { key: string; id: string; owner: string }
 type Props = {
     detailRevision: number
     setup: boolean
+    fixedScope?: boolean
     single?: boolean
     settingsOnly?: boolean
     canRestart?: boolean
@@ -85,6 +86,7 @@ type Props = {
 }
 export function SetupDialog({
     setup,
+    fixedScope,
     single,
     settingsOnly,
     canRestart,
@@ -136,13 +138,14 @@ export function SetupDialog({
     const running = status?.status === 'initializing'
     const config = app.config
     const declared = config.scope
-    const scopes = single
-        ? [scope]
-        : setup
-          ? ['organization' as const]
-          : Array.isArray(declared)
-            ? declared
-            : [declared]
+    const scopes =
+        single || fixedScope
+            ? [scope]
+            : setup
+              ? ['organization' as const]
+              : Array.isArray(declared)
+                ? declared
+                : [declared]
     const settingsEdit =
         settingsOnly &&
         !!status?.xpertId &&

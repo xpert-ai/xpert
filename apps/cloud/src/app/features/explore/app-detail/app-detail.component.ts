@@ -1,6 +1,4 @@
-import { A11yModule } from '@angular/cdk/a11y'
 import { Dialog, DialogModule, DialogRef } from '@angular/cdk/dialog'
-import { CommonModule } from '@angular/common'
 import {
   computed,
   ChangeDetectionStrategy,
@@ -13,12 +11,10 @@ import {
   untracked,
   viewChild
 } from '@angular/core'
-import { FormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { firstValueFrom } from 'rxjs'
 import { injectPluginAPI, IPluginComponentDefinition } from '@cloud/app/@core/state'
-import { IconComponent } from '@cloud/app/@shared/avatar'
 import { AppNotificationsComponent } from '@cloud/app/@shared/applications/app-notifications.component'
 import { ApplicationConnectorsComponent } from '@cloud/app/@shared/applications/app-connectors.component'
 import { ApplicationManagementHostComponent } from '@cloud/app/@shared/applications/application-management-host.component'
@@ -30,13 +26,7 @@ import {
 import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import { PluginApplicationService } from '@cloud/app/@core/services/plugin-application.service'
 import { injectToastr, getErrorMessage } from '@cloud/app/@core'
-import {
-  XpI18nPipe,
-  ZardAccordionImports,
-  ZardButtonComponent,
-  ZardIconComponent,
-  ZardSelectImports
-} from '@xpert-ai/headless-ui'
+import { XpI18nPipe, ZardAccordionImports, ZardIconComponent } from '@xpert-ai/headless-ui'
 import { PluginMarketplaceMcpProviderComponent } from '../../setting/plugins/marketplace/marketplace-mcp-provider.component'
 import {
   isRuntimeNativeMcp,
@@ -45,7 +35,7 @@ import {
   runtimeMcpProviderName,
   runtimeMcpProviderToolCount
 } from '../../setting/plugins/marketplace/runtime-mcp-provider.util'
-import { ApplicationUpdateComponent } from './app-update.component'
+import { ApplicationDetailHostComponent } from '@cloud/app/@shared/applications/application-detail-host.component'
 import { ExploreScopeComponent } from '../explore-scope.component'
 
 /** Marketplace detail and governed initialization surface for a trusted plugin App. */
@@ -53,23 +43,17 @@ import { ExploreScopeComponent } from '../explore-scope.component'
   standalone: true,
   selector: 'xp-application-detail',
   imports: [
-    A11yModule,
     DialogModule,
     ApplicationManagementHostComponent,
     ApplicationConnectorsComponent,
     AppNotificationsComponent,
-    ApplicationUpdateComponent,
-    CommonModule,
-    FormsModule,
+    ApplicationDetailHostComponent,
     RouterLink,
     TranslateModule,
-    IconComponent,
     XpI18nPipe,
 
     ...ZardAccordionImports,
-    ZardButtonComponent,
     ZardIconComponent,
-    ...ZardSelectImports,
     PluginMarketplaceMcpProviderComponent,
     ExploreScopeComponent
   ],
@@ -101,7 +85,6 @@ export class ApplicationDetailComponent {
     return { pluginName: app?.pluginName ?? '', appName: app?.appName ?? '', installationScope: app?.scope }
   })
   readonly loading = signal(true)
-  readonly presentation = computed(() => this.application()?.config.presentation)
   readonly status = computed(() => this.detail()?.status.status ?? 'not_installed')
   readonly isReady = computed(() => this.status() === 'ready')
   readonly connectorRequirements = computed(() => this.detail()?.preflight.connectorRequirements ?? [])
@@ -253,72 +236,9 @@ export class ApplicationDetailComponent {
     if (!this.#destroyed) void this.load()
   }
 
-  primaryActionLabel() {
-    if (this.isReady()) {
-      return this.#translate.instant('XP.Explore.Application.Action.Open', { Default: 'Open application' })
-    }
-    if (this.detail()?.preflight.reason === 'role_required') {
-      return this.#translate.instant('XP.Explore.Application.Action.ContactAdministrator', {
-        Default: 'Contact administrator'
-      })
-    }
-    if (this.detail()?.preflight.reason === 'organization_scope_required') {
-      return this.#translate.instant('XP.Explore.Application.Action.SwitchOrganization', {
-        Default: 'Switch organization'
-      })
-    }
-    if (this.detail()?.preflight.reason === 'scope_not_supported') {
-      return this.#translate.instant('XP.Explore.Application.Action.NotSupported', { Default: 'Not supported yet' })
-    }
-    if (this.status() === 'configuring') {
-      return this.#translate.instant('XP.Explore.Application.Action.ContinueConfiguration')
-    }
-    if (this.status() === 'degraded') {
-      return this.#translate.instant('XP.Explore.Application.Action.Repair', { Default: 'Repair application' })
-    }
-    if (this.status() === 'initializing') {
-      return this.#translate.instant('XP.Explore.Application.Action.Initializing', { Default: 'Initializing…' })
-    }
-    if (this.application()?.scope === 'personal')
-      return this.#translate.instant('XP.Explore.Application.Action.ApplyToPersonal')
-    return this.#translate.instant('XP.Explore.Application.Action.ApplyToOrganization', {
-      Default: 'Apply to current organization'
-    })
-  }
-
-  statusLabel() {
-    switch (this.status()) {
-      case 'configuring':
-        return this.#translate.instant('XP.Explore.Application.Status.Configuring')
-      case 'ready':
-        return this.#translate.instant('XP.Explore.Application.Status.Ready', { Default: 'Enabled' })
-      case 'initializing':
-        return this.#translate.instant('XP.Explore.Application.Status.Initializing', { Default: 'Initializing' })
-      case 'failed':
-        return this.#translate.instant('XP.Explore.Application.Status.Failed', { Default: 'Initialization failed' })
-      case 'degraded':
-        return this.#translate.instant('XP.Explore.Application.Status.Degraded', { Default: 'Needs repair' })
-      default:
-        return this.#translate.instant('XP.Explore.Application.Status.NotInstalled', { Default: 'Setup required' })
-    }
-  }
-
-  scopeLabel(scope = this.application()?.scope) {
-    switch (scope) {
-      case 'tenant':
-        return this.#translate.instant('XP.Explore.Application.Scope.Tenant', { Default: 'Tenant' })
-      case 'personal':
-        return this.#translate.instant('XP.Explore.Application.Scope.Personal', { Default: 'Personal' })
-      default:
-        return this.#translate.instant('XP.Explore.Application.Scope.Organization', { Default: 'Organization' })
-    }
-  }
-
-  screenshotAlt(appName: string | null | undefined) {
-    return this.#translate.instant('XP.Explore.Application.ScreenshotAlt', {
-      Default: 'Screenshot of {{app}}',
-      app: appName ?? ''
-    })
+  updated() {
+    this.api.refreshResources()
+    void this.load()
   }
 
   readonly reloadMcpProviders = () => {
@@ -349,12 +269,5 @@ export class ApplicationDetailComponent {
 
   mcpProviderToolCount(component: IPluginComponentDefinition) {
     return runtimeMcpProviderToolCount(component)
-  }
-
-  developerLabel() {
-    return this.#translate.instant('XP.Explore.Application.DeveloperLabel', {
-      Default: 'Developer: {{developer}}',
-      developer: this.presentation()?.developer || 'XpertAI'
-    })
   }
 }

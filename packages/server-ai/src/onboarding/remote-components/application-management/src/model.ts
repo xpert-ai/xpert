@@ -1,3 +1,11 @@
+import {
+    directoryCategories,
+    applicationBadge,
+    matchesApplication,
+    applicationState,
+    applicationKeywords,
+    type ApplicationState
+} from '../../../../../../../libs/utils/application-directory'
 import type {
     PluginApplicationDetail,
     PluginApplicationInitializeInput,
@@ -6,38 +14,47 @@ import type {
 import { integrationChoice, integrationSelections } from './system-integrations'
 import type { CardItem } from './gateway'
 import type { Message } from './i18n'
-export const categoryKeys = [
-    'featured',
-    'business-operations',
-    'communication',
-    'creativity',
-    'data-analytics',
-    'developer-tools',
-    'education-research',
-    'finance',
-    'productivity',
-    'research',
-    'security',
-    'travel',
-    'sales',
-    'other'
-] as const satisfies readonly Message[]
+export const categoryKeys = directoryCategories satisfies readonly Message[]
 export const identity = (row: CardItem) => ({
     pluginName: row.application.pluginName,
     appName: row.application.appName
 })
-export function matches(row: CardItem, key: string) {
-    return key === 'all' || (key === 'featured' ? row.marketplace?.featured : row.marketplace?.category === key)
+export function matches(
+    row: CardItem,
+    key: string,
+    term = '',
+    text?: (value?: string | object | null) => string,
+    status?: ApplicationState
+) {
+    const app = row.application
+    const presentation = app.config.presentation
+    const keywords = applicationKeywords({
+        title: text?.(app.displayName) ?? app.appName,
+        description: text?.(app.description),
+        tagline: text?.(presentation?.tagline),
+        appName: app.appName,
+        pluginName: app.pluginName,
+        developer: presentation?.developer,
+        category: row.marketplace?.category,
+        tags: row.marketplace?.tags
+    })
+    return matchesApplication(
+        {
+            keywords,
+            category: row.marketplace?.category,
+            featured: row.marketplace?.featured,
+            state: applicationState(row.status)
+        },
+        term,
+        key,
+        status
+    )
 }
 export function ready(row: CardItem) {
     return row.availability === 'available' && row.status?.status === 'ready'
 }
 export function state(row: CardItem): Message | undefined {
-    if (row.availability === 'activating' || row.availability === 'unavailable') return row.availability
-    const status = row.status?.status
-    if (status === 'failed' || status === 'degraded') return 'degraded'
-    if (status === 'initializing' || status === 'configuring' || status === 'ready') return status
-    return undefined
+    return applicationBadge(row.availability, row.status)
 }
 export const capabilities = ['primary', 'embedding', 'vision', 'speechToText'] as const
 export type Capability = (typeof capabilities)[number]

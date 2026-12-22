@@ -170,17 +170,53 @@ export class PluginApplicationService {
             ...(supportsAssignments(resolved) && applicationInitializationAccess(resolved.application) === 'allowed'
                 ? await this.appointments.form(resolved, await this.findCurrentInstallation(resolved.application))
                 : {}),
+            ...(await this.overviewFields(resolved, !!options.setup)),
+            preflight: await this.getPreflightForApplication(resolved.application, undefined, options)
+        }
+    }
+
+    private async overviewFields(resolved: ResolvedApplication, setup: boolean) {
+        return {
             canUpdate:
-                !options.setup &&
+                !setup &&
                 resolved.source === 'native' &&
                 this.applicationUpdates &&
                 applicationInitializationAccess(resolved.application) === 'allowed'
                     ? await this.applicationUpdates.canUpdate(await this.findCurrentInstallation(resolved.application))
                     : false,
-            application: options.setup ? withoutApplicationScreenshots(resolved.application) : resolved.application,
+            application: setup ? withoutApplicationScreenshots(resolved.application) : resolved.application,
             composition: applicationComposition(resolved.application),
-            status: await this.getStatusForApplication(resolved.application),
-            preflight: await this.getPreflightForApplication(resolved.application, undefined, options)
+            status: await this.getStatusForApplication(resolved.application)
+        }
+    }
+
+    /** Discovery needs presentation and scoped health, without role, model or connection preflight. */
+    async getOverview({ pluginName, appName, installationScope }: ApplicationDetailQuery) {
+        await this.applicationAccess.assertMembership()
+        const resolved = await this.resolveApplication(pluginName, appName, installationScope, true)
+        const { application, composition, status, canUpdate } = await this.overviewFields(resolved, false)
+        const { id, displayName, description, scope, icon, config } = application
+        return {
+            application: {
+                id,
+                pluginName,
+                appName,
+                displayName,
+                description,
+                scope,
+                icon,
+                config: { scope: config.scope, presentation: config.presentation }
+            },
+            status: {
+                appId: status.appId,
+                status: status.status,
+                installationScope: scope,
+                initializationAccess: status.initializationAccess,
+                xpertId: status.xpertId
+            },
+            composition,
+            canUpdate,
+            hasSettings: !!config.organizationSetup?.length
         }
     }
 
