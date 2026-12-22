@@ -9,7 +9,12 @@ import {
 } from '@xpert-ai/headless-ui'
 import { CdkListboxModule } from '@angular/cdk/listbox'
 
-import { Component, computed, effect, input, model, output, signal } from '@angular/core'
+import { DialogRef } from '@angular/cdk/dialog'
+import { Router } from '@angular/router'
+import { rxResource } from '@angular/core/rxjs-interop'
+import { PluginApplicationService } from '@cloud/app/@core/services/plugin-application.service'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
+import { Component, computed, effect, inject, input, model, output, signal } from '@angular/core'
 import { getXpertWorkspaceVisibility } from '@xpert-ai/contracts'
 import { FormsModule } from '@angular/forms'
 
@@ -26,7 +31,7 @@ import {
 } from 'apps/cloud/src/app/@core'
 
 @Component({
-  selector: 'xpert-workspace-settings-general',
+  selector: 'xp-workspace-settings-general',
   standalone: true,
   imports: [
     XpDialogActionGroupDirective,
@@ -44,6 +49,10 @@ import {
   animations: [IfAnimation]
 })
 export class XpertWorkspaceSettingsGeneralComponent {
+  private readonly dialog = inject(DialogRef, { optional: true })
+  private readonly router = inject(Router)
+  private readonly applications = inject(PluginApplicationService)
+  private readonly scope = inject(ApplicationScopeService)
   readonly workspaceService = injectWorkspaceService()
   readonly #toastr = injectToastr()
   readonly confirmDel = injectConfirmDelete()
@@ -66,7 +75,26 @@ export class XpertWorkspaceSettingsGeneralComponent {
     const workspace = this.workspace()
     return !!workspace && !workspace.organizationId
   })
+  readonly isApplicationWorkspace = computed(() => this.workspace()?.settings?.system?.kind === 'plugin-app')
   readonly canManageWorkspace = computed(() => this.workspaceService.canManage(this.workspace()))
+  readonly owner = rxResource({
+    params: () =>
+      this.isApplicationWorkspace() && this.canManageWorkspace() && this.workspace()?.id
+        ? { workspaceId: this.workspace().id, key: this.scope.key() }
+        : undefined,
+    stream: ({ params }) => this.applications.managementOwner(params.workspaceId)
+  })
+
+  async manageApplication() {
+    const target = this.owner.hasValue() && this.owner.value()
+    if (!target || !this.isApplicationWorkspace() || !this.canManageWorkspace()) return
+    const { appName, pluginName, installationScope } = target
+    if (
+      await this.router.navigate(['/explore/apps', appName], { queryParams: { plugin: pluginName, installationScope } })
+    ) {
+      this.dialog?.close()
+    }
+  }
   readonly canEditVisibility = computed(() => !!this.workspace() && this.canManageWorkspace())
   readonly currentVisibility = computed(() => this.savedVisibility())
 
@@ -147,6 +175,7 @@ export class XpertWorkspaceSettingsGeneralComponent {
   }
 
   delete() {
+    if (this.isApplicationWorkspace()) return
     this.loading.set(true)
     this.confirmDel(
       {

@@ -126,8 +126,9 @@ export class RuntimeCapabilitiesService {
             .map((item) => item.plugin)
             .filter((item): item is NonNullable<typeof item> => !!item)
         const middlewareCommands = middlewareCapabilities.flatMap((item) => item.commands)
+        // Project selection authorizes the scope, not workspace or project skill inventories.
         const runtimeSkills = hasSkillsMiddleware
-            ? normalizedProjectId && targetXpertId && projectAccess
+            ? !publicVisitor && normalizedProjectId && targetXpertId && projectAccess
                 ? await this.getProjectScopedRuntimeSkills({
                       projectId: normalizedProjectId,
                       projectLabel: projectAccess.project.name,

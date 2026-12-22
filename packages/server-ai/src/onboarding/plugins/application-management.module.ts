@@ -1,3 +1,8 @@
+import { WorkspaceRuntimeModule } from '../../xpert-workspace/runtime/workspace-runtime.module'
+import { ApplicationTeamService } from './application-team.service'
+import { Xpert } from '../../xpert/xpert.entity'
+import { AssistantSharingModule } from '../../xpert/sharing/sharing.module'
+import { XpertMarketplaceModule } from '../../xpert-marketplace/xpert-marketplace.module'
 import { AssistantAppointmentModule } from '../../assistant-appointment/assistant-appointment.module'
 import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -16,13 +21,16 @@ const shared = [OrganizationOnboardingScopeService, OrganizationOnboardingServic
 @Module({
     imports: [
         CqrsModule,
-        TypeOrmModule.forFeature([Organization, OrganizationOnboarding, UserOrganizationOnboarding]),
+        AssistantSharingModule,
+        WorkspaceRuntimeModule,
+        XpertMarketplaceModule,
+        TypeOrmModule.forFeature([Xpert, Organization, OrganizationOnboarding, UserOrganizationOnboarding]),
         PluginResourceModule,
         AssistantAppointmentModule,
         XpertTemplateModule
     ],
     controllers: [ApplicationViewController],
-    providers: [...shared, OrganizationViewHost, ApplicationViewProvider],
+    providers: [...shared, ApplicationTeamService, OrganizationViewHost, ApplicationViewProvider],
     exports: [...shared, ApplicationViewProvider]
 })
 export class ApplicationManagementPluginModule {}

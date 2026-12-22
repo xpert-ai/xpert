@@ -20,7 +20,10 @@ import { StructuredOutputMiddleware } from './structured-output.middleware'
 import { SummarizationMiddleware } from './summarization.middleware'
 import { TodoListMiddleware } from './todo-list.middleware'
 import { ThreadReferenceMiddleware } from './thread-reference.middleware'
-import { RequestUserInputMiddleware } from './request-user-input.middleware'
+import { PlanModeMiddleware } from './plan-mode/plan-mode.middleware'
+import { PlanModeCapabilityProvider } from './plan-mode/plan-mode.capability'
+import { RequestUserInputCapabilityProvider } from './request-user-input/request-user-input.capability'
+import { RequestUserInputMiddleware } from './request-user-input/request-user-input.middleware'
 import { WidgetsMiddleware } from './widgetsMiddleware'
 
 @Module({
@@ -35,6 +38,9 @@ import { WidgetsMiddleware } from './widgetsMiddleware'
         ClientEffectMiddleware,
         ClientToolMiddleware,
         RequestUserInputMiddleware,
+        PlanModeMiddleware,
+        RequestUserInputCapabilityProvider,
+        PlanModeCapabilityProvider,
         BlockingWidgetMiddleware,
         ContextCompressionMiddleware,
         HumanInTheLoopMiddleware,
@@ -55,6 +61,7 @@ import { WidgetsMiddleware } from './widgetsMiddleware'
         ClientEffectMiddleware,
         ClientToolMiddleware,
         RequestUserInputMiddleware,
+        PlanModeMiddleware,
         BlockingWidgetMiddleware,
         ContextCompressionMiddleware,
         HumanInTheLoopMiddleware,

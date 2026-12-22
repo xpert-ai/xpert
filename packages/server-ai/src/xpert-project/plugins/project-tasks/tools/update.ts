@@ -1,4 +1,4 @@
-import { tool } from '@langchain/core/tools'
+import { defineAgentTool } from '@xpert-ai/plugin-sdk'
 import { TAgentRunnableConfigurable } from '@xpert-ai/contracts'
 import { z } from 'zod/v3'
 import { XpertProjectTaskService } from '../../../services'
@@ -13,7 +13,7 @@ export const createUpdateTasksTool = ({
     service: XpertProjectTaskService
     assertPermission: () => Promise<unknown>
 }) => {
-    const updateTasksTool = tool(
+    const updateTasksTool = defineAgentTool(
         async (_, config) => {
             await assertPermission()
             const { configurable } = config ?? {}

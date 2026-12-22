@@ -24,7 +24,7 @@ export class OrganizationViewHost implements ViewHostDefinitionContract {
         return id && id === RequestContext.getOrganizationId() ? {} : null
     }
     async canRead(context: XpertViewHostContext) {
-        const scope = await this.scope.context(true)
+        const scope = await this.scope.context(false)
         return (
             context.hostId === scope.organizationId &&
             context.organizationId === scope.organizationId &&
@@ -36,7 +36,7 @@ export class OrganizationViewHost implements ViewHostDefinitionContract {
 
 // Organization setup can precede the first chat. Never accept a caller-supplied provider, slot or host type here.
 @Controller('organization/application-views/:id/:mode')
-@Permissions(AIPermissionsEnum.APPLICATION_INSTALL)
+@Permissions(AIPermissionsEnum.APPLICATION_INSTALL, AIPermissionsEnum.CHAT_VIEW)
 export class ApplicationViewController {
     constructor(private readonly views: ViewExtensionService) {}
 

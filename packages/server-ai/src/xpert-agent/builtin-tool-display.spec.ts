@@ -9,10 +9,8 @@ import { createMapStreamEvents } from './agent'
 import { toolErrorEvent } from './tool-presentation'
 import { readToolDisplay } from './tool-timeline'
 import { createFileUnderstandingTools } from '../file-understanding/tools/file-understanding.tools'
-import { createUserInputMiddleware } from '../shared/agent/user-input'
 import { inheritMiddlewareToolDisplayMetadata } from '../shared/agent/middleware'
-import { ClientToolMiddleware } from '../xpert-middleware/client-tool.middleware'
-import { RequestUserInputMiddleware } from '../xpert-middleware/request-user-input.middleware'
+import { RequestUserInputMiddleware } from '../xpert-middleware/request-user-input/request-user-input.middleware'
 
 jest.mock('../shared', () => ({ AgentStateAnnotation: { State: {} }, createTextChunk: jest.fn() }))
 
@@ -77,8 +75,7 @@ describe('built-in tool display events', () => {
     it.each(['zh-Hans', 'en-US'])(
         'preserves the question title and icon through completion in %s',
         async (language) => {
-            const client = new ClientToolMiddleware()
-            const strategy = new RequestUserInputMiddleware(client)
+            const strategy = new RequestUserInputMiddleware()
             const context: IAgentMiddlewareContext = {
                 tenantId: 'tenant',
                 userId: 'user',
@@ -92,7 +89,7 @@ describe('built-in tool display events', () => {
                 runtime: { createModelClient: jest.fn(), wrapWorkflowNodeExecution: jest.fn() }
             }
             const middleware = inheritMiddlewareToolDisplayMetadata(
-                await createUserInputMiddleware(client, context),
+                strategy.createMiddleware({}, context),
                 strategy.meta
             )
             const tool = middleware.tools![0]

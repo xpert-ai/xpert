@@ -3,14 +3,13 @@
 import { UnauthorizedException } from '@nestjs/common'
 import { IQueryHandler, QueryBus, QueryHandler } from '@nestjs/cqrs'
 import {
-    ApiKeyBindingType,
     type IApiPrincipal,
     type IUser,
     SecretTokenBindingType,
     UserType,
     clientSecretGrantSourceSchema
 } from '@xpert-ai/contracts'
-import { buildApiKeyPrincipal, ResolveClientSecretPrincipalQuery, UserService } from '@xpert-ai/server-core'
+import { ResolveClientSecretPrincipalQuery, UserService } from '@xpert-ai/server-core'
 import { ResolvePublicProjectQuery, publicProjectScopeSchema } from '../../../xpert-project/queries/index'
 import { DataSource } from 'typeorm'
 import { hasEnterpriseChatApp, hasPublicChatApp } from '../../../xpert/published-access/chat-app-access'
@@ -120,24 +119,14 @@ export class ResolveClientSecretPrincipalHandler implements IQueryHandler<Resolv
     }
 
     private assistantPrincipal(credential: Binding, user: IUser, xpertId: string) {
-        /** @deprecated Compatibility metadata only. Resource authorization uses principal.resourceScope. */
-        const apiKey = {
-            id: credential.id,
-            token: '',
-            type: ApiKeyBindingType.ASSISTANT,
-            entityId: xpertId,
-            tenantId: credential.tenantId,
-            organizationId: credential.organizationId,
-            createdById: user.id,
-            userId: user.id,
-            user
-        }
-        const principal = buildApiKeyPrincipal(apiKey, {
-            actingUser: user,
+        const principal: IApiPrincipal = {
+            ...user,
+            resourceScope: { kind: 'assistant', xpertId },
+            ownerUserId: user.id,
             requestedUserId: credential.type === SecretTokenBindingType.PUBLIC_XPERT ? null : user.id,
             requestedOrganizationId: credential.organizationId,
             principalType: 'client_secret'
-        })
+        }
         principal.clientSecretBindingType = credential.type
         principal.clientSecretId = credential.id
         principal.clientSecretExpiresAt = new Date(credential.expiresAt)

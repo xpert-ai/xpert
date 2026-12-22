@@ -92,7 +92,7 @@ describe('Project delivery recovery tool error boundary', () => {
         const f = fixture(),
             denied = new ForbiddenException()
         f.permission.mockRejectedValue(denied)
-        await expect(f.recovery.invoke(f.input)).rejects.toBe(denied)
+        await expect(f.recovery.invoke({ ...f.input, changeSummary: '恢复交付' })).rejects.toBe(denied)
         expect(f.execute).not.toHaveBeenCalled()
     })
 

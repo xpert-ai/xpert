@@ -3,17 +3,30 @@ const { createEntry } = require('./profile-entry.cjs')
 const { usageContext } = require('./usage-context.cjs')
 
 const actions = [
+  'team',
+  'request-expert',
+  'expert-sharing',
+  'expert-requests',
+  'review-expert-request',
+  'expert-candidates',
+  'save-expert-sharing',
   'cover',
   'detail',
   'initialize',
+  'role-sharing',
+  'share-users',
+  'share-groups',
+  'initialize-with-sharing',
   'prepare-connector',
   'bind-connector',
   'discard',
   'settings',
+  'model-setup',
   'notifications',
   'save-settings',
   'save-notifications'
 ]
+const detailActions = ['overview', 'update-progress', 'update', 'management', 'reset-preview', 'reset']
 const setupActions = ['ensure-plugin', 'progress', 'defer', 'complete']
 
 // Only the host selects the organization, endpoint and view. The frame never receives credentials.
@@ -99,7 +112,9 @@ function createApplicationViewMethods(ClientError) {
       const action = operation === 'action'
       if (action) {
         if (
-          !(actions.includes(actionKey) || (session.mode === 'setup' && setupActions.includes(actionKey))) ||
+          !(
+            actions.includes(actionKey) || (session.mode === 'setup' ? setupActions : detailActions).includes(actionKey)
+          ) ||
           !session.manifest.actions?.some((item) => item.key === actionKey)
         )
           reject()

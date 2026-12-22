@@ -25,9 +25,11 @@ it.each([undefined, randomUUID()])(
     async (assigneeXpertId) => {
         const f = fixture()
         await createCreateTasksTool(f).invoke({
+            changeSummary: '创建任务',
             tasks: [{ name: 'Planning', requirements: ['Verified result'], steps: [], assigneeXpertId }]
         })
         expect(f.service.createTask).toHaveBeenCalledWith(f.projectId, expect.objectContaining({ assigneeXpertId }))
+        expect(f.service.createTask.mock.calls[0][1]).not.toHaveProperty('changeSummary')
         expect(f.service.createExecution).not.toHaveBeenCalled()
         expect(f.assertPermission).toHaveBeenCalledTimes(1)
     }
@@ -38,7 +40,7 @@ it('allows assignment without fabricated steps and rejects provider names as Ass
         id = randomUUID(),
         assigneeXpertId = randomUUID()
     const update = createUpdateTasksTool(f)
-    await update.invoke({ tasks: [{ id, assigneeXpertId }] })
+    await update.invoke({ tasks: [{ id, assigneeXpertId }], changeSummary: '更新负责人' })
     expect(f.service.updateTaskSteps).toHaveBeenCalledWith(f.projectId, undefined, { id, assigneeXpertId })
     expect(f.service.createExecution).not.toHaveBeenCalled()
     await expect(update.invoke({ tasks: [{ id, assigneeXpertId: 'codex-computer' }] })).rejects.toThrow()

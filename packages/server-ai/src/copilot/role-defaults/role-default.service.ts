@@ -29,6 +29,7 @@ import type { ParameterRule } from '@xpert-ai/contracts'
 
 interface ResolvedDefault {
     configured: boolean
+    disabled?: boolean
     binding: ModelBinding | null
     sourceOrganizationId: string | null
 }
@@ -36,6 +37,7 @@ interface ResolvedDefault {
 function assigned(row: CopilotRoleDefault, organizationId: string | null): ResolvedDefault {
     return {
         configured: true,
+        ...(row.mode === 'disabled' ? { disabled: true } : {}),
         binding: row.mode === 'fixed' ? modelBindingSchema.parse(row.binding) : null,
         sourceOrganizationId: organizationId
     }

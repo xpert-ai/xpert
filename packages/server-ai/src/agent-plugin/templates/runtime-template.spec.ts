@@ -106,8 +106,10 @@ describe('runtime template declarations', () => {
         if (node.type !== 'agent') throw new Error('Expected entry Agent')
         node.entity.parameters = [{ name: 'caseId', type: XpertParameterTypeEnum.STRING }]
         expect(templateInputParameters(definition).map(({ name }) => name)).toEqual(['format', 'caseId'])
-        node.entity.parameters.push({ name: 'sys', type: XpertParameterTypeEnum.OBJECT })
-        expect(() => templateInputParameters(definition)).toThrow()
+        for (const name of ['sys', 'planMode', 'planDecision']) {
+            node.entity.parameters = [{ name, type: XpertParameterTypeEnum.OBJECT }]
+            expect(() => templateInputParameters(definition)).toThrow()
+        }
     })
 
     it('reuses a dependency digest recorded on first dispatch after its package is upgraded', async () => {

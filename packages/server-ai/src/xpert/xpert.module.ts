@@ -18,6 +18,7 @@ import { WorkbenchNavigationController } from './workbench-navigation/workbench-
 import { AssistantWorkbenchEntryHandler } from './workbench-navigation/queries/assistant-workbench-entry.query'
 import { StudioMemoryHostDefinition } from '../view-extension/hosts/studio-memory-host.definition'
 import { AssistantPrincipalModule } from './assistant-principal/assistant-principal.module'
+import { AssistantApiKeyController } from './assistant-principal/assistant-api-key.controller'
 import { ModelReplacementOperation } from './model-replacement/operation.entity'
 import { ModelReplacementService } from './model-replacement/replacement.service'
 import { ModelReplacementController } from './model-replacement/replacement.controller'
@@ -48,6 +49,7 @@ import { CqrsModule } from '@nestjs/cqrs'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { DiscoveryModule, RouterModule } from '@nestjs/core'
 import {
+    ApiKeyModule,
     BusinessArea,
     RedisModule,
     StorageFileModule,
@@ -114,6 +116,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
     imports: [
         AssistantPrincipalModule,
         RouterModule.register([{ path: '/xpert', module: XpertModule }]),
+        ApiKeyModule,
         TypeOrmModule.forFeature([
             ModelReplacementOperation,
             Xpert,
@@ -159,6 +162,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         forwardRef(() => XpertProjectModule)
     ],
     controllers: [
+        AssistantApiKeyController,
         ChatAppController,
         WorkbenchNavigationController,
         ModelReplacementController,

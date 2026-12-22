@@ -96,6 +96,7 @@ export function batchSevenChildren(imports, templates, busy, notify) {
     canManageWorkspace = () => true
     canEditVisibility = () => true
     isTenantWorkspace = () => false
+    isApplicationWorkspace = () => false
     update = noop
     archive = noop
     delete = noop
@@ -105,7 +106,7 @@ export function batchSevenChildren(imports, templates, busy, notify) {
   }
   component(
     General,
-    'xpert-workspace-settings-general',
+    'xp-workspace-settings-general',
     templates.workspaceGeneral,
     ['workspace'],
     ['updated', 'archived', 'deleted']

@@ -1,3 +1,12 @@
+import { TeamAccess, installedOrganization } from './team-access'
+import {
+    isListed,
+    directoryStates,
+    applicationAction,
+    canReconfigure,
+    type ApplicationState
+} from '../../../../../../../libs/utils/application-directory'
+import { EmbeddedDetail, DiscoverDetail } from './detail-views'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { connect } from '@xpert-ai/plugin-sdk/remote-component'
@@ -11,6 +20,10 @@ import { PreviewCard } from './preview-card'
 import { SetupDialog, type ToolChoice } from './setup-dialog'
 
 type ViewProps = {
+    team?: boolean
+    overview?: boolean
+    updateFocus?: number
+    disabled?: boolean
     setup: boolean
     system: boolean
     single?: CardItem
@@ -42,7 +55,13 @@ function Directory({
     const [error, setError] = useState('')
     const [working, setWorking] = useState(false)
     const [loading, setLoading] = useState(true)
+    const [configuring, configure] = useState(false)
     const [row, setRow] = useState<CardItem>()
+    const [selected, select] = useState<CardItem>()
+    const [settingsOnly, settings] = useState(false)
+    const [detailVersion, refresh] = useState(0)
+    const [status, filterStatus] = useState<ApplicationState>()
+    const trigger = useRef<HTMLButtonElement | null>(null)
     const [filter, setFilter] = useState('all')
     const [query, setQuery] = useState('')
     const requestId = useRef(0)
@@ -56,7 +75,7 @@ function Directory({
             if (id !== requestId.current) return
             if (setup && !system && !value.summary?.progress) throw new Error()
             setResult(value)
-            if (!setup) signalHost('count', { total: value.items.length })
+            if (!setup) signalHost('count', { total: value.items.filter((item) => isListed(item.status)).length })
             const current = value.summary?.progress.currentApplication
             if (!restored.current && selectionId) {
                 setRow(value.items.find((item) => item.application.id === selectionId))
@@ -79,28 +98,15 @@ function Directory({
             requestId.current++
         }
     }, [load, revision])
-    const list = result?.items ?? []
+    const list = (result?.items ?? []).filter((item) => setup || isListed(item.status))
     const satisfied = list.filter(ready)
     const progress = result?.summary?.progress
     const term = (setup ? query : search).trim().toLowerCase()
-    const filtered = list.filter((item) => {
-        if (setup ? filter !== 'all' && ready(item) !== (filter === 'ready') : !matches(item, filter)) return false
-        const app = item.application
-        return (
-            !term ||
-            [
-                text(app.displayName),
-                text(app.description),
-                text(app.config.presentation?.tagline),
-                app.appName,
-                app.pluginName,
-                ...(item.marketplace?.tags ?? [])
-            ]
-                .join(' ')
-                .toLowerCase()
-                .includes(term)
-        )
-    })
+    const filtered = list.filter(
+        (item) =>
+            (!setup || filter === 'all' || ready(item) === (filter === 'ready')) &&
+            matches(item, setup ? 'all' : filter, term, text, setup ? undefined : status)
+    )
     async function run(work: () => Promise<void>) {
         if (working) return
         setWorking(true)
@@ -114,6 +120,7 @@ function Directory({
         }
     }
     function choose(item: CardItem) {
+        if (!system && installedOrganization(item)) return setRow(item)
         void run(async () => {
             if (progress && progress.status !== 'completed') {
                 const saved = await api.progress({
@@ -170,7 +177,27 @@ function Directory({
                     </div>
                 </header>
             )}
-            <section className="min-h-0 flex-1 overflow-auto">
+            {selected && (
+                <DiscoverDetail
+                    row={selected}
+                    labels={strings}
+                    revision={detailVersion + revision}
+                    changed={() => {
+                        signalHost('changed')
+                        void load()
+                    }}
+                    back={() => {
+                        select(undefined)
+                        requestAnimationFrame(() => trigger.current?.focus())
+                    }}
+                    configure={(item, edit) => {
+                        configure(true)
+                        settings(edit)
+                        setRow(item)
+                    }}
+                />
+            )}
+            <section hidden={!!selected} className="min-h-0 flex-1 overflow-auto">
                 <div
                     className={setup ? 'mx-auto max-w-6xl space-y-5 px-5 py-6 sm:px-8 sm:py-9' : 'space-y-4 px-5 py-4'}
                 >
@@ -207,26 +234,43 @@ function Directory({
                             </div>
                         </>
                     ) : (
-                        categories.length > 0 && (
-                            <div className="flex flex-wrap gap-1">
-                                {(['all', ...categories] as const).map((key) => (
-                                    <Button
-                                        key={key}
-                                        size="sm"
-                                        variant="ghost"
-                                        className={
-                                            filter === key
-                                                ? 'bg-accent text-accent-foreground'
-                                                : 'text-muted-foreground'
-                                        }
-                                        aria-pressed={filter === key}
-                                        onClick={() => setFilter(filter === key ? 'all' : key)}
-                                    >
-                                        {t(key)}
-                                    </Button>
-                                ))}
-                            </div>
-                        )
+                        <div className="flex flex-wrap items-center gap-1">
+                            {(['all', ...categories] as const).map((key) => (
+                                <Button
+                                    key={key}
+                                    size="sm"
+                                    variant="ghost"
+                                    className={
+                                        filter === key ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+                                    }
+                                    aria-pressed={filter === key}
+                                    onClick={() => setFilter(filter === key ? 'all' : key)}
+                                >
+                                    {t(key)}
+                                </Button>
+                            ))}
+                            <select
+                                className="ml-auto rounded-md border bg-background px-2 py-1.5 text-sm"
+                                aria-label={t('allStates')}
+                                value={status ?? ''}
+                                onChange={(event) => {
+                                    const value = event.currentTarget.value
+                                    filterStatus(list.find((item) => item.status?.status === value)?.status?.status)
+                                }}
+                            >
+                                <option value="">{t('allStates')}</option>
+                                {directoryStates
+                                    .filter(
+                                        (value) =>
+                                            value === status || list.some((item) => item.status?.status === value)
+                                    )
+                                    .map((value) => (
+                                        <option key={value} value={value}>
+                                            {t(value === 'failed' ? 'statusFailed' : value)}
+                                        </option>
+                                    ))}
+                            </select>
+                        </div>
                     )}
                     <Feedback
                         labels={strings}
@@ -242,11 +286,12 @@ function Directory({
                         <div className="flex flex-col items-center gap-4 py-12 text-muted-foreground">
                             <Search className="size-6" />
                             {t(list.length ? 'noMatch' : 'empty')}
-                            {(filter !== 'all' || (setup && query)) && (
+                            {(filter !== 'all' || status || (setup && query)) && (
                                 <Button
                                     variant="outline"
                                     onClick={() => {
                                         setQuery('')
+                                        filterStatus(undefined)
                                         setFilter('all')
                                     }}
                                 >
@@ -259,7 +304,24 @@ function Directory({
                         {filtered.map((item) => {
                             const app = item.application
                             const badge = state(item)
-                            const canOpen = !setup && !!item.status?.xpertId && ready(item)
+                            const action = applicationAction(item.status)
+                            const team = !system && installedOrganization(item)
+                            const canOpen = !team && !setup && !!item.status?.xpertId && action === 'open'
+                            const canConfigure =
+                                team ||
+                                setup ||
+                                (action === 'open'
+                                    ? canReconfigure(item.status)
+                                    : ['initialize', 'resume', 'repair'].includes(action))
+                            const label = team
+                                ? 'details'
+                                : ready(item)
+                                  ? 'configure'
+                                  : action === 'resume'
+                                    ? 'resume'
+                                    : !setup && action === 'repair'
+                                      ? 'repair'
+                                      : 'initialize'
                             const title = text(app.displayName) || app.appName
                             return (
                                 <PreviewCard
@@ -270,7 +332,21 @@ function Directory({
                                     <div className="flex items-center gap-2.5">
                                         <Logo row={item} compact />
                                         <h2 className="min-w-0 flex-1 truncate text-base font-semibold" title={title}>
-                                            {title}
+                                            {setup ? (
+                                                title
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    className="block max-w-full truncate text-left after:absolute after:inset-0"
+                                                    onClick={(event) => {
+                                                        trigger.current = event.currentTarget
+                                                        if (team) setRow(item)
+                                                        else select(item)
+                                                    }}
+                                                >
+                                                    {title}
+                                                </button>
+                                            )}
                                         </h2>
                                         {badge === 'ready' ? (
                                             <span className="flex shrink-0 rounded-full bg-card/90 px-1.5 py-0.5">
@@ -305,43 +381,27 @@ function Directory({
                                                 {t('open')}
                                             </Button>
                                         )}
-                                        <Button
-                                            size={canOpen ? 'icon-sm' : 'sm'}
-                                            aria-label={
-                                                title +
-                                                ' · ' +
-                                                t(
-                                                    ready(item)
-                                                        ? 'configure'
-                                                        : badge === 'configuring'
-                                                          ? 'resume'
-                                                          : 'initialize'
-                                                )
-                                            }
-                                            variant={
-                                                canOpen ? 'outline' : badge === 'configuring' ? 'secondary' : 'outline'
-                                            }
-                                            disabled={locked}
-                                            className={
-                                                badge === 'configuring'
-                                                    ? 'bg-accent text-accent-foreground after:absolute after:inset-0'
-                                                    : 'after:absolute after:inset-0'
-                                            }
-                                            onClick={() => choose(item)}
-                                        >
-                                            {canOpen ? (
-                                                <Settings2 />
-                                            ) : ready(item) ? (
-                                                t('configure')
-                                            ) : badge === 'configuring' ? (
-                                                <>
-                                                    {t('resume')}
-                                                    <ArrowRight />
-                                                </>
-                                            ) : (
-                                                t('initialize')
-                                            )}
-                                        </Button>
+                                        {canConfigure && (
+                                            <Button
+                                                size={canOpen ? 'icon-sm' : 'sm'}
+                                                aria-label={title + ' · ' + t(label)}
+                                                variant={action === 'resume' ? 'secondary' : 'outline'}
+                                                disabled={locked || (!setup && action === 'initializing')}
+                                                className={
+                                                    setup ? 'after:absolute after:inset-0' : 'relative z-10 bg-card/90'
+                                                }
+                                                onClick={() => choose(item)}
+                                            >
+                                                {canOpen ? (
+                                                    <Settings2 />
+                                                ) : (
+                                                    <>
+                                                        {t(label)}
+                                                        {action === 'resume' && <ArrowRight />}
+                                                    </>
+                                                )}
+                                            </Button>
+                                        )}
                                     </div>
                                 </PreviewCard>
                             )
@@ -375,24 +435,46 @@ function Directory({
                     </div>
                 </footer>
             )}
-            {row && (
-                <SetupDialog
-                    key={row.application.id}
+            {row && !system && installedOrganization(row) && !configuring ? (
+                <TeamAccess
                     row={row}
-                    detailRevision={detailRevision}
-                    integrationSettings={setup && integrationSettings}
-                    setup={setup}
-                    canRestart={canRestart}
-                    toolChoice={toolChoice}
                     labels={strings}
-                    onClose={(changed) => {
+                    revision={revision}
+                    close={() => {
                         setRow(undefined)
-                        if (changed) {
-                            signalHost('changed')
-                            void load()
-                        }
+                        trigger.current?.focus()
                     }}
+                    setup={setup}
+                    toolChoice={toolChoice}
+                    detailRevision={detailRevision}
+                    integrationSettings={integrationSettings}
+                    onChanged={() => void load()}
                 />
+            ) : (
+                row && (
+                    <SetupDialog
+                        key={row.application.id}
+                        row={row}
+                        settingsOnly={settingsOnly}
+                        fixedScope={!!selected}
+                        detailRevision={detailRevision}
+                        integrationSettings={setup && integrationSettings}
+                        setup={setup}
+                        canRestart={canRestart}
+                        toolChoice={toolChoice}
+                        labels={strings}
+                        onClose={(changed) => {
+                            setRow(undefined)
+                            configure(false)
+                            settings(false)
+                            refresh((n) => n + 1)
+                            if (changed) {
+                                signalHost('changed')
+                                void load()
+                            }
+                        }}
+                    />
+                )
             )}
         </main>
     )
@@ -435,6 +517,16 @@ function App() {
                             viewKey === 'platform.application-management__setup' ||
                             viewKey === 'platform.application-management__system',
                         system: viewKey === 'platform.application-management__system',
+                        team: initialQuery ? params?.team === true : prev?.team,
+                        overview: initialQuery
+                            ? viewKey === 'platform.application-management__single' && params?.overview === true
+                            : prev?.overview,
+                        updateFocus: initialQuery
+                            ? typeof params?.updateFocus === 'number'
+                                ? params.updateFocus
+                                : 0
+                            : prev?.updateFocus,
+                        disabled: initialQuery ? params?.disabled === true : prev?.disabled,
                         single: initialQuery ? single : prev?.single,
                         settingsOnly: initialQuery ? params?.settingsOnly === true : !!prev?.settingsOnly,
                         canRestart: initialQuery ? params?.canRestart === true : !!prev?.canRestart,
@@ -464,6 +556,30 @@ function App() {
             ),
         []
     )
+    if (view?.overview)
+        return (
+            <EmbeddedDetail
+                key={generation}
+                revision={view.revision}
+                disabled={!!view.disabled}
+                updateFocus={view.updateFocus}
+                labels={labels(view.locale)}
+            />
+        )
+    if (view?.single && view.team)
+        return (
+            <TeamAccess
+                key={JSON.stringify([generation, view.single.application.id])}
+                single
+                row={view.single}
+                labels={labels(view.locale)}
+                close={() => signalHost('finished')}
+                detailRevision={view.detailRevision}
+                toolChoice={view.toolChoice}
+                integrationSettings={view.integrationSettings}
+                revision={view.revision}
+            />
+        )
     if (view?.single)
         return (
             <SetupDialog

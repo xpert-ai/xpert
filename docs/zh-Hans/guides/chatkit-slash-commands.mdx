@@ -218,11 +218,13 @@ ChatKit 会通过 `onWidgetAction` 发出 action，并把 widget 标记为 `slas
 
 ## 内置命令
 
+`/plan` 只选择当前请求的模式。助手需要单独启用「计划模式」（`plan-mode`）并发布。仅开启「向用户提问」无法进入计划模式。两项都开启时，先回答问题，再单独审批计划。详见[运行中用户输入与计划审批](/zh-Hans/guides/runtime-user-input)。
+
 | 命令             | 行为                                                                     |
 | ---------------- | ------------------------------------------------------------------------ |
 | `/help`          | 打开 command-only palette                                                |
 | `/clear`         | 清空 composer draft、attachments、references、run-only capability tokens |
-| `/plan`          | 切换 plan mode                                                           |
+| `/plan`          | 切换计划模式                                                             |
 | `/plan <prompt>` | 以 `planMode: true` 提交 `<prompt>`                                      |
 | `/skills`        | 打开 skills-only selector                                                |
 | `/plugins`       | 打开 plugins-only selector                                               |

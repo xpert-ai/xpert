@@ -52,7 +52,7 @@ title: '异步消息交接管道'
 当 `runtimePrincipal.type === 'assistant'` 时，handoff processor 会用目标 `xpertId` 确保并加载该 Assistant/Xpert 的技术账号：
 
 - 技术账号来自 `xpert.userId`，没有时由 `XpertPrincipalService` 懒创建 `UserType.COMMUNICATION` 用户并回写到 Xpert。
-- 内部 principal 使用 `apiKey.type = assistant`、`apiKey.entityId = xpertId`、`apiKey.userId = xpert.userId`。
+- 内部 principal 通过 `resourceScope: { kind: 'assistant', xpertId }` 限定目标，`apiKeyUserId` 保存 `xpert.userId`，无需构造虚拟密钥。
 - `tenant-id` 和 `organization-id` 来自目标 Xpert 的真实 scope，不信任 handoff header 中的 organization 作为授权来源。
 - 外部渠道用户只放入 `fromEndUserId`、`channelUserId` 或业务 metadata，不作为平台执行用户。
 - `sourceIntegrationId` 只用于审计和排障，不表示使用 `integration.userId` 执行 Agent。

@@ -6,6 +6,12 @@ import { lastValueFrom, of, Subject, throwError, toArray } from 'rxjs'
 import { RedisSseStreamService } from './redis-sse.service'
 
 describe('RedisSseStreamService', () => {
+    const streamKeys = [
+        'ai:sse:thread:thread-1:run:run-1',
+        'ai:sse:segment:thread:thread-1:run:run-1',
+        'ai:sse:producer:thread:thread-1:run:run-1'
+    ]
+
     it('does not accumulate frozen timer snapshots behind a slow database write', async () => {
         jest.useFakeTimers()
         const source = new Subject<MessageEvent>()
@@ -98,8 +104,10 @@ describe('RedisSseStreamService', () => {
         async (pauseMs) => {
             const redis = createRedisMock()
             const oldId = `${Date.now() - pauseMs}-0`
-            const nextId = `${Number(oldId.split('-')[0]) + 1}-0`
-            const endId = `${Number(oldId.split('-')[0]) + 2}-0`
+            const offset = (n: number) => `${Number(oldId.split('-')[0]) + n}-0`
+            const startId = offset(2)
+            const nextId = offset(3)
+            const endId = offset(4)
             const entries: Array<[string, string[]]> = [[oldId, ['data', JSON.stringify({ type: 'complete' })]]]
             redis.sendCommand.mockImplementation(async (args: string[]) => {
                 if (args[0] === 'XREVRANGE') return entries.slice(-1)
@@ -112,8 +120,12 @@ describe('RedisSseStreamService', () => {
             // New events arrive after the cursor is captured, before the reader subscribes.
             redis.set.mockImplementation(async (key: string) => {
                 if (key.includes(':connection:')) {
+                    entries.push([offset(1), ['data', JSON.stringify({ type: 'complete' })]])
+                    entries.push([startId, ['data', JSON.stringify({ type: 'stream_start' })]])
                     entries.push([nextId, ['data', JSON.stringify({ type: 'message', data: 'resumed output' })]])
                     entries.push([endId, ['data', JSON.stringify({ type: 'complete' })]])
+                    entries.push([offset(5), ['data', JSON.stringify({ type: 'stream_start' })]])
+                    redis.get.mockResolvedValue(endId)
                 }
                 return 'OK'
             })
@@ -125,9 +137,9 @@ describe('RedisSseStreamService', () => {
                 lastEventId: '0-0'
             })
             const events = await lastValueFrom(resumed.stream.pipe(toArray()))
-            expect(events.map((e) => e.id)).toEqual([nextId, endId])
-            expect(events[0].data).toEqual({ type: 'message', data: 'resumed output' })
-            expect(redis.set).toHaveBeenCalledWith('ai:sse:segment:thread:thread:run:same-run', oldId, { EX: 86400 })
+            expect(events.map((e) => e.id)).toEqual([startId, nextId, endId])
+            expect(events[1].data).toEqual({ type: 'message', data: 'resumed output' })
+            expect(redis.set.mock.calls.map(([key]) => key)).not.toContain('ai:sse:segment:thread:thread:run:same-run')
             expect(redis.sendCommand).toHaveBeenCalledWith([
                 'XRANGE',
                 service.getStreamKey('thread', 'same-run'),
@@ -143,12 +155,16 @@ describe('RedisSseStreamService', () => {
         const redis = createRedisMock()
         redis.sendCommand.mockImplementation(async (args: string[]) => {
             if (args[0] === 'XREVRANGE') return []
-            if (args[0] === 'XRANGE') return [['1-0', ['data', JSON.stringify({ type: 'complete' })]]]
+            if (args[0] === 'XRANGE')
+                return [
+                    ['1-0', ['data', JSON.stringify({ type: 'stream_start' })]],
+                    ['2-0', ['data', JSON.stringify({ type: 'complete' })]]
+                ]
             return 1
         })
         const service = new RedisSseStreamService(redis as never, undefined as never)
         const created = await service.createSseStream({ threadId: 'thread', runId: 'new-run', mode: 'create' })
-        expect((await lastValueFrom(created.stream.pipe(toArray()))).map((e) => e.id)).toEqual(['1-0'])
+        expect((await lastValueFrom(created.stream.pipe(toArray()))).map((e) => e.id)).toEqual(['1-0', '2-0'])
         expect(redis.sendCommand).toHaveBeenCalledWith([
             'XRANGE',
             service.getStreamKey('thread', 'new-run'),
@@ -187,6 +203,99 @@ describe('RedisSseStreamService', () => {
             ])
         }
     )
+
+    it('waits for the newly admitted producer when discovery precedes the second stream_start', async () => {
+        const redis = createRedisMock()
+        const row = (id: string, type: string) => [id, ['data', JSON.stringify({ type })]]
+        const previous = [row('1-0', 'stream_start'), row('2-0', 'complete')]
+        const resumed = [row('3-0', 'stream_start'), row('4-0', 'message'), row('5-0', 'complete')]
+        redis.get.mockResolvedValue('0-0')
+        redis.sendCommand.mockImplementation(async ([command, key, low]: string[]) => {
+            if (command === 'XREVRANGE') return previous.slice(-1)
+            if (command === 'XREAD') {
+                redis.get.mockResolvedValue('2-0')
+                return [[key, resumed.slice(0, 1)]]
+            }
+            if (command === 'XRANGE') return low === '(2-0' ? resumed : previous
+            return 1
+        })
+        const service = new RedisSseStreamService(redis as never, undefined as never)
+        const reader = await service.createSseStream({
+            mode: 'join',
+            requireReplayStart: true,
+            threadId: 'thread',
+            runId: 'run',
+            isRunFinished: async () => false
+        })
+        const events = await lastValueFrom(reader.stream.pipe(toArray()))
+        expect(events.map((entry) => entry.id)).toEqual(['3-0', '4-0', '5-0'])
+        expect(redis.set.mock.calls.map(([key]) => key)).not.toContain('ai:sse:segment:thread:thread:run:run')
+    })
+
+    it('restarts a join if the segment changes during the first range read', async () => {
+        const redis = createRedisMock()
+        const row = (id: string, type: string) => [id, ['data', JSON.stringify({ type })]]
+        const previous = [row('1-0', 'stream_start'), row('2-0', 'complete')]
+        const resumed = [row('3-0', 'stream_start'), row('4-0', 'complete')]
+        redis.get.mockResolvedValue('0-0')
+        redis.sendCommand.mockImplementation(async ([command, , low, , , count]: string[]) => {
+            if (command !== 'XRANGE') return []
+            if (count === '1') return previous.slice(0, 1)
+            redis.get.mockResolvedValue('2-0')
+            return low === '(2-0' ? resumed : previous
+        })
+        const service = new RedisSseStreamService(redis as never, undefined as never)
+        const reader = await service.createSseStream({
+            mode: 'join',
+            requireReplayStart: true,
+            threadId: 'thread',
+            runId: 'run'
+        })
+        const events = await lastValueFrom(reader.stream.pipe(toArray()))
+        expect(events.map((entry) => entry.id)).toEqual(['3-0', '4-0'])
+    })
+
+    it('drains the final POST event when a blocking read times out just before completion', async () => {
+        const redis = createRedisMock()
+        let timedOut = false
+        redis.sendCommand.mockImplementation(async ([command]: string[]) => {
+            if (command === 'XREAD') timedOut = true
+            if (command !== 'XRANGE') return []
+            return timedOut
+                ? [['2-0', ['data', '{"type":"complete"}']]]
+                : [['1-0', ['data', '{"type":"stream_start"}']]]
+        })
+        const service = new RedisSseStreamService(redis as never, undefined as never)
+        const reader = await service.createSseStream({
+            mode: 'create',
+            threadId: 'thread',
+            runId: 'run',
+            isRunFinished: async () => true
+        })
+        const events = await lastValueFrom(reader.stream.pipe(toArray()))
+        expect(events.map((entry) => entry.id)).toEqual(['1-0', '2-0'])
+    })
+
+    it('does not fall back to unguarded writes or leave POST waiting when opening Redis fails', async () => {
+        const redis = createRedisMock()
+        redis.sendCommand.mockResolvedValue([])
+        redis.eval.mockRejectedValueOnce(new Error('Redis unavailable')).mockResolvedValue(1)
+        const service = new RedisSseStreamService(redis as never, undefined as never)
+        const reader = await service.createSseStream({
+            mode: 'create',
+            threadId: 'thread',
+            runId: 'run',
+            isRunFinished: async () => true
+        })
+        const event = new MessageEvent('message', { data: { type: 'message', data: 'locally observed' } })
+        const source = service.wrapChatStream(of(event), {
+            target: { transport: 'redis-stream', threadId: 'thread', runId: 'run' }
+        })
+        expect(await lastValueFrom(source)).toBe(event)
+        expect(redis.eval).toHaveBeenCalledTimes(1)
+        const events = await lastValueFrom(reader.stream.pipe(toArray()))
+        expect(events.map((entry) => entry.data)).toEqual([{ type: 'stream_resync' }, { type: 'complete' }])
+    })
 
     it('stores per-connection owner metadata when creating stream readers', async () => {
         const redis = createRedisMock()
@@ -332,7 +441,6 @@ describe('RedisSseStreamService', () => {
     it('persists chat stream events and a complete marker when enabled', async () => {
         const service = new RedisSseStreamService(createRedisMock() as never, undefined as never)
         const appendEvent = jest.spyOn(service, 'appendEvent').mockResolvedValue('1-0')
-        const appendCompleteEvent = jest.spyOn(service, 'appendCompleteEvent').mockResolvedValue('2-0')
         const event = {
             data: {
                 type: ChatMessageTypeEnum.MESSAGE,
@@ -352,8 +460,8 @@ describe('RedisSseStreamService', () => {
             })
         )
 
-        expect(appendEvent).toHaveBeenCalledWith('thread-1', 'run-1', event.data)
-        expect(appendCompleteEvent).toHaveBeenCalledWith('thread-1', 'run-1')
+        expect(appendEvent).toHaveBeenCalledWith('thread-1', 'run-1', event.data, false, '1-0')
+        expect(appendEvent).toHaveBeenLastCalledWith('thread-1', 'run-1', { type: 'complete' }, false, '1-0')
     })
 
     it('serializes ON_AGENT_END events before appending them to Redis', async () => {
@@ -429,7 +537,7 @@ describe('RedisSseStreamService', () => {
 
         const payload = JSON.stringify(persistedData)
         expect(redis.eval).toHaveBeenCalledWith(expect.any(String), {
-            keys: ['ai:sse:thread:thread-1:run:run-1'],
+            keys: streamKeys,
             arguments: ['10000', payload, '86400']
         })
     })
@@ -483,7 +591,7 @@ describe('RedisSseStreamService', () => {
 
         const payload = JSON.stringify(persistedData)
         expect(redis.eval).toHaveBeenCalledWith(expect.any(String), {
-            keys: ['ai:sse:thread:thread-1:run:run-1'],
+            keys: streamKeys,
             arguments: ['10000', payload, '86400']
         })
     })
@@ -498,7 +606,7 @@ describe('RedisSseStreamService', () => {
         expect(id).toBe('1-0')
         expect(redis.eval).toHaveBeenCalledTimes(1)
         expect(redis.eval).toHaveBeenCalledWith(expect.stringContaining("redis.call('XADD'"), {
-            keys: ['ai:sse:thread:thread-1:run:run-1'],
+            keys: streamKeys,
             arguments: ['10000', JSON.stringify({ type: 'message' }), '86400']
         })
         expect(redis.eval.mock.calls[0][0]).toContain("redis.call('EXPIRE', KEYS[1], ARGV[3])")
@@ -508,7 +616,6 @@ describe('RedisSseStreamService', () => {
     it('persists a chat error event and complete marker when the stream errors', async () => {
         const service = new RedisSseStreamService(createRedisMock() as never, undefined as never)
         const appendEvent = jest.spyOn(service, 'appendEvent').mockResolvedValue('1-0')
-        const appendCompleteEvent = jest.spyOn(service, 'appendCompleteEvent').mockResolvedValue('2-0')
 
         await expect(
             lastValueFrom(
@@ -534,9 +641,11 @@ describe('RedisSseStreamService', () => {
                 data: {
                     error: 'boom'
                 }
-            })
+            }),
+            false,
+            '1-0'
         )
-        expect(appendCompleteEvent).toHaveBeenCalledWith('thread-1', 'run-1')
+        expect(appendEvent).toHaveBeenLastCalledWith('thread-1', 'run-1', { type: 'complete' }, false, '1-0')
     })
 
     it('serializes writes before completion and runs a shared producer once', async () => {

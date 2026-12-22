@@ -6,7 +6,8 @@ import { createWorkbenchHandler } from './workbench'
 import { WindowActivity } from './computer-use/WindowActivity'
 import { useShellIntegration } from './shell/useShellIntegration'
 import { t } from './i18n'
-import { useEffect, useRef, useState } from 'react'
+import { ProjectCreationContext } from './projects/ProjectCreationContext'
+import { useContext, useEffect, useRef, useState } from 'react'
 import '@xpert-ai/chatkit-web-component'
 import type { ChatKitOptions, XpertAIChatKit } from '@xpert-ai/chatkit-types'
 import { Button } from '@xpert-ai/shadcn-ui'
@@ -82,6 +83,9 @@ export function ChatPanel({
   const accentColor = assistantAccentColor(groupId ? undefined : bot)
   const name = groupId ? t('Group conversation') : (bot?.name ?? '')
   const sessionKey = JSON.stringify([groupId, botId, selectionVersion])
+  const creation = useContext(ProjectCreationContext)
+  const creationRef = useRef(creation)
+  creationRef.current = creation
   const activeSessionKey = useRef(sessionKey)
   activeSessionKey.current = sessionKey
   const container = useRef<HTMLDivElement>(null)
@@ -268,6 +272,7 @@ export function ChatPanel({
             },
             {
               assistantId: () => (disposed ? undefined : activeAssistant),
+              createProject: (preset) => !disposed && !!creationRef.current.open?.(preset, activeOrganization ?? null),
               updateHistory: (visit, parameters) => {
                 if (!disposed) historyUpdateRef.current?.(visit, parameters)
               },

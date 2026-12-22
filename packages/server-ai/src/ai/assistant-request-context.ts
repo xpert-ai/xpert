@@ -1,9 +1,6 @@
-import { canAdoptAssistantPrincipal } from '../authorization/assistant-session'
 import {
-    IApiKey,
     IApiPrincipal,
     IChatConversation,
-    IUser,
     IXpert,
     isTenantSharedXpertWorkspace,
     RequestScopeLevel,
@@ -23,23 +20,17 @@ import { assertAssistantAudience } from './assistant-audience'
  * an existing conversation to a different assistant.
  */
 
-type MutableRequestContextRequest = NonNullable<ReturnType<typeof RequestContext.currentRequest>> & {
-    user?: IUser | IApiPrincipal | null
-}
-
 export async function resolveAssistantForRequest(
     assistantId: string,
     publishedXpertAccessService: Pick<PublishedXpertAccessService, 'getAccessiblePublishedXpert'>,
     xpertPrincipalService?: Pick<XpertPrincipalService, 'ensurePrincipalUser'>
 ) {
     const apiPrincipal = RequestContext.currentApiPrincipal() as IApiPrincipal | null
-    // USER_XPERT is interactive delegation: preserve the authenticated
-    // business user's permissions and audit identity for the assistant run.
-    const delegatedUser =
-        apiPrincipal?.principalType === 'client_secret' &&
-        apiPrincipal.clientSecretBindingType === SecretTokenBindingType.USER_XPERT
-            ? (RequestContext.currentUser() as IUser | null)
-            : null
+    // Published Assistant access must never replace an authenticated key's execution identity.
+    const useAuthenticatedUser =
+        apiPrincipal?.apiKey || apiPrincipal?.clientSecretBindingType === SecretTokenBindingType.USER_XPERT
+    const delegatedUser = useAuthenticatedUser ? RequestContext.currentUser() : null
+    if (useAuthenticatedUser && !delegatedUser?.id) throw new ForbiddenException()
 
     assertAssistantAudience(assistantId)
 
@@ -75,14 +66,12 @@ export async function resolveAssistantForRequest(
 }
 
 export function applyAssistantScope(xpert: IXpert) {
-    const apiKey = RequestContext.currentApiKey()
     const keepConsumerOrganizationScope =
         !xpert.organizationId && RequestContext.isOrganizationScope() && isTenantSharedXpertWorkspace(xpert.workspace)
 
     if (!keepConsumerOrganizationScope) {
         applyAssistantScopeToCurrentRequest(xpert.organizationId ?? null)
     }
-    applyAssistantPrincipalToCurrentRequest(apiKey, xpert.user ?? null)
 }
 
 export async function assertConversationAssistantBinding(
@@ -137,7 +126,7 @@ export async function bindConversationProjectIfUnbound(
 }
 
 function applyAssistantScopeToCurrentRequest(organizationId?: string | null) {
-    const request = RequestContext.currentRequest() as MutableRequestContextRequest | null
+    const request = RequestContext.currentRequest()
 
     if (!request?.headers) {
         return
@@ -151,33 +140,4 @@ function applyAssistantScopeToCurrentRequest(organizationId?: string | null) {
 
     delete request.headers['organization-id']
     request.headers['x-scope-level'] = RequestScopeLevel.TENANT
-}
-
-function applyAssistantPrincipalToCurrentRequest(
-    apiKey: IApiKey | null | undefined,
-    principalUser: IUser | null | undefined
-) {
-    const request = RequestContext.currentRequest() as MutableRequestContextRequest | null
-    const currentUser = RequestContext.currentUser() as IApiPrincipal | null
-
-    if (!request || !apiKey || !principalUser) {
-        return
-    }
-
-    if (!canAdoptAssistantPrincipal(currentUser)) return
-
-    request.user = {
-        ...principalUser,
-        apiKey,
-        resourceScope: currentUser?.resourceScope,
-        clientSecretBindingType: currentUser?.clientSecretBindingType,
-        clientSecretId: currentUser?.clientSecretId,
-        clientSecretExpiresAt: currentUser?.clientSecretExpiresAt,
-        enterpriseH5Scope: currentUser?.enterpriseH5Scope,
-        ownerUserId: currentUser?.ownerUserId ?? apiKey.createdById ?? principalUser.id ?? null,
-        apiKeyUserId: currentUser?.apiKeyUserId ?? apiKey.userId ?? principalUser.id ?? null,
-        requestedUserId: currentUser?.requestedUserId ?? null,
-        requestedOrganizationId: currentUser?.requestedOrganizationId ?? null,
-        principalType: currentUser?.principalType ?? 'api_key'
-    }
 }

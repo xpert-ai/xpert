@@ -328,7 +328,7 @@ options: {
 }
 ```
 
-宿主收到 `runtimePrincipal.type = 'assistant'` 后，会用 `XpertPrincipalService` 确保目标 `xpert.userId` 存在，并以内置 `assistant` API principal 执行 Agent。这个 principal 的 `apiKey.entityId` 是 `xpertId`，`apiKey.userId` 是 `xpert.userId`，`requestedOrganizationId` 来自目标 Xpert 的真实组织 scope。
+当 `runtimePrincipal.type = 'assistant'` 时，宿主通过 `XpertPrincipalService` 加载或创建技术账号。内部 principal 使用 `apiKeyUserId = xpert.userId` 和 `resourceScope: { kind: 'assistant', xpertId }`，`requestedOrganizationId` 取自目标助手的组织，不构造虚拟密钥。
 
 插件还应把通道审计字段放在 `options` 中，例如 `integrationId`、`channelType`、`channelUserId`、`sourceMessageLogIds`。宿主会把这些字段连同 `runtimePrincipal.sourceIntegrationId` 和 handoff trace 写入 root `xpert_agent_execution.metadata`，用于在 Agent 日志或 run API 中反查“这次执行由哪个 Integration 触发”。
 

@@ -15,14 +15,19 @@ import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { HostError, invoke } from '../host'
 import { t } from '../i18n'
 
+import { useProjectSetup } from './useProjectSetup'
+import { ProjectSetupFields, ProjectTypeField } from './ProjectSetupFields'
+import { label, type ProjectPreset } from './project-setup'
 export function CreateProjectDialog({
   organizationId,
+  preset,
   onClose,
   onCreated
 }: {
   organizationId: string
+  preset?: ProjectPreset
   onClose: () => void
-  onCreated: (project: ProjectDirectoryItem) => void
+  onCreated: (project: ProjectDirectoryItem, assistantId?: string) => void
 }) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -30,6 +35,9 @@ export function CreateProjectDialog({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [uncertain, setUncertain] = useState(false)
+  const details = { organizationId, name: name.trim(), description: description.trim(), managementMode }
+  const setup = useProjectSetup(details, preset)
+  const [created, setCreated] = useState<ProjectDirectoryItem>()
   const active = useRef(true)
   const submitting = useRef(false)
   useEffect(() => {
@@ -57,18 +65,46 @@ export function CreateProjectDialog({
         <form
           onSubmit={async (event) => {
             event.preventDefault()
-            if (submitting.current || uncertain || !name.trim()) return
+            if (submitting.current || uncertain || !name.trim() || !setup.ready || created) return
             submitting.current = true
             setSaving(true)
             setError('')
             try {
-              const project = await invoke('createProject', {
-                organizationId,
-                name: name.trim(),
-                description,
-                managementMode
-              })
-              if (active.current) onCreated(project)
+              if (setup.command && setup.type) {
+                const { input, preview } = setup.command
+                const result = await invoke('createProjectWithSetup', input)
+                if (!active.current) return
+                if (result.projectId !== preview.projectId) throw new Error(t('Invalid project response.'))
+                const project = {
+                  ...input.projectType,
+                  id: result.projectId,
+                  name: input.name,
+                  description: input.description,
+                  status: 'active',
+                  projectTypeSnapshot: {
+                    title: label(setup.type.title),
+                    applicationTitle: label(setup.type.applicationTitle)
+                  }
+                }
+                if (
+                  result.initializationPending ||
+                  result.pipeline.status !== 'configured' ||
+                  result.pipeline.bindingId !== preview.initialPipeline?.expectedBindingId
+                ) {
+                  setCreated(project)
+                  setError(
+                    t('Project created. Check initialization and pipeline settings in the project before starting.')
+                  )
+                  return
+                }
+                onCreated(project, preview.launchAssistant?.xpertId)
+              } else if (setup.plain) {
+                const project = await invoke('createProject', {
+                  ...details,
+                  ...(setup.type?.general ? {} : { projectType: setup.projectType })
+                })
+                if (active.current) onCreated(project)
+              }
             } catch (reason) {
               if (!active.current) return
               setError(reason instanceof Error ? reason.message : t('The operation failed. Please retry.'))
@@ -82,11 +118,10 @@ export function CreateProjectDialog({
         >
           <DialogHeader className="px-6 pt-6 pb-4">
             <DialogTitle>{t('New project')}</DialogTitle>
-            <DialogDescription>
-              {t('Create a general project in the current organization. Configure its experts after creation.')}
-            </DialogDescription>
+            <DialogDescription>{t('Choose a project type and optionally set up a workflow.')}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 px-6 py-2">
+          <fieldset disabled={saving || uncertain || !!created} className="min-w-0 space-y-4 px-6 py-2">
+            <ProjectTypeField setup={setup} />
             <div className="space-y-2">
               <Label htmlFor="new-project-name">{t('Project name')}</Label>
               <Input
@@ -110,6 +145,7 @@ export function CreateProjectDialog({
                 disabled={saving || uncertain}
               />
             </div>
+            <ProjectSetupFields setup={setup} />
             <fieldset disabled={saving || uncertain} className="space-y-2">
               <legend className="text-sm font-medium">{t('Project management mode')}</legend>
               <div className="flex gap-4">
@@ -140,15 +176,21 @@ export function CreateProjectDialog({
                 )}
               </p>
             )}
-          </div>
+          </fieldset>
           <footer className="flex justify-end gap-2 px-6 py-4">
             <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
               {t('Cancel')}
             </Button>
-            <Button type="submit" disabled={saving || uncertain || !name.trim()}>
-              {saving && <LoaderCircle className="size-4 animate-spin" />}
-              {t('Create project')}
-            </Button>
+            {created ? (
+              <Button type="button" onClick={() => onCreated(created)}>
+                {t('Open project')}
+              </Button>
+            ) : (
+              <Button type="submit" disabled={saving || uncertain || !name.trim() || !setup.ready}>
+                {saving && <LoaderCircle className="size-4 animate-spin" />}
+                {setup.type && !setup.plain ? t('Create and configure project') : t('Create project')}
+              </Button>
+            )}
           </footer>
         </form>
       </DialogContent>

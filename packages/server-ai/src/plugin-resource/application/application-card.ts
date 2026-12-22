@@ -1,4 +1,8 @@
-import { PluginTemplateApplicationSummary } from '@xpert-ai/contracts'
+import {
+    getPluginApplicationScopes,
+    PluginApplicationStatusSummary,
+    PluginTemplateApplicationSummary
+} from '@xpert-ai/contracts'
 import { resolvePluginScreenshot } from './plugin-application-assets'
 import type { ResolvedApplication } from './loaded-applications'
 import { applicationComposition } from './plugin-application-composition'
@@ -57,4 +61,27 @@ export async function applicationCardImages(resolved: ResolvedApplication) {
               ? raw.value
               : null
     return { cover, icon: iconSource ? await catalogThumbnail(iconSource, 96) : null }
+}
+
+export async function discoveryCards(
+    apps: ResolvedApplication[],
+    manager: boolean,
+    withMembers: boolean,
+    statusOf: (app: PluginTemplateApplicationSummary) => Promise<PluginApplicationStatusSummary>
+) {
+    const cards = await Promise.all(
+        apps.map(async ({ application, marketplace, pluginVersion }) => {
+            const scopes = getPluginApplicationScopes(application.config.scope)
+            const effective =
+                manager && scopes.includes('personal') ? { ...application, scope: 'personal' as const } : application
+            if (!manager && !scopes.includes('organization')) return null
+            const status = await statusOf(effective)
+            const card = { ...applicationCard(effective, withMembers), marketplace, imageRevision: pluginVersion }
+            if (manager) return { ...card, status }
+            if (effective.scope !== 'organization' || !['ready', 'degraded'].includes(status.status)) return null
+            const { appId, installationScope, initializationAccess } = status
+            return { ...card, status: { appId, installationScope, initializationAccess, status: status.status } }
+        })
+    )
+    return cards.filter((card) => card !== null)
 }

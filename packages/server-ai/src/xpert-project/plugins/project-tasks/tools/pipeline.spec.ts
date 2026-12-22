@@ -60,6 +60,20 @@ describe('Project Pipeline launch tool', () => {
         })
     })
 
+    it('ignores display summaries when building a start request and its trigger key', async () => {
+        const f = fixture()
+        const context = { changeSummary: 'Nested business value' }
+        await f.tool.invoke({ context, changeSummary: '启动流水线' })
+        await f.create().invoke({ context })
+        expect(f.start.mock.calls[0]).toEqual(f.start.mock.calls[1])
+        expect(f.start.mock.calls[0][1].context).toEqual(context)
+        expect(f.start.mock.calls[0][1]).not.toHaveProperty('changeSummary')
+        for (const extra of [{ changeSummary: 42 }, { changeSummary: 'x'.repeat(241) }, { unexpected: true }])
+            await expect(f.tool.invoke(extra)).rejects.toThrow()
+        expect(f.permission).toHaveBeenCalledTimes(2)
+        expect(f.start).toHaveBeenCalledTimes(2)
+    })
+
     it('reuses canonical input identity after reconstruction and allows an intentional new run', async () => {
         const f = fixture(),
             requestId = randomUUID()

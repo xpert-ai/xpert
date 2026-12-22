@@ -14,7 +14,6 @@ jest.mock('../chat-conversation/thread-run-control.service', () => ({
 }))
 
 jest.mock('@xpert-ai/server-core', () => ({
-    ...jest.requireActual('../../../server/src/api-key/assistant-runtime-compatibility'),
     Permissions: () => () => undefined,
     ...jest.requireActual('../../../server/src/shared/decorators/allowed-client-secret-bindings.decorator'),
     ...jest.requireActual('../../../server/src/authorization/model'),
@@ -604,6 +603,10 @@ describe('ThreadsController', () => {
             expect(redisSseStreamService.createSseStream.mock.invocationCallOrder[0]).toBeLessThan(
                 subscribe.mock.invocationCallOrder[0]
             )
+            const { isRunFinished } = redisSseStreamService.createSseStream.mock.calls[0][0]
+            await expect(isRunFinished()).resolves.toBe(false)
+            subscribe.mock.calls[0][0].complete()
+            await expect(isRunFinished()).resolves.toBe(true)
         } finally {
             response.emit('close')
         }

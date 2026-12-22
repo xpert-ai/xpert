@@ -1,3 +1,10 @@
+import {
+  isListed,
+  applicationState,
+  applicationKeywords,
+  matchesApplication,
+  type ApplicationState
+} from '../../../../../../../libs/utils/application-directory'
 import type {
   PluginMarketplaceCategory,
   PluginMarketplaceResponse,
@@ -17,7 +24,7 @@ export const applicationStatusKeys = {
   failed: 'XP.Explore.Application.Status.Failed'
 }
 
-export type ApplicationState = keyof typeof applicationStatusKeys
+export type { ApplicationState }
 export type AppGroup = 'official' | 'community' | 'installed'
 
 export interface DirectoryApplication {
@@ -27,6 +34,7 @@ export interface DirectoryApplication {
   description: string
   keywords: string
   category?: PluginMarketplaceCategory
+  featured?: boolean
   group: AppGroup
   state: ApplicationState
   level?: PluginLevel
@@ -66,27 +74,27 @@ export function directoryApplications(
     }
     const title = localizedCatalogText(item.displayName, language) || item.appName
     const description = localizedCatalogText(item.description, language) || tags.join(' · ')
-    const keywords = [
+    const keywords = applicationKeywords({
       title,
-      description,
-      item.appName,
-      item.pluginName,
-      card?.application.config.presentation?.developer,
+      description: card ? localizedCatalogText(card.application.description, language) : description,
+      tagline: description,
+      appName: item.appName,
+      pluginName: item.pluginName,
+      developer: card?.application.config.presentation?.developer,
       category,
-      ...tags
-    ]
-      .join(' ')
-      .toLocaleLowerCase()
+      tags
+    })
     rows.set(item.id, {
       item,
       card,
       title,
       description,
       keywords,
+      featured: card?.marketplace.featured,
       category,
       group,
       level,
-      state: card?.status.status ?? 'installable'
+      state: applicationState(card?.status)
     })
   }
   const origins = new Map<string, AppGroup>()
@@ -123,7 +131,7 @@ export function directoryApplications(
     const id = pluginName + ':' + appName
     // The loaded definition owns state and actions, even if a marketplace cache still reports it missing.
     rows.delete(id)
-    if (status.status !== 'ready' && status.initializationAccess === 'role_required') continue
+    if (!isListed(status)) continue
     add(
       {
         id,
@@ -148,22 +156,18 @@ export function partitionApplications(
   search: string,
   category: PluginMarketplaceCategory | null,
   state: ApplicationState | null,
-  missingCovers?: ReadonlySet<string>
+  missingCovers?: ReadonlySet<string>,
+  management = false
 ) {
-  const term = search.trim().toLocaleLowerCase()
+  const term = search.trim()
   const filtering = !!(term || category || state)
-  const featured = filtering
-    ? []
-    : featuredIds.flatMap((id) =>
-        rows.filter((row) => row.item.id === id && row.card?.hasCardImages && !missingCovers?.has(id))
-      )
-  const more = rows.filter(
-    (row) =>
-      !featured.includes(row) &&
-      (!term || row.keywords.includes(term)) &&
-      (!category || row.category === category) &&
-      (!state || row.state === state)
-  )
+  const featured =
+    filtering || management
+      ? []
+      : featuredIds.flatMap((id) =>
+          rows.filter((row) => row.item.id === id && row.card?.hasCardImages && !missingCovers?.has(id))
+        )
+  const more = rows.filter((row) => !featured.includes(row) && matchesApplication(row, term, category, state))
   const groups = (['official', 'community', 'installed'] as const)
     .map((key) => ({ key, rows: more.filter((row) => row.group === key) }))
     .filter((group) => group.rows.length)

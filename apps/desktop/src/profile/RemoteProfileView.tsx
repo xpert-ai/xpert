@@ -59,6 +59,7 @@ export function RemoteProfileView({
         search?: string
         revision?: number
         detailRevision?: number
+        toolChoice?: { toolKey: string; toolId: string; toolOwner: string }
         onCommand: (key: string, payload: unknown, sessionId: string) => Promise<void>
       }
     }
@@ -69,7 +70,7 @@ export function RemoteProfileView({
   const sync = useRef<() => void>(null)
   useEffect(() => {
     sync.current?.()
-  }, [application?.search, application?.revision, application?.detailRevision])
+  }, [application?.search, application?.revision, application?.detailRevision, application?.toolChoice])
   const locale = useLocale()
   const frame = useRef<HTMLIFrameElement>(null)
   const callbacks = useRef({ onBusy, onClose, onOpenConversation, onProjectNavigation, onViewState })
@@ -149,7 +150,11 @@ export function RemoteProfileView({
         initialQuery: app.current
           ? {
               search: app.current.search ?? '',
-              parameters: { revision: app.current.revision ?? 0, detailRevision: app.current.detailRevision ?? 0 }
+              parameters: {
+                revision: app.current.revision ?? 0,
+                detailRevision: app.current.detailRevision ?? 0,
+                ...app.current.toolChoice
+              }
             }
           : (query ?? {}),
         viewState: viewState.current,

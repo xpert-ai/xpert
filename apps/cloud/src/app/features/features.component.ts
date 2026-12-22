@@ -277,7 +277,7 @@ export class FeaturesComponent implements OnInit {
       .subscribe(([, , org, scope]) => {
         this.organization = org
         this.applySidebarDefault(org, scope)
-        this.menus.set(getFeatureMenus(scope.level, org))
+        this.menus.set(getFeatureMenus(scope.level, org, !this.#store.hasPermission(AIPermissionsEnum.XPERT_EDIT)))
         this.loadItems()
         void this.maybeOpenEntryOnboardingGuide()
         if (this.shouldTrackEntryOnboardingTargets()) {

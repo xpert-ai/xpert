@@ -10,7 +10,11 @@ export class AdmittedXpertChatHandler extends XpertChatHandler {
     override execute(command: XpertChatCommand) {
         return this.admission.run(
             command.request,
-            { ...command.options, automatic: command.options?.messageEnvelope?.source.type === 'runtime' },
+            {
+                ...command.options,
+                onAdmission: command.onAdmission,
+                automatic: command.options?.messageEnvelope?.source.type === 'runtime'
+            },
             (id, request) =>
                 super.execute(
                     new XpertChatCommand(request ?? command.request, {

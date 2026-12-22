@@ -90,12 +90,16 @@ describe('UserService', () => {
 		}
 	}
 	const transactionalUserRepository = {
+		findOne: jest.fn(),
+		save: jest.fn(),
 		softDelete: jest.fn()
 	}
 	const externalIdentityBindingRepository = {
 		delete: jest.fn()
 	}
 	const transactionManager = {
+		connection: { options: { type: 'postgres' } },
+		query: jest.fn(),
 		getRepository: jest.fn()
 	}
 	const emailVerificationRepository = {}
@@ -147,6 +151,23 @@ describe('UserService', () => {
 			featureOrganizationRepository,
 			cacheManager
 		)
+	})
+
+	it('reuses the technical account created by a concurrent issuer while waiting for the lock', async () => {
+		const scope = { tenantId: 'tenant-1', thirdPartyId: 'service-1' }
+		const user = { ...scope, id: 'technical', type: UserType.COMMUNICATION }
+		userRepository.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(user)
+		transactionalUserRepository.findOne.mockResolvedValueOnce({ id: user.id })
+
+		await expect(service.ensureCommunicationUser(scope)).resolves.toEqual(user)
+		expect(transactionManager.query).toHaveBeenCalledWith(expect.stringContaining('pg_advisory_xact_lock'), [
+			'communication-user:tenant-1:service-1'
+		])
+		expect(transactionManager.query.mock.invocationCallOrder[0]).toBeLessThan(
+			transactionalUserRepository.findOne.mock.invocationCallOrder[0]
+		)
+		expect(transactionalUserRepository.findOne).toHaveBeenCalledWith(expect.objectContaining({ where: scope }))
+		expect(transactionalUserRepository.save).not.toHaveBeenCalled()
 	})
 
 	it('loads authenticated users through the complete credential-free projection', async () => {

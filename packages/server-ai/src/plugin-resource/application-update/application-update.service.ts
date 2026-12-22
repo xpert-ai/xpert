@@ -1,10 +1,17 @@
 // The database lock serializes releases across API replicas. Receipts survive browser
 // disconnects and process restarts; resumption rechecks scope, source and live revisions.
 import { applyApplicationVisionModel } from '../application/application-vision-model'
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common'
+import {
+    BadRequestException,
+    ConflictException,
+    ForbiddenException,
+    Injectable,
+    Logger,
+    NotFoundException
+} from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Not, Repository } from 'typeorm'
+import { IsNull, Not, Repository } from 'typeorm'
 import { LanguagesEnum, PluginApplicationUpdateProgress, PluginTemplateApplicationSummary } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
@@ -42,7 +49,7 @@ export class ApplicationUpdateService {
             await this.load(installation.xpertId, installation)
             return true
         } catch (error) {
-            if (error instanceof ForbiddenException) return false
+            if (error instanceof ForbiddenException || error instanceof NotFoundException) return false
             throw error
         }
     }
@@ -202,7 +209,7 @@ export class ApplicationUpdateService {
             const save = async () => {
                 release.updatedAt = new Date().toISOString()
                 await this.installations.update(
-                    { id: row.id, tenantId: row.tenantId, organizationId: row.organizationId },
+                    { id: row.id, tenantId: row.tenantId, organizationId: row.organizationId, archivedAt: IsNull() },
                     {
                         updateRelease: release
                     }
@@ -213,6 +220,7 @@ export class ApplicationUpdateService {
                     id: row.id,
                     tenantId: row.tenantId,
                     organizationId: row.organizationId,
+                    archivedAt: IsNull(),
                     status: Not('initializing')
                 },
                 { updateRelease: release, resourceRefs: row.resourceRefs }
@@ -279,7 +287,7 @@ export class ApplicationUpdateService {
                     }
                 })
                 await this.installations.update(
-                    { id: row.id, tenantId: row.tenantId, organizationId: row.organizationId },
+                    { id: row.id, tenantId: row.tenantId, organizationId: row.organizationId, archivedAt: IsNull() },
                     {
                         pluginVersion,
                         templateVersion: pluginVersion,

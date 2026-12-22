@@ -13,7 +13,7 @@ import { FeatureOrganization, Organization, User } from '@xpert-ai/server-core'
 import { EntityManager, Repository } from 'typeorm'
 import { MembershipModelAccess, MembershipService } from '../../membership/membership.service'
 import { endOfDayInTimeZone } from '../../shared/utils'
-import { MembershipFeatureState, ModelTarget } from '../model-access.types'
+import { MembershipFeatureState, ModelTarget, ResolveModelInput } from '../model-access.types'
 
 import { ModelAccessTargetsService } from '../catalog/model-access-targets.service'
 import {
@@ -58,6 +58,15 @@ export class ModelAccessPolicyService {
                 target.modelType
             )
         )
+    }
+
+    /** A direct connection or a separate grant does not establish membership plan coverage. */
+    async modelPlanCoverage(input: ResolveModelInput) {
+        const target = await this.targets.loadTarget(input, input.organizationId)
+        if (!target?.enabled || target.visibility === 'private') return null
+        const { tenantId, organizationId, userId } = input
+        const access = await this.membershipService.findModelAccess({ tenantId, organizationId, userId })
+        return { hasMembership: !!access, included: this.isPlanIncluded(target, access) }
     }
 
     async resolveMembershipFeatureState(

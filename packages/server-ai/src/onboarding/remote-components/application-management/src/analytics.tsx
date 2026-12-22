@@ -10,10 +10,16 @@ export type QueryDrafts = Record<string, { source: string; definition: string }>
 function sourcesFor(form: OrganizationApplicationSetupForm, providerId: string) {
     return form.sources.filter((s) => s.source.kind === 'definition' && s.providers.some((p) => p.id === providerId))
 }
-export function validQuery(form: OrganizationApplicationSetupForm, field: { key: string; providerId: string }) {
+export function validQuery(
+    form: OrganizationApplicationSetupForm,
+    field: { key: string; providerId: string; requiredNumericFields?: string[] }
+) {
     const binding = form.settings.queries[field.key]
     return (
         binding?.providerId === field.providerId &&
+        (field.requiredNumericFields ?? []).every((id) =>
+            binding.output.fields.some((f) => f.id === id && ['int64', 'float64', 'decimal'].includes(f.logicalType))
+        ) &&
         sourcesFor(form, field.providerId).some((s) => sourceKey(s.source) === sourceKey(binding.source))
     )
 }

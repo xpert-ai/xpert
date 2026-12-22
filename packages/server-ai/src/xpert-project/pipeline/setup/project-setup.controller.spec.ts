@@ -16,6 +16,7 @@ import { configurationId, setupId } from './setup-selection'
 describe('interactive project setup', () => {
     let app: INestApplication, base: string
     const setup = {
+        options: jest.fn().mockResolvedValue({}),
         preview: jest.fn().mockResolvedValue({}),
         apply: jest.fn().mockResolvedValue({}),
         create: jest.fn().mockResolvedValue({})
@@ -70,7 +71,20 @@ describe('interactive project setup', () => {
         expect(await post(project + '/pipeline-setup/apply', existing)).toBe(200)
         expect(setup.apply).toHaveBeenCalledWith(project, existing)
     })
+    it('accepts only a project type for discovery and verifies directory fields on preview and creation', async () => {
+        expect(await post('pipeline-setup/options', { projectType })).toBe(200)
+        expect(setup.options).toHaveBeenCalledWith(projectType)
+        const details = { description: 'Project goal', managementMode: 'advanced' }
+        const input = { projectType, requestId, entryXpertId, ...details }
+        expect(await post('pipeline-setup/preview', input)).toBe(200)
+        expect(setup.preview).toHaveBeenCalledWith(input)
+        expect(await post('pipeline-setup/create', { ...create, ...details })).toBe(201)
+        expect(setup.create).toHaveBeenCalledWith({ ...create, ...details })
+    })
     it.each([
+        ['pipeline-setup/options', { projectType, organizationId: randomUUID() }],
+        ['pipeline-setup/create', { ...create, managementMode: 'admin' }],
+        ['pipeline-setup/preview', { projectType, entryXpertId, requestId, description: 'x'.repeat(4001) }],
         ['pipeline-setup/preview', { projectType, requestId }],
         ['pipeline-setup/create', { ...create, projectId: project }],
         ['pipeline-setup/create', { ...create, choice: { ...choice, sopKey: 'demo@0' } }],

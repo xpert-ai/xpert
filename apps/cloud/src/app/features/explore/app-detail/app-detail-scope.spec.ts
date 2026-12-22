@@ -1,3 +1,4 @@
+import { Dialog } from '@angular/cdk/dialog'
 import { signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router'
@@ -29,7 +30,9 @@ jest.mock('@cloud/app/@shared/avatar', () => ({ IconComponent: class {} }))
 jest.mock('../../setting/plugins/marketplace/marketplace-mcp-provider.component', () => ({
   PluginMarketplaceMcpProviderComponent: class {}
 }))
-jest.mock('./app-update.component', () => ({ ApplicationUpdateComponent: class {} }))
+jest.mock('@cloud/app/@shared/applications/application-detail-host.component', () => ({
+  ApplicationDetailHostComponent: class {}
+}))
 jest.mock('../explore-scope.component', () => ({ ExploreScopeComponent: class {} }))
 const detail = {
   application: {
@@ -44,8 +47,9 @@ const detail = {
 }
 const tenant = { ...detail, preflight: { reason: 'organization_scope_required' } }
 describe('Marketplace detail and shared application host', () => {
-  const scope = { key: signal('one'), choose: jest.fn() }
-  const api = { getDetail: jest.fn(), refreshResources: jest.fn() }
+  const scope = { isTenant: signal(false), key: signal('one'), organizationName: signal('North'), choose: jest.fn() }
+  const dialog = { open: jest.fn() }
+  const api = { teamEntry: jest.fn(), getDetail: jest.fn(), managementDetail: jest.fn(), refreshResources: jest.fn() }
   const router = { navigate: jest.fn() }
   const render = async (setup = false, installationScope?: string) => {
     TestBed.configureTestingModule({
@@ -65,6 +69,7 @@ describe('Marketplace detail and shared application host', () => {
           }
         },
         { provide: Router, useValue: router },
+        { provide: Dialog, useValue: dialog },
         { provide: ApplicationScopeService, useValue: scope },
         { provide: PluginApplicationService, useValue: api },
         { provide: TranslateService, useValue: { instant: (key: string) => key } }
@@ -73,7 +78,8 @@ describe('Marketplace detail and shared application host', () => {
     const fixture = TestBed.createComponent(ApplicationDetailComponent)
     const settle = async () => {
       fixture.detectChanges()
-      await fixture.whenStable()
+      // Let the team lookup and the chained detail and management promises settle.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
       fixture.detectChanges()
       await fixture.whenStable()
     }
@@ -82,10 +88,42 @@ describe('Marketplace detail and shared application host', () => {
   }
   beforeEach(() => {
     jest.clearAllMocks()
+    api.teamEntry.mockReset().mockReturnValue(of({ installed: false }))
     api.getDetail.mockReset().mockReturnValue(of(detail))
+    api.managementDetail.mockReset().mockReturnValue(of({ state: 'new', canReset: false }))
     scope.key.set('one')
   })
-  afterEach(() => TestBed.resetTestingModule())
+  afterEach(() => {
+    jest.restoreAllMocks()
+    TestBed.resetTestingModule()
+  })
+
+  it('uses the team dialog without fetching privileged details for an installed organization app', async () => {
+    api.teamEntry.mockReturnValueOnce(of({ installed: true }))
+    const { view } = await render(false, 'organization')
+    expect(view.team()).toEqual({ pluginName: 'plugin', appName: 'app', installationScope: 'organization' })
+    expect(api.getDetail).not.toHaveBeenCalled()
+    expect(api.managementDetail).not.toHaveBeenCalled()
+    expect(view.setupOpen()).toBe(false)
+  })
+
+  it('protects team edits during navigation and unload and avoids a second prompt on confirmed close', async () => {
+    api.teamEntry.mockReturnValueOnce(of({ installed: true }))
+    const { view } = await render(false, 'organization')
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    expect(view.canLeave()).toBe(true)
+    view.dialogEdits = { dirty: true, saving: false }
+    expect(view.canLeave()).toBe(false)
+    expect(view.canLeave()).toBe(true)
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    view.dialogEdits = { dirty: true, saving: true }
+    expect(view.canLeave()).toBe(false)
+    view.closeTeam()
+    expect(view.canLeave()).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(2)
+  })
   it('directs setup links to a single app and clears the query parameter on finish', async () => {
     const { view } = await render(true)
     expect(view.setupOpen()).toBe(true)
@@ -94,7 +132,7 @@ describe('Marketplace detail and shared application host', () => {
     expect(api.refreshResources).toHaveBeenCalledTimes(1)
     expect(router.navigate).toHaveBeenCalledWith(
       [],
-      expect.objectContaining({ queryParams: { setup: null, installationScope: null }, replaceUrl: true })
+      expect.objectContaining({ queryParams: { setup: null, installationScope: 'organization' }, replaceUrl: true })
     )
     expect(view.setupOpen()).toBe(false)
   })
@@ -112,6 +150,78 @@ describe('Marketplace detail and shared application host', () => {
     expect(view.settingsOnly()).toBe(false)
     expect(view.applicationInput().installationScope).toBe('organization')
   })
+  it('returns to the existing update action without submitting a reset or starting an upgrade', async () => {
+    api.getDetail.mockReturnValueOnce(of({ ...detail, canUpdate: true, status: { ...detail.status, status: 'ready' } }))
+    api.managementDetail.mockReturnValueOnce(of({ state: 'bound', canReset: true }))
+    const closed = new Subject<string>()
+    dialog.open.mockReturnValue({ closed, close: jest.fn() })
+    const { view } = await render(false, 'organization')
+    const focusUpdate = jest.fn()
+    view.previewReset('Orders')
+    expect(dialog.open.mock.calls[0][1].data.canUpdate).toBe(true)
+    Object.defineProperty(view, 'detailHost', { value: () => ({ focusUpdate }) })
+    closed.next('upgrade')
+    expect(focusUpdate).toHaveBeenCalledTimes(1)
+    expect(api.refreshResources).not.toHaveBeenCalled()
+    expect(api.getDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['archived', 'deleted'])('refreshes resources and status after a %s reset', async (outcome) => {
+    api.getDetail.mockReturnValueOnce(of({ ...detail, status: { ...detail.status, status: 'ready' } }))
+    api.managementDetail
+      .mockReturnValueOnce(of({ state: 'bound', canReset: true }))
+      .mockReturnValueOnce(of({ state: 'new', canReset: false }))
+    const closed = new Subject<string>()
+    dialog.open.mockReturnValue({ closed, close: jest.fn() })
+    const { view, settle } = await render(false, 'organization')
+    view.previewReset('Orders')
+    expect(dialog.open.mock.calls[0][1].data).toMatchObject({
+      name: 'Orders',
+      organization: 'North',
+      target: { pluginName: 'plugin', appName: 'app', installationScope: 'organization' }
+    })
+    closed.next(outcome)
+    await settle()
+    expect(api.refreshResources).toHaveBeenCalledTimes(1)
+    expect(api.getDetail).toHaveBeenCalledTimes(2)
+    expect(view.outcome()).toBe(outcome)
+    expect(view.status()).toBe('not_installed')
+    expect(view.setupOpen()).toBe(false)
+  })
+  it('honors explicit scope in management links without implicitly starting setup', async () => {
+    api.getDetail.mockReturnValue(
+      of({ ...detail, application: { ...detail.application, config: { scope: ['personal', 'organization'] } } })
+    )
+    const { view } = await render(false, 'organization')
+    expect(api.getDetail).toHaveBeenCalledTimes(1)
+    expect(api.managementDetail).toHaveBeenCalledWith({
+      pluginName: 'plugin',
+      appName: 'app',
+      installationScope: 'organization'
+    })
+    expect(view.setupOpen()).toBe(false)
+  })
+
+  it.each(['archived', 'removed', 'busy', 'conflict'])(
+    'prevents a deep link from preparing an installation in state %s',
+    async (state) => {
+      api.managementDetail.mockReturnValue(of({ state, canReset: false }))
+      const { view } = await render(true, 'organization')
+      expect(view.setupOpen()).toBe(false)
+    }
+  )
+
+  it('drops management information that arrives after an organization switch', async () => {
+    const late = new Subject()
+    api.managementDetail.mockReturnValueOnce(late)
+    const { view, settle } = await render(false, 'organization')
+    scope.key.set('other')
+    await settle()
+    late.next({ state: 'bound', canReset: true })
+    await settle()
+    expect(view.management()).toEqual({ state: 'new', canReset: false })
+  })
+
   it('ignores tenant scope in setup links', async () => {
     await render(true, 'tenant')
     expect(api.getDetail).toHaveBeenCalledWith('plugin', 'app', undefined)

@@ -1,19 +1,16 @@
 import {
 	API_PRINCIPAL_USER_ID_HEADER,
 	ApiPrincipalType,
-	ApiPrincipalResourceScope,
-	ApiKeyBindingType,
 	IApiKey,
 	IApiPrincipal,
 	IUser,
-	RequestScopeLevel,
-	UserType
+	RequestScopeLevel
 } from '@xpert-ai/contracts'
 import { UnauthorizedException } from '@nestjs/common'
 import type { IncomingMessage } from 'http'
 
 export function buildApiKeyPrincipal(
-	apiKey: IApiKey & { createdBy?: IUser | null },
+	apiKey: IApiKey,
 	options?: {
 		principalType?: ApiPrincipalType
 		actingUser?: IUser | null
@@ -21,17 +18,15 @@ export function buildApiKeyPrincipal(
 		requestedOrganizationId?: string | null
 	}
 ): IApiPrincipal {
-	const actingUser = options?.actingUser ?? apiKey.user ?? apiKey.createdBy ?? null
+	const actingUser = options?.actingUser ?? apiKey.user
+	if (!actingUser?.id || !apiKey.userId || actingUser.tenantId !== apiKey.tenantId) throw new UnauthorizedException()
 
 	return {
-		...(actingUser ?? {}),
-		id: actingUser?.id ?? apiKey.userId ?? apiKey.createdById ?? null,
-		tenantId: actingUser?.tenantId ?? apiKey.tenantId,
-		type: actingUser?.type ?? UserType.COMMUNICATION,
+		...actingUser,
 		apiKey,
-		resourceScope: resourceScopeFromApiKey(apiKey),
-		ownerUserId: apiKey.createdById ?? apiKey.createdBy?.id ?? null,
-		apiKeyUserId: apiKey.userId ?? apiKey.user?.id ?? null,
+		resourceScope: apiKey.resourceScope ?? undefined,
+		ownerUserId: apiKey.createdById ?? null,
+		apiKeyUserId: apiKey.userId,
 		requestedUserId: options?.requestedUserId ?? null,
 		requestedOrganizationId: options?.requestedOrganizationId ?? null,
 		principalType: options?.principalType ?? 'api_key'
@@ -77,20 +72,4 @@ function readRequestValue(value: unknown) {
 
 	const normalized = value.trim()
 	return normalized || null
-}
-
-/**
- * Authentication/queue restoration boundary only. Translate persisted key bindings
- * once; domain authorization must not fall back to deprecated apiKey.type/entityId.
- * Integration and client bindings describe technical identities, not resource audiences.
- */
-export function resourceScopeFromApiKey(
-	apiKey: Pick<IApiKey, 'type' | 'entityId'>
-): ApiPrincipalResourceScope | undefined {
-	if (apiKey.type !== ApiKeyBindingType.ASSISTANT && apiKey.type !== ApiKeyBindingType.WORKSPACE) return undefined
-	const id = apiKey.entityId?.trim()
-	if (!id) throw new UnauthorizedException()
-	return apiKey.type === ApiKeyBindingType.ASSISTANT
-		? { kind: 'assistant', xpertId: id }
-		: { kind: 'workspace', workspaceId: id }
 }

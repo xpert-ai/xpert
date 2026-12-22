@@ -1,7 +1,15 @@
-import { applicationInstallationIdentity } from '../application/application-scope'
 // Invariants: preparation and discard lock the scoped installation row. Workspace creation
 // and its installation reference commit together; configuration never publishes an Assistant.
 // Credentials remain in the existing toolset APIs. Closing setup never deletes configuration.
+import { AssistantSharingService } from '../../xpert/sharing/sharing.service'
+import {
+    detachedInstallation,
+    lockApplicationLifecycle,
+    pendingInitialization,
+    resetApplication,
+    workspaceWasRemoved
+} from '../application/application-workspace-reset'
+import { applicationInstallationIdentity } from '../application/application-scope'
 import {
     PLUGIN_APPLICATION_INSTALLATION_STATUS as Status,
     IPluginApplicationInstallation,
@@ -50,31 +58,33 @@ export class PluginApplicationSetupService {
         private readonly installations: Repository<PluginApplicationInstallation>,
         private readonly access: XpertWorkspaceAccessService,
         private readonly toolsets: PluginApplicationToolsetsService,
+        private readonly sharing: AssistantSharingService,
         @Optional()
         private readonly connectors?: PluginApplicationConnectorsService
     ) {}
+
+    /** Direct initialization already holds the session lock. Recheck the old binding after preflight. */
+    async resetRemovedWorkspace(previous: PluginApplicationInstallation) {
+        await this.installations.manager.transaction(async (manager) => {
+            const row = await this.lock(manager, { ...previous, scope: previous.declaredScope }, 'setup')
+            if (
+                row.id !== previous.id ||
+                row.workspaceId !== previous.workspaceId ||
+                !(await detachedInstallation(manager, row))
+            )
+                this.conflict()
+            await resetApplication(manager, row, this.sharing, 'recover')
+        })
+    }
 
     async prepare(resolved: ResolvedApplication) {
         const scope = this.scope(resolved.application)
         return this.installations.manager.transaction(async (manager) => {
             const repository = manager.getRepository(PluginApplicationInstallation)
-            await repository
-                .createQueryBuilder()
-                .insert()
-                .values({
-                    ...scope,
-                    declaredScope: resolved.application.scope,
-                    status: Status.CONFIGURING,
-                    pluginVersion: resolved.pluginVersion,
-                    templateId: resolved.templateId,
-                    templateVersion: resolved.templateVersion,
-                    createdById: RequestContext.currentUserId(),
-                    updatedById: RequestContext.currentUserId()
-                })
-                .orIgnore()
-                .execute()
-            const installation = await this.lock(manager, resolved.application)
-            if (installation.status === Status.INITIALIZING) this.conflict()
+            const first = await this.createOrLock(manager, resolved)
+            let installation = first.installation
+            const busy = installation.status === Status.INITIALIZING || installation.updateRelease?.status === 'running'
+            if (busy && !installation.workspaceId) this.conflict()
             const workspaces = manager.getRepository(XpertWorkspace)
             const workspace = installation.workspaceId
                 ? await workspaces.findOneBy({
@@ -84,6 +94,7 @@ export class PluginApplicationSetupService {
                   })
                 : null
             if (workspace) {
+                if (busy) this.conflict()
                 if (
                     installation.declaredScope === 'personal' &&
                     (workspace.ownerId !== installation.ownerUserId ||
@@ -92,6 +103,14 @@ export class PluginApplicationSetupService {
                     this.conflict()
                 await this.access.assertCanAuthor(workspace.id)
                 return installation
+            }
+            if (!first.created && (installation.workspaceId || pendingInitialization(installation))) {
+                if (installation.workspaceId && !(await workspaceWasRemoved(workspaces, installation))) this.conflict()
+                await lockApplicationLifecycle(manager, installation)
+                await resetApplication(manager, installation, this.sharing, 'recover')
+                const replacement = await this.createOrLock(manager, resolved)
+                if (!replacement.created) this.conflict()
+                installation = replacement.installation
             }
             if (!canDiscardApplicationConfiguration(installation)) this.conflict()
             const application = resolved.application
@@ -152,6 +171,7 @@ export class PluginApplicationSetupService {
         return this.installations.manager.transaction(async (manager) => {
             const installation = await this.lock(manager, application)
             if (!canDiscardApplicationConfiguration(installation)) this.conflict()
+            await lockApplicationLifecycle(manager, installation)
             if (installation.workspaceId) {
                 const workspaces = manager.getRepository(XpertWorkspace)
                 const workspace = await workspaces.findOne({
@@ -208,9 +228,7 @@ export class PluginApplicationSetupService {
                     })
                 }
             }
-            await manager
-                .getRepository(PluginApplicationInstallation)
-                .delete({ id: installation.id, ...this.scope(application) })
+            await resetApplication(manager, installation, this.sharing, 'delete')
         })
     }
 
@@ -238,16 +256,43 @@ export class PluginApplicationSetupService {
         await connectorRepo.delete({ tenantId, workspaceId })
     }
 
-    private async lock(manager: EntityManager, application: PluginTemplateApplicationSummary) {
+    private async createOrLock(manager: EntityManager, resolved: ResolvedApplication) {
+        const inserted = await manager
+            .getRepository(PluginApplicationInstallation)
+            .createQueryBuilder()
+            .insert()
+            .values({
+                ...this.scope(resolved.application),
+                declaredScope: resolved.application.scope,
+                status: Status.CONFIGURING,
+                pluginVersion: resolved.pluginVersion,
+                templateId: resolved.templateId,
+                templateVersion: resolved.templateVersion,
+                createdById: RequestContext.currentUserId(),
+                updatedById: RequestContext.currentUserId()
+            })
+            .orIgnore()
+            .returning(['id'])
+            .execute()
+        const installation = await this.lock(manager, resolved.application, 'setup')
+        return { installation, created: inserted.raw[0]?.id === installation.id }
+    }
+
+    private async lock(
+        manager: EntityManager,
+        application: Pick<PluginTemplateApplicationSummary, 'pluginName' | 'appName' | 'scope'>,
+        purpose: 'setup' | 'configure' = 'configure'
+    ) {
         const installation = await manager.getRepository(PluginApplicationInstallation).findOne({
             where: this.scope(application),
             lock: { mode: 'pessimistic_write' }
         })
-        if (!installation || installation.updateRelease?.status === 'running') this.conflict()
+        if (!installation || (purpose === 'configure' && installation.updateRelease?.status === 'running'))
+            this.conflict()
         return installation
     }
 
-    private scope(application: PluginTemplateApplicationSummary) {
+    private scope(application: Pick<PluginTemplateApplicationSummary, 'pluginName' | 'appName' | 'scope'>) {
         return applicationInstallationIdentity(application)
     }
 

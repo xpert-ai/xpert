@@ -98,6 +98,7 @@ export function createWorkbenchHandler(
     source?: () => WorkbenchNavigation | undefined
     projectEntry?: () => { projectId: string; assistantId: string; organizationId: string } | undefined
     sourceAssistantId?: () => string | undefined
+    createProject?: (preset: import('./projects/project-setup').ProjectPreset) => boolean
     updateHistory?: (visit: string, parameters: NonNullable<DesktopWorkbenchTarget['parameters']>) => void
   },
   openConversation?: (action: OpenConversationAction) => void,
@@ -110,6 +111,35 @@ export function createWorkbenchHandler(
   return async (request: ChatKitWorkbenchClientCommandRequest) => {
     const { commandKey, payload } = request
     try {
+      if (commandKey === 'project.create.open') {
+        const assistantId = connection?.assistantId()
+        if (
+          !assistantId ||
+          request.hostType !== 'agent' ||
+          request.hostId !== assistantId ||
+          !connection?.createProject
+        )
+          return { success: false, code: 'stale_context' }
+        const applicationKey = value(payload, 'applicationKey'),
+          projectTypeKey = value(payload, 'projectTypeKey'),
+          sopKey = value(payload, 'sopKey')
+        if (
+          !applicationKey ||
+          applicationKey.length > 255 ||
+          !projectTypeKey ||
+          projectTypeKey.length > 255 ||
+          !sopKey ||
+          sopKey.length > 512 ||
+          !/@[1-9][0-9]*$/.test(sopKey) ||
+          !payload ||
+          typeof payload !== 'object' ||
+          Object.keys(payload).length !== 3
+        )
+          return { success: false, code: 'invalid_input' }
+        return connection.createProject({ applicationKey, projectTypeKey, sopKey })
+          ? { success: true }
+          : { success: false, code: 'stale_context' }
+      }
       if (commandKey === 'project.pipeline.history.update') {
         const visit = value(payload, 'visit')
         if (

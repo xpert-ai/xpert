@@ -47,6 +47,6 @@ import { CopilotRoleDefaultController } from './role-defaults/role-default.contr
         ...QueryHandlers,
         ...CommandHandlers
     ],
-    exports: [CopilotService]
+    exports: [CopilotService, CopilotRoleDefaultService]
 })
 export class CopilotModule {}

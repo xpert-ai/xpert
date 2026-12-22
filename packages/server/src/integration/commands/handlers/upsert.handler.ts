@@ -15,7 +15,17 @@ export class IntegrationUpsertHandler implements ICommandHandler<IntegrationUpse
 		const { input } = command
 		if (input.id) {
 			const previous = await this.service.findOne(input.id)
-			const patch = omit(input, 'id', 'sharing', 'tenantId', 'tenant', 'organizationId', 'organization')
+			const patch = omit(
+				input,
+				'id',
+				'sharing',
+				'tenantId',
+				'tenant',
+				'organizationId',
+				'organization',
+				'userId',
+				'user'
+			)
 			const next = await this.service.applyStrategyValidation(
 				{
 					...previous,
@@ -28,7 +38,7 @@ export class IntegrationUpsertHandler implements ICommandHandler<IntegrationUpse
 			return await this.service.findOne(input.id)
 		} else {
 			const next = await this.service.applyStrategyValidation(
-				omit(input, 'id', 'sharing', 'tenantId', 'tenant', 'organizationId', 'organization')
+				omit(input, 'id', 'sharing', 'tenantId', 'tenant', 'organizationId', 'organization', 'userId', 'user')
 			)
 			return await this.service.create(next)
 		}

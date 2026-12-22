@@ -11,6 +11,11 @@ describe('module panel navigation', () => {
       'agent-plugins'
     ])
   })
+  it('takes members directly to the application directory', () => {
+    expect(modulePanelLinks('applications', limited)).toMatchObject([
+      { path: '/explore', queryParams: { catalog: 'applications' } }
+    ])
+  })
   it('requires both monitoring availability and usage permission for usage navigation', () => {
     expect(modulePanelLinks('models', limited).map((item) => item.id)).toEqual(['basic'])
     expect(modulePanelLinks('models', { ...limited, usage: true }).map((item) => item.id)).toEqual(['basic'])

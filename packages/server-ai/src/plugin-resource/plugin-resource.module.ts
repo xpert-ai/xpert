@@ -1,3 +1,6 @@
+import { ApplicationManagementController } from './application-management/application-management.controller'
+import { ApplicationManagementService } from './application-management/application-management.service'
+import { AssistantSharingModule } from '../xpert/sharing/sharing.module'
 import { Organization } from '@xpert-ai/server-core'
 import { NotificationChannelsModule } from '../user-notification/channels/notification-channels.module'
 import { ApplicationNotificationsService } from './application-setup/application-notifications.service'
@@ -74,6 +77,8 @@ import { XpertWorkspaceModule } from '../xpert-workspace'
 import { XpertWorkspace } from '../xpert-workspace/workspace.entity'
 import { KnowledgebaseModule } from '../knowledgebase/management/knowledgebase.module'
 import { Knowledgebase } from '../knowledgebase/persistence/knowledgebase.entity'
+import { ApplicationPrimaryDefaults } from './application/application-primary-defaults'
+import { ModelAccessModule } from '../model-access/model-access.module'
 import { CopilotModule } from '../copilot/copilot.module'
 import { Xpert } from '../xpert/xpert.entity'
 import { ApplicationRoleSharingController } from './role-sharing/role-sharing.controller'
@@ -133,14 +138,17 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         forwardRef(() => XpertModule),
         XpertTemplateModule,
         AssistantAppointmentModule,
+        AssistantSharingModule,
         forwardRef(() => SkillPackageModule),
         forwardRef(() => XpertToolsetModule),
         forwardRef(() => XpertWorkspaceModule),
         forwardRef(() => KnowledgebaseModule),
         CopilotModule,
+        ModelAccessModule,
         McpPublicationModule
     ],
     controllers: [
+        ApplicationManagementController,
         ApplicationModelSetupController,
         PluginResourceController,
         PluginApplicationController,
@@ -149,6 +157,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         AppPlatformController
     ],
     providers: [
+        ApplicationManagementService,
         ApplicationNotificationsService,
         ApplicationModelSetupService,
         ApplicationModelReaderService,
@@ -191,6 +200,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         PreparePluginTestAccessHandler,
         PluginApplicationService,
         ApplicationAssistantModelsService,
+        ApplicationPrimaryDefaults,
         PluginHooksMiddleware,
         PluginTemplateInstallHandler,
         PluginTemplateSyncDependenciesHandler,
@@ -198,6 +208,8 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         ...QueryHandlers
     ],
     exports: [
+        ApplicationManagementService,
+        ApplicationModelSetupService,
         PluginResourceInstallerService,
         PluginMcpServerService,
         PluginApplicationService,

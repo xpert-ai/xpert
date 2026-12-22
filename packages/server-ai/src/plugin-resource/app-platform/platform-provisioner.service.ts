@@ -116,6 +116,7 @@ export class PlatformProvisionerService {
                         headers: { 'x-scope-level': 'organization' }
                     })
                     const installOptions = {
+                        ...(state.installationId && { expectedInstallationId: state.installationId }),
                         primaryModel: model.primary,
                         visionModel: model.visionModel,
                         knowledgebaseBindings: bindings,
@@ -137,6 +138,8 @@ export class PlatformProvisionerService {
                                     'organization',
                                     installOptions
                                 )
+                                if (state.installationId && detail.status?.installationId !== state.installationId)
+                                    throw platformFailure('application_binding_not_ready')
                                 assertPlatformModelRequirements(model, detail.application.config.modelRequirements)
                                 this.validateBindings(detail.application, bindings)
                                 const primaryOptions = await applicationModelOptions(this.queries, AiModelTypeEnum.LLM)
@@ -206,14 +209,7 @@ export class PlatformProvisionerService {
                                         installOptions
                                     )
                                 }
-                                const installation = await this.database
-                                    .getRepository(PluginApplicationInstallation)
-                                    .findOneByOrFail({
-                                        tenantId: delivery.tenantId,
-                                        organizationId: delivery.organizationId,
-                                        ...app.appRef,
-                                        scopeKey: delivery.organizationId
-                                    })
+                                const installation = await this.bindInstallation(delivery, app, state)
                                 state.installationId = installation.id
                                 if (installation.status !== 'ready')
                                     throw platformFailure('application_installation_not_ready')
@@ -264,6 +260,27 @@ export class PlatformProvisionerService {
             await repository.save(delivery)
             if (delivery.apps.some((state) => state.status === 'failed' || state.status === 'blocked'))
                 throw platformFailure('application_preparation_incomplete')
+        })
+    }
+
+    /** Publish the reference before releasing the row lock so workspace deletion cannot orphan it. */
+    private async bindInstallation(delivery: AppPlatformDelivery, app: AppPlatformApp, state: PlatformAppState) {
+        const { id, tenantId, organizationId } = delivery
+        return this.database.transaction(async (manager) => {
+            const installation = await manager.findOneOrFail(PluginApplicationInstallation, {
+                where: { tenantId, organizationId, ...app.appRef, scopeKey: organizationId },
+                lock: { mode: 'pessimistic_read' }
+            })
+            if (state.installationId && state.installationId !== installation.id)
+                throw platformFailure('application_binding_not_ready')
+            if (!state.installationId) {
+                const apps = delivery.apps.map((item) =>
+                    item.key === state.key ? { ...item, installationId: installation.id } : item
+                )
+                const result = await manager.update(AppPlatformDelivery, { id, tenantId, organizationId }, { apps })
+                if (result.affected !== 1) throw platformFailure('application_binding_not_ready')
+            }
+            return installation
         })
     }
 

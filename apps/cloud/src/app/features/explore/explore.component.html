@@ -55,7 +55,11 @@
       }
       @case ('applications') {
         @for (scope of [applicationScope()]; track scope) {
-          <xp-explore-applications [search]="search()" (clearSearch)="clearSearch()" />
+          <xp-explore-applications
+            [installationScope]="installationScope()"
+            [search]="search()"
+            (clearSearch)="clearSearch()"
+          />
         }
       }
       @case ('skills') {

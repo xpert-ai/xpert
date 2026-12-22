@@ -279,11 +279,53 @@ describe('ChatTaskSummaryService', () => {
         })
     })
 
-    it('uses the request_user_input question for interrupted pending items', async () => {
+    it('summarizes ChatKit questions and forms separately from native plan approval', async () => {
         const service = createEmptyService()
-        const interruptedConversation = conversation()
-        interruptedConversation.status = 'interrupted'
-        interruptedConversation.operation = {
+        const interrupted = conversation()
+        interrupted.status = 'interrupted'
+        const protocol = { schemaVersion: 1, mode: 'blocking', purpose: 'clarification' }
+        const question = {
+            id: 'scope',
+            header: '分析',
+            question: '请选择范围',
+            options: [
+                { label: '本月', description: '' },
+                { label: '全年', description: '' }
+            ]
+        }
+        const input = (args: object) => ({
+            name: 'tools',
+            interrupts: [{ value: { clientToolCalls: [{ name: 'request_user_input', args }] } }]
+        })
+        interrupted.operation = {
+            tasks: [
+                input({ ...protocol, questions: [question, { ...question, id: 'budget', question: '请选择预算' }] }),
+                input({
+                    ...protocol,
+                    title: '统计范围',
+                    description: '补充资料',
+                    fields: [{ id: 'scope', type: 'text', label: '范围' }]
+                }),
+                {
+                    name: 'confirm_plan',
+                    interrupts: [{ value: { actionRequests: [{ name: 'confirm_plan', args: {} }] } }]
+                }
+            ]
+        }
+        expect((await service.getSnapshot(interrupted)).pending).toEqual({
+            items: [
+                expect.objectContaining({ kind: 'user_input', title: '请选择范围', description: '请选择预算' }),
+                expect.objectContaining({ kind: 'user_input', title: '统计范围', description: '补充资料' }),
+                expect.objectContaining({ kind: 'approval', title: 'confirm_plan' })
+            ],
+            total: 3
+        })
+    })
+
+    it('does not project text from malformed questions into a pending title', async () => {
+        const interrupted = conversation()
+        interrupted.status = 'interrupted'
+        interrupted.operation = {
             tasks: [
                 {
                     name: 'request_user_input',
@@ -291,19 +333,7 @@ describe('ChatTaskSummaryService', () => {
                         {
                             value: {
                                 clientToolCalls: [
-                                    {
-                                        name: 'request_user_input',
-                                        args: {
-                                            questions: [
-                                                {
-                                                    id: 'implement_plan',
-                                                    header: '确认',
-                                                    question: '实施这个学习计划？',
-                                                    options: []
-                                                }
-                                            ]
-                                        }
-                                    }
+                                    { name: 'request_user_input', args: { questions: [{ question: 'PRIVATE' }] } }
                                 ]
                             }
                         }
@@ -311,18 +341,9 @@ describe('ChatTaskSummaryService', () => {
                 }
             ]
         }
-
-        const result = await service.getSnapshot(interruptedConversation)
-
-        expect(result.pending).toEqual({
-            items: [
-                expect.objectContaining({
-                    kind: 'user_input',
-                    title: '实施这个学习计划？'
-                })
-            ],
-            total: 1
-        })
+        const { pending } = await createEmptyService().getSnapshot(interrupted)
+        expect(pending.items[0].kind).toBe('user_input')
+        expect(JSON.stringify(pending)).not.toContain('PRIVATE')
     })
 
     it('does not expose stale operation tasks after the conversation becomes idle', async () => {

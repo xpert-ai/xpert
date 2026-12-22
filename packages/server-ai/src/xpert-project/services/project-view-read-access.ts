@@ -1,12 +1,16 @@
 // Permission applies only while the platform dispatches an approved project View read.
 // A document selector is bound to one dispatched operation, never to the whole View.
 import { ForbiddenException } from '@nestjs/common'
+import { isPublicVisitorSession } from '@xpert-ai/server-core'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import type { XpertResolvedViewHostContext } from '@xpert-ai/contracts'
 
-type ReadScope = Pick<XpertResolvedViewHostContext, 'tenantId' | 'organizationId' | 'userId'> & {
+export type ProjectReadAudience = Pick<XpertResolvedViewHostContext, 'tenantId' | 'organizationId' | 'userId'> & {
     projectId: string
     ownerId: string
+    assistantId?: string
+}
+type ReadScope = ProjectReadAudience & {
     viewKey: string
     readActions: readonly string[]
     actionKey?: string
@@ -18,8 +22,7 @@ export async function withProjectViewRead<T>(scope: ReadScope, read: () => Promi
     const principal = RequestContext.currentApiPrincipal()
     if (
         !principal ||
-        principal.resourceScope?.kind !== 'project' ||
-        principal.resourceScope.projectId !== scope.projectId ||
+        !matchesAudience(principal, scope) ||
         principal.id !== scope.userId ||
         principal.tenantId !== scope.tenantId ||
         principal.requestedOrganizationId !== scope.organizationId ||
@@ -34,12 +37,23 @@ export async function withProjectViewRead<T>(scope: ReadScope, read: () => Promi
     }
 }
 
+function matchesAudience(
+    principal: NonNullable<ReturnType<typeof RequestContext.currentApiPrincipal>>,
+    scope: ReadScope
+) {
+    const resource = principal.resourceScope
+    return scope.assistantId
+        ? isPublicVisitorSession(principal) && resource?.kind === 'assistant' && resource.xpertId === scope.assistantId
+        : resource?.kind === 'project' && resource.projectId === scope.projectId
+}
+
 function activeRead(projectId: string) {
     const principal = RequestContext.currentApiPrincipal()
-    if (!principal || principal.resourceScope?.kind !== 'project') return null
+    if (!principal || (principal.resourceScope?.kind !== 'project' && !isPublicVisitorSession(principal))) return null
     const grant = reads.get(principal)
     if (
         !grant ||
+        !matchesAudience(principal, grant) ||
         grant.projectId !== projectId ||
         grant.tenantId !== RequestContext.currentTenantId() ||
         grant.organizationId !== RequestContext.getOrganizationId() ||

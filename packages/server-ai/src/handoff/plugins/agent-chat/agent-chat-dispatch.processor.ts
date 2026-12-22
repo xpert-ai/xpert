@@ -10,7 +10,7 @@ import {
 import { HttpException, Injectable, Logger, Optional } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
 import { CommandBus } from '@nestjs/cqrs'
-import { ApiKeyBindingType, IApiKey, IApiPrincipal, IUser, RequestScopeLevel, UserType } from '@xpert-ai/contracts'
+import { IApiPrincipal, IUser, RequestScopeLevel, UserType } from '@xpert-ai/contracts'
 import {
     HandoffMessage,
     HandoffProcessorStrategy,
@@ -572,24 +572,11 @@ export class AgentChatDispatchHandoffProcessor implements IHandoffProcessor<Agen
         tenantId: string
         organizationId?: string
     }): IApiPrincipal {
-        const apiKey: IApiKey = {
-            token: `internal:assistant-runtime:${input.xpertId}`,
-            name: `assistant-runtime:${input.xpertId}`,
-            type: ApiKeyBindingType.ASSISTANT,
-            entityId: input.xpertId,
-            tenantId: input.tenantId,
-            organizationId: input.organizationId ?? null,
-            createdById: input.xpert.createdById ?? undefined,
-            userId: input.user.id,
-            user: input.user
-        }
-
         return {
             ...input.user,
             id: input.user.id,
             tenantId: input.tenantId,
             type: input.user.type ?? UserType.COMMUNICATION,
-            apiKey,
             resourceScope: { kind: 'assistant', xpertId: input.xpertId },
             ownerUserId: input.xpert.createdById ?? null,
             apiKeyUserId: input.user.id,

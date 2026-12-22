@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { Button, Input } from '@xpert-ai/shadcn-ui'
 import { ChevronDown, ChevronRight, Folder, LoaderCircle, Plus, RefreshCw, Search } from '@/icons/hugeicons'
@@ -8,6 +8,7 @@ import { t } from '../i18n'
 import { projectGroups } from './project-groups'
 import { ProjectDirectorySettings } from './ProjectDirectorySettings'
 import { ProjectAvatarButton, ProjectDirectoryRow } from './ProjectDirectoryRow'
+import { ProjectCreationContext } from './ProjectCreationContext'
 import { CreateProjectDialog } from './CreateProjectDialog'
 import {
   moveDirectoryProject,
@@ -27,8 +28,9 @@ export function ProjectDirectory({
   compact?: boolean
   onLoaded?: (items: ProjectDirectoryItem[]) => void
   selected?: string
-  onSelect: (project: ProjectDirectoryItem) => void
+  onSelect: (project: ProjectDirectoryItem, assistantId?: string) => void
 }) {
+  const externalRevision = useContext(ProjectCreationContext).revision
   const loaded = useRef(onLoaded)
   loaded.current = onLoaded
   const [items, setItems] = useState<ProjectDirectoryItem[]>([])
@@ -75,7 +77,7 @@ export function ProjectDirectory({
     return () => {
       active = false
     }
-  }, [organizationId, revision])
+  }, [organizationId, revision, externalRevision])
   const ordered = useMemo(() => sortDirectoryProjects(items, preferences.value), [items, preferences.value])
   const groups = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -320,7 +322,7 @@ export function ProjectDirectory({
           key={organizationId}
           organizationId={organizationId}
           onClose={() => setCreating(false)}
-          onCreated={(project) => {
+          onCreated={(project, assistantId) => {
             setCreating(false)
             setSearch('')
             setCollapsed(new Set())
@@ -331,7 +333,7 @@ export function ProjectDirectory({
                 order: [project.id, ...preferences.value.order.filter((id) => id !== project.id)]
               })
             setRevision((value) => value + 1)
-            onSelect(project)
+            onSelect(project, assistantId)
           }}
         />
       )}

@@ -265,3 +265,90 @@ test('creation preserves permission denials and never replays an uncertain POST'
   await assert.rejects(service.createProject(input), { status: 409 })
   assert.equal(count, 3)
 })
+
+test('project creation discovers only available human project types and keeps organization scope', async () => {
+  const type = { applicationKey: 'studio:app', projectTypeKey: 'coding' }
+  const { service, calls } = fixture((url) =>
+    url.endsWith('/types')
+      ? {
+          items: [
+            { ...type, title: 'Coding', applicationTitle: 'Studio', available: true, binding: { kind: 'project' } },
+            { ...type, available: true, binding: { kind: 'entity' } },
+            { ...type, available: false, binding: { kind: 'project' } }
+          ]
+        }
+      : url.endsWith('/options')
+        ? { declared: false, installations: [] }
+        : { id: projectId, name: 'Plain' }
+  )
+  assert.equal((await service.projectCreationTypes({ organizationId })).length, 1)
+  await service.projectSetupOptions({ organizationId, projectType: type })
+  assert.deepEqual(calls[1].body, { projectType: type })
+  await service.createProject({
+    organizationId,
+    name: 'Plain',
+    description: 'Goal',
+    managementMode: 'advanced',
+    projectType: type
+  })
+  assert.deepEqual(calls[2].body.projectType, type)
+  for (const call of calls) assert.equal(call.headers['organization-id'], organizationId)
+  await assert.rejects(service.projectSetupOptions({ organizationId: assistantId, projectType: type }), { status: 409 })
+  await assert.rejects(service.projectSetupOptions({ organizationId, projectType: type, ownerUserId: assistantId }), {
+    status: 400
+  })
+  assert.equal(calls.length, 3)
+})
+
+test('setup sends the effective settings and details once, rejects injected authority and stale responses', async () => {
+  const { randomUUID } = require('node:crypto')
+  const details = {
+    organizationId,
+    name: 'Demo',
+    description: 'Goal',
+    managementMode: 'advanced',
+    requestId: randomUUID(),
+    projectType: { applicationKey: 'sample:app', projectTypeKey: 'coding' },
+    entryXpertId: assistantId,
+    choice: { sopKey: 'sample@1', contributionKey: 'sample', templateRef: 'sample@1.0.0' }
+  }
+  const configuration = {
+    ...details,
+    appointmentIds: { developer: randomUUID() },
+    initialSettings: { parameters: {} },
+    previewDigest: 'e'.repeat(64)
+  }
+  let finish
+  const { service, calls } = fixture((url) =>
+    url.endsWith('/preview')
+      ? {
+          projectId,
+          entries: [],
+          requiresInstallationLink: false,
+          scenarios: [],
+          slots: [],
+          appointmentIds: {},
+          existing: [],
+          additions: [],
+          issues: []
+        }
+      : new Promise((resolve) => {
+          finish = resolve
+        })
+  )
+  await service.previewProjectSetup(details)
+  assert.equal(calls[0].body.description, 'Goal')
+  assert.equal(calls[0].body.managementMode, 'advanced')
+  await assert.rejects(service.createProjectWithSetup({ ...configuration, installationId: randomUUID() }), {
+    status: 400
+  })
+  const first = service.createProjectWithSetup(configuration)
+  await assert.rejects(service.createProjectWithSetup(configuration), { status: 409 })
+  assert.equal(calls.length, 2)
+  assert.ok(calls[1].url.endsWith('/pipeline-setup/create'))
+  assert.equal(calls[1].body.organizationId, undefined)
+  assert.deepEqual(calls[1].body.initialSettings, configuration.initialSettings)
+  service.generation++
+  finish({ projectId })
+  await assert.rejects(first, { status: 409 })
+})

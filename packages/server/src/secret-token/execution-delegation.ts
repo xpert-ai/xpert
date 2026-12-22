@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { resourceScopeFromApiKey } from '../api-key/api-key-principal'
 import type { QueryBus } from '@nestjs/cqrs'
 import {
 	clientSecretGrantSourceSchema,
@@ -10,7 +9,7 @@ import {
 	type IUser,
 	type IApiKey,
 	type IApiPrincipal,
-	ApiKeyBindingType,
+	apiPrincipalResourceScopeSchema,
 	ENTERPRISE_H5_PLATFORMS,
 	SecretTokenBindingType,
 	UserType
@@ -43,13 +42,11 @@ export type ExecutionDelegationSnapshot = {
 	grantSource?: TClientSecretGrantSource
 	/** Only admitted host executions can outlive the original credential. */
 	executionGrant?: TClientSecretGrantSource
-	/** @deprecated Using type/entityId for resource checks; old queued jobs are normalized on restoration. */
 	apiKey?: {
-		type?: ApiKeyBindingType
-		entityId?: string | null
+		id: string
 		tenantId: string
 		organizationId?: string | null
-		userId?: string | null
+		userId: string
 	}
 }
 
@@ -64,24 +61,18 @@ export const executionDelegationSchema = z.object({
 	clientSecretBindingType: z.nativeEnum(SecretTokenBindingType).nullish(),
 	clientSecretId: z.string().nullish(),
 	enterpriseH5Scope: z.object({ platform: z.enum(ENTERPRISE_H5_PLATFORMS), integrationId: z.string() }).nullish(),
-	resourceScope: z
-		.discriminatedUnion('kind', [
-			z.object({ kind: z.literal('assistant'), xpertId: z.string() }),
-			z.object({ kind: z.literal('workspace'), workspaceId: z.string() }),
-			z.object({ kind: z.literal('conversation'), conversationId: z.string() })
-		])
-		.optional(),
+	resourceScope: apiPrincipalResourceScopeSchema.optional(),
 	clientSecretExpiresAt: z.string().datetime().optional(),
 	grantSource: clientSecretGrantSourceSchema.optional(),
 	executionGrant: clientSecretGrantSourceSchema.optional(),
 	apiKey: z
 		.object({
-			type: z.nativeEnum(ApiKeyBindingType).optional(),
-			entityId: z.string().nullish(),
-			tenantId: z.string(),
+			id: z.string().min(1),
+			tenantId: z.string().min(1),
 			organizationId: z.string().nullish(),
-			userId: z.string().nullish()
+			userId: z.string().min(1)
 		})
+		.strict()
 		.optional()
 })
 
@@ -107,11 +98,10 @@ export function captureExecutionDelegation(
 		...captureGrantSource(principal),
 		apiKey: apiKey
 			? {
-					...(apiKey.type ? { type: apiKey.type } : {}),
-					entityId: normalizeIdentityId(apiKey.entityId),
+					id: apiKey.id,
 					tenantId: normalizeIdentityId(apiKey.tenantId) || currentTenantId,
 					organizationId: normalizeIdentityId(apiKey.organizationId),
-					userId: normalizeIdentityId(apiKey.userId)
+					userId: apiKey.userId
 				}
 			: undefined
 	}
@@ -156,14 +146,24 @@ export function restoreExecutionDelegation(
 		if (!Number.isFinite(expires) || (!snapshot.executionGrant && expires <= Date.now()))
 			throw new Error('Managed queue delegation expired')
 	}
+	if (
+		snapshot.apiKey &&
+		(!snapshot.apiKey.id ||
+			snapshot.apiKey.tenantId !== tenantId ||
+			!snapshot.apiKey.userId ||
+			snapshot.apiKey.userId !== snapshot.apiKeyUserId ||
+			(snapshot.apiKey.organizationId && snapshot.apiKey.organizationId !== organizationId))
+	) {
+		throw new Error('Invalid execution credential')
+	}
 	const apiKey: IApiKey | undefined = snapshot.apiKey
 		? {
+				id: snapshot.apiKey.id,
 				token: REDACTED_API_KEY_TOKEN,
 				tenantId: snapshot.apiKey.tenantId,
-				...(snapshot.apiKey.type ? { type: snapshot.apiKey.type } : {}),
-				...(snapshot.apiKey.entityId ? { entityId: snapshot.apiKey.entityId } : {}),
-				...(snapshot.apiKey.organizationId ? { organizationId: snapshot.apiKey.organizationId } : {}),
-				...(snapshot.apiKey.userId ? { userId: snapshot.apiKey.userId } : {})
+				organizationId: snapshot.apiKey.organizationId,
+				userId: snapshot.apiKey.userId,
+				resourceScope: snapshot.resourceScope ?? null
 			}
 		: undefined
 
@@ -173,9 +173,7 @@ export function restoreExecutionDelegation(
 		tenantId,
 		principalType: snapshot.principalType,
 		apiKey,
-		// @deprecated Old persisted jobs may have only an API key binding.
-		// Normalize here once; consumers never fall back to that representation.
-		resourceScope: snapshot.resourceScope ?? (apiKey ? resourceScopeFromApiKey(apiKey) : undefined),
+		resourceScope: snapshot.resourceScope,
 		clientSecretExpiresAt: snapshot.clientSecretExpiresAt ? new Date(snapshot.clientSecretExpiresAt) : undefined,
 		ownerUserId: snapshot.ownerUserId ?? null,
 		apiKeyUserId: snapshot.apiKeyUserId ?? null,

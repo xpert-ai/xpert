@@ -115,6 +115,25 @@ export class DashboardReviewCards implements IMessageWidgetProvider {
 
 Import the capability, provider and types from `@xpert-ai/plugin-sdk`. Pass the registry from the current middleware invocation. Add `DashboardReviewCards` and the action provider to the same module's providers. Live publication, message completion, history reads and reconnect snapshots call `resolve` with the issued references for that provider and restore each card at its original position. Return authorized `{ messageId, widget }` pairs with the original Widget IDs and current `serverActions`. To show a card in restricted sessions, explicitly set `visibleInRestrictedSessions = true` and return only fields safe for that viewer. Provider resolution is bounded to two seconds; unavailable cards are omitted without blocking the reply indefinitely. Unloading the provider hides its cards. Reinstalling the owning provider can restore them from the same references.
 
+## Agent tool display summaries
+
+Use `defineAgentTool` with a strict Zod v3 business schema. The model may include a top-level `changeSummary` in the user's language. The SDK trims the string, limits it to 240 characters and removes it from the validated input before calling the handler. The handler still receives the normal LangChain configuration.
+
+```ts
+import { defineAgentTool } from '@xpert-ai/plugin-sdk'
+import { z } from 'zod/v3'
+
+const readTask = defineAgentTool(({ taskId }, config) => tasks.readAuthorized(taskId, config), {
+  name: 'read_task',
+  description: 'Read a task in the current project.',
+  schema: z.object({ taskId: z.string().uuid() }).strict()
+})
+```
+
+For an Agent-only `@XpertTool` method, set `inputSchema: agentToolSchema({ taskId: z.string().uuid() })` and import `agentToolSchema` from the same package. The SDK's Agent adapter removes the display field before invoking the method. On its own, `agentToolSchema` returns a strict Zod object. A raw LangChain handler receives the parsed display field too.
+
+Keep the original declaration for tools that require exactly `{}`, use `changeSummary` as business data, or share a schema with MCP. Both helpers reserve the top-level name. Nested fields, required business summaries and authorization remain the responsibility of the tool.
+
 ## Decorator-driven business Tools
 
 Use `@XpertToolProvider()` on one injectable business class and `@XpertTool()` on its methods when the same domain operation should be available as an Agent Middleware Tool, a host-native MCP Tool, or both. Register only the decorated class in the plugin Nest module; the host expands it into one native Toolset and the declared Middleware groups.

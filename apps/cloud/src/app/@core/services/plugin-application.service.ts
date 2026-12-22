@@ -2,8 +2,6 @@ import type { ApplicationNotificationForm, ApplicationNotificationSettings } fro
 import { HttpClient, HttpParams } from '@angular/common/http'
 import { inject, Injectable, InjectionToken } from '@angular/core'
 import {
-  PluginApplicationUpdateInput,
-  PluginApplicationUpdateProgress,
   PluginApplicationScope,
   getPluginApplicationScopes,
   PluginApplicationCatalogItem,
@@ -29,6 +27,41 @@ export type ApplicationCard = Pick<PluginApplicationCatalogItem, 'marketplace' |
   }
 }
 
+export type ManagementScope = 'organization' | 'personal'
+export type ManagementTarget = { pluginName: string; appName: string; installationScope: ManagementScope }
+export type ManagementList = {
+  cards: ApplicationCard[]
+  unavailable: { pluginName: string; appName: string }[]
+}
+type ResourceCounts = { assistants: number; knowledgebases: number; toolsets: number; connectors: number }
+type BusinessImpact = {
+  linkedProjects: number
+  appointments: number
+  activeAppointments: number
+  notifications: number
+  deliveries: number
+  savedSettings: boolean
+  retained: boolean
+}
+export type ApplicationManagement = {
+  state: 'new' | 'retained' | 'unbound' | 'missing' | 'conflict' | 'removed' | 'archived' | 'busy' | 'draft' | 'bound'
+  canReset: boolean
+  canDiscard?: boolean
+  missing?: string[]
+  workspace?: { id: string; name: string }
+  resources?: ResourceCounts
+  business?: BusinessImpact
+}
+export type ResetImpact = {
+  workspaceName: string
+  resources: ResourceCounts & { other: number; conversations: number | null; documents: number | null }
+  business: BusinessImpact
+  occupyingProjects: number
+  externalAssistants: number
+  version: string | null
+}
+export type ResetOutcome = 'deleted' | 'archived'
+
 const MARKETPLACE_APPLICATIONS_API = `${API_PREFIX}/plugin/marketplace/applications`
 
 export const PLUGIN_APPLICATION_API = new InjectionToken<string>('Plugin application API', {
@@ -44,8 +77,42 @@ export class PluginApplicationService {
   readonly #workspaces = inject(XpertWorkspaceService)
   readonly #xperts = inject(XpertAPIService)
 
+  teamEntry(pluginName: string, appName: string) {
+    return this.#http.get<{ installed: boolean }>(this.#baseUrl + '/catalog/team-entry', {
+      params: { pluginName, appName }
+    })
+  }
+
   getCards() {
     return this.#http.get<ApplicationCard[]>(`${this.#baseUrl}/catalog/cards`)
+  }
+
+  managementList(installationScope: ManagementScope) {
+    return this.#http.get<ManagementList>(this.#baseUrl + '/management', { params: { installationScope } })
+  }
+
+  managementDetail(target: ManagementTarget) {
+    return this.#http.get<ApplicationManagement>(this.#baseUrl + '/management/detail', { params: target })
+  }
+
+  managementOwner(workspaceId: string) {
+    return this.#http.get<ManagementTarget>(this.#baseUrl + '/management/owner', { params: { workspaceId } })
+  }
+
+  discardConfiguration(target: ManagementTarget) {
+    return this.#http.post<PluginApplicationStatusSummary>(this.#baseUrl + '/discard-configuration', target)
+  }
+
+  previewReset(target: ManagementTarget) {
+    return this.#http.post<ResetImpact>(this.#baseUrl + '/reset-preview', target)
+  }
+
+  resetApplication(target: ManagementTarget, version: string, acknowledgeArchive: boolean) {
+    return this.#http.post<{ outcome: ResetOutcome }>(this.#baseUrl + '/reset', {
+      ...target,
+      version,
+      ...(acknowledgeArchive && { acknowledgeArchive: true })
+    })
   }
 
   getCardImages(pluginName: string, appName: string) {
@@ -98,26 +165,6 @@ export class PluginApplicationService {
 
   private scopeParams(installationScope?: PluginApplicationScope) {
     return installationScope ? new HttpParams().set('installationScope', installationScope) : new HttpParams()
-  }
-
-  getUpdateProgress(input: PluginApplicationSetupInput) {
-    const params = this.scopeParams(input.installationScope)
-      .set('pluginName', input.pluginName)
-      .set('appName', input.appName)
-    return this.#http.get<PluginApplicationUpdateProgress | null>(`${this.#baseUrl}/update`, {
-      params
-    })
-  }
-
-  updateApplication(input: PluginApplicationUpdateInput) {
-    return this.#http.post<PluginApplicationUpdateProgress>(`${this.#baseUrl}/update`, input).pipe(
-      tap((release) => {
-        if (release.status === 'completed') {
-          this.#workspaces.refresh()
-          this.#xperts.refresh()
-        }
-      })
-    )
   }
 
   notificationSettings(app: PluginApplicationSetupInput) {

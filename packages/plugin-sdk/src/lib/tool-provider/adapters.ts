@@ -1,3 +1,4 @@
+import { businessInput, hasAgentToolDisplayFields } from './agent-tool'
 import { resolveXpertMcpExtensions } from './mcp-methods'
 import type { RunnableConfig } from '@langchain/core/runnables'
 import { tool, type DynamicStructuredTool, type StructuredToolInterface } from '@langchain/core/tools'
@@ -158,9 +159,13 @@ function createAgentTool(
   middlewareOptions: unknown
 ) {
   const invoke = getXpertToolMethod(instance, descriptor)
+  const usesDisplayFields = hasAgentToolDisplayFields(descriptor.options.inputSchema)
   return tool(
-    async (input: unknown, config: RunnableConfig) => {
-      const parsedInput = await descriptor.options.inputSchema.parseAsync(input)
+    async (input: Record<string, unknown>, config: RunnableConfig) => {
+      // LangChain already validated the Agent schema, including defaults and transforms.
+      const parsedInput = usesDisplayFields
+        ? businessInput(input)
+        : await descriptor.options.inputSchema.parseAsync(input)
       const output = await invoke(parsedInput, agentExecutionContext(middlewareContext, middlewareOptions, config))
       if (descriptor.options.resultFormat === 'tool_result') {
         const result = await resolveToolResult(output, (value) =>

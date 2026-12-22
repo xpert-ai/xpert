@@ -1,4 +1,15 @@
-@if (loading() && !detail()) {
+@if (team(); as app) {
+  <div class="flex h-[calc(100dvh-4rem)] min-h-80 flex-col">
+    <xp-application-management-host
+      mode="single"
+      [hostId]="app.pluginName + ':' + app.appName"
+      [application]="app"
+      [team]="true"
+      (editState)="dialogEdits = $event"
+      (finished)="closeTeam()"
+    />
+  </div>
+} @else if (loading() && !detail()) {
   <div class="flex min-h-[70vh] items-center justify-center text-sm text-muted-foreground">
     {{ 'XP.Explore.Application.LoadingDetails' | translate: { Default: 'Loading application details…' } }}
   </div>
@@ -22,9 +33,14 @@
         <nav class="flex min-w-0 max-w-full items-center gap-2 text-base font-medium text-muted-foreground">
           <a
             routerLink="/explore"
-            [queryParams]="{ tab: 'agent-square', catalog: 'applications' }"
+            [queryParams]="directoryParams()"
             class="shrink-0 transition hover:text-foreground"
-            >{{ 'XP.Explore.Application.Marketplace' | translate: { Default: 'Application marketplace' } }}</a
+            >{{
+              (directoryParams().installationScope
+                ? 'XP.Explore.Lifecycle.Management'
+                : 'XP.Explore.Application.Marketplace'
+              ) | translate
+            }}</a
           >
           <z-icon zType="huge-chevron-right" />
           <span class="truncate text-foreground">{{ appDetail.application.displayName | i18n }}</span>
@@ -32,275 +48,178 @@
         <xp-explore-scope class="ml-auto max-w-full" [compact]="true" />
       </header>
 
-      <section class="mt-8 grid gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <header class="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-start lg:justify-between xl:col-span-2">
-          <div class="flex min-w-0 flex-1 flex-col gap-6 sm:flex-row sm:items-center">
-            <div
-              class="relative flex h-32 w-32 shrink-0 items-center justify-center rounded-3xl bg-primary/5 shadow-sm ring-1 ring-border"
-            >
-              <xp-icon [icon]="appDetail.application.icon ?? null" [size]="72" />
-            </div>
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                  {{ 'XP.Explore.Application.AppTemplate' | translate: { Default: 'App template' } }}
-                </span>
-                <span
-                  class="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground"
-                  >{{ scopeLabel() }}</span
-                >
-                <span
-                  class="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground"
-                  >{{ statusLabel() }}</span
-                >
-              </div>
-              <h1 class="mt-4 text-4xl font-semibold tracking-tight text-foreground lg:text-5xl">
-                {{ appDetail.application.displayName | i18n }}
-              </h1>
-              <p class="mt-3 text-lg text-muted-foreground">{{ presentation()?.tagline | i18n }}</p>
-              @if (application()?.scope === 'personal') {
-                <p class="mt-3 text-sm text-muted-foreground">
-                  {{ 'XP.Explore.Application.PersonalDataScope' | translate }}
-                </p>
-              }
-              <!-- Installation state is independent of plugin availability. -->
-              @if (status() === 'not_installed') {
-                <p class="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-                  {{ 'XP.Explore.Application.SetupExplanation' | translate }}
-                </p>
-              }
-            </div>
-          </div>
-          <div class="min-w-0 space-y-3 lg:max-w-md lg:shrink-0">
-            @if (installationScopes().length > 1) {
-              <div
-                role="group"
-                class="flex max-w-full items-center gap-2"
-                [attr.aria-label]="'XP.Explore.Application.InstallationTarget' | translate"
-              >
-                <span class="shrink-0 text-sm text-muted-foreground">
-                  {{ 'XP.Explore.Application.InstallationTarget' | translate }}
-                </span>
-                <z-select
-                  class="w-28 min-w-0"
-                  [attr.aria-label]="'XP.Explore.Application.InstallationTarget' | translate"
-                  [ngModel]="application()?.scope"
-                  (ngModelChange)="selectInstallationScope($event)"
-                  [zDisabled]="loading() || configuringConnectors()"
-                >
-                  @for (scope of installationScopes(); track scope) {
-                    <z-select-item [zValue]="scope">{{ scopeLabel(scope) }}</z-select-item>
-                  }
-                </z-select>
-              </div>
-            }
-
-            <ng-template #applicationActions>
-              @if (
-                appDetail.application.config.organizationSetup?.length &&
-                (isReady() || status() === 'degraded') &&
-                appDetail.status.xpertId &&
-                appDetail.status.initializationAccess === 'allowed'
-              ) {
-                <button z-button zType="outline" zSize="lg" type="button" (click)="showSetup(true)">
-                  {{ 'XP.Explore.Application.OrganizationSetup.Complete' | translate }}
-                </button>
-              }
-              <button z-button zType="ghost" zSize="lg" type="button" (click)="showSetup(false)">
-                @if (isReady() && appDetail.status.initializationAccess === 'allowed') {
-                  {{ 'XP.Explore.Application.AssistantRoles.Reconfigure' | translate }}
-                } @else {
-                  {{ 'XP.Explore.Application.ViewSetupDetails' | translate: { Default: 'View setup details' } }}
-                }
-              </button>
-              <button
-                z-button
-                zSize="lg"
-                type="button"
-                (click)="primaryAction()"
-                [zDisabled]="status() === 'initializing'"
-              >
-                {{ primaryActionLabel() }}
-              </button>
-            </ng-template>
-            @if (appDetail.canUpdate) {
-              <xp-application-update
-                [application]="applicationInput()"
-                [suite]="appDetail.application.config.assistantSuite"
-              >
-                <ng-container *ngTemplateOutlet="applicationActions" />
-              </xp-application-update>
-            } @else {
-              <div class="flex flex-wrap items-center gap-2 lg:justify-end">
-                <ng-container *ngTemplateOutlet="applicationActions" />
-              </div>
-            }
-          </div>
-        </header>
-        <div class="min-w-0">
-          <section class="max-h-[560px] overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-            @if (presentation()?.screenshots?.length) {
-              <div class="grid gap-4 p-5" [class.md:grid-cols-2]="(presentation()?.screenshots?.length ?? 0) > 1">
-                @for (screenshot of presentation()?.screenshots ?? []; track screenshot) {
-                  <img
-                    class="max-h-[520px] w-full rounded-xl border border-border bg-muted/30 object-cover object-top"
-                    [src]="screenshot"
-                    [alt]="screenshotAlt(appDetail.application.displayName | i18n)"
-                  />
-                }
-              </div>
-            } @else {
-              <div
-                class="flex min-h-[360px] flex-col items-center justify-center bg-gradient-to-br from-primary/5 via-background to-muted/40 px-8 py-14 text-center"
-              >
-                <div
-                  class="flex h-20 w-20 items-center justify-center rounded-2xl bg-card shadow-sm ring-1 ring-border"
-                >
-                  <xp-icon [icon]="appDetail.application.icon ?? null" [size]="48" />
-                </div>
-                <h2 class="mt-6 text-2xl font-semibold text-foreground">
-                  {{ appDetail.application.displayName | i18n }}
-                </h2>
-                <p class="mt-3 max-w-2xl text-sm leading-7 text-muted-foreground">
-                  {{ presentation()?.longDescription | i18n }}
-                </p>
-                <div class="mt-7 flex flex-wrap justify-center gap-2">
-                  @for (useCase of presentation()?.useCases ?? []; track $index) {
-                    <span class="rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">{{
-                      useCase | i18n
-                    }}</span>
-                  }
-                </div>
-              </div>
-            }
-          </section>
-
-          <section class="mt-10 grid gap-5 md:grid-cols-2">
-            @for (feature of presentation()?.features ?? []; track feature.key) {
-              <article class="rounded-2xl border border-border bg-card p-5">
-                <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <z-icon zType="huge-sparkles" />
-                </div>
-                <h3 class="mt-4 font-semibold text-foreground">{{ feature.title | i18n }}</h3>
-                <p class="mt-2 text-sm leading-6 text-muted-foreground">{{ feature.description | i18n }}</p>
-              </article>
-            }
-          </section>
-
-          @if (mcpProviders().length) {
-            <section class="mt-12 border-t border-border pt-8">
-              <div class="flex items-start gap-3">
-                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <z-icon zType="huge-terminal" />
-                </div>
-                <div>
-                  <h2 class="text-xl font-semibold text-foreground">
-                    {{ 'XP.Explore.Application.McpProviders' | translate: { Default: 'MCP Providers' } }}
-                  </h2>
-                  <p class="mt-1 text-sm leading-6 text-muted-foreground">
-                    {{
-                      'XP.Explore.Application.McpProvidersDescription'
-                        | translate
-                          : {
-                              Default:
-                                'Connect external MCP clients to the servers provided by this application plugin.'
-                            }
-                    }}
-                  </p>
-                </div>
-              </div>
-
-              <z-accordion
-                class="mt-5 overflow-hidden rounded-2xl border border-border bg-card"
-                displayMode="flat"
-                displayDensity="cosy"
-                [zDefaultValue]="mcpProviders()[0]?.componentKey ?? ''"
-              >
-                @for (provider of mcpProviders(); track provider.componentKey) {
-                  <z-accordion-item
-                    [zValue]="provider.componentKey"
-                    class="border-b border-border last:border-b-0 [&_[data-slot=accordion-body]>div]:px-0 [&_[data-slot=accordion-body]>div]:pb-0"
-                  >
-                    <z-accordion-header class="items-start px-5 py-4 hover:bg-muted/40">
-                      <z-accordion-title class="items-start overflow-visible">
-                        <div class="min-w-0 text-left">
-                          <div class="flex flex-wrap items-center gap-2">
-                            <h3 class="font-semibold text-foreground">{{ mcpProviderName(provider) }}</h3>
-                            <span class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-                              >MCP</span
-                            >
-                          </div>
-                          @if (mcpProviderDescription(provider); as description) {
-                            <p class="mt-1 text-sm font-normal leading-6 text-muted-foreground">{{ description }}</p>
-                          }
-                        </div>
-                      </z-accordion-title>
-                      <z-accordion-description class="!flex-none flex-col items-end gap-1 sm:flex-row sm:items-center">
-                        <span class="whitespace-nowrap text-xs text-muted-foreground">
-                          {{
-                            'XP.Plugin.McpToolCount'
-                              | translate
-                                : {
-                                    count: mcpProviderToolCount(provider),
-                                    Default: mcpProviderToolCount(provider) + ' tools'
-                                  }
-                          }}
-                        </span>
-                        <code class="max-w-56 truncate rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">{{
-                          mcpProviderKey(provider)
-                        }}</code>
-                      </z-accordion-description>
-                    </z-accordion-header>
-                    <ng-template zAccordionContent>
-                      <xp-plugin-marketplace-mcp-provider
-                        [pluginName]="appDetail.application.pluginName"
-                        [component]="provider"
-                        surface="flat"
-                        [reload]="reloadMcpProviders"
-                      />
-                    </ng-template>
-                  </z-accordion-item>
-                }
-              </z-accordion>
-            </section>
-          }
+      <xp-application-detail-host
+        class="mt-8"
+        [detail]="appDetail"
+        [disabled]="loading() || configuringConnectors() || locked() || busy() || summaryFailed()"
+        (scopeChange)="selectInstallationScope($event)"
+        (configure)="showSetup($event)"
+        (open)="primaryAction()"
+        (changed)="updated()"
+      />
+      @if (summaryFailed()) {
+        <div class="flex flex-wrap items-center gap-3 text-sm mt-6" role="alert">
+          {{ 'XP.Explore.Lifecycle.SummaryFailed' | translate }}
+          <button z-button type="button" zType="outline" (click)="load()">
+            {{ 'XP.Explore.AgentSquare.TryAgain' | translate }}
+          </button>
         </div>
-
-        <aside class="h-fit xl:sticky xl:top-8">
-          <h2 class="border-b border-border pb-4 text-lg font-semibold text-foreground">
-            {{ 'XP.Explore.Application.Includes' | translate: { Default: 'Included with this application' } }}
-          </h2>
-          <div class="mt-5 space-y-3">
-            @for (item of appDetail.composition ?? []; track item.key) {
-              <div class="flex gap-3 rounded-xl border border-border p-4">
-                <z-icon zType="huge-check" zSize="sm" class="mt-0.5 text-primary" />
-                <div>
-                  <div class="text-sm font-semibold text-foreground">{{ item.title | i18n }}</div>
-                  <div class="mt-1 text-xs leading-5 text-muted-foreground">
-                    {{ 'XP.Explore.Application.Composition.' + (item.role ?? item.kind) | translate }}
-                  </div>
-                </div>
-              </div>
+      } @else if (management(); as summary) {
+        <section
+          class="flex min-w-0 flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-card p-5 text-sm shadow-sm mt-6"
+        >
+          <div class="min-w-0 space-y-2 break-words">
+            <h2 class="font-semibold">
+              {{ 'XP.Explore.Lifecycle.Management' | translate }} · {{ organization() }} · {{ scopeLabel() }}
+            </h2>
+            @if (outcome(); as result) {
+              <p role="status" class="text-text-success">{{ 'XP.Explore.Lifecycle.Result.' + result | translate }}</p>
+            } @else if (summary.state !== 'bound' && summary.state !== 'new') {
+              <p role="status">{{ 'XP.Explore.Lifecycle.State.' + summary.state | translate }}</p>
+            }
+            @if (locked() || busy()) {
+              <button z-button type="button" zType="outline" [zDisabled]="loading()" (click)="load()">
+                {{ 'XP.Explore.Lifecycle.Refresh' | translate }}
+              </button>
+            }
+            @if (status() === 'degraded' || status() === 'failed') {
+              <p class="text-text-warning">
+                @if (summary.missing?.length) {
+                  {{ 'XP.Explore.Lifecycle.Repair' | translate }}
+                  @for (key of summary.missing; track key) {
+                    <span> · {{ 'XP.Explore.Lifecycle.Missing.' + key | translate }}</span>
+                  }
+                } @else {
+                  {{ appDetail.status.errorMessage || ('XP.Explore.Lifecycle.Repair' | translate) }}
+                }
+              </p>
+            }
+            @if (summary.workspace; as workspace) {
+              <p>
+                {{ 'XP.Explore.Lifecycle.Space' | translate }} ·
+                <a class="text-primary hover:underline" [routerLink]="['/xpert/w', workspace.id]">{{
+                  workspace.name
+                }}</a>
+              </p>
+            }
+            @if (summary.resources; as counts) {
+              <p class="text-muted-foreground">{{ 'XP.Explore.Lifecycle.Resources' | translate: counts }}</p>
+            }
+            @if (summary.business; as business) {
+              <p class="text-muted-foreground">{{ 'XP.Explore.Lifecycle.Business' | translate: business }}</p>
+              @if (business.savedSettings) {
+                <p class="text-muted-foreground">{{ 'XP.Explore.Lifecycle.Settings' | translate }}</p>
+              }
+            }
+            @if (summary.canReset && summary.business?.retained) {
+              <p class="text-text-warning">{{ 'XP.Explore.Lifecycle.Disconnect' | translate }}</p>
+            }
+            @if (summary.state === 'bound' && !summary.canReset) {
+              <p class="text-muted-foreground">{{ 'XP.Explore.Lifecycle.Denied' | translate }}</p>
             }
           </div>
-          <div class="mt-6 rounded-xl bg-muted/40 p-4">
-            <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {{ 'XP.Explore.Application.DataScope' | translate: { Default: 'Data scope' } }}
+          @let appName = appDetail.application.displayName | i18n;
+          @if (summary.canReset) {
+            <button
+              z-button
+              type="button"
+              zType="outline"
+              class="text-destructive"
+              [zDisabled]="loading() || configuringConnectors() || locked() || busy() || summaryFailed()"
+              (click)="previewReset(appName)"
+            >
+              {{ 'XP.Explore.Lifecycle.Preview' | translate }}
+            </button>
+          } @else if (summary.state === 'draft' && appDetail.status.canDiscardConfiguration && summary.canDiscard) {
+            <button
+              z-button
+              type="button"
+              zType="outline"
+              class="text-destructive"
+              [zDisabled]="loading() || configuringConnectors() || locked() || busy() || summaryFailed()"
+              (click)="previewReset(appName, true)"
+            >
+              {{ 'XP.Explore.Lifecycle.Discard' | translate }}
+            </button>
+          }
+        </section>
+      }
+      @if (mcpProviders().length) {
+        <section class="mt-12 border-t border-border pt-8">
+          <div class="flex items-start gap-3">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <z-icon zType="huge-terminal" />
             </div>
-            <p class="mt-2 text-sm leading-6 text-foreground">
-              {{
-                application()?.scope === 'personal'
-                  ? ('XP.Explore.Application.PersonalDataScope' | translate)
-                  : (presentation()?.dataScope | i18n)
-              }}
-            </p>
+            <div>
+              <h2 class="text-xl font-semibold text-foreground">
+                {{ 'XP.Explore.Application.McpProviders' | translate: { Default: 'MCP Providers' } }}
+              </h2>
+              <p class="mt-1 text-sm leading-6 text-muted-foreground">
+                {{
+                  'XP.Explore.Application.McpProvidersDescription'
+                    | translate
+                      : {
+                          Default: 'Connect external MCP clients to the servers provided by this application plugin.'
+                        }
+                }}
+              </p>
+            </div>
           </div>
-          <div class="mt-5 text-xs text-muted-foreground">{{ developerLabel() }}</div>
-        </aside>
-      </section>
-    </div>
 
-    @if (isReady() && appDetail.application.config.notifications; as notificationConfig) {
+          <z-accordion
+            class="mt-5 overflow-hidden rounded-2xl border border-border bg-card"
+            displayMode="flat"
+            displayDensity="cosy"
+            [zDefaultValue]="mcpProviders()[0]?.componentKey ?? ''"
+          >
+            @for (provider of mcpProviders(); track provider.componentKey) {
+              <z-accordion-item
+                [zValue]="provider.componentKey"
+                class="border-b border-border last:border-b-0 [&_[data-slot=accordion-body]>div]:px-0 [&_[data-slot=accordion-body]>div]:pb-0"
+              >
+                <z-accordion-header class="items-start px-5 py-4 hover:bg-muted/40">
+                  <z-accordion-title class="items-start overflow-visible">
+                    <div class="min-w-0 text-left">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="font-semibold text-foreground">{{ mcpProviderName(provider) }}</h3>
+                        <span class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">MCP</span>
+                      </div>
+                      @if (mcpProviderDescription(provider); as description) {
+                        <p class="mt-1 text-sm font-normal leading-6 text-muted-foreground">{{ description }}</p>
+                      }
+                    </div>
+                  </z-accordion-title>
+                  <z-accordion-description class="!flex-none flex-col items-end gap-1 sm:flex-row sm:items-center">
+                    <span class="whitespace-nowrap text-xs text-muted-foreground">
+                      {{
+                        'XP.Plugin.McpToolCount'
+                          | translate
+                            : {
+                                count: mcpProviderToolCount(provider),
+                                Default: mcpProviderToolCount(provider) + ' tools'
+                              }
+                      }}
+                    </span>
+                    <code class="max-w-56 truncate rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">{{
+                      mcpProviderKey(provider)
+                    }}</code>
+                  </z-accordion-description>
+                </z-accordion-header>
+                <ng-template zAccordionContent>
+                  <xp-plugin-marketplace-mcp-provider
+                    [pluginName]="appDetail.application.pluginName"
+                    [component]="provider"
+                    surface="flat"
+                    [reload]="reloadMcpProviders"
+                  />
+                </ng-template>
+              </z-accordion-item>
+            }
+          </z-accordion>
+        </section>
+      }
+    </div>
+    @if (isReady() && !locked() && !busy() && appDetail.application.config.notifications; as notificationConfig) {
       <xp-app-notifications
         class="block px-6"
         [app]="applicationInput()"
@@ -316,7 +235,7 @@
         [workspaceId]="appDetail.status.workspaceId"
         [canManage]="appDetail.status.initializationAccess === 'allowed'"
         [(configuring)]="configuringConnectors"
-        [disabled]="loading() || status() === 'initializing'"
+        [disabled]="loading() || busy() || locked() || summaryFailed()"
         (refresh)="load()"
       />
     }
@@ -327,6 +246,7 @@
         [application]="applicationInput()"
         [hostId]="appDetail.application.id"
         [settingsOnly]="settingsOnly()"
+        (editState)="dialogEdits = $event"
         (finished)="closeSetup($event)"
       />
     </ng-template>
@@ -336,12 +256,16 @@
     <h1 class="text-2xl font-semibold text-foreground">
       {{ 'XP.Explore.Application.DetailsUnavailable' | translate: { Default: 'Application details are unavailable' } }}
     </h1>
-    <a
-      routerLink="/explore"
-      [queryParams]="{ tab: 'agent-square', catalog: 'applications' }"
-      class="text-primary hover:underline"
-    >
-      {{ 'XP.Explore.Application.BackToMarketplace' | translate: { Default: 'Back to application marketplace' } }}
+    @if (definitionMissing()) {
+      <p class="text-sm text-muted-foreground">{{ 'XP.Explore.Lifecycle.Unavailable' | translate }}</p>
+    }
+    <a routerLink="/explore" [queryParams]="directoryParams()" class="text-primary hover:underline">
+      {{
+        (directoryParams().installationScope
+          ? 'XP.Explore.Lifecycle.GoManage'
+          : 'XP.Explore.Application.BackToMarketplace'
+        ) | translate
+      }}
     </a>
   </div>
 }

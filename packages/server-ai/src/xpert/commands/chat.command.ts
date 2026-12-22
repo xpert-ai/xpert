@@ -1,3 +1,4 @@
+import type { EntityManager } from 'typeorm'
 import type { ConversationContinuation } from '../../chat-conversation/continuation'
 import type { EventRunOptions } from '../../agent-event/agent-event-run-context'
 import {
@@ -58,7 +59,9 @@ export class XpertChatCommand extends Command<Observable<MessageEvent>> {
                     workspaceId: string
                     skillIds: string[]
                 }
-            }
+            },
+        /** Local trusted outbox acknowledgement, never forwarded to the graph or accepted over HTTP. */
+        public readonly onAdmission?: (manager: EntityManager) => Promise<void>
     ) {
         super()
     }

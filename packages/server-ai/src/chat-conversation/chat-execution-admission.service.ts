@@ -63,6 +63,7 @@ export class ChatExecutionAdmissionService {
             backgroundEvent?: { originStartedAt: string }
             continuation?: ConversationContinuation
             once?: boolean
+            onAdmission?: (manager: EntityManager) => Promise<void>
             eventBinding?: { id: string; revision: number; fence: string }
             threadId?: string
             execution?: { id: string }
@@ -72,6 +73,7 @@ export class ChatExecutionAdmissionService {
         },
         execute: (executionId?: string, request?: TChatRequest) => Promise<Observable<T>>
     ): Promise<Observable<T>> {
+        if (options.onAdmission && (!options.once || !options.backgroundEvent)) throw resumeTargetDenied()
         if (options.continuation && !options.once) throw resumeTargetDenied()
         if (
             options.once &&
@@ -222,6 +224,8 @@ export class ChatExecutionAdmissionService {
                     'Thread already has a running or paused operation.'
                 )
             if (request.action === 'resume') return false
+            if (thread.operation)
+                throw threadControlConflict('ThreadHasActiveOperation', 'Pending input requires a decision.')
             if (!thread.runControl) {
                 const insert = manager
                     .getRepository(XpertAgentExecution)
@@ -245,6 +249,7 @@ export class ChatExecutionAdmissionService {
                 } else {
                     await insert.execute()
                 }
+                await options.onAdmission?.(manager)
                 thread.runControl = { executionId, state: 'running' }
                 thread.status = 'busy'
                 await manager.save(thread)

@@ -21,7 +21,7 @@ export interface CloudMenuData {
   action?: 'newBosiConversation'
   viewKey?: string
   sidebarSection?: 'explore' | 'projects' | 'workspaces'
-  panel?: 'explore' | 'evolution' | 'plugins' | 'mcp' | 'models' | 'approvals' | 'settings'
+  panel?: 'applications' | 'explore' | 'evolution' | 'plugins' | 'mcp' | 'models' | 'approvals' | 'settings'
   [key: string]: unknown
 }
 

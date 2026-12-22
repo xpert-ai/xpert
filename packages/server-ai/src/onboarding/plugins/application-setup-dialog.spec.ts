@@ -1,3 +1,4 @@
+import { AiModelTypeEnum } from '@xpert-ai/contracts'
 import type {
     PluginApplicationDetail,
     PluginApplicationSystemIntegrationRequirement as Requirement
@@ -65,6 +66,34 @@ function application(systemIntegrationRequirements?: Requirement[]): PluginAppli
 }
 
 describe('application management setup dialog', () => {
+    it('follows the effective primary and never silently pins the last remaining model when a plan changes', () => {
+        const detail = application()
+        const option = {
+            id: 'shared/one',
+            copilotId: 'shared',
+            model: 'one',
+            label: 'One',
+            modelType: AiModelTypeEnum.LLM
+        }
+        const alternate = { ...option, id: 'shared/two', model: 'two', label: 'Two' }
+        detail.preflight.defaultPrimaryModelId = option.id
+        detail.preflight.primaryModels = [alternate, option]
+        const following = selections({ ...detail, primaryDefaultHint: { inherited: true } })
+        expect(following).toEqual({ primary: option.id, primaryRole: 'primary' })
+        expect(modelInput(following)).toMatchObject({ primaryModelRole: 'primary' })
+        detail.preflight.defaultPrimaryModelId = null
+        detail.preflight.primaryModels = [alternate]
+        const denied = { ...detail, primaryDefaultHint: { inherited: true, issue: 'defaultPlan' as const } }
+        expect(selections(denied, following)).toEqual({})
+        expect(selections(denied)).toEqual({})
+        expect(selections(denied, { primary: alternate.id })).toEqual({ primary: alternate.id })
+        detail.preflight.defaultPrimaryModelId = alternate.id
+        expect(selections({ ...detail, primaryDefaultHint: { inherited: false } }, following)).toEqual({
+            primary: alternate.id,
+            primaryRole: 'primary'
+        })
+    })
+
     it('keeps role-based and explicit primary models exclusive and validates available tool credentials', () => {
         expect(modelInput({ primaryRole: 'primary', primary: 'id' })).toEqual({ primaryModelRole: 'primary' })
         expect(modelInput({ primary: 'id', speechToText: 'audio' })).toEqual({
@@ -87,17 +116,33 @@ describe('application management setup dialog', () => {
         expect(toolSelections(detail, { file: 'gone' })).toBeUndefined()
         expect(toolSelections(detail, { file: 'valid' })).toEqual([{ key: 'file', toolsetId: 'valid' }])
     })
-    it('loads the server sharing capabilities for editable organization roles on both install and reconfigure', () => {
+    it('loads recipient controls for initial organization setup only', () => {
         const detail = application()
         expect(requestsSharing(detail, 'organization')).toBe(false)
         detail.roleAssignments = { 'assistant:primary': { roleKey: null, appointmentId: null } }
         expect(requestsSharing(detail, 'organization')).toBe(true)
-        detail.status.status = 'ready'
+        detail.status.status = 'configuring'
         expect(requestsSharing(detail, 'organization')).toBe(true)
+        for (const status of ['ready', 'degraded'] as const) {
+            detail.status.status = status
+            expect(requestsSharing(detail, 'organization')).toBe(false)
+        }
+        detail.status.status = 'not_installed'
         expect(requestsSharing(detail, 'organization', true)).toBe(false)
         expect(requestsSharing(detail, 'personal')).toBe(false)
         detail.status.initializationAccess = 'organization_required'
         expect(requestsSharing(detail, 'organization')).toBe(false)
+    })
+    it('keeps roles separate from maintenance while retaining the complete first-install wizard', () => {
+        const detail = application([reader])
+        detail.composition = [{ key: 'assistant:primary', kind: 'assistant', title: 'Assistant' }]
+        expect(pagesFor(detail)).toEqual(['check', 'models', 'integrations', 'roles'])
+        detail.status.status = 'ready'
+        expect(pagesFor(detail, 'roles')).toEqual(['roles'])
+        expect(pagesFor(detail, 'maintenance')).toEqual(['check'])
+        detail.status.status = 'degraded'
+        expect(pagesFor(detail, 'roles')).toEqual(['roles'])
+        expect(pagesFor(detail, 'maintenance')).toEqual(['check', 'models', 'integrations'])
     })
     it('does not transfer recipients to a replacement role and restores saved recipients on undo', () => {
         const roles = { primary: { roleKey: 'reader', appointmentId: 'original' } }

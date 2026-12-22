@@ -26,6 +26,30 @@ function runtimeTools(...args: Parameters<typeof createProjectRuntimeTools>): St
 }
 
 describe('Project general-agent Runtime tools', () => {
+    it('keeps summaries out of task commands and preserves report revision checks', async () => {
+        const execute = jest.fn()
+        const commands = Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute })
+        const permission = jest.fn()
+        const tools = runtimeTools({ projectId: randomUUID() }, commands, permission)
+        const plan = tools.find((tool) => tool.name === 'project_update_task_plan')!
+        const read = tools.find((tool) => tool.name === 'project_read_task_result')!
+        const taskId = randomUUID()
+        const executionId = randomUUID()
+        const changeSummary = '读取报告'
+        await plan.invoke({ taskId, expectedRevision: 2, changeSummary: '更新计划' })
+        expect(execute.mock.calls[0][0].input).toEqual({ taskId, expectedRevision: 2 })
+        await expect(read.invoke({ taskId, executionId, changeSummary })).rejects.toThrow()
+        await read.invoke({ taskId, executionId, expectedRevision: 3, changeSummary })
+        expect(execute.mock.calls[1][0].input).toEqual({
+            taskId,
+            executionId,
+            expectedRevision: 3,
+            offset: 0,
+            limit: 6000
+        })
+        expect(permission.mock.calls).toEqual([['edit'], ['view']])
+    })
+
     it('identifies reviewAsSubtask on implementation as a field error before dispatch', async () => {
         const execute = jest.fn()
         const commands = Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute })

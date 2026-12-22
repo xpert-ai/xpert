@@ -182,7 +182,13 @@ async function mountCatalog(t, handler, onUse = async () => {}, remoteView, edit
         blankAssistant: () => ({ id: 'blank', kind: 'templates', name: '', categories: [], tags: [] })
       },
       './catalog/ApplicationView': { ApplicationView: remoteView ?? (() => null) },
-      './ApplicationScreenshots': { ApplicationScreenshots: () => null },
+      '../profile/RemoteProfileView': {
+        RemoteProfileView: (props) => {
+          editor.frame = props
+          return null
+        }
+      },
+      '../WorkspaceConnectors': { WorkspaceConnectors: () => null },
       '../CatalogCombobox': { CatalogCombobox: (props) => imports['./CatalogCombobox'].CatalogCombobox(props) },
       './CatalogCombobox': {
         CatalogCombobox: ({ items, value, label, onChange, disabled }) =>
@@ -240,7 +246,7 @@ async function mountCatalog(t, handler, onUse = async () => {}, remoteView, edit
     return exports
   }
   const { CatalogDialog } = renderer('CatalogDialog.tsx')
-  const Setup = editor && renderer('CatalogSetup.tsx').CatalogSetup
+  const View = editor && renderer('catalog/ApplicationView.tsx').ApplicationView
   const noop = () => {}
   root = require('react-dom/client').createRoot(document.getElementById('root'))
   const show = (key, workspace, workspaceError = '') =>
@@ -249,17 +255,16 @@ async function mountCatalog(t, handler, onUse = async () => {}, remoteView, edit
         React.StrictMode,
         {},
         editor
-          ? e(Setup, {
-              item: editor.item,
+          ? e(View, {
+              key,
+              mode: editor.mode ?? 'discover',
               installationScope: key,
               organizationId: key,
-              workspaceId: workspace.id,
               webUrl: 'http://localhost',
               onUse,
+              onModels: noop,
               onBusy: noop,
-              onRequested: noop,
-              onInstalled: editor.onInstalled ?? noop,
-              onItemUpdated: editor.onItemUpdated ?? noop
+              onChanged: editor.onChanged ?? noop
             })
           : e(CatalogDialog, {
               key,
@@ -311,7 +316,9 @@ async function mountCatalog(t, handler, onUse = async () => {}, remoteView, edit
   }
 }
 
-function mountApplicationEditor(t, item, handler, events = {}) {
-  return mountCatalog(t, handler, events.onUse, undefined, { item, ...events })
+async function mountApplicationView(t, handler, options = {}) {
+  const host = { ...options }
+  const view = await mountCatalog(t, handler, options.onUse, undefined, host)
+  return Object.assign(view, { frame: () => host.frame })
 }
-module.exports = { mountCatalog, mountApplicationEditor }
+module.exports = { mountCatalog, mountApplicationView }

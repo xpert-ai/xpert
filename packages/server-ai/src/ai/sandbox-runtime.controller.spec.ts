@@ -1,6 +1,8 @@
+import { AuthorizationService } from '@xpert-ai/server-core'
 import { AssistantThreadScopeGuard } from './assistant-thread-scope.guard'
 import { AssistantsController } from './assistant.controller'
 import { aiAuthorization } from '../authorization/ai-authorization'
+import { XpertProjectFeatureGuard } from '../xpert-project/guards/project-feature.guard'
 import 'reflect-metadata'
 import { ForbiddenException, INestApplication, Module, UnauthorizedException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
@@ -14,7 +16,6 @@ import type { DataSource } from 'typeorm'
 import {
     AIPermissionsEnum,
     RolesEnum,
-    ApiKeyBindingType,
     IApiKey,
     ISecretToken,
     IUser,
@@ -103,7 +104,7 @@ describe('AI sandbox runtime HTTP authentication', () => {
         }
         const users = { findOneByIdWithinTenant: jest.fn().mockResolvedValue(actor) }
         const apiKeyService = {
-            findOneOrFailByIdString: jest.fn(async () => ({ record: apiKeys.get('sk-x-valid') })),
+            findForSession: jest.fn(async () => apiKeys.get('sk-x-valid')),
             recordUse: jest.fn(),
             resolvePersonalUser: jest.fn(() => actor),
             resolvePrincipal: jest.fn(
@@ -123,6 +124,7 @@ describe('AI sandbox runtime HTTP authentication', () => {
             })
         }
         const providers = [
+            { provide: XpertProjectFeatureGuard, useValue: { isEnabled: async () => true } },
             { provide: I18nService, useValue: {} },
             AssistantThreadScopeGuard,
             { provide: AssistantModelSelectionService, useValue: {} },
@@ -187,7 +189,7 @@ describe('AI sandbox runtime HTTP authentication', () => {
         const context = new RequestContextMiddleware()
         app.use(context.use.bind(context))
         app.useGlobalGuards(new AuthGuard(app.get(Reflector)))
-        app.useGlobalInterceptors(new EndpointPermissionInterceptor(app.get(Reflector)))
+        app.useGlobalInterceptors(new EndpointPermissionInterceptor(app.get(Reflector), app.get(AuthorizationService)))
         await app.listen(0, '127.0.0.1')
         origin = await app.getUrl()
     })
@@ -218,8 +220,8 @@ describe('AI sandbox runtime HTTP authentication', () => {
         apiKeys.set('sk-x-valid', {
             id: 'api-key',
             token: 'sk-x-valid',
-            type: ApiKeyBindingType.ASSISTANT,
-            entityId: 'assistant',
+            userId: actor.id,
+            resourceScope: { kind: 'assistant', xpertId: 'assistant' },
             tenantId: 'tenant',
             organizationId: 'org',
             createdById: actor.id,
@@ -291,9 +293,22 @@ describe('AI sandbox runtime HTTP authentication', () => {
         tokens.get('cs-x-valid')!.type = SecretTokenBindingType.PUBLIC_XPERT
         actor.type = UserType.COMMUNICATION
         actor.role.rolePermissions = []
-        expect(await actions()).toEqual([])
+        expect(await actions()).toEqual(['assistant.project.directory.read'])
         expect((await request()).status).toBe(403)
         expect(threads.findOne).not.toHaveBeenCalled()
+    })
+
+    it('projects member actions from the authenticated role and follows revocation', async () => {
+        const permissions = actor.role.rolePermissions
+        permissions.push({ ...permissions[0], permission: AIPermissionsEnum.XPERT_PROJECT_VIEW })
+        const read = ['assistant.project.directory.read', 'project.detail.read', 'project.types.read']
+        expect(await actions()).toEqual(expect.arrayContaining([...read, 'project.create']))
+        actor.role.rolePermissions = permissions.filter(
+            (grant) => grant.permission !== AIPermissionsEnum.XPERT_PROJECT_CREATE
+        )
+        const readOnly = await actions()
+        expect(readOnly).toEqual(expect.arrayContaining(read))
+        expect(readOnly).not.toContain('project.create')
     })
 
     it('accepts the AI SDK route and restores user permissions from a real client-secret strategy', async () => {
@@ -331,8 +346,8 @@ describe('AI sandbox runtime HTTP authentication', () => {
         apiKeys.set(personalToken, {
             id: 'personal',
             token: 'stored-personal-digest',
-            type: ApiKeyBindingType.USER,
-            entityId: actor.id,
+            prefix: personalToken.slice(0, 16),
+            resourceScope: null,
             userId: actor.id,
             tenantId: actor.tenantId
         })
@@ -350,37 +365,27 @@ describe('AI sandbox runtime HTTP authentication', () => {
         expect((await request(undefined, personalToken)).status).toBe(403)
     })
 
-    it.each(['authorization', 'x-api-key'])(
-        'uses the existing ChatKit issuance path as the human owner with %s',
-        async (header) => {
-            const personalToken = `sk-user-${'p'.repeat(43)}`
-            apiKeys.set(personalToken, {
-                id: 'personal',
-                token: 'stored-personal-digest',
-                type: ApiKeyBindingType.USER,
-                entityId: actor.id,
-                userId: actor.id,
-                tenantId: actor.tenantId
-            })
-            const response = await fetch(`${origin}/api/ai/v1/chatkit/sessions`, {
-                method: 'POST',
-                headers: {
-                    [header]: header === 'authorization' ? `Bearer ${personalToken}` : personalToken,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ assistant: { id: 'assistant' } })
-            })
-            expect(response.status).toBe(201)
-            expect(createHashed).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    type: SecretTokenBindingType.USER_XPERT,
-                    entityId: 'assistant',
-                    createdById: actor.id,
-                    tenantId: actor.tenantId
-                })
-            )
-        }
-    )
+    it.each(['authorization', 'x-api-key'])('denies ChatKit issuance using a personal key with %s', async (header) => {
+        const personalToken = `sk-user-${'p'.repeat(43)}`
+        apiKeys.set(personalToken, {
+            id: 'personal',
+            token: 'stored-personal-digest',
+            prefix: personalToken.slice(0, 16),
+            resourceScope: null,
+            userId: actor.id,
+            tenantId: actor.tenantId
+        })
+        const response = await fetch(`${origin}/api/ai/v1/chatkit/sessions`, {
+            method: 'POST',
+            headers: {
+                [header]: header === 'authorization' ? `Bearer ${personalToken}` : personalToken,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ assistant: { id: 'assistant' } })
+        })
+        expect(response.status).toBe(403)
+        expect(createHashed).not.toHaveBeenCalled()
+    })
 
     it('preserves JWT and resource-key ChatKit session issuance', async () => {
         for (const token of [sign({ id: actor.id }, signingSecret), 'sk-x-valid']) {
@@ -400,16 +405,14 @@ describe('AI sandbox runtime HTTP authentication', () => {
     })
 
     it.each([
-        { entityId: 'other-assistant' },
+        { resourceScope: { kind: 'assistant', xpertId: 'other-assistant' } },
         { tenantId: 'other-tenant' },
         { organizationId: 'other-org' },
-        { type: ApiKeyBindingType.WORKSPACE },
-        { type: ApiKeyBindingType.INTEGRATION },
-        { type: ApiKeyBindingType.CLIENT },
-        { type: undefined }
+        { resourceScope: { kind: 'workspace', workspaceId: 'workspace' } },
+        { resourceScope: null }
     ])('rejects API keys without the matching Assistant scope (%p)', async (override) => {
         Object.assign(apiKeys.get('sk-x-valid')!, override)
-        expect((await request(undefined, 'sk-x-valid')).status).toBe(403)
+        expect((await request(undefined, 'sk-x-valid')).status).toBe('tenantId' in override ? 401 : 403)
         expect(services.listByThreadId).not.toHaveBeenCalled()
     })
 

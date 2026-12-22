@@ -185,10 +185,10 @@ export function ProviderIcon({ src, prominent = false }: { src?: string | null; 
     )
 }
 
-function FollowedModel({ option, role, t }: { option?: Option; role: Role; t: Translate }) {
+function FollowedModel({ option, role, t, origin }: { option?: Option; role: Role; t: Translate; origin?: string }) {
     const provider = option?.display?.provider
     const connection = option?.display?.connectionName
-    const source = [provider?.label, connection !== provider?.label && connection].filter(Boolean).join(' · ')
+    const source = [origin, provider?.label, connection !== provider?.label && connection].filter(Boolean).join(' · ')
     return (
         <span className="@container flex min-w-0 flex-1 items-center gap-3">
             <ProviderIcon src={provider?.iconUrl} prominent />
@@ -279,9 +279,11 @@ export function ModelCascader({
     actions,
     inherit,
     unavailableName,
-    follow
+    follow,
+    unavailableRole
 }: {
-    follow?: { role?: Role; options: Partial<Record<Role, string>>; select: (role: Role) => void }
+    follow?: { role?: Role; options: Partial<Record<Role, string>>; select: (role: Role) => void; origin?: string }
+    unavailableRole?: { role: Role; origin?: string; reason: string }
     t: Translate
     required?: boolean
     title: string
@@ -342,7 +344,7 @@ export function ModelCascader({
                     >
                         <span id={id + '-value'} className="flex min-w-0 flex-1">
                             {role ? (
-                                <FollowedModel option={selected} role={role} t={t} />
+                                <FollowedModel option={selected} role={role} t={t} origin={follow?.origin} />
                             ) : selected ? (
                                 <ModelSummary t={t} option={selected} trigger />
                             ) : (
@@ -439,6 +441,24 @@ export function ModelCascader({
                                         {t('inheritPrimary')}
                                     </CommandItem>
                                 )}
+                                {unavailableRole && !query.trim() && (
+                                    <CommandItem
+                                        disabled
+                                        value={id + '-unavailable-' + unavailableRole.role}
+                                        className="flex-col items-start gap-1 rounded-lg px-2 py-2 text-muted-foreground data-[disabled=true]:opacity-100"
+                                    >
+                                        <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                                            <Link aria-hidden />
+                                            {t(roleLabels[unavailableRole.role])}
+                                            <Badge variant="secondary">{t('unavailable')}</Badge>
+                                        </span>
+                                        <span className="text-xs leading-5">
+                                            {[unavailableRole.origin, unavailableRole.reason]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </span>
+                                    </CommandItem>
+                                )}
                                 {follow &&
                                     !query.trim() &&
                                     llmRole.options.map((key) => {
@@ -455,7 +475,7 @@ export function ModelCascader({
                                                     setOpen(false)
                                                 }}
                                             >
-                                                <FollowedModel option={item} role={key} t={t} />
+                                                <FollowedModel option={item} role={key} t={t} origin={follow.origin} />
                                             </CommandItem>
                                         )
                                     })}

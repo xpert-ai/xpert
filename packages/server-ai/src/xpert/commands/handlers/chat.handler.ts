@@ -524,15 +524,17 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
             }
             if (!hasExplicitPlanModeFlag(state) || !hasExplicitRuntimeCapabilities(state)) {
                 const targetExecution = sourceModelExecution
+                const inheritPlan =
+                    !hasExplicitPlanModeFlag(state) && isPlanModeEnabledFromState(targetExecution?.inputs)
                 const inheritedRuntimeCapabilities = !hasExplicitRuntimeCapabilities(state)
                     ? getRuntimeCapabilitiesFromState(targetExecution?.inputs)
                     : null
-                if (isPlanModeEnabledFromState(targetExecution?.inputs) || inheritedRuntimeCapabilities) {
+                if (inheritPlan || inheritedRuntimeCapabilities) {
                     state = normalizeChatState({
                         ...state,
                         [STATE_VARIABLE_HUMAN]: {
                             ...(state[STATE_VARIABLE_HUMAN] ?? {}),
-                            ...(isPlanModeEnabledFromState(targetExecution?.inputs) ? { planMode: true } : {}),
+                            ...(inheritPlan ? { planMode: true } : {}),
                             ...(inheritedRuntimeCapabilities
                                 ? { runtimeCapabilities: inheritedRuntimeCapabilities }
                                 : {})
@@ -1159,7 +1161,6 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                         toolPreferences: userPreference?.toolPreferences ?? null,
                         runtimeCapabilities,
                         runtimeResources,
-                        planMode: isPlanModeEnabledFromState(state),
                         execution: { id: executionId, category: 'agent' },
                         inputMessageId,
                         resume:

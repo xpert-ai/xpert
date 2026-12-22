@@ -1,4 +1,4 @@
-import { ApiKeyBindingType, IApiPrincipal, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { IApiPrincipal, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { ExecutionContext, ForbiddenException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { AssertUserXpertGrantQuery } from '@xpert-ai/server-core'
@@ -45,9 +45,8 @@ describe('XpertWorkspaceAuthGuard', () => {
             clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
             resourceScope: { kind: 'assistant', xpertId: entityId },
             apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                tenantId: 'tenant-1',
-                entityId
+                resourceScope: { kind: 'assistant', xpertId: entityId },
+                tenantId: 'tenant-1'
             }
         } as IApiPrincipal
     }
@@ -86,8 +85,7 @@ describe('XpertWorkspaceAuthGuard', () => {
             ...userXpertPrincipal('xpert-1'),
             resourceScope: { kind: 'workspace', workspaceId: 'xpert-1' },
             apiKey: {
-                type: ApiKeyBindingType.WORKSPACE,
-                entityId: 'xpert-1'
+                resourceScope: { kind: 'workspace', workspaceId: 'xpert-1' }
             }
         } as IApiPrincipal
 

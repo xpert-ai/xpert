@@ -15,7 +15,7 @@ import {
 import { BUILTIN_GLOBAL_SCOPE, SYSTEM_GLOBAL_SCOPE, RequestContext, type StrategySource } from '@xpert-ai/plugin-sdk'
 import { RequestContext as LegacyRequestContext } from '../core/context'
 import { authorizeFixtureView } from './view-authorization.test-fixture'
-import type { ViewHostDefinitionContract } from './host-definition.interface'
+import type { RestrictedViewAccess, ViewHostDefinitionContract } from './host-definition.interface'
 import { ViewExtensionService } from './view-extension.service'
 import { ViewExtensionPermissionService } from './view-extension.permission.service'
 import { ViewExtensionCacheService } from './view-extension.cache.service'
@@ -193,6 +193,64 @@ describe('View declaration enforcement with real platform services', () => {
 		})
 		await expect(service.listSlotViews(...target)).rejects.toThrow(ForbiddenException)
 		expect(host.resolve).toHaveBeenCalledTimes(2)
+	})
+	function scopedFixture() {
+		const setup = fixture({ kind: 'plugin', scopeKey: SYSTEM_GLOBAL_SCOPE, pluginName: 'trusted' })
+		const access: RestrictedViewAccess = {
+			mode: 'restricted',
+			authorizedScope: { groupId: 'approved' },
+			hostState: { restricted: false, label: 'Group' },
+			capabilities: { features: ['reports'] },
+			views: [
+				{
+					slot: AGENT_WORKBENCH_SLOT,
+					viewKey: 'fixture__knowledge',
+					plugin: { systemPlugin: 'trusted', actions: new Map() },
+					readActions: []
+				}
+			],
+			withRead: (_, invoke) => invoke()
+		}
+		setup.host.resolveViewAccess = () => access
+		setup.provider.getViewManifests.mockReturnValue([
+			{ ...manifest, access: { publicVisitor: 'allow' }, activation: { requiredFeatures: ['reports'] } }
+		])
+		const list = (runtimeScope?: RestrictedViewAccess['authorizedScope']) =>
+			setup.service.listSlotViews('agent', 'assistant', AGENT_WORKBENCH_SLOT, { runtimeScope })
+		return { ...setup, access, list }
+	}
+	it('checks host-approved selectors without exposing the scope or granting a member runtime', async () => {
+		await usePublicPrincipal()
+		const { host, provider, list } = scopedFixture()
+		await expect(list({ groupId: 'approved', conversationId: null })).resolves.toHaveLength(1)
+		const [supplied] = provider.getViewManifests.mock.calls[0]
+		expect(supplied.hostState).toEqual({ restricted: true, label: 'Group' })
+		expect(supplied.capabilities).toEqual({ features: ['reports'] })
+		for (const key of ['authorizedScope', 'runtimeScope', 'withRead', 'workspaceId'])
+			expect(supplied).not.toHaveProperty(key)
+		expect(host.resolve).not.toHaveBeenCalled()
+	})
+	it.each([undefined, {}, { groupId: 'other' }, { groupId: 'approved', conversationId: 'extra' }])(
+		'denies mismatched selectors %j before provider discovery',
+		async (scope) => {
+			await usePublicPrincipal()
+			const { list, provider } = scopedFixture()
+			await expect(list(scope)).rejects.toThrow(ForbiddenException)
+			expect(provider.getViewManifests).not.toHaveBeenCalled()
+		}
+	)
+	it('never promotes display state, missing grants or built-in views into scoped access', async () => {
+		const { list, host, provider, access } = scopedFixture()
+		const scope = { groupId: 'approved' }
+		await expect(list(scope)).rejects.toThrow(ForbiddenException)
+		await usePublicPrincipal()
+		host.resolveViewAccess = () => ({ ...access, authorizedScope: undefined, hostState: scope })
+		await expect(list(scope)).rejects.toThrow(ForbiddenException)
+		host.resolveViewAccess = () => ({ ...access, views: [{ ...access.views[0], plugin: undefined }] })
+		await expect(list(scope)).rejects.toThrow(ForbiddenException)
+		host.resolveViewAccess = () => ({ ...access, authorizedScope: {} })
+		await expect(list({})).rejects.toThrow(ForbiddenException)
+		expect(provider.getViewManifests).not.toHaveBeenCalled()
 	})
 	it('enforces the current host grant on discovery, direct reads and actions without upgrading the account', async () => {
 		const { service, host, provider } = fixture({

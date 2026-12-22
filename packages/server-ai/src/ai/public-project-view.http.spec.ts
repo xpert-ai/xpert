@@ -1,3 +1,4 @@
+import { createAgentHost, publicReportView } from './visitor-workbench.test-fixture'
 import { pluginReadKey } from '../authorization/project-plugin-reads'
 import { library, reports } from '../authorization/project-plugin-reads.test-fixture'
 // Real Passport strategy, route guard, permission interceptor and View service.
@@ -93,6 +94,7 @@ class PolicyController {
 
 describe('PUBLIC resource and operation boundary', () => {
     let app: INestApplication, origin: string
+    const linked = jest.fn()
     const denied = new Set<string>()
     // Keep the protocol actions allowed, and narrow individual domain actions independently.
     class TestPolicies {
@@ -223,7 +225,8 @@ describe('PUBLIC resource and operation boundary', () => {
                           { providerKey: 'private', provider: { supports: privateRead } }
                       ]
         }
-        const hosts = { get: () => host }
+        let agent: ViewHostDefinitionContract
+        const hosts = { get: (kind: string) => (kind === 'agent' ? agent : host) }
         const catalog = new PublicPluginViews(registry as never, hosts as never)
         @Module({ providers: [{ provide: PublicPluginViews, useValue: catalog }], exports: [PublicPluginViews] })
         class PluginViewsModule {}
@@ -280,6 +283,7 @@ describe('PUBLIC resource and operation boundary', () => {
         })
             .useMocker(() => ({}))
             .compile()
+        agent = await createAgentHost(module.get(AuthorizationService), catalog, linked, grant)
         app = module.createNestApplication({ logger: false })
         const sdk = new RequestContextMiddleware(),
             legacy = new LegacyContext()
@@ -862,6 +866,106 @@ describe('PUBLIC resource and operation boundary', () => {
         expect(response.status).toBe(401)
         expect(await response.text()).not.toContain('Private storage detail')
         expect(findPublicProject).not.toHaveBeenCalled()
+    })
+    it('binds public Workbench reads to the selected project, published features and per-action policy', async () => {
+        tokens.findBySecret.mockResolvedValue({
+            id: 'assistant-secret',
+            type: SecretTokenBindingType.PUBLIC_XPERT,
+            entityId: 'alpha',
+            createdById: 'visitor',
+            tenantId: 'tenant',
+            organizationId: 'org',
+            validUntil: new Date(Date.now() + 60000)
+        })
+        publication.getRawOne.mockResolvedValue({ id: 'alpha' })
+        const selected = { ...row, id: 'beta', status: 'active', isPublic: true }
+        linked.mockResolvedValue({ project: selected })
+        const headers = { 'x-xpert-view-project-id': 'beta' }
+        const work = '/agent/alpha'
+        const directory = work + '/slots/agent.workbench/views'
+        const report = work + '/views/' + reports.viewKey
+        const preview = report + '/actions/report.preview'
+        const send = (path: string, input: object) =>
+            fetch(origin + path, {
+                method: 'POST',
+                headers: { ...headers, authorization: 'Bearer cs-x-project', 'content-type': 'application/json' },
+                body: JSON.stringify({ input })
+            })
+        const get = (path: string) => request(path, 'GET', headers)
+        const system = { kind: 'plugin', scopeKey: SYSTEM_GLOBAL_SCOPE, pluginName: reports.systemPlugin }
+        const manifestForAgent = publicReportView(manifest)
+        source.mockReturnValue(system)
+        provider.getViewManifests.mockReturnValue([manifestForAgent])
+        const list = await get(directory)
+        expect(list.status).toBe(200)
+        expect(list.headers.get('Cache-Control')).toContain('no-store')
+        const [visible] = await list.json()
+        expect(visible.actions.map((a: { key: string }) => a.key)).toEqual(['summary', 'report.preview'])
+        expect(visible.clientCommands).toBeUndefined()
+        expect(visible.dataSource.cache.enabled).toBe(false)
+        expect(linked).toHaveBeenCalledWith('beta', 'alpha')
+        expect((await get(report + '/manifest')).status).toBe(200)
+        expect((await get(report + '/remote-component/entry')).status).toBe(200)
+        expect((await get(report + '/data')).status).toBe(200)
+        const [ctx] = readData.mock.calls[0]
+        expect(ctx.hostState).toEqual({ restricted: true, publicProjectId: 'beta' })
+        expect(ctx.capabilities.features).toContain('reports')
+        expect(ctx).not.toHaveProperty('authorizedScope')
+        expect(ctx).not.toHaveProperty('withRead')
+        expect(ctx.runtimeScope).toBeUndefined()
+        expect(ctx.workspaceId).toBeUndefined()
+        for (const key of ['undeclared', 'edit', 'upload'])
+            expect((await send(report + '/actions/' + key, {})).status).toBe(403)
+        expect((await send(preview, {})).status).toBe(403)
+        expect(provider.executeViewAction).not.toHaveBeenCalled()
+        provider.executeViewAction.mockImplementationOnce(async () => {
+            expect(projectDocumentRead('beta', 'one')).toMatchObject({
+                systemPlugin: reports.systemPlugin,
+                userId: 'visitor'
+            })
+            expect(() => projectDocumentRead('alpha', 'one')).toThrow()
+            expect(() => projectDocumentRead('beta', 'other')).toThrow()
+            return { success: true }
+        })
+        expect((await send(preview, { reportId: 'one' })).status).toBe(201)
+        denied.add(pluginReadKey(reports, 'report.preview'))
+        expect((await send(preview, { reportId: 'one' })).status).toBe(403)
+        expect((await get(report + '/data')).status).toBe(200)
+        denied.add(pluginReadKey(reports))
+        expect((await get(report + '/manifest')).status).toBe(403)
+        denied.clear()
+        expect((await request(directory, 'GET', { ...headers, 'x-xpert-view-conversation-id': 'other' })).status).toBe(
+            403
+        )
+        expect((await get(directory + '?isDraft=true')).status).toBe(403)
+        expect((await get('/agent/alpha/slots/detail.sidebar/views')).status).toBe(403)
+        for (const change of [
+            { id: 'other' },
+            { organizationId: 'other' },
+            { tenantId: 'other' },
+            { status: 'archived' }
+        ]) {
+            linked.mockResolvedValueOnce({ project: { ...selected, ...change } })
+            expect((await get(directory)).status).toBe(403)
+        }
+        source.mockReturnValue({ ...system, scopeKey: 'tenant' })
+        expect((await get(directory)).status).toBe(403)
+        source.mockReturnValue(system)
+        for (const override of [
+            { access: undefined },
+            { activation: { requiredFeatures: ['other'] } },
+            { access: { publicVisitor: 'deny' } }
+        ]) {
+            provider.getViewManifests.mockReturnValueOnce([{ ...manifestForAgent, ...override }])
+            expect((await get(directory)).status).toBe(403)
+        }
+        readData.mockImplementationOnce(async () => {
+            linked.mockResolvedValueOnce({ project: { ...selected, isPublic: false } })
+            return { items: ['revoked'] }
+        })
+        const revoked = await get(report + '/data')
+        expect(revoked.status).toBe(403)
+        expect(await revoked.text()).not.toContain('revoked')
     })
     it('separates assistant chat from project reads and checks publication on every authentication', async () => {
         const target = { kind: 'assistant', xpertId: 'alpha' }

@@ -2,7 +2,6 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { DesktopService } = require('../electron/service.cjs')
 const { dispatch } = require('../electron/dispatch.cjs')
-const { reconcileApplicationToolsets, applicationToolsetsSelected } = require('../src/catalog/application-toolsets.ts')
 
 const app = { pluginName: '@test/app', appName: 'bid' }
 const requirement = {
@@ -53,7 +52,6 @@ function fixture(override = () => undefined) {
   service.profile = { organizationId: 'organization' }
   return { service, calls, detail }
 }
-const input = { ...app, operationId: 'op', toolsets: [{ key: requirement.key, toolsetId: 'source' }] }
 
 test('tool preflight includes configuring state and localized authorized options without credentials', async () => {
   const { service, detail } = fixture()
@@ -68,51 +66,17 @@ test('tool preflight includes configuring state and localized authorized options
   assert.doesNotMatch(JSON.stringify(response), /never-expose|account-secret/)
 })
 
-test('initialization requires an explicit authorized selection and rechecks it before any write', async () => {
+test('native clients cannot initialize apps directly or edit credentials on ready installations', async () => {
   const { service, calls, detail } = fixture()
-  for (const toolsets of [
-    undefined,
-    [],
-    [{ key: 'unknown', toolsetId: 'source' }],
-    [{ key: requirement.key, toolsetId: 'forged' }],
-    [...input.toolsets, ...input.toolsets],
-    [{ ...input.toolsets[0], credentials: 'forged' }]
-  ]) {
-    await assert.rejects(service.initializeApplication({ ...input, toolsets }), { status: 400 })
-  }
-  assert.ok(calls.every((call) => call.method === 'GET'))
-  assert.deepEqual(await service.initializeApplication({ ...input, workspaceId: 'forged', organizationId: 'forged' }), {
-    botId: 'assistant'
-  })
-  assert.deepEqual(calls.at(-1).body, input)
-  assert.equal(calls.at(-1).headers['x-scope-level'], 'organization')
-  assert.equal(calls.at(-1).headers['organization-id'], 'organization')
-  detail.preflight.toolsetRequirements[0].options = []
-  await assert.rejects(service.initializeApplication(input), { status: 400 })
-  assert.equal(calls.filter((call) => call.method === 'POST').length, 1)
-})
-
-test('managed bindings cannot be replaced by arbitrary sources and ready apps remain read only', async () => {
-  const { service, calls, detail } = fixture()
-  detail.preflight.toolsetRequirements[0].configuredToolsetId = 'source'
-  await assert.rejects(
-    service.initializeApplication({ ...input, toolsets: [{ key: requirement.key, toolsetId: 'other' }] }),
-    { status: 400 }
+  assert.equal(service.initializeApplication, undefined)
+  assert.equal((await dispatch(service, 'initializeApplication', app)).ok, false)
+  assert.equal(calls.length, 0)
+  detail.status = { status: 'ready', xpertId: 'already-installed', initializationAccess: 'allowed' }
+  await assert.rejects(service.applicationToolsetSetup({ ...app, key: requirement.key }), { status: 409 })
+  assert.equal(
+    calls.some((call) => call.path.endsWith('/initialize')),
+    false
   )
-  await service.initializeApplication({ ...input, toolsets: [] })
-  assert.deepEqual(calls.at(-1).body.toolsets, input.toolsets)
-  detail.status = { status: 'ready', xpertId: 'already-installed' }
-  assert.deepEqual(await service.initializeApplication(app), { botId: 'already-installed' })
-})
-
-test('refresh preserves valid choices, drops revoked ones and never chooses a source automatically', () => {
-  assert.deepEqual(reconcileApplicationToolsets([requirement], []), [])
-  assert.equal(applicationToolsetsSelected([requirement], []), false)
-  assert.deepEqual(reconcileApplicationToolsets([requirement], input.toolsets), input.toolsets)
-  const revoked = { ...requirement, options: [] }
-  assert.deepEqual(reconcileApplicationToolsets([revoked], input.toolsets), [])
-  assert.equal(applicationToolsetsSelected([revoked], input.toolsets), false)
-  assert.equal(applicationToolsetsSelected([{ ...requirement, providerAvailable: false }], input.toolsets), false)
 })
 
 test('new tool configuration validates before preparing a workspace and saves then binds server-owned IDs', async () => {
@@ -204,13 +168,9 @@ test('provider schemas requiring advanced controls fail closed without preparing
   assert.ok(calls.every((call) => call.method === 'GET'))
 })
 
-test('providers without credentials can configure tools; discard rechecks the server capability', async () => {
-  const { service, calls, detail } = fixture((path) => {
+test('providers without credentials can configure tools and only the remote flow can discard', async () => {
+  const { service, calls } = fixture((path) => {
     if (path.endsWith('/credentials-schema')) return []
-    if (path.endsWith('/discard-configuration')) {
-      detail.status.canDiscardConfiguration = false
-      return { status: 'not_installed' }
-    }
   })
   await service.saveApplicationToolset({
     ...app,
@@ -219,21 +179,10 @@ test('providers without credentials can configure tools; discard rechecks the se
     credentials: {},
     tools: ['image']
   })
-  await assert.rejects(service.discardApplicationConfiguration(app), { status: 409 })
-  detail.status.status = 'configuring'
-  detail.status.canDiscardConfiguration = true
-  await dispatch(service, 'discardApplicationConfiguration', { ...app, workspaceId: 'forged' })
-  assert.deepEqual(calls.find((call) => call.path.endsWith('/discard-configuration')).body, app)
-})
-
-test('installation shows scoped server validation messages instead of a generic HTTP 400', async () => {
-  const { service } = fixture((path) =>
-    path.endsWith('/initialize')
-      ? new Response(JSON.stringify({ message: 'Required image tool configuration is unavailable.' }), { status: 400 })
-      : undefined
+  assert.ok(calls.some((call) => call.method === 'POST'))
+  assert.equal((await dispatch(service, 'discardApplicationConfiguration', app)).ok, false)
+  assert.equal(
+    calls.some((call) => call.path.endsWith('/discard-configuration')),
+    false
   )
-  const result = await dispatch(service, 'initializeApplication', input)
-  assert.equal(result.ok, false)
-  assert.equal(result.status, 400)
-  assert.equal(result.message, 'Required image tool configuration is unavailable.')
 })

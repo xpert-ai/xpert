@@ -309,8 +309,27 @@ export interface HostMethods extends UsageManagementMethods {
     }
     output: import('./projects/project-directory-model').ProjectDirectoryPreferences
   }
+  projectCreationTypes: {
+    input: { organizationId: string }
+    output: import('./projects/project-setup').ProjectChoice[]
+  }
+  projectSetupOptions: {
+    input: { organizationId: string; projectType: import('@xpert-ai/contracts').XpertProjectTypeRef }
+    output: import('./projects/project-setup').SetupOptions
+  }
+  previewProjectSetup: {
+    input: import('./projects/project-setup').CreationDetails &
+      import('@xpert-ai/contracts').ProjectSetupNewPreviewInput
+    output: import('@xpert-ai/contracts').ProjectSetupPreview
+  }
+  createProjectWithSetup: {
+    input: import('./projects/project-setup').CreationDetails & import('@xpert-ai/contracts').ProjectSetupCreateInput
+    output: import('@xpert-ai/contracts').ProjectSetupCreateResult
+  }
   createProject: {
-    input: { organizationId: string; name: string; description: string; managementMode: 'simple' | 'advanced' }
+    input: import('./projects/project-setup').CreationDetails & {
+      projectType?: import('@xpert-ai/contracts').XpertProjectTypeRef
+    }
     output: import('@xpert-ai/contracts').ProjectDirectoryItem
   }
   projectPage: {
@@ -512,24 +531,6 @@ export interface HostMethods extends UsageManagementMethods {
   listCatalog: { input: CatalogListItem['kind']; output: CatalogListItem[] }
   requestExpertAccess: { input: { id: string; reason: string }; output: ExpertItem }
   applicationSetup: { input: ApplicationInput; output: ApplicationSetup }
-  applicationNotificationSettings: {
-    input: ApplicationInput
-    output: import('@xpert-ai/contracts').ApplicationNotificationForm
-  }
-  saveApplicationNotificationSettings: {
-    input: ApplicationInput & { notifications: import('@xpert-ai/contracts').ApplicationNotificationSettings }
-    output: import('@xpert-ai/contracts').ApplicationNotificationForm
-  }
-  applicationOrganizationSettings: { input: OrganizationSettingsTarget; output: OrganizationSettingsForm }
-  applicationOrganizationModelSetup: {
-    input: OrganizationSettingsTarget & { operation: import('./catalog-types').OrganizationModelStep }
-    output: import('./catalog-types').OrganizationModelResult
-  }
-  saveApplicationOrganizationSettings: {
-    input: OrganizationSettingsTarget & { organizationSettings: OrganizationSettings }
-    output: { revision: number }
-  }
-  initializeApplication: { input: InitializeApplicationInput; output: { botId: string } }
   applicationToolsetSetup: {
     input: import('./catalog-types').ApplicationToolsetInput
     output: import('./catalog-types').ApplicationToolsetSetup
@@ -538,7 +539,6 @@ export interface HostMethods extends UsageManagementMethods {
     input: import('./catalog-types').SaveApplicationToolsetInput
     output: import('./catalog-types').ApplicationToolsetSelection
   }
-  discardApplicationConfiguration: { input: ApplicationInput; output: ApplicationSetup }
   discoveryWorkspaces: { input: undefined; output: DiscoveryWorkspace[] }
   templateWorkspaces: { input: undefined; output: WorkspaceOption[] }
   templateOverview: { input: { id: string }; output: import('@xpert-ai/contracts').AssistantTemplateOverview }
@@ -632,9 +632,5 @@ import type {
   DiscoveryWorkspace,
   SkillCatalogItem,
   ExpertItem,
-  OrganizationSettingsTarget,
-  OrganizationSettingsForm,
-  OrganizationSettings,
-  InitializeApplicationInput,
   WorkspaceOption
 } from './catalog-types'

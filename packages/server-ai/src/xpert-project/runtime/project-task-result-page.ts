@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
+import { agentToolSchema } from '@xpert-ai/plugin-sdk'
 
-export const taskResultReadSchema = z
+const taskResultReadParameters = z
     .object({
         taskId: z.string().uuid(),
         executionId: z.string().uuid(),
@@ -10,12 +11,19 @@ export const taskResultReadSchema = z
         limit: z.number().int().min(1).max(12000).default(6000)
     })
     .strict()
-    .superRefine((input, context) => {
-        if (input.source !== 'prompt' && input.expectedRevision === undefined)
-            context.addIssue({
-                code: 'custom',
-                path: ['expectedRevision'],
-                message: 'Report pages require the observed invocation revision'
-            })
-    })
-export type TaskResultRead = z.output<typeof taskResultReadSchema>
+
+export type TaskResultRead = z.output<typeof taskResultReadParameters>
+
+function requireReportRevision(input: TaskResultRead, context: z.RefinementCtx) {
+    if (input.source !== 'prompt' && input.expectedRevision === undefined)
+        context.addIssue({
+            code: 'custom',
+            path: ['expectedRevision'],
+            message: 'Report pages require the observed invocation revision'
+        })
+}
+
+export const taskResultReadSchema = taskResultReadParameters.superRefine(requireReportRevision)
+export const taskResultReadToolSchema = agentToolSchema(taskResultReadParameters.shape).superRefine(
+    requireReportRevision
+)

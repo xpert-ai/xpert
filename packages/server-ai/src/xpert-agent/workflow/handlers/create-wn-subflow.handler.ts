@@ -131,7 +131,6 @@ export class CreateWNSubflowHandler implements ICommandHandler<CreateWNSubflowCo
                     { id: _xpertId },
                     {
                         executionDefinition: command.options.executionDefinition,
-                        planMode: command.options.planMode,
                         isDraft,
                         mute: command.options.mute,
                         store: command.options.store,

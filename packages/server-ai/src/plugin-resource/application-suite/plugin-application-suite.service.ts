@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { In, Repository } from 'typeorm'
 import { LanguagesEnum, type IXpert, type PluginTemplateApplicationSummary, resolveI18nText } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { Xpert } from '../../xpert/xpert.entity'
 import { XpertService } from '../../xpert/xpert.service'
 import { XpertTemplateService } from '../../xpert-template/xpert-template.service'
 import { PluginTemplateInstallCommand } from '../commands/install-template.command'
@@ -272,7 +273,9 @@ export class PluginApplicationSuiteService {
         if (
             installation.resourceRefs?.['suite:version'] !== suite.version ||
             !installation.xpertId ||
-            !installation.workspaceId
+            !installation.workspaceId ||
+            !installation.tenantId ||
+            !installation.organizationId
         )
             return false
         try {
@@ -288,9 +291,15 @@ export class PluginApplicationSuiteService {
                 ids.push(id)
                 workspaces.set(workspaceId, ids)
             }
-            // A concrete workspace per clause keeps the service's read check for each associated workspace.
-            const { items } = await this.xperts.findAll({
-                where: Array.from(workspaces, ([workspaceId, ids]) => ({ workspaceId, id: In(ids) })),
+            // Installation integrity is shared across viewers. Query only persisted bindings,
+            // never the caller's authoring catalog. No graph or draft leaves this check.
+            const items = await this.installations.manager.find(Xpert, {
+                where: Array.from(workspaces, ([workspaceId, ids]) => ({
+                    tenantId: installation.tenantId,
+                    organizationId: installation.organizationId,
+                    workspaceId,
+                    id: In(ids)
+                })),
                 relations: ['agent'],
                 loadEagerRelations: false,
                 select: {
@@ -348,8 +357,9 @@ export class PluginApplicationSuiteService {
             )
             verifyApplicationSuite(coordinator, suite, roles)
             return true
-        } catch {
-            return false
+        } catch (error) {
+            if (error instanceof ConflictException || error instanceof BadRequestException) return false
+            throw error
         }
     }
     private language() {

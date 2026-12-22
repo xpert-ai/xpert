@@ -1,3 +1,4 @@
+import { agentToolSchema } from './agent-tool'
 import { DefaultRuntimeCapabilityRegistry } from '../core/runtime-capability'
 import type { XpertBusinessToolContext } from './types'
 import { z } from 'zod/v3'
@@ -644,4 +645,48 @@ describe('decorated capability extensions', () => {
     expect(JSON.stringify(firstResult)).toContain('\\"files\\":true')
     expect(JSON.stringify(secondResult)).toContain('\\"files\\":false')
   })
+})
+
+it('separates opted-in Agent display text from decorated business inputs without parsing twice', async () => {
+  const handle = jest.fn()
+  const schema = agentToolSchema({ value: z.string().transform((value) => value.length) })
+    .extend({ limit: z.number().default(10) })
+    .refine((input) => input.value <= input.limit)
+
+  @XpertToolProvider({
+    provider: 'display_test',
+    componentKey: 'display-test',
+    name: 'Display',
+    defaultMiddleware: 'display',
+    middlewares: [{ provider: 'display', meta: middlewareMeta('display') }]
+  })
+  class DisplayProvider {
+    readonly validateConfig = jest.fn()
+
+    @XpertTool({ name: 'read_value', description: 'Read value.', inputSchema: schema, middleware: true })
+    read(input: { value: number; limit: number }) {
+      handle(input)
+      return { ok: true }
+    }
+
+    @XpertTool({
+      name: 'business_summary',
+      description: 'Save business summary.',
+      inputSchema: z.object({ changeSummary: z.string() }).strict(),
+      middleware: true
+    })
+    save(input: { changeSummary: string }) {
+      handle(input)
+      return { ok: true }
+    }
+  }
+  const provider = new DisplayProvider()
+  const strategy = new DecoratedAgentMiddlewareStrategy(provider, describeXpertToolProvider(provider), 'display')
+  const middleware = await strategy.createMiddleware({}, middlewareContext('tenant', 'org', 'user'))
+  const read = middleware.tools.find((tool) => tool.name === 'read_value')!
+  const save = middleware.tools.find((tool) => tool.name === 'business_summary')!
+  await read.invoke({ value: 'one', changeSummary: 'Read value' })
+  await expect(read.invoke({ value: 'one', limit: 1, changeSummary: 'Read value' })).rejects.toThrow()
+  await save.invoke({ changeSummary: 'business data' })
+  expect(handle.mock.calls).toEqual([[{ value: 3, limit: 10 }], [{ changeSummary: 'business data' }]])
 })

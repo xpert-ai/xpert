@@ -87,7 +87,6 @@ export class NativeAgentCompiler {
                 [PROJECT_CONTEXT]: options[PROJECT_CONTEXT],
                 [EVENT_RUN_ORIGIN]: options[EVENT_RUN_ORIGIN],
                 executionDefinition: config.executionDefinition,
-                planMode: config.planMode,
                 mute: config.mute,
                 unmutes: config.unmutes,
                 store: config.store,

@@ -199,7 +199,6 @@ ${taskEntity.descriptionSuffix ?? ''}`
                     { id: xpertId },
                     {
                         executionDefinition: params.executionDefinition,
-                        planMode: params.planMode,
                         workspacePath: params.workspacePath,
                         workspaceRoot: params.workspaceRoot,
                         thread_id,

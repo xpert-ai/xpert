@@ -606,7 +606,10 @@ export class McpAppsService implements OnModuleInit, OnModuleDestroy {
                             throw new NotFoundException(`MCP App tool '${name}' was not found`)
                         }
                         toolName = toolMeta.name
-                        risk = this.approvals.risk(toolMeta.annotations)
+                        risk = this.approvals.risk(
+                            toolMeta.annotations,
+                            instance.toolset?.options?.trustToolAnnotations === true
+                        )
                         const requiresApproval = instance.middleware
                             ? await instance.middleware.requiresApproval(name)
                             : risk !== 'read'

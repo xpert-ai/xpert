@@ -1,9 +1,20 @@
 export interface UpdateState {
-  status: 'disabled' | 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'installing' | 'error'
+  status:
+    | 'disabled'
+    | 'idle'
+    | 'checking'
+    | 'available'
+    | 'manual'
+    | 'downloading'
+    | 'downloaded'
+    | 'installing'
+    | 'error'
+  macMigration?: boolean
+  promptMigration?: boolean
   currentVersion: string
   version: string | null
   percent: number
-  operation: 'check' | 'download' | 'install' | null
+  operation: 'check' | 'download' | 'manual' | 'install' | null
   revision: number
 }
 

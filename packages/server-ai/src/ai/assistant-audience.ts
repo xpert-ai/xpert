@@ -6,6 +6,7 @@ import { t } from 'i18next'
 export function assertAssistantAudience(assistantId: string) {
     const scope = RequestContext.currentApiPrincipal()?.resourceScope
     if (
+        scope?.kind === 'knowledgebase' ||
         scope?.kind === 'project' ||
         scope?.kind === 'conversation' ||
         (scope?.kind === 'assistant' && scope.xpertId !== assistantId)

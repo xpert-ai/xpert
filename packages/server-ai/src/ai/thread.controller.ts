@@ -387,11 +387,14 @@ export class ThreadsController {
                 mode: 'create',
                 lastEventId
             })
+            let producerDone = false
             const { connectionId, stream: sseStream } = await this.redisSseStreamService.createSseStream({
                 threadId: thread_id,
                 runId: execution.id,
                 lastEventId,
                 mode: 'create',
+                // If Redis lost the segment or its final marker, allow the reader to request reconciliation.
+                isRunFinished: async () => producerDone,
                 owner
             })
 
@@ -402,7 +405,11 @@ export class ThreadsController {
             // Capture the cursor before starting the producer, including fast initial events.
             stream.subscribe({
                 error: (err) => {
+                    producerDone = true
                     console.error('Error in run stream:', err)
+                },
+                complete: () => {
+                    producerDone = true
                 }
             })
             startSseHeartbeat(res)

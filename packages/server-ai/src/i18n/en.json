@@ -462,6 +462,8 @@
         "GroupInputInvalid": "Invalid group message or request.",
         "GroupMessageConflict": "This group message can no longer be sent.",
         "ApplicationSetupScopeRequired": "Select an organization before configuring the application.",
+        "ApplicationResetChanged": "The application binding or impact changed, or the preview expired. Refresh and review the impact again.",
+        "ApplicationWorkspaceProjectInUse": "Projects still use this workspace. Move them before deleting it.",
         "ApplicationSetupConflict": "The application state has changed or its Workspace contains other resources. Refresh setup before continuing.",
         "WorkspaceIdInvalid": "A valid Workspace ID is required.",
         "ApplicationToolsetDependencyInvalid": "The application has conflicting or invalid toolset dependencies.",
@@ -2113,11 +2115,28 @@
     "MemoryReply": {
         "StructuredOutputConflict": "Turn off Standard replies or select the default text output for agent \"{{agent}}\". Standard replies and structured output cannot be used together on the same agent."
     },
+    "PlanMode": {
+        "RequiresCapability": "Enable the Plan mode capability for this Assistant before using Plan mode.",
+        "UnsupportedAgent": "Plan mode requires a visible primary Agent without structured output."
+    },
     "UserInput": {
+        "Shape": "Use schemaVersion 1 (integer), mode blocking, purpose clarification. Provide questions or title with fields. Use native JSON arrays for questions, fields and options. Do not encode numbers or arrays as strings.",
+        "Mixed": "Questions and fields are mutually exclusive. Use only one format.",
+        "Title": "For ordinary questions remove the top-level title. Put the short heading in each question’s header.",
+        "Description": "Remove the top-level description. Use the question body or option descriptions.",
+        "Mode": "Only blocking mode is supported.",
+        "Unique": "IDs and option labels or values must be unique within the same list.",
+        "Range": "The lower bound cannot exceed the upper bound.",
+        "Length": "Shorten the specified text to fit the UTF-16 length limit.",
+        "Finite": "Enter a finite numeric bound.",
+        "Syntax": "Check the specified input against the tool’s parameter schema.",
+        "Field": "Check field IDs, labels, type and applicable bounds. Only select and multiselect require options.",
+        "Questions": "Use one to three questions with id, header, question and two or three options with label and description.",
+        "NotPresented": "The assistant generated an invalid question. No question was shown and you do not need to resubmit anything.",
+        "InvalidReply": "The reply could not be verified against the original question. No answer was accepted.",
         "InvalidResponse": "The user input response is invalid. Please submit the requested fields again.",
         "UnsupportedMode": "Non-blocking user input is not supported by this runtime.",
-        "UnsupportedAgent": "User input requires a visible primary Agent without structured output.",
-        "PlanModeRequiresCapability": "Enable Ask for user input for this Assistant before using Plan Mode."
+        "UnsupportedAgent": "User input requires a visible primary Agent without structured output."
     },
     "TemplateSync": {
         "Summary": "Built-in template synchronization: {{added}} added, {{updated}} updated, {{adopted}} adopted, {{preserved}} preserved, {{conflicted}} conflicts.",

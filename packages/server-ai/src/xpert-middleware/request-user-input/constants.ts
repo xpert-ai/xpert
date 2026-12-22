@@ -1,0 +1,1 @@
+export const REQUEST_USER_INPUT_MIDDLEWARE_NAME = 'RequestUserInputMiddleware'

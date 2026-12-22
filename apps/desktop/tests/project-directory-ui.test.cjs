@@ -50,6 +50,7 @@ async function mount(t, handler, overrides = {}) {
     observe() {
       observers.add(this.callback)
     }
+    unobserve() {}
     disconnect() {
       observers.delete(this.callback)
     }
@@ -63,6 +64,16 @@ async function mount(t, handler, overrides = {}) {
         calls.push({ method, input })
         const value = handler?.(method, input)
         if (value !== undefined) return value
+        if (method === 'projectCreationTypes')
+          return [
+            {
+              applicationKey: 'platform',
+              projectTypeKey: 'general',
+              title: 'General',
+              applicationTitle: 'Platform',
+              general: true
+            }
+          ]
         if (method === 'projectDirectory') return items
         if (method === 'projectDirectoryPreferences') return prefs
         if (method === 'saveProjectDirectoryPreferences') return (prefs = input.preferences)
@@ -72,6 +83,7 @@ async function mount(t, handler, overrides = {}) {
     globals: { Error, ResizeObserver, cancelAnimationFrame() {} },
     i18n: {
       t: (key, values) => (values ? key.replace(/\{\{(\w+)\}\}/g, (_, name) => values[name]) : key),
+      getLocale: () => 'en',
       useLocale: () => 'en'
     }
   })
@@ -413,4 +425,292 @@ test('pointer drag reorders only a valid row and cancellation preserves the save
   await pointer('pointermove', 105)
   await pointer('pointerup', 105)
   assert.deepEqual(app.rows(), ['Older', 'Newer', 'Motor'])
+})
+
+const setupType = {
+  applicationKey: 'sample:app',
+  projectTypeKey: 'coding',
+  title: 'Coding',
+  applicationTitle: 'Studio',
+  general: false
+}
+const setupTarget = { contributionKey: 'files', templateRef: 'files@1.0.0', title: 'Delivery', version: '1.0.0' }
+const scenario = {
+  sopKey: 'delivery@1',
+  title: { en_US: 'Delivery workflow' },
+  entries: [{ xpertId: 'entry', title: 'Workbench' }],
+  targets: [setupTarget]
+}
+const setupCatalog = { declared: true, installations: [{ scope: 'personal', scenarios: [scenario] }] }
+function readyPreview(input) {
+  const settings = input.initialSettings ?? { parameters: { delivery: 'zip_files' } }
+  return {
+    projectId: 'created',
+    previewDigest: 'digest',
+    launchAssistant: { xpertId: 'launch', title: 'Delivery desk' },
+    slots: [
+      {
+        slot: 'review',
+        label: { en_US: 'Reviewer' },
+        candidates: [{ appointmentId: 'appointment', xpertId: 'review', title: 'Reviewer' }]
+      }
+    ],
+    appointmentIds: { review: 'appointment' },
+    issues: [],
+    additions: [
+      { xpertId: 'launch', title: 'Delivery desk' },
+      { xpertId: 'review', title: 'Reviewer' }
+    ],
+    initialPipeline: {
+      expectedBindingId: 'binding',
+      expectedConfigurationDigest: 'configuration',
+      settings,
+      form: {
+        templateRef: input.choice.templateRef,
+        parameters: [
+          {
+            type: 'choice',
+            key: 'delivery',
+            label: { en_US: 'Format' },
+            options: [
+              { value: 'zip_files', label: { en_US: 'Archive and files' } },
+              { value: 'zip', label: { en_US: 'Archive only' } }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
+async function choose(app, title, index) {
+  const el = app.doc.querySelector('select[aria-label="' + title + '"]')
+  assert.ok(el, title)
+  await React.act(async () => {
+    el.selectedIndex = index
+    el.dispatchEvent(new app.dom.window.Event('change', { bubbles: true }))
+  })
+}
+async function waitPreview() {
+  await React.act(async () => new Promise((done) => setTimeout(done, 230)))
+}
+async function setupForm(t, handler, selected) {
+  const app = await mount(
+    t,
+    (method, input) => {
+      const result = handler?.(method, input)
+      if (result !== undefined) return result
+      if (method === 'projectCreationTypes')
+        return [{ ...setupType, title: 'General', projectTypeKey: 'general', general: true }, setupType]
+      if (method === 'projectSetupOptions') return setupCatalog
+      if (method === 'previewProjectSetup') return readyPreview(input)
+      if (method === 'createProjectWithSetup')
+        return { projectId: 'created', pipeline: { status: 'configured', bindingId: 'binding' } }
+    },
+    { onSelect: selected ?? (() => {}) }
+  )
+  await app.click('New project')
+  await app.input('#new-project-name', '  Demo  ')
+  await choose(app, 'Project type', 1)
+  return app
+}
+test('one confirmation saves a localized pipeline, opens the launcher and sends no conversation', async (t) => {
+  const opened = []
+  const app = await setupForm(t, undefined, (...args) => opened.push(args))
+  await waitPreview()
+  assert.match(app.doc.body.textContent, /Delivery desk/)
+  assert.match(app.doc.body.textContent, /Archive and files/)
+  assert.doesNotMatch(app.doc.body.textContent, /zip_files/)
+  await choose(app, 'Format', 1)
+  assert.equal(app.button('Create and configure project').disabled, true)
+  await waitPreview()
+  await app.click('Create and configure project')
+  assert.equal(opened[0][1], 'launch')
+  const sent = app.calls.filter((c) => c.method === 'createProjectWithSetup')
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].input.initialSettings.parameters.delivery, 'zip')
+  assert.equal(sent[0].input.appointmentIds.review, 'appointment')
+  assert.equal(sent[0].input.requestId, app.calls.find((c) => c.method === 'previewProjectSetup').input.requestId)
+  assert.equal(
+    app.calls.some((c) => c.method === 'createProject' || /send|chat|start/i.test(c.method)),
+    false
+  )
+})
+test('multiple installations, scenarios, templates and appointments need explicit choices', async (t) => {
+  const second = {
+    ...scenario,
+    title: { en_US: 'Review workflow' },
+    entries: [{ xpertId: 'org', title: 'Organization desk' }],
+    targets: [
+      { ...setupTarget, templateRef: 'delivery@1.2.0', version: '1.2.0' },
+      { ...setupTarget, templateRef: 'v2', version: '2.0.0' }
+    ]
+  }
+  const app = await setupForm(t, (method, input) => {
+    if (method === 'projectSetupOptions')
+      return {
+        declared: true,
+        installations: [
+          ...setupCatalog.installations,
+          { scope: 'organization', scenarios: [scenario, { ...second, sopKey: 'second@1' }] }
+        ]
+      }
+    if (method === 'previewProjectSetup') {
+      const preview = readyPreview(input)
+      preview.slots[0].candidates.push({ appointmentId: 'b', xpertId: 'expertB', title: 'Second reviewer' })
+      preview.appointmentIds = input.appointmentIds ?? {}
+      if (!preview.appointmentIds.review) preview.issues = [{ code: 'APPOINTMENT_REQUIRED' }]
+      return preview
+    }
+  })
+  // jsdom has no layout to scroll command results into view.
+  app.dom.window.HTMLElement.prototype.scrollIntoView = () => {}
+  const scope = app.doc.querySelector('[role="radiogroup"][aria-label="Application installation"]')
+  assert.equal(scope.querySelectorAll('[role="radio"]').length, 2)
+  assert.equal(scope.querySelector('[aria-checked="true"]'), null)
+  const org = scope.querySelector('[value="organization"]')
+  await React.act(async () => org.click())
+  assert.equal(org.getAttribute('aria-checked'), 'true')
+  await app.click('SOP')
+  await app.input('input[aria-label="Search SOPs"]', 'unmatched')
+  assert.match(app.doc.body.textContent, /No matching results/)
+  await app.input('input[aria-label="Search SOPs"]', 'revieW')
+  const option = () => {
+    const rows = app.doc.querySelectorAll('[role="option"]')
+    assert.equal(rows.length, 1)
+    return rows[0]
+  }
+  assert.equal(option().textContent, 'Review workflow')
+  await React.act(async () => option().click())
+  assert.equal(
+    app.calls.some((c) => c.method === 'previewProjectSetup'),
+    false
+  )
+  await app.click('Pipeline template')
+  await app.input('input[aria-label="Search pipeline templates"]', '2.0.0')
+  assert.equal(option().textContent, 'Delivery · 2.0.0')
+  await React.act(async () => option().click())
+  assert.equal(
+    app.calls.some((c) => c.method === 'createProjectWithSetup'),
+    false
+  )
+  await waitPreview()
+  assert.equal(app.button('Create and configure project').disabled, true)
+  await choose(app, 'Reviewer', 1)
+  await waitPreview()
+  await app.click('Create and configure project')
+  const sent = app.calls.find((c) => c.method === 'createProjectWithSetup').input
+  assert.equal(sent.entryXpertId, 'org')
+  assert.equal(sent.choice.templateRef, 'v2')
+  assert.equal(sent.appointmentIds.review, 'b')
+})
+test('a late preview cannot silently change explicit plain creation', async (t) => {
+  let finish
+  const app = await setupForm(t, (method, input) => {
+    if (method === 'previewProjectSetup')
+      return new Promise((resolve) => {
+        finish = () => resolve(readyPreview(input))
+      })
+    if (method === 'createProject') return { id: 'created', name: 'Demo' }
+  })
+  await waitPreview()
+  const skip = app.doc.querySelector('[role="checkbox"]')
+  assert.equal(skip.getAttribute('aria-checked'), 'false')
+  await React.act(async () => skip.click())
+  assert.equal(skip.getAttribute('aria-checked'), 'true')
+  await React.act(async () => finish())
+  await app.click('Create project')
+  assert.equal(app.calls.find((c) => c.method === 'createProject').input.projectType.projectTypeKey, 'coding')
+  assert.equal(
+    app.calls.some((c) => c.method === 'createProjectWithSetup'),
+    false
+  )
+})
+test('a committed project with an unconfirmed binding cannot be submitted twice or launch an assistant', async (t) => {
+  const opened = []
+  const app = await setupForm(
+    t,
+    (method) =>
+      method === 'createProjectWithSetup' ? { projectId: 'created', pipeline: { status: 'unknown' } } : undefined,
+    (...args) => opened.push(args)
+  )
+  await waitPreview()
+  await app.click('Create and configure project')
+  assert.equal(opened.length, 0)
+  await app.click('Open project')
+  assert.equal(opened[0][0].id, 'created')
+  assert.equal(opened[0][1], undefined)
+  assert.equal(app.calls.filter((c) => c.method === 'createProjectWithSetup').length, 1)
+})
+
+test('dashboard suggestions recheck the organization, project type and exact SOP without creating anything', async (t) => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' })
+  const prev = { window: global.window, document: global.document, act: global.IS_REACT_ACT_ENVIRONMENT }
+  global.window = dom.window
+  global.document = dom.window.document
+  global.IS_REACT_ACT_ENVIRONMENT = true
+  const { createRoot } = require('react-dom/client')
+  const root = createRoot(dom.window.document.getElementById('root'))
+  t.after(async () => {
+    await React.act(async () => root.unmount())
+    dom.window.close()
+    Object.assign(global, { window: prev.window, document: prev.document, IS_REACT_ACT_ENVIRONMENT: prev.act })
+  })
+  const requests = []
+  const ProjectCreationContext = React.createContext({})
+  const { ProjectCreationScope } = projectRenderer('ProjectCreationScope', {
+    host: {
+      HostError,
+      invoke: async (method, input) => {
+        requests.push({ method, input })
+        if (method === 'projectCreationTypes') return [setupType]
+        if (method === 'projectSetupOptions') return setupCatalog
+        if (method === 'previewProjectSetup') return readyPreview(input)
+        throw Error(method)
+      }
+    },
+    modules: { './ProjectCreationContext': { ProjectCreationContext } }
+  })
+  let create
+  function Dashboard() {
+    create = React.useContext(ProjectCreationContext).open
+    return null
+  }
+  const render = (key) =>
+    React.act(async () =>
+      root.render(
+        React.createElement(
+          ProjectCreationScope,
+          { key, organizationId: 'org', onCreated: () => assert.fail('confirmation required') },
+          React.createElement(Dashboard)
+        )
+      )
+    )
+  const preset = {
+    applicationKey: setupType.applicationKey,
+    projectTypeKey: setupType.projectTypeKey,
+    sopKey: scenario.sopKey
+  }
+  await render(1)
+  assert.equal(create(preset, 'other'), false)
+  await React.act(async () => {
+    assert.equal(create({ ...preset, sopKey: 'missing@1' }, 'org'), true)
+  })
+  await waitPreview()
+  assert.match(dom.window.document.body.textContent, /requested SOP is unavailable/)
+  assert.equal(
+    requests.some((c) => c.method === 'previewProjectSetup'),
+    false
+  )
+  await render(2)
+  await React.act(async () => {
+    assert.equal(create(preset, 'org'), true)
+  })
+  await waitPreview()
+  const previews = requests.filter((c) => c.method === 'previewProjectSetup')
+  assert.equal(previews.length, 1)
+  assert.equal(previews[0].input.choice.sopKey, preset.sopKey)
+  assert.equal(
+    requests.some((c) => c.method.startsWith('create')),
+    false
+  )
 })

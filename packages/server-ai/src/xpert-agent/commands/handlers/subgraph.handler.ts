@@ -507,7 +507,6 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         // Workflow Task tool
         const taskTools = await createWorkflowTaskTools(agentKey, graph, {
             executionDefinition: options.executionDefinition,
-            planMode: options.planMode,
             workspacePath: options.workspacePath,
             workspaceRoot: options.workspaceRoot,
             environment,
@@ -564,7 +563,6 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                     follower,
                     {
                         executionDefinition: options.executionDefinition,
-                        planMode: options.planMode,
                         mute: options.mute,
                         unmutes: options.unmutes,
                         store: options.store,
@@ -658,7 +656,6 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                     node.entity,
                     {
                         executionDefinition: options.executionDefinition,
-                        planMode: options.planMode,
                         mute: options.mute,
                         unmutes: options.unmutes,
                         store: options.store,
@@ -752,7 +749,6 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                     await this.commandBus.execute<CreateWorkflowNodeCommand, TWorkflowGraphNode>(
                         new CreateWorkflowNodeCommand(runtimeXpert.id, graph, node, parentKey, {
                             executionDefinition: options.executionDefinition,
-                            planMode: options.planMode,
                             workspacePath: options.workspacePath,
                             workspaceRoot: options.workspaceRoot,
                             mute: options.mute,

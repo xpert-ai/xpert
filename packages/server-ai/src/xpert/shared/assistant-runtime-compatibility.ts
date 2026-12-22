@@ -1,5 +1,5 @@
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import type { AssistantRuntimeCredential } from '@xpert-ai/server-core'
+import type { AssistantRuntimeCredential } from './assistant-runtime-credential'
 import { SelectQueryBuilder } from 'typeorm'
 import type { Xpert } from '../xpert.entity'
 import { applyAppPlatformPublishedFilter } from './published-app-platform-filter'
@@ -14,7 +14,8 @@ export function applyAssistantRuntimeCredential(
         .andWhere('xpert.id = :runtimeAssistantId', { runtimeAssistantId: credential.assistantId })
         .andWhere('xpert."tenantId" = :runtimeTenantId', { runtimeTenantId: credential.tenantId })
         .andWhere('xpert."publishAt" IS NOT NULL')
-        .andWhere('(xpert."userId" = :runtimeUserId OR xpert."userId" IS NULL)', { runtimeUserId: credential.userId })
+        .andWhere('xpert.active = true')
+        .andWhere('xpert."userId" = :runtimeUserId', { runtimeUserId: credential.userId })
         .andWhere(`EXISTS (SELECT 1 FROM xpert_workspace runtime_workspace
             WHERE runtime_workspace.id = xpert."workspaceId"
               AND runtime_workspace."tenantId" = xpert."tenantId"
@@ -32,7 +33,7 @@ export function applyAssistantRuntimeCredential(
         query,
         credential.tenantId,
         credential.organizationId ?? contextOrganization,
-        credential.ownerUserId,
+        credential.userId,
         undefined,
         'resource'
     )

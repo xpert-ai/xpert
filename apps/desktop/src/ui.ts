@@ -25,6 +25,9 @@ export {
   DropdownMenuSubTrigger
 } from '../../../packages/shadcn-ui/src/components/ui/dropdown-menu'
 export { Label } from '../../../packages/shadcn-ui/src/components/ui/label'
+export { cn } from '../../../packages/shadcn-ui/src/lib/utils'
+export { Checkbox } from '../../../packages/shadcn-ui/src/components/ui/checkbox'
+export { RadioGroup, RadioGroupItem } from '../../../packages/shadcn-ui/src/components/ui/radio-group'
 export { Switch } from '../../../packages/shadcn-ui/src/components/ui/switch'
 export { ToggleGroup, ToggleGroupItem } from '../../../packages/shadcn-ui/src/components/ui/toggle-group'
 export {

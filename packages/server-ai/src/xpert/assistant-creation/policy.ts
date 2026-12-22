@@ -4,7 +4,8 @@ import { BadRequestException } from '@nestjs/common'
 import { WorkflowNodeTypeEnum, type TXpertTeamDraft, type IXpertWorkspace } from '@xpert-ai/contracts'
 import { z } from 'zod'
 import { BLANK_ASSISTANT_TEMPLATE_ID } from '../../xpert-template/capabilities/blank-assistant-template'
-import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../shared/agent/user-input'
+import { PLAN_MODE_CAPABILITY, PLAN_MODE_MIDDLEWARE } from '../../xpert-middleware/plan-mode/constants'
+import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../xpert-middleware/request-user-input/constants'
 
 export const CREATION = 'assistant-creation'
 export const policy = z
@@ -75,11 +76,16 @@ export const reviewDigest = z
     .optional()
 
 /** Shared selection fields for both the options preview and the installation request. */
+export const creationCapabilities = ['request-user-input', PLAN_MODE_CAPABILITY] as const
 export const choice = z
     .object({
         template: z.enum(managedTemplates).optional(),
         destination: z.union([z.literal('personal'), z.string().uuid()]).optional(),
-        capabilities: z.array(z.literal('request-user-input')).max(1).optional()
+        capabilities: z
+            .array(z.enum(creationCapabilities))
+            .max(creationCapabilities.length)
+            .refine((keys) => new Set(keys).size === keys.length)
+            .optional()
     })
     .strict()
 export const createInput = choice
@@ -155,7 +161,8 @@ export function safeGraph(draft: TXpertTeamDraft) {
                   : isSettingsMiddleware(n) &&
                     n.entity.type === WorkflowNodeTypeEnum.MIDDLEWARE &&
                     'provider' in n.entity &&
-                    n.entity.provider === REQUEST_USER_INPUT_MIDDLEWARE_NAME &&
+                    (n.entity.provider === REQUEST_USER_INPUT_MIDDLEWARE_NAME ||
+                        n.entity.provider === PLAN_MODE_MIDDLEWARE) &&
                     !Object.keys(n.entity.options ?? {}).length
         )
     )

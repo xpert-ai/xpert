@@ -3406,7 +3406,7 @@ describe('XpertChatHandler', () => {
         }
     )
 
-    it('inherits plan mode from interrupted execution inputs on resume', async () => {
+    it.each([undefined, false, true])('inherits plan mode only when missing on resume (%s)', async (flag) => {
         const commands: any[] = []
         queryBus.execute.mockImplementation(async (query) => {
             if (query instanceof XpertAgentExecutionOneQuery) {
@@ -3483,6 +3483,7 @@ describe('XpertChatHandler', () => {
             new XpertChatCommand(
                 {
                     action: 'resume',
+                    ...(flag === undefined ? {} : { state: { human: { planMode: flag } } }),
                     conversationId: 'conversation-1',
                     target: {
                         aiMessageId: 'ai-1',
@@ -3504,9 +3505,9 @@ describe('XpertChatHandler', () => {
             (command) => command instanceof XpertAgentChatCommand
         ) as XpertAgentChatCommand
         expect(agentCommand.state.human).toEqual({
-            planMode: true
+            planMode: flag ?? true
         })
-        expect(agentCommand.options.planMode).toBe(true)
+        expect(agentCommand.options).not.toHaveProperty('planMode')
     })
 
     it.each([

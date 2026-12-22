@@ -106,3 +106,109 @@ test('closing a remote view revokes both the entry and authenticated methods', a
   assert.equal((await fetch(entryUrl)).status, 404)
   await assert.rejects(service.applicationViewRequest({ sessionId, operation: 'data' }))
 })
+
+test('only a declared, organization-bound remote view can share roles and submit initialization', async (t) => {
+  const { service, open, calls, manifest } = fixture()
+  const { sessionId } = await open()
+  t.after(() => service.closeApplicationView(sessionId))
+  const action = (actionKey, input = {}) =>
+    service.applicationViewRequest({ sessionId, operation: 'action', actionKey, input })
+  await assert.rejects(action('initialize-with-sharing'))
+  for (const key of ['role-sharing', 'share-users', 'share-groups', 'initialize-with-sharing']) {
+    manifest.actions.push({ key })
+    const payload =
+      key === 'initialize-with-sharing'
+        ? { initialization: { roleAssignments: {}, systemIntegrations: {} }, sharing: {} }
+        : {}
+    await action(key, payload)
+    assert.deepEqual(calls.at(-1)[1].body, { actionKey: key, input: payload })
+  }
+  service.generation++
+  await assert.rejects(action('initialize-with-sharing'))
+})
+
+test('model, settings and notification writes require a live scoped view and declared actions', async (t) => {
+  const { service, open, calls, manifest } = fixture()
+  const { sessionId } = await open()
+  t.after(() => service.closeApplicationView(sessionId))
+  const target = { pluginName: 'example', appName: 'demo', installationScope: 'organization' }
+  const notifications = {
+    revision: 3,
+    channels: { email: { enabled: true, configVersion: 1, config: { delivery: 'card' } } }
+  }
+  for (const [actionKey, payload] of [
+    ['notifications', {}],
+    ['save-notifications', { notifications }],
+    ['settings', {}],
+    ['save-settings', { organizationSettings: { revision: 4 } }],
+    ['model-setup', { step: 'connections' }],
+    ['discard', {}]
+  ]) {
+    const input = { ...target, ...payload }
+    const request = () => service.applicationViewRequest({ sessionId, operation: 'action', actionKey, input })
+    await assert.rejects(request())
+    manifest.actions.push({ key: actionKey })
+    await request()
+    assert.deepEqual(calls.at(-1)[1].body, { actionKey, input })
+    assert.equal(calls.at(-1)[1].scope, 'organization')
+  }
+  service.profile.organizationId = 'other'
+  await assert.rejects(
+    service.applicationViewRequest({
+      sessionId,
+      operation: 'action',
+      actionKey: 'save-notifications',
+      input: { ...target, notifications }
+    })
+  )
+})
+test('only discovery can update and resume an app, even if a setup manifest advertises release actions', async (t) => {
+  for (const mode of ['setup', 'discover']) {
+    const { service, open, manifest } = fixture(mode)
+    const { sessionId } = await open()
+    t.after(() => service.closeApplicationView(sessionId))
+    for (const actionKey of ['overview', 'update-progress', 'update']) {
+      const request = () => service.applicationViewRequest({ sessionId, operation: 'action', actionKey, input: {} })
+      await assert.rejects(request())
+      manifest.actions.push({ key: actionKey })
+      if (mode === 'setup') await assert.rejects(request())
+      else await request()
+    }
+  }
+})
+
+test('expert reviews require declared actions and a live session for the same organization', async (t) => {
+  const { service, open, calls, manifest } = fixture()
+  const { sessionId } = await open()
+  t.after(() => service.closeApplicationView(sessionId))
+  const action = (actionKey) =>
+    service.applicationViewRequest({ sessionId, operation: 'action', actionKey, input: { expertId: 'expert' } })
+  for (const key of ['expert-requests', 'review-expert-request']) {
+    await assert.rejects(action(key))
+    manifest.actions.push({ key })
+    await action(key)
+    assert.deepEqual(calls.at(-1)[1].body, { actionKey: key, input: { expertId: 'expert' } })
+  }
+  service.profile.organizationId = 'other'
+  await assert.rejects(action('review-expert-request'))
+})
+
+test('installed management actions require a live discovery session and explicit host support', async (t) => {
+  for (const mode of ['setup', 'discover']) {
+    const { service, open, manifest, calls } = fixture(mode)
+    const { sessionId } = await open()
+    t.after(() => service.closeApplicationView(sessionId))
+    for (const actionKey of ['management', 'reset-preview', 'reset']) {
+      const send = () => service.applicationViewRequest({ sessionId, operation: 'action', actionKey })
+      await assert.rejects(send())
+      manifest.actions.push({ key: actionKey })
+      if (mode === 'setup') await assert.rejects(send())
+      else {
+        await send()
+        assert.equal(calls.at(-1)[1].body.actionKey, actionKey)
+      }
+    }
+    service.generation++
+    await assert.rejects(service.applicationViewRequest({ sessionId, operation: 'action', actionKey: 'reset' }))
+  }
+})

@@ -1,8 +1,34 @@
 const { readFileSync, existsSync } = require('node:fs')
 const { join, posix } = require('node:path')
+const { createRequire } = require('node:module')
 const { runInNewContext } = require('node:vm')
 const ts = require('typescript')
 const React = require('react')
+
+// Use Desktop's React for cmdk, just as Vite deduplicates the shared UI package's peers.
+function loadCommand(globals) {
+  const uiRequire = createRequire(join(__dirname, '../../../../packages/shadcn-ui/package.json'))
+  const viteRequire = createRequire(require.resolve('vite/package.json'))
+  const code = viteRequire('esbuild').buildSync({
+    entryPoints: [uiRequire.resolve('cmdk')],
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    external: ['react', 'react-dom', 'react/jsx-runtime']
+  }).outputFiles[0].text
+  const command = { exports: {} }
+  runInNewContext(code, {
+    require,
+    module: command,
+    exports: command.exports,
+    window: global.window,
+    document: global.document,
+    CustomEvent: global.window.CustomEvent,
+    ...globals
+  })
+  return command.exports
+}
 
 // Load the real Project component graph; substitute only visual primitives, ChatKit and host I/O.
 function projectRenderer(
@@ -55,6 +81,33 @@ function projectRenderer(
       React.useContext(HoverContext).open
         ? require('react-dom').createPortal(e('div', props, children), document.body)
         : null,
+
+    cn: (...parts) => parts.filter(Boolean).join(' '),
+    Checkbox: ({ checked, onCheckedChange, ...props }) =>
+      e('button', {
+        ...props,
+        type: 'button',
+        role: 'checkbox',
+        'aria-checked': checked,
+        onClick: () => onCheckedChange(!checked)
+      }),
+    RadioGroup: ({ value, onValueChange, orientation, children, ...props }) =>
+      e(
+        RadioContext.Provider,
+        { value: { value, onValueChange } },
+        e('div', { ...props, role: 'radiogroup', 'aria-orientation': orientation }, children)
+      ),
+    RadioGroupItem: ({ value, ...props }) => {
+      const radio = React.useContext(RadioContext)
+      return e('button', {
+        ...props,
+        type: 'button',
+        role: 'radio',
+        value,
+        'aria-checked': value === radio.value,
+        onClick: () => radio.onValueChange(value)
+      })
+    },
     Button: element('button'),
     Input: element('input'),
     Textarea: element('textarea'),
@@ -188,6 +241,7 @@ function projectRenderer(
     if (modules.has(name)) return modules.get(name)
     const exports = {}
     modules.set(name, exports)
+    if (name === '../CatalogCombobox') Object.assign(ui, loadCommand(globals))
     const base = join(__dirname, '../../src/projects', name)
     if (name.endsWith('.json')) return JSON.parse(readFileSync(base, 'utf8'))
     const file = existsSync(base + '.tsx') ? base + '.tsx' : base + '.ts'
@@ -217,7 +271,7 @@ function projectRenderer(
         require(id) {
           if (Object.hasOwn(externals, id)) return externals[id]
           if (id === '../host') return host
-          if (id === '../i18n') return i18n
+          if (id === '../i18n' || id === './i18n') return i18n
           if (id === '../ChatPanel') return { ChatPanel }
           if (id === '../ui/select')
             return {

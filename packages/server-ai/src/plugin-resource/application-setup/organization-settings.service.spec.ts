@@ -47,7 +47,7 @@ function fixture() {
     }
     const repo = {
         findOne: jest.fn().mockResolvedValue({ id: 'instance', xpertId: 'original', status: 'ready' }),
-        manager: { getRepository: () => ({ find }) },
+        manager: { getRepository: () => ({ find, findOne: async () => ({ id: 'original-workspace' }) }) },
         createQueryBuilder: () => ({ update: () => write })
     }
     const analytics = {
@@ -266,6 +266,16 @@ describe('backfilling the original published suite', () => {
             }
         }
     }
+    it('does not prefill a new installation with settings from a legacy reset', async () => {
+        const { service, repo } = fixture()
+        repo.findOne.mockResolvedValue({
+            id: 'previous',
+            status: 'configuring',
+            organizationSettings: { ...settings, revision: 3 }
+        })
+        expect((await service.form(memberApp)).settings).toEqual({ revision: 0, members: {}, queries: {} })
+    })
+
     it('reuses the unique role in the original workspace without writing an Assistant or a project', async () => {
         const { service, repo, find, write } = fixture()
         repo.findOne.mockResolvedValue({

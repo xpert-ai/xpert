@@ -1,4 +1,4 @@
-import { ApiKeyBindingType, IApiPrincipal, IChatConversation, IUser, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { IApiPrincipal, IChatConversation, IUser, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { assertWorkbenchPrincipal } from './workbench-principal'
 
 const principal = {
@@ -8,7 +8,7 @@ const principal = {
     clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
     requestedOrganizationId: 'org',
     resourceScope: { kind: 'assistant', xpertId: 'assistant' },
-    apiKey: { type: ApiKeyBindingType.ASSISTANT, entityId: 'assistant', tenantId: 'tenant', organizationId: 'org' }
+    apiKey: { resourceScope: { kind: 'assistant', xpertId: 'assistant' }, tenantId: 'tenant', organizationId: 'org' }
 } as IApiPrincipal
 const conversation = {
     id: 'conversation',
@@ -43,8 +43,8 @@ describe('Workbench delegated authorization', () => {
     })
 })
 
-it('uses the canonical audience even if deprecated key metadata names another Assistant', () => {
-    const scoped = { ...principal, apiKey: { ...principal.apiKey!, entityId: 'old-metadata' } }
+it('uses the canonical audience independently of credential metadata', () => {
+    const scoped = { ...principal, apiKey: { ...principal.apiKey!, id: 'old-metadata' } }
     expect(() => assertWorkbenchPrincipal(scoped, conversation)).not.toThrow()
     expect(() => assertWorkbenchPrincipal(scoped, { ...conversation, xpertId: 'old-metadata' })).toThrow()
 })

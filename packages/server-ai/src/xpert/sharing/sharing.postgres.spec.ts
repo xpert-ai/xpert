@@ -10,9 +10,29 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
         isTenantScope: () => false
     }
 }))
+jest.mock('../../xpert-project/entities/project.entity', () => ({ XpertProject: class XpertProject {} }))
+jest.mock('../../assistant-appointment/assistant-appointment.entity', () => ({
+    AssistantAppointment: class AssistantAppointment {}
+}))
 jest.mock('../xpert.entity', () => ({ Xpert: class Xpert {} }))
 jest.mock('../../xpert-workspace/workspace.entity', () => ({ XpertWorkspace: class XpertWorkspace {} }))
 jest.mock('i18next', () => ({ t: (key: string) => key }))
+import { XpertProject } from '../../xpert-project/entities/project.entity'
+import { createProjectWithAssistants } from '../../xpert-project/services/project-creation'
+import { lockProjectInstallation } from '../../xpert-project/services/project-installation'
+import { XpertProjectXpertBindingService } from '../../xpert-project/services/project-xpert-binding.service'
+import { ActionNotificationDelivery } from '../../user-notification/channels/notification-delivery.entity'
+import { AppPlatformDelivery } from '../../plugin-resource/app-platform/app-platform-delivery.entity'
+import { AssistantAppointment } from '../../assistant-appointment/assistant-appointment.entity'
+import {
+    deleteApplicationWorkspace,
+    lockApplicationLifecycle,
+    resetApplication,
+    rollbackCreatedWorkspace,
+    workspaceWasRemoved
+} from '../../plugin-resource/application/application-workspace-reset'
+import { applicationInstallationIdentity } from '../../plugin-resource/application/application-scope'
+import { ApplicationInitializationLocks } from '../../plugin-resource/application/application-initialization-locks'
 import { randomUUID } from 'node:crypto'
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common'
 import { DataSource, EntitySchema } from 'typeorm'
@@ -83,13 +103,64 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
             schema,
             extra: { options: `-c search_path=${schema},public` },
             entities: [
+                new EntitySchema<ActionNotificationDelivery>({
+                    name: 'ActionNotificationDelivery',
+                    target: ActionNotificationDelivery,
+                    tableName: 'action_notification_delivery',
+                    columns: { ...scopeColumns, installationId: { type: 'uuid' } }
+                }),
+                new EntitySchema<AppPlatformDelivery>({
+                    name: 'AppPlatformDelivery',
+                    target: AppPlatformDelivery,
+                    tableName: 'app_platform_delivery',
+                    columns: {
+                        ...scopeColumns,
+                        userId: { type: 'uuid', nullable: true },
+                        apps: { type: 'jsonb' },
+                        configuration: { type: 'jsonb', nullable: true },
+                        readyAt: { type: 'timestamptz', nullable: true }
+                    }
+                }),
+                new EntitySchema<XpertProject>({
+                    name: 'XpertProject',
+                    target: XpertProject,
+                    tableName: 'xpert_project',
+                    columns: {
+                        ...scopeColumns,
+                        workspaceId: { type: 'uuid', nullable: true },
+                        applicationInstallationId: { type: 'uuid', nullable: true }
+                    }
+                }),
+                new EntitySchema<AssistantAppointment>({
+                    name: 'AssistantAppointment',
+                    target: AssistantAppointment,
+                    tableName: 'assistant_appointment',
+                    columns: {
+                        ...scopeColumns,
+                        installationId: { type: 'uuid' },
+                        endsAt: { type: 'timestamptz', nullable: true },
+                        updatedById: { type: 'uuid', nullable: true }
+                    }
+                }),
                 new EntitySchema<PluginApplicationInstallation>({
                     name: 'PluginApplicationInstallation',
                     target: PluginApplicationInstallation,
                     tableName: 'plugin_application_installation',
                     columns: {
                         ...scopeColumns,
-                        workspaceId: { type: 'text' },
+                        archivedAt: { type: 'timestamptz', nullable: true, deleteDate: true },
+                        workspaceId: { type: 'text', nullable: true },
+                        scopeKey: { type: 'text' },
+                        ownerUserId: { type: 'uuid', nullable: true },
+                        organizationSettings: { type: 'jsonb', nullable: true, select: false },
+                        notifications: { type: 'jsonb', nullable: true },
+                        status: { type: 'text' },
+                        xpertId: { type: 'text', nullable: true },
+                        knowledgebaseIds: { type: 'jsonb', nullable: true },
+                        updateRelease: { type: 'jsonb', nullable: true },
+                        operationId: { type: 'text', nullable: true },
+                        errorCode: { type: 'text', nullable: true },
+                        errorMessage: { type: 'text', nullable: true },
                         resourceRefs: { type: 'jsonb', nullable: true },
                         pluginName: { type: 'text' },
                         appName: { type: 'text' },
@@ -105,6 +176,7 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
                         id: { type: 'uuid', primary: true },
                         tenantId: { type: 'uuid' },
                         type: { type: 'varchar', default: 'user' },
+                        isActive: { type: 'boolean', default: true },
                         email: { type: 'varchar' },
                         firstName: { type: 'varchar', nullable: true },
                         lastName: { type: 'varchar', nullable: true },
@@ -167,7 +239,7 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
                         name: { type: 'varchar' },
                         ownerId: { type: 'uuid' },
                         status: { type: 'varchar', nullable: true },
-                        settings: { type: 'jsonb', nullable: true }
+                        settings: { type: 'json', nullable: true }
                     },
                     relations: { members: { type: 'many-to-many', target: 'User', joinTable: true } }
                 }),
@@ -221,12 +293,9 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
         await db.query(`CREATE SCHEMA "${schema}"`)
         await db.synchronize()
         await db.query(
-            `CREATE TABLE app_platform_delivery ("userId" uuid, "tenantId" uuid, "organizationId" uuid, apps jsonb, configuration jsonb, "readyAt" timestamptz)`
-        )
-        await db.query(
             `CREATE TABLE role_permission ("roleId" uuid, "tenantId" uuid, permission text, enabled boolean)`
         )
-        await db.query(`ALTER TABLE "user" ADD COLUMN "roleId" uuid, ADD COLUMN "isActive" boolean DEFAULT true`)
+        await db.query(`ALTER TABLE "user" ADD COLUMN "roleId" uuid`)
         await db.query(
             `ALTER TABLE organization ADD COLUMN "tenantId" uuid, ADD COLUMN "isActive" boolean DEFAULT true`
         )
@@ -248,7 +317,10 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
         await db.query(
             `TRUNCATE "${schema}".xpert, "${schema}".user_group, "${schema}".xpert_workspace, "${schema}"."user", "${schema}".organization CASCADE`
         )
-        await db.query('TRUNCATE business_area_access_grant')
+        await db.query(
+            `TRUNCATE "${schema}".plugin_application_installation, "${schema}".xpert_project, "${schema}".assistant_appointment`
+        )
+        await db.query('TRUNCATE business_area_access_grant, action_notification_delivery, app_platform_delivery')
         jest.mocked(RequestContext.currentTenantId).mockReturnValue(tenant)
         jest.mocked(RequestContext.getOrganizationId).mockReturnValue(org)
         jest.mocked(RequestContext.currentApiPrincipal).mockReturnValue(null)
@@ -301,6 +373,320 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
         })
     })
     const count = (id = assistant) => runtime.countAccessiblePublishedXperts({ id })
+
+    describe('dedicated application workspace reset', () => {
+        const pluginName = 'example'
+        const appName = 'recruitment'
+        const scope = { tenantId: tenant, organizationId: org }
+        async function prepare(initializing = false) {
+            const installationId = randomUUID()
+            const dedicated = await db.getRepository(XpertWorkspace).save({
+                ...scope,
+                name: 'Application',
+                ownerId: owner,
+                settings: {
+                    system: { kind: 'plugin-app', pluginName, appName, applicationInstallationId: installationId }
+                }
+            })
+            const installs = db.getRepository(PluginApplicationInstallation)
+            await installs.insert({
+                ...scope,
+                id: installationId,
+                pluginName,
+                appName,
+                scopeKey: org,
+                workspaceId: initializing ? null : dedicated.id,
+                status: initializing ? 'initializing' : 'ready',
+                resourceRefs: { 'role:hr': assistant, 'workspace:role:hr': workspace }
+            })
+            return {
+                installationId,
+                installs,
+                dedicated,
+                remove: () => deleteApplicationWorkspace(db.manager, dedicated, sharing)
+            }
+        }
+
+        function createProject(applicationInstallationId: string, id?: string) {
+            const repository = db.getRepository(XpertProject)
+            return createProjectWithAssistants(
+                {
+                    repository,
+                    bindings: new XpertProjectXpertBindingService(db.getRepository(Xpert), repository),
+                    create: jest.fn(),
+                    initialize: jest.fn()
+                },
+                { applicationInstallationId, id, name: 'Example' },
+                []
+            )
+        }
+
+        it.each(['settings', 'notifications', 'delivery', 'platform', 'ended appointment'])(
+            'archives the installation for %s alone',
+            async (kind) => {
+                const { remove, installs, installationId } = await prepare()
+                const reference = { ...scope, installationId }
+                if (kind === 'settings')
+                    await installs.update(installationId, {
+                        organizationSettings: { revision: 1, members: {}, queries: {} }
+                    })
+                if (kind === 'notifications')
+                    await installs.update(installationId, {
+                        notifications: { schemaVersion: 2, revision: 1, channels: {} }
+                    })
+                if (kind === 'delivery') await db.getRepository(ActionNotificationDelivery).insert(reference)
+                if (kind === 'platform')
+                    await db.getRepository(AppPlatformDelivery).insert({
+                        ...scope,
+                        apps: [{ key: appName, installationId, status: 'ready', attempts: 1 }]
+                    })
+                if (kind === 'ended appointment')
+                    await db.getRepository(AssistantAppointment).insert({ ...reference, endsAt: new Date() })
+                await remove()
+                expect(await installs.existsBy({ id: installationId })).toBe(false)
+                const row = await installs.findOneOrFail({
+                    where: { id: installationId },
+                    withDeleted: true,
+                    select: {
+                        archivedAt: true,
+                        id: true,
+                        status: true,
+                        workspaceId: true,
+                        organizationSettings: true,
+                        notifications: true
+                    }
+                })
+                expect(row).toMatchObject({ archivedAt: expect.any(Date), workspaceId: null })
+                if (kind === 'settings') expect(row.organizationSettings?.revision).toBe(1)
+                if (kind === 'notifications') expect(row.notifications?.revision).toBe(1)
+            }
+        )
+
+        it('deletes an unused installation when its empty dedicated workspace is removed', async () => {
+            actor(owner, true)
+            const { remove, installs, installationId, dedicated } = await prepare()
+            await installs.update(installationId, { status: 'configuring', resourceRefs: { workspace: dedicated.id } })
+            await remove()
+            expect(await installs.exists({ where: { id: installationId }, withDeleted: true })).toBe(false)
+        })
+
+        it('resets a referenced application and preserves its project and ID', async () => {
+            actor(owner, true)
+            const { remove, installs, installationId } = await prepare()
+            const projects = db.getRepository(XpertProject)
+            const project = await createProject(installationId)
+            await remove()
+            expect(await projects.existsBy({ id: project.id, applicationInstallationId: installationId })).toBe(true)
+            expect(await installs.findOneBy({ id: installationId })).toBeNull()
+            const row = await installs.findOneOrFail({ where: { id: installationId }, withDeleted: true })
+            expect(row).toMatchObject({ workspaceId: null, resourceRefs: null, archivedAt: expect.any(Date) })
+        })
+
+        it('revokes setup grants on a soft-deleted external assistant before it can be restored', async () => {
+            actor(owner, true)
+            const { remove, installs, installationId } = await prepare()
+            await db.getRepository(AssistantAppointment).insert({ ...scope, installationId, endsAt: null })
+            const receipt = await db.transaction((manager) =>
+                sharing.syncSetupSharing(
+                    manager,
+                    assistant,
+                    { userIds: [], groupIds: [], addedUserIds: [], addedGroupIds: [] },
+                    { userIds: [member], groupIds: [group] }
+                )
+            )
+            await installs.update(installationId, {
+                roleSharing: { [assistant]: { ...receipt, roleKey: 'hr', revision: randomUUID() } }
+            })
+            await db.getRepository(Xpert).softDelete([assistant, oldVersion])
+            await expect(sharing.get(assistant)).rejects.toMatchObject({ status: 404 })
+            actor(owner, false)
+            await expect(remove()).rejects.toBeInstanceOf(ForbiddenException)
+            actor(owner, true)
+            await remove()
+            expect(
+                (await db.getRepository(AssistantAppointment).findOneByOrFail({ installationId })).endsAt
+            ).toBeInstanceOf(Date)
+            expect(await installs.findOneOrFail({ where: { id: installationId }, withDeleted: true })).toMatchObject({
+                archivedAt: expect.any(Date)
+            })
+            await db.getRepository(Xpert).restore([assistant, oldVersion])
+            actor(member)
+            expect(await count()).toBe(0)
+            expect(await count(oldVersion)).toBe(0)
+        })
+
+        it('releases only setup grants and rolls back a reset without group authority', async () => {
+            actor(owner, true)
+            const { installationId, installs, dedicated, remove } = await prepare()
+            await sharing.grantUsers(assistant, [editor])
+            await db.getRepository(AssistantAppointment).insert({ ...scope, installationId, endsAt: null })
+            const receipt = await db.transaction((manager) =>
+                sharing.syncSetupSharing(
+                    manager,
+                    assistant,
+                    { userIds: [], groupIds: [], addedUserIds: [], addedGroupIds: [] },
+                    { userIds: [member, editor], groupIds: [group] }
+                )
+            )
+            const roleSharing = { [assistant]: { ...receipt, roleKey: 'hr', revision: randomUUID() } }
+            await installs.update(installationId, { roleSharing })
+            const read = () =>
+                installs.findOneOrFail({
+                    where: { id: installationId },
+                    withDeleted: true,
+                    select: { roleSharing: true, status: true, workspaceId: true, archivedAt: true }
+                })
+            actor(member)
+            expect(await count()).toBe(1)
+            actor(owner, false)
+            await expect(remove()).rejects.toBeInstanceOf(ForbiddenException)
+            expect(await read()).toMatchObject({ roleSharing, status: 'ready', workspaceId: dedicated.id })
+            expect(await db.getRepository(XpertWorkspace).existsBy({ id: dedicated.id })).toBe(true)
+            actor(owner, true)
+            await remove()
+            expect(await read()).toMatchObject({ roleSharing: null, workspaceId: null })
+            expect((await sharing.get(assistant)).users.map((item) => item.id)).toEqual([editor])
+            actor(member)
+            expect(await count()).toBe(0)
+            expect(await count(oldVersion)).toBe(0)
+        })
+
+        it('protects a standalone grant restored manually after the application added it', async () => {
+            actor(owner, true)
+            const { installationId, installs, remove } = await prepare()
+            const receipt = await db.transaction((manager) =>
+                sharing.syncSetupSharing(
+                    manager,
+                    assistant,
+                    { userIds: [], groupIds: [], addedUserIds: [], addedGroupIds: [] },
+                    { userIds: [member], groupIds: [] }
+                )
+            )
+            await installs.update(installationId, {
+                roleSharing: { [assistant]: { ...receipt, roleKey: 'hr', revision: randomUUID() } }
+            })
+            await sharing.revokeUser(oldVersion, member)
+            await sharing.grantUsers(assistant, [member])
+            await remove()
+            actor(member)
+            expect(await count()).toBe(1)
+        })
+
+        it('rejects deletion before the initializing session has saved the reverse binding', async () => {
+            const { remove, dedicated } = await prepare(true)
+            const identity = applicationInstallationIdentity({ pluginName, appName, scope: 'organization' })
+            await new ApplicationInitializationLocks(db).run(JSON.stringify(identity), async () => {
+                await expect(remove()).rejects.toBeInstanceOf(ConflictException)
+            })
+            expect(await db.getRepository(XpertWorkspace).existsBy({ id: dedicated.id })).toBe(true)
+        })
+
+        it('allows the initializer to compensate only the workspace it created while holding the lock', async () => {
+            const { installationId, installs, dedicated, remove } = await prepare()
+            const identity = applicationInstallationIdentity({ pluginName, appName, scope: 'organization' })
+            const workspaces = db.getRepository(XpertWorkspace)
+            await new ApplicationInitializationLocks(db).run(JSON.stringify(identity), async () => {
+                await expect(remove()).rejects.toBeInstanceOf(ConflictException)
+                const ready = await installs.findOneByOrFail({ id: installationId })
+                expect(await rollbackCreatedWorkspace(workspaces, ready, dedicated.id)).toBe(false)
+                await installs.update(installationId, { status: 'initializing' })
+                const row = await installs.findOneByOrFail({ id: installationId })
+                const wrong = Object.assign(new PluginApplicationInstallation(), row, { id: randomUUID() })
+                expect(await rollbackCreatedWorkspace(workspaces, wrong, dedicated.id)).toBe(false)
+                expect(await rollbackCreatedWorkspace(workspaces, row, dedicated.id)).toBe(true)
+                expect(await installs.existsBy({ id: installationId, status: 'initializing' })).toBe(true)
+            })
+        })
+
+        it('recovers interrupted work only after the live update lock is released', async () => {
+            const { installationId, installs, dedicated } = await prepare()
+            await db.getRepository(XpertWorkspace).delete(dedicated.id)
+            await db.getRepository(AssistantAppointment).insert({ ...scope, installationId, endsAt: null })
+            await installs.update(installationId, {
+                status: 'degraded',
+                updateRelease: {
+                    status: 'running',
+                    operationId: randomUUID(),
+                    updatedAt: new Date().toISOString(),
+                    errorCode: null,
+                    receipt: null
+                }
+            })
+            const recover = () =>
+                db.transaction(async (manager) => {
+                    const row = await manager.findOneOrFail(PluginApplicationInstallation, {
+                        where: { ...scope, id: installationId },
+                        lock: { mode: 'pessimistic_write' }
+                    })
+                    expect(await workspaceWasRemoved(manager.getRepository(XpertWorkspace), row)).toBe(true)
+                    await lockApplicationLifecycle(manager, row)
+                    return resetApplication(manager, row, sharing, 'recover')
+                })
+            await db.transaction(async (manager) => {
+                await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+                    'application-update:' + installationId
+                ])
+                await expect(recover()).rejects.toBeInstanceOf(ConflictException)
+                expect((await installs.findOneByOrFail({ id: installationId })).workspaceId).toBe(dedicated.id)
+            })
+            await expect(recover()).resolves.toBe('archived')
+            expect(await installs.findOneOrFail({ where: { id: installationId }, withDeleted: true })).toMatchObject({
+                archivedAt: expect.any(Date),
+                status: 'configuring',
+                workspaceId: null,
+                updateRelease: null
+            })
+        })
+
+        it('keeps project writes within the current organization and personal owner', async () => {
+            const { installationId, installs } = await prepare()
+            await installs.update(installationId, {
+                declaredScope: 'personal',
+                scopeKey: `personal:${org}:${owner}`,
+                ownerUserId: owner
+            })
+            actor(member)
+            await expect(createProject(installationId)).rejects.toBeInstanceOf(ConflictException)
+            actor(owner)
+            jest.mocked(RequestContext.getOrganizationId).mockReturnValue(otherOrg)
+            await expect(createProject(installationId)).rejects.toBeInstanceOf(ConflictException)
+            jest.mocked(RequestContext.getOrganizationId).mockReturnValue(org)
+            await expect(createProject(installationId)).resolves.toMatchObject({
+                applicationInstallationId: installationId
+            })
+        })
+
+        it('rejects a stale installation read before reset for both project creation paths', async () => {
+            const { remove, installationId } = await prepare()
+            await remove()
+            await expect(createProject(installationId)).rejects.toBeInstanceOf(ConflictException)
+            await expect(createProject(installationId, randomUUID())).rejects.toBeInstanceOf(ConflictException)
+            expect(await db.getRepository(XpertProject).count()).toBe(0)
+        })
+
+        it('waits for an in-flight project insert before choosing whether to keep the ID', async () => {
+            const { remove, installationId, installs } = await prepare()
+            const writer = db.createQueryRunner()
+            await writer.connect()
+            await writer.startTransaction()
+            try {
+                await lockProjectInstallation(writer.manager, installationId)
+                const removing = remove()
+                await writer.manager
+                    .getRepository(XpertProject)
+                    .insert({ ...scope, applicationInstallationId: installationId })
+                await writer.commitTransaction()
+                await removing
+                expect(
+                    await installs.findOneOrFail({ where: { id: installationId }, withDeleted: true })
+                ).toMatchObject({ archivedAt: expect.any(Date) })
+                await expect(createProject(installationId)).rejects.toBeInstanceOf(ConflictException)
+            } finally {
+                if (writer.isTransactionActive) await writer.rollbackTransaction()
+                await writer.release()
+            }
+        })
+    })
 
     it('allows the resource manager to share personally without any organization user permission; shares grant runtime only', async () => {
         expect((await sharing.get(assistant)).capabilities).toMatchObject({

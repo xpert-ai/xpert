@@ -55,7 +55,7 @@
       <div class="min-w-0">
         @switch (menu()) {
           @case ('general') {
-            <xpert-workspace-settings-general
+            <xp-workspace-settings-general
               [workspace]="workspace()"
               (deleted)="onDeleted()"
               (archived)="onArchived()"
@@ -68,8 +68,7 @@
           @case ('apiKeys') {
             <xpert-develop-api-key
               class="p-0!"
-              [bindingType]="apiKeyBindingType.WORKSPACE"
-              [bindingId]="workspaceId()"
+              [workspaceId]="workspaceId()"
               [subjectName]="workspace()?.name ?? null"
               [showCloseButton]="false"
             />
