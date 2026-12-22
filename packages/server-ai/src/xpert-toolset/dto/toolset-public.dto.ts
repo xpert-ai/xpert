@@ -16,8 +16,10 @@ export class ToolsetPublicDTO implements IXpertToolset {
     @Transform(({ value, obj }: { value?: TXpertToolsetOptions; obj: IXpertToolset }) => {
         const options: TXpertToolsetOptions = {}
         if (value?.capabilityBindingKey) options.capabilityBindingKey = value.capabilityBindingKey
-        if (obj.category === XpertToolsetCategoryEnum.MCP && typeof value?.disableToolDefault === 'boolean') {
-            options.disableToolDefault = value.disableToolDefault
+        if (obj.category === XpertToolsetCategoryEnum.MCP) {
+            if (typeof value?.disableToolDefault === 'boolean') options.disableToolDefault = value.disableToolDefault
+            if (typeof value?.trustToolAnnotations === 'boolean')
+                options.trustToolAnnotations = value.trustToolAnnotations
         }
         return Object.keys(options).length ? options : undefined
     })
