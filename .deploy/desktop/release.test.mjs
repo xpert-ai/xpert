@@ -46,7 +46,7 @@ test('new release publishes every verified asset directly at the verified commit
     calls = []
   publishRelease(directory, plan, 'xpert-ai/xpert', (args) => {
     calls.push(args)
-    if (args[0] === 'api' && args[1] === '--paginate') return '[[]]'
+    if (args[0] === 'api' && args[1] === '--paginate') return ''
     if (args[0] === 'api') throw new Error('HTTP 404')
     return ''
   })
@@ -57,17 +57,33 @@ test('new release publishes every verified asset directly at the verified commit
   assert.equal(calls.filter((args) => args[1] === 'upload').length, 0)
   assert.ok(!calls.some((args) => args.includes('--clobber')))
 })
+test('gh filters paginated history before returning release data to Node', (t) => {
+  const directory = fixture(t)
+  const calls = []
+  const gh = (args) => {
+    calls.push(args)
+    assert.equal(args[0], 'api')
+    assert.ok(args.includes('--paginate'))
+    assert.ok(!args.includes('--slurp'))
+    assert.ok(args.includes('--jq'))
+    const filter = args[args.indexOf('--jq') + 1]
+    assert.ok(filter.includes(`select(.tag_name == "${plan.tag}")`))
+    assert.ok(filter.includes('.assets[] | {name, digest}'))
+    return JSON.stringify({ tag_name: 'desktop-v0.1.0', draft: true, target_commitish: plan.sha, assets: [] })
+  }
+  assert.throws(() => publishRelease(directory, plan, 'xpert-ai/xpert', gh), /Unexpected release lookup/)
+  assert.equal(calls.length, 1)
+})
 test('published releases, tag collisions and registry read failures cannot be overwritten', (t) => {
   const directory = fixture(t)
   assert.throws(
-    () =>
-      publishRelease(directory, plan, 'xpert-ai/xpert', () => JSON.stringify([[{ tag_name: plan.tag, draft: false }]])),
+    () => publishRelease(directory, plan, 'xpert-ai/xpert', () => JSON.stringify({ tag_name: plan.tag, draft: false })),
     /published/
   )
   assert.throws(
     () =>
       publishRelease(directory, plan, 'xpert-ai/xpert', (args) =>
-        args[1] === '--paginate' ? '[[]]' : JSON.stringify({ object: { sha: 'wrong' } })
+        args[1] === '--paginate' ? '' : JSON.stringify({ object: { sha: 'wrong' } })
       ),
     /different source/
   )
@@ -91,7 +107,7 @@ test('identical draft assets resume without upload; changed ones fail before any
   const calls = []
   const gh = (args) => {
     calls.push(args)
-    return JSON.stringify([[draft]])
+    return JSON.stringify(draft)
   }
   publishRelease(directory, plan, 'xpert-ai/xpert', gh)
   assert.equal(calls.filter((args) => args[1] === 'upload').length, 0)
@@ -135,7 +151,7 @@ test('a partial draft publishes only after all missing assets upload successfull
     const calls = []
     const gh = (args) => {
       calls.push(args)
-      if (args[0] === 'api') return JSON.stringify([[draft]])
+      if (args[0] === 'api') return JSON.stringify(draft)
       if (args[1] === 'upload' && fail) throw new Error('Upload failed')
       return ''
     }
