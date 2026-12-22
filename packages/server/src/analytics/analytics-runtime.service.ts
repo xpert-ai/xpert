@@ -1,6 +1,7 @@
 // All source kinds share the same deadline, actor check, provider dispatch and post-query revalidation.
 import { Inject, Injectable } from '@nestjs/common'
-import { CommandBus } from '@nestjs/cqrs'
+import { withAnalyticsActorToken } from './analytics-actor-token'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { GroupAnalyticsBindingCommand } from './commands/group-analytics-binding.command'
 import { randomUUID } from 'node:crypto'
 import { t } from 'i18next'
@@ -52,7 +53,8 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 	constructor(
 		private readonly providers: AnalyticsProviderRegistry,
 		@Inject(ANALYTICS_SOURCE_RESOLVERS) private readonly resolvers: readonly AnalyticsSourceResolver[],
-		private readonly commands: CommandBus
+		private readonly commands: CommandBus,
+		private readonly queries: QueryBus
 	) {
 		if (new Set(resolvers.map((item) => item.kind)).size !== resolvers.length)
 			throw new Error('Duplicate analytics source resolver')
@@ -348,7 +350,9 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 					}
 					let output: T
 					try {
-						output = await run(provider, context, revalidateAccess)
+						output = await withAnalyticsActorToken(this.providers, this.queries, provider, context, () =>
+							run(provider, context, revalidateAccess)
+						)
 					} catch (error) {
 						assertActive()
 						if (error instanceof AnalyticsRuntimeError) throw error

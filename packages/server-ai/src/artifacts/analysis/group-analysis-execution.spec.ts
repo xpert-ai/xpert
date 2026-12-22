@@ -139,7 +139,8 @@ function fixture(execution: ResourceAnalysisPolicy['execution'] = 'delegated_res
     const runtime = new AnalyticsRuntimeService(
         { list: () => [provider] } as never,
         [{ kind: 'definition', list: async () => [], resolve }],
-        { execute: (command: GroupAnalyticsBindingCommand) => bindingHandler.execute(command) } as never
+        { execute: (command: GroupAnalyticsBindingCommand) => bindingHandler.execute(command) } as never,
+        { execute: jest.fn() } as never
     )
     const restore = jest.fn(async (command: ResolveExecutionIdentityCommand) => {
         expect(command.actor).toEqual({ ...issuer, kind: 'user' })
