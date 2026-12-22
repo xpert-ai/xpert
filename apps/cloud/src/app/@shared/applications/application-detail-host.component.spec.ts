@@ -60,7 +60,7 @@ describe('Marketplace application detail frame', () => {
     const commands = fixture.debugElement.injector.get(ViewClientCommandRegistry)
     const command = (payload: unknown, hostId = 'finance') =>
       commands.execute('detail', payload, { hostId, hostType: 'single', viewKey: key, manifest: view.manifest()! })
-    return { api, http, view, command }
+    return { api, http, view, command, fixture }
   }
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify()
@@ -76,10 +76,19 @@ describe('Marketplace application detail frame', () => {
     expect(item.status).not.toHaveProperty('assistantSlug')
     expect(item.status).not.toHaveProperty('workspaceId')
   })
-  it('requests focus without triggering an update or sending another action', async () => {
-    const { view } = await mount()
+  it('focuses the isolated frame and requests button focus without submitting an update', async () => {
+    const { view, fixture } = await mount()
+    const frame = { focus: jest.fn(), scrollIntoView: jest.fn() }
+    Object.defineProperty(view, 'renderer', { value: () => ({ frame: () => ({ nativeElement: frame }) }) })
     const previous = view.query().parameters
+    fixture.componentRef.setInput('disabled', true)
     view.focusUpdate()
+    expect(frame.focus).not.toHaveBeenCalled()
+    expect(view.query().parameters.updateFocus).toBe(0)
+    fixture.componentRef.setInput('disabled', false)
+    view.focusUpdate()
+    expect(frame.focus).toHaveBeenCalledWith({ preventScroll: true })
+    expect(frame.scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
     expect(view.query().parameters).toEqual({ ...previous, updateFocus: 1 })
   })
   it('accepts only scoped actions and never accepts a navigation target from the frame', async () => {

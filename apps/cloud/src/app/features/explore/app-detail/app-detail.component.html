@@ -114,7 +114,7 @@
               type="button"
               zType="outline"
               class="text-destructive"
-              [zDisabled]="busy() || loading() || configuringConnectors() || locked() || busy() || summaryFailed()"
+              [zDisabled]="loading() || configuringConnectors() || locked() || busy() || summaryFailed()"
               (click)="previewReset(appName)"
             >
               {{ 'XP.Explore.Lifecycle.Preview' | translate }}
@@ -125,7 +125,7 @@
               type="button"
               zType="outline"
               class="text-destructive"
-              [zDisabled]="busy() || loading() || configuringConnectors() || locked() || busy() || summaryFailed()"
+              [zDisabled]="loading() || configuringConnectors() || locked() || busy() || summaryFailed()"
               (click)="previewReset(appName, true)"
             >
               {{ 'XP.Explore.Lifecycle.Discard' | translate }}
