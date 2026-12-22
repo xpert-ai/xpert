@@ -61,6 +61,7 @@ ALTER TABLE api_key
             AND token ~ '^[a-f0-9]{64}$' AND "organizationId" IS NULL AND "resourceScope" IS NULL)
     );
 
-CREATE UNIQUE INDEX "IDX_api_key_token" ON api_key (token);
-CREATE INDEX "IDX_api_key_user" ON api_key ("tenantId", "organizationId", "userId");
-CREATE INDEX "IDX_api_key_scope" ON api_key ("tenantId", "organizationId", "resourceScope");
+-- TypeORM may have created these before SQL ownership was adopted. The paired check verifies their definitions.
+CREATE UNIQUE INDEX IF NOT EXISTS "IDX_api_key_token" ON api_key (token);
+CREATE INDEX IF NOT EXISTS "IDX_api_key_user" ON api_key ("tenantId", "organizationId", "userId");
+CREATE INDEX IF NOT EXISTS "IDX_api_key_scope" ON api_key ("tenantId", "organizationId", "resourceScope");
