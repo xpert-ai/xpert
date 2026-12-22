@@ -319,7 +319,7 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
             if (action === 'initialize')
                 return this.applications.initialize(parseInput(applicationInitializeSchema, input))
             parseInput(applicationDetailQuerySchema, input)
-            const detail = await this.applications.getDetail(pluginName, appName, installationScope, { setup })
+            const detail = await this.applications.getViewDetail(pluginName, appName, installationScope, { setup })
             if (setup && !getPluginApplicationScopes(detail.application.config.scope).includes('organization'))
                 throw new ForbiddenException()
             return { ...detail, providerIcons: await this.providerIcons(detail.preflight) }

@@ -1,3 +1,4 @@
+import type { ApplicationPrimaryHint } from '../../../../plugin-resource/application/application-primary-hint'
 import type { ApplicationOverview } from '../../../../../../../libs/utils/application-directory'
 import { request } from '@xpert-ai/plugin-sdk/remote-component'
 import type {
@@ -50,7 +51,12 @@ export async function catalog() {
     return result
 }
 
-function detail(value: unknown): value is PluginApplicationDetail {
+export type ViewDetail = PluginApplicationDetail & {
+    providerIcons?: Record<string, string>
+    primaryDefaultHint?: ApplicationPrimaryHint
+}
+
+function detail(value: unknown): value is ViewDetail {
     return (
         !!value &&
         typeof value === 'object' &&

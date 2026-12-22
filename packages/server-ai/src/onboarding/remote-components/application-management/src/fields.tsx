@@ -14,9 +14,10 @@ import { AnalyticsField, validQuery, type QueryDrafts } from './analytics'
 import { Choice, Done } from './shared'
 import { integrationChoice } from './system-integrations'
 import { type integrationForm, modelFields, type Models, type Capability } from './model'
+import type { ViewDetail } from './gateway'
 import type { Labels } from './i18n'
 
-type Shared = { labels: Labels; detail: PluginApplicationDetail & { providerIcons?: Record<string, string> } }
+type Shared = { labels: Labels; detail: ViewDetail }
 
 export function ModelsPage({
     detail,
@@ -30,6 +31,9 @@ export function ModelsPage({
     manage: () => void
 } & Shared) {
     const primary = detail.preflight.defaultPrimaryModelId
+    const hint = detail.primaryDefaultHint
+    const origin = hint?.inherited ? t('tenantDefault') : hint && !hint.issue ? t('organizationDefault') : undefined
+    const unavailable = hint?.issue ? t(hint.issue) : undefined
     return (
         <>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -43,12 +47,20 @@ export function ModelsPage({
                 <div key={key} className="grid min-w-0 grid-cols-1 gap-1.5">
                     <ModelCascader
                         follow={
-                            key === 'primary' && primary && options.some((option) => option.id === primary)
-                                ? {
-                                      role: models.primaryRole,
-                                      options: { primary },
-                                      select: () => update(key, primary, 'primary')
-                                  }
+                            key !== 'primary'
+                                ? undefined
+                                : primary && options.some((option) => option.id === primary)
+                                  ? {
+                                        role: models.primaryRole,
+                                        options: { primary },
+                                        origin,
+                                        select: () => update(key, primary, 'primary')
+                                    }
+                                  : undefined
+                        }
+                        unavailableRole={
+                            key === 'primary' && unavailable
+                                ? { role: 'primary', origin, reason: unavailable }
                                 : undefined
                         }
                         t={t}
@@ -81,7 +93,13 @@ export function ModelsPage({
                         )}
                         set={(id) => update(key, id)}
                     />
-                    <p className="text-xs text-muted-foreground">{options.length ? t(`${key}Hint`) : t('missing')}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {key === 'primary' && unavailable && !models.primary
+                            ? unavailable
+                            : options.length
+                              ? t(`${key}Hint`)
+                              : t('missing')}
+                    </p>
                 </div>
             ))}
         </>

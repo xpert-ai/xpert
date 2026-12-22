@@ -1,3 +1,4 @@
+import { AiModelTypeEnum } from '@xpert-ai/contracts'
 import type {
     PluginApplicationDetail,
     PluginApplicationSystemIntegrationRequirement as Requirement
@@ -65,6 +66,34 @@ function application(systemIntegrationRequirements?: Requirement[]): PluginAppli
 }
 
 describe('application management setup dialog', () => {
+    it('follows the effective primary and never silently pins the last remaining model when a plan changes', () => {
+        const detail = application()
+        const option = {
+            id: 'shared/one',
+            copilotId: 'shared',
+            model: 'one',
+            label: 'One',
+            modelType: AiModelTypeEnum.LLM
+        }
+        const alternate = { ...option, id: 'shared/two', model: 'two', label: 'Two' }
+        detail.preflight.defaultPrimaryModelId = option.id
+        detail.preflight.primaryModels = [alternate, option]
+        const following = selections({ ...detail, primaryDefaultHint: { inherited: true } })
+        expect(following).toEqual({ primary: option.id, primaryRole: 'primary' })
+        expect(modelInput(following)).toMatchObject({ primaryModelRole: 'primary' })
+        detail.preflight.defaultPrimaryModelId = null
+        detail.preflight.primaryModels = [alternate]
+        const denied = { ...detail, primaryDefaultHint: { inherited: true, issue: 'defaultPlan' as const } }
+        expect(selections(denied, following)).toEqual({})
+        expect(selections(denied)).toEqual({})
+        expect(selections(denied, { primary: alternate.id })).toEqual({ primary: alternate.id })
+        detail.preflight.defaultPrimaryModelId = alternate.id
+        expect(selections({ ...detail, primaryDefaultHint: { inherited: false } }, following)).toEqual({
+            primary: alternate.id,
+            primaryRole: 'primary'
+        })
+    })
+
     it('keeps role-based and explicit primary models exclusive and validates available tool credentials', () => {
         expect(modelInput({ primaryRole: 'primary', primary: 'id' })).toEqual({ primaryModelRole: 'primary' })
         expect(modelInput({ primary: 'id', speechToText: 'audio' })).toEqual({

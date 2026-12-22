@@ -10,6 +10,11 @@ import { AssistantAppointmentService } from '../../assistant-appointment/assista
 import { checkAssignmentInput, supportsAssignments } from '../../assistant-appointment/assistant-appointment-policy'
 import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
 import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
+import {
+    ApplicationPrimaryDefaults,
+    selectPrimaryModel,
+    type ApplicationDefaultChoice
+} from './application-primary-defaults'
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
 import { applicationStatus } from './application-status'
 import { ApplicationInitializationLocks } from './application-initialization-locks'
@@ -29,6 +34,7 @@ import { applicationDefaultModel, applicationModelOptions } from './application-
 import {
     AiModelTypeEnum,
     DefaultModelRole,
+    LlmDefaultRole,
     IPluginApplicationInstallation,
     ModelFeature,
     PLUGIN_APPLICATION_INSTALLATION_STATUS,
@@ -113,6 +119,8 @@ export class PluginApplicationService {
     async existingResourcesHealthy(row: PluginApplicationInstallation) {
         return (await this.refreshHealth(row, false)).status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY
     }
+    @Inject(ApplicationPrimaryDefaults)
+    private readonly primaryDefaults: ApplicationPrimaryDefaults
     @Inject(ApplicationSystemIntegrationService)
     private readonly systemIntegrations: ApplicationSystemIntegrationService
     @Inject(AssistantAppointmentService)
@@ -164,15 +172,35 @@ export class PluginApplicationService {
         installationScope?: PluginApplicationScope,
         options: ApplicationInstallOptions & ApplicationReadOptions = {}
     ): Promise<PluginApplicationDetail> {
+        const { primaryDefaultHint, ...detail } = await this.getViewDetail(
+            pluginName,
+            appName,
+            installationScope,
+            options
+        )
+        return detail
+    }
+
+    async getViewDetail(
+        pluginName: string,
+        appName: string,
+        installationScope?: PluginApplicationScope,
+        options: ApplicationInstallOptions & ApplicationReadOptions = {}
+    ) {
         await this.applicationAccess.assertMembership()
         const resolved = await this.resolveApplication(pluginName, appName, installationScope, !options.setup)
-        return {
+        const overview = {
             ...(supportsAssignments(resolved) && applicationInitializationAccess(resolved.application) === 'allowed'
                 ? await this.appointments.form(resolved, await this.findCurrentInstallation(resolved.application))
                 : {}),
-            ...(await this.overviewFields(resolved, !!options.setup)),
-            preflight: await this.getPreflightForApplication(resolved.application, undefined, options)
+            ...(await this.overviewFields(resolved, !!options.setup))
         }
+        const { primaryChoice, ...preflight } = await this.getPreflightForApplication(
+            resolved.application,
+            undefined,
+            options
+        )
+        return { ...overview, preflight, primaryDefaultHint: primaryChoice?.hint }
     }
 
     private async overviewFields(resolved: ResolvedApplication, setup: boolean) {
@@ -401,7 +429,9 @@ export class PluginApplicationService {
         }
 
         checkAssignmentInput(resolved, input.roleAssignments, true)
-        const preflight = await this.getPreflightForApplication(application, existing, options)
+        assertRoleBinding(input.primaryModelRole, options.primaryModel)
+        // Recompute the role and its eligibility under the installation lock, never trust a previous view response.
+        const preflight = await this.getPreflightForApplication(application, existing, options, input.primaryModelRole)
         assertApplicationPreflight(preflight)
         const bindings = selectSystemIntegrations(
             preflight.systemIntegrationRequirements,
@@ -410,26 +440,7 @@ export class PluginApplicationService {
         )
 
         const requirements = application.config.modelRequirements ?? {}
-        assertRoleBinding(input.primaryModelRole, options.primaryModel)
-        if (input.primaryModelRole && (input.primaryModelId || !preflight.modelRequirements.primary))
-            throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
-        const primaryModel =
-            options.primaryModel ??
-            (preflight.modelRequirements.primary
-                ? await this.resolvePrimaryModel(input.primaryModelId, preflight.primaryModels, input.primaryModelRole)
-                : undefined)
-        if (
-            primaryModel &&
-            preflight.modelRequirements.primary &&
-            !preflight.primaryModels.some(
-                (option) => option.copilotId === primaryModel.copilotId && option.model === primaryModel.model
-            )
-        )
-            throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
-        // Omitting the ID means the server selected a default. An explicit ID (even today's default) stays fixed.
-        const primaryRole =
-            input.primaryModelRole ??
-            (primaryModel && !input.primaryModelId && !options.primaryModel ? DefaultModelRole.Primary : undefined)
+        const { primaryModel, primaryRole } = selectPrimaryModel(input, preflight, options.primaryModel)
         const installOptions = primaryModel ? { ...options, primaryModel } : options
         const embeddingModel = requirements.embedding
             ? await this.resolveRequiredModel(
@@ -662,8 +673,9 @@ export class PluginApplicationService {
     private async getPreflightForApplication(
         application: PluginTemplateApplicationSummary,
         existingInstallation?: PluginApplicationInstallation | null,
-        options: ApplicationInstallOptions = {}
-    ): Promise<PluginApplicationPreflight> {
+        options: ApplicationInstallOptions = {},
+        role: LlmDefaultRole = DefaultModelRole.Primary
+    ): Promise<PluginApplicationPreflight & { primaryChoice?: ApplicationDefaultChoice }> {
         const modelRequirements = { ...application.config.modelRequirements }
         const access = applicationInitializationAccess(application)
         const supported = access !== 'unsupported'
@@ -696,7 +708,6 @@ export class PluginApplicationService {
         assertApplicationParsers(application.config)
         const primary = await this.assistantModels.preflight(application, installation)
         modelRequirements.primary = primary.required
-        const primaryModels = primary.models
         const [embeddingModels, visionModels, speechToTextModels] = await Promise.all([
             modelRequirements.embedding ? this.modelOptions(AiModelTypeEnum.TEXT_EMBEDDING) : Promise.resolve([]),
             modelRequirements.vision
@@ -704,11 +715,14 @@ export class PluginApplicationService {
                 : Promise.resolve([]),
             modelRequirements.speechToText ? this.modelOptions(AiModelTypeEnum.SPEECH2TEXT) : Promise.resolve([])
         ])
-        const primaryModelAvailable = !modelRequirements.primary || primaryModels.length > 0
-        const [defaultPrimaryModel, defaultEmbeddingModel, defaultVisionModel] = await Promise.all([
-            modelRequirements.primary
-                ? applicationDefaultModel(this.queryBus, DefaultModelRole.Primary, primaryModels)
-                : Promise.resolve(null),
+        const [primaryChoice, defaultEmbeddingModel, defaultVisionModel] = await Promise.all([
+            !modelRequirements.primary || options.primaryModel
+                ? undefined
+                : application.scope === 'organization'
+                  ? this.primaryDefaults.resolve(role, primary.catalog, primary.models)
+                  : applicationDefaultModel(this.queryBus, role, primary.models).then(
+                        (selected): ApplicationDefaultChoice => ({ selected })
+                    ),
             modelRequirements.embedding
                 ? applicationDefaultModel(this.queryBus, DefaultModelRole.Embedding, embeddingModels)
                 : Promise.resolve(null),
@@ -716,6 +730,10 @@ export class PluginApplicationService {
                 ? applicationDefaultModel(this.queryBus, DefaultModelRole.Primary, visionModels)
                 : Promise.resolve(null)
         ])
+        const primaryModels = primaryChoice?.excludedId
+            ? primary.models.filter((option) => option.id !== primaryChoice.excludedId)
+            : primary.models
+        const primaryModelAvailable = !modelRequirements.primary || primaryModels.length > 0
         if (modelRequirements.primary && !primaryModelAvailable) reason = 'primary_model_required'
         else if (modelRequirements.embedding && !embeddingModels.length) reason = 'embedding_model_required'
         else if (modelRequirements.vision && !visionModels.length) reason = 'vision_model_required'
@@ -751,7 +769,8 @@ export class PluginApplicationService {
             embeddingModels,
             visionModels,
             speechToTextModels,
-            defaultPrimaryModelId: defaultPrimaryModel?.option.id ?? null,
+            primaryChoice,
+            defaultPrimaryModelId: primaryChoice?.selected?.option.id ?? null,
             defaultEmbeddingModelId: defaultEmbeddingModel?.option.id ?? null,
             defaultVisionModelId: defaultVisionModel?.option.id ?? null,
             primaryModelAvailable,
@@ -923,19 +942,6 @@ export class PluginApplicationService {
             option,
             config: { copilotId: option.copilotId, model: option.model, modelType }
         }
-    }
-
-    private async resolvePrimaryModel(
-        id: string | undefined,
-        options: PluginApplicationModelOption[],
-        role: DefaultModelRole = DefaultModelRole.Primary
-    ) {
-        const defaultModel = await applicationDefaultModel(this.queryBus, role, options)
-        const option = id === undefined ? defaultModel?.option : options.find((item) => item.id === id)
-        if (!option) throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
-        return defaultModel?.option.id === option.id
-            ? defaultModel.config
-            : { copilotId: option.copilotId, model: option.model, modelType: option.modelType }
     }
 
     /**

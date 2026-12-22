@@ -43,6 +43,7 @@ describe('organization application remote views', () => {
         resolveSharingApplication: jest.fn(),
         getCardImages: jest.fn(),
         getCards: jest.fn(),
+        getViewDetail: jest.fn(),
         getDetail: jest.fn(),
         initialize: jest.fn(),
         prepare: jest.fn(),
@@ -129,9 +130,9 @@ describe('organization application remote views', () => {
         expect(apps.initialize).not.toHaveBeenCalled()
     })
     it('allows personal details but refuses tenant or missing scope and restricts recipients to organizations', async () => {
-        apps.getDetail.mockResolvedValueOnce({ application: { config: { scope: 'personal' } }, preflight: {} })
+        apps.getViewDetail.mockResolvedValueOnce({ application: { config: { scope: 'personal' } }, preflight: {} })
         await provider.embeddedAction('single', 'detail', { ...target, installationScope: 'personal' })
-        expect(apps.getDetail).toHaveBeenCalledWith(target.pluginName, target.appName, 'personal', { setup: false })
+        expect(apps.getViewDetail).toHaveBeenCalledWith(target.pluginName, target.appName, 'personal', { setup: false })
         for (const installationScope of ['tenant', undefined])
             await expect(provider.embeddedAction('single', 'detail', { ...target, installationScope })).rejects.toThrow(
                 BadRequestException
@@ -155,7 +156,7 @@ describe('organization application remote views', () => {
         await expect(
             provider.executeViewAction(context, 'discover', 'overview', { input: { ...input, workspaceId: 'other' } })
         ).rejects.toThrow(BadRequestException)
-        expect(apps.getDetail).not.toHaveBeenCalled()
+        expect(apps.getViewDetail).not.toHaveBeenCalled()
         expect(apps.initialize).not.toHaveBeenCalled()
     })
     it('limits scoped releases to detail and discovery, without accepting resource bindings', async () => {
@@ -366,7 +367,9 @@ describe('organization application remote views', () => {
     })
     it('resolves the same authorized provider only once across model types, without requesting external URLs', async () => {
         const model = { provider: { id: 'example', iconUrl: 'http://localhost/assets/icon_small/en_US' } }
-        apps.getDetail.mockResolvedValueOnce({ preflight: { primaryModels: [model, model], visionModels: [model] } })
+        apps.getViewDetail.mockResolvedValueOnce({
+            preflight: { primaryModels: [model, model], visionModels: [model] }
+        })
         queries.execute.mockResolvedValueOnce([
             Buffer.from(
                 '<svg width="12" height="12" xmlns="http://www.w3.org/2000/svg"><rect width="12" height="12"/></svg>'
@@ -392,12 +395,12 @@ describe('organization application remote views', () => {
         await expect(
             provider.executeViewAction(context, 'discover', 'detail', { input: { ...target, userId: 'other' } })
         ).rejects.toThrow(BadRequestException)
-        expect(apps.getDetail).not.toHaveBeenCalled()
-        apps.getDetail.mockResolvedValueOnce({ preflight: {} })
+        expect(apps.getViewDetail).not.toHaveBeenCalled()
+        apps.getViewDetail.mockResolvedValueOnce({ preflight: {} })
         await provider.executeViewAction(context, 'discover', 'detail', {
             input: { ...target, installationScope: 'personal' }
         })
-        expect(apps.getDetail).toHaveBeenCalledWith(target.pluginName, target.appName, 'personal', { setup: false })
+        expect(apps.getViewDetail).toHaveBeenCalledWith(target.pluginName, target.appName, 'personal', { setup: false })
         expect(catalog.assertPluginsReady).not.toHaveBeenCalled()
         await provider.executeViewAction(context, 'setup', 'defer', { input: {} })
         expect(onboarding.defer).toHaveBeenCalledWith('applications', true)

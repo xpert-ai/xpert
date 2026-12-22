@@ -25,6 +25,7 @@ import * as serviceOperation from '../../shared/service-operation'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { ApplicationInstallOptions } from './application-install-options'
 import { PluginApplicationService } from './plugin-application.service'
+import { ApplicationPrimaryDefaults } from './application-primary-defaults'
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
 import { AssistantCapabilityService } from '../../xpert-template/capabilities/assistant-capability.service'
 import type { TemplateModelCatalog } from '../../xpert-template/capabilities/template-model-option'
@@ -251,13 +252,23 @@ describe('application primary model selection', () => {
             rollback: jest.fn(),
             healthy: jest.fn().mockResolvedValue(true)
         }
+        const defaults = {
+            resolve: jest.fn().mockResolvedValue({
+                binding: configuration.defaultModel ?? null,
+                sourceOrganizationId: 'organization'
+            })
+        }
+        const policy = { modelPlanCoverage: jest.fn().mockResolvedValue({ hasMembership: true, included: true }) }
         Object.assign(service, {
+            primaryDefaults: new ApplicationPrimaryDefaults(defaults as never, policy as never),
             initializationLocks: { run: async (_key: string, action: () => Promise<unknown>) => action() },
             applicationAccess: { assertMembership: jest.fn(), assertCanInitialize: jest.fn() },
             applicationToolsets: toolsets
         })
         return {
             service,
+            defaults,
+            policy,
             assistantModels,
             templates,
             capabilities,
@@ -348,6 +359,77 @@ describe('application primary model selection', () => {
                 primaryModels: [{ id: 'connection/first' }, { id: 'connection/selected%2Fmodel' }],
                 defaultPrimaryModelId: 'connection/selected%2Fmodel'
             }
+        })
+    })
+
+    it('reports tenant inheritance only to the built-in view and never exposes the internal snapshot', async () => {
+        const { service, defaults, policy } = fixture({ defaultModel: selected })
+        defaults.resolve.mockResolvedValue({ binding: selected, sourceOrganizationId: null })
+        const view = await service.getViewDetail(input.pluginName, input.appName)
+        expect(view.primaryDefaultHint).toEqual({ inherited: true })
+        expect(view.preflight.defaultPrimaryModelId).toBe('connection/selected%2Fmodel')
+        expect(view.preflight).not.toHaveProperty('primaryChoice')
+        expect(await service.getDetail(input.pluginName, input.appName)).not.toHaveProperty('primaryDefaultHint')
+        expect(policy.modelPlanCoverage).toHaveBeenCalledWith({
+            userId: 'installer',
+            tenantId: 'tenant',
+            organizationId: 'organization',
+            copilotId: 'connection',
+            copilotModelId: 'selected/model',
+            modelType: AiModelTypeEnum.LLM
+        })
+    })
+
+    it.each([
+        { coverage: null, issue: 'defaultAccess' },
+        { coverage: { hasMembership: false, included: false }, issue: 'defaultMembership' },
+        { coverage: { hasMembership: true, included: false }, issue: 'defaultPlan' }
+    ])(
+        'rechecks an inherited default on submit before creating any resources ($issue)',
+        async ({ coverage, issue }) => {
+            const { service, defaults, policy, initialize, installationRepo, workspaceService } = fixture({
+                defaultModel: selected
+            })
+            defaults.resolve.mockResolvedValue({ binding: selected, sourceOrganizationId: null })
+            expect(
+                (await service.getViewDetail(input.pluginName, input.appName)).preflight.defaultPrimaryModelId
+            ).toBeTruthy()
+            policy.modelPlanCoverage.mockResolvedValue(coverage)
+            await expect(service.initialize({ ...input, primaryModelRole: 'primary' })).rejects.toThrow(message)
+            await expect(initialize()).rejects.toThrow(message)
+            await expect(initialize('connection/selected%2Fmodel')).rejects.toThrow(message)
+            expect(installationRepo.save).not.toHaveBeenCalled()
+            expect(workspaceService.create).not.toHaveBeenCalled()
+            const view = await service.getViewDetail(input.pluginName, input.appName)
+            expect(view.primaryDefaultHint).toEqual({ inherited: true, issue })
+            expect(view.preflight).toMatchObject({
+                defaultPrimaryModelId: null,
+                primaryModels: [{ id: 'connection/first' }]
+            })
+            await expect(initialize('connection/first')).resolves.toMatchObject({ status: 'ready' })
+        }
+    )
+
+    it('distinguishes missing and disabled defaults and never guesses by model name alone', async () => {
+        const { service, defaults, policy } = fixture()
+        const hint = async () => (await service.getViewDetail(input.pluginName, input.appName)).primaryDefaultHint
+        expect(await hint()).toEqual({ inherited: false, issue: 'defaultMissing' })
+        defaults.resolve.mockResolvedValue({ binding: null, disabled: true, sourceOrganizationId: 'organization' })
+        expect(await hint()).toEqual({ inherited: false, issue: 'defaultDisabled' })
+        expect(policy.modelPlanCoverage).not.toHaveBeenCalled()
+        defaults.resolve.mockResolvedValue({ binding: { ...selected, copilotId: 'other' }, sourceOrganizationId: null })
+        expect(await hint()).toEqual({ inherited: true, issue: 'defaultAccess' })
+    })
+
+    it('explains an incompatible default without suppressing a compatible alternative', async () => {
+        const { service } = fixture({
+            defaultModel: { ...selected, model: 'first' },
+            requiredFeatures: [ModelFeature.TOOL_CALL],
+            selectedFeatures: [ModelFeature.MULTI_TOOL_CALL]
+        })
+        expect(await service.getViewDetail(input.pluginName, input.appName)).toMatchObject({
+            primaryDefaultHint: { inherited: false, issue: 'defaultCapability' },
+            preflight: { defaultPrimaryModelId: null, primaryModels: [{ id: 'connection/selected%2Fmodel' }] }
         })
     })
 

@@ -74,6 +74,8 @@ import { XpertWorkspaceModule } from '../xpert-workspace'
 import { XpertWorkspace } from '../xpert-workspace/workspace.entity'
 import { KnowledgebaseModule } from '../knowledgebase/management/knowledgebase.module'
 import { Knowledgebase } from '../knowledgebase/persistence/knowledgebase.entity'
+import { ApplicationPrimaryDefaults } from './application/application-primary-defaults'
+import { ModelAccessModule } from '../model-access/model-access.module'
 import { CopilotModule } from '../copilot/copilot.module'
 import { Xpert } from '../xpert/xpert.entity'
 import { ApplicationRoleSharingController } from './role-sharing/role-sharing.controller'
@@ -138,6 +140,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         forwardRef(() => XpertWorkspaceModule),
         forwardRef(() => KnowledgebaseModule),
         CopilotModule,
+        ModelAccessModule,
         McpPublicationModule
     ],
     controllers: [
@@ -191,6 +194,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         PreparePluginTestAccessHandler,
         PluginApplicationService,
         ApplicationAssistantModelsService,
+        ApplicationPrimaryDefaults,
         PluginHooksMiddleware,
         PluginTemplateInstallHandler,
         PluginTemplateSyncDependenciesHandler,

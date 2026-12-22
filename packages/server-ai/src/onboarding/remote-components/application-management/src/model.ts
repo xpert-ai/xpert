@@ -12,7 +12,7 @@ import type {
     PluginApplicationToolsetSelection
 } from '@xpert-ai/contracts'
 import { integrationChoice, integrationSelections } from './system-integrations'
-import type { CardItem } from './gateway'
+import type { CardItem, ViewDetail } from './gateway'
 import type { Message } from './i18n'
 export const categoryKeys = directoryCategories satisfies readonly Message[]
 export const identity = (row: CardItem) => ({
@@ -76,21 +76,25 @@ export function modelFields(detail: PluginApplicationDetail) {
         }))
 }
 export type Models = Partial<Record<Capability, string>> & { primaryRole?: 'primary' }
-export function selections(detail: PluginApplicationDetail, previous: Models = {}) {
+export function selections(detail: ViewDetail, previous: Models = {}) {
     const models: Models = {}
     for (const { key, options, selected } of modelFields(detail)) {
-        const id = [previous[key], selected, options.length === 1 ? options[0].id : undefined].find(
-            (id) => id && options.some((v) => v.id === id)
-        )
-        if (
-            key === 'primary' &&
-            selected &&
-            options.some((option) => option.id === selected) &&
-            (!previous.primary || previous.primaryRole)
-        ) {
-            models.primary = selected
-            models.primaryRole = 'primary'
-        } else if (id) models[key] = id
+        const available = (id?: string | null): id is string => !!id && options.some((item) => item.id === id)
+        const saved = previous[key]
+        if (key === 'primary' && (previous.primaryRole || detail.primaryDefaultHint)) {
+            // A lost role must never turn into a fixed selection on refresh.
+            if (!previous.primaryRole && available(saved)) models.primary = saved
+            else if (!detail.primaryDefaultHint?.issue && available(selected)) {
+                models.primary = selected
+                models.primaryRole = 'primary'
+            }
+            continue
+        }
+        if (available(saved)) models[key] = saved
+        else if (available(selected)) {
+            models[key] = selected
+            if (key === 'primary') models.primaryRole = 'primary'
+        } else if (options.length === 1) models[key] = options[0].id
     }
     return models
 }

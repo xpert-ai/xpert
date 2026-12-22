@@ -33,6 +33,15 @@ describe('role default resolution', () => {
         expect((await service.resolve('tenant', 'org', DefaultModelRole.Primary)).binding).toBeNull()
         expect(settings.findBy).toHaveBeenCalledTimes(1)
     })
+    it('inherits an explicit tenant primary when the organization has no default', async () => {
+        settings.findBy.mockResolvedValue([{ scopeKey: 'tenant', role: 'primary', mode: 'fixed', binding }])
+        expect(await service.resolve('tenant', 'org', DefaultModelRole.Primary)).toEqual({
+            configured: true,
+            sourceOrganizationId: null,
+            binding
+        })
+    })
+
     it('preserves an unmigrated organization default before a tenant override', async () => {
         settings.findBy.mockResolvedValue([
             { scopeKey: 'tenant', role: 'primary', mode: 'fixed', binding: { ...binding, model: 'other' } }
@@ -141,7 +150,12 @@ describe('role default resolution', () => {
         const roles = await service.resolveMany('tenant', 'org', ['primary', 'secondary', 'reasoning', 'primary'])
         expect(roles.size).toBe(3)
         expect(roles.get('primary')).toEqual({ configured: true, binding, sourceOrganizationId: 'org' })
-        expect(roles.get('secondary')).toEqual({ configured: true, binding: null, sourceOrganizationId: 'org' })
+        expect(roles.get('secondary')).toEqual({
+            configured: true,
+            disabled: true,
+            binding: null,
+            sourceOrganizationId: 'org'
+        })
         expect(roles.get('reasoning')).toEqual({
             configured: true,
             binding: { ...binding, model: 'think' },
