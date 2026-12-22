@@ -1,11 +1,10 @@
-import { tool } from '@langchain/core/tools'
 import { isGraphInterrupt } from '@langchain/langgraph'
 import { HttpException } from '@nestjs/common'
 import { TaskControlRejected } from '@xpert-ai/server-core'
 import { t } from 'i18next'
 import { z } from 'zod/v3'
 import { projectPipelineJsonSchema, resolveI18nText } from '@xpert-ai/contracts'
-import { RequestContext, type IAgentMiddlewareContext } from '@xpert-ai/plugin-sdk'
+import { defineAgentTool, RequestContext, type IAgentMiddlewareContext } from '@xpert-ai/plugin-sdk'
 import { AgentInvocationAuthorizationError, AgentInvocationError } from '../../../../agent-invocation/invocation-errors'
 import { ExecutionCancelledError } from '../../../../execution-control/execution-cancelled.error'
 import type { ProjectPipelineBindingsService } from '../../../pipeline/configuration/pipeline-bindings.service'
@@ -19,7 +18,7 @@ export function createStartPipelineTool(
     launch: Pick<ProjectPipelineManagedStartService, 'start'>,
     assertPermission: () => Promise<unknown>
 ) {
-    return tool(
+    return defineAgentTool(
         async (input) => {
             await assertPermission()
             let startAttempted = false

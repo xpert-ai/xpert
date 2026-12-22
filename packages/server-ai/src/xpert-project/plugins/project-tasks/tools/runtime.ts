@@ -2,9 +2,9 @@ import { presentPipelineTaskResult } from './pipeline-result'
 import type { ProjectTaskRuntimeReadService } from '../../../runtime/project-task-runtime-read.service'
 import { ControlProjectTaskExecutionCommand } from '../../../commands/control-project-task-execution.command'
 import { projectTaskModelView } from '../task-result-context'
-import { taskResultReadSchema } from '../../../runtime/project-task-result-page'
+import { taskResultReadToolSchema } from '../../../runtime/project-task-result-page'
 import { projectTaskPlanSchema } from '../../../project-task-plan.schema'
-import { emitResourceCard } from '@xpert-ai/plugin-sdk'
+import { defineAgentTool, emitResourceCard } from '@xpert-ai/plugin-sdk'
 import { HttpException, Logger } from '@nestjs/common'
 import { t } from 'i18next'
 import { AgentInvocationError } from '../../../../agent-invocation/invocation-errors'
@@ -135,7 +135,7 @@ export function createProjectRuntimeTools(
                     'Control one existing execution after reading project_get_task. Use progress.summary, progress.observedAt, runtimeStartedAt, error and existing evidence to judge whether to keep waiting, investigate, or cancel; a live process alone does not prove productive work. Recoverable CLI errors are observations, not an automatic cancellation rule. action="cancel" requests termination of this exact execution and its owned processes; it does not cancel the project, delete files or accept the task. Explain the decision in reason. Only status="cancelled" with controlEvidence confirms termination; cancelling or unknown means completion is unverified. Read current state before any new attempt and never replay uncertain work. action="retry-result-delivery" retries eligible blocked/failed result notifications to the pinned recipient. It does not replay consumed results, clear stop barriers, rerun development or recollect report files; use project_recover_task_delivery for file recollection. retry-requested acknowledges the request, not confirmed delivery. Read project_get_task for current execution and delivery observations. This is an edit-authorized operation and cannot control another project or owner.'
             }
         ),
-        tool(
+        defineAgentTool(
             async (input) => {
                 await assertPermission('edit')
                 const { taskId, executionId, expectedRevision, paths } = input
@@ -172,7 +172,7 @@ export function createProjectRuntimeTools(
                     'Recover requested report-file or artifact delivery only for a succeeded execution with a stored result. Read project_get_task first and supply its invocation revision. Failed execution without a result is ineligible: inspect any existing report through authorized Project file tools, then decide continuation or blockage; do not repeat recovery unchanged. If artifact delivery was requested without fixed paths, supply exact relative file paths. No pending file delivery returns the current invocation unchanged; unsupported rereading returns DeliveryRecoveryUnavailable. This only reads the original authorized workspace; it does not restart coding, deployment or tests, create missing files, change the report path, or accept the task. After recovery, use the new result revision for independent review and acceptance.'
             }
         ),
-        tool(
+        defineAgentTool(
             async (input) => {
                 await assertPermission('edit')
                 return commandBus.execute(
@@ -300,7 +300,7 @@ export function createProjectRuntimeTools(
                     'Delegate a task using current revision and requirements from project_get_task. Check the Runtime delivery modes independently of reviewModes. File-stage summaries require immutable result artifacts for fileDelivery.files; request exact invocation-relative filenames, including stage reports and candidate files. Choose exactly one authorized bindingId or group-member target from project_list_task_runtimes. Group targets become responsible; external Runtimes preserve the owner or default to the current Assistant. A Project general agent must assign an owner. After dispatch, finish independent coordination and end the turn when waiting for results; durable result delivery resumes coordination. Do not poll unchanged status, sleep, or redispatch merely to wait. Choose a reviewer with "execution" in project_list_task_runtimes.reviewModes; independence comes from the separate task/session, not a different provider. Assign independent execution review with purpose={type:"implementation",reviewer:{bindingId,mode:"execution"}}. Later implementation attempts inherit that reviewer when omitted, with fresh authorization. Only when the latest recorded rework decision references an independent review, use purpose={type:"implementation",rework:{reviewExecutionId,feedback:"specific changes from the review"}} with that exact review execution ID. Never substitute a coordinator Assistant execution ID. feedback and reviewExecutionId belong inside rework, not directly inside purpose. If the rework decision has no independent review, omit rework, use purpose={type:"implementation"}, and put concrete recovery instructions in the top-level instructions field. Reuse the existing task with its current revision. Before retrying a failed or cancelled execution, inspect its diagnostic and existing workspace changes, commits and receipts. Pending steps or a missing final report do not prove that no work or side effects occurred. Identify what changed or why recovery is now feasible; unchanged authentication failures require assistance, not another identical dispatch. A new candidate still needs any required independent review. Dispatch review with purpose={type:"review",mode:"execution",candidatePaths:["candidate"],implementationExecutionId,implementationInvocationId,specificationDigest,evidence} using exact references from project_get_task. candidatePaths are exact Project-relative source/artifact paths. Omitting review mode retains evidence-only review. Set reviewAsSubtask=true with the implementation taskId to create or resume its pinned review task; later attempts use the returned projectTaskId without reviewAsSubtask. A new implementation gets a new review task. Ordinary tasks without fileDelivery need no report or artifact export. Optional delivery={mode:"files",paths:["relative/file"]} exports exact paths (no wildcards); include all files to deliver. If filenames are unknown, omit both paths and reportPath, then call project_recover_task_delivery after execution with the exact file list. Recovery cannot add files to a completed export. reportPath may select a known Markdown report. Review delivery paths are relative to its review workspace. Group targets do not support review or file delivery. Host-managed identities deduplicate replays; inspect uncertain outcomes before new attempts. Returns task/attempt/invocation IDs. Read independent review Markdown and use project_decide_task; the host verifies candidate identity, not business correctness. Judge a scoped testing task by its verified findings, including failures; completing that task does not accept the tested product.'
             }
         ),
-        tool(
+        defineAgentTool(
             async (input, config) => {
                 await assertPermission('view')
                 const task = await commandBus.execute<
@@ -327,7 +327,7 @@ export function createProjectRuntimeTools(
             }
         ),
         tool(
-            async (input, config) => {
+            async ({ changeSummary: _changeSummary, ...input }, config) => {
                 await assertPermission('view')
                 try {
                     return await commandBus.execute(new ReadProjectTaskResultCommand(context.projectId, input))
@@ -342,7 +342,7 @@ export function createProjectRuntimeTools(
             },
             {
                 name: ProjectToolEnum.ReadResult,
-                schema: taskResultReadSchema,
+                schema: taskResultReadToolSchema,
                 description:
                     'Read an exact page only when project_get_task provides an invocationId and result paging reference. Pipeline stage executions without invocationId have no Runtime report; do not guess revisions or read them with this tool. source="report" (default) reads result evidence; copy taskId, executionId and expectedRevision from its result paging reference or invocationRevision, never the task revision. source="prompt" reads the immutable archived delegation prompt and needs no expectedRevision. Reading a page does not poll or refresh the executor. Offset and limit count UTF-16 characters; follow nextOffset. A changed report revision requires rereading the task; never increment expectedRevision. A failed or cancelled invocation can have no report: read its error from project_get_task and decide recovery instead of repeating this read. Read needed evidence before deciding; omitted text is not evidence of success.'
             }

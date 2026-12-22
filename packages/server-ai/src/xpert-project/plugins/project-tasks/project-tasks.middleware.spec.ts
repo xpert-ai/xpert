@@ -18,6 +18,7 @@ import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages'
 import { FakeStreamingChatModel } from '../../../shared/agent/fake-streaming-chat-model'
 import type { ModelRequest } from '@xpert-ai/plugin-sdk'
 import { dispatchCustomEvent } from '@langchain/core/callbacks/dispatch'
+import { convertToOpenAITool } from '@langchain/core/utils/function_calling'
 import { isUserAddableAgentMiddleware, IWFNMiddleware, TXpertGraph, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry, IAgentMiddlewareContext } from '@xpert-ai/plugin-sdk'
 import { getAgentMiddlewares } from '../../../shared/agent/middleware'
@@ -514,6 +515,20 @@ describe('built-in Project Tasks Plugin', () => {
         }
     })
 
+    it('advertises display summaries as optional only on tools with business parameters', () => {
+        const { strategy, context } = fixture()
+        const { tools } = strategy.createMiddleware({}, context)
+        for (const tool of tools) {
+            const parameters = convertToOpenAITool(tool).function.parameters
+            if (tool.name === ProjectToolEnum.ListTasks || tool.name === ProjectToolEnum.ListRuntimes) {
+                expect(parameters).not.toHaveProperty('properties.changeSummary')
+                continue
+            }
+            expect(parameters).toHaveProperty('properties.changeSummary.type', 'string')
+            if ('required' in parameters) expect(parameters.required).not.toContain('changeSummary')
+        }
+    })
+
     it('keeps tool schemas discoverable without a project, but rejects every execution before service access', async () => {
         const { strategy, context, permission, execute, tasks } = fixture()
         const middleware = strategy.createMiddleware({}, { ...context, projectId: undefined })
@@ -602,7 +617,7 @@ describe('built-in Project Tasks Plugin', () => {
     it('rechecks access on every invocation and does not query results after revocation', async () => {
         const { strategy, context, execute, permission } = fixture()
         const tool = strategy.createMiddleware({}, context).tools.find((tool) => tool.name === ProjectToolEnum.GetTask)
-        const input = { taskId: randomUUID() }
+        const input = { taskId: randomUUID(), changeSummary: '查看项目任务' }
         await tool.invoke(input)
         expect(execute).toHaveBeenCalledWith(expect.any(GetProjectRuntimeTaskCommand))
         permission.mockRejectedValueOnce(new Error('revoked'))

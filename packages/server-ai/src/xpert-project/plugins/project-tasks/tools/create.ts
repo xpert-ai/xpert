@@ -1,4 +1,4 @@
-import { tool } from '@langchain/core/tools'
+import { defineAgentTool } from '@xpert-ai/plugin-sdk'
 import { HttpException } from '@nestjs/common'
 import { getToolCallFromConfig, IXpertProjectTask, TAgentRunnableConfigurable } from '@xpert-ai/contracts'
 import { z } from 'zod/v3'
@@ -30,7 +30,7 @@ export const createCreateTasksTool = ({
     defaultAssigneeXpertId?: string
     assertPermission: () => Promise<unknown>
 }) => {
-    const createTasksTool = tool(
+    const createTasksTool = defineAgentTool(
         async (_, config) => {
             await assertPermission()
             const { configurable } = config ?? {}
