@@ -21,15 +21,22 @@ export class XpertProjectFeatureGuard implements CanActivate {
             throw new ForbiddenException('Tenant context is required')
         }
 
+        if (!(await this.isEnabled())) throw new ForbiddenException('Xpert Project feature is disabled')
+        return true
+    }
+
+    async isEnabled(): Promise<boolean> {
+        const tenantId = RequestContext.currentTenantId()
+        if (!tenantId) return false
         const [xpertFeature, projectFeature] = await Promise.all([
             this.featureRepository.findOne({ where: { code: AiFeatureEnum.FEATURE_XPERT } }),
             this.featureRepository.findOne({ where: { code: AiFeatureEnum.FEATURE_XPERT_PROJECT } })
         ])
         if (toggleFeatures.FEATURE_XPERT === false || toggleFeatures.FEATURE_XPERT_PROJECT === false) {
-            throw new ForbiddenException('Xpert Project feature is disabled')
+            return false
         }
         if (xpertFeature?.isEnabled === false || projectFeature?.isEnabled === false) {
-            throw new ForbiddenException('Xpert Project feature is disabled')
+            return false
         }
         if (!projectFeature) {
             // A fresh installation may not have completed feature seeding yet.
@@ -58,7 +65,7 @@ export class XpertProjectFeatureGuard implements CanActivate {
                 .getOne())
 
         if (toggle && toggle.isEnabled === false) {
-            throw new ForbiddenException('Xpert Project feature is disabled')
+            return false
         }
         return true
     }

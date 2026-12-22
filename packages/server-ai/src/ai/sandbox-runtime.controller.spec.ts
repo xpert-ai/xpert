@@ -1,6 +1,7 @@
 import { AssistantThreadScopeGuard } from './assistant-thread-scope.guard'
 import { AssistantsController } from './assistant.controller'
 import { aiAuthorization } from '../authorization/ai-authorization'
+import { XpertProjectFeatureGuard } from '../xpert-project/guards/project-feature.guard'
 import 'reflect-metadata'
 import { ForbiddenException, INestApplication, Module, UnauthorizedException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
@@ -123,6 +124,7 @@ describe('AI sandbox runtime HTTP authentication', () => {
             })
         }
         const providers = [
+            { provide: XpertProjectFeatureGuard, useValue: { isEnabled: async () => true } },
             { provide: I18nService, useValue: {} },
             AssistantThreadScopeGuard,
             { provide: AssistantModelSelectionService, useValue: {} },
@@ -291,9 +293,22 @@ describe('AI sandbox runtime HTTP authentication', () => {
         tokens.get('cs-x-valid')!.type = SecretTokenBindingType.PUBLIC_XPERT
         actor.type = UserType.COMMUNICATION
         actor.role.rolePermissions = []
-        expect(await actions()).toEqual([])
+        expect(await actions()).toEqual(['assistant.project.directory.read'])
         expect((await request()).status).toBe(403)
         expect(threads.findOne).not.toHaveBeenCalled()
+    })
+
+    it('projects member actions from the authenticated role and follows revocation', async () => {
+        const permissions = actor.role.rolePermissions
+        permissions.push({ ...permissions[0], permission: AIPermissionsEnum.XPERT_PROJECT_VIEW })
+        const read = ['assistant.project.directory.read', 'project.detail.read', 'project.types.read']
+        expect(await actions()).toEqual(expect.arrayContaining([...read, 'project.create']))
+        actor.role.rolePermissions = permissions.filter(
+            (grant) => grant.permission !== AIPermissionsEnum.XPERT_PROJECT_CREATE
+        )
+        const readOnly = await actions()
+        expect(readOnly).toEqual(expect.arrayContaining(read))
+        expect(readOnly).not.toContain('project.create')
     })
 
     it('accepts the AI SDK route and restores user permissions from a real client-secret strategy', async () => {

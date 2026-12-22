@@ -98,9 +98,16 @@ describe('public runtime capability discovery', () => {
     })
     it('validates a public Project through the read-only public binding before exposing capabilities', async () => {
         projectRead.mockResolvedValue({ project: { id: 'public-project', name: 'Public Project' }, role: 'assistant' })
-        projectSkills.mockResolvedValue({ items: [] })
-        workspaceRead.mockResolvedValue({ items: [] })
-        await expect(service.getRuntimeCapabilities(publication, undefined, 'public-project')).resolves.toBeDefined()
+        const result = await service.getRuntimeCapabilities(publication, undefined, 'public-project')
+        expect(result.skills).toEqual([])
+        expect(skills).toHaveBeenCalledWith(expect.objectContaining({ id: 'assistant', workspaceId: 'workspace' }), {
+            skillIds: new Set(['selected']),
+            repositoryDefaults: []
+        })
+        expect(workspaceRead).not.toHaveBeenCalled()
+        expect(projectSkills).not.toHaveBeenCalled()
+        expect(preferences).not.toHaveBeenCalled()
+        expect(commandProfile).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: undefined }))
         expect(projectRead).toHaveBeenCalledWith('public-project', 'assistant')
 
         projectRead.mockRejectedValueOnce(new ForbiddenException())
@@ -110,8 +117,7 @@ describe('public runtime capability discovery', () => {
         await expect(service.getRuntimeCapabilities({ ...publication, id: 'other' })).rejects.toThrow(
             ForbiddenException
         )
-        expect(skills).not.toHaveBeenCalled()
-        expect(projectRead).toHaveBeenCalledWith('public-project', 'assistant')
+        expect(skills).toHaveBeenCalledTimes(1)
         expect(projectRead).toHaveBeenCalledWith('private-project', 'assistant')
     })
     it('rechecks revoked public access even with an old Assistant object', async () => {
