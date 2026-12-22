@@ -141,6 +141,7 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
       },
       '../electron/connection/urls.mjs': { apiRootUrl: (url) => url },
       './files/DeliveredFile': { useDeliveredFile: () => ({ open() {}, dialog: null }) },
+      './projects/ProjectCreationContext': loadRenderer('projects/ProjectCreationContext.ts', { react: React }),
       './workbench': {
         createWorkbenchHandler: (_botId, _url, onSession, connection) => {
           navigate = onSession

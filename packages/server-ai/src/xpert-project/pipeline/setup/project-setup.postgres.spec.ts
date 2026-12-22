@@ -23,6 +23,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
         currentUser: () => ({ tenantId: actor.tenantId, id: actor.userId })
     }
 }))
+jest.mock('../../services/project-installation', () => ({ lockProjectInstallation: jest.fn() }))
 jest.mock('../../services/project-external-assistants', () => ({ requiredProjectText: (value: string) => value }))
 jest.mock('./setup-preview.service', () => ({ ProjectSetupPreviewService: class {}, setupActor: () => actor }))
 jest.mock('../../services/project-content.service', () => ({ XpertProjectContentService: class {} }))
@@ -59,6 +60,8 @@ const entities = [
             createdById: uuid,
             ownerId: uuid,
             name: { type: String },
+            description: { type: String, nullable: true },
+            settings: { type: 'jsonb', nullable: true },
             applicationInstallationId: uuid
         },
         relations: { xperts: { type: 'many-to-many', target: 'SetupAssistant', joinTable: { name: 'setup_members' } } }
@@ -178,6 +181,13 @@ integration('project setup transaction', () => {
             await db.getRepository(XpertProjectActivity).countBy({ projectId })
         ]
     }
+    it('persists the directory goal and management mode with a configured project', async () => {
+        const result = await service.create({ ...input(), description: 'Project goal', managementMode: 'advanced' })
+        expect(await db.getRepository(XpertProject).findOneByOrFail({ id: result.projectId })).toMatchObject({
+            description: 'Project goal',
+            settings: { managementMode: 'advanced' }
+        })
+    })
     it('commits one complete project for concurrent confirmations of the same intent', async () => {
         const value = input()
         const results = await Promise.allSettled([service.create(value), service.create(value)])

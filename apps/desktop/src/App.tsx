@@ -1,7 +1,8 @@
 import { useLastNavigation } from './useLastNavigation'
 import { useProjectNavigation } from './projects/useProjectNavigation'
 import { ProjectWorkspace } from './projects/ProjectWorkspace'
-import type { OpenConversationAction } from '@xpert-ai/contracts'
+import type { OpenConversationAction, ProjectDirectoryItem } from '@xpert-ai/contracts'
+import { ProjectCreationScope } from './projects/ProjectCreationScope'
 import { NotificationProvider } from './notifications/NotificationProvider'
 import type { AgentDockTarget } from './types'
 import { CreateGroupDialog } from './groups/CreateGroupDialog'
@@ -195,13 +196,15 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     setBosiVisit((value) => value + 1)
   }
 
-  const discovery = useDesktopCatalog(
-    binding,
-    menuReady ? (profile?.organizationId ?? undefined) : undefined,
-    locale,
-    setCatalog
-  )
   const organizationId = profile?.organizationId
+  const catalogScope = menuReady ? (organizationId ?? undefined) : undefined
+  const discovery = useDesktopCatalog(binding, catalogScope, locale, setCatalog)
+  async function selectProject(project: ProjectDirectoryItem, assistantId?: string) {
+    if (!(await projectNavigation.open(project, assistantId ? { assistantId } : undefined))) return
+    navigationVersion.current++
+    setInboxScope(null)
+    setNavigationTab('projects')
+  }
   const {
     workspaceId,
     setWorkspaceId,
@@ -673,7 +676,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                   setInitialVoice({ assistantId: target.assistantId, conversationId: target.conversationId })
               }}
             >
-              <div className="flex h-full">
+              <ProjectCreationScope organizationId={organizationId} onCreated={selectProject}>
                 <AssistantPreviewScope key={binding}>
                   <Sidebar
                     key={binding}
@@ -705,11 +708,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     }
                     selectedProject={projectNavigation.current?.project.id}
                     onProjectDirectory={lastNavigation.onDirectory}
-                    onSelectProject={async (project) => {
-                      if (!(await projectNavigation.open(project))) return
-                      navigationVersion.current++
-                      setInboxScope(null)
-                    }}
+                    onSelectProject={selectProject}
                     canGoBack={projectNavigation.active || historyIndex(-1) >= 0}
                     canGoForward={
                       projectNavigation.active
@@ -916,7 +915,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     </div>
                   )}
                 </main>
-              </div>
+              </ProjectCreationScope>
             </VoiceProvider>
           </NotificationProvider>
         ) : (

@@ -610,3 +610,21 @@ test('the project setup action opens only the explicitly chosen and authorized p
   assert.equal(changes[0].projectId, 'project-B')
   assert.deepEqual(sessions.at(-1), { assistant: { id: 'assistant-B' }, project: { id: 'project-B' } })
 })
+
+test('only the active assistant can suggest a new project and cannot assign roles or submit it', async () => {
+  const seen = []
+  const handle = createHandler({}, () => assert.fail('no automatic session'), undefined, {
+    assistantId: () => 'active',
+    createProject: (preset) => {
+      seen.push({ ...preset })
+      return true
+    }
+  })
+  const payload = { applicationKey: 'studio:app', projectTypeKey: 'coding', sopKey: 'example@1' }
+  const request = { hostType: 'agent', hostId: 'active', viewKey: 'sample', commandKey: 'project.create.open', payload }
+  assert.equal((await handle({ ...request, hostId: 'other' })).success, false)
+  assert.equal((await handle({ ...request, payload: { ...payload, appointmentIds: {} } })).success, false)
+  assert.equal((await handle({ ...request, payload: { ...payload, sopKey: 'bad' } })).success, false)
+  assert.equal((await handle(request)).success, true)
+  assert.deepEqual(seen, [payload])
+})

@@ -1,5 +1,13 @@
 const { localizedText } = require('./i18n/index.mjs')
 const { z } = require('zod/v3')
+const {
+  GENERAL_PROJECT_TYPE,
+  projectSetupNewPreviewInputSchema,
+  projectSetupCreateInputSchema,
+  projectSetupPreviewSchema,
+  projectSetupCreateResultSchema
+} = require('@xpert-ai/contracts')
+const projectType = projectSetupNewPreviewInputSchema.shape.projectType
 const preferencesSchema = z
   .object({
     display: z.enum(['grouped', 'merged']),
@@ -11,11 +19,41 @@ const preferencesSchema = z
 const createSchema = z
   .object({
     organizationId: z.string().uuid(),
+    projectType: projectType.optional(),
     name: z.string().trim().min(1).max(120),
     description: z.string().trim().max(4000),
     managementMode: z.enum(['simple', 'advanced'])
   })
   .strict()
+const details = createSchema.pick({ description: true, managementMode: true }).shape
+const setupPreview = projectSetupNewPreviewInputSchema.extend(details)
+const setupCreate = projectSetupCreateInputSchema.extend(details)
+const label = z.record(z.string())
+const options = z.object({
+  declared: z.boolean(),
+  installations: z.array(
+    z.object({
+      scope: z.enum(['personal', 'organization']),
+      scenarios: z.array(
+        z.object({
+          sopKey: z.string().min(1),
+          title: label,
+          entries: z.array(z.object({ xpertId: z.string().uuid(), title: z.string() })).min(1),
+          targets: z
+            .array(
+              z.object({
+                contributionKey: z.string(),
+                templateRef: z.string(),
+                title: z.union([label, z.string()]),
+                version: z.string()
+              })
+            )
+            .min(1)
+        })
+      )
+    })
+  )
+})
 // The host reauthorizes each Project expert before issuing a ChatKit session.
 const uuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)
 function directoryItem(item, locale) {
@@ -54,7 +92,57 @@ function createProjectDirectoryMethods(ClientError) {
     if (!uuid(input?.projectId)) throw new ClientError('Invalid input.', 400)
     return encodeURIComponent(input.projectId)
   }
+  function setupRequest(path, schema, response, writing = false) {
+    return async function (input) {
+      const generation = context(this, input)
+      const { organizationId, ...body } = input
+      const parsed = schema.safeParse(body)
+      if (!parsed.success) throw new ClientError('Invalid input.', 400)
+      if (writing && creating.has(this)) throw new ClientError('A project is already being created.', 409)
+      if (writing) creating.add(this)
+      try {
+        const result = await this.request('/api/xpert-project/pipeline-setup/' + path, {
+          method: 'POST',
+          scope: 'organization',
+          body: parsed.data,
+          includeServerMessage: true
+        })
+        current(this, generation)
+        const checked = response.safeParse(result)
+        if (!checked.success) throw new ClientError('Invalid project response.', 502)
+        return checked.data
+      } finally {
+        if (writing) creating.delete(this)
+      }
+    }
+  }
   return {
+    async projectCreationTypes(input) {
+      const generation = context(this, input)
+      const result = await this.request('/api/xpert-project/types', { scope: 'organization' })
+      current(this, generation)
+      if (!Array.isArray(result?.items)) throw new ClientError('Invalid catalog response.', 502)
+      return result.items
+        .filter((item) => item?.available && item.binding?.kind === 'project')
+        .map((item) => {
+          const type = projectType.safeParse({
+            applicationKey: item.applicationKey,
+            projectTypeKey: item.projectTypeKey
+          })
+          if (!type.success) throw new ClientError('Invalid catalog response.', 502)
+          return {
+            ...type.data,
+            general:
+              item.applicationKey === GENERAL_PROJECT_TYPE.applicationKey &&
+              item.projectTypeKey === GENERAL_PROJECT_TYPE.projectTypeKey,
+            title: item.title,
+            applicationTitle: item.applicationTitle
+          }
+        })
+    },
+    projectSetupOptions: setupRequest('options', z.object({ projectType }).strict(), options),
+    previewProjectSetup: setupRequest('preview', setupPreview, projectSetupPreviewSchema),
+    createProjectWithSetup: setupRequest('create', setupCreate, projectSetupCreateResultSchema, true),
     projectDirectoryPreferences(input) {
       context(this, input)
       const parsed = preferencesSchema.safeParse(this.sidebarState().projects)
@@ -84,12 +172,18 @@ function createProjectDirectoryMethods(ClientError) {
       if (creating.has(this)) throw new ClientError('A project is already being created.', 409)
       creating.add(this)
       try {
-        const { name, description, managementMode } = parsed.data
+        const { name, description, managementMode, projectType } = parsed.data
         const result = await this.request('/api/xpert-project', {
           method: 'POST',
           scope: 'organization',
           includeServerMessage: true,
-          body: { name, description, status: 'active', settings: { managementMode } }
+          body: {
+            name,
+            description,
+            ...(projectType ? { projectType } : {}),
+            status: 'active',
+            settings: { managementMode }
+          }
         })
         current(this, generation)
         if (!uuid(result?.id) || typeof result.name !== 'string')

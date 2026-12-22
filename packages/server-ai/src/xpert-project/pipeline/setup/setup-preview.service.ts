@@ -32,6 +32,7 @@ import { XpertProjectAccessService } from '../../services/project-access.service
 import { XpertProjectTypeService } from '../../services/project-type.service'
 import { ProjectPipelineAppointmentsService } from '../runtime/pipeline-appointments.service'
 import { pipelineDigest } from '../persistence/pipeline-identity'
+import type { CreationDetails } from './setup-creation'
 import { setupId, setupSelection, visibleAssistant } from './setup-selection'
 
 export function setupActor() {
@@ -78,8 +79,131 @@ export class ProjectSetupPreviewService {
             if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) throw error
         }
     }
+    private async installations(
+        manager: EntityManager,
+        scope: { tenantId: string; organizationId: string; pluginName: string; appName: string },
+        userId: string,
+        declared: { assistant: ProjectPipelineEntryAssistant }[],
+        installationId?: string,
+        lock = false
+    ) {
+        const { organizationId } = scope
+        const base = {
+            ...scope,
+            status: 'ready' as const,
+            ...(installationId ? { id: installationId } : {})
+        }
+        const installs = await manager.find(PluginApplicationInstallation, {
+            where: [
+                { ...base, ...installationBoundary(organizationId) },
+                { ...base, ...installationBoundary(organizationId, userId) }
+            ],
+            order: { id: 'ASC' },
+            ...(lock ? { lock: { mode: 'pessimistic_read' as const } } : {})
+        })
+        // Match an exact published entry in the caller's installations. Never pick one by name or priority.
+        const candidates = installs.map((installation) => {
+            const installedId = (item: ProjectPipelineEntryAssistant) =>
+                'primary' in item ? installation.xpertId : installation.resourceRefs?.['role:' + item.memberKey]
+            const ids = declared.map((item) => installedId(item.assistant)).filter(Boolean)
+            return { installation, installedId, ids }
+        })
+        return candidates
+    }
+
+    private targets(
+        actor: ReturnType<typeof setupActor>,
+        projectType: ProjectSetupPreviewInput['projectType'],
+        pluginName: string,
+        scopeKey?: string
+    ) {
+        const contributions = this.registry.listForActor(actor).filter((item) => {
+            const source = this.registry.getSource(item)
+            return (
+                source.kind === 'plugin' &&
+                normalizePluginName(source.pluginName) === pluginName &&
+                source.scopeKey === scopeKey
+            )
+        })
+        const lookup = (target: { contributionKey: string; templateRef: string }) => {
+            const matches = contributions.filter((row) => row.key === target.contributionKey)
+            if (matches.length !== 1) return
+            const source = matches[0].configurations.find((c) => c.binding.templateRef === target.templateRef)
+            const form = matches[0].forms?.find((f) => f.templateRef === target.templateRef)
+            if (
+                !source ||
+                !form ||
+                !isProjectPipelineApplicable(source.template, projectType) ||
+                source.template.executionAuthority !== 'platform'
+            )
+                return
+            if (
+                !canReadProjectPipelineConfiguration(source, { protocol: 3 }, form) ||
+                checkProjectPipelineHostCompatibility(source.template, source.binding, pipelineHostCapabilities())
+                    .length
+            )
+                return
+            return { source, form }
+        }
+        return lookup
+    }
+
+    /** Discovery grants no membership. Preview and commit re-resolve the exact entry under the actor's installation. */
+    async options(projectType: ProjectSetupPreviewInput['projectType']) {
+        const actor = setupActor()
+        const { tenantId, organizationId } = actor
+        const type = await this.types.resolve(projectType)
+        const { pluginName, appName, setupDirectory: directory } = type
+        const empty = { declared: false, installations: [] }
+        if (!directory || !pluginName || !appName || type.binding.kind !== 'project') return empty
+        const declared = directory.entrypoints.filter((item) => item.projectTypeKey === type.projectTypeKey)
+        if (!declared.length) return empty
+        const candidates = await this.installations(
+            this.projects.manager,
+            { tenantId, organizationId, pluginName, appName },
+            actor.userId,
+            declared
+        )
+        const lookup = this.targets(actor, projectType, pluginName, type.scopeKey)
+        const installations = []
+        for (const { installation, installedId, ids } of candidates) {
+            if (new Set(ids).size !== ids.length) continue
+            const entries = []
+            for (const row of declared) {
+                const id = installedId(row.assistant)
+                if (!id || candidates.filter((c) => c.ids.includes(id)).length !== 1) continue
+                const assistant = await this.accessible(id, organizationId)
+                if (!assistant) continue
+                entries.push({ ...visibleAssistant(assistant), sopKeys: row.sopKeys })
+            }
+            if (!entries.length) continue
+            const scenarios = directory.scenarios.flatMap((scenario) => {
+                const allowed = entries.filter((e) => e.sopKeys.includes(scenario.sopKey))
+                const launcher = scenario.launchAssistant && installedId(scenario.launchAssistant)
+                const entry = scenario.launchAssistant ? allowed.find((e) => e.xpertId === launcher) : allowed[0]
+                if (!entry) return []
+                const targets = scenario.targets.flatMap((target) => {
+                    const match = lookup(target)
+                    if (!match || match.form.runtimeSlots?.length) return []
+                    return [{ ...target, title: match.source.template.title, version: match.source.template.version }]
+                })
+                if (!targets.length) return []
+                return [
+                    {
+                        sopKey: scenario.sopKey,
+                        title: scenario.title,
+                        targets,
+                        entries: (launcher ? [entry] : allowed).map(({ xpertId, title }) => ({ xpertId, title }))
+                    }
+                ]
+            })
+            if (scenarios.length) installations.push({ scope: installation.declaredScope, scenarios })
+        }
+        return { declared: true, installations }
+    }
+
     async resolve(
-        input: ProjectSetupPreviewInput | ProjectSetupNewPreviewInput,
+        input: ProjectSetupPreviewInput | (ProjectSetupNewPreviewInput & CreationDetails),
         existingId?: string,
         transaction?: EntityManager
     ) {
@@ -119,31 +243,19 @@ export class ProjectSetupPreviewService {
         const declared = directory.entrypoints.filter((row) => row.projectTypeKey === type.projectTypeKey)
         if (!declared.length) return result()
         const scope = { tenantId, organizationId, pluginName, appName }
-        const base = {
-            ...scope,
-            status: 'ready' as const,
-            ...(project?.applicationInstallationId ? { id: project.applicationInstallationId } : {})
-        }
-        const installs = await manager.find(PluginApplicationInstallation, {
-            where: [
-                { ...base, ...installationBoundary(organizationId) },
-                { ...base, ...installationBoundary(organizationId, actor.userId) }
-            ],
-            order: { id: 'ASC' },
-            ...(transaction ? { lock: { mode: 'pessimistic_read' as const } } : {})
-        })
-        // Match an exact published entry in the caller's installations. Never pick one by name or priority.
-        const candidates = installs.map((installation) => {
-            const installedId = (item: ProjectPipelineEntryAssistant) =>
-                'primary' in item ? installation.xpertId : installation.resourceRefs?.['role:' + item.memberKey]
-            const ids = declared.map((item) => installedId(item.assistant)).filter(Boolean)
-            return { installation, installedId, ids }
-        })
+        const candidates = await this.installations(
+            manager,
+            scope,
+            actor.userId,
+            declared,
+            project?.applicationInstallationId,
+            !!transaction
+        )
         const matches = candidates.filter(({ ids }) => !input.entryXpertId || ids.includes(input.entryXpertId))
         if (!matches.length) {
             preview.issues.push({
                 code:
-                    project?.applicationInstallationId && installs.length
+                    project?.applicationInstallationId && candidates.length
                         ? 'INSTALLATION_CONFLICT'
                         : 'INSTALLATION_UNRESOLVED'
             })
@@ -179,34 +291,7 @@ export class ProjectSetupPreviewService {
             return result()
         }
         const selected = declared.find((item) => installedId(item.assistant) === root.id)!
-        const contributions = this.registry.listForActor(actor).filter((item) => {
-            const source = this.registry.getSource(item)
-            return (
-                source.kind === 'plugin' &&
-                normalizePluginName(source.pluginName) === pluginName &&
-                source.scopeKey === type.scopeKey
-            )
-        })
-        const lookup = (target: { contributionKey: string; templateRef: string }) => {
-            const matches = contributions.filter((row) => row.key === target.contributionKey)
-            if (matches.length !== 1) return
-            const source = matches[0].configurations.find((c) => c.binding.templateRef === target.templateRef)
-            const form = matches[0].forms?.find((f) => f.templateRef === target.templateRef)
-            if (
-                !source ||
-                !form ||
-                !isProjectPipelineApplicable(source.template, input.projectType) ||
-                source.template.executionAuthority !== 'platform'
-            )
-                return
-            if (
-                !canReadProjectPipelineConfiguration(source, { protocol: 3 }, form) ||
-                checkProjectPipelineHostCompatibility(source.template, source.binding, pipelineHostCapabilities())
-                    .length
-            )
-                return
-            return { source, form }
-        }
+        const lookup = this.targets(actor, input.projectType, pluginName, type.scopeKey)
         preview.scenarios = directory.scenarios
             .filter((s) => selected.sopKeys.includes(s.sopKey))
             .map((s) => ({ ...s, targets: s.targets.filter((t) => !!lookup(t)) }))
@@ -268,6 +353,11 @@ export class ProjectSetupPreviewService {
                         install: [install.id, install.updatedAt],
                         directory,
                         intent: 'requestId' in input ? [input.requestId, input.name] : undefined,
+                        details:
+                            'requestId' in input &&
+                            (input.description !== undefined || input.managementMode !== undefined)
+                                ? { description: input.description, managementMode: input.managementMode }
+                                : undefined,
                         root: root.id,
                         choice,
                         target,

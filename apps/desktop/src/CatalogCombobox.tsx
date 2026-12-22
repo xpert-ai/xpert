@@ -1,6 +1,7 @@
-import { useId, useState } from 'react'
+import { type ComponentProps, useId, useState } from 'react'
 import {
   Button,
+  cn,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -18,6 +19,9 @@ export function CatalogCombobox({
   items,
   label,
   searchLabel,
+  placeholder = label,
+  filter,
+  className,
   disabled,
   value,
   onChange
@@ -25,6 +29,9 @@ export function CatalogCombobox({
   items: { id: string; name: string }[]
   label: string
   searchLabel: string
+  placeholder?: string
+  filter?: ComponentProps<typeof Command>['filter']
+  className?: string
   disabled?: boolean
   value: string
   onChange: (id: string) => void
@@ -35,15 +42,16 @@ export function CatalogCombobox({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
           aria-controls={listId}
           aria-label={label}
           disabled={disabled}
-          className="w-64 max-w-full justify-between font-normal"
+          className={cn('w-64 max-w-full justify-between font-normal', className)}
         >
-          <span className="truncate">{items.find((item) => item.id === value)?.name || label}</span>
+          <span className="truncate">{items.find((item) => item.id === value)?.name || placeholder}</span>
           <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
@@ -51,7 +59,7 @@ export function CatalogCombobox({
         align="start"
         className="w-[max(20rem,var(--radix-popover-trigger-width))] max-w-[var(--radix-popover-content-available-width)] p-0"
       >
-        <Command defaultValue={value}>
+        <Command defaultValue={value} filter={filter}>
           <CommandInput placeholder={searchLabel} aria-label={searchLabel} />
           <CommandList id={listId}>
             <CommandEmpty>{t('No matching results')}</CommandEmpty>

@@ -81,7 +81,7 @@ export function Sidebar({
   groupList: ReturnType<typeof useGroupList>
   selectedProject?: string
   onProjectDirectory?: (items: ProjectDirectoryItem[]) => void
-  onSelectProject?: (project: ProjectDirectoryItem) => void
+  onSelectProject?: (project: ProjectDirectoryItem, assistantId?: string) => void
   canGoBack: boolean
   canGoForward: boolean
   onNavigate: (offset: -1 | 1) => void
@@ -424,7 +424,7 @@ export function Sidebar({
               compact={collapsed}
               selected={selectedProject}
               onLoaded={onProjectDirectory}
-              onSelect={(project) => onSelectProject?.(project)}
+              onSelect={(project, assistantId) => onSelectProject?.(project, assistantId)}
             />
           )}
         </div>
