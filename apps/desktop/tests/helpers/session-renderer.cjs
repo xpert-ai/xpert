@@ -14,6 +14,7 @@ function sessionRenderer(imports, view, dom) {
       globals: { window: dom.window, document: dom.window.document },
       ChatPanel: imports['./ChatPanel'].ChatPanel
     })
+  imports['./projects/ProjectCreationScope'] = loadProject('ProjectCreationScope')
   imports['./projects/useProjectNavigation'] = loadProject('useProjectNavigation')
   const { ProjectWorkspace } = loadProject('ProjectWorkspace')
   imports['./projects/ProjectWorkspace'] = {

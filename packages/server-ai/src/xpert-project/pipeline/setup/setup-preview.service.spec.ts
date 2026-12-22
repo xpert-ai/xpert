@@ -43,12 +43,36 @@ describe('SOP installation selection', () => {
                 title: 'Same name'
             }))
         }
+        const target = { contributionKey: 'sample', templateRef: 'sample@1.0.0' }
+        const contribution = {
+            key: 'sample',
+            configurations: [
+                {
+                    binding: { templateRef: target.templateRef },
+                    template: {
+                        title: 'Sample',
+                        version: '1.0.0',
+                        nodes: [],
+                        executionAuthority: 'platform',
+                        projectTypes: [projectType]
+                    }
+                }
+            ],
+            forms: [{ templateRef: target.templateRef }]
+        }
         const directory = {
             entrypoints: [
                 { assistant: { primary: true }, projectTypeKey: 'coding', sopKeys: ['new'] },
                 { assistant: { memberKey: 'launch' }, projectTypeKey: 'coding', sopKeys: ['new'] }
             ],
-            scenarios: [{ sopKey: 'new', targets: [] }]
+            scenarios: [
+                {
+                    sopKey: 'new',
+                    title: { en_US: 'Sample' },
+                    launchAssistant: { memberKey: 'launch' },
+                    targets: [target, { ...target, contributionKey: 'unknown' }]
+                }
+            ]
         }
         const service = new ProjectSetupPreviewService(
             { manager } as never,
@@ -63,7 +87,10 @@ describe('SOP installation selection', () => {
             { assertCanManage: async () => ({ role: 'owner' }) } as never,
             published as never,
             { resolveCurrent: async (x) => x } as never,
-            { listForActor: () => [] } as never,
+            {
+                listForActor: () => [contribution],
+                getSource: () => ({ kind: 'plugin', pluginName: base.pluginName })
+            } as never,
             {} as never
         )
         const preview = async (entryXpertId?: string) =>
@@ -73,7 +100,7 @@ describe('SOP installation selection', () => {
                     pin ? randomUUID() : undefined
                 )
             ).preview
-        return { preview, published }
+        return { preview, published, service, contribution }
     }
     beforeEach(() => {
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(userId)
@@ -83,6 +110,45 @@ describe('SOP installation selection', () => {
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(undefined)
     })
     afterEach(() => jest.restoreAllMocks())
+    it('partitions identical labels by installation, using only visible assigned launchers and compatible templates', async () => {
+        const { service, published, contribution } = fixture()
+        const result = await service.options(projectType)
+        expect(result.declared).toBe(true)
+        expect(result.installations).toEqual(
+            [org, own].map((row) => ({
+                scope: row.declaredScope,
+                scenarios: [
+                    {
+                        sopKey: 'new',
+                        title: { en_US: 'Sample' },
+                        entries: [{ xpertId: row.resourceRefs['role:launch'], title: 'Same name' }],
+                        targets: [
+                            {
+                                contributionKey: 'sample',
+                                templateRef: 'sample@1.0.0',
+                                title: 'Sample',
+                                version: '1.0.0'
+                            }
+                        ]
+                    }
+                ]
+            }))
+        )
+        expect(published.getAccessiblePublishedXpert.mock.calls.map((call) => call[0])).not.toContain(other.xpertId)
+        contribution.forms = []
+        expect(await service.options(projectType)).toEqual({ declared: true, installations: [] })
+    })
+    it('never substitutes the primary assistant for an unavailable launcher', async () => {
+        const { service, published } = fixture([own])
+        published.getAccessiblePublishedXpert.mockImplementation(async (id) => ({
+            id,
+            organizationId,
+            latest: id === own.xpertId,
+            publishAt: new Date(),
+            title: 'Same name'
+        }))
+        expect((await service.options(projectType)).installations).toEqual([])
+    })
     it.each([org, own])('keeps the primary and member of one $declaredScope installation', async (row) => {
         const { preview } = fixture()
         for (const id of [row.xpertId, row.resourceRefs['role:launch']]) {

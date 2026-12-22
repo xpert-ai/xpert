@@ -24,6 +24,7 @@ import { pipelineDigest } from '../persistence/pipeline-identity'
 import { ProjectSetupPreviewService, setupActor } from './setup-preview.service'
 import { configurationId, setupId } from './setup-selection'
 
+import type { CreationDetails } from './setup-creation'
 type Resolution = Awaited<ReturnType<ProjectSetupPreviewService['resolve']>>
 function assertFresh(input: ProjectSetupConfirmInput, { preview, installationId }: Resolution) {
     if (
@@ -77,6 +78,9 @@ export class ProjectPipelineSetupService {
         private readonly content: XpertProjectContentService,
         private readonly catalog: ProjectPipelineCatalogService
     ) {}
+    options(type: ProjectSetupPreviewInput['projectType']) {
+        return this.resolver.options(type)
+    }
     async preview(input: ProjectSetupPreviewInput | ProjectSetupNewPreviewInput, projectId?: string) {
         return (await this.resolver.resolve(input, projectId)).preview
     }
@@ -109,7 +113,7 @@ export class ProjectPipelineSetupService {
         })
     }
 
-    async create(input: ProjectSetupCreateInput): Promise<ProjectSetupCreateResult> {
+    async create(input: ProjectSetupCreateInput & CreationDetails): Promise<ProjectSetupCreateResult> {
         const actor = setupActor()
         const projectId = setupId(actor, input.requestId)
         const repository = this.resolver.projects
@@ -126,7 +130,8 @@ export class ProjectPipelineSetupService {
                         name: input.name,
                         status: 'active',
                         isPublic: false,
-                        settings: { instruction: '', managementMode: 'simple' },
+                        description: input.description,
+                        settings: { instruction: '', managementMode: input.managementMode ?? 'simple' },
                         tenantId: actor.tenantId,
                         organizationId: actor.organizationId,
                         ownerId: actor.userId,

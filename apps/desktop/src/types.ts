@@ -309,8 +309,27 @@ export interface HostMethods extends UsageManagementMethods {
     }
     output: import('./projects/project-directory-model').ProjectDirectoryPreferences
   }
+  projectCreationTypes: {
+    input: { organizationId: string }
+    output: import('./projects/project-setup').ProjectChoice[]
+  }
+  projectSetupOptions: {
+    input: { organizationId: string; projectType: import('@xpert-ai/contracts').XpertProjectTypeRef }
+    output: import('./projects/project-setup').SetupOptions
+  }
+  previewProjectSetup: {
+    input: import('./projects/project-setup').CreationDetails &
+      import('@xpert-ai/contracts').ProjectSetupNewPreviewInput
+    output: import('@xpert-ai/contracts').ProjectSetupPreview
+  }
+  createProjectWithSetup: {
+    input: import('./projects/project-setup').CreationDetails & import('@xpert-ai/contracts').ProjectSetupCreateInput
+    output: import('@xpert-ai/contracts').ProjectSetupCreateResult
+  }
   createProject: {
-    input: { organizationId: string; name: string; description: string; managementMode: 'simple' | 'advanced' }
+    input: import('./projects/project-setup').CreationDetails & {
+      projectType?: import('@xpert-ai/contracts').XpertProjectTypeRef
+    }
     output: import('@xpert-ai/contracts').ProjectDirectoryItem
   }
   projectPage: {
