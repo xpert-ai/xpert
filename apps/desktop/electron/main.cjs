@@ -36,6 +36,7 @@ const { installAssistantActivity } = require('./assistant-activity.cjs')
 const { DesktopUpdater, registerUpdateIpc } = require('./updates/controller.cjs')
 const { createUpdateWindows } = require('./updates/windows.cjs')
 const { getReleaseSources } = require('./updates/release.cjs')
+const { resolveUpdateTarget } = require('./updates/config.cjs')
 const { isWorkspaceFileDownload, downloadWorkspaceFile } = require('./workspace-file-download.cjs')
 const { AudioCaptureController } = require('./audio-capture/controller.cjs')
 const { registerAudioCaptureIpc, dispatchWithAudioCapture } = require('./audio-capture/lifecycle.cjs')
@@ -418,17 +419,20 @@ else {
       require('../package.json').desktopUpdates === true &&
       (process.platform !== 'linux' || Boolean(process.env.APPIMAGE))
     const updater = updatesEnabled ? require('electron-updater').autoUpdater : null
+    const target = resolveUpdateTarget(process.platform, process.arch, app.runningUnderARM64Translation)
     updateWindows = createUpdateWindows({ overlays: [agentDock, island], showWindow })
     app.once('before-quit', () => updateWindows.dispose())
     const updates = new DesktopUpdater({
       updater,
       enabled: updatesEnabled,
       currentVersion: app.getVersion(),
+      macMigration: target.macMigration,
+      openInstaller: (url) => shell.openExternal(url),
       getSources: () =>
         getReleaseSources({
           fetcher: (url, options) => updater.netSession.fetch(url, { ...options, credentials: 'omit' }),
-          platform: process.platform,
-          arch: process.arch,
+          platform: target.platform,
+          arch: target.arch,
           mirrorDomain: require('../package.json').bosiMirrorDomain
         }),
       beforeInstall: async () => {

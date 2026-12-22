@@ -1,4 +1,10 @@
 const repository = 'xpert-ai/xpert'
+// process.arch describes the running binary. Only Rosetta on a Mac changes
+// which native build we should offer, even if Windows also reports translation.
+function resolveUpdateTarget(platform, arch, translated) {
+  const macMigration = platform === 'darwin' && arch === 'x64' && translated === true
+  return { platform, arch: macMigration ? 'arm64' : arch, macMigration }
+}
 const channel = (arch) => `desktop-${arch}`
 function metadataName(platform, arch) {
   const suffix =
@@ -22,4 +28,4 @@ function feedFor(tag, arch, base = `https://github.com/${repository}/releases/do
     useMultipleRangeRequest: false
   }
 }
-module.exports = { repository, metadataName, mirrorBase, feedFor }
+module.exports = { repository, metadataName, mirrorBase, feedFor, resolveUpdateTarget }

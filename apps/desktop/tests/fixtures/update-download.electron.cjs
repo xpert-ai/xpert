@@ -11,7 +11,7 @@ const { MacUpdater, NoOpLogger } = require('electron-updater')
 const { ElectronAppAdapter } = require('electron-updater/out/ElectronAppAdapter')
 const { ElectronHttpExecutor } = require('electron-updater/out/electronHttpExecutor')
 const { DesktopUpdater } = require('../../electron/updates/controller.cjs')
-const { metadataName } = require('../../electron/updates/config.cjs')
+const { metadataName, resolveUpdateTarget } = require('../../electron/updates/config.cjs')
 const directory = mkdtempSync(join(tmpdir(), 'bosi-update-download-'))
 app.setPath('userData', directory)
 app.setName('Bosi update test')
@@ -24,11 +24,16 @@ app
       requests = [],
       installed = false,
       drained = false
-    const filename = `Bosi-999.0.0-mac-${process.arch}.zip`
+    // Exercise a packaged Intel channel overridden by the migration policy on
+    // a native ARM runner. This never launches an Intel binary or an installer.
+    const migrating = process.argv.includes('--simulate-rosetta')
+    const arch = migrating ? 'x64' : process.arch
+    const target = resolveUpdateTarget('darwin', arch, migrating)
+    const filename = `Bosi-999.0.0-mac-${target.arch}.zip`
     const sha512 = createHash('sha512').update(bytes).digest('base64')
     server = createServer((request, response) => {
       const [, source, asset] = new URL(request.url, 'http://localhost').pathname.split('/')
-      if (asset === metadataName('darwin', process.arch)) {
+      if (asset === metadataName('darwin', target.arch)) {
         response.setHeader('Content-Type', 'application/yaml')
         response.end(
           JSON.stringify({
@@ -62,10 +67,13 @@ app
     const feed = {
       provider: 'generic',
       url: `http://127.0.0.1:${server.address().port}/primary/`,
-      channel: `desktop-${process.arch}`
+      channel: `desktop-${target.arch}`
     }
     const configPath = join(directory, 'app-update.yml')
-    writeFileSync(configPath, JSON.stringify({ ...feed, updaterCacheDirName: 'update-cache' }))
+    writeFileSync(
+      configPath,
+      JSON.stringify({ ...feed, channel: `desktop-${arch}`, updaterCacheDirName: 'update-cache' })
+    )
     class TestAdapter extends ElectronAppAdapter {
       get version() {
         return '0.1.0'
@@ -91,6 +99,7 @@ app
       updater,
       enabled: true,
       currentVersion: '0.1.0',
+      macMigration: target.macMigration,
       getSources: async () => [
         { name: 'aliyun', latest: () => 'desktop-v999.0.0', feed: () => feed },
         {
@@ -127,7 +136,7 @@ app
     await controller.install()
     assert.equal(installed, true)
     console.log(
-      'PASS: real Electron updater feed, SHA-512 rejection on both sources, verified alternate download and explicit install handoff'
+      `PASS: real Electron updater ${arch} -> ${target.arch}, SHA-512 rejection on both sources, verified alternate download and explicit install handoff`
     )
   })
   .then(

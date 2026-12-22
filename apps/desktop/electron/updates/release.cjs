@@ -79,8 +79,25 @@ async function getReleaseSources({ platform, arch, mirrorDomain, fetcher = fetch
   return !country || country === 'CN' ? [aliyun, github] : [github, aliyun]
 }
 
-async function checkReleaseSources(sources, { checkFeed, isManual, currentVersion }) {
-  let failure
+// MacUpdater can accept an Intel ZIP on Apple silicon if the native ZIP is
+// absent. For a migration, require the single ARM64 file produced by our publisher.
+function validateMacMigration(feed, info) {
+  const file = info.files?.[0]
+  const expected = `Bosi-${info.version}-mac-arm64.zip`
+  if (
+    feed.channel !== 'desktop-arm64' ||
+    info.files?.length !== 1 ||
+    file?.url !== expected ||
+    (info.path != null && info.path !== expected) ||
+    !Number.isSafeInteger(file.size) ||
+    file.size <= 0 ||
+    !/^[A-Za-z0-9+/]{86}==$/.test(file.sha512)
+  )
+    throw new Error('Invalid Apple silicon update')
+}
+
+async function checkReleaseSources(sources, { checkFeed, isManual, currentVersion, macMigration }) {
+  let failure, manualInstaller
   for (const source of sources) {
     try {
       const tag = await source.latest()
@@ -88,6 +105,18 @@ async function checkReleaseSources(sources, { checkFeed, isManual, currentVersio
       const feed = source.feed(tag)
       const result = await checkFeed(feed)
       if (result?.updateInfo?.version !== tag.slice(9)) throw new Error('Update feed does not match release tag')
+      if (macMigration) {
+        validateMacMigration(feed, result.updateInfo)
+        const comparison = semver.compare(result.updateInfo.version, currentVersion)
+        if (comparison === 0) {
+          // Equal versions cannot be installed by the updater. Use the trusted
+          // release base, never an external URL from the feed or renderer.
+          manualInstaller ??= new URL(`Bosi-${currentVersion}-mac-arm64.dmg`, feed.url).href
+          if (source.name === 'aliyun' && isManual()) continue
+          break
+        }
+        if (comparison < 0) continue
+      }
       if (result.isUpdateAvailable) {
         const alternate = sources.find((other) => other !== source)
         return { info: result.updateInfo, feed, alternate: alternate?.feed(tag) }
@@ -104,6 +133,7 @@ async function checkReleaseSources(sources, { checkFeed, isManual, currentVersio
       failure = error
     }
   }
+  if (manualInstaller) return { manualInstaller }
   if (failure) throw failure
   return null
 }
