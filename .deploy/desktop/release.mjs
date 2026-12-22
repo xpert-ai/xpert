@@ -80,10 +80,17 @@ export function publishRelease(
   const { assets, notes } = collectAssets(directory, plan)
   const notesFile = join(directory, 'release-notes.md')
   writeFileSync(notesFile, notes)
-  // The tag lookup endpoint only guarantees published releases; list drafts too.
-  const release = JSON.parse(gh(['api', '--paginate', '--slurp', `repos/${repository}/releases?per_page=100`]))
-    .flat()
-    .find((entry) => entry.tag_name === plan.tag)
+  // Include drafts, but filter each page in gh so historical release data
+  // cannot exhaust execFileSync's stdout buffer.
+  const match = gh([
+    'api',
+    '--paginate',
+    `repos/${repository}/releases?per_page=100`,
+    '--jq',
+    `.[] | select(.tag_name == ${JSON.stringify(plan.tag)}) | {tag_name, draft, target_commitish, assets: [.assets[] | {name, digest}]}`
+  ]).trim()
+  const release = match ? JSON.parse(match) : undefined
+  if (match) assert.equal(release?.tag_name, plan.tag, 'Unexpected release lookup result')
   if (release) {
     assert.equal(release.draft, true, 'Refusing to edit a published release')
     assert.equal(release.target_commitish, plan.sha, 'Draft belongs to a different source commit')
