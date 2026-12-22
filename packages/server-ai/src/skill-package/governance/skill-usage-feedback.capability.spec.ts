@@ -105,8 +105,13 @@ describe('Skill usage and feedback Assistant capability', () => {
         for (const module of modules.splice(0)) await module.close()
         jest.restoreAllMocks()
     })
-    it('installs the plugin daily template through the required capability using the configured sandbox', async () => {
-        const { service, context } = await harness()
+    it('composes the daily template with a server sandbox even when local shell is the global default', async () => {
+        const { service, context, sandboxes, module } = await harness()
+        sandboxes.list.mockReturnValue([
+            { type: 'local-shell-sandbox', meta: {}, isAvailable: async () => true },
+            { type: 'configured-sandbox', meta: {}, isAvailable: async () => true }
+        ])
+        await expect(module.get(SandboxService).getDefaultProviderType()).resolves.toBe('local-shell-sandbox')
         const template: TXpertTemplate = {
             id: `@xpert-ai/plugin-skill-engineering:${dailyTemplate.key}`,
             key: dailyTemplate.key,
