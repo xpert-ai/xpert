@@ -81,6 +81,25 @@ describe('SandboxConversationContextService', () => {
         jest.clearAllMocks()
     })
 
+    it('authorizes a binding without a configured provider while keeping the terminal requirement', async () => {
+        conversationRepository.findOne.mockResolvedValue({
+            id: 'conversation-1',
+            createdById: 'user-1',
+            tenantId: 'tenant-1',
+            xpertId: 'xpert-1',
+            options: { sandboxEnvironmentId: 'env-1' },
+            xpert: { features: { sandbox: { enabled: true } } }
+        })
+        const input = { conversationId: 'conversation-1' }
+        await expect(service.authorizeBinding(input)).resolves.toMatchObject({
+            provider: null,
+            effectiveSandboxEnvironmentId: 'env-1'
+        })
+        await expect(service.authorizeConversation(input)).rejects.toThrow('Sandbox provider is not configured')
+        expect(commandBus.execute).not.toHaveBeenCalled()
+        expect(workAreaResolver.resolve).not.toHaveBeenCalled()
+    })
+
     it('authorizes discovery without acquiring a sandbox or resolving filesystem paths', async () => {
         conversationRepository.findOne.mockResolvedValue({
             id: 'conversation-1',
