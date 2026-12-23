@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../shared/runtime/capability-method'
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import { createHash } from 'node:crypto'
 import { DataSource } from 'typeorm'
@@ -14,6 +15,8 @@ import { VOLUME_CLIENT, VolumeClient } from '../shared/volume'
 import { Artifact, ArtifactVersion } from './entities'
 import { ArtifactContentAccess, assertArtifactAccess } from './artifact-content-access'
 import { artifactContentStorage } from './artifact-content-storage'
+
+const CapabilityMethod = capabilityMethodFor(ArtifactContentRuntimeCapability)
 
 @Injectable()
 @RuntimeCapabilityProvider(ArtifactContentRuntimeCapability)
@@ -57,6 +60,7 @@ export class ArtifactContentRuntimeService implements ArtifactContentApi {
             workspacePath: `.apps/artifact_content/${artifact.id}/${hash}`
         }
     }
+    @CapabilityMethod({ access: 'write' })
     async write(input: Parameters<ArtifactContentApi['write']>[0]) {
         const artifact = await this.authorized(input.artifactId, 'write', true)
         if (!Buffer.isBuffer(input.buffer) || input.buffer.length > 50 * 1024 * 1024)
@@ -71,6 +75,7 @@ export class ArtifactContentRuntimeService implements ArtifactContentApi {
         await location.storage.write(location.path, input.buffer)
         return ref
     }
+    @CapabilityMethod({ access: 'read' })
     async read(ref: WorkspacePortableFileReference) {
         const location = artifactContentStorage(this.volumes, ref)
         const artifact = await this.authorized(location.artifactId, 'read')

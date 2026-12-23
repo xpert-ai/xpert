@@ -1,16 +1,9 @@
 import { resourcePermission } from './capability-method'
 import { boundOperations } from './view-middleware-lease'
-import type { PluginCallerChain } from '@xpert-ai/server-core'
+import type { PluginCallerChain, ResourceScope } from '@xpert-ai/server-core'
 import type { RuntimeCapabilityReader, RuntimePermission } from '@xpert-ai/plugin-sdk'
 
-/** Authorization for one resource callback. Each invocation gets its own bindings. */
-export type ResourceScope = Readonly<
-    { projectId?: string | null } & (
-        | { operation: 'describe' }
-        | { operation: 'read' | 'write'; path: string; resourceId: string }
-        | { operation: 'session'; resourceId: string }
-    )
->
+export type { ResourceScope } from '@xpert-ai/server-core'
 
 export interface CapabilityScope {
     readonly resource?: ResourceScope

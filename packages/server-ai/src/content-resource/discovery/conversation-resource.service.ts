@@ -1,13 +1,20 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { createHash } from 'node:crypto'
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
-import type { ConversationResourcesApi, ConversationResourceScope } from '@xpert-ai/plugin-sdk'
+import {
+    ContentResourcesRuntimeCapability,
+    type ConversationResourcesApi,
+    type ConversationResourceScope
+} from '@xpert-ai/plugin-sdk'
 import type { ConversationResourceItem, ConversationResourcePage, ConversationResourceQuery } from '@xpert-ai/contracts'
 import { t } from 'i18next'
 import { ContentCatalogService } from '../catalog/content-catalog.service'
 import { ResolveConversationResourceScopeCommand } from '../../chat-group/commands/conversation-resource-scope.command'
 import { DiscoverGroupResourcesCommand } from '../../artifacts/group-references/commands/discover-group-resources.command'
 import { conversationResourceCursorSchema, conversationResourceQuerySchema } from './conversation-resource.schema'
+
+const CapabilityMethod = capabilityMethodFor(ContentResourcesRuntimeCapability, 'discovery')
 
 /** Discovery is a projection, never a Project catalog registration or an authorization fallback. */
 @Injectable()
@@ -17,6 +24,7 @@ export class ConversationResourceService implements ConversationResourcesApi {
         private readonly commands: CommandBus
     ) {}
 
+    @CapabilityMethod({ access: 'read' })
     async list(scope: ConversationResourceScope, input: ConversationResourceQuery): Promise<ConversationResourcePage> {
         const query = conversationResourceQuerySchema.parse(input)
         const audience = await this.commands.execute(new ResolveConversationResourceScopeCommand(scope))

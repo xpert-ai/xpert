@@ -1,3 +1,16 @@
+import { WorkspaceFilesRuntimeCapabilityService } from './workspace-files-runtime-capability.service'
+import { CollaborationService } from '../../collaboration/collaboration.service'
+import { AnalyticsRuntimeService } from '../../../../server/src/analytics/analytics-runtime.service'
+import { AssistantMiddlewareAccessService } from '../../xpert/middleware-access/assistant-middleware-access.service'
+import { ContentResourceService } from '../../content-resource/content-resource.service'
+import { ArtifactsService } from '../../artifacts/artifacts.service'
+import { ArtifactUseGrantsRuntime } from '../../artifacts/group-references/artifact-use-grants.runtime'
+import { AnalyticsAuthoringService } from '../../analytics/analytics-authoring.service'
+import { AnalyticsDefinitionSharingService } from '../../analytics/analytics-definition-sharing.service'
+import { KnowledgebaseDocumentsRuntimeService } from '../../knowledgebase/runtime/knowledgebase-documents-runtime.service'
+import { ArtifactContentRuntimeService } from '../../artifacts/artifact-content-runtime.service'
+import { ContentEditorsService } from '../../content-resource/content-editors.service'
+import { DataSourceRuntimeService } from '../../../../server/src/data-source/data-source-runtime.service'
 import { ForbiddenException } from '@nestjs/common'
 import { pluginCallerOwner, withPluginCaller, ViewOperations, type PluginViewInvocation } from '@xpert-ai/server-core'
 import {
@@ -43,6 +56,17 @@ function allow(key: { id: string }, ...operations: string[]): RuntimePermission 
 }
 const drafts = allow(ArtifactDraftsRuntimeCapability, 'list', 'save')
 const picker = { ...allow(ProjectAccessRuntimeCapability, 'listReadable'), assistantProjects: true as const }
+
+function database(adapter: object) {
+    const method = capabilityMethodFor<Database>({ id: DataSourceRuntimeCapability.id })
+    @RuntimeCapabilityProvider(DataSourceRuntimeCapability)
+    class Database {
+        @method({ access: 'read' }) async open() {
+            return adapter
+        }
+    }
+    return new Database()
+}
 
 function fixture(name = 'live-dashboard', key = 'live-dashboard', permissions?: RuntimePermission[]) {
     const provider = {}
@@ -128,16 +152,33 @@ function fixture(name = 'live-dashboard', key = 'live-dashboard', permissions?: 
         }
     }
     const draft = { list: jest.fn(), save: jest.fn(), publish: jest.fn(), setRecycled: jest.fn(), internal: jest.fn() }
+    const draftMethod = capabilityMethodFor<Drafts>({ id: ArtifactDraftsRuntimeCapability.id })
+    @RuntimeCapabilityProvider(ArtifactDraftsRuntimeCapability)
+    class Drafts {
+        @draftMethod({ access: 'read' }) list(...args: unknown[]) {
+            return draft.list(...args)
+        }
+        @draftMethod({ access: 'write' }) save(...args: unknown[]) {
+            return draft.save(...args)
+        }
+        @draftMethod({ access: 'write' }) publish() {
+            return draft.publish()
+        }
+        @draftMethod({ access: 'write' }) setRecycled() {
+            return draft.setRecycled()
+        }
+        internal() {
+            return draft.internal()
+        }
+    }
     const secret = jest.fn()
     root.register(ProjectAccessRuntimeCapability.id, raw)
         .register(ProjectPipelineCommandsRuntimeCapability.id, new Commands())
         .register(ProjectFilesRuntimeCapability.id, new Files())
-        .register(ArtifactDraftsRuntimeCapability.id, draft)
-        .register(AnalyticsRuntimeCapability.id, { list: jest.fn() })
+        .register(ArtifactDraftsRuntimeCapability.id, new Drafts())
+        .register(AnalyticsRuntimeCapability.id, Object.create(AnalyticsRuntimeService.prototype))
         .register(SkillEngineeringManagementRuntimeCapability.id, { register: secret })
-        .register(WorkspaceFilesRuntimeCapability.id, {
-            createScopedApi: () => ({ readBuffer: jest.fn(), uploadBuffer: jest.fn() })
-        })
+        .register(WorkspaceFilesRuntimeCapability.id, Object.create(WorkspaceFilesRuntimeCapabilityService.prototype))
         .register('platform.future.operations', { secret })
     return {
         run,
@@ -172,7 +213,10 @@ describe('View domain operations', () => {
         }
         const appData = jest.fn().mockReturnValue(storage)
         const createScopedApi = jest.fn().mockReturnValue({ appData })
-        f.root.register(WorkspaceFilesRuntimeCapability.id, { createScopedApi })
+        f.root.register(
+            WorkspaceFilesRuntimeCapability.id,
+            Object.assign(Object.create(WorkspaceFilesRuntimeCapabilityService.prototype), { createScopedApi })
+        )
         const saved = f.run({}, () => {
             const api = f.injected.require(WorkspaceFilesRuntimeCapability)
             expect(api).toBe(f.views.create().capabilities.require(WorkspaceFilesRuntimeCapability))
@@ -198,7 +242,10 @@ describe('View domain operations', () => {
         const f = fixture('example', 'editor')
         const writeRuntimeBuffer = jest.fn()
         const createScopedApi = jest.fn().mockReturnValue({ writeRuntimeBuffer })
-        f.root.register(WorkspaceFilesRuntimeCapability.id, { createScopedApi })
+        f.root.register(
+            WorkspaceFilesRuntimeCapability.id,
+            Object.assign(Object.create(WorkspaceFilesRuntimeCapabilityService.prototype), { createScopedApi })
+        )
         f.run({ ...action('save'), context: { ...context, hostType: 'project', hostId: 'p' } }, () => {
             const files = f.injected.require(WorkspaceFilesRuntimeCapability)
             const upload = (userId: string) =>
@@ -213,7 +260,10 @@ describe('View domain operations', () => {
         const f = fixture('editor', 'work')
         const ensureDocument = jest.fn()
         const createScopedApi = jest.fn().mockReturnValue({ ensureDocument })
-        f.root.register(CollaborationRuntimeCapability.id, { createScopedApi })
+        f.root.register(
+            CollaborationRuntimeCapability.id,
+            Object.assign(Object.create(CollaborationService.prototype), { createScopedApi })
+        )
         f.run({ ...action('open'), context: { ...context, hostType: 'project', hostId: 'project' } }, () => {
             const api = f.injected.require(CollaborationRuntimeCapability)
             expect(Object.keys(api)).toEqual(['ensureDocument'])
@@ -398,10 +448,10 @@ describe('View domain operations', () => {
             allow(AssistantMiddlewareAccessRuntimeCapability, 'assertAccess'),
             drafts
         ])
-        f.root.register(AssistantMiddlewareAccessRuntimeCapability.id, {
-            assertAccess: jest.fn(),
-            runAsAssistant: f.secret
-        })
+        f.root.register(
+            AssistantMiddlewareAccessRuntimeCapability.id,
+            Object.create(AssistantMiddlewareAccessService.prototype)
+        )
         f.run({ operation: ViewOperations.ReadEntry }, () => {
             expect(Object.keys(f.injected.require(AssistantMiddlewareAccessRuntimeCapability))).toEqual([
                 'assertAccess'
@@ -418,7 +468,16 @@ describe('View domain operations', () => {
             }
         ])
         const list = jest.fn().mockResolvedValue({ items: [] })
-        f.root.register(ContentResourcesRuntimeCapability.id, { discovery: { list } })
+        const discoveryMethod = capabilityMethodFor(ContentResourcesRuntimeCapability, 'discovery')
+        class Discovery {
+            @discoveryMethod({ access: 'read' }) list(...args: unknown[]) {
+                return list(...args)
+            }
+        }
+        f.root.register(
+            ContentResourcesRuntimeCapability.id,
+            Object.assign(Object.create(ContentResourceService.prototype), { discovery: new Discovery() })
+        )
         const host = {
             ...context,
             runtimeScope: {
@@ -459,22 +518,14 @@ describe('View domain operations', () => {
             allow(AnalyticsDefinitionAuthoringCapability, 'sharing.inspect', 'sharing.authorizeOrganization')
         ])
         f.root
-            .register(ArtifactsRuntimeCapability.id, {
-                getArtifactShare: jest.fn(),
-                ensureArtifactShare: jest.fn(),
-                revokeArtifactShare: jest.fn(),
-                createArtifactLink: jest.fn(),
-                archiveArtifact: jest.fn()
-            })
-            .register(ArtifactUseGrantsRuntimeCapability.id, {
-                targets: jest.fn(),
-                issued: jest.fn(),
-                offer: jest.fn(),
-                revoke: jest.fn()
-            })
-            .register(AnalyticsDefinitionAuthoringCapability.id, {
-                sharing: { inspect: jest.fn(), authorizeOrganization: jest.fn() }
-            })
+            .register(ArtifactsRuntimeCapability.id, Object.create(ArtifactsService.prototype))
+            .register(ArtifactUseGrantsRuntimeCapability.id, Object.create(ArtifactUseGrantsRuntime.prototype))
+            .register(
+                AnalyticsDefinitionAuthoringCapability.id,
+                Object.assign(Object.create(AnalyticsAuthoringService.prototype), {
+                    sharing: Object.create(AnalyticsDefinitionSharingService.prototype)
+                })
+            )
         f.run({}, () => {
             expect(Object.keys(f.injected.require(ArtifactsRuntimeCapability))).toEqual(['getArtifactShare'])
             expect(Object.keys(f.injected.require(ArtifactUseGrantsRuntimeCapability))).toEqual(['targets'])
@@ -496,7 +547,7 @@ describe('View domain operations', () => {
     })
     it('shares permissions across Views without sharing a previous callback handle', () => {
         const f = fixture('library', 'data', [drafts, allow(ArtifactContentRuntimeCapability, 'write')])
-        f.root.register(ArtifactContentRuntimeCapability.id, { write: jest.fn(), read: jest.fn() })
+        f.root.register(ArtifactContentRuntimeCapability.id, Object.create(ArtifactContentRuntimeService.prototype))
         const handle = f.run(action('save'), () => f.injected.require(ArtifactContentRuntimeCapability))
         f.run({ key: 'document', ...action('edit') }, () => {
             expect(Object.keys(f.injected.require(ArtifactContentRuntimeCapability))).toEqual(['write'])
@@ -510,13 +561,7 @@ describe('View domain operations', () => {
             allow(WorkspaceFilesRuntimeCapability, 'readBuffer', 'uploadBuffer'),
             allow(docs, 'listDocuments', 'createDocuments', 'importArchive')
         ])
-        f.root.register(docs.id, {
-            listDocuments: jest.fn(),
-            createDocuments: jest.fn(),
-            importArchive: jest.fn(),
-            deleteDocuments: jest.fn(),
-            moveDocument: jest.fn()
-        })
+        f.root.register(docs.id, Object.create(KnowledgebaseDocumentsRuntimeService.prototype))
         const fileAction = (actionKey: string) => ({ operation: ViewOperations.ExecuteFileAction, actionKey })
         f.run({}, () => {
             expect(f.injected.require(WorkspaceFilesRuntimeCapability).uploadBuffer).toBeUndefined()
@@ -531,7 +576,7 @@ describe('View domain operations', () => {
             ])
         })
         const editor = fixture('docx-editor', 'file', [allow(ContentEditorsRuntimeCapability, 'readFile', 'writeFile')])
-        editor.root.register(ContentEditorsRuntimeCapability.id, { readFile: jest.fn(), writeFile: jest.fn() })
+        editor.root.register(ContentEditorsRuntimeCapability.id, Object.create(ContentEditorsService.prototype))
         editor.run({}, () => expect(editor.injected.require(ContentEditorsRuntimeCapability).writeFile).toBeUndefined())
         editor.run(fileAction('file.save'), () =>
             expect(editor.injected.require(ContentEditorsRuntimeCapability).writeFile).toBeDefined()
@@ -541,10 +586,10 @@ describe('View domain operations', () => {
         const f = fixture('code-review', 'code_review.workspace')
         for (const key of [ActorTokenRuntimeCapability, ConnectorRuntimeCapability, AgentInvocationRuntimeCapability])
             f.root.register(key.id, { operation: f.secret })
-        f.root.register(AssistantMiddlewareAccessRuntimeCapability.id, {
-            assertAccess: jest.fn(),
-            runAsAssistant: f.secret
-        })
+        f.root.register(
+            AssistantMiddlewareAccessRuntimeCapability.id,
+            Object.create(AssistantMiddlewareAccessService.prototype)
+        )
         f.run(action('repository.save'), () => {
             for (const reader of [f.injected, f.views.create().capabilities]) {
                 for (const key of [
@@ -589,18 +634,50 @@ describe('View domain operations', () => {
             expect(ensure).toHaveBeenCalledTimes(1)
         })
     })
+    it('never exports raw database open or management outside an authorized DB Studio callback', () => {
+        const f = fixture('external', 'ordinary', [allow(DataSourceRuntimeCapability, 'open', 'list', 'assertManage')])
+        f.root.register(DataSourceRuntimeCapability.id, Object.create(DataSourceRuntimeService.prototype))
+        for (const grant of [{}, action('transaction'), { ...action('transaction'), key: 'db_studio_workbench' }]) {
+            f.run(grant, () => expect(Object.keys(f.injected.require(DataSourceRuntimeCapability))).toEqual(['list']))
+        }
+    })
+
+    it('rejects a service with only SDK metadata, a shadowed method and a substituted group', () => {
+        const f = fixture()
+        @RuntimeCapabilityProvider(ArtifactContentRuntimeCapability)
+        class Bare {
+            read() {
+                return 'private'
+            }
+        }
+        for (const provider of [
+            new Bare(),
+            Object.assign(Object.create(ArtifactContentRuntimeService.prototype), { read: jest.fn() })
+        ]) {
+            f.root.register(ArtifactContentRuntimeCapability.id, provider)
+            f.run({}, () => expect(f.injected.has(ArtifactContentRuntimeCapability)).toBe(false))
+        }
+        f.root.register(
+            AnalyticsDefinitionAuthoringCapability.id,
+            Object.assign(Object.create(AnalyticsAuthoringService.prototype), {
+                sharing: { inspect: jest.fn() }
+            })
+        )
+        f.run({}, () => expect(f.injected.require(AnalyticsDefinitionAuthoringCapability).sharing).toBeUndefined())
+    })
+
     it('keeps a retained database transaction bound to one loader registration', async () => {
         const key = 'db_studio_workbench'
         const permissions = [allow(DataSourceRuntimeCapability, 'open')]
         const f = fixture('db-studio', key, permissions)
         const other = fixture('db-studio', key, permissions)
         const limited = fixture('db-studio', key, [allow(DataSourceRuntimeCapability, 'list')])
-        limited.root.register(DataSourceRuntimeCapability.id, { list: jest.fn(), open: jest.fn() })
+        limited.root.register(DataSourceRuntimeCapability.id, Object.create(DataSourceRuntimeService.prototype))
         limited.run(action('transaction'), () =>
             expect(limited.injected.require(DataSourceRuntimeCapability).open).toBeUndefined()
         )
         const db = { transaction: jest.fn(), query: jest.fn(), close: jest.fn() }
-        f.root.register(DataSourceRuntimeCapability.id, { open: async () => db })
+        f.root.register(DataSourceRuntimeCapability.id, database(db))
         const session = await f.run(action('transaction'), async () => {
             const handle = await f.injected.require(DataSourceRuntimeCapability).open({ actor, dataSourceId: 'db' })
             await handle.transaction('begin')
@@ -616,7 +693,7 @@ describe('View domain operations', () => {
     it('keeps explicit database transactions usable only under a freshly authorized matching callback', async () => {
         const f = fixture('db-studio', 'db_studio_workbench')
         const db = { transaction: jest.fn(), query: jest.fn(), close: jest.fn() }
-        f.root.register(DataSourceRuntimeCapability.id, { open: async () => db })
+        f.root.register(DataSourceRuntimeCapability.id, database(db))
         const open = () => f.injected.require(DataSourceRuntimeCapability).open({ actor, dataSourceId: 'db' })
         const one = await f.run({}, open)
         await expect(f.run(action('transaction'), () => one.transaction('begin'))).rejects.toThrow()

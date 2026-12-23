@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../shared/runtime/capability-method'
 import { ForbiddenException, HttpException, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
@@ -39,6 +40,8 @@ const registrationSchema = selectionSchema
     .strict()
 const mcpSchema = z.object({ servers: z.record(z.unknown()).optional(), mcpServers: z.record(z.unknown()).optional() })
 type Candidate = AnalyticsAuthoringCandidate & { connection: AnalyticsAuthoringConnection }
+
+const CapabilityMethod = capabilityMethodFor(AnalyticsDefinitionAuthoringCapability)
 
 @Injectable()
 @RuntimeCapabilityProvider(AnalyticsDefinitionAuthoringCapability)
@@ -144,6 +147,7 @@ export class AnalyticsAuthoringService implements AnalyticsDefinitionAuthoringAp
             }))
         })
     }
+    @CapabilityMethod({ access: 'read' })
     async catalog(scope: AnalyticsAuthoringScope) {
         await this.authorize(scope)
         const result: AnalyticsAuthoringCandidate[] = []
@@ -224,6 +228,7 @@ export class AnalyticsAuthoringService implements AnalyticsDefinitionAuthoringAp
             controller.abort()
         }
     }
+    @CapabilityMethod({ access: 'read' })
     inspect(scope: AnalyticsAuthoringScope, selection: AnalyticsAuthoringSelection, input: Record<string, JSONValue>) {
         return this.run(scope, selection, async ({ authoring }, invoke) => ({
             inspectSchema: authoring.inspectSchema,
@@ -232,6 +237,7 @@ export class AnalyticsAuthoringService implements AnalyticsDefinitionAuthoringAp
             metadata: await invoke((context) => authoring.inspect(analyticsOptionsSchema.parse(input), context))
         }))
     }
+    @CapabilityMethod({ access: 'write' })
     async register(scope: AnalyticsAuthoringScope, original: AnalyticsDefinitionRegistration) {
         const input = registrationSchema.parse(original)
         const selection = { providerId: input.providerId, connectionKey: input.connectionKey }

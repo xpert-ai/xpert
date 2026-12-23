@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../shared/runtime/capability-method'
 import { VIEW_RUNTIME_FACTORY } from '@xpert-ai/server-core'
 import { ScopedViewRuntimeFactory } from '../shared/runtime/caller-capabilities'
 import { ContentIdentityService } from './content-identity.service'
@@ -13,6 +14,8 @@ import { RuntimeCapabilityProvider } from '../shared/runtime/runtime-capability-
 import { ContentCatalogService } from './catalog/content-catalog.service'
 import { ConversationResourceService } from './discovery/conversation-resource.service'
 
+const CapabilityMethod = capabilityMethodFor(ContentResourcesRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(ContentResourcesRuntimeCapability)
 export class ContentResourceService implements ContentResourcesApi {
@@ -24,6 +27,7 @@ export class ContentResourceService implements ContentResourcesApi {
         @Inject(VIEW_RUNTIME_FACTORY) private readonly views?: ScopedViewRuntimeFactory
     ) {}
 
+    @CapabilityMethod({ access: 'read' })
     async authorize(input: ContentResourceRequest) {
         const principal = await this.identities.principal(input.actor)
         let provider

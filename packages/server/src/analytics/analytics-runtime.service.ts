@@ -1,4 +1,5 @@
 // All source kinds share the same deadline, actor check, provider dispatch and post-query revalidation.
+import { capabilityMethodFor } from '../plugin/capability-method'
 import { Inject, Injectable } from '@nestjs/common'
 import { ActorTokenRuntimeService } from '../actor-token/actor-token-runtime.service'
 import { withAnalyticsActorToken } from './analytics-actor-token'
@@ -45,6 +46,8 @@ import { AnalyticsResultCache, analyticsCacheKey } from './analytics-result-cach
 
 /** Only platform modules supply resource adapters. Plugin providers cannot supply source options or ACLs. */
 export const ANALYTICS_SOURCE_RESOLVERS = Symbol('ANALYTICS_SOURCE_RESOLVERS')
+const CapabilityMethod = capabilityMethodFor(AnalyticsRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(AnalyticsRuntimeCapability)
 export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
@@ -62,6 +65,7 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 			throw new Error('Duplicate analytics source resolver')
 	}
 
+	@CapabilityMethod({ access: 'read' })
 	async list(actor: DataSourceActor): Promise<AnalyticsSourceSummary[]> {
 		authorizeAnalyticsActor(actor)
 		const sources: AnalyticsSourceSummary[] = []
@@ -96,6 +100,7 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 		return sources
 	}
 
+	@CapabilityMethod({ access: 'read' })
 	async discover(actor: DataSourceActor, input: AnalyticsDiscoveryRequest) {
 		authorizeAnalyticsActor(actor)
 		const parsed = analyticsDiscoveryRequestSchema.safeParse(input)
@@ -192,6 +197,7 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 		return selected.project(result)
 	}
 
+	@CapabilityMethod({ access: 'read' })
 	async query(actor: DataSourceActor, input: AnalyticsQueryRequest, execution?: AnalyticsQueryExecution) {
 		authorizeAnalyticsActor(actor)
 		const parsed = analyticsQueryRequestSchema.safeParse(input)

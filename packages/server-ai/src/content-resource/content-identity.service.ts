@@ -44,6 +44,7 @@ export class ContentIdentityService implements ContentIdentitiesApi {
         return { ...actor, groupIds: groups.map(({ id }) => id) }
     }
 
+    @CapabilityMethod({ access: 'read' })
     async directory(actor: ContentActor, query: string) {
         await this.principal(actor)
         const search = `%${query.slice(0, 100).replace(/[\\%_]/g, '')}%`

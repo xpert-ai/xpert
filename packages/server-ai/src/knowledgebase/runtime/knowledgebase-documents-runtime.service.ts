@@ -61,6 +61,7 @@ export class KnowledgebaseDocumentsRuntimeService implements KnowledgebaseDocume
         @Inject(KnowledgeUploadSessionsService) readonly uploads: KnowledgeUploadSessionsApi
     ) {}
 
+    @CapabilityMethod({ access: 'read' })
     async getProcessingOptions(
         input: KnowledgebaseProcessingOptionsInput
     ): Promise<KnowledgebaseProcessingOptionsResult> {
@@ -72,18 +73,22 @@ export class KnowledgebaseDocumentsRuntimeService implements KnowledgebaseDocume
         return this.commandBus.execute(new UploadKnowledgebaseDocumentFileCommand(input))
     }
 
+    @CapabilityMethod({ access: 'read' })
     async listDocuments(input: KnowledgebaseListDocumentsInput): Promise<KnowledgebaseListDocumentsResult> {
         return this.commandBus.execute(new ListKnowledgebaseDocumentsCommand(input))
     }
 
+    @CapabilityMethod({ access: 'write' })
     async createFolder(input: KnowledgebaseCreateFolderInput): Promise<KnowledgebaseCreateFolderResult> {
         return this.commandBus.execute(new CreateKnowledgebaseFolderCommand(input))
     }
 
+    @CapabilityMethod({ access: 'write' })
     async moveDocument(input: KnowledgebaseMoveDocumentInput): Promise<KnowledgebaseMoveDocumentResult> {
         return this.commandBus.execute(new MoveKnowledgebaseDocumentCommand(input))
     }
 
+    @CapabilityMethod({ access: 'write' })
     async importArchive(input: KnowledgebaseImportArchiveInput): Promise<KnowledgebaseImportArchiveResult> {
         return this.commandBus.execute(new ImportKnowledgebaseArchiveCommand(input))
     }
@@ -112,14 +117,17 @@ export class KnowledgebaseDocumentsRuntimeService implements KnowledgebaseDocume
         return this.commandBus.execute(new DeleteKnowledgebaseDocumentsCommand(input))
     }
 
+    @CapabilityMethod({ access: 'read' })
     async readText(input: KnowledgebaseReadTextInput): Promise<KnowledgebaseReadTextResult> {
         return this.commandBus.execute(new ReadKnowledgebaseDocumentTextCommand(input))
     }
 
+    @CapabilityMethod({ access: 'read' })
     async readSource(input: KnowledgebaseReadSourceInput): Promise<KnowledgebaseReadSourceResult> {
         return this.commandBus.execute(new ReadKnowledgebaseDocumentSourceCommand(input))
     }
 
+    @CapabilityMethod({ access: 'read' })
     async readImage(input: KnowledgebaseReadImageInput): Promise<KnowledgebaseReadImageResult> {
         return this.commandBus.execute(new ReadKnowledgebaseDocumentImageCommand(input))
     }

@@ -3,7 +3,31 @@ import type { ResourceScope } from './capability-binding-registry'
 import type { WorkspaceFilesApi, WorkspaceFileScope } from '@xpert-ai/plugin-sdk'
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { t } from 'i18next'
-import type { WorkspaceFilesRuntimeDefaults } from './workspace-files-runtime-capability.service'
+
+/**
+ * Runtime workspace defaults captured from the current Agent execution.
+ *
+ * These values let plugin code pass simple paths while the platform supplies
+ * tenant, user, project/Xpert scope, and sandbox workspace root information.
+ */
+export type WorkspaceFilesRuntimeDefaults = WorkspaceFileScope & {
+    conversationId?: string | null
+    workspaceRoot?: string | null
+    workspacePath?: string | null
+}
+
+/**
+ * Internal, server-only source evidence used by Sandbox Jobs when a system
+ * Runtime Provider supports read-only seekable inputs.
+ */
+export type WorkspaceReadOnlyFileSource = {
+    serverPath: string
+    hostPath: string
+    size: number
+    mtimeMs: number
+    device: number
+    inode: number
+}
 
 function normalizeOptionalString(value: unknown) {
     return typeof value === 'string' && value.trim() ? value.trim() : undefined

@@ -3,6 +3,7 @@ import type { CollaborationRuntimeDefaults } from './resource-collaboration'
 import { ScopedViewRuntimeFactory, withDocumentFiles } from '../shared/runtime/caller-capabilities'
 import { WorkspaceFilesRuntimeCapabilityService } from '../shared/runtime/workspace-files-runtime-capability.service'
 import {
+    type CollaborationSession,
     toRecord,
     collaborationScopeKey,
     scopeColumns,
@@ -46,7 +47,6 @@ import {
     type MigrateCollaborationDocumentInput,
     type ApplyCollaborationUpdateResult,
     type CollaborationApi,
-    type CollaborationEngine,
     type CollaborationDocumentRecord,
     type CollaborationDocumentState,
     type CollaborationPresencePatch,
@@ -92,19 +92,7 @@ const MATERIALIZATION_PLUGIN = '@xpert-ai/platform'
 
 export type { CollaborationRuntimeDefaults } from './resource-collaboration'
 
-/** Server-side session record; only the hash of `clientKey` is retained. */
-export type CollaborationSession = CollaborationScope & {
-    sessionId: string
-    clientKeyHash: string
-    schemaVersion?: number
-    engine?: CollaborationEngine
-    documentId: string
-    providerKey: string
-    resourceId: string
-    access: 'read' | 'write'
-    actor: ICollaborationActor
-    expiresAt: number
-}
+export type { CollaborationSession } from './collaboration-records'
 
 /** Cross-node message envelope shared through Redis and the local gateway event bus. */
 export type CollaborationBroadcast =
@@ -190,15 +178,19 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
     ensureDocument(input: EnsureCollaborationDocumentInput) {
         return this.api.ensureDocument(input)
     }
+    @CapabilityMethod({ access: 'read' })
     getDocument(input: GetCollaborationDocumentInput) {
         return this.api.getDocument(input)
     }
+    @CapabilityMethod({ access: 'read' })
     getDocumentState(input: GetCollaborationDocumentStateInput) {
         return this.api.getDocumentState(input)
     }
+    @CapabilityMethod({ access: 'write' })
     migrateDocument(input: MigrateCollaborationDocumentInput) {
         return this.api.migrateDocument(input)
     }
+    @CapabilityMethod({ access: 'write' })
     applyUpdate(input: ApplyCollaborationUpdateInput) {
         return this.api.applyUpdate(input)
     }
@@ -206,6 +198,7 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
     createSession(input: CreateCollaborationSessionInput) {
         return this.api.createSession(input)
     }
+    @CapabilityMethod({ access: 'read' })
     listPresence(input: { documentId: string }) {
         return this.api.listPresence(input)
     }
@@ -215,12 +208,14 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
     removeVirtualPresence(input: { documentId: string; presenceId?: string | null; actorKey?: string | null }) {
         return this.api.removeVirtualPresence(input)
     }
+    @CapabilityMethod({ access: 'write' })
     archiveDocument(input: GetCollaborationDocumentInput) {
         return this.api.archiveDocument(input)
     }
     restoreDocument(input: GetCollaborationDocumentInput & { expectedSequence?: number }) {
         return this.api.restoreDocument(input)
     }
+    @CapabilityMethod({ access: 'write' })
     deleteDocument(input: GetCollaborationDocumentInput) {
         return this.api.deleteDocument(input)
     }

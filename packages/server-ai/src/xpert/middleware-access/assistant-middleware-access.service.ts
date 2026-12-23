@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { AssistantPrincipalAccessService } from '../assistant-principal/assistant-principal-access.service'
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -16,6 +17,8 @@ import { PublishedXpertAccessService } from '../published-access/index'
 import { Xpert } from '../xpert.entity'
 import { ProjectAccessRuntimeService } from '../../xpert-project/services/project-access-runtime.service'
 import { requireAssistantMiddleware } from './assistant-middleware'
+
+const CapabilityMethod = capabilityMethodFor(AssistantMiddlewareAccessRuntimeCapability)
 
 @Injectable()
 @RuntimeCapabilityProvider(AssistantMiddlewareAccessRuntimeCapability)
@@ -48,6 +51,7 @@ export class AssistantMiddlewareAccessService implements AssistantMiddlewareAcce
         return runWithExecutionIdentity(identity, work)
     }
 
+    @CapabilityMethod({ access: 'read' })
     async assertAccess(input: Parameters<AssistantMiddlewareAccessApi['assertAccess']>[0]): Promise<void> {
         const { actor, assistantId, scope } = input
         if (!actor.tenantId || !actor.organizationId || !actor.userId) {

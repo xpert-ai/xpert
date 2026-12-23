@@ -1,5 +1,7 @@
+import { viewDefaults, type ViewBinding } from '../shared/runtime/view-domain-bindings'
+import type { CollaborationService } from './collaboration.service'
 import { ForbiddenException } from '@nestjs/common'
-import type { CollaborationApi, CollaborationScope } from '@xpert-ai/plugin-sdk'
+import { CollaborationRuntimeCapability, type CollaborationApi, type CollaborationScope } from '@xpert-ai/plugin-sdk'
 import type { ResourceScope } from '../shared/runtime/capability-binding-registry'
 
 /** Identity and scope inherited by a runtime-scoped Collaboration API instance. */
@@ -43,6 +45,19 @@ export function resourceCollaboration(
             if (!documentId || input.documentId !== documentId || input.access !== 'read')
                 throw new ForbiddenException()
             return api.createSession({ documentId, access: 'read' })
+        }
+    }
+}
+
+export const collaborationView: ViewBinding = {
+    adapt(scope) {
+        const service = scope.parent.get<CollaborationService>(CollaborationRuntimeCapability.id)
+        const api = service?.createScopedApi(viewDefaults(scope))
+        if (!api) return
+        return {
+            source: scope.resource
+                ? resourceCollaboration(api, scope.resource, scope.permission?.operations ?? [])
+                : api
         }
     }
 }

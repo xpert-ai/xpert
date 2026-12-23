@@ -14,7 +14,12 @@ import {
     normalizeUploadFolder,
     resolveWorkspaceVolumeScopeError
 } from './workspace-files-runtime-paths'
-import { applyRuntimeScopeDefaults, normalizeRequiredWorkspaceFilePath } from './workspace-files-runtime-scope'
+import {
+    applyRuntimeScopeDefaults,
+    normalizeRequiredWorkspaceFilePath,
+    type WorkspaceFilesRuntimeDefaults,
+    type WorkspaceReadOnlyFileSource
+} from './workspace-files-runtime-scope'
 import {
     BadRequestException,
     ForbiddenException,
@@ -95,30 +100,7 @@ const CapabilityMethod = capabilityMethodFor(WorkspaceFilesRuntimeCapability)
 const WORKSPACE_FILES_SOURCE = 'platform.workspace.files'
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-/**
- * Runtime workspace defaults captured from the current Agent execution.
- *
- * These values let plugin code pass simple paths while the platform supplies
- * tenant, user, project/Xpert scope, and sandbox workspace root information.
- */
-export type WorkspaceFilesRuntimeDefaults = WorkspaceFileScope & {
-    conversationId?: string | null
-    workspaceRoot?: string | null
-    workspacePath?: string | null
-}
-
-/**
- * Internal, server-only source evidence used by Sandbox Jobs when a system
- * Runtime Provider supports read-only seekable inputs.
- */
-export type WorkspaceReadOnlyFileSource = {
-    serverPath: string
-    hostPath: string
-    size: number
-    mtimeMs: number
-    device: number
-    inode: number
-}
+export type { WorkspaceFilesRuntimeDefaults, WorkspaceReadOnlyFileSource } from './workspace-files-runtime-scope'
 
 @Injectable()
 @RuntimeCapabilityProvider(WorkspaceFilesRuntimeCapability)
@@ -205,6 +187,7 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
         }
     }
 
+    @CapabilityMethod({ access: 'read' })
     appData(options: WorkspaceAppDataOptions): WorkspaceStorage {
         return createWorkspaceAppData(
             {},
@@ -333,6 +316,7 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
         }
     }
 
+    @CapabilityMethod({ access: 'write' })
     async understandFile(input: WorkspaceUnderstandFileInput): Promise<WorkspaceUnderstoodFile> {
         const filePath = normalizeRequiredWorkspaceFilePath(input.filePath)
         assertPublicWorkspacePath(filePath)
@@ -394,6 +378,7 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
             : work()
     }
 
+    @CapabilityMethod({ access: 'read' })
     async getUnderstandingStatus(input: WorkspaceUnderstandingStatusInput): Promise<WorkspaceUnderstandingStatus> {
         return this.withUnderstandingActor(input, () => this.understandingStatus(input))
     }
@@ -427,6 +412,7 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
         })
     }
 
+    @CapabilityMethod({ access: 'read' })
     async validateUnderstandingReferences(
         input: WorkspaceValidateUnderstandingReferencesInput
     ): Promise<WorkspaceValidatedUnderstandingReference[]> {
@@ -451,6 +437,7 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
     }
 
     /** Page the existing parsed chunks after verifying FileAsset workspace visibility. */
+    @CapabilityMethod({ access: 'read' })
     async listUnderstandingChunks(
         input: WorkspaceListUnderstandingChunksInput
     ): Promise<WorkspaceUnderstandingChunkPage> {
@@ -477,6 +464,7 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
     }
 
     /** Search the platform FileChunk index; no plugin-side embeddings are created. */
+    @CapabilityMethod({ access: 'read' })
     async searchUnderstandingChunks(
         input: WorkspaceSearchUnderstandingChunksInput
     ): Promise<WorkspaceUnderstandingChunk[]> {
@@ -495,22 +483,26 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
     }
 
     /** Resolve a locator without Agent-specific defaults. Prefer scoped APIs in middleware runtimes. */
+    @CapabilityMethod({ access: 'read' })
     async resolveRuntimeReference(input: WorkspaceFileLocator): Promise<WorkspacePortableFileReference> {
         return this.resolveRuntimeReferenceWithDefaults(input, {})
     }
 
     /** Read a runtime locator without Agent-specific defaults. Prefer scoped APIs in middleware runtimes. */
+    @CapabilityMethod({ access: 'read' })
     async readRuntimeBuffer(input: WorkspaceFileLocator): Promise<WorkspaceRuntimeFileBuffer> {
         return this.readRuntimeBufferWithDefaults(input, {})
     }
 
     /** Write bytes without Agent-specific defaults. Prefer scoped APIs in middleware runtimes. */
+    @CapabilityMethod({ access: 'write' })
     async writeRuntimeBuffer(
         input: WorkspaceRuntimeWriteInput
     ): Promise<WorkspaceFile & { reference: WorkspacePortableFileReference }> {
         return this.writeRuntimeBufferWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'read' })
     async readBuffer(input: WorkspaceFileReference): Promise<WorkspaceFileBuffer> {
         const filePath = normalizeRequiredWorkspaceFilePath(input.filePath)
         if (filePath.startsWith('.apps/artifact_content/')) {
@@ -541,6 +533,7 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
      * Resolve one workspace file for browser preview or download without
      * loading the file bytes into the API process.
      */
+    @CapabilityMethod({ access: 'read' })
     async resolveFile(input: WorkspaceFileReference): Promise<WorkspaceFile> {
         const filePath = normalizeRequiredWorkspaceFilePath(input.filePath)
         assertPublicWorkspacePath(filePath)
@@ -601,6 +594,7 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
         }
     }
 
+    @CapabilityMethod({ access: 'write' })
     async deleteFile(input: WorkspaceFileReference): Promise<void> {
         return this.withWorkspaceScope(input, 'delete', (scope) => this.removeFile(input, scope))
     }

@@ -1,197 +1,16 @@
 import { ForbiddenException } from '@nestjs/common'
-import { ViewOperations } from '@xpert-ai/server-core'
-import {
-    type RuntimeCapabilityKey,
-    AssistantMiddlewareAccessRuntimeCapability,
-    WorkbenchDecisionCapability,
-    AnalyticsRuntimeCapability,
-    AnalyticsDefinitionAuthoringCapability,
-    ArtifactUseGrantsRuntimeCapability,
-    ArtifactLibraryRuntimeCapability,
-    ArtifactDraftsRuntimeCapability,
-    ArtifactContentRuntimeCapability,
-    ArtifactsRuntimeCapability,
-    AssistantTaskRuntimeCapability,
-    KnowledgebaseRuntimeCapability,
-    KnowledgebaseDocumentsRuntimeCapability,
-    KnowledgebaseProvisioningRuntimeCapability,
-    KnowledgeGraphRuntimeCapability,
-    EvolutionRuntimeCapability,
-    EvolutionBaselineRuntimeCapability,
-    EvolutionChangeRuntimeCapability,
-    ContentResourcesRuntimeCapability,
-    ContentReferencesRuntimeCapability,
-    ContentEditorsRuntimeCapability,
-    ContentDocumentsRuntimeCapability,
-    ConnectorDocumentsRuntimeCapability,
-    CollaborationRuntimeCapability,
-    SandboxJobsRuntimeCapability,
-    WorkspaceFilesRuntimeCapability,
-    FileRuntimeCapability,
-    DataSourceRuntimeCapability
-} from '@xpert-ai/plugin-sdk'
+import { capabilityMethodsOf, ViewOperations } from '@xpert-ai/server-core'
+import type { RuntimeCapabilityKey } from '@xpert-ai/plugin-sdk'
 import type { CapabilityBinding, CapabilityScope } from './capability-binding-registry'
 import { boundOperations } from './view-middleware-lease'
-import { bindDiscovery, resourceEditors } from './view-content-bindings'
-import { resourceSnapshot } from './workspace-files-runtime-scope'
-import { resourceCollaboration } from '../../collaboration/resource-collaboration'
-import type { CollaborationService } from '../../collaboration/collaboration.service'
-import type { WorkspaceFilesRuntimeCapabilityService } from './workspace-files-runtime-capability.service'
-import { viewDatabase } from './view-database'
 
-type Operation<T> = {
-    [K in keyof T & string]-?: NonNullable<T[K]> extends (...args: never[]) => unknown
-        ? K
-        : NonNullable<T[K]> extends object
-          ? `${K}.${keyof NonNullable<T[K]> & string}`
-          : never
-}[keyof T & string]
-function surface<T>(key: RuntimeCapabilityKey<T>, read: Operation<T>[], write: Operation<T>[] = []) {
-    return [key.id, { read, write }] as const
-}
-
-// The host owns the public method surface. Requests can only narrow it, never export a Nest instance.
-const surfaces = new Map<string, { read: readonly string[]; write: readonly string[] }>([
-    surface(AssistantMiddlewareAccessRuntimeCapability, ['assertAccess']),
-    surface(WorkbenchDecisionCapability, [], ['submit']),
-    surface(AnalyticsRuntimeCapability, ['list', 'query', 'discover']),
-    surface(
-        AnalyticsDefinitionAuthoringCapability,
-        ['catalog', 'inspect', 'sharing.inspect'],
-        ['register', 'sharing.authorizeOrganization']
-    ),
-    surface(ArtifactUseGrantsRuntimeCapability, ['analysisOptions', 'targets', 'issued'], ['offer', 'revoke']),
-    surface(ArtifactLibraryRuntimeCapability, ['open'], ['add', 'revoke', 'share', 'selectVersion']),
-    surface(ArtifactDraftsRuntimeCapability, ['get', 'list'], ['save', 'publish', 'setRecycled']),
-    surface(ArtifactContentRuntimeCapability, ['read'], ['write']),
-    surface(
-        ArtifactsRuntimeCapability,
-        [
-            'getArtifact',
-            'findArtifactBySource',
-            'listArtifactVersions',
-            'listArtifacts',
-            'getArtifactShare',
-            'readArtifactVersion',
-            'listArtifactShareRecipients',
-            'createSignedPreviewLink'
-        ],
-        [
-            'createArtifact',
-            'createArtifactVersion',
-            'createArtifactLink',
-            'ensureArtifactVersion',
-            'ensureArtifactShare',
-            'updateArtifactLinkAccess',
-            'revokeArtifactShare',
-            'revokeArtifactLink',
-            'archiveArtifact',
-            'deleteArtifact'
-        ]
-    ),
-    surface(
-        AssistantTaskRuntimeCapability,
-        [
-            'getTaskStatus',
-            'listCorrelatedExecutions',
-            'listExternalAssistantBindings',
-            'getPublishedContext',
-            'resolvePublishedAgent',
-            'assertExternalAssistantBinding'
-        ],
-        ['cancelTask', 'preparePipelineTask', 'startTask']
-    ),
-    surface(
-        KnowledgebaseRuntimeCapability,
-        ['list', 'query', 'get', 'getAccess', 'search'],
-        ['writeChunk', 'deleteChunks']
-    ),
-    surface(
-        KnowledgebaseDocumentsRuntimeCapability,
-        ['getProcessingOptions', 'readText', 'readSource', 'listDocuments', 'getDocumentStatus', 'readImage'],
-        [
-            'createFolder',
-            'uploadFile',
-            'importArchive',
-            'createDocuments',
-            'startProcessing',
-            'deleteDocuments',
-            'moveDocument'
-        ]
-    ),
-    surface(KnowledgebaseProvisioningRuntimeCapability, [], ['ensure', 'connectAgent']),
-    surface(KnowledgeGraphRuntimeCapability, ['status', 'queryEntities', 'readNeighborhood'], ['publish']),
-    surface(EvolutionRuntimeCapability, ['getCapabilityVersion', 'getCapabilityBundle', 'resolveExecutionPlan']),
-    surface(EvolutionBaselineRuntimeCapability, ['inspect'], ['publish']),
-    surface(EvolutionChangeRuntimeCapability, ['get', 'list'], ['prepare', 'decide', 'publish']),
-    surface(
-        ContentResourcesRuntimeCapability,
-        [
-            'authorize',
-            'identities.principal',
-            'identities.directory',
-            'catalog.coverage',
-            'catalog.get',
-            'catalog.list',
-            'catalog.types',
-            'catalog.projectText',
-            'discovery.list'
-        ],
-        ['catalog.create', 'catalog.mutate', 'catalog.refresh', 'catalog.register']
-    ),
-    surface(ContentReferencesRuntimeCapability, ['list', 'resolve'], ['upload']),
-    surface(
-        ContentEditorsRuntimeCapability,
-        ['list', 'preferences', 'read', 'resolve', 'resolveFile', 'readFile'],
-        ['setPreference', 'prepare', 'createSession', 'write', 'writeFile']
-    ),
-    surface(
-        ContentDocumentsRuntimeCapability,
-        ['list', 'get', 'preview', 'history', 'hierarchy', 'comments', 'proposals', 'validateImport'],
-        ['createChild', 'session', 'update', 'checkpoint', 'register', 'setDeleted', 'move', 'relocate']
-    ),
-    surface(ConnectorDocumentsRuntimeCapability, ['sources', 'search', 'read']),
-    surface(
-        CollaborationRuntimeCapability,
-        ['getDocument', 'getDocumentState', 'listPresence'],
-        [
-            'ensureDocument',
-            'createSession',
-            'migrateDocument',
-            'notifyRevision',
-            'deleteDocument',
-            'archiveDocument',
-            'applyUpdate'
-        ]
-    ),
-    surface(SandboxJobsRuntimeCapability, ['getActionHealth', 'getJob'], ['cancel']),
-    surface(
-        WorkspaceFilesRuntimeCapability,
-        [
-            'resolveFile',
-            'readBuffer',
-            'readRuntimeBuffer',
-            'resolveRuntimeReference',
-            'getUnderstandingStatus',
-            'listUnderstandingChunks',
-            'searchUnderstandingChunks',
-            'validateUnderstandingReferences',
-            'appData'
-        ],
-        ['uploadBuffer', 'writeRuntimeBuffer', 'understandFile', 'deleteFile']
-    ),
-    surface(FileRuntimeCapability, ['resolveFile']),
-    surface(DataSourceRuntimeCapability, ['list'])
-])
-
-// Derive file and collaboration defaults from the authorized host. The raw binding method is never exported.
-function viewSource({ id, parent, chain, resource, permission }: CapabilityScope): object | undefined {
+export function viewDefaults({ chain, resource }: CapabilityScope) {
     const { userId, tenantId, organizationId, view } = chain[0]
     const context = view?.context
     if (!context) return undefined
     const projectId =
         resource?.projectId ?? (context.hostType === 'project' ? context.hostId : context.runtimeScope?.projectId)
-    const defaults = {
+    return {
         userId,
         tenantId,
         organizationId,
@@ -200,51 +19,55 @@ function viewSource({ id, parent, chain, resource, permission }: CapabilityScope
         xpertId: context.hostType === 'agent' ? context.hostId : undefined,
         conversationId: context.runtimeScope?.conversationId
     }
-    if (id === CollaborationRuntimeCapability.id) {
-        const api = parent.get<CollaborationService>(id)?.createScopedApi(defaults)
-        return api && resource ? resourceCollaboration(api, resource, permission?.operations ?? []) : api
-    }
-    if (id === WorkspaceFilesRuntimeCapability.id) {
-        const service = parent.get<WorkspaceFilesRuntimeCapabilityService>(id)
-        const files = context.runtimeScope?.workspaceFiles
-        const api = service?.createScopedApi({
-            ...defaults,
-            catalog: files?.catalog,
-            scopeId: files?.scopeId,
-            isolateByUser: files?.isolateByUser
-        })
-        return api && resource ? resourceSnapshot(api, resource) : api
-    }
-    if (resource && id === ContentEditorsRuntimeCapability.id) {
-        const editors = parent.get(ContentEditorsRuntimeCapability)
-        return editors?.list && resourceEditors(editors, resource)
-    }
-    return parent.get<object>(id)
 }
 
-function bind(scope: CapabilityScope) {
+// Guarded operations enforce their own scope, including cross-project discovery and database transactions.
+type ViewSource = { source?: object; guarded?: object }
+
+export interface ViewBinding {
+    entry?: boolean
+    download?: readonly string[]
+    adapt?(scope: CapabilityScope, action: boolean): ViewSource | undefined
+}
+
+export function viewDomainBindings(entries: [RuntimeCapabilityKey<unknown>, ViewBinding?][]): CapabilityBinding[] {
+    const domains = new Map(
+        entries.map(([key, options]) => [key.id, { ...options, download: options?.download?.slice() }])
+    )
+    const ids = [...domains.keys()]
+    // Nested SDK keys share a namespace, but every provider needs an exact registration.
+    function bind(scope: CapabilityScope) {
+        const domain = domains.get(scope.id)
+        return domain && bindView(scope, domain)
+    }
+    return ids
+        .filter((id) => !ids.some((parent) => id.startsWith(parent + '.')))
+        .map((namespace) => ({ namespace, bind }))
+}
+
+function bindView(scope: CapabilityScope, domain: ViewBinding) {
     const { view, tenantId, organizationId, userId } = scope.chain[0]
-    const surface = surfaces.get(scope.id)
-    if (!surface || !view || view.restricted || scope.chain.length !== 1) return undefined
+    if (
+        !view?.context ||
+        view.restricted ||
+        scope.chain.length !== 1 ||
+        (view.operation === ViewOperations.ReadEntry && !domain.entry)
+    )
+        return
+    const provider = scope.parent.get<object>(scope.id)
+    const methods = provider && capabilityMethodsOf(provider, scope.id)
+    if (!methods) return
     const action =
         !!view.actionKey &&
         (view.operation === ViewOperations.ExecuteAction || view.operation === ViewOperations.ExecuteFileAction)
-    const download = view.operation === 'file'
-    if (
-        view.operation === ViewOperations.ReadEntry &&
-        scope.id !== AssistantMiddlewareAccessRuntimeCapability.id &&
-        scope.id !== ContentDocumentsRuntimeCapability.id &&
-        scope.id !== ContentResourcesRuntimeCapability.id
+    const allowed = [...methods].filter(
+        ([path, method]) =>
+            (!scope.permission || scope.permission.operations.includes(path)) &&
+            (method.access === 'read' || action || (view.operation === 'file' && domain.download?.includes(path)))
     )
-        return undefined
-    const source = viewSource(scope)
-    if (!source) return undefined
-    const allows = (method: string) => !scope.permission || scope.permission.operations.includes(method)
-    if (scope.id === DataSourceRuntimeCapability.id) {
-        const db = viewDatabase(scope)
-        if (db && allows('open')) return allows('list') ? db : { open: db.open }
-        if (!allows('list')) return undefined
-    }
+    if (!allowed.length) return
+    const adapted = domain.adapt ? domain.adapt(scope, action) : { source: provider }
+    if (!adapted) return
     const context = view.context
     // Domain services also handle workers with explicit actors. Never let a View borrow one.
     function checkActor(value: unknown) {
@@ -275,87 +98,29 @@ function bind(scope: CapabilityScope) {
             throw new ForbiddenException()
     }
     const guard = boundOperations(scope.check)
-
     const api: Record<string, unknown> = {}
     const groups: Record<string, Record<string, unknown>> = {}
-    const methods = action ? [...surface.read, ...surface.write] : [...surface.read]
-    // Download handlers may materialize an export in the authorized workspace.
-    if (download && scope.id === WorkspaceFilesRuntimeCapability.id) methods.push('uploadBuffer', 'writeRuntimeBuffer')
-    for (const path of methods) {
-        if (!allows(path)) continue
-        const [first, second] = path.split('.')
-        const receiver = second ? Reflect.get(source, first) : source
-        const name = second ?? first
+    for (const [path, { maxArgs, group }] of allowed) {
+        const name = group ? path.slice(group.length + 1) : path
+        // A missing scoped implementation must not fall back to the provider's raw method.
+        const override = adapted.guarded && Object.getOwnPropertyDescriptor(adapted.guarded, path)
+        if (override) {
+            if (typeof override.value !== 'function') continue
+            const target = group ? (groups[group] ??= {}) : api
+            target[name] = override.value
+            continue
+        }
+        const receiver =
+            group && adapted.source ? Object.getOwnPropertyDescriptor(adapted.source, group)?.value : adapted.source
         if (!receiver) continue
         const method: unknown = Reflect.get(receiver, name)
         if (typeof method !== 'function') continue
-        const target = second ? (groups[first] ??= {}) : api
-        if (scope.id === WorkspaceFilesRuntimeCapability.id && path === 'appData') {
-            target[name] = guard(
-                (options: { pluginName: string; projectId?: string; requireUserIsolation?: boolean }) => {
-                    const caller = scope.chain[0]
-                    if (!options) throw new ForbiddenException()
-                    const { pluginName, projectId, requireUserIsolation } = options
-                    if (
-                        pluginName !== caller.pluginName ||
-                        (projectId &&
-                            projectId !==
-                                (context.hostType === 'project' ? context.hostId : context.runtimeScope?.projectId))
-                    )
-                        throw new ForbiddenException()
-                    const storage = (
-                        source as ReturnType<WorkspaceFilesRuntimeCapabilityService['createScopedApi']>
-                    ).appData({
-                        pluginName: caller.pluginName,
-                        projectId,
-                        requireUserIsolation
-                    })
-                    return Object.freeze({
-                        read: storage.read.bind(storage),
-                        list: storage.list.bind(storage),
-                        ...(action
-                            ? {
-                                  write: storage.write.bind(storage),
-                                  remove: storage.remove.bind(storage),
-                                  mkdir: storage.mkdir.bind(storage),
-                                  withLock: storage.withLock.bind(storage)
-                              }
-                            : {})
-                    })
-                }
-            )
-            continue
-        }
-        if (scope.id === ContentResourcesRuntimeCapability.id && path === 'discovery.list') {
-            target[name] = bindDiscovery(scope, receiver)
-            continue
-        }
+        const target = group ? (groups[group] ??= {}) : api
         target[name] = guard((...args: unknown[]) => {
             checkActor(args[0])
-            // Only direct Views can switch to the authenticated user's volume for exports.
-            const input = args[0]
-            if (
-                !scope.resource &&
-                scope.id === WorkspaceFilesRuntimeCapability.id &&
-                input &&
-                typeof input === 'object' &&
-                'catalog' in input &&
-                input.catalog === 'users'
-            ) {
-                if (!userId || !('userId' in input) || input.userId !== userId) throw new ForbiddenException()
-                const files = scope.parent
-                    .require<WorkspaceFilesRuntimeCapabilityService>(scope.id)
-                    .createScopedApi({ tenantId, organizationId, userId, catalog: 'users', scopeId: userId })
-                return Reflect.apply(Reflect.get(files, name), files, args)
-            }
-            return Reflect.apply(method, receiver, args)
+            return Reflect.apply(method, receiver, maxArgs === undefined ? args : args.slice(0, maxArgs))
         })
     }
     for (const [key, group] of Object.entries(groups)) api[key] = Object.freeze(group)
     return Object.keys(api).length ? api : undefined
 }
-
-const ids = [...surfaces.keys()]
-export const viewDomainBindings: CapabilityBinding[] = ids
-    .filter((id) => !ids.some((parent) => id.startsWith(parent + '.')))
-    .map((namespace) => ({ namespace, bind }))

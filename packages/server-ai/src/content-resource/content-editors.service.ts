@@ -37,9 +37,11 @@ export class ContentEditorsService implements ContentEditorsApi {
         private readonly workspace: ContentFileEditors,
         @Inject(VIEW_RUNTIME_FACTORY) private readonly views?: ScopedViewRuntimeFactory
     ) {}
+    @CapabilityMethod({ access: 'read' })
     preferences(input: Parameters<ContentEditorsApi['preferences']>[0]) {
         return this.defaults.get(input)
     }
+    @CapabilityMethod({ access: 'write' })
     setPreference(input: Parameters<ContentEditorsApi['setPreference']>[0]) {
         return this.defaults.set(input)
     }
@@ -48,6 +50,7 @@ export class ContentEditorsService implements ContentEditorsApi {
         await this.access.check(scope)
         return this.editors.listRegistrations(scope.actor.organizationId).map(({ strategy }) => strategy.descriptor)
     }
+    @CapabilityMethod({ access: 'write' })
     async prepare(input: Parameters<ContentEditorsApi['prepare']>[0]) {
         await this.access.check(input, true)
         const editor = this.editors.get(input.editorKey, input.actor.organizationId)
@@ -104,6 +107,7 @@ export class ContentEditorsService implements ContentEditorsApi {
             }
         }
     }
+    @CapabilityMethod({ access: 'read' })
     async resolve(input: ContentEditorInput): Promise<ContentEditorResolution> {
         await this.access.check(input)
         const provider =
@@ -164,6 +168,7 @@ export class ContentEditorsService implements ContentEditorsApi {
         }
         return (await this.authorized(input, false, provider)).result
     }
+    @CapabilityMethod({ access: 'read' })
     async read(input: ContentEditorInput) {
         const { owner, source, scope, editor, result } = await this.authorized(input)
         if (!source.files || !isFileContentEditor(editor)) throw this.unavailable()
@@ -195,18 +200,22 @@ export class ContentEditorsService implements ContentEditorsApi {
             }
         }
     }
+    @CapabilityMethod({ access: 'read' })
     async resolveFile(input: Parameters<ContentEditorsApi['resolveFile']>[0]) {
         const source = await this.workspace.owner(input)
         if (source && input.projectId) return this.resolve({ ...input, projectId: input.projectId, source })
         const { buffer: _buffer, revision: _revision, ...resolution } = await this.workspace.read(input)
         return resolution
     }
+    @CapabilityMethod({ access: 'read' })
     readFile(input: Parameters<ContentEditorsApi['readFile']>[0]) {
         return this.workspace.read(input)
     }
+    @CapabilityMethod({ access: 'write' })
     writeFile(input: Parameters<ContentEditorsApi['writeFile']>[0]) {
         return this.workspace.write(input)
     }
+    @CapabilityMethod({ access: 'write' })
     async createSession(input: ContentEditorInput) {
         const { owner, source, scope } = await this.authorized(input)
         if (!source.createSession) throw this.unavailable()
@@ -218,6 +227,7 @@ export class ContentEditorsService implements ContentEditorsApi {
             (...runtime) => source.createSession!(scope, ...runtime)
         )
     }
+    @CapabilityMethod({ access: 'write' })
     async write(input: Parameters<ContentEditorsApi['write']>[0]) {
         const { owner, source, scope, editor, result } = await this.authorized(input, true)
         if (!result.canWrite) this.access.denied()

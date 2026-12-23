@@ -1,13 +1,16 @@
+import type { ViewBinding } from '../shared/runtime/view-domain-bindings'
 import { ForbiddenException } from '@nestjs/common'
-import type { CapabilityScope, ResourceScope } from './capability-binding-registry'
-import { boundOperations } from './view-middleware-lease'
+import type { CapabilityScope, ResourceScope } from '../shared/runtime/capability-binding-registry'
+import { boundOperations } from '../shared/runtime/view-middleware-lease'
 import {
+    ContentResourcesRuntimeCapability,
+    ContentEditorsRuntimeCapability,
     ProjectAccessRuntimeCapability,
     type ContentEditorsApi,
     type ConversationResourcesApi
 } from '@xpert-ai/plugin-sdk'
 
-export function bindDiscovery(scope: CapabilityScope, discovery: ConversationResourcesApi) {
+function bindDiscovery(scope: CapabilityScope, discovery?: ConversationResourcesApi) {
     const { view, tenantId, organizationId, userId } = scope.chain[0]
     if (!view || !tenantId || !organizationId || !userId || !discovery) return undefined
     const { hostType, hostId, runtimeScope } = view.context
@@ -42,12 +45,30 @@ export function bindDiscovery(scope: CapabilityScope, discovery: ConversationRes
     return boundOperations(scope.check)(list)
 }
 
-export function resourceEditors(editors: ContentEditorsApi, scope: ResourceScope): Pick<ContentEditorsApi, 'list'> {
+function resourceEditors(editors: ContentEditorsApi, scope: ResourceScope): Pick<ContentEditorsApi, 'list'> {
     return {
         list(input) {
             const request = { ...input }
             if (request.projectId !== scope.projectId) throw new ForbiddenException()
             return editors.list(request)
         }
+    }
+}
+
+export const contentResourcesView: ViewBinding = {
+    entry: true,
+    adapt(scope) {
+        const source = scope.parent.get(ContentResourcesRuntimeCapability)
+        if (!source) return
+        const list = bindDiscovery(scope, Object.getOwnPropertyDescriptor(source, 'discovery')?.value)
+        return { source, guarded: { 'discovery.list': list } }
+    }
+}
+
+export const contentEditorsView: ViewBinding = {
+    adapt(scope) {
+        const editors = scope.parent.get(ContentEditorsRuntimeCapability)
+        if (!editors) return
+        return { source: scope.resource ? resourceEditors(editors, scope.resource) : editors }
     }
 }

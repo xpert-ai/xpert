@@ -20,3 +20,4 @@ export * from './plugin-startup-step'
 
 export * from './plugin-caller'
 export { providerOrigin, registeredOrigin } from './provider-origin'
+export * from './capability-method'

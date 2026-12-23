@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { VIEW_RUNTIME_FACTORY } from '@xpert-ai/server-core'
 import { ScopedViewRuntimeFactory } from '../../shared/runtime/caller-capabilities'
 import {
@@ -10,6 +11,7 @@ import {
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import {
+    ContentResourcesRuntimeCapability,
     ContentResourceProviderRegistry,
     RequestContext,
     type ContentCatalogApi,
@@ -30,6 +32,8 @@ import { ContentResourceEntry } from './content-entry.entity'
 import { contentSnapshotSchema, contentProjectionSchema } from './catalog.schema'
 import { ContentOperations } from './content-operations.service'
 import { contentTransferReferenceSchema, parseContentTransfer } from './content-transfer.schema'
+
+const CapabilityMethod = capabilityMethodFor(ContentResourcesRuntimeCapability, 'catalog')
 
 /** Invariants: directory IDs grant no rights; discovery and direct links reauthorize the live source.
  * A binding is unique within its Project. Plugin metadata never chooses the authenticated actor. */
@@ -79,6 +83,7 @@ export class ContentCatalogService implements ContentCatalogApi {
         if (!provider?.catalog) throw new BadRequestException(t('server-ai:Error.ContentEditorUnavailable'))
         return { provider, catalog: provider.catalog }
     }
+    @CapabilityMethod({ access: 'read' })
     async types(scope: ContentDocumentScope) {
         await this.check(scope)
         const types = await Promise.all(
@@ -152,6 +157,7 @@ export class ContentCatalogService implements ContentCatalogApi {
         if (write && !canWrite) throw this.denied()
         return { snapshot: { ...snapshot, allowedActions: canWrite ? snapshot.allowedActions : [] }, canWrite }
     }
+    @CapabilityMethod({ access: 'write' })
     async register(input: ContentDocumentScope & { source: ContentResourceReference }): Promise<ContentCatalogItem> {
         await this.describe(input, input.source)
         const where = { ...this.where(input), ...input.source }
@@ -221,6 +227,7 @@ export class ContentCatalogService implements ContentCatalogApi {
         return current
     }
 
+    @CapabilityMethod({ access: 'read' })
     async get(input: ContentDocumentScope & { contentId: string }): Promise<ContentCatalogItem> {
         const access = await this.check(input)
         const entry = await this.entries.findOneBy({ ...this.where(input), id: input.contentId })
@@ -261,6 +268,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             canWrite
         }
     }
+    @CapabilityMethod({ access: 'read' })
     async projectText(input: Parameters<ContentCatalogApi['projectText']>[0]) {
         const item = await this.get(input)
         if (item.deleted) throw this.denied()
@@ -283,6 +291,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             throw new ConflictException(t('server-ai:Error.ContentVersionConflict'))
         return projection as import('@xpert-ai/contracts').ContentSearchProjection
     }
+    @CapabilityMethod({ access: 'write' })
     async refresh(input: Parameters<ContentCatalogApi['refresh']>[0] & { typeId?: string }) {
         await this.check(input)
         const key = JSON.stringify([
@@ -338,6 +347,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             } while (cursor)
         }
     }
+    @CapabilityMethod({ access: 'read' })
     async coverage(input: Parameters<ContentCatalogApi['coverage']>[0]) {
         await this.check(input)
         const rows = await this.entries.find({
@@ -364,6 +374,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             ]
         })
     }
+    @CapabilityMethod({ access: 'read' })
     async list(input: CatalogListInput) {
         const access = await this.check(input)
         let after = parseCatalogCursor(input)
@@ -427,6 +438,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             if (rows.length < limit + 1) return { items, hasMore: false }
         }
     }
+    @CapabilityMethod({ access: 'write' })
     async create(request: Parameters<ContentCatalogApi['create']>[0]) {
         const transfer =
             request.transferFrom === undefined
@@ -550,6 +562,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             throw error
         }
     }
+    @CapabilityMethod({ access: 'write' })
     async mutate(input: Parameters<ContentCatalogApi['mutate']>[0]) {
         await this.check(input, true)
         const item = await this.get(input)
