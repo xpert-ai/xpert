@@ -45,6 +45,20 @@ describe('Catalog avatar loading', () => {
     http.expectOne(url).flush({ url: 'data:image/webp;base64,AAAA' })
     await fixture.whenStable()
     fixture.detectChanges()
-    expect(fixture.nativeElement.querySelector('img')?.getAttribute('src')).toBe('data:image/webp;base64,AAAA')
+    const img = fixture.nativeElement.querySelector('img') as HTMLImageElement | null
+    expect(img?.getAttribute('src')).toBe('data:image/webp;base64,AAAA')
+    expect(Array.from(img?.classList ?? [])).toEqual(expect.arrayContaining(['h-full', 'w-full', 'object-cover']))
+  })
+
+  it('renders custom image avatars with full-box object-cover sizing', () => {
+    const fixture = TestBed.createComponent(EmojiAvatarComponent)
+    fixture.componentRef.setInput('avatar', { url: 'https://cdn.example.com/landscape-banner.png' })
+    fixture.componentRef.setInput('alt', 'Resume Screening')
+    fixture.detectChanges()
+
+    const img = fixture.nativeElement.querySelector('img') as HTMLImageElement | null
+    expect(img?.getAttribute('src')).toBe('https://cdn.example.com/landscape-banner.png')
+    expect(img?.getAttribute('alt')).toBe('Resume Screening')
+    expect(Array.from(img?.classList ?? [])).toEqual(expect.arrayContaining(['h-full', 'w-full', 'object-cover']))
   })
 })
