@@ -9,7 +9,12 @@ export type DirectoryState = {
 }
 
 /** The parent keys this session by scope, so results never cross workspace boundaries. */
-export function useWorkspaceFileTree(client: Client, scope: WorkspaceFileScope, revision: number, failure: string) {
+export function useWorkspaceFileTree(
+    client: { workbench: Pick<Client['workbench'], 'listFiles'> },
+    scope: WorkspaceFileScope,
+    revision: number,
+    failure: string
+) {
     const [directories, setDirectories] = React.useState<Record<string, DirectoryState>>({})
     const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set())
     const requests = React.useRef(new Map<string, AbortController>())
