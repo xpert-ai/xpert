@@ -127,6 +127,12 @@ describe('Tool image artifacts', () => {
                 observationUnavailable: true,
                 operationReceipt: 'Captured'
             })
+            if (failure !== 'batch_limit') {
+                const receipt = JSON.parse(String(input.messages[1].content))
+                if (failure === 'missing') expect(receipt.message).toContain('valid image attachment')
+                else if (failure === 'changed') expect(receipt.message).toContain('failed verification')
+                else expect(receipt.message).toContain('missing or inaccessible')
+            }
             expect(JSON.stringify(input)).not.toContain('data:image')
             expect(JSON.stringify(messages)).toBe(original)
             if (['revoked', 'deleted', 'scope', 'missing', 'batch_limit'].includes(failure))
@@ -563,7 +569,9 @@ describe('Tool image artifacts', () => {
         const f = fixture()
         const { messages, presentation } = await f.save()
         presentation.attachments[0].artifactVersionId = 'different'
-        await expect(f.images.messagesForModel(messages, toolName)).rejects.toThrow()
+        await expect(f.images.messagesForModel(messages, toolName)).rejects.toMatchObject({
+            causeCode: 'verification_failed'
+        })
         expect(f.files.readRuntimeBuffer).not.toHaveBeenCalled()
         presentation.attachments[0].artifactVersionId = 'version'
         f.setBuffer(Buffer.from('changed'))
@@ -739,8 +747,8 @@ describe('Tool image artifacts', () => {
         ]
         await expect(f.images.prepareModelInput(messages, [toolName])).rejects.toMatchObject({
             status: 400,
-            message:
-                'The tool image is unavailable in this conversation or its content has changed. Call the image tool again.'
+            causeCode: 'invalid_output',
+            message: 'The image tool did not return a valid image attachment and summary.'
         })
         expect(f.artifacts.getArtifact).not.toHaveBeenCalled()
         expect(f.files.readRuntimeBuffer).not.toHaveBeenCalled()

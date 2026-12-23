@@ -166,6 +166,7 @@ export class DisplaySnapshotCapture {
         // remain synchronous boundaries with the exact represented Redis cursor.
         if (!complete && !lifecycle.success && Date.now() - this.lastCapture < 1000) return null
         this.lastCapture = Date.now()
+        compactDelegatedReasoning(message)
         const result: FrozenDisplay = {
             activeMessageId: message.id,
             lastEventAt: this.lastEventAt,
@@ -189,6 +190,32 @@ export class DisplaySnapshotCapture {
         this.dirty = false
         return this.frozen
     }
+}
+
+// Parallel children interleave deltas, so the adjacent-chunk reducer alone can
+// exhaust the snapshot budget on repeated metadata. AgentTimeline assigns a
+// stable first sequence to each part. Leave untagged reasoning in its original order.
+function compactDelegatedReasoning(message: IChatMessage) {
+    if (!message.reasoning?.length) return
+    const streams = new Map<number, (typeof message.reasoning)[number]>()
+    message.reasoning = message.reasoning.filter((part) => {
+        if (
+            !part.id ||
+            !part.executionId ||
+            !('transcriptFirstSeq' in part) ||
+            typeof part.transcriptFirstSeq !== 'number'
+        )
+            return true
+        const previous = streams.get(part.transcriptFirstSeq)
+        if (!previous) {
+            streams.set(part.transcriptFirstSeq, part)
+            return true
+        }
+        if (previous.id !== part.id || previous.executionId !== part.executionId || previous.runId !== part.runId)
+            return true
+        previous.text += part.text
+        return false
+    })
 }
 
 function cloneContent<T>(content: T): T {
