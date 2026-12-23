@@ -41,7 +41,7 @@ import { CopilotCheckpointGetTupleQuery } from '../../../copilot-checkpoint/quer
 import { ChatConversation, ChatConversationThread } from '../../../core/entities/internal'
 import { IsPublishedXpertInFamilyQuery } from '../../../xpert/queries'
 import { DISPLAY_PAUSE_KEY } from '../../../chat-conversation/thread-display-pause'
-import { RUN_LEASE_KEY } from '../../../chat-conversation/thread-run-lease'
+import { RUN_OWNER_KEY } from '../../../chat-conversation/thread-run-owner'
 
 describe('FindThreadHandler', () => {
     afterEach(() => jest.restoreAllMocks())
@@ -136,7 +136,7 @@ describe('FindThreadHandler', () => {
         thread.metadata = {
             purpose: ChatThreadPurpose.MessageEdit,
             [DISPLAY_PAUSE_KEY]: { snapshot: 'private transcript' },
-            [RUN_LEASE_KEY]: { owner: 'private replica' }
+            [RUN_OWNER_KEY]: { version: 2, ownerId: 'private replica', claimId: 'private claim', executionId: 'run' }
         }
         const response = JSON.parse(
             JSON.stringify(instanceToPlain(await handler.execute(new FindThreadQuery('branch-1'))))
@@ -147,7 +147,7 @@ describe('FindThreadHandler', () => {
         expect(response.updated_at).toBe('2026-10-16T02:00:00.000Z')
         expect(response.metadata.purpose).toBe(ChatThreadPurpose.MessageEdit)
         expect(response.metadata).not.toHaveProperty(DISPLAY_PAUSE_KEY)
-        expect(response.metadata).not.toHaveProperty(RUN_LEASE_KEY)
+        expect(response.metadata).not.toHaveProperty(RUN_OWNER_KEY)
     })
 
     it.each(['idle', 'busy', 'pausing', 'paused', 'interrupted', 'error'] as const)(

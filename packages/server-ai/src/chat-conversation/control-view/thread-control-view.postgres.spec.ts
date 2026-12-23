@@ -1,3 +1,4 @@
+import { withRunWriter } from '../thread-run-writer'
 import { DataSource } from 'typeorm'
 import { GetXpertWorkflowQuery } from '../../xpert/queries/get-xpert-workflow.query'
 import { randomUUID } from 'node:crypto'
@@ -145,8 +146,20 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
         async (state) => {
             if (state === 'paused') await f.pause()
             else if (state === 'input_wait') {
-                await f.control.stageInput(f.threadId, f.executionId, ['input'])
-                await f.control.finish(f.threadId, f.executionId, 'interrupted', null, { tasks: [] })
+                await f.control.stageInput(
+                    f.threadId,
+                    f.executionId,
+                    ['input'],
+                    f.control.captureWriter(f.threadId, f.executionId)
+                )
+                await f.control.finish(
+                    f.threadId,
+                    f.executionId,
+                    'interrupted',
+                    null,
+                    { tasks: [] },
+                    f.control.captureWriter(f.threadId, f.executionId)
+                )
             } else await f.control.requestPause(f.threadId, f.executionId)
             await f.db.manager.update(
                 XpertAgentExecution,
@@ -200,7 +213,9 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
         const gate = new Promise<void>((resolve) => {
             release = resolve
         })
-        await f.execution.admit(f.executionId, 'tool')
+        await withRunWriter(f.control.captureWriter(f.threadId, f.executionId), () =>
+            f.execution.admit(f.executionId, 'tool')
+        )
         const tool = (async () => {
             calls++
             await gate
@@ -208,7 +223,14 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
         })()
         const running = (await f.views.read(f.threadId)).controlView
         await f.control.cancel(f.threadId, [f.executionId])
-        await f.control.finish(f.threadId, f.executionId, 'interrupted')
+        await f.control.finish(
+            f.threadId,
+            f.executionId,
+            'interrupted',
+            undefined,
+            undefined,
+            f.control.captureWriter(f.threadId, f.executionId)
+        )
         for (const reader of [f.views, f.makeView(), f.makeView()]) {
             const { controlView } = await reader.read(f.threadId)
             expect(controlView).toMatchObject({
@@ -221,7 +243,7 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
         expect(calls).toBe(1)
         release()
         await tool
-        await f.control.finish(f.threadId, f.executionId, 'interrupted')
+        await f.control.reconcileRuns()
         const ended = (await f.views.read(f.threadId)).controlView
         expect(ended).toMatchObject({ state: 'stopped', actions: { canSend: true, canResume: false, canRetry: false } })
         await expect(f.control.start(f.threadId, f.executionId)).rejects.toThrow()
@@ -271,7 +293,14 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
         expect(BigInt(paused.revision)).toBeGreaterThan(BigInt(first.revision))
         expect((await f.makeView().read(f.threadId)).controlView.revision).toBe(paused.revision)
         await f.control.cancel(f.threadId, [f.executionId])
-        await f.control.finish(f.threadId, f.executionId, 'interrupted')
+        await f.control.finish(
+            f.threadId,
+            f.executionId,
+            'interrupted',
+            undefined,
+            undefined,
+            f.control.captureWriter(f.threadId, f.executionId)
+        )
         const newId = randomUUID()
         await f.control.start(f.threadId, newId)
         const newer = (await f.views.read(f.threadId)).controlView
@@ -280,7 +309,9 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
     })
 
     it('pauses safely, validates graph/checkpoint, and admits only one concurrent resume', async () => {
-        await f.execution.admit(f.executionId, 'already-done')
+        await withRunWriter(f.control.captureWriter(f.threadId, f.executionId), () =>
+            f.execution.admit(f.executionId, 'already-done')
+        )
         await f.execution.settle(f.executionId, 'already-done')
         const { result } = await f.pause()
         expect((await f.views.read(f.threadId)).controlView.actions.canResume).toBe(true)
@@ -290,7 +321,11 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
         ])
         expect(resumes.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
         expect((await f.views.read(f.threadId)).controlView.actions.canResume).toBe(false)
-        await expect(f.execution.admit(f.executionId, 'already-done')).rejects.toThrow()
+        await expect(
+            withRunWriter(f.control.captureWriter(f.threadId, f.executionId), () =>
+                f.execution.admit(f.executionId, 'already-done')
+            )
+        ).rejects.toThrow()
     })
 
     it('rejects unsafe resume when the workflow changes', async () => {
@@ -305,7 +340,14 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
     })
 
     it('preserves existing retry availability for a completed idle thread', async () => {
-        await f.control.finish(f.threadId, f.executionId, 'idle')
+        await f.control.finish(
+            f.threadId,
+            f.executionId,
+            'idle',
+            undefined,
+            undefined,
+            f.control.captureWriter(f.threadId, f.executionId)
+        )
         expect((await f.views.read(f.threadId)).controlView).toMatchObject({
             state: 'completed',
             actions: { canSend: true, canRetry: true }
@@ -322,7 +364,9 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
     })
 
     it('keeps existing client input completable while pausing but disables it after termination', async () => {
-        await f.execution.admit(f.executionId, 'client-input')
+        await withRunWriter(f.control.captureWriter(f.threadId, f.executionId), () =>
+            f.execution.admit(f.executionId, 'client-input')
+        )
         await f.control.requestPause(f.threadId, f.executionId)
         expect((await f.views.read(f.threadId)).controlView).toMatchObject({
             state: 'pausing',
@@ -333,8 +377,20 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
     })
 
     it('keeps necessary input available under parent pause without opening a new run', async () => {
-        await f.control.stageInput(f.threadId, f.executionId, ['input'])
-        await f.control.finish(f.threadId, f.executionId, 'interrupted', null, { tasks: [] })
+        await f.control.stageInput(
+            f.threadId,
+            f.executionId,
+            ['input'],
+            f.control.captureWriter(f.threadId, f.executionId)
+        )
+        await f.control.finish(
+            f.threadId,
+            f.executionId,
+            'interrupted',
+            null,
+            { tasks: [] },
+            f.control.captureWriter(f.threadId, f.executionId)
+        )
         await f.control.requestPause(f.threadId, f.executionId)
         const input = (await f.views.read(f.threadId)).controlView
         expect(input).toMatchObject({
@@ -359,13 +415,20 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
             )
         )
         for (const child of children) await f.tasks.claim(child.id)
-        await f.control.finish(f.threadId, f.executionId, 'idle')
+        await f.control.finish(
+            f.threadId,
+            f.executionId,
+            'idle',
+            undefined,
+            undefined,
+            f.control.captureWriter(f.threadId, f.executionId)
+        )
         expect((await f.views.read(f.threadId)).controlView.state).toBe('settling')
         await f.control.cancel(f.threadId, [f.executionId])
         expect(await f.tasks.desired(children[0].id)).toBe('terminated')
         for (const child of children.slice(1)) expect(await f.tasks.desired(child.id)).toBe('running')
         await f.tasks.receipt(children[0].id, 'completed')
-        await f.control.finish(f.threadId, f.executionId, 'interrupted')
+        await f.control.reconcileRuns()
         expect((await f.views.read(f.threadId)).controlView).toMatchObject({
             state: 'stopped',
             actions: { canSend: true }

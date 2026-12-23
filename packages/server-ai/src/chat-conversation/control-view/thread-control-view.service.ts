@@ -23,6 +23,8 @@ import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../../xpert/qu
 import { threadGraphRevision } from '../thread-graph-revision'
 import { CopilotCheckpoint } from '../../copilot-checkpoint/copilot-checkpoint.entity'
 import { ThreadControlProjection } from './thread-control-projection.entity'
+import { readRunOwner } from '../thread-run-owner'
+import { ownerState } from '../thread-run-writer'
 import { publicRunControl } from './public-run-control'
 
 const disabled: ThreadControlActions = {
@@ -146,7 +148,9 @@ export class ThreadControlViewService {
                     const actions = { ...disabled }
                     const desired = task ? await this.tasks.desired(task.id, manager) : null
                     const terminated = desired === 'terminated'
-                    const runControl = publicRunControl(thread.runControl, thread)
+                    const owner = thread.runControl?.state === 'terminating' && readRunOwner(thread.metadata)
+                    const revoked = owner && (await ownerState(manager, owner.ownerId)) === 'revoked'
+                    const runControl = publicRunControl(thread.runControl, thread, revoked)
                     const evidenceDesired = evidence && 'desired' in evidence ? evidence.desired : undefined
                     const terminationRequested =
                         terminated || thread.runControl?.state === 'terminating' || evidenceDesired === 'terminated'

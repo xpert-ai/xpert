@@ -1,3 +1,5 @@
+import { installOwnerTables, testRegistry } from '../../chat-conversation/testing/process-owner.fixture'
+import { withRunWriter } from '../../chat-conversation/thread-run-writer'
 import { ThreadControlProjection } from '../../chat-conversation/control-view/thread-control-projection.entity'
 import { randomUUID } from 'node:crypto'
 import { EntitySchema } from 'typeorm'
@@ -77,6 +79,7 @@ integration('MCP actual graph input continuation and conversation settlement', (
                 }
             })
         ])
+        await installOwnerTables(database.db, false)
     })
     beforeEach(async () => {
         await database.db.query(
@@ -87,7 +90,9 @@ integration('MCP actual graph input continuation and conversation settlement', (
         control = new ThreadRunControlService(
             database.db.getRepository(ChatConversationThread),
             database.db,
-            executionControls
+            executionControls,
+            undefined,
+            testRegistry()
         )
         threadId = randomUUID()
         executionId = randomUUID()
@@ -149,25 +154,49 @@ integration('MCP actual graph input continuation and conversation settlement', (
                 .addEdge(START, 'approval')
                 .addEdge('approval', 'next')
                 .addEdge('next', END)
-            installThreadPauseGuards(builder.nodes, (node) => control.shouldPause(threadId, executionId, node))
+            installThreadPauseGuards(builder.nodes, (node) =>
+                control.shouldPause(threadId, executionId, node, control.captureWriter(threadId, executionId))
+            )
             const graph = builder.compile({ checkpointer: new MemorySaver() })
             const config = {
                 configurable: { thread_id: threadId },
-                callbacks: [executionToolReceipts(executionControls, executionId)],
                 metadata: { executionId }
             }
             const invoke = (input: Parameters<typeof graph.invoke>[0]) =>
-                withTaskControl({ version: 2, targetId: target.id }, () => graph.invoke(input, config))
+                withTaskControl({ version: 2, targetId: target.id }, () =>
+                    withRunWriter(control.captureWriter(threadId, executionId), () =>
+                        graph.invoke(input, {
+                            ...config,
+                            callbacks: [executionToolReceipts(executionControls, executionId)]
+                        })
+                    )
+                )
             const first = invoke({ done: false })
             await until(() => pair.publisher.queue.enqueue.mock.calls.length === 1)
             const worker = pair.publisher.service.process(pair.publisher.queue.enqueue.mock.calls[0][0].payload)
             await first
-            await control.stageInput(threadId, executionId, ['approval'])
+            await control.stageInput(threadId, executionId, ['approval'], control.captureWriter(threadId, executionId))
             if (mode === 'pause-before') await control.requestPause(threadId, executionId)
-            expect(await control.finish(threadId, executionId, 'interrupted', null, { tasks: [] })).toBe('interrupted')
+            expect(
+                await control.finish(
+                    threadId,
+                    executionId,
+                    'interrupted',
+                    null,
+                    { tasks: [] },
+                    control.captureWriter(threadId, executionId)
+                )
+            ).toBe('interrupted')
             expect((await control.get(threadId)).state).toBe('input_wait')
             // Repeated wrapper finalizers cannot clear this owner or its remote task.
-            await control.finish(threadId, executionId, 'interrupted')
+            await control.finish(
+                threadId,
+                executionId,
+                'interrupted',
+                undefined,
+                undefined,
+                control.captureWriter(threadId, executionId)
+            )
             await expect(control.start(threadId, randomUUID())).rejects.toThrow()
             if (mode === 'terminate') {
                 await control.cancel(threadId, [executionId])
@@ -176,7 +205,16 @@ integration('MCP actual graph input continuation and conversation settlement', (
                     return (await database.db.getRepository(McpRemoteOperation).find())[0].record.phase === 'settled'
                 })
                 await worker
-                expect(await control.finish(threadId, executionId, 'interrupted')).toBe('interrupted')
+                expect(
+                    await control.finish(
+                        threadId,
+                        executionId,
+                        'interrupted',
+                        undefined,
+                        undefined,
+                        control.captureWriter(threadId, executionId)
+                    )
+                ).toBe('interrupted')
                 await expect(control.start(threadId, executionId)).rejects.toThrow()
                 expect(writes).toBe(1)
                 expect(nextNodes).toBe(0)
@@ -189,14 +227,39 @@ integration('MCP actual graph input continuation and conversation settlement', (
             await worker
             if (paused) {
                 expect(nextNodes).toBe(0)
-                await control.stageCheckpoint(threadId, executionId, {
+                await control.stageCheckpoint(
                     threadId,
-                    checkpointNs: '',
-                    checkpointId: 'input-finished'
-                })
-                await until(async () => (await control.finish(threadId, executionId, 'interrupted')) === 'paused')
+                    executionId,
+                    {
+                        threadId,
+                        checkpointNs: '',
+                        checkpointId: 'input-finished'
+                    },
+                    control.captureWriter(threadId, executionId)
+                )
+                await until(
+                    async () =>
+                        (await control.finish(
+                            threadId,
+                            executionId,
+                            'interrupted',
+                            undefined,
+                            undefined,
+                            control.captureWriter(threadId, executionId)
+                        )) === 'paused'
+                )
             } else {
-                await until(async () => (await control.finish(threadId, executionId, 'idle')) === 'idle')
+                await until(
+                    async () =>
+                        (await control.finish(
+                            threadId,
+                            executionId,
+                            'idle',
+                            undefined,
+                            undefined,
+                            control.captureWriter(threadId, executionId)
+                        )) === 'idle'
+                )
                 expect(nextNodes).toBe(1)
             }
             expect(writes).toBe(1)
@@ -221,11 +284,23 @@ integration('MCP actual graph input continuation and conversation settlement', (
             drainOnPause: true
         })
         const claim = await pair.publisher.controls.claim(child.id)
-        expect(await control.finish(threadId, executionId, 'idle')).toBe('busy')
+        expect(
+            await control.finish(
+                threadId,
+                executionId,
+                'idle',
+                undefined,
+                undefined,
+                control.captureWriter(threadId, executionId)
+            )
+        ).toBe('busy')
         expect((await control.get(threadId)).state).toBe('settling')
         await expect(control.start(threadId, randomUUID())).rejects.toThrow()
         await pair.publisher.controls.receipt(child.id, 'completed', claim)
-        expect(await control.finish(threadId, executionId, 'interrupted')).toBe('idle')
+        await control.reconcileRuns()
+        expect((await database.db.getRepository(ChatConversationThread).findOneByOrFail({ threadId })).status).toBe(
+            'idle'
+        )
         expect(await control.get(threadId)).toBeNull()
     })
 })

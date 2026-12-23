@@ -1,9 +1,11 @@
+import { revokeOwner, testRegistry } from './testing/process-owner.fixture'
+import { withRunWriter } from './thread-run-writer'
 import { randomUUID } from 'node:crypto'
 import { XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
 import { viewFixture } from './control-view/testing/view.test-fixture'
 import { ThreadRunControlService } from './thread-run-control.service'
 import { ChatConversationThread } from './conversation-thread.entity'
-import { RUN_LEASE_KEY } from './thread-run-lease'
+import { RUN_OWNER_KEY } from './thread-run-owner'
 import { ExecutionControl } from '../execution-control/execution-control.entity'
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { ChatMessage } from '../chat-message/chat-message.entity'
@@ -15,7 +17,14 @@ jest.setTimeout(30_000)
 
 integration('bounded thread maintenance and terminal tool evidence / PostgreSQL (#1398)', () => {
     let f: Awaited<ReturnType<typeof viewFixture>>, service: ThreadRunControlService
-    const replacement = () => new ThreadRunControlService(f.db.getRepository(ChatConversationThread), f.db, f.execution)
+    const replacement = () =>
+        new ThreadRunControlService(
+            f.db.getRepository(ChatConversationThread),
+            f.db,
+            f.execution,
+            undefined,
+            testRegistry()
+        )
     beforeEach(async () => {
         f = await viewFixture(url)
         service = replacement()
@@ -32,6 +41,11 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
     })
     async function pending(count: number, state: 'settling' | 'terminating', start = 1) {
         const rows: Array<{ id: string; threadId: string; executionId: string; childId: string }> = []
+        const ownerId = randomUUID()
+        await f.db.query(
+            'INSERT INTO chat_run_owner_session(id, "instanceId", "bootId", state) VALUES ($1,$2,$3,\'revoked\')',
+            [ownerId, randomUUID(), randomUUID()]
+        )
         for (let n = start; n < start + count; n++) {
             const id = `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
                 threadId = randomUUID(),
@@ -61,7 +75,7 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
                     state,
                     ...(state === 'settling' ? { pendingFinish: { status: 'idle' } } : {})
                 },
-                metadata: { [RUN_LEASE_KEY]: { owner: 'former', executionId, expiresAt: new Date(0).toISOString() } }
+                metadata: { [RUN_OWNER_KEY]: { version: 2, ownerId, executionId, claimId: randomUUID() } }
             })
             await f.db.manager.insert(ExecutionControl, {
                 ...f.tenant,
@@ -78,25 +92,13 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
         }
         return rows
     }
-    async function cancel(expired: boolean) {
+    async function cancel(revoked: boolean) {
         await f.db.transaction((manager) => f.execution.end(manager, f.executionId))
         await f.control.cancel(f.threadId, [f.executionId])
-        await setLeaseExpiry(expired)
+        await setRevoked(revoked)
     }
-    async function setLeaseExpiry(expired: boolean) {
-        await f.db.manager.update(
-            ChatConversationThread,
-            { threadId: f.threadId },
-            {
-                metadata: {
-                    [RUN_LEASE_KEY]: {
-                        owner: 'former',
-                        executionId: f.executionId,
-                        expiresAt: expired ? new Date(0).toISOString() : '2099-01-01T00:00:00.000Z'
-                    }
-                }
-            }
-        )
+    async function setRevoked(revoked: boolean) {
+        if (revoked) await revokeOwner(f.db, f.writer.binding.ownerId)
     }
     async function status() {
         return (await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId })).status
@@ -106,24 +108,24 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
         const rows = await pending(88, 'settling')
         await cancel(false)
         const drained = jest.spyOn(f.execution, 'drainedExecution')
-        await service.maintainLeases()
+        await service.reconcileRuns()
         expect(drained).toHaveBeenCalledTimes(50)
         expect(await status()).toBe('busy')
-        await service.maintainLeases()
+        await service.reconcileRuns()
         expect(drained).toHaveBeenCalledTimes(89)
         expect(await status()).toBe('interrupted')
         for (const row of rows) expect((await f.tasks.read(row.childId)).state).toBe('queued')
     })
 
-    it('rotates expired owners independently across replicas and keeps uncertain children pending', async () => {
+    it('rotates revoked owners independently across replicas and keeps uncertain children pending', async () => {
         const rows = await pending(88, 'terminating')
         await cancel(true)
         const other = replacement()
         try {
-            await Promise.all([service.maintainLeases(), other.maintainLeases()])
+            await Promise.all([service.reconcileRuns(), other.reconcileRuns()])
             expect(await status()).toBe('busy')
-            await Promise.all([service.maintainLeases(), other.maintainLeases()])
-            expect(await status()).toBe('error')
+            await Promise.all([service.reconcileRuns(), other.reconcileRuns()])
+            expect(await status()).toBe('interrupted')
             expect((await f.tasks.execution(f.executionId)).state).toBe('completed')
             for (const row of rows) expect((await f.tasks.read(row.childId)).state).toBe('queued')
         } finally {
@@ -131,7 +133,7 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
         }
     })
 
-    it('isolates candidate failures so later candidates and the expired scan still run', async () => {
+    it('isolates candidate failures so later candidates and the revoked scan still run', async () => {
         const [bad] = await pending(1, 'terminating')
         await cancel(true)
         const originalDrain = f.execution.drainedExecution.bind(f.execution)
@@ -139,46 +141,46 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
             if (executionId === bad.executionId) throw new Error('private provider response')
             return originalDrain(manager, executionId)
         })
-        const recover = service.recoverExpiredRun.bind(service)
+        const recover = service.recoverOrphanRun.bind(service)
         const visited: string[] = []
-        jest.spyOn(service, 'recoverExpiredRun').mockImplementation(async (threadId) => {
+        jest.spyOn(service, 'recoverOrphanRun').mockImplementation(async (threadId) => {
             visited.push(threadId)
             if (threadId === bad.threadId) throw new Error('private recovery response')
             return recover(threadId)
         })
-        await service.maintainLeases()
+        await service.reconcileRuns()
         expect(visited).toContain(bad.threadId)
         expect(visited).toContain(f.threadId)
-        expect(await status()).toBe('error')
+        expect(await status()).toBe('interrupted')
     })
 
     it('survives candidate deletion, eligibility changes behind the cursor and restart without offset skips', async () => {
         const rows = await pending(55, 'settling')
-        await service.maintainLeases()
+        await service.reconcileRuns()
         await f.db.manager.delete(ChatConversationThread, { id: rows[49].id })
         const [inserted] = await pending(1, 'settling', 100)
         await f.tasks.receipt(inserted.childId, 'completed')
         // An earlier family becomes eligible after this replica has already passed it.
         await f.tasks.receipt(rows[0].childId, 'completed')
         await cancel(false)
-        await service.maintainLeases()
+        await service.reconcileRuns()
         expect(await status()).toBe('interrupted')
         expect((await f.db.manager.findOneByOrFail(ChatConversationThread, { id: inserted.id })).status).toBe('idle')
-        await service.maintainLeases()
+        await service.reconcileRuns()
         expect((await f.db.manager.findOneByOrFail(ChatConversationThread, { id: rows[0].id })).status).toBe('idle')
         service.onModuleDestroy()
         service = replacement()
-        await service.maintainLeases()
-        await service.maintainLeases()
+        await service.reconcileRuns()
+        await service.reconcileRuns()
         expect(await status()).toBe('interrupted')
         expect((await f.tasks.read(rows[1].childId)).state).toBe('queued')
     })
 
-    it('records lost ownership without inventing a callback when cancellation outlives the lease', async () => {
-        await f.execution.admit(f.executionId, 'tool-run')
+    it('records lost ownership without inventing a callback when cancellation outlives the process', async () => {
+        await withRunWriter(f.writer, () => f.execution.admit(f.executionId, 'tool-run'))
         await cancel(true)
-        await service.maintainLeases()
-        expect(await status()).toBe('error')
+        await service.reconcileRuns()
+        expect(await status()).toBe('interrupted')
         const receipt = async () =>
             (await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).work[0]
         const lost = await receipt()
@@ -189,7 +191,7 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
     })
 
     it('projects a late tool exit after cancellation even when the message already says success', async () => {
-        await f.execution.admit(f.executionId, 'tool-run')
+        await withRunWriter(f.writer, () => f.execution.admit(f.executionId, 'tool-run'))
         const component = {
             id: 'tool-call',
             type: 'component',
@@ -218,18 +220,18 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
         )
         // A callback can only settle work before recovery records owner_lost.
         await cancel(false)
-        await service.maintainLeases()
+        await service.reconcileRuns()
         expect(await status()).toBe('busy')
         expect((await f.db.manager.findOneByOrFail(ChatMessage, { executionId: f.executionId })).content).toEqual([
             component
         ])
         await f.execution.settle(f.executionId, 'tool-run')
-        await setLeaseExpiry(true)
+        await setRevoked(true)
         const record = await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })
         const endedAt = record.work[0].settledAt
         expect(endedAt).toEqual(expect.any(String))
-        await service.maintainLeases()
-        expect(await status()).toBe('error')
+        await service.reconcileRuns()
+        expect(await status()).toBe('interrupted')
         const message = await f.db.manager.findOneByOrFail(ChatMessage, { executionId: f.executionId })
         expect(message.status).toBe('success')
         expect(message.content).toEqual([
@@ -241,7 +243,7 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
             priorCompletion
         )
         const next = replacement()
-        await next.maintainLeases()
+        await next.reconcileRuns()
         next.onModuleDestroy()
         expect((await f.db.manager.findOneByOrFail(ChatMessage, { id: message.id })).content).toEqual(message.content)
         await f.execution.settle(f.executionId, 'tool-run')
@@ -251,7 +253,7 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
     })
 
     it('projects live cancellation only within the receipt tenant and organization', async () => {
-        await f.execution.admit(f.executionId, 'tool-run')
+        await withRunWriter(f.writer, () => f.execution.admit(f.executionId, 'tool-run'))
         await f.execution.settle(f.executionId, 'tool-run')
         const content = [
             {
@@ -278,7 +280,7 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
             )
         )
         await cancel(false)
-        await service.maintainLeases()
+        await service.reconcileRuns()
         expect(await status()).toBe('interrupted')
         const receipt = await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })
         expect((await f.db.manager.findOneByOrFail(ChatMessage, { id: messages[0].id })).content).toEqual([
@@ -289,7 +291,7 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
     })
 
     it('does not invent time for a historical receipt or touch a new run from a late former owner', async () => {
-        await f.execution.admit(f.executionId, 'legacy-tool')
+        await withRunWriter(f.writer, () => f.execution.admit(f.executionId, 'legacy-tool'))
         const root = await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })
         root.work[0].settled = true
         await f.db.manager.save(root)
@@ -314,7 +316,7 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
             })
         )
         await cancel(true)
-        await service.maintainLeases()
+        await service.reconcileRuns()
         const message = await f.db.manager.findOneByOrFail(ChatMessage, { executionId: f.executionId })
         expect(message.content).toEqual([
             expect.objectContaining({ data: expect.objectContaining({ status: 'fail' }) })
@@ -322,7 +324,7 @@ integration('bounded thread maintenance and terminal tool evidence / PostgreSQL 
         expect(JSON.stringify(message.content)).not.toContain('end_date')
         const nextId = randomUUID()
         await service.start(f.threadId, nextId)
-        await f.control.finish(f.threadId, f.executionId, 'idle')
+        await f.control.finish(f.threadId, f.executionId, 'idle', undefined, undefined, f.writer)
         expect(
             (await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId })).runControl
                 .executionId

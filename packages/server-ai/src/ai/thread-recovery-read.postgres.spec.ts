@@ -46,7 +46,7 @@ integration('ordinary thread GET with real recovery and checkpoint storage', () 
 
     beforeEach(async () => {
         f = await viewFixture(url)
-        await f.control.finish(f.threadId, f.executionId, 'idle')
+        await f.control.finish(f.threadId, f.executionId, 'idle', undefined, undefined, f.writer)
         checkpointId = randomUUID()
         const [, metadata] = await new CopilotCheckpointSaver(
             f.db.getRepository(CopilotCheckpoint),

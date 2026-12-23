@@ -1,3 +1,5 @@
+import { revokeOwner, testRegistry } from './testing/process-owner.fixture'
+import { withRunWriter } from './thread-run-writer'
 // A replacement owner must converge using durable evidence, with no callback from the vanished graph.
 import { randomUUID } from 'node:crypto'
 import { lastValueFrom, of } from 'rxjs'
@@ -9,7 +11,7 @@ import { ThreadRunControlService } from './thread-run-control.service'
 import { ChatConversationThread } from './conversation-thread.entity'
 import { ChatConversation } from './conversation.entity'
 import { ChatExecutionAdmissionService } from './chat-execution-admission.service'
-import { RUN_LEASE_KEY, readRunLease } from './thread-run-lease'
+import { readRunOwner } from './thread-run-owner'
 import { ExecutionControl } from '../execution-control/execution-control.entity'
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { ChatMessage } from '../chat-message/chat-message.entity'
@@ -31,7 +33,13 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
 
     beforeEach(async () => {
         f = await viewFixture(url, [AgentInvocationEntity, AgentInvocationEventEntity])
-        replacement = new ThreadRunControlService(f.db.getRepository(ChatConversationThread), f.db, f.execution)
+        replacement = new ThreadRunControlService(
+            f.db.getRepository(ChatConversationThread),
+            f.db,
+            f.execution,
+            undefined,
+            testRegistry()
+        )
         await f.db.manager.insert(ChatMessage, {
             ...f.tenant,
             executionId: f.executionId,
@@ -53,21 +61,7 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         await f?.close()
     })
 
-    async function expire() {
-        await f.db.manager.update(
-            ChatConversationThread,
-            { threadId: f.threadId },
-            {
-                metadata: {
-                    [RUN_LEASE_KEY]: {
-                        owner: 'vanished-process',
-                        executionId: f.executionId,
-                        expiresAt: new Date(0).toISOString()
-                    }
-                }
-            }
-        )
-    }
+    const revoke = () => revokeOwner(f.db, f.writer.binding.ownerId)
 
     async function expectWaiting() {
         const thread = await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId })
@@ -84,12 +78,13 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
 
     async function expectFinalized(
         expectedContent: ChatMessage['content'] = content,
-        cause: 'owner_lost' | 'stopped' = 'owner_lost'
+        cause: 'owner_lost' | 'stopped' = 'owner_lost',
+        status = cause === 'stopped' ? 'interrupted' : 'error'
     ) {
         const thread = await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId })
-        expect(thread).toMatchObject({ status: 'error', runControl: null, operation: null })
+        expect(thread).toMatchObject({ status, runControl: null, operation: null })
         expect(thread.runtimeContinuationBlockedAt).toBeInstanceOf(Date)
-        expect(readRunLease(thread.metadata)).toBeNull()
+        expect(readRunOwner(thread.metadata)).toBeNull()
         expect(await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).toMatchObject({
             desired: 'terminated',
             terminationCause: cause,
@@ -111,7 +106,7 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
             lastError: 'parent_owner_lost'
         })
         expect(await f.db.manager.findOneByOrFail(ChatConversation, { id: f.conversation.id })).toMatchObject({
-            status: 'error',
+            status,
             operation: null
         })
         expect((await f.makeView().read(f.threadId)).controlView).toMatchObject({
@@ -121,21 +116,25 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
     }
 
     it.each(['running', 'terminating', 'pausing'] as const)(
-        'finalizes an expired %s run with settled work without the original owner',
+        'finalizes a revoked %s run with settled work without the original owner',
         async (state) => {
             for (let i = 0; i < 8; i++) {
-                await f.execution.admit(f.executionId, `tool-${i}`)
+                await withRunWriter(f.writer, () => f.execution.admit(f.executionId, `tool-${i}`))
                 await f.execution.settle(f.executionId, `tool-${i}`)
             }
             if (state === 'terminating') await f.control.cancel(f.threadId, [f.executionId])
             if (state === 'pausing') await f.control.requestPause(f.threadId, f.executionId)
-            await expire()
+            await revoke()
             f.control.onModuleDestroy()
-            await replacement.maintainLeases()
-            await expectFinalized(content, state === 'running' ? 'owner_lost' : 'stopped')
+            await replacement.reconcileRuns()
+            await expectFinalized(
+                content,
+                state === 'running' ? 'owner_lost' : 'stopped',
+                state === 'terminating' ? 'interrupted' : 'error'
+            )
             const ended = await f.db.manager.findOneByOrFail(XpertAgentExecution, { id: f.executionId })
-            await replacement.maintainLeases()
-            expect(await replacement.recoverExpiredRun(f.threadId)).toBe(false)
+            await replacement.reconcileRuns()
+            expect(await replacement.recoverOrphanRun(f.threadId)).toBe(false)
             expect(
                 (await f.db.manager.findOneByOrFail(XpertAgentExecution, { id: f.executionId })).completedAt
             ).toEqual(ended.completedAt)
@@ -145,8 +144,8 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         }
     )
 
-    it('finalizes an expired root run with unsettled in-process root work as owner_lost without fabricating settledAt', async () => {
-        await f.execution.admit(f.executionId, 'unfinished-tool')
+    it('finalizes a revoked root run with unsettled in-process root work as owner_lost without fabricating settledAt', async () => {
+        await withRunWriter(f.writer, () => f.execution.admit(f.executionId, 'unfinished-tool'))
         const runningContent: ChatMessage['content'] = [
             {
                 id: 'call-1',
@@ -159,8 +158,8 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         const initialMessage = await f.db.manager.findOneByOrFail(ChatMessage, { executionId: f.executionId })
         initialMessage.content = runningContent
         await f.db.manager.save(initialMessage)
-        await expire()
-        await replacement.maintainLeases()
+        await revoke()
+        await replacement.reconcileRuns()
         await expectFinalized([
             expect.objectContaining({
                 runId: 'unfinished-tool',
@@ -195,7 +194,7 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         })
         await f.tasks.claim(task.id)
         await withTaskControl({ version: 2, targetId: task.id }, () =>
-            f.execution.attach(id, f.executionId, 'attached')
+            withRunWriter(f.writer, () => f.execution.attach(id, f.executionId, 'attached'))
         )
         const child = await f.tasks.execution(id)
         if (!child.claim) await f.tasks.claim(child.id)
@@ -225,11 +224,11 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
     }
 
     it('closes a lost inline delegate, preserving output and recording one cancellation', async () => {
-        await f.execution.admit(f.executionId, 'delegate')
+        await withRunWriter(f.writer, () => f.execution.admit(f.executionId, 'delegate'))
         const { id, task } = await delegate()
         await f.control.cancel(f.threadId, [f.executionId])
-        await expire()
-        await replacement.maintainLeases()
+        await revoke()
+        await replacement.reconcileRuns()
         await expectFinalized(content, 'stopped')
         expect((await f.tasks.read(task.id)).state).toBe('completed')
         expect((await f.tasks.execution(id)).state).toBe('completed')
@@ -238,30 +237,30 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
             revision: 2,
             invocation: { status: 'cancelled', controlEvidence: { source: 'native_graph', state: 'settled' } }
         })
-        await replacement.maintainLeases()
+        await replacement.reconcileRuns()
         expect(await f.db.manager.countBy(AgentInvocationEventEntity, { invocationId: id })).toBe(1)
     })
 
     it('retains owner loss across scans until a real cancellation supersedes it', async () => {
         await delegate('remote')
-        await expire()
+        await revoke()
         const cause = async () =>
             (await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).terminationCause
-        await replacement.maintainLeases()
+        await replacement.reconcileRuns()
         await expectWaiting()
         expect(await cause()).toBe('owner_lost')
-        await replacement.maintainLeases()
+        await replacement.reconcileRuns()
         expect(await cause()).toBe('owner_lost')
         await f.control.cancel(f.threadId, [f.executionId])
-        await replacement.maintainLeases()
+        await replacement.reconcileRuns()
         expect(await cause()).toBe('stopped')
     })
 
     it('never claims that an external provider stopped, even when forced', async () => {
         const { id } = await delegate('remote')
         await f.control.cancel(f.threadId, [f.executionId])
-        await expire()
-        await replacement.maintainLeases()
+        await revoke()
+        await replacement.reconcileRuns()
         await expectWaiting()
         expect((await f.makeView().read(f.threadId)).runControl.recovery).toBe('recover')
         await expect(replacement.forceStop(f.threadId, f.executionId)).rejects.toMatchObject({ status: 409 })
@@ -293,7 +292,7 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         })
         const next = randomUUID()
         await replacement.start(f.threadId, next)
-        await f.control.finish(f.threadId, f.executionId, 'idle')
+        await f.control.finish(f.threadId, f.executionId, 'idle', undefined, undefined, f.writer)
         await expect(f.control.forceStop(f.threadId, f.executionId)).rejects.toMatchObject({ status: 409 })
         expect((await f.makeView().read(f.threadId)).controlView.runId).toBe(next)
     })
@@ -307,12 +306,12 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
             parent: { version: 2, targetId: parent.id }
         })
         await f.tasks.receipt(child.id, state)
-        await expire()
-        await replacement.maintainLeases()
+        await revoke()
+        await replacement.reconcileRuns()
         await expectWaiting()
         const firstBlockedAt = (await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId }))
             .runtimeContinuationBlockedAt
-        await replacement.maintainLeases()
+        await replacement.reconcileRuns()
         await expectWaiting()
         expect(
             (await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId }))
@@ -320,16 +319,16 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         ).toEqual(firstBlockedAt)
         expect((await f.tasks.read(child.id)).state).toBe(state)
         await f.tasks.receipt(child.id, 'completed')
-        await replacement.maintainLeases()
+        await replacement.reconcileRuns()
         await expectFinalized()
     })
 
-    it('finalizes an expired attached in-process child execution and its unsettled work once fenced', async () => {
+    it('finalizes a revoked attached in-process child execution and its unsettled work once fenced', async () => {
         const childId = randomUUID()
-        await f.execution.attach(childId, f.executionId, 'attached')
-        await f.execution.admit(childId, 'child-unfinished-tool', f.executionId)
-        await expire()
-        await replacement.maintainLeases()
+        await withRunWriter(f.writer, () => f.execution.attach(childId, f.executionId, 'attached'))
+        await withRunWriter(f.writer, () => f.execution.admit(childId, 'child-unfinished-tool', f.executionId))
+        await revoke()
+        await replacement.reconcileRuns()
         await expectFinalized()
         expect((await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: childId })).graphEnded).toBe(true)
         expect((await f.tasks.execution(childId)).state).toBe('completed')
@@ -349,24 +348,24 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         'retains uncertainty for a child with %s',
         async (missing) => {
             const childId = randomUUID()
-            await f.execution.attach(childId, f.executionId, 'attached')
+            await withRunWriter(f.writer, () => f.execution.attach(childId, f.executionId, 'attached'))
             const child = await f.tasks.execution(childId)
             await f.tasks.receipt(child.id, 'completed')
             await f.db.transaction((manager) => f.execution.end(manager, childId))
             if (missing === 'missing-task') await f.db.manager.delete(ExecutionTaskControl, { id: child.id })
             else await f.db.manager.delete(ExecutionControl, { executionId: childId })
-            await expire()
-            await replacement.maintainLeases()
+            await revoke()
+            await replacement.reconcileRuns()
             await expectWaiting()
         }
     )
 
     it('leaves independent and shared work running outside the orphan subtree', async () => {
         const ids = [randomUUID(), randomUUID()]
-        await f.execution.attach(ids[0], f.executionId, 'detached')
-        await f.execution.attach(ids[1], f.executionId, 'shared')
-        await expire()
-        await replacement.maintainLeases()
+        await withRunWriter(f.writer, () => f.execution.attach(ids[0], f.executionId, 'detached'))
+        await withRunWriter(f.writer, () => f.execution.attach(ids[1], f.executionId, 'shared'))
+        await revoke()
+        await replacement.reconcileRuns()
         await expectFinalized()
         for (const id of ids) {
             expect(await f.tasks.desired((await f.tasks.execution(id)).id)).toBe('running')
@@ -375,38 +374,38 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
     })
 
     it('serializes competing reconcilers and fences a late former owner after a new run starts', async () => {
-        await expire()
+        await revoke()
         await Promise.all([
-            replacement.recoverExpiredRun(f.threadId),
-            f.control.finish(f.threadId, f.executionId, 'idle')
+            replacement.recoverOrphanRun(f.threadId),
+            f.control.finish(f.threadId, f.executionId, 'idle', undefined, undefined, f.writer)
         ])
         await expectFinalized()
         const next = randomUUID()
         await replacement.start(f.threadId, next)
-        await f.control.finish(f.threadId, f.executionId, 'idle')
-        await expect(f.execution.admit(f.executionId, 'late-tool')).rejects.toThrow()
+        await f.control.finish(f.threadId, f.executionId, 'idle', undefined, undefined, f.writer)
+        await expect(withRunWriter(f.writer, () => f.execution.admit(f.executionId, 'late-tool'))).rejects.toThrow()
         await expect(f.execution.attach(randomUUID(), f.executionId, 'attached')).rejects.toThrow()
         await expect(f.control.start(f.threadId, f.executionId)).rejects.toThrow()
         expect(await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId })).toMatchObject({
             status: 'busy',
             runControl: { executionId: next, state: 'running' }
         })
-        expect(await replacement.recoverExpiredRun(f.threadId)).toBe(false)
+        expect(await replacement.recoverOrphanRun(f.threadId)).toBe(false)
     })
 
     it('preserves a live owner and confirmed pause', async () => {
-        expect(await replacement.recoverExpiredRun(f.threadId)).toBe(false)
+        expect(await replacement.recoverOrphanRun(f.threadId)).toBe(false)
         await f.pause()
-        await replacement.maintainLeases()
+        await replacement.reconcileRuns()
         expect((await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId })).status).toBe(
             'paused'
         )
     })
 
-    it.each(['tenant', 'organization', 'thread', 'attempt', 'lease'] as const)(
+    it.each(['tenant', 'organization', 'thread', 'attempt', 'binding'] as const)(
         'rejects mismatched %s identity',
         async (field) => {
-            await expire()
+            await revoke()
             const parent = await f.tasks.execution(f.executionId)
             if (field === 'tenant' || field === 'organization') {
                 const foreign = { tenantId: randomUUID(), organizationId: randomUUID() }
@@ -429,8 +428,8 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
                     }
                 )
             }
-            if (field === 'lease') expect(await replacement.recoverExpiredRun(f.threadId)).toBe(false)
-            else await expect(replacement.recoverExpiredRun(f.threadId)).rejects.toThrow()
+            if (field === 'binding') expect(await replacement.recoverOrphanRun(f.threadId)).toBe(false)
+            else await expect(replacement.recoverOrphanRun(f.threadId)).rejects.toThrow()
             expect((await f.tasks.read(parent.id)).desired).toBe('running')
             expect(
                 (await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).graphEnded
@@ -439,19 +438,19 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
     )
 
     it('rolls back all terminal writes if message persistence fails, then succeeds on retry', async () => {
-        await expire()
+        await revoke()
         await f.db.query(`CREATE FUNCTION reject_message_update() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN RAISE EXCEPTION 'injected message persistence failure'; END $$`)
         await f.db.query(`CREATE TRIGGER reject_message_update BEFORE UPDATE ON chat_message
             FOR EACH ROW EXECUTE FUNCTION reject_message_update()`)
-        await expect(replacement.recoverExpiredRun(f.threadId)).rejects.toThrow('injected message persistence failure')
+        await expect(replacement.recoverOrphanRun(f.threadId)).rejects.toThrow('injected message persistence failure')
         expect((await f.tasks.execution(f.executionId)).state).toBe('running')
         expect((await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })).graphEnded).toBe(
             false
         )
         expect((await f.db.manager.findOneByOrFail(XpertAgentExecution, { id: f.executionId })).status).toBe('running')
         await f.db.query('DROP TRIGGER reject_message_update ON chat_message')
-        await replacement.maintainLeases()
+        await replacement.reconcileRuns()
         await expectFinalized()
     })
 
@@ -470,8 +469,8 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         const execute = jest.fn(async () => of('next reply'))
         await expect(admission.run(request, {}, execute)).rejects.toThrow('running or paused')
         expect(execute).not.toHaveBeenCalled()
-        await expire()
-        await replacement.maintainLeases()
+        await revoke()
+        await replacement.reconcileRuns()
         await expectFinalized()
         expect(await lastValueFrom(await admission.run(request, {}, execute))).toBe('next reply')
         expect(execute).toHaveBeenCalledTimes(1)

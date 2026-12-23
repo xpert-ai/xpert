@@ -1,3 +1,4 @@
+import { withRunWriter } from '../thread-run-writer'
 // Isolated HTTP/SQL bridge: only the fault-driver routes bypass authentication.
 // The production controller, CQRS handler, view and durable control stores run together.
 import { Controller, Get, Post, Param, ServiceUnavailableException } from '@nestjs/common'
@@ -27,7 +28,9 @@ integration('HTTP public view and real control ledger', () => {
         const gate = new Promise<void>((resolve) => {
             release = resolve
         })
-        await f.execution.admit(f.executionId, 'tool')
+        await withRunWriter(f.control.captureWriter(f.threadId, f.executionId), () =>
+            f.execution.admit(f.executionId, 'tool')
+        )
         const tool = (async () => {
             calls++
             await gate
@@ -44,7 +47,14 @@ integration('HTTP public view and real control ledger', () => {
             @Post('threads/:threadId/runs/:runId/cancel') async cancel(@Param('runId') id: string) {
                 if (id !== f.executionId) throw new Error('Wrong run')
                 await f.control.cancel(f.threadId, [id])
-                await f.control.finish(f.threadId, id, 'interrupted')
+                await f.control.finish(
+                    f.threadId,
+                    id,
+                    'interrupted',
+                    undefined,
+                    undefined,
+                    f.control.captureWriter(f.threadId, id)
+                )
             }
             @Post('test/outage') outage() {
                 outages = 3
@@ -53,7 +63,7 @@ integration('HTTP public view and real control ledger', () => {
             @Post('test/release') async complete() {
                 release()
                 await tool
-                await f.control.finish(f.threadId, f.executionId, 'interrupted')
+                await f.control.reconcileRuns()
                 return { calls, reads }
             }
         }

@@ -1,10 +1,12 @@
+import { installOwnerTables, testRegistry } from '../../testing/process-owner.fixture'
+import type { InstanceRegistryService } from '@xpert-ai/server-core'
 import { randomUUID } from 'node:crypto'
 import { DataSource, EntitySchema } from 'typeorm'
 import { QueryBus } from '@nestjs/cqrs'
 import { ForbiddenException } from '@nestjs/common'
 import { TaskControlStore } from '@xpert-ai/server-core'
 import { TXpertGraph, XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
-import { mcpTestDatabase } from '../../../mcp-publication/testing/database'
+import { mcpTestDatabase, mcpTestEntities } from '../../../mcp-publication/testing/database'
 import { publication } from '../../../mcp-publication/testing/fixtures'
 import { ChatConversation } from '../../conversation.entity'
 import { ChatConversationThread } from '../../conversation-thread.entity'
@@ -15,6 +17,7 @@ import { CopilotCheckpointWrites } from '../../../copilot-checkpoint/writes/writ
 import { ExecutionControl } from '../../../execution-control/execution-control.entity'
 import { ExecutionControlStore } from '../../../execution-control/execution-control.store'
 import { ExecutionControlEvidenceService } from '../../../execution-control/execution-control-evidence.service'
+import type { ReplyRedis } from '../../../shared/stream/display-snapshot/durable-reply'
 import { ThreadRunControlService } from '../../thread-run-control.service'
 import { threadGraphRevision } from '../../thread-graph-revision'
 import { ThreadRecoveryService } from '../../recovery/thread-recovery.service'
@@ -34,8 +37,14 @@ const scope = {
     tenantId: uuid,
     organizationId: { ...uuid, nullable: true }
 }
-export async function viewFixture(url: string, extraEntities: DataSource['options']['entities'] = []) {
-    const database = await mcpTestDatabase(url, [
+export async function viewFixture(
+    url: string,
+    extraEntities: DataSource['options']['entities'] = [],
+    registry?: InstanceRegistryService,
+    sharedSchema?: string,
+    redis?: ReplyRedis
+) {
+    const entities = [
         ...Object.values(extraEntities),
         new EntitySchema<AppPlatformDelivery>({
             name: 'AppPlatformDelivery',
@@ -104,6 +113,9 @@ export async function viewFixture(url: string, extraEntities: DataSource['option
             columns: {
                 ...scope,
                 executionId: uuid,
+                conversationId: { ...uuid, nullable: true },
+                createdInThreadId: nullable,
+                role: nullable,
                 status: text,
                 error: nullable,
                 content: { type: 'jsonb', nullable: true }
@@ -127,8 +139,12 @@ export async function viewFixture(url: string, extraEntities: DataSource['option
         }),
         CopilotCheckpoint,
         CopilotCheckpointWrites
-    ])
+    ]
+    const database = sharedSchema
+        ? await connectPeer(url, sharedSchema, entities)
+        : await mcpTestDatabase(url, entities)
     const db = database.db
+    if (!sharedSchema) await installOwnerTables(db)
     const tenant = { tenantId: publication().tenantId, organizationId: publication().organizationId }
     const threadId = randomUUID(),
         executionId = randomUUID(),
@@ -157,10 +173,18 @@ export async function viewFixture(url: string, extraEntities: DataSource['option
     })
     const tasks = new TaskControlStore(db)
     const execution = new ExecutionControlStore(db, tasks)
-    const control = new ThreadRunControlService(db.getRepository(ChatConversationThread), db, execution)
+    const control = new ThreadRunControlService(
+        db.getRepository(ChatConversationThread),
+        db,
+        execution,
+        undefined,
+        registry ?? testRegistry(),
+        redis
+    )
     const graph: TXpertGraph = { nodes: [], connections: [] }
     await control.start(threadId, executionId)
-    await control.recordGraph(threadId, executionId, threadGraphRevision(graph))
+    const writer = control.captureWriter(threadId, executionId)
+    await control.recordGraph(threadId, executionId, threadGraphRevision(graph), undefined, writer)
     const permissions = { read: true, contribute: true }
     const bus = Object.create(QueryBus.prototype) as QueryBus
     bus.execute = jest.fn(async (query: object) => {
@@ -205,8 +229,8 @@ export async function viewFixture(url: string, extraEntities: DataSource['option
             checkpoint: Buffer.from('{}'),
             metadata: Buffer.from('{}')
         })
-        await control.stageCheckpoint(threadId, executionId, checkpoint)
-        await control.finish(threadId, executionId, 'interrupted')
+        await control.stageCheckpoint(threadId, executionId, checkpoint, writer)
+        await control.finish(threadId, executionId, 'interrupted', undefined, undefined, writer)
         return { result, checkpoint }
     }
     return {
@@ -223,12 +247,28 @@ export async function viewFixture(url: string, extraEntities: DataSource['option
         control,
         views,
         makeView,
+        writer,
         permissions,
         graph,
         pause,
         close: async () => {
-            control.onModuleDestroy()
+            await control.onModuleDestroy()
             await database.close()
         }
     }
+}
+
+/** A second Node process connects to the parent's isolated schema without doing DDL. */
+async function connectPeer(url: string, schema: string, entities: DataSource['options']['entities']) {
+    if (!new URL(url).pathname.endsWith('_test') || !/^mcp_[a-f0-9]{32}$/.test(schema))
+        throw new Error('Expected an isolated control fixture')
+    const db = await new DataSource({
+        type: 'postgres',
+        url,
+        schema,
+        uuidExtension: 'pgcrypto',
+        extra: { options: '-c search_path=' + schema },
+        entities: [...mcpTestEntities, ...Object.values(entities)]
+    }).initialize()
+    return { db, close: () => db.destroy() }
 }

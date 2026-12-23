@@ -50,7 +50,14 @@ integration('public run controls at /api/ai/threads', () => {
         commands.execute.mockReset().mockImplementation(async (command: object) => {
             if (command instanceof CancelConversationCommand) {
                 await f.control.cancel(f.threadId, [f.executionId])
-                await f.control.finish(f.threadId, f.executionId, 'interrupted')
+                await f.control.finish(
+                    f.threadId,
+                    f.executionId,
+                    'interrupted',
+                    undefined,
+                    undefined,
+                    f.control.captureWriter(f.threadId, f.executionId)
+                )
                 return { cancelled: true }
             }
             if (command instanceof RunCreateStreamCommand) {

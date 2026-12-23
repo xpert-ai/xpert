@@ -1,3 +1,6 @@
+import { withRunWriter } from './thread-run-writer'
+import { RUN_OWNER_KEY } from './thread-run-owner'
+import { testWriter } from './testing/process-owner.fixture'
 import { DataSource, EntityManager, FindOperator } from 'typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { of } from 'rxjs'
@@ -69,15 +72,19 @@ describe('resume admission identity', () => {
         }
         const manager = Object.assign(Object.create(EntityManager.prototype) as EntityManager, {
             getRepository,
+            query: async () => [{ state: 'active' }],
             save: jest.fn()
         })
         const database = Object.assign(Object.create(DataSource.prototype) as DataSource, {
             getRepository,
             transaction: async (work: (manager: EntityManager) => Promise<unknown>) => work(manager)
         })
-        const start = jest.fn(async () => undefined)
+        const start = jest.fn(async () => testWriter('thread', 'run'))
+        const writer = testWriter('thread', 'run')
+        const resumed = testWriter('thread', 'resumed-run')
         const control = Object.assign(Object.create(ThreadRunControlService.prototype) as ThreadRunControlService, {
-            start
+            start,
+            captureWriter: (_thread: string, id: string) => (id === 'run' ? writer : resumed)
         })
         const execute = jest.fn(async () => of('resumed'))
         const request: Extract<TChatRequest, { action: 'resume' }> = {
@@ -87,6 +94,8 @@ describe('resume admission identity', () => {
             decision: { type: 'confirm' }
         }
         return {
+            writer,
+            resumed,
             service: new ChatExecutionAdmissionService(database, control),
             conversation,
             message,
@@ -124,13 +133,17 @@ describe('resume admission identity', () => {
     it('retains a server-assigned execution for checkpoint-based pause recovery', async () => {
         const f = fixture()
         f.thread.runControl = { executionId: 'resumed-run', state: 'running' }
-        await f.service.run(
-            f.request,
-            {
-                execution: { id: 'resumed-run' },
-                resumeCheckpoint: { threadId: 'thread', checkpointId: 'checkpoint', checkpointNs: '' }
-            },
-            f.execute
+        const writer = f.resumed
+        f.thread.metadata = { [RUN_OWNER_KEY]: writer.binding }
+        await withRunWriter(writer, () =>
+            f.service.run(
+                f.request,
+                {
+                    execution: { id: 'resumed-run' },
+                    resumeCheckpoint: { threadId: 'thread', checkpointId: 'checkpoint', checkpointNs: '' }
+                },
+                f.execute
+            )
         )
         expect(f.execute).toHaveBeenCalledWith(
             'resumed-run',
@@ -141,7 +154,9 @@ describe('resume admission identity', () => {
     it('accepts an explicit execution target and a trusted preadmitted execution', async () => {
         const f = fixture()
         f.request.target = { executionId: 'run' }
-        await f.service.run(f.request, { execution: { id: 'run' } }, f.execute)
+        f.thread.runControl = { executionId: 'run', state: 'running' }
+        f.thread.metadata = { [RUN_OWNER_KEY]: f.writer.binding }
+        await withRunWriter(f.writer, () => f.service.run(f.request, { execution: { id: 'run' } }, f.execute))
         expect(f.execute).toHaveBeenCalledWith(
             'run',
             expect.objectContaining({ target: { aiMessageId: 'message', executionId: 'run' } })
