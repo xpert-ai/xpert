@@ -1,6 +1,6 @@
 {
   "name": "@xpert-ai/plugin-draft",
-  "version": "12.1.9",
+  "version": "12.1.10",
   "private": true,
   "xpert": {
     "plugin": {

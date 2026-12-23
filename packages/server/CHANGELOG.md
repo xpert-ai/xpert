@@ -1,5 +1,15 @@
 # @xpert-ai/server-core
 
+## 3.44.3
+
+### Patch Changes
+
+- Updated dependencies [90b8118]
+    - @xpert-ai/contracts@3.44.3
+    - @xpert-ai/plugin-sdk@3.44.3
+    - @xpert-ai/server-common@3.44.3
+    - @xpert-ai/server-config@3.44.3
+
 ## 3.44.2
 
 ### Patch Changes
