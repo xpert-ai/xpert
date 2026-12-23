@@ -190,6 +190,22 @@ describe('installed team discovery', () => {
         for (const decide of [marketplace.approveRequest, marketplace.rejectRequest])
             expect(decide).toHaveBeenCalledWith(other, undefined, { xpertId: id, submittedAt: decision.submittedAt })
     })
+    it('returns the same direct and inherited access as assistant settings for an authorized installation manager', async () => {
+        const { service, sharing } = fixture()
+        const state = {
+            capabilities: { canManageAccess: true, canUseGroups: true },
+            organization: { name: 'Company' },
+            users: [],
+            groups: [],
+            groupRevision: 'before',
+            inherited: { workspace: { name: 'Team', organizationShared: false, memberCount: 2 } }
+        }
+        sharing.get.mockResolvedValue(state)
+        expect(await service.run('expert-sharing', expert)).toEqual(state)
+        expect(sharing.get).toHaveBeenCalledWith(id)
+        await expect(service.run('expert-sharing', { ...expert, expertId: other })).rejects.toThrow(ForbiddenException)
+        expect(sharing.get).toHaveBeenCalledTimes(1)
+    })
     it('does not expose recipients to a reader or save outside the sharing service', async () => {
         const { service, sharing } = fixture()
         sharing.get.mockResolvedValue({ capabilities: { canManageAccess: false }, users: [{ email: 'private' }] })

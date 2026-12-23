@@ -286,6 +286,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
         conversations: this.#conversationService,
         openView: this.#chatkitNavigation.openView,
         getScope: () => ({
+          organizationId: this.#store.organizationId,
           assistantId: this.chatkitAssistantId(),
           assistantSlug: this.facade.currentXpert?.()?.slug,
           runtimeScope: {

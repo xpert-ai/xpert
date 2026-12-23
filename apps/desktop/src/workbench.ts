@@ -94,6 +94,7 @@ export function createWorkbenchHandler(
   onSession: (session: WorkbenchSession, sourceView?: DesktopWorkbenchTarget) => void,
   connection?: {
     assistantId: () => string | undefined
+    projectId?: () => string | null | undefined
     connect: WorkspaceConnectorConnectHandler
     source?: () => WorkbenchNavigation | undefined
     projectEntry?: () => { projectId: string; assistantId: string; organizationId: string } | undefined
@@ -111,6 +112,30 @@ export function createWorkbenchHandler(
   return async (request: ChatKitWorkbenchClientCommandRequest) => {
     const { commandKey, payload } = request
     try {
+      if (commandKey === 'workbench.host.action') {
+        const assistantId = connection?.assistantId()
+        const projectId = connection?.projectId?.()
+        if (
+          !assistantId ||
+          request.hostType !== 'agent' ||
+          request.hostId !== assistantId ||
+          request.viewKey !== 'platform.assistant-settings__settings' ||
+          request.resourceCard
+        ) {
+          return { success: false, code: 'forbidden' }
+        }
+        const result = await invoke('workbenchHostAction', {
+          commandKey,
+          botId,
+          assistantId,
+          projectId,
+          viewKey: request.viewKey,
+          payload
+        })
+        if (connection?.assistantId() !== assistantId || connection?.projectId?.() !== projectId)
+          return { success: false, code: 'stale_context' }
+        return result
+      }
       if (commandKey === 'project.create.open') {
         const assistantId = connection?.assistantId()
         if (

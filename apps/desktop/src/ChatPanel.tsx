@@ -272,6 +272,7 @@ export function ChatPanel({
             },
             {
               assistantId: () => (disposed ? undefined : activeAssistant),
+              projectId: () => activeProject,
               createProject: (preset) => !disposed && !!creationRef.current.open?.(preset, activeOrganization ?? null),
               updateHistory: (visit, parameters) => {
                 if (!disposed) historyUpdateRef.current?.(visit, parameters)

@@ -21,3 +21,21 @@ export type DesktopWorkbenchTarget = WorkbenchExtensionViewOpenRequest & {
 }
 export type ResolvedWorkbenchTarget = DesktopWorkbenchTarget & { source: WorkbenchNavigation; bot: Bot }
 export type WorkbenchRuntimeScope = { assistantId: string; projectId: string | null; organizationId: string | null }
+
+export function sharingTarget(
+  assistantId: string,
+  organizationId: string | null | undefined,
+  current?: WorkbenchRuntimeScope | null
+): AssistantWorkbenchTarget {
+  return {
+    target: 'workbench.view',
+    assistantId,
+    organizationId: organizationId ?? null,
+    projectId:
+      current?.assistantId === assistantId && current.organizationId === organizationId ? current.projectId : null,
+    viewKey: 'platform.assistant-settings__settings',
+    selectionId: 'sharing',
+    // A repeated shortcut is a new section selection, not a request to reload the view.
+    parameters: { section: 'sharing', sectionRequest: Date.now() }
+  }
+}

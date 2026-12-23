@@ -154,7 +154,8 @@ export class XpertImportHandler implements ICommandHandler<XpertImportCommand> {
                 draft,
                 command.options?.normalizeCopilotModels === true,
                 templateSource,
-                command.options.preserveInstanceBindings === true
+                command.options.preserveInstanceBindings === true,
+                command.options.expectedRevision
             )
             if (portableTemplate)
                 await this.commands.execute(
@@ -244,7 +245,8 @@ export class XpertImportHandler implements ICommandHandler<XpertImportCommand> {
         draft: XpertDraftDslDTO,
         normalizeCopilotModels = false,
         templateSource?: TXpertTemplateSource | null,
-        preserveInstanceBindings = false
+        preserveInstanceBindings = false,
+        expectedRevision?: string
     ): Promise<IXpert> {
         if (preserveInstanceBindings) await this.xpertService.assertCanAuthorById(targetXpertId)
         const currentXpert = await this.loadXpertById(targetXpertId)
@@ -323,7 +325,11 @@ export class XpertImportHandler implements ICommandHandler<XpertImportCommand> {
                 )
             )
         }
-        currentXpert.draft = await this.xpertService.saveDraft(currentXpert.id, nextDraft)
+        if (expectedRevision) {
+            await this.xpertService.saveSettingsDraft(currentXpert, nextDraft, expectedRevision)
+        } else {
+            currentXpert.draft = await this.xpertService.saveDraft(currentXpert.id, nextDraft)
+        }
         if (templateSource) {
             currentXpert.options = this.withTemplateSource(currentXpert.options, templateSource)
         }

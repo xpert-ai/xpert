@@ -43,6 +43,19 @@ const root = [view(files), view(settings), view('root-only')]
 const keys = (items: { viewKey: string }[]) => items.map((item) => item.viewKey)
 
 describe('Assistant Workbench resources', () => {
+  it('offers the sharing shortcut only for the active built-in settings manifest declaring the sharing action', () => {
+    const builtIn = view(settings, {
+      source: { provider: 'platform.assistant-settings' },
+      actions: [{ key: 'saveSharing', label: 'Share', actionType: 'invoke' }]
+    })
+    expect(assistantMenuItems([builtIn], null, 'en')[0].canShare).toBe(true)
+    expect(assistantMenuItems([builtIn], [], 'en')[0].canShare).toBeFalsy()
+    expect(assistantMenuItems([builtIn], [builtIn], 'en')[0].canShare).toBe(true)
+    expect(assistantMenuItems([{ ...builtIn, actions: [] }], null, 'en')[0].canShare).toBeFalsy()
+    expect(
+      assistantMenuItems([{ ...builtIn, source: { ...builtIn.source, plugin: 'foreign' } }], null, 'en')[0].canShare
+    ).toBeFalsy()
+  })
   it('never opens a project-only space outside a project or offers duplicate resources', () => {
     expect(keys(assistantMenuItems([view(spaces), view(files), view(files)], null, 'en'))).toEqual([files])
     expect(assistantMenuItems([view(spaces)], null, 'en')).toEqual([])
@@ -243,6 +256,22 @@ describe('live Workbench menus', () => {
       expect(router.url).toBe(path + '?view=' + spaces + '&viewLayout=maximized')
     }
   )
+  it('opens the sharing section in place without carrying previous query parameters', async () => {
+    const router = TestBed.inject(Router)
+    await router.navigateByUrl(route + '?viewProject=other&viewSelection=old&viewParameters=stale')
+    await openAssistantView(router, assistant, false, settings, 'project', 'sharing')
+    expect(router.url.split('?')[0]).toBe(route)
+    expect(router.parseUrl(router.url).queryParams).toEqual({
+      view: settings,
+      viewLayout: 'maximized',
+      viewSelection: 'sharing',
+      viewParameters: expect.any(String)
+    })
+    expect(JSON.parse(router.parseUrl(router.url).queryParams.viewParameters)).toEqual({
+      section: 'sharing',
+      sectionRequest: expect.any(Number)
+    })
+  })
   it('never forwards a foreign assistant thread, project or selected record', async () => {
     const router = TestBed.inject(Router)
     await router.navigateByUrl(route + '?viewSelection=old&viewProject=foreign&other=value')

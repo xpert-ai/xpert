@@ -142,6 +142,7 @@ async function mount(
     './app-activation': { subscribeAppActivation: () => () => {} },
     '@xpert-ai/shadcn-ui': { Button: 'button' },
     '@/icons/hugeicons': { Bot: () => null, LoaderCircle: () => null },
+    './workbench-entry': require('../src/workbench-entry.ts'),
     './Sidebar': {
       Sidebar: (props) => {
         view.sidebar = props

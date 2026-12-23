@@ -1,3 +1,4 @@
+import { testManagement, testSharing } from './management-acceptance.mjs'
 import { testModelSelection } from './model-acceptance.mjs'
 import { testCreation } from './creation-acceptance.mjs'
 import { testCapabilityNotice } from './capability-notice-acceptance.mjs'
@@ -283,6 +284,43 @@ try {
                 })
             if (!m.requestId || m.type === 'closePrepared') return
             const reply = (data) => send({ type: 'result', requestId: m.requestId, data })
+            if (m.type === 'executeAction' && m.actionKey === 'saveSharing') {
+                if (window.sharingDenied === 'save')
+                    return reply({ success: false, failure: { kind: 'business', code: 'forbidden' } })
+                window.delta = m.input
+                return reply({ success: true, data: { saved: true } })
+            }
+            if (m.type === 'requestData' && ['sharing', 'sharingCandidates'].includes(m.query.parameters.resource)) {
+                const data = m.query.parameters
+                const present = (item) => reply({ item })
+                const member = { id: 'new', firstName: 'Alex' }
+                const team = { id: 'group', name: 'Design' }
+                if (window.sharingDenied === (data.resource === 'sharing' ? 'load' : 'candidates'))
+                    return present({ success: false, code: 'forbidden' })
+                if (window.sharingOffline) return present({ success: false, code: 'navigation_failed' })
+                if (data.resource === 'sharingCandidates') {
+                    if (data.search === 'stale') return present({ success: false, code: 'stale_context' })
+                    if (data.search === 'pages') {
+                        if (data.groups) return present({ items: [], total: 0 })
+                        return present({
+                            items: [data.skip ? { id: 'second', firstName: 'Taylor' } : member],
+                            total: 2
+                        })
+                    }
+                    return present({ items: [data.groups ? team : member], total: 1 })
+                }
+                return present({
+                    capabilities: { canManageAccess: !window.readOnly, canUseGroups: !window.readOnly },
+                    organization: { name: 'Organization' },
+                    inherited: {
+                        creator: { id: 'creator', firstName: 'Owner' },
+                        workspace: { name: 'Shared space', memberCount: 3, organizationShared: true }
+                    },
+                    users: window.delta ? [member] : [{ id: 'old', firstName: 'Sam' }],
+                    groups: window.delta && !window.readOnly ? [team] : [],
+                    groupRevision: 'revision'
+                })
+            }
             if (m.type === 'requestData') {
                 const { resource, modelType } = m.query.parameters
                 if (resource === 'revision') return reply({ item: { revision: resources.settings.revision } })
@@ -292,12 +330,38 @@ try {
                     return reply({
                         item: modelType === 'tts' ? [{ modelType, model: 'Speak', copilotId: 'speaker' }] : []
                     })
+                if (resource === 'management')
+                    return reply({
+                        item: {
+                            data: {
+                                name: 'sample',
+                                title: 'Sample',
+                                slug: 'sample',
+                                revision: 'saved',
+                                published: !window.unpublished,
+                                enabled: true,
+                                public: false,
+                                dingtalk: { enabled: false, integrationId: null },
+                                bindings: [{ id: 'd', label: 'Company' }],
+                                canManageKeys: !window.noKeyAccess
+                            },
+                            webUrl: 'https://example.org',
+                            apiUrl: 'https://api.example.org/api/ai/'
+                        }
+                    })
                 const item = resources[resource]
                 if (!item) throw Error('Unexpected resource')
                 if (resource === 'capabilities' && window.holdCheck) return window.holdCheck(reply, item)
                 return reply({ item })
             }
             if (m.type === 'executeFileAction') return reply({ success: true, data: { url: '/avatar.png' } })
+            if (m.type === 'invokeClientCommand' && m.commandKey === 'workbench.host.action') {
+                const payload = m.payload.input ?? { op: 'copy', text: m.payload.clipboard }
+                if (payload.op === 'keys') return reply({ keys: [{ id: 'first', suffix: '1234', expired: false }] })
+                window.mutations ??= []
+                window.mutations.push(payload)
+                return reply({ saved: true })
+            }
             if (m.type === 'invokeClientCommand' && m.commandKey === 'assistant_settings_target') {
                 if (m.payload.receipt) {
                     const waiting = window.calls.filter((c) => c.payload?.receipt).length === 1
@@ -429,10 +493,17 @@ try {
             'Lightbulb',
             'Puzzle',
             'Bot',
+            'MessageSquareShare',
+            'Globe',
+            'Server',
             'Sparkles',
-            'ChartHistogram'
+            'ChartHistogram',
+            'FileCode2'
         ].map((name) => ['hugeicons', name, '1.5'])
     )
+    const sharing = JSON.parse(read(join(here, '../../../shared/remote-components/sharing-locales/en.json')))
+    await testSharing({ page, frame, nav, button, en, sharing })
+    await testManagement({ page, frame, nav, button, en })
     await testTemplateSetup({ page, frame, nav, button, en })
     await testGraph({ frame, button, en, page })
     await search.fill(zh['section.memory'])
@@ -902,7 +973,7 @@ try {
     await testCreation({ page, frame, button, zh })
     assert.deepEqual(errors, [])
     console.log(
-        'PASS built iframe · 17 sections · template setup · full canvas, floating panels, theme density & radii, gestures, graph round trips, advanced settings, Swarm, six workflow node types, branch wiring & mixed draft persistence · subagent, skill & middleware dialogs · agent avatars · provider icons · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'
+        'PASS built iframe · sharing, inherited access and read-only grants · template setup · full canvas, floating panels, theme density & radii, gestures, graph round trips, advanced settings, Swarm, six workflow node types, branch wiring & mixed draft persistence · subagent, skill & middleware dialogs · agent avatars · provider icons · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'
     )
 } catch (e) {
     if (process.env.SETTINGS_SCREENSHOTS)

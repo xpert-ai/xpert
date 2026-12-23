@@ -587,7 +587,7 @@
           {{ 'XP.Sidebar.LoadingAssistantViews' | translate: { Default: 'Loading views...' } }}
         </div>
       } @else if (assistantMenuState(xpert).items.length) {
-        @for (item of filteredAssistantViews(xpert, query); track item.viewKey) {
+        @for (item of filteredAssistantViews(xpert, query); track item.viewKey + (item.section || '')) {
           <button
             type="button"
             class="sidebar-panel-row w-full min-w-0 cursor-pointer rounded-lg text-left transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg hover:text-text-primary focus-visible:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -600,7 +600,9 @@
             [attr.aria-current]="isAssistantMenuItemActive(xpert, item) ? 'page' : null"
             (click)="openAssistantMenuItem($event, xpert, item)"
           >
-            @if (item.icon) {
+            @if (item.section === 'sharing') {
+              <span class="sidebar-panel-icon"><z-icon aria-hidden="true" zType="huge-user-add" /></span>
+            } @else if (item.icon) {
               <xp-icon class="sidebar-panel-icon" [icon]="item.icon" [size]="16" aria-hidden="true" />
             } @else {
               <span class="sidebar-panel-icon"><z-icon aria-hidden="true" zType="huge-file" /></span>

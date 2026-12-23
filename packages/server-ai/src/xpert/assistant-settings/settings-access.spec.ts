@@ -82,7 +82,7 @@ async function setup() {
                 useFactory: (provider: AssistantSettingsViewProvider) => ({
                     listEntries: () => [{ providerKey: SETTINGS_PROVIDER, provider }],
                     get: () => provider,
-                    getSource: () => undefined
+                    getSource: () => ({ kind: 'builtin' })
                 })
             }
         ]

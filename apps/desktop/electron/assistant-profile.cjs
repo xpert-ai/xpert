@@ -1,5 +1,6 @@
 // Profile extensions inherit server-side feature and organization authorization. A renderer
 // can address only a known Bot and an enabled profile View, never arbitrary API URLs.
+const { runHostAction } = require('./workbench-host-action.cjs')
 const { randomUUID } = require('node:crypto')
 const { localizedText } = require('./i18n/index.mjs')
 const { createEntry } = require('./profile-entry.cjs')
@@ -21,10 +22,13 @@ function createAssistantProfileMethods(ClientError) {
     if (!bot) reject()
     return bot.assistantId || bot.id
   }
-  async function views(service, botId, slot = 'agent.profile.tabs') {
-    const id = assistant(service, botId)
+  function views(service, botId, slot = 'agent.profile.tabs') {
+    return agentViews(service, assistant(service, botId), slot)
+  }
+  async function agentViews(service, id, slot, viewProjectId) {
     const result = await service.request(`/api/view-hosts/agent/${enc(id)}/slots/${slot}/views`, {
-      scope: 'organization'
+      scope: 'organization',
+      ...(viewProjectId ? { viewProjectId } : {})
     })
     if (!Array.isArray(result)) throw new ClientError('Invalid service response. Check the API URL.', 502)
     return result
@@ -37,6 +41,17 @@ function createAssistantProfileMethods(ClientError) {
           object(view.view)
       )
       .sort((a, b) => (a.order || 0) - (b.order || 0))
+  }
+  const settingsKey = 'platform.assistant-settings__settings'
+  async function settingsManifest(service, id, projectId) {
+    const available = await agentViews(service, id, 'agent.workbench', projectId)
+    return available.find(
+      (view) =>
+        view.key === settingsKey &&
+        view.source?.provider === 'platform.assistant-settings' &&
+        !view.source.plugin &&
+        view.view.type === 'remote_component'
+    )
   }
   const inboxSlot = 'user.event-inbox'
   const inboxKey = 'platform.event-inbox__inbox'
@@ -146,6 +161,43 @@ function createAssistantProfileMethods(ClientError) {
     },
     personalInboxViews() {
       return personalViews(this)
+    },
+    async assistantSharingAvailable(botId) {
+      const generation = this.generation
+      const identity = personalIdentity(this)
+      const id = assistant(this, botId)
+      return (
+        !!identity &&
+        !!(await settingsManifest(this, id))?.actions?.some((action) => action.key === 'saveSharing') &&
+        generation === this.generation &&
+        identity === personalIdentity(this)
+      )
+    },
+    async workbenchHostAction({ botId, assistantId, viewKey, projectId, commandKey, payload } = {}) {
+      const generation = this.generation
+      const identity = personalIdentity(this)
+      if (
+        !identity ||
+        commandKey !== 'workbench.host.action' ||
+        viewKey !== settingsKey ||
+        !object(payload) ||
+        !identifier(assistantId) ||
+        (projectId != null && !identifier(projectId))
+      )
+        reject()
+      const active = () => generation === this.generation && identity === personalIdentity(this)
+      // Project experts may not appear in the personal directory. Resolve their binding in the current organization.
+      const bot = this.bots.find((item) => item.id === botId)
+      if (!bot || (bot.assistantId || bot.id) !== assistantId) {
+        if (!projectId) reject()
+        await this.projectExpert({ organizationId: this.profile.organizationId, projectId, assistantId })
+      }
+      if (!active()) reject()
+      const manifest = await settingsManifest(this, assistantId, projectId)
+      if (!active() || !manifest?.clientCommands?.some((command) => command.key === commandKey)) reject()
+      if (!manifest.actions?.some((action) => action.key === 'hostAction')) reject()
+      const base = '/api/view-hosts/agent/' + enc(assistantId) + '/views/' + enc(manifest.key)
+      return runHostAction(this, base, projectId, payload, active)
     },
     async workbenchInboxConversation({ assistantId, viewKey, payload } = {}) {
       const identity = personalIdentity(this)

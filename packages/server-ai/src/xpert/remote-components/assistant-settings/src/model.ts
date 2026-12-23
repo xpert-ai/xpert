@@ -11,7 +11,8 @@ export const navigation = [
         label: 'navAgent',
         sections: ['capabilities', 'externalExperts', 'subagents', 'orchestration', 'skills', 'middleware', 'assistant']
     },
-    { label: 'navAccount', sections: ['personalization', 'statistics'] }
+    { label: 'navPublish', sections: ['sharing', 'web', 'api'] },
+    { label: 'navAccount', sections: ['personalization', 'statistics', 'advanced'] }
 ] as const
 export const pages = navigation.map((group) => group.sections).flat()
 export type Section = (typeof pages)[number]

@@ -6,6 +6,8 @@ export type XpertImportCommandOptions = {
     /** Internal template installer only; never bind this from an HTTP request or DSL. */
     newXpertId?: string
     targetXpertId?: string
+    /** Refuse to overwrite a draft changed after the user reviewed it. */
+    expectedRevision?: string
     /**
      * Locale used to resolve localized template metadata before persistence.
      */

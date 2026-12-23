@@ -1,5 +1,6 @@
-import type { ComponentProps } from 'react'
-import { BellDot, BellOff, Copy, Folder, FolderPlus, Pencil, Pin, PinOff } from '@/icons/hugeicons'
+import { useEffect, useState, type ComponentProps } from 'react'
+import { invoke } from './host'
+import { BellDot, BellOff, Copy, Folder, FolderPlus, Pencil, Pin, PinOff, MessageSquareShare } from '@/icons/hugeicons'
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -18,7 +19,7 @@ import { t } from './i18n'
 import type { AssistantRow } from './assistant-list-model'
 import type { SidebarState } from './assistant-list-types'
 
-export type AssistantAction = 'pin' | 'unread' | 'edit' | 'duplicate' | 'copy' | 'section'
+export type AssistantAction = 'pin' | 'unread' | 'sharing' | 'edit' | 'duplicate' | 'copy' | 'section'
 interface ItemProps {
   row: AssistantRow
   selected: string | null
@@ -29,6 +30,29 @@ interface ItemProps {
   onAction: (row: AssistantRow, action: AssistantAction) => void
   onMove: (row: AssistantRow, sectionId: string | null) => void
 }
+// Radix mounts the content only while the menu is open.
+function SharingItem({ row, busy, onAction }: Pick<ItemProps, 'row' | 'busy' | 'onAction'>) {
+  const [available, setAvailable] = useState(false)
+  useEffect(() => {
+    let active = true
+    setAvailable(false)
+    void invoke('assistantSharingAvailable', row.bot.id)
+      .then((allowed) => {
+        if (active) setAvailable(allowed)
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [row.bot.id])
+  return available ? (
+    <ContextMenuItem disabled={busy} onSelect={() => onAction(row, 'sharing')}>
+      <MessageSquareShare />
+      {t('Sharing & access')}
+    </ContextMenuItem>
+  ) : null
+}
+
 function AssistantMenu({
   children,
   row,
@@ -84,6 +108,7 @@ function AssistantMenu({
           <Pencil />
           {t('Assistant settings')}
         </ContextMenuItem>
+        <SharingItem key={row.bot.id} row={row} busy={busy} onAction={onAction} />
         <ContextMenuItem disabled={busy} onSelect={() => onAction(row, 'duplicate')}>
           <Copy />
           {t('Duplicate')}

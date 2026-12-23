@@ -14,6 +14,7 @@ import type { createChatkitWorkbenchNavigation } from '../chat/bosi/chatkit-work
 
 type ChatkitWorkbenchScope = {
   assistantId: string | null
+  organizationId?: string | null
   assistantSlug?: string | null
   runtimeScope: XpertViewRuntimeScopeInput
 }
@@ -27,6 +28,13 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
   activity?: Pick<ActivityCenterService, 'readPersonal' | 'link'>
   openView?: ReturnType<typeof createChatkitWorkbenchNavigation>['openView']
   settings?: {
+    hostAction?: (
+      assistantId: string,
+      viewKey: string,
+      runtimeScope: XpertViewRuntimeScopeInput,
+      payload: unknown,
+      active: () => boolean
+    ) => Promise<unknown>
     target?: (payload: unknown) => Promise<unknown>
     published: (assistantId: string) => void
     open: (route: string[]) => void
@@ -76,6 +84,7 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
     )
     const current = options.getScope()
     if (
+      current.organizationId !== scope.organizationId ||
       current.assistantId !== scope.assistantId ||
       current.runtimeScope.projectId !== scope.runtimeScope.projectId ||
       current.runtimeScope.groupId !== scope.runtimeScope.groupId ||
@@ -150,6 +159,34 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
         active.runtimeScope.conversationId !== scope.runtimeScope.conversationId
       )
         return { success: false, code: 'stale_context' }
+      return result
+    }
+    if (request.commandKey === 'workbench.host.action') {
+      const handle = options.settings?.hostAction
+      if (
+        !scope.organizationId ||
+        scope.runtimeScope.groupId ||
+        manifest.key !== 'platform.assistant-settings__settings' ||
+        !manifest.actions?.some((action) => action.key === 'hostAction') ||
+        manifest.source.provider !== 'platform.assistant-settings' ||
+        manifest.source.plugin ||
+        request.resourceCard ||
+        !handle
+      ) {
+        return { success: false, code: 'forbidden' }
+      }
+      const matches = () => {
+        const active = options.getScope()
+        return (
+          active.organizationId === scope.organizationId &&
+          active.assistantId === scope.assistantId &&
+          active.runtimeScope.projectId === scope.runtimeScope.projectId &&
+          !active.runtimeScope.groupId &&
+          active.runtimeScope.conversationId === scope.runtimeScope.conversationId
+        )
+      }
+      const result = await handle(scope.assistantId, manifest.key, scope.runtimeScope, payload, matches)
+      if (!matches()) return { success: false, code: 'stale_context' }
       return result
     }
     if (request.commandKey === 'assistant_settings_target') {

@@ -246,6 +246,7 @@ test('sidebar ignores DOM focus and keeps rows and conversation mounted during n
       './appearance-types': { defaultAppearance: () => ({}) },
       '@xpert-ai/shadcn-ui': { Button: 'button' },
       '@/icons/hugeicons': { Bot: () => null, LoaderCircle: () => null },
+      './workbench-entry': require('../src/workbench-entry.ts'),
       './Sidebar': {
         Sidebar: ({ bots, pending, error, onRefresh }) => {
           useAssistantList('binding', bots.map((bot) => bot.id).join(','))

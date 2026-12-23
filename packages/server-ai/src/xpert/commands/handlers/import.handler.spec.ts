@@ -322,6 +322,30 @@ describe('XpertImportHandler', () => {
         )
     })
 
+    it('uses the revision-checked settings write for an interactive overwrite', async () => {
+        const saveSettingsDraft = jest.fn().mockRejectedValue(new Error('stale'))
+        const current = { id: 'x', name: 'Demo', slug: 'demo', type: XpertTypeEnum.Agent, agent: { key: 'original' } }
+        const { handler, xpertService } = buildHandler({ saveSettingsDraft })
+        xpertService.repository.findOne.mockResolvedValue(current)
+        const command = new XpertImportCommand(
+            {
+                team: { name: 'Demo', type: XpertTypeEnum.Agent, agent: { key: 'a' } },
+                nodes: [],
+                connections: []
+            },
+            { targetXpertId: 'x', expectedRevision: 'reviewed' }
+        )
+        await expect(handler.execute(command)).rejects.toThrow('stale')
+        expect(saveSettingsDraft).toHaveBeenCalledWith(
+            current,
+            expect.objectContaining({
+                team: expect.objectContaining({ agent: expect.objectContaining({ key: 'original' }) })
+            }),
+            'reviewed'
+        )
+        expect(xpertService.saveDraft).not.toHaveBeenCalled()
+    })
+
     it('overwrites the current xpert draft without creating a new xpert', async () => {
         const currentXpert = {
             id: 'xpert-1',

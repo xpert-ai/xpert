@@ -42,7 +42,7 @@ export const templateResources = {
 export async function testTemplateSetup({ page, frame, nav, button, en }) {
     await nav(en['section.template'])
     const body = frame.locator('[data-settings-body]')
-    const showAdvanced = button(en.templateAdvanced)
+    const showAdvanced = body.getByRole('button', { name: en.templateAdvanced, exact: true })
     const target = body.getByRole('combobox', { name: en.templateSource, exact: true })
     const lastCheck = () =>
         page.evaluate(

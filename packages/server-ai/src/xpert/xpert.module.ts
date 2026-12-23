@@ -28,6 +28,7 @@ import { ResolvePublishedAgentHandler } from './published-agent/resolve-publishe
 import { PublishedAgentContextHandler } from './published-agent/published-agent-context.query'
 import { GetAccessiblePublishedXpertHandler } from './published-agent/get-accessible-published-xpert.query'
 import { AssistantSharingModule } from './sharing/sharing.module'
+import { AssistantSettingsManagementService } from './assistant-settings/management.service'
 import { AssistantSharingController } from './sharing/sharing.controller'
 import { TemplateAuthoring } from './template-lifecycle/template-authoring'
 import { XpertPublicationPersistence } from './publication/publication-persistence'
@@ -203,6 +204,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         ReceiptProvider,
         AssistantSettingsAccessPolicy,
         AssistantSettingsViewProvider,
+        AssistantSettingsManagementService,
         AssistantSettingsService,
         SettingsGraphService,
         AssistantDslService,

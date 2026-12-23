@@ -82,7 +82,7 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
         sharing: AssistantSharingService,
         runtime: PublishedXpertAccessService,
         access: XpertWorkspaceAccessService
-    const actor = (id: string, groups = false) => {
+    const actor = (id: string, groups = false, manageWorkspaces = false) => {
         jest.mocked(RequestContext.currentUserId).mockReturnValue(id)
         jest.mocked(RequestContext.currentUser).mockReturnValue({ id, tenantId: tenant, type: UserType.USER })
         jest.mocked(RequestContext.hasPermission).mockImplementation(
@@ -90,6 +90,7 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
                 [AIPermissionsEnum.XPERT_VIEW, AIPermissionsEnum.XPERT_EDIT, AIPermissionsEnum.CHAT_VIEW].includes(
                     permission as AIPermissionsEnum
                 ) ||
+                (manageWorkspaces && permission === AIPermissionsEnum.XPERT_WORKSPACE_MANAGE) ||
                 (groups &&
                     [PermissionsEnum.ORG_USERS_VIEW, PermissionsEnum.ORG_USERS_EDIT].includes(
                         permission as PermissionsEnum
@@ -719,6 +720,73 @@ postgres('assistant sharing and runtime boundaries on PostgreSQL', () => {
             expect(await count()).toBe(0)
         }
     )
+    it('allows management outside the directory only for the specific workspace, keeping recipients scoped', async () => {
+        await db.getRepository(UserOrganization).delete({ userId: owner, organizationId: org })
+        actor(owner, true)
+        const initial = await sharing.get(assistant)
+        expect(initial.capabilities).toMatchObject({ canViewAccess: true, canManageAccess: true })
+        const candidates = await sharing.candidates(assistant, { search: '', skip: 0 })
+        expect(candidates.items.map((item) => item.id).sort()).toEqual([member, editor].sort())
+        expect((await sharing.candidates(assistant, { search: '', skip: 0 }, true)).items).toContainEqual(
+            expect.objectContaining({ id: group })
+        )
+        for (const invalid of [owner, inactive, foreign, deleted]) {
+            await expect(
+                sharing.saveSelection(assistant, { add: [member, invalid], remove: [] })
+            ).rejects.toBeInstanceOf(BadRequestException)
+        }
+        expect((await sharing.get(assistant)).users).toHaveLength(0)
+        await sharing.saveSelection(assistant, {
+            add: [member],
+            remove: [],
+            groups: { groupIds: [group], revision: initial.groupRevision }
+        })
+        expect((await sharing.get(assistant)).users).toEqual([expect.objectContaining({ id: member })])
+        await sharing.saveSelection(assistant, { add: [], remove: [member] })
+        expect((await sharing.get(assistant)).users).toHaveLength(0)
+        await db.getRepository(XpertWorkspace).update(workspace, { ownerId: editor })
+        await expect(sharing.get(assistant)).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(sharing.saveSelection(assistant, { add: [member], remove: [] })).rejects.toBeInstanceOf(
+            ForbiddenException
+        )
+    })
+    it('requires effective management on the target workspace and excludes disabled recipients', async () => {
+        actor(foreign, false, true)
+        await expect(sharing.get(assistant)).rejects.toBeInstanceOf(ForbiddenException)
+        await db.getRepository(XpertWorkspace).update(workspace, {
+            settings: { access: { visibility: 'organization-shared' } }
+        })
+        expect((await sharing.get(assistant)).capabilities).toMatchObject({
+            canManageAccess: true,
+            canUseGroups: false
+        })
+        await expect(sharing.candidates(assistant, { search: '', skip: 0 }, true)).rejects.toBeInstanceOf(
+            ForbiddenException
+        )
+        await db.getRepository(User).update(member, { isActive: false })
+        const people = await sharing.candidates(assistant, { search: '', skip: 0 })
+        expect(people.items.map((item) => item.id).sort()).toEqual([owner, editor].sort())
+        await expect(sharing.saveSelection(assistant, { add: [member], remove: [] })).rejects.toBeInstanceOf(
+            BadRequestException
+        )
+        jest.mocked(RequestContext.currentUser).mockReturnValue({
+            id: foreign,
+            tenantId: tenant,
+            type: UserType.COMMUNICATION
+        })
+        await expect(sharing.get(assistant)).rejects.toBeInstanceOf(ForbiddenException)
+    })
+    it('does not grant access to suspended managers, non-member editors or administrators from another scope', async () => {
+        await db.getRepository(UserOrganization).update({ userId: owner, organizationId: org }, { isActive: false })
+        await expect(sharing.get(assistant)).rejects.toBeInstanceOf(ForbiddenException)
+        await db.getRepository(UserOrganization).delete({ userId: editor, organizationId: org })
+        actor(editor, true)
+        await expect(sharing.get(assistant)).rejects.toBeInstanceOf(ForbiddenException)
+        await db.getRepository(XpertWorkspace).update(workspace, { ownerId: editor, organizationId: otherOrg })
+        await expect(sharing.get(assistant)).rejects.toBeInstanceOf(ForbiddenException)
+        await db.getRepository(Xpert).update(assistant, { workspaceId: null, createdById: editor })
+        await expect(sharing.get(assistant)).rejects.toBeInstanceOf(ForbiddenException)
+    })
     it('does not turn workspace editors or group administrators into sharing managers', async () => {
         actor(editor, true)
         expect((await sharing.get(assistant)).capabilities.canManageAccess).toBe(false)
