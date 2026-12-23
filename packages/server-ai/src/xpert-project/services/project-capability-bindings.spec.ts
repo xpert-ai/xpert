@@ -86,7 +86,10 @@ describe('project capability bindings', () => {
             const view = views.create().capabilities.require(ProjectPipelineCatalogRuntimeCapability)
             expect('bindings' in view).toBe(true)
             expect('binding' in view).toBe(false)
-            await Reflect.apply(view.list, view, [{ ...context, extra: true }, {}, true])
+            const extra = jest.fn()
+            const input = Object.defineProperty({ ...context }, 'extra', { enumerable: true, get: extra })
+            await Reflect.apply(view.list, view, [input, {}, true])
+            expect(extra).not.toHaveBeenCalled()
             expect(catalog.list).toHaveBeenCalledWith(context, {})
             const api = injected.require(ProjectPipelineCatalogRuntimeCapability)
             expect('bindings' in api).toBe(true)
@@ -103,6 +106,21 @@ describe('project capability bindings', () => {
         const injected = new ScopedViewRuntimeFactory(root, hostCapabilityBindings()).registry()
         expect(() => injected.register('other', {})).toThrow()
         invoke(() => expect(() => injected.require(ProjectAccessRuntimeCapability)).toThrow())
+    })
+    it('does not accept an access provider backed by SDK metadata alone', () => {
+        @RuntimeCapabilityProvider(ProjectAccessRuntimeCapability)
+        class FakeAccess {
+            listReadable() {
+                return []
+            }
+        }
+        const { invoke, views, root } = fixture()
+        root.register(ProjectAccessRuntimeCapability.id, new FakeAccess())
+        invoke(() =>
+            expect(() => views.create().capabilities.get(ProjectAccessRuntimeCapability)).toThrow(
+                expect.objectContaining({ status: 403 })
+            )
+        )
     })
     it('cannot reuse view methods after return or inside another invocation of the same provider', () => {
         const { invoke, views } = fixture()

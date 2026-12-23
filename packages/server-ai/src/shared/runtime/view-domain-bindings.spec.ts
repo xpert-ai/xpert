@@ -33,7 +33,9 @@ import {
     DataSourceRuntimeCapability,
     DefaultRuntimeCapabilityRegistry,
     ProjectAccessRuntimeCapability,
+    ProjectConfigurationRuntimeCapability,
     ProjectFilesRuntimeCapability,
+    ProjectKnowledgeRuntimeCapability,
     ProjectPipelineCommandsRuntimeCapability,
     RuntimeCapabilityProvider,
     SkillEngineeringManagementRuntimeCapability,
@@ -43,7 +45,6 @@ import {
 import { snapshotRuntimePermissions } from '../../../../server/src/plugin/runtime-permissions'
 import { recordProviderOrigin } from '../../../../server/src/plugin/provider-origin'
 import { hostCapabilityBindings } from '../../runtime-bindings'
-import { registerAccessBinding } from '../../xpert-project/services/project-capability-bindings'
 import { ScopedViewRuntimeFactory, middlewareParent } from './caller-capabilities'
 import { capabilityMethodFor } from './capability-method'
 
@@ -123,12 +124,6 @@ function fixture(name = 'live-dashboard', key = 'live-dashboard', permissions?: 
         }
     }
     const raw = new Access()
-    registerAccessBinding(raw, () => ({
-        listReadable: raw.listReadable.bind(raw),
-        assertAssistant: raw.assertAssistant.bind(raw),
-        assertManage: raw.assertManage.bind(raw),
-        assertEdit: raw.assertEdit.bind(raw)
-    }))
     const start = jest.fn(),
         write = jest.fn()
     const command = capabilityMethodFor<Commands>({ id: ProjectPipelineCommandsRuntimeCapability.id })
@@ -340,13 +335,37 @@ describe('View domain operations', () => {
         })
         expect(f.secret).not.toHaveBeenCalled()
     })
-    it('keeps the assistant picker scoped without disabling project membership checks', () => {
+    it('keeps membership checks bound to the caller, including cross-project checks and async actor refusals', async () => {
+        const f = fixture('board', 'picker', [allow(ProjectAccessRuntimeCapability, 'listReadable', 'assertAssistant')])
+        const saved = await f.run(
+            { operation: ViewOperations.ReadEntry, context: { ...context, hostType: 'project', hostId: 'own' } },
+            async () => {
+                const api = f.injected.require(ProjectAccessRuntimeCapability)
+                for (const other of [{ userId: 'other' }, { tenantId: 'other' }, { organizationId: 'other' }]) {
+                    await expect(api.listReadable({ actor: { ...actor, ...other } })).rejects.toBeInstanceOf(
+                        ForbiddenException
+                    )
+                }
+                expect(f.list).not.toHaveBeenCalled()
+                const supplied = { ...actor, extra: 'not trusted' }
+                await Reflect.apply(api.listReadable, api, [{ actor: supplied, projectIds: ['sibling'] }, 'private'])
+                expect(f.list).toHaveBeenCalledWith({ actor, projectIds: ['sibling'] })
+                expect(f.list.mock.calls[0][0]).not.toHaveProperty('actor.extra')
+                await api.assertAssistant({ actor, projectId: 'other', assistantId: 'assistant' })
+                expect(f.assertAssistant).toHaveBeenCalledWith({ actor, projectId: 'other', assistantId: 'assistant' })
+                return api.listReadable
+            }
+        )
+        expect(() => saved({ actor })).toThrow(ForbiddenException)
+        expect(f.list).toHaveBeenCalledTimes(1)
+    })
+    it('keeps the assistant picker scoped without disabling project membership checks', async () => {
         const f = fixture('board', 'picker', [{ ...picker, operations: ['listReadable', 'assertAssistant'] }])
-        f.run({ context: { ...context, hostType: 'project', hostId: 'own' } }, () => {
+        await f.run({ context: { ...context, hostType: 'project', hostId: 'own' } }, async () => {
             const access = f.injected.require(ProjectAccessRuntimeCapability)
             expect(() => access.listReadable({ actor })).toThrow(ForbiddenException)
             expect(f.list).not.toHaveBeenCalled()
-            access.assertAssistant({ actor, projectId: 'own', assistantId: 'assistant' })
+            await access.assertAssistant({ actor, projectId: 'own', assistantId: 'assistant' })
             expect(f.assertAssistant).toHaveBeenCalledWith({ actor, projectId: 'own', assistantId: 'assistant' })
         })
     })
@@ -430,6 +449,44 @@ describe('View domain operations', () => {
             expect(f.start).toHaveBeenCalledWith(input)
         })
         expect(f.start).toHaveBeenCalledTimes(1)
+    })
+    it('keeps the assistant and knowledge payload while replacing the supplied actor', () => {
+        const f = fixture('board', 'settings', [
+            allow(ProjectConfigurationRuntimeCapability, 'get'),
+            allow(ProjectKnowledgeRuntimeCapability, 'ensureBinding')
+        ])
+        const read = jest.fn(),
+            create = jest.fn()
+        const config = capabilityMethodFor<Config>({ id: ProjectConfigurationRuntimeCapability.id })
+        @RuntimeCapabilityProvider(ProjectConfigurationRuntimeCapability)
+        class Config {
+            @config({ access: 'read' }) get(input: unknown) {
+                return read(input)
+            }
+        }
+        const knowledge = capabilityMethodFor<Knowledge>({ id: ProjectKnowledgeRuntimeCapability.id })
+        @RuntimeCapabilityProvider(ProjectKnowledgeRuntimeCapability)
+        class Knowledge {
+            @knowledge({ access: 'write' }) ensureBinding(input: unknown) {
+                return create(input)
+            }
+        }
+        f.root.register(ProjectConfigurationRuntimeCapability.id, new Config())
+        f.root.register(ProjectKnowledgeRuntimeCapability.id, new Knowledge())
+        const project = { ...context, hostType: 'project' as const, hostId: 'own' }
+        const supplied = { ...actor, extra: 'ignored' }
+        f.run({ ...action('settings'), context: project }, () => {
+            const config = f.injected.require(ProjectConfigurationRuntimeCapability)
+            const knowledge = f.injected.require(ProjectKnowledgeRuntimeCapability)
+            config.get({ actor: supplied, projectId: 'own', assistantId: 'assistant' })
+            knowledge.ensureBinding({ actor: supplied, projectId: 'own', title: 'Team' })
+            expect(() => config.get({ actor, projectId: 'other' })).toThrow(ForbiddenException)
+            expect(() => knowledge.ensureBinding({ actor, projectId: 'other', title: 'Team' })).toThrow(
+                ForbiddenException
+            )
+        })
+        expect(read.mock.calls).toEqual([[{ actor, projectId: 'own', assistantId: 'assistant' }]])
+        expect(create.mock.calls).toEqual([[{ actor, projectId: 'own', title: 'Team' }]])
     })
     it('shares declared file writes across action transports, never reads', () => {
         const f = fixture('board', 'file', [allow(ProjectFilesRuntimeCapability, 'write')])

@@ -26,6 +26,11 @@ type ViewSource = { source?: object; guarded?: object }
 
 export interface ViewBinding {
     entry?: boolean
+    required?: boolean
+    /** Some SDKs expose write methods on a readable API but reject calls to them. */
+    retainDeniedWrites?: boolean
+    /** Domain-specific argument binding runs inside the same lease as ordinary calls. */
+    invoke?(scope: CapabilityScope, method: string, args: unknown[], call: (...args: unknown[]) => unknown): unknown
     download?: readonly string[]
     adapt?(scope: CapabilityScope, action: boolean): ViewSource | undefined
 }
@@ -45,7 +50,7 @@ export function viewDomainBindings(entries: [RuntimeCapabilityKey<unknown>, View
         .map((namespace) => ({ namespace, bind }))
 }
 
-function bindView(scope: CapabilityScope, domain: ViewBinding) {
+export function bindView(scope: CapabilityScope, domain: ViewBinding) {
     const { view, tenantId, organizationId, userId } = scope.chain[0]
     if (
         !view?.context ||
@@ -56,16 +61,16 @@ function bindView(scope: CapabilityScope, domain: ViewBinding) {
         return
     const provider = scope.parent.get<object>(scope.id)
     const methods = provider && capabilityMethodsOf(provider, scope.id)
-    if (!methods) return
+    if (!methods) {
+        if (domain.required) throw new ForbiddenException()
+        return
+    }
     const action =
         !!view.actionKey &&
         (view.operation === ViewOperations.ExecuteAction || view.operation === ViewOperations.ExecuteFileAction)
-    const allowed = [...methods].filter(
-        ([path, method]) =>
-            (!scope.permission || scope.permission.operations.includes(path)) &&
-            (method.access === 'read' || action || (view.operation === 'file' && domain.download?.includes(path)))
-    )
-    if (!allowed.length) return
+    const allowed = [...methods].filter(([path]) => !scope.permission || scope.permission.operations.includes(path))
+    const writable = (path: string) => action || (view.operation === 'file' && domain.download?.includes(path))
+    if (!allowed.some(([path, method]) => method.access === 'read' || writable(path))) return
     const adapted = domain.adapt ? domain.adapt(scope, action) : { source: provider }
     if (!adapted) return
     const context = view.context
@@ -100,8 +105,15 @@ function bindView(scope: CapabilityScope, domain: ViewBinding) {
     const guard = boundOperations(scope.check)
     const api: Record<string, unknown> = {}
     const groups: Record<string, Record<string, unknown>> = {}
-    for (const [path, { maxArgs, group }] of allowed) {
+    for (const [path, { access, maxArgs, group, implementation }] of allowed) {
         const name = group ? path.slice(group.length + 1) : path
+        if (access === 'write' && !writable(path)) {
+            if (domain.retainDeniedWrites)
+                api[path] = () => {
+                    throw new ForbiddenException()
+                }
+            continue
+        }
         // A missing scoped implementation must not fall back to the provider's raw method.
         const override = adapted.guarded && Object.getOwnPropertyDescriptor(adapted.guarded, path)
         if (override) {
@@ -113,14 +125,17 @@ function bindView(scope: CapabilityScope, domain: ViewBinding) {
         const receiver =
             group && adapted.source ? Object.getOwnPropertyDescriptor(adapted.source, group)?.value : adapted.source
         if (!receiver) continue
-        const method: unknown = Reflect.get(receiver, name)
+        const method: unknown = domain.adapt ? Reflect.get(receiver, name) : implementation
         if (typeof method !== 'function') continue
         const target = group ? (groups[group] ??= {}) : api
+        const call = (...args: unknown[]) => Reflect.apply(method, receiver, args)
         target[name] = guard((...args: unknown[]) => {
-            checkActor(args[0])
-            return Reflect.apply(method, receiver, maxArgs === undefined ? args : args.slice(0, maxArgs))
+            const input = maxArgs === undefined ? args : args.slice(0, maxArgs)
+            if (domain.invoke) return domain.invoke(scope, path, input, call)
+            checkActor(input[0])
+            return call(...input)
         })
     }
     for (const [key, group] of Object.entries(groups)) api[key] = Object.freeze(group)
-    return Object.keys(api).length ? api : undefined
+    return Object.keys(api).length ? Object.freeze(api) : undefined
 }
