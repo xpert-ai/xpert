@@ -609,7 +609,7 @@ describe('RedisSseStreamService', () => {
             keys: streamKeys,
             arguments: ['10000', JSON.stringify({ type: 'message' }), '86400']
         })
-        expect(redis.eval.mock.calls[0][0]).toContain("redis.call('EXPIRE', KEYS[1], ARGV[3])")
+        expect(redis.eval.mock.calls[0][0]).toContain("redis.call('EXPIRE', KEYS[1], ttl)")
         expect(redis.sendCommand).not.toHaveBeenCalled()
     })
 
