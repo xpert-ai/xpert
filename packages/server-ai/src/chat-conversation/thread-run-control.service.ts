@@ -10,15 +10,7 @@ import {
     TSensitiveOperation,
     XpertAgentExecutionStatusEnum
 } from '@xpert-ai/contracts'
-import {
-    ConflictException,
-    Injectable,
-    NotFoundException,
-    OnModuleInit,
-    OnModuleDestroy,
-    Logger,
-    Optional
-} from '@nestjs/common'
+import { ConflictException, Injectable, OnModuleInit, OnModuleDestroy, Logger, Optional } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { randomUUID } from 'crypto'
 import { t } from 'i18next'
@@ -47,6 +39,7 @@ import {
     THREAD_MAINTENANCE_MS
 } from './thread-lease-maintenance'
 import { ThreadMaintenanceScan } from './thread-maintenance-scan'
+import { RunThreadNotFoundException } from './thread-run-reconciliation'
 import { finalizeInterruptedToolMessages } from './interrupted-tool-messages'
 
 export { threadGraphRevision } from './thread-graph-revision'
@@ -296,10 +289,7 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                     where: { threadId },
                     lock: { mode: 'pessimistic_write' }
                 })
-                if (!thread)
-                    throw new NotFoundException(
-                        t('server-ai:Error.ThreadNotFound', { defaultValue: 'Thread not found' })
-                    )
+                if (!thread) throw new RunThreadNotFoundException()
                 return work(thread, manager, transition)
             })
         )

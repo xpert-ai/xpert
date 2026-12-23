@@ -273,7 +273,10 @@ export class ExecutionControlStore {
         return this.drained(record.root)
     }
 
+    /** Background scan only. Each candidate owns a short transaction so a contended
+     * execution root can be retried without blocking the remaining Threads. */
     async drainedExecution(manager: EntityManager, executionId: string) {
+        await manager.query("SET LOCAL lock_timeout='300ms'")
         const record = await this.lock(manager, executionId)
         return !record || (record.target.graphEnded && this.drained(record.root))
     }
