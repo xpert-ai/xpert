@@ -7,7 +7,8 @@ import { ApplicationTeamService, teamActions } from './application-team.service'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { ApplicationModelSetupService } from '../../plugin-resource/application-setup/application-model-setup.service'
 import { modelSetupSchema } from '../../plugin-resource/application-setup/application-model-setup.schema'
-import { ForbiddenException } from '@nestjs/common'
+import { ConflictException, ForbiddenException } from '@nestjs/common'
+import { t } from 'i18next'
 import { QueryBus } from '@nestjs/cqrs'
 import { AIModelGetIconQuery } from '../../ai-model/queries/get-model-icon.query'
 import { getConfig } from '@xpert-ai/server-config'
@@ -321,7 +322,17 @@ export class ApplicationViewProvider implements IXpertViewExtensionProvider {
         if (lifecycle.includes(action) && (setup || installationScope !== 'organization'))
             throw new ForbiddenException()
         if (installationScope === 'organization' && action !== 'cover' && action !== 'ensure-plugin') {
-            await this.management.assertInstalledConfiguration(pluginName, appName, lifecycle.includes(action))
+            const binding = await this.management.assertInstalledConfiguration(
+                pluginName,
+                appName,
+                lifecycle.includes(action)
+            )
+            // A stale editor must not save or update the installation that setup will retire.
+            if (
+                binding === 'detached' &&
+                ['save-settings', 'save-notifications', 'update', 'update-progress'].includes(action)
+            )
+                throw new ConflictException(t('server-ai:Error.ApplicationResetChanged'))
         }
         if (action === 'management') return this.management.detail(parseInput(managementTargetSchema, input))
         if (action === 'reset-preview') return this.management.preview(parseInput(managementTargetSchema, input))
