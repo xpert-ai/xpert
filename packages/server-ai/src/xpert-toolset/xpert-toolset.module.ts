@@ -1,12 +1,13 @@
 import { McpAccessActions } from '../mcp-consumer/discovery/access-actions'
 import { McpAccessWorkflow } from '../mcp-consumer/discovery/access-workflow'
+import { RuntimeModule } from '../shared/runtime/runtime.module'
 import { ConnectorModule } from '../connector/connector.module'
 import { McpAccessWidgetModule } from '../mcp-consumer/discovery/access-widgets'
 import { McpDiscoveryHandler } from '../mcp-consumer/discovery/discovery.handler'
 import { McpDiscoveryController } from '../mcp-consumer/discovery/discovery.controller'
 import { McpSetupController } from '../mcp-consumer/mcp-setup.controller'
 import { McpSetupService } from '../mcp-consumer/mcp-setup.service'
-import { ActorTokenRuntimeModule } from '../actor-token/actor-token-runtime.module'
+import { ActorTokenRuntimeModule, RedisModule, TenantModule, TaskControlModule, User } from '@xpert-ai/server-core'
 import { McpRemoteOperation } from '../mcp-consumer/execution/mcp-operation.entity'
 import { McpUpgradeController } from '../mcp-consumer/upgrade/mcp-upgrade.controller'
 import { McpUpgradeService } from '../mcp-consumer/upgrade/mcp-upgrade.service'
@@ -18,7 +19,6 @@ import { RestClientTransport } from './runtime/rest-client.transport'
 import { McpAppHistory } from '../mcp-app-runtime/mcp-app-history.entity'
 import { McpAppHistoryStoreService } from '../mcp-app-runtime/mcp-app-history-store.service'
 import { McpAppHistoryService } from '../mcp-app-runtime/mcp-app-history.service'
-import { RedisModule, TenantModule, TaskControlModule, User } from '@xpert-ai/server-core'
 import { Module, forwardRef } from '@nestjs/common'
 import { DiscoveryModule, RouterModule } from '@nestjs/core'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -79,6 +79,7 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
         ]),
         DiscoveryModule,
         McpAccessWidgetModule,
+        forwardRef(() => RuntimeModule),
         forwardRef(() => ConnectorModule),
         RedisModule,
         TenantModule,

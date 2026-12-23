@@ -16,7 +16,7 @@ import { FindAgentExecutionsQuery } from '../../../xpert-agent-execution/queries
 import { XpertChatCommand } from '../../../xpert/commands/chat.command'
 import { ResolveRuntimeSkillPackagesQuery } from '../../../skill-package/queries/resolve-runtime-skill-packages.query'
 
-describe('AgentMiddlewareRuntimeService tasks', () => {
+describe('RuntimeService tasks', () => {
     const fixture = useMiddlewareRuntimeFixture()
 
     it('passes host-validated portable skill selections into Assistant Task chat runs', async () => {

@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../shared/runtime/capability-method'
 import { replaceShare, revokeSnapshot } from './artifact-share-slot'
 import { assertSnapshotRequest, assertSnapshotVersion } from './public-snapshots/policy'
 import { listArtifactShareRecipients, hasArtifactOrganizationAccess } from './artifact-share-recipients'
@@ -95,21 +96,10 @@ import {
 } from './artifact-utils'
 import { Artifact, ArtifactAccessLog, ArtifactLink, ArtifactVersion } from './entities'
 import { ArtifactTypesService } from './types/artifact-types.service'
-export type {
-    ArtifactAccessPrincipal,
-    ArtifactHeaders,
-    ArtifactHttpRequest,
-    ArtifactJwtPayload,
-    ArtifactManagementResolvedVersion,
-    ArtifactRepositories,
-    ArtifactRequestSummary,
-    ArtifactResolvedVersion,
-    ArtifactSharedDescriptor,
-    ArtifactShareSessionPayload,
-    ArtifactsRuntimeScope,
-    NormalizedArtifactSource
-} from './artifact-service.types'
+export type * from './artifact-service.types'
 export { ARTIFACT_SHARE_SESSION_COOKIE, ARTIFACT_SHARE_SESSION_TTL_SECONDS } from './artifact-utils'
+
+const CapabilityMethod = capabilityMethodFor(ArtifactsRuntimeCapability)
 
 @Injectable()
 @RuntimeCapabilityProvider(ArtifactsRuntimeCapability)
@@ -178,66 +168,82 @@ export class ArtifactsService implements ArtifactsApi {
         }
     }
 
+    @CapabilityMethod({ access: 'write' })
     async createArtifact(input: CreateArtifactInput): Promise<ArtifactRecord> {
         return this.persistence.createArtifactWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'read' })
     async findArtifactBySource(input: FindArtifactBySourceInput): Promise<ArtifactRecord | null> {
         return this.persistence.findArtifactBySourceWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'write' })
     async createArtifactVersion(input: CreateArtifactVersionInput): Promise<ArtifactVersionRecord> {
         return this.persistence.createArtifactVersionWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'read' })
     async listArtifactVersions(input: ListArtifactVersionsInput): Promise<ArtifactVersionRecord[]> {
         return this.persistence.listArtifactVersionsWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'write' })
     async ensureArtifactVersion(input: EnsureArtifactVersionInput): Promise<EnsureArtifactVersionResult> {
         return this.persistence.ensureArtifactVersionWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'read' })
     async getArtifact(idOrSlug: string): Promise<ArtifactRecord> {
         return this.persistence.getArtifactWithDefaults(idOrSlug, {})
     }
 
+    @CapabilityMethod({ access: 'read' })
     async listArtifacts(input: ListArtifactsInput = {}): Promise<ListArtifactsResult> {
         return this.persistence.listArtifactsWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'write' })
     async archiveArtifact(idOrSlug: string): Promise<ArtifactRecord> {
         return this.persistence.archiveArtifactWithDefaults(idOrSlug, {})
     }
 
+    @CapabilityMethod({ access: 'write' })
     async deleteArtifact(idOrSlug: string): Promise<ArtifactRecord> {
         return this.persistence.deleteArtifactWithDefaults(idOrSlug, {})
     }
 
+    @CapabilityMethod({ access: 'write' })
     async createArtifactLink(input: CreateArtifactLinkInput): Promise<ArtifactLinkRecord> {
         return this.createArtifactLinkWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'read' })
     async getArtifactShare(input: ArtifactShareKeyInput): Promise<ArtifactLinkRecord | null> {
         return this.getArtifactShareWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'read' })
     listArtifactShareRecipients(input: ArtifactShareRecipientsInput) {
         return listArtifactShareRecipients(this.persistence, this.userOrganizationService, input, {})
     }
 
+    @CapabilityMethod({ access: 'write' })
     async ensureArtifactShare(input: ArtifactShareInput): Promise<EnsureArtifactShareResult> {
         return this.ensureArtifactShareWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'write' })
     async revokeArtifactShare(input: ArtifactShareKeyInput): Promise<ArtifactLinkRecord | null> {
         return this.revokeArtifactShareWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'read' })
     async createSignedPreviewLink(input: CreateSignedArtifactPreviewLinkInput): Promise<ArtifactLinkRecord> {
         return this.createSignedPreviewLinkWithDefaults(input, {})
     }
 
+    @CapabilityMethod({ access: 'write' })
     async updateArtifactLinkAccess(
         idOrSlug: string,
         patch: UpdateArtifactLinkAccessInput
@@ -245,6 +251,7 @@ export class ArtifactsService implements ArtifactsApi {
         return this.updateArtifactLinkAccessWithDefaults(idOrSlug, patch, {})
     }
 
+    @CapabilityMethod({ access: 'write' })
     async revokeArtifactLink(idOrSlug: string): Promise<ArtifactLinkRecord> {
         return this.revokeArtifactLinkWithDefaults(idOrSlug, {})
     }
@@ -256,6 +263,7 @@ export class ArtifactsService implements ArtifactsApi {
         return this.readArtifactVersion({ ...input, purpose: 'view' })
     }
 
+    @CapabilityMethod({ access: 'read' })
     async readArtifactVersion(
         input: {
             artifactId: string

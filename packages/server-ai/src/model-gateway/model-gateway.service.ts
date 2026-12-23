@@ -57,7 +57,7 @@ import { Brackets, DataSource, In, LessThanOrEqual, MoreThanOrEqual, Repository 
 import { MembershipService } from '../membership/membership.service'
 import { ModelAccessService } from '../model-access/model-access.service'
 import { settleChargeToCny } from '../membership/model-billing'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/index'
+import { ModelRuntimeService } from '../shared/runtime/model-runtime.service'
 import { ModelGatewayApiKey } from './model-gateway-api-key.entity'
 import { ModelGatewayCall } from './model-gateway-call.entity'
 import { purgeModelGatewayCallBatch } from './model-gateway-call-retention'
@@ -124,7 +124,7 @@ export class ModelGatewayService {
         private readonly tenantSettingRepository: Repository<TenantSetting>,
         private readonly modelAccessService: ModelAccessService,
         private readonly membershipService: MembershipService,
-        private readonly runtimeService: AgentMiddlewareRuntimeService,
+        private readonly runtimeService: ModelRuntimeService,
         @InjectDataSource()
         private readonly dataSource: DataSource
     ) {}

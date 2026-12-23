@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { IStorageFile } from '@xpert-ai/contracts'
 import { ForbiddenException, Injectable } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
@@ -17,6 +18,8 @@ import { RuntimeCapabilityProvider } from '../../shared/runtime/runtime-capabili
 
 export type FileRuntimeDefaults = { conversationId?: string | null }
 
+const CapabilityMethod = capabilityMethodFor(FileRuntimeCapability)
+
 // Platform calls use the current owner; Agent calls bind the conversation once.
 // Never persist a conversation identity on the shared provider instance.
 @Injectable()
@@ -24,6 +27,7 @@ export type FileRuntimeDefaults = { conversationId?: string | null }
 export class FileRuntimeService implements AgentMiddlewareFileApi {
     constructor(private readonly queryBus: QueryBus) {}
 
+    @CapabilityMethod({ access: 'read' })
     resolveFile(input: AgentMiddlewareFileReference): Promise<AgentMiddlewareResolvedFile | null> {
         return this.resolveFileWithScope(input, {})
     }

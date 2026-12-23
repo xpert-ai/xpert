@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../shared/runtime/capability-method'
 import { Injectable } from '@nestjs/common'
 import { DataSource, IsNull } from 'typeorm'
 import { currentPluginViewAction } from '@xpert-ai/server-core'
@@ -11,6 +12,8 @@ import {
 import { AgentEventBinding } from './agent-event.entity'
 import { AgentEventSources, sourceContext } from './agent-event-sources'
 import { EventBindingAccessService } from './event-binding-access.service'
+
+const CapabilityMethod = capabilityMethodFor(WorkbenchDecisionCapability)
 
 /**
  * Resolves a single event source binding for the acting user, plugin and workbench host.
@@ -26,6 +29,7 @@ export class WorkbenchDecisionService {
         private readonly access: EventBindingAccessService
     ) {}
 
+    @CapabilityMethod({ access: 'write' })
     async submit(adapter: string, sourceBindingRef: string, input: HumanDecisionInput): Promise<HumanDecisionResult> {
         const frame = currentPluginViewAction()
         const denied = { status: 'forbidden' } as const

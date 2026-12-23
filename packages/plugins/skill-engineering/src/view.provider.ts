@@ -96,20 +96,21 @@ export class SkillEngineeringViewProvider implements IXpertViewExtensionProvider
       }
     ]
   }
-  private async api(context: XpertResolvedViewHostContext, viewKey: string) {
+  private async resolve(context: XpertResolvedViewHostContext, viewKey: string) {
     if (!this.supports(context) || viewKey !== this.viewKey) throw denied()
     const resolver = this.capabilities.get(ViewMiddlewareRuntimeCapability)
     if (!resolver) throw unavailable()
-    const resolved = await resolver.resolve({ context, provider: this.provider, requiredFeature: this.feature })
+    return resolver.resolve({ context, provider: this.provider, requiredFeature: this.feature })
+  }
+  private async api(context: XpertResolvedViewHostContext, viewKey: string) {
+    const resolved = await this.resolve(context, viewKey)
     const api = resolved.context.runtime?.capabilities?.get(SkillEngineeringRuntimeCapability)
     if (!api) throw unavailable()
     return api
   }
   private async management(context: XpertResolvedViewHostContext, viewKey: string) {
-    if (this.feedbackOnly || viewKey !== this.viewKey) throw denied()
-    const resolver = this.capabilities.get(ViewMiddlewareRuntimeCapability)
-    if (!resolver) throw unavailable()
-    const resolved = await resolver.resolve({ context, provider: this.provider, requiredFeature: this.feature })
+    if (this.feedbackOnly) throw denied()
+    const resolved = await this.resolve(context, viewKey)
     const api = resolved.context.runtime?.capabilities?.get(SkillEngineeringManagementRuntimeCapability)
     if (!api) throw unavailable()
     return api
@@ -178,7 +179,6 @@ export class SkillEngineeringViewProvider implements IXpertViewExtensionProvider
     action: string,
     request: XpertViewActionRequest
   ) {
-    const api = await this.api(context, key)
     if (action === 'register')
       return {
         success: true,
@@ -197,6 +197,7 @@ export class SkillEngineeringViewProvider implements IXpertViewExtensionProvider
         ).freezeEvaluation(skillId, skillEvaluationSuiteSchema.parse(input))
       }
     }
+    const api = await this.api(context, key)
     if (action === 'feedback')
       return { success: true, data: await api.feedback(skillFeedbackInputSchema.parse(request.input)) }
     if (action === 'triage') {
@@ -221,7 +222,7 @@ export class SkillEngineeringViewProvider implements IXpertViewExtensionProvider
     })
   }
   async getRemoteComponentEntry(context: XpertResolvedViewHostContext, key: string) {
-    await this.api(context, key)
+    await this.resolve(context, key)
     const root = join(extname(__filename) === '.ts' ? dirname(__dirname) : __dirname, 'remote-components', 'workbench')
     const packageFile = (name: string, file: string) =>
       readFile(join(dirname(requireHere.resolve(`${name}/package.json`)), file), 'utf8')

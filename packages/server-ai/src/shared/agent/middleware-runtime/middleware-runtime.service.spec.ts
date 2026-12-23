@@ -20,7 +20,7 @@ import { CreateKnowledgebaseFolderCommand, MoveKnowledgebaseDocumentCommand } fr
 import { XpertAgentExecutionUpsertCommand } from '../../../xpert-agent-execution/commands/upsert.command'
 import { XpertAgentExecutionOneQuery } from '../../../xpert-agent-execution/queries/get-one.query'
 
-describe('AgentMiddlewareRuntimeService core', () => {
+describe('RuntimeService core', () => {
     const fixture = useMiddlewareRuntimeFixture()
 
     it('inherits platform capabilities in every scoped runtime', () => {
@@ -256,7 +256,7 @@ describe('AgentMiddlewareRuntimeService core', () => {
     })
 
     it('wraps workflow node execution and preserves start/end lifecycle events', async () => {
-        const { commandBus, queryBus, service } = fixture()
+        const { commandBus, queryBus, modelRuntime } = fixture()
         const upsertCommands: XpertAgentExecutionUpsertCommand[] = []
         const subscriber = {
             next: jest.fn()
@@ -284,7 +284,7 @@ describe('AgentMiddlewareRuntimeService core', () => {
             throw new Error(`Unexpected query: ${query?.constructor?.name}`)
         })
 
-        const result = await service.wrapWorkflowNodeExecution(
+        const result = await modelRuntime.wrapWorkflowNodeExecution(
             async (execution) => {
                 expect(execution.id).toBe('subexec-1')
                 return {
@@ -314,7 +314,7 @@ describe('AgentMiddlewareRuntimeService core', () => {
     })
 
     it('records error state when wrapped workflow execution fails', async () => {
-        const { commandBus, queryBus, service } = fixture()
+        const { commandBus, queryBus, modelRuntime } = fixture()
         const upsertCommands: XpertAgentExecutionUpsertCommand[] = []
         const catchError = jest.fn().mockResolvedValue(undefined)
         const subscriber = {
@@ -344,7 +344,7 @@ describe('AgentMiddlewareRuntimeService core', () => {
         })
 
         await expect(
-            service.wrapWorkflowNodeExecution(
+            modelRuntime.wrapWorkflowNodeExecution(
                 async () => {
                     throw new Error('boom')
                 },

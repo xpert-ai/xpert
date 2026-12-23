@@ -30,7 +30,7 @@ import { Subscriber } from 'rxjs'
 import { emptyRuntimeResources, RuntimeResourceService } from '../../agent-plugin/runtime/runtime-resource.service'
 import { CopilotCheckpointSaver } from '../../copilot-checkpoint'
 import { AgentStateAnnotation, STATE_VARIABLE_PENDING_FOLLOW_UPS } from '../../shared/agent/state'
-import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
+import { RuntimeService } from '../../shared/runtime/runtime.service'
 import { XpertAgentExecutionUpsertCommand } from '../../xpert-agent-execution/commands'
 import { XpertAgentExecutionOneQuery } from '../../xpert-agent-execution/queries'
 import { GetXpertWorkflowQuery, GetXpertChatModelQuery } from '../../xpert/queries'
@@ -267,7 +267,7 @@ function fixture(
         queryBus as unknown as QueryBus,
         { t: jest.fn(), translate: jest.fn() } as never,
         null,
-        middlewareRuntime as unknown as AgentMiddlewareRuntimeService,
+        middlewareRuntime as unknown as RuntimeService,
         { findOne: jest.fn(async (id: string) => ({ id })) } as never
     )
     Object.defineProperties(handler, {

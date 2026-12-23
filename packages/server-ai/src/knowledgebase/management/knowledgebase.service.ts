@@ -34,7 +34,15 @@ import {
 import { isPublicVisitorSession, IntegrationService, PaginationParams } from '@xpert-ai/server-core'
 import { assistantRuntimeCredential } from '../../xpert/shared/assistant-runtime-credential'
 import { InjectQueue } from '@nestjs/bull'
-import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import {
+    BadRequestException,
+    ForbiddenException,
+    forwardRef,
+    Inject,
+    Injectable,
+    Logger,
+    NotFoundException
+} from '@nestjs/common'
 import { Queue } from 'bull'
 import { InjectRepository } from '@nestjs/typeorm'
 import {
@@ -71,11 +79,8 @@ import { assertKnowledgebaseRetrievalSettings } from '../retrieval/retrieval-set
 import { KnowledgeSearchQuery } from '../queries'
 import { KnowledgeSearchResult } from '../queries/knowledge-search.query'
 import { KnowledgebaseTaskService } from '../task'
-
 import { KnowledgeWorkAreaResolver } from '../../shared/volume/work-area'
-
 import { KnowledgeDocumentService } from '../../knowledge-document/document.service'
-
 import { JOB_REBUILD_KNOWLEDGEBASE_EMBEDDING, TKnowledgebaseRebuildEmbeddingJob } from '../shared/types'
 import { KnowledgebaseDetailDTO } from '../dto'
 
@@ -115,12 +120,12 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
     @Inject(KnowledgeKeywordAnalyzerService)
     private readonly keywordAnalyzers: KnowledgeKeywordAnalyzerService
 
-    readonly #logger = new Logger(KnowledgebaseService.name)
+    private readonly logger = new Logger(KnowledgebaseService.name)
 
     @Inject(I18nService)
     private readonly i18nService: I18nService
 
-    @Inject(KnowledgeDocumentService)
+    @Inject(forwardRef(() => KnowledgeDocumentService))
     private readonly documentService: KnowledgeDocumentService
 
     @Inject(KnowledgeParserSettingsService)
@@ -933,7 +938,7 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
     private rebuildOperations(): KnowledgebaseRebuildOperations {
         return new KnowledgebaseRebuildOperations({
             commandBus: this.commandBus,
-            logger: this.#logger,
+            logger: this.logger,
             assertKnowledgebaseWriteAccess: (...args) => this.assertKnowledgebaseWriteAccess(...args),
             createVectorStoreForModel: (...args) => this.createVectorStoreForModel(...args),
             dataSource: this.dataSource,

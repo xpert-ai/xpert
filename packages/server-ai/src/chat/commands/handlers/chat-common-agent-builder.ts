@@ -62,7 +62,7 @@ import {
 } from '../../../xpert-agent-execution'
 import { XpertProjectService } from '../../../xpert-project/'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
-import { AgentMiddlewareRuntimeService } from '../../../shared/agent/middleware-runtime'
+import { RuntimeService } from '../../../shared/runtime/runtime.service'
 import { inheritMiddlewareToolDisplayMetadata } from '../../../shared/agent/middleware'
 import {
     PROJECT_TASKS_MIDDLEWARE,
@@ -90,7 +90,7 @@ export class ChatCommonAgentBuilder {
         private readonly queryBus: QueryBus,
         private readonly conversationTitleService: ConversationTitleService,
         private readonly middlewareRegistry: AgentMiddlewareRegistry,
-        private readonly middlewareRuntime: AgentMiddlewareRuntimeService
+        private readonly middlewareRuntime: RuntimeService
     ) {}
     async createReactAgent(
         command: ChatCommonCommand,

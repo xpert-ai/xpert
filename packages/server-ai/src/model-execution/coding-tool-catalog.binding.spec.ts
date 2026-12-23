@@ -5,7 +5,7 @@ import { ForbiddenException } from '@nestjs/common'
 import { CliModelProfilesCapability as key, DefaultRuntimeCapabilityRegistry } from '@xpert-ai/plugin-sdk'
 import { pluginCallerOwner, withPluginCaller } from '@xpert-ai/server-core'
 import { recordProviderOrigin } from '../../../server/src/plugin/provider-origin'
-import { ScopedViewRuntimeFactory, compatibilityCapabilities } from '../shared/runtime/caller-capabilities'
+import { ScopedViewRuntimeFactory } from '../shared/runtime/caller-capabilities'
 import { hostCapabilityBindings } from '../runtime-bindings'
 import { CodingToolCatalogBinding } from './coding-tool-catalog.binding'
 import { parseExecutionPolicy } from './execution-policy'
@@ -22,7 +22,15 @@ function fixture() {
     })
     const owner = pluginCallerOwner(provider, source)!
     const actor = { tenantId: 'first', organizationId: 'one', userId: 'operator' }
-    const run = <T>(read: () => T, who = actor) => withPluginCaller(source, who, read, undefined, owner)
+    const run = <T>(read: () => T, who = actor) =>
+        withPluginCaller(source, who, read, undefined, owner, {
+            key: 'sample',
+            operation: 'view.data.read',
+            features: [],
+            isDraft: false,
+            restricted: false,
+            context: { ...who, hostType: 'agent', hostId: 'assistant', slots: [] }
+        })
     const get = jest.fn(async (tenant: string) =>
         parseExecutionPolicy({
             tools: [{ id: tenant === 'first' ? 'codex' : 'aider', version: '0.174.0', executable: '/private/cli' }]
@@ -33,7 +41,7 @@ function fixture() {
     const bindings = hostCapabilityBindings(catalog)
     const root = new DefaultRuntimeCapabilityRegistry()
     const views = new ScopedViewRuntimeFactory(root, bindings)
-    const legacy = compatibilityCapabilities(root, bindings)
+    const injected = views.registry()
     const profiles = () => views.create().capabilities.require(key)
     return {
         run,
@@ -41,7 +49,7 @@ function fixture() {
         actor,
         get,
         root,
-        legacy,
+        injected,
         profiles,
         revoke: () => {
             active = false
@@ -78,18 +86,18 @@ describe('profile capability in a View', () => {
         expect(b.map((t) => t.id)).toEqual(['aider'])
         expect(f.root.get(key)).toBeUndefined()
     })
-    it('ignores plugin-supplied lists and denies configuration and compatibility access', async () => {
+    it('ignores plugin-supplied lists and denies configuration on both paths', async () => {
         const f = fixture()
         const raw = { get: jest.fn(() => undefined), listCatalog: jest.fn(async () => []) }
         f.root.register(key, raw)
         await f.run(async () => {
             const api = f.profiles()
             expect(() => api.get('codex')).toThrow(ForbiddenException)
-            expect(f.legacy.get(key)).toBeUndefined()
+            expect(f.injected.get(key)).toBe(api)
             expect(f.views.create().capabilities.get(key.id + '.private')).toBeUndefined()
             expect(await api.listCatalog!()).toEqual([expect.objectContaining({ id: 'codex', profileKnown: false })])
         })
-        expect(f.legacy.get(key)).toBe(raw)
+        expect(f.injected.get(key)).toBeDefined()
         expect(raw.get).toHaveBeenCalledWith('codex')
         expect(raw.listCatalog).not.toHaveBeenCalled()
     })
@@ -97,6 +105,7 @@ describe('profile capability in a View', () => {
         const f = fixture()
         const api = await f.run(async () => {
             const borrowed = f.profiles()
+            expect(() => f.run(f.profiles)).toThrow(ForbiddenException)
             await expect(f.run(() => borrowed.listCatalog!())).rejects.toThrow(ForbiddenException)
             for (const different of [{ tenantId: 'other' }, { organizationId: 'other' }, { userId: 'other' }]) {
                 expect(() => f.run(f.profiles, { ...f.actor, ...different })).toThrow(ForbiddenException)

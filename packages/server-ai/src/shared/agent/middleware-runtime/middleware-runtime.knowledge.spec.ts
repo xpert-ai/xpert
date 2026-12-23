@@ -20,7 +20,7 @@ import { ConnectAgentKnowledgebasesCommand } from '../../../xpert-agent/commands
 import { KnowledgeSearchQuery, ListWorkspaceKnowledgebasesQuery } from '../../../knowledgebase/queries'
 import { EnsureXpertProjectCommand } from '../../../xpert-project/commands'
 
-describe('AgentMiddlewareRuntimeService knowledge', () => {
+describe('RuntimeService knowledge', () => {
     const fixture = useMiddlewareRuntimeFixture()
 
     it('exposes knowledgebase search through the runtime facade', async () => {

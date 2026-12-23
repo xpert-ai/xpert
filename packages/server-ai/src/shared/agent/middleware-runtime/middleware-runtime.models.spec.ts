@@ -15,7 +15,7 @@ import { CopilotTokenRecordCommand } from '../../../copilot-user/commands/token-
 import { ExceedingLimitException } from '../../../core/errors'
 import { applicationMetrics } from '../../../metrics'
 
-describe('AgentMiddlewareRuntimeService models', () => {
+describe('RuntimeService models', () => {
     const fixture = useMiddlewareRuntimeFixture()
 
     it('resolves the organization model provider connection before the tenant provider', async () => {
@@ -76,7 +76,7 @@ describe('AgentMiddlewareRuntimeService models', () => {
     })
 
     it('resolves provider-backed AIGC access before invocation and preserves it for usage recording', async () => {
-        const { findAllEnabledCopilotsWithoutMembership, queryBus, commandBus, service, copilotUsage } = fixture()
+        const { findAllEnabledCopilotsWithoutMembership, queryBus, commandBus, modelRuntime, copilotUsage } = fixture()
         const modelAccess = {
             allowed: true,
             channel: ModelAccessChannelEnum.Xpert,
@@ -126,7 +126,7 @@ describe('AgentMiddlewareRuntimeService models', () => {
             throw new Error(`Unexpected command: ${command?.constructor?.name}`)
         })
 
-        const connection = await service.getModelProvider('zhipuai', {
+        const connection = await modelRuntime.getModelProvider('zhipuai', {
             tenantId: 'tenant-1',
             organizationId: 'org-1',
             userId: 'runtime-user-1',
@@ -418,12 +418,11 @@ describe('AgentMiddlewareRuntimeService models', () => {
     })
 
     it('leaves application metrics to the callback for legacy direct model clients', async () => {
-        const { service } = fixture()
-        const { mockCreateModelClientDependencies } = fixture()
+        const { modelRuntime, mockCreateModelClientDependencies } = fixture()
         const { getModelInstance } = mockCreateModelClientDependencies()
         const usageCallback = jest.fn()
 
-        await service.createModelClient(
+        await modelRuntime.createModelClient(
             {
                 copilotId: 'copilot-1',
                 model: 'gpt-4o-mini',
@@ -445,15 +444,14 @@ describe('AgentMiddlewareRuntimeService models', () => {
     })
 
     it('aborts the active model request when token recording hits an exceeding-limit error', async () => {
-        const { service } = fixture()
-        const { mockCreateModelClientDependencies } = fixture()
+        const { modelRuntime, mockCreateModelClientDependencies } = fixture()
         const { getModelInstance } = mockCreateModelClientDependencies({
             tokenRecordError: new ExceedingLimitException('quota exceeded')
         })
         const abortController = new AbortController()
         jest.spyOn(abortController, 'abort')
 
-        await service.createModelClient(
+        await modelRuntime.createModelClient(
             {
                 copilotId: 'copilot-1',
                 model: 'gpt-4o-mini',

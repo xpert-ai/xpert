@@ -69,7 +69,7 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
         return pluginCallers().length ? requirePluginCallers() : []
     }
 
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 1 })
+    @CapabilityMethod({ access: 'read', maxArgs: 1, resource: ['describe', 'read', 'write', 'session'] })
     async listReadable(input: Parameters<ProjectAccessApi['listReadable']>[0]): Promise<ProjectHumanAccess[]> {
         return this.readFor(input, this.callers())
     }
@@ -200,7 +200,7 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
         return query
     }
 
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 1 })
+    @CapabilityMethod({ access: 'read', maxArgs: 1, resource: ['describe', 'read', 'write', 'session'] })
     async assertManage(input: {
         actor: ProjectAccessActor
         projectId: string
@@ -284,7 +284,7 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
             throw new ForbiddenException(t('server-ai:Error.ProjectManagerRequired'))
     }
 
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 1 })
+    @CapabilityMethod({ access: 'read', maxArgs: 1, resource: ['describe', 'read', 'write', 'session'] })
     async assertEdit(input: { actor: ProjectAccessActor; projectId: string }): Promise<ProjectHumanAccess> {
         const access = (await this.listReadable({ actor: input.actor, projectIds: [input.projectId] }))[0]
         if (!access || access.archived || !['owner', 'manager', 'editor', 'assistant'].includes(access.role)) {
@@ -293,7 +293,7 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
         return access
     }
 
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 1 })
+    @CapabilityMethod({ access: 'read', maxArgs: 1, resource: ['describe', 'read', 'write', 'session'] })
     async assertAssistant(input: { actor: ProjectAccessActor; projectId: string; assistantId: string }) {
         if (await this.principals.isPrincipal(input.actor)) {
             const access = await this.assertEdit(input)

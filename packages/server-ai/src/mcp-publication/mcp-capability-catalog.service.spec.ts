@@ -1,4 +1,4 @@
-jest.mock('../xpert-toolset', () => ({ XpertToolsetService: class XpertToolsetService {} }))
+jest.mock('../xpert-toolset/xpert-toolset.service', () => ({ XpertToolsetService: class XpertToolsetService {} }))
 jest.mock('../mcp-consumer', () => ({ McpConsumerCapabilitiesService: class McpConsumerCapabilitiesService {} }))
 jest.mock('../tool-runtime', () => ({ ToolRuntimeService: class ToolRuntimeService {} }))
 import {
@@ -19,7 +19,7 @@ import { RequestContext } from '@xpert-ai/server-core'
 import { BadRequestException } from '@nestjs/common'
 import { McpConsumerCapabilitiesService } from '../mcp-consumer'
 import { ToolRuntimeService } from '../tool-runtime'
-import { XpertToolsetService } from '../xpert-toolset'
+import { XpertToolsetService } from '../xpert-toolset/xpert-toolset.service'
 import { McpCapabilityCatalog } from './entities/mcp-capability-catalog.entity'
 import { McpPublicationCapability } from './entities/mcp-publication-capability.entity'
 import { McpCapabilityCatalogService } from './mcp-capability-catalog.service'

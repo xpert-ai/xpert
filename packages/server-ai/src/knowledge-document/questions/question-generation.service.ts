@@ -14,7 +14,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { randomUUID } from 'node:crypto'
 import { t } from 'i18next'
-import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
+import { ModelRuntimeService } from '../../shared/runtime/model-runtime.service'
 import { extractTextFromMessageContent } from '../../shared/agent/stream-text'
 import { KnowledgebaseService } from '../../knowledgebase/management/knowledgebase.service'
 import { KnowledgeDocumentChunk } from '../chunk/chunk.entity'
@@ -40,7 +40,7 @@ export class KnowledgeQuestionGenerationService {
         @InjectRepository(KnowledgeDocumentChunk) private readonly chunks: Repository<KnowledgeDocumentChunk>,
         private readonly documents: KnowledgeDocumentService,
         private readonly knowledgebases: KnowledgebaseService,
-        private readonly models: AgentMiddlewareRuntimeService
+        private readonly models: ModelRuntimeService
     ) {}
 
     async read(documentId: string, chunkId: string) {

@@ -34,7 +34,7 @@ import {
 } from '@xpert-ai/contracts'
 import type { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { z } from 'zod'
-import type { AgentMiddlewareRuntimeService } from '../../../shared/agent/middleware-runtime/index'
+import type { RuntimeService } from '../../../shared/runtime/runtime.service'
 import { IAgentMiddlewareContext, RequestContext } from '@xpert-ai/plugin-sdk'
 import { FILE_UNDERSTANDING_MIDDLEWARE_NAME } from '../../../file-understanding/middlewares'
 import { createThreadReferenceMiddleware } from '../../../xpert-middleware/thread-reference.runtime'
@@ -134,7 +134,7 @@ describe('XpertAgentSubgraphHandler invocation execution id', () => {
             {
                 createScopedApi: jest.fn().mockReturnValue({}),
                 resolveSelectedConnectorRuntimeBindings: jest.fn().mockResolvedValue([])
-            } as unknown as AgentMiddlewareRuntimeService,
+            } as unknown as RuntimeService,
             { findOne: jest.fn(async (id: string) => ({ id })) } as never
         )
         const subscriber = {
@@ -638,7 +638,7 @@ describe('XpertAgentSubgraphHandler model image preparation', () => {
             queryBus as unknown as QueryBus,
             { t: jest.fn(), translate: jest.fn() } as never,
             null,
-            middlewareRuntime as unknown as AgentMiddlewareRuntimeService,
+            middlewareRuntime as unknown as RuntimeService,
             { findOne: jest.fn(async (id: string) => ({ id })) } as never
         )
         Object.defineProperty(handler, 'agentMiddlewareRegistry', {
@@ -999,7 +999,7 @@ describe('XpertAgentSubgraphHandler hidden agent graph', () => {
             {
                 createScopedApi: jest.fn().mockReturnValue({}),
                 resolveSelectedConnectorRuntimeBindings: jest.fn().mockResolvedValue([])
-            } as unknown as AgentMiddlewareRuntimeService,
+            } as unknown as RuntimeService,
             { findOne: jest.fn(async (id: string) => ({ id })) } as never
         )
         Object.defineProperty(handler, 'agentMiddlewareRegistry', {
@@ -1132,7 +1132,7 @@ describe('XpertAgentSubgraphHandler hidden agent graph', () => {
             {
                 createScopedApi: jest.fn().mockReturnValue({}),
                 resolveSelectedConnectorRuntimeBindings: jest.fn().mockResolvedValue([])
-            } as unknown as AgentMiddlewareRuntimeService,
+            } as unknown as RuntimeService,
             { findOne: jest.fn(async (id: string) => ({ id })) } as never
         )
         Object.defineProperty(handler, 'agentMiddlewareRegistry', {
@@ -1316,7 +1316,7 @@ describe('XpertAgentSubgraphHandler file understanding middleware', () => {
             {
                 createScopedApi,
                 resolveSelectedConnectorRuntimeBindings: jest.fn().mockResolvedValue(selectedRuntimeBindings)
-            } as unknown as AgentMiddlewareRuntimeService,
+            } as unknown as RuntimeService,
             { findOne: jest.fn(async (id: string) => ({ id })) } as never
         )
         Object.defineProperty(handler, 'agentMiddlewareRegistry', {
@@ -1618,7 +1618,7 @@ describe('XpertAgentSubgraphHandler invalid tool call diagnostics', () => {
             {
                 createScopedApi: jest.fn().mockReturnValue({}),
                 resolveSelectedConnectorRuntimeBindings: jest.fn().mockResolvedValue([])
-            } as unknown as AgentMiddlewareRuntimeService,
+            } as unknown as RuntimeService,
             { findOne: jest.fn(async (id: string) => ({ id })) } as never
         )
         Object.defineProperty(handler, 'agentMiddlewareRegistry', {

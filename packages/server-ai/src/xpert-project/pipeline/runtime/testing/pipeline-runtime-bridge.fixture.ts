@@ -45,6 +45,7 @@ export function pipelineRuntimeBridgeFixture(
             return authorize.execute(command)
         }
     }
+    const capabilities = new DefaultRuntimeCapabilityRegistry().register(ProjectAccessRuntimeCapability, access)
     const factory = new AgentInvocationFactoryService(
         db.getRepository(AgentRuntimeBindingEntity),
         {
@@ -53,7 +54,7 @@ export function pipelineRuntimeBridgeFixture(
             }
         } as unknown as QueryBus,
         runtime,
-        new DefaultRuntimeCapabilityRegistry().register(ProjectAccessRuntimeCapability, access),
+        capabilities,
         { assertEnabled: jest.fn() } as unknown as ManagedRuntimeService,
         { forScope: jest.fn() },
         db.getRepository(AgentInvocationEntity),

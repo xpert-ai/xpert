@@ -15,6 +15,22 @@ description: '了解插件 View 怎样在当前用户和所属应用的权限范
 
 项目读取在成员权限或 Assistant 有效绑定的基础上，同时匹配应用键与项目类型键。不同应用可以使用相同的类型键。提供一个项目 ID、过滤条件或 Assistant ID 只能进一步缩小结果范围。嵌套调用保留每一层限制。没有声明项目类型的通用扩展只能按现有授权核对单个已知项目，不能枚举项目目录。
 
+## 在插件中声明 View 的能力需求
+
+将 View 需要的业务方法写入插件入口的 `permissions`。同一插件的所有 View 共用这份声明。下面的插件只申请读取项目列表。
+
+```ts
+const permissions = [
+  { type: 'runtime', capability: ProjectAccessRuntimeCapability.id, operations: ['listReadable'] }
+] satisfies Permissions
+```
+
+宿主在注册前校验并保存声明。内置插件和外部插件遵循同一规则。中间件需要同时申请解析器的 `resolve` 和所需的业务方法。回调类型、当前身份和资源权限仍会限制实际可用的方法。声明了 `runtime` 后，未列出的方法不可用。`permissions: []` 或空操作列表不授权，格式错误的运行时声明会阻止注册。
+
+历史插件省略 `permissions` 或仅声明原有系统权限时，暂时保留当前回调允许的业务 API。View 始终无法直接获取通用令牌、原始工厂、模型客户端或身份委托。
+
+View 在回调中通过注入的注册表读取业务 API。Agent 中间件从 `context.runtime.capabilities` 取得当前作用域的能力，并显式传给工具和钩子使用的服务。缺少授权时禁止改用后台身份。独立队列任务应在校验任务身份和资源后显式绑定后台作用域。
+
 ## 为 View 接入项目读取
 
 `IXpertViewExtensionProvider.getViewData` 的可选第四个参数 `runtime` 由宿主提供。将当前回调上下文中的 `tenantId`、`organizationId` 和 `userId` 作为 `actor` 传入下面的函数。项目名称和 ID 可以按需返回客户端。能力对象只在服务端当前调用内使用。
@@ -37,6 +53,16 @@ async function listProjects(actor: ProjectAccessActor, runtime?: XpertViewProvid
 `XpertViewProviderRuntime.capabilities` 的类型为 `RuntimeCapabilityReader`，提供 `has`、`get` 和 `require`。读取器没有注册入口。具体可用的方法由宿主决定。View 可以读取流水线目录、配置检查、统计和运行信息。保存配置、刷新运行与同步状态等写入路径仍需走各自授权入口。
 
 不要将读取器、已取出的 API、方法引用或上一次请求返回的项目列表保存在单例中。调用结束、异常、插件卸载或替换后，旧调用的授权失效。遇到拒绝访问，清除界面上的旧数据和选择。不要从全局注册表重试同一读取。
+
+## 在远程视图中使用中间件
+
+支持先选择项目的工作台可以在没有项目或会话时加载组件入口。在服务端的 `getRemoteComponentEntry` 中，通过注入的注册表取得 `ViewMiddlewareRuntimeCapability`，调用 `resolve({ context, provider, requiredFeature })`。传入宿主交给本次回调的上下文。宿主会重新检查已发布助手的访问权限、已连接的中间件及其功能声明。选定项目后还要检查项目权限。只将渲染所需的内容返回 iframe。
+
+宿主在回调内创建作用域 API 时，保留插件调用链。平台通过 NestJS 直接注入领域服务，按本次调用的身份创建操作接口，无需从插件注册表中读取工厂。插件只使用 `context.runtime.capabilities` 中绑定好的操作。View 和中间件都不能通过父级查找取得 `.factory` 工厂。新增作用域能力时，应同时测试无项目、已授权项目和拒绝访问的路径，以及回调结束后的权限边界。
+
+在插件 View 回调内，宿主拒绝通过 `XPERT_AGENT_MIDDLEWARE_RUNTIME_TOKEN` 自行创建作用域。即使项目 ID 与当前项目相同，也应通过上面的解析器获取运行时。普通 Agent 和后台调用仍使用原有入口。
+
+每次回调都要重新解析，包括嵌套回调和同一用户的重试。回调结束、抛错或插件卸载后，旧读取器、取出的方法及其返回的操作都会失效。请在回调内等待异步操作完成。失效后宿主会拒绝交付迟到的结果，但已提交的业务变更不会自动回滚。
 
 ## 在 View 中查询编码工具目录
 

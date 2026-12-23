@@ -11,7 +11,7 @@ import { ApplicationModelSetupService } from './application-setup/application-mo
 import { AnalyticsDefinitionModule } from '../analytics/analytics-definition.module'
 import { ApplicationKnowledgebasesService } from './application/application-knowledgebases.service'
 import { ApplicationSystemIntegrationService } from './application/application-system-integration.service'
-import { AnalyticsModule, Integration, IntegrationModule } from '@xpert-ai/server-core'
+import { ActorTokenRuntimeModule, AnalyticsModule, Integration, IntegrationModule } from '@xpert-ai/server-core'
 import { PlatformUpdateService } from './app-platform/platform-update.service'
 import { PlatformEmbeddingMigrationService } from './app-platform/platform-embedding-migration.service'
 import { ApplicationUpdateService } from './application-update/application-update.service'
@@ -105,6 +105,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
     imports: [
         NotificationChannelsModule,
         BusinessAreaModule,
+        ActorTokenRuntimeModule,
         AnalyticsModule,
         forwardRef(() => IntegrationModule),
         AnalyticsDefinitionModule,

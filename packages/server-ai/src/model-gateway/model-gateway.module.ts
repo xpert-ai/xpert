@@ -5,7 +5,7 @@ import { CqrsModule } from '@nestjs/cqrs'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { MembershipModule } from '../membership/membership.module'
 import { ModelAccessModule } from '../model-access/model-access.module'
-import { AgentMiddlewareRuntimeModule } from '../shared/agent/middleware-runtime/index'
+import { ModelRuntimeModule } from '../shared/runtime/model-runtime.module'
 import { ModelGatewayApiKey } from './model-gateway-api-key.entity'
 import { ModelGatewayCall } from './model-gateway-call.entity'
 import { ModelGatewayController } from './model-gateway.controller'
@@ -26,7 +26,7 @@ import { ModelGatewayOpenAIController } from './openai.controller'
         ]),
         ModelAccessModule,
         MembershipModule,
-        AgentMiddlewareRuntimeModule,
+        ModelRuntimeModule,
         CqrsModule
     ],
     controllers: [ModelGatewayController, ModelGatewayOpenAIController],

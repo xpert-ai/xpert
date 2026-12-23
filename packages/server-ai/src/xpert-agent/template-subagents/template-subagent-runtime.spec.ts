@@ -53,7 +53,7 @@ import { NativeAgentCompiler } from '../../agent-invocation/native-agent.compile
 import { AgentInvocationGraphService } from '../../agent-invocation/agent-invocation-graph.service'
 import { RuntimeResourceService, emptyRuntimeResources } from '../../agent-plugin/runtime/runtime-resource.service'
 import { CopilotCheckpointSaver } from '../../copilot-checkpoint'
-import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
+import { RuntimeService } from '../../shared/runtime/runtime.service'
 
 const template: RuntimeTemplateDescriptor = {
     kind: 'agent_plugin_template',
@@ -469,7 +469,7 @@ describe('template invocation lifecycle', () => {
             {
                 createScopedApi: () => ({}),
                 resolveSelectedConnectorRuntimeBindings: async () => []
-            } as unknown as AgentMiddlewareRuntimeService,
+            } as unknown as RuntimeService,
             { findOne: async (id: string) => ({ id }) } as never
         )
         const resources = { ...emptyRuntimeResources(), selection: f.context.selection, templates: [template] }

@@ -34,8 +34,8 @@ jest.mock('../xpert/xpert.service', () => ({
     XpertService: class XpertService {}
 }))
 
-jest.mock('../shared/agent/middleware-runtime/index', () => ({
-    AgentMiddlewareRuntimeService: class AgentMiddlewareRuntimeService {}
+jest.mock('../shared/runtime/runtime.service', () => ({
+    RuntimeService: class RuntimeService {}
 }))
 
 jest.mock('@xpert-ai/plugin-sdk', () => ({

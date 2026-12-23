@@ -52,7 +52,7 @@ export class ProjectPipelineAnalyticsService implements ProjectPipelineAnalytics
         private readonly authorization: AuthorizationService
     ) {}
 
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
+    @CapabilityMethod({ access: 'read', maxArgs: 2 })
     async read(context: ProjectPipelineContext, input: ProjectPipelineAnalyticsInput) {
         await resolveTaskReadAccess(this.access, context, this.authorization)
         return this.instances.manager.transaction('REPEATABLE READ', async (manager) => {

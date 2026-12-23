@@ -1,9 +1,14 @@
-import type { PluginCallerChain } from '@xpert-ai/server-core'
-import type { RuntimeCapabilityReader } from '@xpert-ai/plugin-sdk'
+import { resourcePermission } from './capability-method'
+import { boundOperations } from './view-middleware-lease'
+import type { PluginCallerChain, ResourceScope } from '@xpert-ai/server-core'
+import type { RuntimeCapabilityReader, RuntimePermission } from '@xpert-ai/plugin-sdk'
+
+export type { ResourceScope } from '@xpert-ai/server-core'
 
 export interface CapabilityScope {
-    readonly mode: 'view' | 'compatibility'
+    readonly resource?: ResourceScope
     readonly id: string
+    readonly permission?: RuntimePermission
     readonly parent: RuntimeCapabilityReader
     readonly chain: PluginCallerChain
     readonly check: () => void
@@ -36,6 +41,13 @@ export class CapabilityBindingRegistry {
     forId(id: string) {
         return this.bindings.find((entry) => owns(entry.namespace, id))
     }
+
+    bind(scope: CapabilityScope) {
+        const policy = this.forId(scope.id)
+        if (!policy || !scope.resource) return policy?.bind(scope)
+        const permission = resourcePermission(scope)
+        return permission && policy.bind({ ...scope, permission })
+    }
 }
 
 function owns(namespace: string, id: string) {
@@ -44,6 +56,7 @@ function owns(namespace: string, id: string) {
 
 // A scoped API exposes methods, never the provider instance, its data or the host factory.
 export function scopedOperations(service: object, check: () => void) {
+    const bind = boundOperations(check)
     const keys = new Set<string>()
     for (let proto = service; proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
         for (const key of Object.getOwnPropertyNames(proto)) {
@@ -55,10 +68,7 @@ export function scopedOperations(service: object, check: () => void) {
         Object.fromEntries(
             [...keys].map((name) => [
                 name,
-                (...args: unknown[]) => {
-                    check()
-                    return Reflect.apply(Reflect.get(service, name), service, args)
-                }
+                bind((...args: unknown[]) => Reflect.apply(Reflect.get(service, name), service, args))
             ])
         )
     )

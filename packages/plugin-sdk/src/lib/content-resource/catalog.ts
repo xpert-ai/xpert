@@ -1,3 +1,4 @@
+import type { RuntimeCapabilityReader } from '../core/runtime-capability'
 import type {
   ContentCatalogItem,
   ContentResourceSnapshot,
@@ -17,14 +18,20 @@ export type ContentResourceMutation =
 /** Plugins retain their native model and ACL. Discovery is scoped and paginated, never a grant. */
 export interface ContentCatalogProvider {
   /** Live path lookup for file owners before a rebuildable catalog entry exists. */
-  resolveFile?(input: ContentDocumentScope & { path: string }): Promise<string | null>
+  resolveFile?(
+    input: ContentDocumentScope & { path: string },
+    runtime?: RuntimeCapabilityReader
+  ): Promise<string | null>
   readonly types: ContentTypeImplementation[]
   /** Optional scoped implementations supplied by installed file codecs; never a permission grant. */
-  listTypes?(scope: ContentDocumentScope): Promise<ContentTypeImplementation[]>
+  listTypes?(scope: ContentDocumentScope, runtime?: RuntimeCapabilityReader): Promise<ContentTypeImplementation[]>
   /** Explicit opt-in for target creation; omission disables content transfer into this provider. */
   readonly acceptedTransferSchemas?: ReadonlyArray<ContentTransferSnapshot['schema']>
-  discover(scope: ContentDocumentScope & { cursor?: string }): Promise<{ resourceIds: string[]; nextCursor?: string }>
-  describe(input: ContentSourceInput): Promise<ContentResourceSnapshot>
+  discover(
+    scope: ContentDocumentScope & { cursor?: string },
+    runtime?: RuntimeCapabilityReader
+  ): Promise<{ resourceIds: string[]; nextCursor?: string }>
+  describe(input: ContentSourceInput, runtime?: RuntimeCapabilityReader): Promise<ContentResourceSnapshot>
   /** Optional safe text extractor. Must read the requested revision or reject a concurrent change. */
   extract?(input: ContentSourceInput & { expectedRevision: string }): Promise<ContentSearchProjection>
   /** Export only the requested revision in a negotiated schema, without credentials or query payloads.

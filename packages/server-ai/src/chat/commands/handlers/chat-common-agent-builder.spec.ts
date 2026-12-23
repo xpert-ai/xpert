@@ -11,7 +11,7 @@ import { AgentMiddlewareRegistry, AgentMiddlewareRuntimeApi, RequestContext } fr
 import { randomUUID } from 'node:crypto'
 import { Subscriber } from 'rxjs'
 import { ConversationTitleService, CreateMemoryStoreCommand } from '../../../shared'
-import { AgentMiddlewareRuntimeService } from '../../../shared/agent/middleware-runtime'
+import { RuntimeService } from '../../../shared/runtime/runtime.service'
 import { XpertProjectService } from '../../../xpert-project/project.service'
 import { XpertProjectTaskService } from '../../../xpert-project/services/project-task.service'
 import { ProjectTasksMiddleware } from '../../../xpert-project/plugins/project-tasks/project-tasks.middleware'
@@ -81,10 +81,9 @@ it('loads project tools through the registered middleware and executes them in t
             }
         }
         const scopedApi = jest.fn(() => runtimeApi)
-        const runtime = Object.assign(
-            Object.create(AgentMiddlewareRuntimeService.prototype) as AgentMiddlewareRuntimeService,
-            { createScopedApi: scopedApi }
-        )
+        const runtime = Object.assign(Object.create(RuntimeService.prototype) as RuntimeService, {
+            createScopedApi: scopedApi
+        })
         const model = new ProjectTestModel(taskId)
         const queries = Object.assign(Object.create(QueryBus.prototype) as QueryBus, {
             execute: jest.fn(async () => model)

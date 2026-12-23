@@ -1,8 +1,13 @@
+import { recordProviderOrigin } from '../../../server/src/plugin/provider-origin'
+import { QueryBus } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
 import { ForbiddenException } from '@nestjs/common'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { Integration } from '@xpert-ai/server-core'
+import { ActorTokenRuntimeService, Integration } from '@xpert-ai/server-core'
 import {
+    RequestContext,
+    SYSTEM_GLOBAL_SCOPE,
+    type ActorTokenApi,
     AnalyticsProviderRegistry,
     type AnalyticsAuthoringScope,
     type AnalyticsQueryProvider
@@ -27,6 +32,10 @@ const prepare = jest.fn(),
 const assistants = { findOneBy: jest.fn() },
     toolsets = { find: jest.fn() },
     integrations = { find: jest.fn() }
+const source = { kind: 'plugin', pluginName: '@xpert-ai/plugin-analytics-data-xpert', scopeKey: SYSTEM_GLOBAL_SCOPE }
+const list = jest.fn()
+const resolve = jest.fn()
+const createScopedApi = jest.fn()
 let service: AnalyticsAuthoringService
 const providers: AnalyticsQueryProvider[] = ['workspace-files', 'rest-toolset', 'mcp-toolset', 'integration'].map(
     (connection: 'workspace-files' | 'rest-toolset' | 'mcp-toolset' | 'integration') => ({
@@ -45,6 +54,7 @@ const providers: AnalyticsQueryProvider[] = ['workspace-files', 'rest-toolset', 
 )
 beforeEach(async () => {
     jest.resetAllMocks()
+    list.mockReturnValue(providers)
     authorize.mockImplementation(async (input) => {
         if (input.userId !== id) throw new ForbiddenException()
         return actor
@@ -67,9 +77,11 @@ beforeEach(async () => {
     const module = await Test.createTestingModule({
         providers: [
             AnalyticsAuthoringService,
+            { provide: ActorTokenRuntimeService, useValue: { createScopedApi } },
+            { provide: QueryBus, useValue: { execute: resolve } },
             { provide: AnalyticsDefinitionSharingService, useValue: {} },
             { provide: AnalyticsDefinitionService, useValue: { authorize, create } },
-            { provide: AnalyticsProviderRegistry, useValue: { list: () => providers } },
+            { provide: AnalyticsProviderRegistry, useValue: { list, getSource: () => source } },
             { provide: XpertWorkspaceAccessService, useValue: { assertCanRead: access } },
             { provide: getRepositoryToken(Xpert), useValue: assistants },
             { provide: getRepositoryToken(XpertToolset), useValue: toolsets },
@@ -166,4 +178,52 @@ it('does not require authoring workspace access for file runtime ACLs', async ()
     access.mockRejectedValue(new ForbiddenException())
     expect((await service.catalog(scope)).map((item) => item.providerId)).toEqual(['workspace-files', 'integration'])
     await service.inspect(scope, { providerId: 'workspace-files', connectionKey: 'workspace' }, {})
+})
+
+afterEach(() => jest.restoreAllMocks())
+it('delegates inspection and preparation separately and expires the token before saving a definition', async () => {
+    jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(id)
+    jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(id)
+    jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(id)
+    const data = {
+        ...providers[3],
+        descriptor: { ...providers[3].descriptor, id: 'data-xpert.ontology' },
+        authoring: { ...providers[3].authoring, integrationProvider: 'analytics-data-xpert' }
+    }
+    recordProviderOrigin(data, { name: source.pluginName, scopeKey: source.scopeKey, version: '1', active: () => true })
+    list.mockReturnValue([data])
+    const audience = 'authoring'
+    resolve.mockResolvedValue({ options: { baseUrl: 'https://analytics.example/api', audience } })
+    const getToken = jest.fn().mockResolvedValue({ token: 'sensitive', audience })
+    createScopedApi.mockReturnValue({ getToken })
+    const selection = { providerId: data.descriptor.id, connectionKey: id }
+    let retained: ActorTokenApi
+    inspect.mockImplementationOnce(async (_input, ctx) => {
+        retained = ctx.actorToken
+        await retained.getToken({ audience })
+        return {}
+    })
+    await service.inspect(scope, selection, {})
+    prepare.mockImplementationOnce(async (_input, ctx) => {
+        await expect(retained.getToken({ audience })).rejects.toThrow()
+        retained = ctx.actorToken
+        await retained.getToken({ audience })
+        return { integrationId: ctx.connection.integrationId }
+    })
+    create.mockImplementationOnce(async (input) => {
+        await expect(retained.getToken({ audience })).rejects.toThrow()
+        expect(input.options).toEqual({ integrationId: id })
+        return { definition: { id, name: 'Sales' }, version: { id } }
+    })
+    await service.register(scope, { ...selection, requestId: 'sales', name: 'Sales', definition: {} })
+    expect(getToken).toHaveBeenCalledTimes(2)
+    expect(createScopedApi).toHaveBeenCalledWith(actor)
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ id, provider: 'analytics-data-xpert' }))
+    expect(create).toHaveBeenCalledTimes(1)
+    inspect.mockImplementationOnce(async (_input, ctx) => {
+        integrations.find.mockResolvedValue([])
+        return ctx.actorToken.getToken({ audience })
+    })
+    await expect(service.inspect(scope, selection, {})).rejects.toThrow()
+    expect(getToken).toHaveBeenCalledTimes(2)
 })

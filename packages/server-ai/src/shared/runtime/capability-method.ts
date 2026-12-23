@@ -1,77 +1,33 @@
+import { boundOperations } from './view-middleware-lease'
 import { ForbiddenException } from '@nestjs/common'
-import { RUNTIME_CAPABILITY_PROVIDER, type RuntimeCapabilityKey } from '@xpert-ai/plugin-sdk'
+import { capabilityMethodsOf, type CapabilityMethodDeclaration as Declaration } from '@xpert-ai/server-core'
 import type { CapabilityScope } from './capability-binding-registry'
 
-type Consumer = CapabilityScope['mode']
-type MethodPolicy = {
-    /** Cap arguments where the host implementation accepts additional, private options. */
-    readonly maxArgs?: number
-} & (
-    | { readonly access: 'read'; readonly consumers?: readonly Consumer[] }
-    | { readonly access: 'write'; readonly consumers?: readonly Exclude<Consumer, 'view'>[] }
-)
-type Operation<T> = {
-    [K in keyof T]-?: T[K] extends (...args: never[]) => unknown ? K : never
-}[keyof T] &
-    string
+export { capabilityMethodFor } from '@xpert-ai/server-core'
 
-interface Declaration {
-    readonly key: RuntimeCapabilityKey<unknown>
-    readonly access: MethodPolicy['access']
-    readonly consumers: readonly Consumer[]
-    readonly maxArgs?: number
-    readonly implementation: unknown
-}
-
-// Only declarations made by this host module count. SDK provider metadata alone never grants access.
-const declarations = new WeakMap<object, Map<string, Declaration>>()
 const adapters = new WeakMap<object, ReadonlyMap<string, Declaration>>()
-const defaults: readonly Consumer[] = ['compatibility']
 
-/** Pin method names to the SDK contract without putting host authorization in the SDK. */
-export function capabilityMethodFor<T extends object>(key: RuntimeCapabilityKey<T>) {
-    return function CapabilityMethod(policy: MethodPolicy) {
-        return (prototype: T, name: Operation<T>, descriptor: PropertyDescriptor) => {
-            const methods = declarations.get(prototype) ?? new Map<string, Declaration>()
-            if (typeof descriptor.value !== 'function' || methods.has(name) || name === 'constructor')
-                throw new Error(`Invalid capability method '${name}'`)
-            const consumers = Object.freeze([...(policy.consumers ?? defaults)])
-            if (policy.access === 'write' && consumers.includes('view'))
-                throw new Error('View methods must be read-only')
-            if (policy.maxArgs !== undefined && (!Number.isInteger(policy.maxArgs) || policy.maxArgs < 0))
-                throw new Error('Invalid capability argument limit')
-            methods.set(name, {
-                key,
-                access: policy.access,
-                maxArgs: policy.maxArgs,
-                consumers,
-                implementation: descriptor.value
-            })
-            declarations.set(prototype, methods)
-        }
-    }
+function declaredMethods(service: object) {
+    return adapters.get(service) ?? capabilityMethodsOf(service)
 }
 
-function declaredMethods(provider: object): ReadonlyMap<string, Declaration> | undefined {
-    const adapted = adapters.get(provider)
-    if (adapted) return adapted
-    const proto = Object.getPrototypeOf(provider)
-    const methods = declarations.get(proto)
-    if (!methods) return undefined
-    const key: RuntimeCapabilityKey<unknown> | undefined = Reflect.getOwnMetadata(
-        RUNTIME_CAPABILITY_PROVIDER,
-        proto.constructor
-    )
-    for (const [name, entry] of methods) {
-        if (
-            !key ||
-            entry.key.id !== key.id ||
-            Object.hasOwn(provider, name) ||
-            Object.getOwnPropertyDescriptor(proto, name)?.value !== entry.implementation
-        )
-            return undefined
-    }
-    return methods
+function permitted(scope: CapabilityScope, name: string, method: Declaration) {
+    const { permission, resource } = scope
+    if (permission && !permission.operations.includes(name)) return false
+    if (!resource) return true
+    if (method.access === 'write' && resource.operation !== 'write' && resource.operation !== 'session') return false
+    return method.resource?.includes(resource.operation) === true
+}
+
+/** Read the registered implementation before a domain binds its actor-specific facade. */
+export function resourcePermission(scope: CapabilityScope) {
+    const { id, parent, permission, resource } = scope
+    const provider = parent.get<object>(id)
+    if (!provider || !resource) return
+    const methods = capabilityMethodsOf(provider, id)
+    if (!methods) return
+    const operations = [...methods].filter(([name, entry]) => permitted(scope, name, entry)).map(([name]) => name)
+    if (operations.length) return { ...permission, type: 'runtime' as const, capability: id, operations }
 }
 
 /** Host adapters may preserve or narrow the provider's declared operations. */
@@ -91,29 +47,31 @@ export function inheritCapabilityMethods<T extends object>(source: object, adapt
 export function bindCapabilityMethods(
     scope: CapabilityScope,
     service: object,
-    prepare?: (args: unknown[]) => unknown[]
+    prepare?: (args: unknown[], method: string) => unknown[],
+    allow: (method: string, access: Declaration['access']) => boolean = (_, access) => access === 'read'
 ) {
     const methods = declaredMethods(service)
     if (!methods) return undefined
     const exposed = new Map<string, Declaration>()
+    const bind = boundOperations(scope.check)
     const facade: Record<string, (...args: unknown[]) => unknown> = {}
     for (const [name, entry] of methods) {
         if (scope.id !== entry.key.id) return undefined
-        const { access, consumers, maxArgs, implementation } = entry
-        if (!consumers.includes(scope.mode)) {
+        const { access, maxArgs, implementation } = entry
+        if (!permitted(scope, name, entry)) continue
+        if (!allow(name, access)) {
             // A readable SDK interface may also declare mutations. Retain its forbidden stubs.
-            if (scope.mode === 'view' && access === 'write')
+            if (access === 'write')
                 facade[name] = () => {
                     throw new ForbiddenException()
                 }
             continue
         }
         if (typeof implementation !== 'function') return undefined
-        const invoke = (...args: unknown[]) => {
-            scope.check()
+        const invoke = bind((...args: unknown[]) => {
             const input = maxArgs === undefined ? args : args.slice(0, maxArgs)
-            return Reflect.apply(implementation, service, prepare ? prepare(input) : input)
-        }
+            return Reflect.apply(implementation, service, prepare ? prepare(input, name) : input)
+        })
         facade[name] = invoke
         exposed.set(name, { ...entry, implementation: invoke })
     }

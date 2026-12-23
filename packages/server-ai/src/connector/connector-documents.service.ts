@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../shared/runtime/capability-method'
 import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import { t } from 'i18next'
 import {
@@ -9,6 +10,8 @@ import {
 import { RuntimeCapabilityProvider } from '../shared/runtime'
 import { ConnectorService } from './connector.service'
 import { ConnectorProviderService } from './connector-provider.service'
+
+const CapabilityMethod = capabilityMethodFor(ConnectorDocumentsRuntimeCapability)
 
 /** Invariants: interactive View access is checked against the live binding catalog, never an ID
  * supplied as a runtime grant by the browser. Every read rechecks connection, project and Assistant ACLs.
@@ -39,17 +42,20 @@ export class ConnectorDocumentsService implements ConnectorDocumentsApi {
         }
         return items
     }
-    sources: ConnectorDocumentsApi['sources'] = async (context) => ({
-        items: (await this.catalog(context)).map(({ binding }) => ({
-            bindingId: binding.bindingId,
-            provider: binding.provider,
-            label: binding.label,
-            scope: binding.scope,
-            status: binding.status,
-            available: binding.granted,
-            managementUrl: binding.managementUrl
-        }))
-    })
+    @CapabilityMethod({ access: 'read' })
+    async sources(context: Parameters<ConnectorDocumentsApi['sources']>[0]) {
+        return {
+            items: (await this.catalog(context)).map(({ binding }) => ({
+                bindingId: binding.bindingId,
+                provider: binding.provider,
+                label: binding.label,
+                scope: binding.scope,
+                status: binding.status,
+                available: binding.granted,
+                managementUrl: binding.managementUrl
+            }))
+        }
+    }
     private async resolve(context: ConnectorDocumentContext & { bindingId: string }) {
         const source = (await this.catalog(context)).find(({ binding }) => binding.bindingId === context.bindingId)
         if (!source?.binding.granted) throw new ForbiddenException(t('server-ai:Error.ConnectorDocumentAccessDenied'))
@@ -65,7 +71,8 @@ export class ConnectorDocumentsService implements ConnectorDocumentsApi {
         )
         return { documents: source.documents, credential }
     }
-    search: ConnectorDocumentsApi['search'] = async (input) => {
+    @CapabilityMethod({ access: 'read' })
+    async search(input: Parameters<ConnectorDocumentsApi['search']>[0]) {
         if (
             input.query.length > 200 ||
             (input.cursor?.length ?? 0) > 2000 ||
@@ -77,7 +84,8 @@ export class ConnectorDocumentsService implements ConnectorDocumentsApi {
         const { documents, credential } = await this.resolve(input)
         return documents.search(credential, { query: input.query, cursor: input.cursor, pageSize: input.pageSize })
     }
-    read: ConnectorDocumentsApi['read'] = async (input) => {
+    @CapabilityMethod({ access: 'read' })
+    async read(input: Parameters<ConnectorDocumentsApi['read']>[0]) {
         if (!input.locator || input.locator.length > 2000)
             throw new BadRequestException(t('server-ai:Error.ConnectorDocumentInvalidInput'))
         const { documents, credential } = await this.resolve(input)

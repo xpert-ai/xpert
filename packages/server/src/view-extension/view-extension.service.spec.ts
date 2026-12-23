@@ -504,7 +504,12 @@ describe('ViewExtensionService file actions', () => {
 		expect(permissionService.ensureManifestVisible).toHaveBeenCalled()
 		expect(provider.resolveViewFile).toHaveBeenCalledTimes(1)
 
+		const supplied = provider.getViewManifests.mock.calls[0][0]
+		expect(supplied.capabilities?.features).not.toBe(features)
+		expect(Object.isFrozen(supplied.capabilities?.features)).toBe(true)
+		expect(Object.isFrozen(supplied.runtimeScope)).toBe(true)
 		features.push('sites')
+		expect(supplied.capabilities?.features).toEqual(['files'])
 		const enabled = await list()
 		expect(enabled[0].workbench).toEqual({ openMode: 'auto', menu: { enabled: true, order: 40 } })
 		expect(enabled[2].workbench?.menu?.enabled).toBe(false)

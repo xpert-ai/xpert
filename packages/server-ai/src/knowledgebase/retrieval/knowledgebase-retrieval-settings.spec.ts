@@ -1,9 +1,13 @@
 import { BadRequestException } from '@nestjs/common'
-import { KnowledgebaseTypeEnum, TKBRecallParams } from '@xpert-ai/contracts'
-import { Repository } from 'typeorm'
+import {
+    DEFAULT_KNOWLEDGE_KEYWORD_ANALYZER,
+    KnowledgebaseTypeEnum,
+    TKBRecallParams,
+    VectorTypeEnum
+} from '@xpert-ai/contracts'
+import { VectorStoreSettingsService } from '../../rag-vstore/vector-store-settings.service'
 import { Knowledgebase } from '../persistence/knowledgebase.entity'
 import { KnowledgebaseService } from '../management/knowledgebase.service'
-import { XpertWorkspaceBaseService } from '../../xpert-workspace'
 
 describe('Knowledgebase retrieval settings persistence', () => {
     function setup(overrides: Partial<Knowledgebase> = {}) {
@@ -17,11 +21,15 @@ describe('Knowledgebase retrieval settings persistence', () => {
             ...overrides
         })
         const service = Object.create(KnowledgebaseService.prototype) as KnowledgebaseService
+        Object.assign(service, {
+            keywordAnalyzers: { forCreate: () => DEFAULT_KNOWLEDGE_KEYWORD_ANALYZER },
+            vectorStoreSettings: new VectorStoreSettingsService(null)
+        })
         jest.spyOn(service, 'assertKnowledgebaseWriteAccess').mockResolvedValue(stored)
-        const save = jest
-            .spyOn(XpertWorkspaceBaseService.prototype, 'save')
-            .mockImplementation(async (entity) => entity)
-        return { service, stored, save }
+        const save = jest.fn(async (entity: Knowledgebase) => entity)
+        const repository = { save, findOneOrFail: jest.fn().mockRejectedValue(new Error('not found')) }
+        Object.defineProperty(service, 'repository', { value: repository })
+        return { service, stored, save, repository }
     }
 
     afterEach(() => jest.restoreAllMocks())
@@ -79,12 +87,11 @@ describe('Knowledgebase retrieval settings persistence', () => {
     })
 
     it('rejects invalid Wiki defaults at creation before any database write', async () => {
-        const { service, save } = setup()
-        const repository = { findOneOrFail: jest.fn().mockRejectedValue(new Error('not found')) }
-        Object.defineProperty(service, 'repository', { value: repository as unknown as Repository<Knowledgebase> })
+        const { service, save, repository } = setup()
         await expect(
             service.create({
                 name: 'Invalid Wiki',
+                vectorStore: VectorTypeEnum.PGVECTOR,
                 wikiConfig: { enabled: true, extractionGranularity: 'standard' },
                 chatModel: { copilotId: 'copilot-1', model: 'wiki-model' },
                 graphRag: { enabled: true },

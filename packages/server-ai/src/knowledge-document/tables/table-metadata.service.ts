@@ -19,7 +19,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { randomUUID } from 'node:crypto'
 import { Repository } from 'typeorm'
 import { t } from 'i18next'
-import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
+import { ModelRuntimeService } from '../../shared/runtime/model-runtime.service'
 import { extractTextFromMessageContent } from '../../shared/agent/stream-text'
 import { KnowledgeDocument } from '../document.entity'
 import { computeStableHash, resolveKnowledgeDocumentSourceHash } from '../document-hash'
@@ -40,7 +40,7 @@ export class TableMetadataStaleError extends Error {
 export class KnowledgeTableMetadataService {
     constructor(
         @InjectRepository(KnowledgeDocument) private readonly documents: Repository<KnowledgeDocument>,
-        private readonly models: AgentMiddlewareRuntimeService
+        private readonly models: ModelRuntimeService
     ) {}
 
     readonly project = projectTableMetadata

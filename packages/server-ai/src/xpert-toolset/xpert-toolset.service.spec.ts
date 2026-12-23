@@ -11,7 +11,7 @@ import { IBuiltinTool, XpertToolsetCategoryEnum } from '@xpert-ai/contracts'
 import { ConfigService } from '@xpert-ai/server-config'
 import { RequestContext } from '@xpert-ai/server-core'
 import { RequestContext as PluginRequestContext, ToolsetRegistry } from '@xpert-ai/plugin-sdk'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/index'
+import { RuntimeService } from '../shared/runtime/runtime.service'
 import { XpertWorkspaceAccessService } from '../xpert-workspace'
 import { XpertTool } from '../xpert-tool/xpert-tool.entity'
 import { createBuiltinToolset } from './provider/builtin'
@@ -58,7 +58,7 @@ describe('XpertToolsetService', () => {
             {} as I18nService,
             {} as CommandBus,
             {} as QueryBus,
-            {} as AgentMiddlewareRuntimeService
+            {} as RuntimeService
         )
         return { service, repository, entity, tag, tagRepository, query }
     }
@@ -206,7 +206,7 @@ describe('XpertToolsetService', () => {
                     useValue: queryBus
                 },
                 {
-                    provide: AgentMiddlewareRuntimeService,
+                    provide: RuntimeService,
                     useValue: { createScopedApi: jest.fn() }
                 }
             ]
@@ -282,7 +282,7 @@ describe('XpertToolsetService', () => {
                 { provide: ToolsetRegistry, useValue: {} },
                 { provide: CommandBus, useValue: {} },
                 { provide: QueryBus, useValue: queryBus },
-                { provide: AgentMiddlewareRuntimeService, useValue: { createScopedApi } }
+                { provide: RuntimeService, useValue: { createScopedApi } }
             ]
         }).compile()
         const service = testingModule.get(XpertToolsetService)

@@ -3,7 +3,7 @@ import { DataSource, EntitySchema } from 'typeorm'
 import { KBDocumentStatusEnum, KnowledgebaseTypeEnum } from '@xpert-ai/contracts'
 import { KnowledgeDocumentChunk } from '../../knowledge-document/chunk/chunk.entity'
 import { KnowledgeAutomaticTaggingService } from '../../knowledge-document/tags/automatic-tagging.service'
-import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
+import { ModelRuntimeService } from '../../shared/runtime/model-runtime.service'
 import { CopilotModelService } from '../../copilot-model/copilot-model.service'
 import { KnowledgeDocument } from '../../knowledge-document/document.entity'
 import { Knowledgebase } from '../persistence/knowledgebase.entity'
@@ -250,7 +250,7 @@ pgDescribe('Knowledge tags with PostgreSQL transactions', () => {
         const classifier = new KnowledgeAutomaticTaggingService(
             service,
             db.getRepository(KnowledgeDocumentChunk),
-            models as unknown as AgentMiddlewareRuntimeService,
+            models as unknown as ModelRuntimeService,
             {} as CopilotModelService
         )
         await classifier.process(kb.id, document.id)

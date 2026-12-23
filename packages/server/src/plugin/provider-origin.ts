@@ -1,10 +1,11 @@
 import { ForbiddenException } from '@nestjs/common'
-import type { StrategySource } from '@xpert-ai/plugin-sdk'
+import type { RuntimePermission, StrategySource } from '@xpert-ai/plugin-sdk'
 
 type Origin = {
 	readonly name: string
 	readonly version: string
 	readonly scopeKey: string
+	readonly runtimePermissions?: readonly RuntimePermission[]
 	readonly active: () => boolean
 }
 
@@ -48,9 +49,26 @@ export function providerOrigin(provider: object, source: StrategySource) {
 	return validate
 }
 
-export function ownsProvider(provider: object, validate: () => void) {
+export function ownsProvider(provider: object, validate: () => void, source?: StrategySource) {
 	const record = leasesByValidator.get(validate)
-	return !!record && record.active() && !!origins(provider)?.has(record)
+	if (!record?.active()) return false
+	// A constructor can be shared across installations. Prefer the selected strategy's actual source.
+	if (source) {
+		const verify = providerOrigin(provider, source)
+		if (!verify) return false
+		verify()
+	}
+	const pinned = instances.get(provider)
+	if (pinned) return pinned === record
+	// A plain capability has no strategy registry. Only a unique live registration can identify it.
+	const active = [...(origins(provider) ?? [])].filter((origin) => origin.active())
+	if (active.length !== 1 || active[0] !== record) return false
+	instances.set(provider, record)
+	return true
 }
 
 const leasesByValidator = new WeakMap<() => void, Origin>()
+
+export function registeredOrigin(validate: () => void) {
+	return leasesByValidator.get(validate)
+}

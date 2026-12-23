@@ -1,13 +1,13 @@
 import { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import { ILLMUsage, IModelAccessResolution } from '@xpert-ai/contracts'
 import { BadRequestException } from '@nestjs/common'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime'
+import { ModelRuntimeService } from '../shared/runtime/model-runtime.service'
 import { ModelGatewayPublication } from './model-gateway-publication.entity'
 import { modelGatewayMessage } from './model-gateway.i18n'
 import type { RequestReasoningControls } from '../shared/agent/middleware-runtime/request-reasoning'
 
 export async function createGatewayChatModel(
-    runtimeService: AgentMiddlewareRuntimeService,
+    runtimeService: ModelRuntimeService,
     publication: ModelGatewayPublication,
     resolution: IModelAccessResolution,
     usageCallback: (usage: ILLMUsage) => void,

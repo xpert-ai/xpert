@@ -8,14 +8,14 @@ import {
     type TXpertGraph,
     type TXpertTeamNode
 } from '@xpert-ai/contracts'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/middleware-runtime.service'
+import { RuntimeService } from '../shared/runtime/runtime.service'
+import { ActorTokenRuntimeModule } from '@xpert-ai/server-core'
+import { KnowledgeDocumentVisualAssetsRuntimeService } from '../knowledge-document/visual-assets-runtime.service'
 import { RuntimeCapabilityModule } from '../shared/runtime/runtime-capability.module'
 import { getConnectorMiddlewareScope } from '../shared/agent/connector-runtime'
 import {
     ConnectorActionsRuntimeCapability,
     RequestContext,
-    ActorTokenRuntimeFactoryCapability,
-    KnowledgeDocumentVisualAssetsRuntimeFactoryCapability,
     XPERT_RUNTIME_CAPABILITIES_TOKEN,
     type AgentMiddlewareRuntimeScope,
     type ConnectorAssistantContext,
@@ -308,11 +308,12 @@ export async function createHarness(options?: {
     }
 
     const module = await Test.createTestingModule({
-        imports: [RuntimeCapabilityModule],
+        imports: [RuntimeCapabilityModule, ActorTokenRuntimeModule],
         providers: [
             ConnectorActionsRuntimeService,
             ConnectorActionsRootApi,
-            AgentMiddlewareRuntimeService,
+            RuntimeService,
+            KnowledgeDocumentVisualAssetsRuntimeService,
             { provide: getRepositoryToken(Connector), useValue: connectorRepository },
             { provide: getRepositoryToken(XpertProject), useValue: projectRepository },
             { provide: getRepositoryToken(XpertWorkspace), useValue: workspaceRepository },
@@ -330,16 +331,13 @@ export async function createHarness(options?: {
     modules.push(module)
     await module.init()
     const registry = module.get<RuntimeCapabilityRegistry>(XPERT_RUNTIME_CAPABILITIES_TOKEN)
-    const factory = { createScopedApi: jest.fn(), resolveSelectedRuntimeBindings: jest.fn() }
-    registry.register(ActorTokenRuntimeFactoryCapability, factory)
     const legacyFactory = module.get(ConnectorService)
     jest.spyOn(legacyFactory, 'createScopedApi')
     jest.spyOn(legacyFactory, 'resolveSharedConnectorCredential').mockImplementation(
         connectors.resolveSharedConnectorCredential
     )
     jest.spyOn(legacyFactory, 'recordSharedInvocationAudit').mockImplementation(connectors.recordSharedInvocationAudit)
-    registry.register(KnowledgeDocumentVisualAssetsRuntimeFactoryCapability, factory)
-    const runtime = module.get(AgentMiddlewareRuntimeService)
+    const runtime = module.get(RuntimeService)
     const scoped = (scope = interactive()) =>
         runtime.createScopedApi(scope).capabilities.require(ConnectorActionsRuntimeCapability)
 

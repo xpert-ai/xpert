@@ -101,7 +101,7 @@ Deploy the matching ChatKit types/UI, contracts/SDK and host before updating a c
 
 ## Host execution runner
 
-`AgentExecutionRunnerFactoryCapability` is an optional host extension. The invocation factory captures an immutable identity scope for each operation, creates a scoped runner, and exposes only `AgentExecutionRunnerCapability` to the runtime strategy. It does not expose the global capability registry or the runner factory. Construction performs no launch or other I/O; normal invocation and binding authorization still precedes strategy dispatch.
+NestJS injects the optional host runner into the invocation factory. The invocation factory captures an immutable identity scope for each operation, creates a scoped runner, and exposes only `AgentExecutionRunnerCapability` to the runtime strategy. It does not expose the global capability registry or the runner factory. Construction performs no launch or other I/O; normal invocation and binding authorization still precedes strategy dispatch.
 
 The runner starts an already persisted invocation, observes its process, sends requests over an approved relative-path transport, collects explicitly requested artifacts and requests termination. Each host implementation must validate the invocation owner, scope, binding and recorded receipt before acting. A receipt contains IDs and an authorized working directory, never model credentials or arbitrary caller-selected commands. Checkpoint it before sending the initial task; ambiguous launch or process state must not trigger an automatic replay.
 

@@ -20,7 +20,7 @@ import type { Request, Response } from 'express'
 import { AIModelGetProviderQuery } from '../ai-model/queries/get-provider.query'
 import { GetCopilotProviderModelQuery } from '../copilot-provider/queries/get-model.query'
 import { CopilotGetOneQuery } from '../copilot/queries/get-one.query'
-import { AgentMiddlewareModelRuntimeService } from '../shared/agent/middleware-runtime/model-runtime.service'
+import { ModelRuntimeService } from '../shared/runtime/model-runtime.service'
 import { getAssistantModelId } from '../xpert/shared/index'
 import { AssistantExecutionPolicyService } from './assistant-execution-policy.service'
 import { ModelExecutionChatService } from './execution-chat.service'
@@ -154,7 +154,7 @@ async function fixture(
         policy,
         sources as never,
         new DefaultRuntimeCapabilityRegistry().register(ModelExecutionEnvironmentCapability, {
-            assertCurrent: async () => {}
+            assertCurrent: async () => undefined
         })
     )
     const { grant, secret } = await grants.issue(actor, {
@@ -211,13 +211,7 @@ async function fixture(
         if (query instanceof AIModelGetProviderQuery) return provider
         throw new Error('Unexpected model query')
     })
-    const runtime = new AgentMiddlewareModelRuntimeService(
-        new CommandBus({} as never),
-        queries,
-        {} as never,
-        {} as never,
-        {} as never
-    )
+    const runtime = new ModelRuntimeService(new CommandBus({} as never), queries, {} as never, {} as never, {} as never)
     const admission = {
         begin: jest.fn(
             async (_grant: ModelExecutionGrant, _model: ModelExecutionModel, _output: number, _input: number) => ({

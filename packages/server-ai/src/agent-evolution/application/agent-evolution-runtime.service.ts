@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { changeError } from '../changes/change.errors'
 import { sameScope } from './evolution-governance.helpers'
 import { createHash, randomUUID } from 'crypto'
@@ -16,6 +17,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { RuntimeCapabilityProvider } from '../../shared/runtime'
 import { hashEvolutionValue } from '../domain/evolution-hash'
 import { AgentEvolutionStore, EvolutionTenantScope } from './agent-evolution.store'
+
+const CapabilityMethod = capabilityMethodFor(EvolutionRuntimeCapability)
 
 @Injectable()
 @RuntimeCapabilityProvider(EvolutionRuntimeCapability)
@@ -42,6 +45,7 @@ export class AgentEvolutionRuntimeService implements EvolutionRuntimeApi {
         return (await this.store.saveLearningEvent(tenant, event)).value
     }
 
+    @CapabilityMethod({ access: 'read' })
     async resolveExecutionPlan(request: ResolveCapabilityExecutionPlanRequest): Promise<CapabilityExecutionPlan> {
         const tenant = toTenantScope(request)
         validateScope(tenant, request.scope)
@@ -160,12 +164,14 @@ export class AgentEvolutionRuntimeService implements EvolutionRuntimeApi {
         }
     }
 
+    @CapabilityMethod({ access: 'read' })
     async getCapabilityBundle(input: Parameters<EvolutionRuntimeApi['getCapabilityBundle']>[0]) {
         const entity = await this.store.findBundle(toTenantScope(input), input.bundleId)
         if (!entity) throw new NotFoundException(`Capability bundle '${input.bundleId}' was not found`)
         return entity.value
     }
 
+    @CapabilityMethod({ access: 'read' })
     async getCapabilityVersion(input: Parameters<EvolutionRuntimeApi['getCapabilityVersion']>[0]) {
         const entity = await this.store.findVersion(toTenantScope(input), input.versionId)
         if (!entity) throw new NotFoundException(`Capability version '${input.versionId}' was not found`)

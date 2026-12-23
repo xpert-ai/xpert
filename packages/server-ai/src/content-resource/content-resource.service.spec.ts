@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { ContentResourceProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { UserOrganization, UserGroup } from '@xpert-ai/server-core'
+import { RuntimeCapabilityModule } from '../shared/runtime/runtime-capability.module'
 import { ContentIdentityService } from './content-identity.service'
 import { ContentResourceService } from './content-resource.service'
 import { ContentCatalogService } from './catalog/content-catalog.service'
@@ -21,6 +22,7 @@ describe('Content identity and authorization composition', () => {
         const authorize = jest.fn().mockResolvedValue({ providerKey: 'source', resourceId: 'item' })
         const get = jest.fn().mockReturnValue({ title: 'Only authorization', authorize })
         const module = await Test.createTestingModule({
+            imports: [RuntimeCapabilityModule],
             providers: [
                 ContentIdentityService,
                 ContentResourceService,
@@ -32,6 +34,7 @@ describe('Content identity and authorization composition', () => {
             ]
         }).compile()
         try {
+            await module.init()
             const service = module.get(ContentResourceService)
             const input = { actor, providerKey: 'source', resourceId: 'item', operation: 'read' as const }
             await service.authorize(input)

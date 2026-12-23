@@ -21,7 +21,7 @@ import {
 import { XpertToolsetCategoryEnum, type IXpertToolset, type XpertWorkspaceDataScope } from '@xpert-ai/contracts'
 import { createBuiltinToolset, XpertToolsetService } from '../xpert-toolset'
 import { PublishedXpertAccessService } from '../xpert'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/index'
+import { RuntimeService } from '../shared/runtime/runtime.service'
 import { resolveToolRuntimeScope } from '../tool-runtime/workspace-scope'
 
 const COMPLETED_STATUSES = new Set(['completed', 'done', 'succeeded', 'success'])
@@ -37,7 +37,7 @@ export class VideoGenerationService implements VideoGenerationPermissionService 
         private readonly registry: ToolsetRegistry,
         private readonly commandBus: CommandBus,
         private readonly queryBus: QueryBus,
-        private readonly modelRuntime: AgentMiddlewareRuntimeService,
+        private readonly runtimeService: RuntimeService,
         @Inject(MANAGED_QUEUE_SERVICE_TOKEN)
         private readonly managedQueue: ManagedQueueService
     ) {}
@@ -247,7 +247,7 @@ export class VideoGenerationService implements VideoGenerationPermissionService 
             },
             workspaceDataScope
         )
-        const scopedModelRuntime = this.modelRuntime.createScopedApi(runtimeScope)
+        const scopedModelRuntime = this.runtimeService.createScopedApi(runtimeScope)
         const controller = await createBuiltinToolset(toolset.type, toolset, {
             tenantId,
             organizationId,

@@ -1,83 +1,73 @@
-// Only an authorized provider invocation may borrow its viewer's identity.
-// A retained callback, nested provider or another View must not inherit it.
+// The API is passed explicitly. The invocation ID prevents a nested callback,
+// including one with the same actor, from borrowing a retained parent API.
 import { ForbiddenException } from '@nestjs/common'
 import type { QueryBus } from '@nestjs/cqrs'
 import {
-	ActorTokenRuntimeFactoryCapability,
 	RequestContext,
 	ResolveConnectorIntegrationQuery,
 	SYSTEM_GLOBAL_SCOPE,
 	type ActorTokenApi,
-	type ActorTokenRequest,
 	type AnalyticsProviderContext,
 	type AnalyticsProviderRegistry,
-	type AnalyticsQueryProvider,
-	type RuntimeCapabilityReader
+	type AnalyticsQueryProvider
 } from '@xpert-ai/plugin-sdk'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { z } from 'zod/v3'
+import type { ActorTokenRuntimeService } from '../actor-token/actor-token-runtime.service'
 import { pluginCallers, requirePluginCallers } from '../plugin/plugin-caller'
 import { providerOrigin } from '../plugin/provider-origin'
 import { isPublicVisitorSession } from '../shared/guards/credential-access.policy'
 import { authorizeAnalyticsActor } from './analytics-errors'
 
-const invocations = new AsyncLocalStorage<((root: RuntimeCapabilityReader) => ActorTokenApi) | undefined>()
+const invocations = new AsyncLocalStorage<symbol | undefined>()
 const connection = z.object({
+	baseUrl: z.string().url(),
 	audience: z
 		.string()
-		.trim()
 		.min(1)
 		.max(512)
-		.refine((value) => !value.includes(','))
+		.refine((value) => value === value.trim() && !value.includes(','))
 })
 
-/** Host binding for the existing operation capability. The factory never crosses the View boundary. */
-export function currentAnalyticsActorToken(root: RuntimeCapabilityReader) {
-	return invocations.getStore()?.(root)
-}
+type ConnectionAccess =
+	| { readConnectionOptions(): Promise<unknown> }
+	| { integrationId: unknown; queries: QueryBus; executionId?: string; revalidate(): Promise<void> }
 
 export async function withAnalyticsActorToken<T>(
 	providers: AnalyticsProviderRegistry,
-	queries: QueryBus,
+	tokens: ActorTokenRuntimeService,
 	provider: AnalyticsQueryProvider,
-	context: AnalyticsProviderContext,
-	run: () => Promise<T>
+	context: Pick<AnalyticsProviderContext, 'actor' | 'signal' | 'deadlineAt'>,
+	access: ConnectionAccess | undefined,
+	run: (api?: ActorTokenApi) => Promise<T>
 ): Promise<T> {
-	// No ambient grant for other providers, even when invoked from a privileged query.
-	if (
-		!pluginCallers().length ||
-		context.source.kind !== 'definition' ||
-		provider.descriptor.id !== 'data-xpert.ontology'
-	)
-		return invocations.run(undefined, run)
-
-	const chain = requirePluginCallers()
+	if (!access || provider.descriptor.id !== 'data-xpert.ontology') return invocations.run(undefined, run)
+	const chain = pluginCallers().length ? requirePluginCallers() : undefined
 	const source = providers.getSource(provider)
-	const { integrationId } = context.options
-	const { signal, deadlineAt, executionId } = context
+	const { signal, deadlineAt } = context
 	const { tenantId, organizationId, userId } = context.actor
 	const actor = { tenantId, organizationId, userId }
 	if (
 		source.kind !== 'plugin' ||
 		source.scopeKey !== SYSTEM_GLOBAL_SCOPE ||
 		source.pluginName !== '@xpert-ai/plugin-analytics-data-xpert' ||
-		typeof integrationId !== 'string' ||
-		!integrationId ||
-		chain.some(
+		chain?.some(
 			(caller) =>
 				caller.tenantId !== tenantId || caller.organizationId !== organizationId || caller.userId !== userId
 		)
 	)
 		throw new ForbiddenException()
+
 	const validate = providerOrigin(provider, source)
+	const invocation = Symbol()
 	let active = true
 	function check() {
 		if (
 			!active ||
 			signal.aborted ||
 			Date.now() >= deadlineAt ||
-			invocations.getStore() !== bind ||
-			requirePluginCallers(chain) !== chain ||
+			invocations.getStore() !== invocation ||
+			(chain ? requirePluginCallers(chain) !== chain : pluginCallers().length > 0) ||
 			!validate ||
 			!providers.list(organizationId).includes(provider) ||
 			isPublicVisitorSession(RequestContext.currentApiPrincipal())
@@ -87,34 +77,66 @@ export async function withAnalyticsActorToken<T>(
 		authorizeAnalyticsActor(actor)
 	}
 
-	const bind = (root: RuntimeCapabilityReader): ActorTokenApi => {
+	// Setup already owns a configuration-grant and connection-fingerprint check.
+	// Queries and authoring resolve only the selected integration, never plugin options.
+	const readConnection = async () => {
 		check()
-		const issuer = root.require(ActorTokenRuntimeFactoryCapability).createScopedApi({ ...actor, executionId })
-		return Object.freeze({
-			async getToken(input?: ActorTokenRequest) {
-				check()
-				const audience = input?.audience
-				if (typeof audience !== 'string' || input?.act !== undefined || input?.ttlSeconds !== undefined)
-					throw new ForbiddenException()
-				const integration = await queries.execute(
-					new ResolveConnectorIntegrationQuery(integrationId, 'analytics-data-xpert', {
-						tenantId,
-						organizationId
-					})
-				)
-				check()
-				const options = connection.safeParse(integration?.options)
-				if (!options.success || audience !== options.data.audience) throw new ForbiddenException()
-				const result = await issuer.getToken({ audience })
-				check()
-				return result
-			}
-		})
+		let options: unknown
+		if ('readConnectionOptions' in access) {
+			options = await access.readConnectionOptions()
+		} else {
+			const { integrationId } = access
+			if (typeof integrationId !== 'string' || !integrationId) throw new ForbiddenException()
+			await access.revalidate()
+			check()
+			const integration = await access.queries.execute(
+				new ResolveConnectorIntegrationQuery(integrationId, 'analytics-data-xpert', {
+					tenantId,
+					organizationId
+				})
+			)
+			options = integration?.options
+		}
+		check()
+		const parsed = connection.safeParse(options)
+		if (!parsed.success) throw new ForbiddenException()
+		return parsed.data
 	}
 
-	try {
-		return await invocations.run(bind, run)
-	} finally {
-		active = false
-	}
+	return invocations.run(invocation, async () => {
+		try {
+			const initial = await readConnection()
+			check()
+			const issuer = tokens.createScopedApi(
+				'executionId' in access ? { ...actor, executionId: access.executionId } : actor
+			)
+			const assertCurrent = async () => {
+				const current = await readConnection()
+				if (initial.audience !== current.audience || initial.baseUrl !== current.baseUrl)
+					throw new ForbiddenException()
+				check()
+			}
+			const api: ActorTokenApi = {
+				async getToken(input) {
+					check()
+					if (
+						input?.audience !== initial.audience ||
+						input.act !== undefined ||
+						input.ttlSeconds !== undefined
+					)
+						throw new ForbiddenException()
+					await assertCurrent()
+					check()
+					const token = await issuer.getToken({ audience: initial.audience })
+					await assertCurrent()
+					check()
+					if (token.audience !== initial.audience) throw new ForbiddenException()
+					return { ...token }
+				}
+			}
+			return await run(Object.freeze(api))
+		} finally {
+			active = false
+		}
+	})
 }

@@ -1,6 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { IUser } from '@xpert-ai/contracts'
 import type {
+    CollaborationEngine,
     CollaborationDocumentRecord,
     CollaborationProviderContext,
     CollaborationScope,
@@ -10,7 +11,21 @@ import type {
 } from '@xpert-ai/plugin-sdk'
 import { environment } from '@xpert-ai/server-config'
 import type { CollaborationDocument } from './entities'
-import type { CollaborationRuntimeDefaults, CollaborationSession } from './collaboration.service'
+import type { CollaborationRuntimeDefaults } from './resource-collaboration'
+
+/** Server-side session record; only the hash of `clientKey` is retained. */
+export type CollaborationSession = CollaborationScope & {
+    sessionId: string
+    clientKeyHash: string
+    schemaVersion?: number
+    engine?: CollaborationEngine
+    documentId: string
+    providerKey: string
+    resourceId: string
+    access: 'read' | 'write'
+    actor: ICollaborationActor
+    expiresAt: number
+}
 import { optionalText } from './collaboration-input'
 const COLLABORATION_NAMESPACE = '/api/collaboration'
 

@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { SandboxJobControlStore } from './sandbox-job-control.store'
 import { SandboxJobControlService } from './sandbox-job-control.service'
 import { readControlledSandboxJob } from './sandbox-job-control-record'
@@ -81,6 +82,8 @@ const RUNTIME_JOB_WORKSPACE_DIRECTORY = 'workspace'
 
 // The business body may stop waiting before the runtime or callback exits.
 // The control service alone confirms settlement and releases capacity.
+const CapabilityMethod = capabilityMethodFor(SandboxJobsRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(SandboxJobsRuntimeCapability)
 export class SandboxJobRuntimeCapabilityService implements SandboxJobsApi {
@@ -161,6 +164,7 @@ export class SandboxJobRuntimeCapabilityService implements SandboxJobsApi {
     }
 
     /** Accept durable intent; a terminal snapshot requires actual exit evidence. */
+    @CapabilityMethod({ access: 'write' })
     async cancel(input: { jobId: string }): Promise<SandboxJobSnapshot> {
         const job = await this.findTenantScopedJob(input.jobId)
         if (!job)
@@ -175,6 +179,7 @@ export class SandboxJobRuntimeCapabilityService implements SandboxJobsApi {
     }
 
     /** Reads a Job only within the current tenant context. */
+    @CapabilityMethod({ access: 'read' })
     async getJob(input: { jobId: string }): Promise<SandboxJobSnapshot | null> {
         const job = await this.findTenantScopedJob(input.jobId)
         return job ? this.toSnapshot(job) : null
@@ -193,6 +198,7 @@ export class SandboxJobRuntimeCapabilityService implements SandboxJobsApi {
     }
 
     /** Aggregates Action compatibility with API-local Runtime readiness. */
+    @CapabilityMethod({ access: 'read' })
     async getActionHealth(input: {
         pluginName: string
         action: string

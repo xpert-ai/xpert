@@ -3,9 +3,19 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { createHash } from 'node:crypto'
 import { t } from 'i18next'
 import { Repository, IsNull } from 'typeorm'
-import { Integration, canConsumeIntegration } from '@xpert-ai/server-core'
+import {
+    ActorTokenRuntimeService,
+    Integration,
+    canConsumeIntegration,
+    withAnalyticsActorToken
+} from '@xpert-ai/server-core'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
-import { RequestContext, AnalyticsProviderRegistry, analyticsBindingSchema } from '@xpert-ai/plugin-sdk'
+import {
+    type AnalyticsModelSetupContext,
+    RequestContext,
+    AnalyticsProviderRegistry,
+    analyticsBindingSchema
+} from '@xpert-ai/plugin-sdk'
 import type { AnalyticsSourceRef, ApplicationSetupField, PluginTemplateApplicationSummary } from '@xpert-ai/contracts'
 import { AnalyticsDefinitionService } from '../../analytics/analytics-definition.service'
 import { ApplicationAccessService } from '../application/application-access.service'
@@ -23,7 +33,8 @@ export class ApplicationModelSetupService {
         private readonly settings: OrganizationSettingsService,
         private readonly access: ApplicationAccessService,
         private readonly locks: ApplicationInitializationLocks,
-        private readonly readers: ApplicationModelReaderService
+        private readonly readers: ApplicationModelReaderService,
+        private readonly tokens: ActorTokenRuntimeService
     ) {}
 
     async run(app: PluginTemplateApplicationSummary, input: ModelSetupInput) {
@@ -33,14 +44,16 @@ export class ApplicationModelSetupService {
         const setup = app.config.analyticsSetup
         const unavailable = () => new BadRequestException(t('server-ai:Error.ApplicationModelSetupUnavailable'))
         if (app.scope !== 'organization' || setup?.kind !== 'connection-model') throw unavailable()
-        const provider = this.providers
+        const selectedProvider = this.providers
             .list(actor.organizationId)
-            .find((item) => item.descriptor.id === setup.providerId)?.modelSetup
+            .find((item) => item.descriptor.id === setup.providerId)
+        const provider = selectedProvider?.modelSetup
         const fields =
             app.config.organizationSetup?.filter(
                 (field): field is Extract<ApplicationSetupField, { kind: 'analytics' }> => field.kind === 'analytics'
             ) ?? []
         if (
+            !selectedProvider ||
             !provider ||
             !fields.length ||
             fields.length !== Object.keys(setup.recipes).length ||
@@ -80,17 +93,33 @@ export class ApplicationModelSetupService {
             connectionFingerprint = fingerprint
             return integration.options
         }
-        const context = {
-            actor,
+        const context: AnalyticsModelSetupContext = {
+            actor: { ...actor },
             includeProvisioned: Boolean(provider.bootstrap && setup.bootstrap),
             integrationId,
             readConnectionOptions,
             signal: AbortSignal.timeout(timeout),
             deadlineAt: Date.now() + timeout
         }
+        const invoke = <T>(run: (ctx: AnalyticsModelSetupContext) => Promise<T>) =>
+            withAnalyticsActorToken(
+                this.providers,
+                this.tokens,
+                selectedProvider,
+                context,
+                {
+                    readConnectionOptions: async () => {
+                        await this.access.assertCanInitialize(app)
+                        RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT, true)
+                        await this.definitions.authorize(actor)
+                        return readConnectionOptions()
+                    }
+                },
+                (actorToken) => run({ ...context, actor: { ...actor }, ...(actorToken ? { actorToken } : {}) })
+            )
         if (input.step === 'models') {
             try {
-                return { choices: await provider.models(context) }
+                return { choices: await invoke((ctx) => provider.models(ctx)) }
             } catch {
                 throw new BadRequestException(t('server-ai:Error.ApplicationModelCatalogFailed'))
             }
@@ -106,12 +135,12 @@ export class ApplicationModelSetupService {
             if (!blueprint || !capability) throw unavailable()
             if (input.step === 'bootstrap-workspaces')
                 return {
-                    choices: await this.readers.workspaces(actor, await capability.workspaces(context)),
+                    choices: await this.readers.workspaces(actor, await invoke((ctx) => capability.workspaces(ctx))),
                     actorId: actor.userId
                 }
             await this.readers.authorize(actor, input.workspaceId)
             if (input.step === 'bootstrap-sources')
-                return { choices: await capability.sources(context, input.workspaceId) }
+                return { choices: await invoke((ctx) => capability.sources(ctx, input.workspaceId)) }
             const selection = {
                 workspaceId: input.workspaceId,
                 dataSourceId: input.dataSourceId,
@@ -128,7 +157,7 @@ export class ApplicationModelSetupService {
                 )
                     throw unavailable()
                 await readConnectionOptions()
-                const plan = await capability.inspect(context, blueprint.bundle, selection)
+                const plan = await invoke((ctx) => capability.inspect(ctx, blueprint.bundle, selection))
                 const receipt = createHash('sha256')
                     .update(
                         JSON.stringify([
@@ -153,7 +182,11 @@ export class ApplicationModelSetupService {
                 if (plan.state === 'conflict' || receipt !== input.receipt)
                     throw new ConflictException(t('server-ai:Error.ApplicationModelPreviewChanged'))
                 const access = this.readers.scoped(actor, integrationId, selection.workspaceId, selection.userIds)
-                return { model: await capability.apply(context, blueprint.bundle, selection, plan.fingerprint, access) }
+                return {
+                    model: await invoke((ctx) =>
+                        capability.apply(ctx, blueprint.bundle, selection, plan.fingerprint, access)
+                    )
+                }
             }
             return input.step === 'bootstrap-plan'
                 ? run()
@@ -173,8 +206,7 @@ export class ApplicationModelSetupService {
         const { settings } = await this.settings.form(app)
         const changed = () => new ConflictException(t('server-ai:Error.ApplicationModelPreviewChanged'))
         if (input.revision !== settings.revision) throw changed()
-        const preview = await provider
-            .preview(context, input.modelId, setup.recipes)
+        const preview = await invoke((ctx) => provider.preview(ctx, input.modelId, setup.recipes))
             .then((result) => modelPreviewSchema.parse(result))
             .catch(() => {
                 throw new BadRequestException(t('server-ai:Error.ApplicationModelPreviewFailed'))
