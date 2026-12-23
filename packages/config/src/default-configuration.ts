@@ -65,6 +65,8 @@ export const defaultConfiguration: IPluginConfig = {
   billing: readBillingConfig(process.env),
   projectExecutionOptions: readProjectExecutionConfig(process.env),
   clientBaseUrl: readClientBaseUrl(process.env),
+  // Allow at least one full instance heartbeat TTL after the first confirmed miss.
+  threadOwnerGraceSeconds: Math.max(45, positiveInteger(process.env.XPERT_THREAD_OWNER_GRACE_SECONDS, 120)),
   managedQueueOptions: readManagedQueueConfig(process.env),
   pluginInstallationOptions: readPluginInstallationConfig(process.env),
   apiConfigOptions: {

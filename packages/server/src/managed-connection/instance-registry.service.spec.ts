@@ -55,6 +55,42 @@ class FakeRedis {
 describe('InstanceRegistryService', () => {
 	const originalInstanceId = process.env.XPERT_INSTANCE_ID
 
+	it('observes exact live boots once per instance independently of readiness and membership', async () => {
+		const redis = new FakeRedis()
+		const registry = new InstanceRegistryService(redis)
+		const a = { instanceId: 'alpha', bootId: randomUUID() }
+		const b = { instanceId: 'beta', bootId: randomUUID() }
+		redis.values.set('managed-connection:instance:alpha', JSON.stringify({ ...a, ready: false }))
+		redis.members.set('beta', JSON.stringify(b))
+		const get = jest.spyOn(redis, 'get')
+		const observed = await registry.observeBoots([a, b, { ...a, bootId: randomUUID() }])
+		expect(observed.map((row) => row.status)).toEqual(['matching', 'missing', 'replaced'])
+		expect(get).toHaveBeenCalledTimes(2)
+	})
+
+	it('cannot infer death or replacement from corrupt, mismatched, failed or timed out reads', async () => {
+		jest.useFakeTimers()
+		const redis = new FakeRedis()
+		const registry = new InstanceRegistryService(redis)
+		const a = { instanceId: 'alpha', bootId: randomUUID() }
+		const get = jest.spyOn(redis, 'get')
+		for (const payload of [
+			'{',
+			JSON.stringify({ ...a, instanceId: 'wrong' }),
+			JSON.stringify({ ...a, bootId: 'bad' })
+		]) {
+			get.mockResolvedValueOnce(payload)
+			expect((await registry.observeBoots([a]))[0].status).toBe('unknown')
+		}
+		get.mockRejectedValueOnce(new Error('unavailable'))
+		expect((await registry.observeBoots([a]))[0].status).toBe('unknown')
+		get.mockImplementationOnce(() => new Promise<never>(() => undefined))
+		const pending = registry.observeBoots([a])
+		await jest.advanceTimersByTimeAsync(1001)
+		expect((await pending)[0].status).toBe('unknown')
+		expect(jest.getTimerCount()).toBe(0)
+	})
+
 	it('bounds an in-flight heartbeat and an unresponsive unregister call', async () => {
 		jest.useFakeTimers()
 		const redis = new FakeRedis()
