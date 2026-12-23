@@ -12,6 +12,7 @@ const { verifyLegacyCompatibility } = require('./schema-migration-compatibility-
 const { verifyCatalogRevisions } = require('./schema-migration-catalog-fixture.cjs')
 const { verifyArtifactGrantMigrations } = require('./schema-migration-artifact-grants-fixture.cjs')
 const { verifyDatabaseSuperset } = require('./schema-migration-superset-fixture.cjs')
+const { verifyThreadOwnerIndexes } = require('./schema-migration-thread-owner-fixture.cjs')
 const root = path.resolve(__dirname, '../..')
 const silent = {
   log() {},
@@ -415,6 +416,7 @@ async function main() {
       path.join(assets, 'database-migrations.json')
     )
     const hostBundle = await loadSchemaMigrations(assets)
+    await verifyThreadOwnerIndexes(admin, connect, assets, hostBundle, synchronizeWithMigrations)
     await verifyArtifactGrantMigrations(admin, connect, hostBundle, synchronizeWithMigrations)
     await verifyCatalogRevisions(admin, connect, hostBundle, synchronizeWithMigrations)
     assert.ok(hostBundle.migrations.length > 0)
