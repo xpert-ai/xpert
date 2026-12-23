@@ -1,5 +1,4 @@
 import { capabilityMethodFor } from '../../shared/runtime/capability-method'
-import { registerAccessBinding } from './project-capability-bindings'
 import {
     pluginCallers,
     requirePluginCallers,
@@ -36,33 +35,7 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
         @Inject(AssistantPrincipalAccessService)
         private readonly principals: Pick<AssistantPrincipalAccessService, 'isPrincipal' | 'find'>,
         @Optional() @Inject(LOADED_PLUGINS) private readonly plugins: LoadedPluginRecord[] = []
-    ) {
-        registerAccessBinding(this, (chain) => this.forCaller(chain))
-    }
-
-    private forCaller(bound: PluginCallerChain): ProjectAccessApi {
-        const actorFor = (supplied: ProjectAccessActor) => {
-            const chain = requirePluginCallers(bound)
-            const { tenantId, organizationId, userId } = chain[chain.length - 1]
-            if (
-                !userId ||
-                !tenantId ||
-                supplied.userId !== userId ||
-                supplied.tenantId !== tenantId ||
-                (supplied.organizationId ?? null) !== (organizationId ?? null)
-            )
-                throw new ForbiddenException()
-            return Object.freeze({ tenantId, organizationId, userId })
-        }
-        const api: ProjectAccessApi = {
-            listReadable: async (input) =>
-                this.readFor({ ...input, actor: actorFor(input.actor) }, requirePluginCallers(bound)),
-            assertManage: async (input) => this.assertManage({ ...input, actor: actorFor(input.actor) }),
-            assertEdit: async (input) => this.assertEdit({ ...input, actor: actorFor(input.actor) }),
-            assertAssistant: async (input) => this.assertAssistant({ ...input, actor: actorFor(input.actor) })
-        }
-        return Object.freeze(api)
-    }
+    ) {}
 
     private callers() {
         // Legacy injection and nested platform services still enter through the host invocation.
@@ -71,13 +44,7 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
 
     @CapabilityMethod({ access: 'read', maxArgs: 1, resource: ['describe', 'read', 'write', 'session'] })
     async listReadable(input: Parameters<ProjectAccessApi['listReadable']>[0]): Promise<ProjectHumanAccess[]> {
-        return this.readFor(input, this.callers())
-    }
-
-    private async readFor(
-        input: Parameters<ProjectAccessApi['listReadable']>[0],
-        callers: PluginCallerChain
-    ): Promise<ProjectHumanAccess[]> {
+        const callers = this.callers()
         const { actor, projectIds } = input
         const assistantId = input.filter?.assistantId
         if (!actor.tenantId || !actor.userId || projectIds?.length === 0) return []
