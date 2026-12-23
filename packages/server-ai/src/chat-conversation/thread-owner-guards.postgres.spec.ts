@@ -1,12 +1,14 @@
 import type { BootObservation } from '@xpert-ai/server-core'
 import { getConfig } from '@xpert-ai/server-config'
 import { randomUUID } from 'node:crypto'
+import { defer, lastValueFrom } from 'rxjs'
 import { ExecutionCancelledError } from '../execution-control/execution-cancelled.error'
 import { mcpTestDatabase } from '../mcp-publication/testing/database'
 import { installOwnerTables, testRegistry, testWriter } from './testing/process-owner.fixture'
 import { ThreadProcessOwner } from './thread-process-owner'
+import { agentEventSource, executeAgent } from './thread-run-context'
 import { RUN_OWNER_KEY } from './thread-run-owner'
-import { guardProducerWrite } from './thread-run-writer'
+import { guardProducerWrite, withRunWriter } from './thread-run-writer'
 
 const url = process.env.XPERT_PAUSE_TEST_DATABASE_URL
 const integration = url ? describe : describe.skip
@@ -125,7 +127,7 @@ integration('Thread ownership boundaries / PostgreSQL', () => {
         expect((await session()).state).toBe('active')
     })
 
-    it('confines attached children to the root Thread and rolls back a mismatched write', async () => {
+    async function prepareAttachedThreads() {
         const { db } = fixture
         const tenant = randomUUID()
         const other = testWriter(randomUUID(), randomUUID())
@@ -161,6 +163,40 @@ integration('Thread ownership boundaries / PostgreSQL', () => {
             )
         await register(root, root, 'attached')
         await register(child, root, 'attached')
+        return { root, child, other, register }
+    }
+
+    it.each(['observable', 'iterator'])(
+        'rejects a deferred %s borrowing a live claim from its reader',
+        async (kind) => {
+            const { db } = fixture
+            const { root } = await prepareAttachedThreads()
+            await db.query('CREATE TABLE chat_message (content text)')
+            // Read the ambient writer inside the transaction, exactly where a borrowed claim would authorize a write.
+            const write = (content: string) =>
+                db.transaction(async (manager) => {
+                    await guardProducerWrite(manager, root, undefined, writer.threadId)
+                    await manager.query('INSERT INTO chat_message (content) VALUES ($1)', [content])
+                })
+            const output = await executeAgent(undefined, writer.threadId, root, async () =>
+                defer(() => write('observable'))
+            )
+            const open = agentEventSource(undefined, async function* () {
+                yield await write('iterator')
+            })
+            await withRunWriter(writer, async () => {
+                const result = kind === 'observable' ? lastValueFrom(output) : open().next()
+                await expect(result).rejects.toBeInstanceOf(ExecutionCancelledError)
+                // The same owner must still be able to commit after the rejected producer has unwound.
+                await write('reader')
+            })
+            expect(await db.query('SELECT content FROM chat_message')).toEqual([{ content: 'reader' }])
+        }
+    )
+
+    it('confines attached children to the root Thread and rolls back a mismatched write', async () => {
+        const { db } = fixture
+        const { root, child, other, register } = await prepareAttachedThreads()
         const guard = (executionId: string, threadId?: string) =>
             db.transaction((manager) => guardProducerWrite(manager, executionId, writer, threadId))
         await guard(root, writer.threadId)

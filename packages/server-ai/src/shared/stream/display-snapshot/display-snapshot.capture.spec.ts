@@ -8,6 +8,22 @@ const start = (id = 'ai', content = '') => ({
 })
 
 describe('display snapshot projection', () => {
+    it('keeps the active reply when a previous message finishes late', () => {
+        const capture = new DisplaySnapshotCapture()
+        capture.capture(start('previous', 'first'))
+        capture.capture(start('active', 'second'))
+        const snapshot = capture.capture({
+            type: 'event',
+            event: 'on_message_end',
+            data: { id: 'previous', status: 'success' }
+        })
+        expect(snapshot?.activeMessageId).toBe('active')
+        expect(snapshot?.messages).toMatchObject([
+            { id: 'previous', content: 'first', status: 'success' },
+            { id: 'active', content: 'second' }
+        ])
+    })
+
     it('timestamps received replies and events, never heartbeats, empty replies or later flushes', () => {
         const clock = jest.spyOn(Date, 'now')
         const at = (minute: number) => Date.parse('2026-12-07T00:00:00Z') + minute * 60000
@@ -126,6 +142,28 @@ describe('display snapshot projection', () => {
             }
         ])
         expect(JSON.stringify(snapshot)).not.toContain('"xpert"')
+    })
+    it('compacts interleaved reasoning on the active reply without changing the previous reply', () => {
+        const capture = new DisplaySnapshotCapture()
+        capture.capture(start('previous', 'first'))
+        const active = start('active')
+        const part = (id: string, transcriptFirstSeq: number, text: string) => ({
+            type: 'reasoning',
+            id,
+            executionId: id,
+            transcriptFirstSeq,
+            text
+        })
+        const snapshot = capture.capture({
+            ...active,
+            data: {
+                ...active.data,
+                reasoning: [part('a', 1, 'one'), part('b', 2, 'two'), part('a', 1, ' more')]
+            }
+        })
+        expect(snapshot?.activeMessageId).toBe('active')
+        expect(snapshot?.messages[0]).toMatchObject({ id: 'previous', content: 'first' })
+        expect(snapshot?.messages[1].reasoning).toEqual([part('a', 1, 'one more'), part('b', 2, 'two')])
     })
     it('merges tool and reasoning updates using the same persistence reducers', () => {
         const capture = new DisplaySnapshotCapture()

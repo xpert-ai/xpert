@@ -30,7 +30,7 @@ import { ChatTaskSummaryService } from './task-summary.service'
 import { XpertAgent } from '../xpert-agent/xpert-agent.entity'
 import { ChatConversationThread } from './conversation-thread.entity'
 import { ChatConversationThreadService } from './conversation-thread.service'
-import { ThreadRunControlService } from './thread-run-control.service'
+import { ThreadRunControlModule } from './thread-run-control.module'
 import { ChatMessage } from '../chat-message/chat-message.entity'
 import { CopilotCheckpoint } from '../copilot-checkpoint/copilot-checkpoint.entity'
 import { CopilotCheckpointWrites } from '../copilot-checkpoint/writes/writes.entity'
@@ -75,6 +75,7 @@ import { ConversationEnvironmentFilesModule } from './workspace-files/conversati
         forwardRef(() => StorageFileModule),
         forwardRef(() => ChatMessageModule),
         ExecutionControlModule,
+        ThreadRunControlModule,
         SuperAdminOrganizationScopeModule,
         XpertAgentExecutionModule,
         SseStreamModule,
@@ -98,7 +99,6 @@ import { ConversationEnvironmentFilesModule } from './workspace-files/conversati
         SideChatForkService,
         ReadSideChatTitleHandler,
         SaveSideChatTitleHandler,
-        ThreadRunControlService,
         ThreadRecoveryService,
         ChatConversationGoalService,
         ChatTaskSummaryService,
@@ -114,7 +114,7 @@ import { ConversationEnvironmentFilesModule } from './workspace-files/conversati
         ConversationInitializerRegistry,
         ThreadReferenceService,
         MessageCheckpointService,
-        ThreadRunControlService,
+        ThreadRunControlModule,
         ThreadRecoveryService,
         ChatConversationService,
         ChatConversationThreadService,

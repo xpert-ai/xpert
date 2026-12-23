@@ -22,6 +22,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
 }))
 
 jest.mock('@xpert-ai/server-core', () => ({
+    ...jest.requireActual('../../../../../server/src/task-control/task-control.context'),
     RequestContext: jest.requireMock('@xpert-ai/plugin-sdk').RequestContext
 }))
 

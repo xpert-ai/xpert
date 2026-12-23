@@ -188,7 +188,7 @@ export class DisplaySnapshotCapture {
             receivedActivity = true
         }
         if (receivedActivity) this.lastEventAt = new Date(Date.now()).toISOString()
-        return { receivedActivity, lifecycle: lifecycle.success }
+        return { message, receivedActivity, lifecycle: lifecycle.success }
     }
 
     capture(event: unknown): FrozenDisplay | null {
@@ -203,9 +203,9 @@ export class DisplaySnapshotCapture {
         // remain synchronous boundaries with the exact represented Redis cursor.
         if (!complete && !updated.lifecycle && Date.now() - this.lastCapture < this.interval) return null
         this.lastCapture = Date.now()
-        compactDelegatedReasoning(message)
+        compactDelegatedReasoning(updated.message)
         const result: FrozenDisplay = {
-            activeMessageId: this.activeMessageId,
+            activeMessageId: updated.message.id,
             appendContext: this.appendContext.current(),
             lastEventAt: this.lastEventAt,
             messages: [...this.messages.values()].map((item) => ({
