@@ -108,7 +108,9 @@ function fixture(personal = false) {
         getTemplateDetail: jest.fn(async () => ({ pluginName, export_data: JSON.stringify({ team, ...graph }) }))
     }
     const terms: AssistantAppointment[] = []
+    const workspaces = { findOne: jest.fn().mockResolvedValue({ id: row.workspaceId }) }
     const manager = {
+        getRepository: () => workspaces,
         findOne: jest.fn().mockResolvedValue(row),
         find: jest.fn().mockResolvedValue([published]),
         findBy: jest.fn(async () => terms.filter((term) => !term.endsAt)),
@@ -299,6 +301,22 @@ describe('Assistant appointments in organization app configuration', () => {
         expect(beforeReady).toHaveBeenCalledWith(manager)
         expect(manager.save).not.toHaveBeenCalled()
     })
+    it('starts with an empty sharing form without loading assistants from a hard-deleted workspace', async () => {
+        const { row, resolved, repo, manager } = fixture()
+        manager.getRepository().findOne.mockResolvedValueOnce(null)
+        const findOne = jest.fn().mockResolvedValue(row)
+        const capabilities = { canManage: true, canUseGroups: true }
+        const sharing = { setupDirectoryCapabilities: async () => capabilities, load: jest.fn() }
+        const access = new ApplicationRoleSharingService(Object.assign(repo, { findOne }) as never, sharing as never)
+        await expect(access.form(resolved)).resolves.toEqual({ ...capabilities, rows: {} })
+        expect(findOne).toHaveBeenCalledWith(
+            expect.objectContaining({
+                select: expect.objectContaining({ tenantId: true, organizationId: true, workspaceId: true })
+            })
+        )
+        expect(sharing.load).not.toHaveBeenCalled()
+    })
+
     it('keeps private or unavailable Assistant access out of the form and reports other lookup errors', async () => {
         const { row, resolved, repo } = fixture()
         Object.assign(repo, { findOne: jest.fn(async () => row) })

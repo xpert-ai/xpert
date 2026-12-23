@@ -12,6 +12,7 @@ import {
 } from '../../assistant-appointment/assistant-appointment-policy'
 import type { ResolvedApplication } from '../application/loaded-applications'
 import { applicationInstallationIdentity } from '../application/application-scope'
+import { detachedInstallation } from '../application/application-workspace-reset'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import type { RecipientSearch, SharingInput } from './role-sharing.schema'
 import type { RoleSharingReceipts } from './receipt.schema'
@@ -32,11 +33,22 @@ export class ApplicationRoleSharingService {
         if (!capabilities.canManage) return { ...capabilities, rows }
         const installation = await this.installations.findOne({
             where: applicationInstallationIdentity(resolved.application),
-            select: { id: true, xpertId: true, resourceRefs: true, roleSharing: true }
+            select: {
+                id: true,
+                tenantId: true,
+                organizationId: true,
+                status: true,
+                workspaceId: true,
+                xpertId: true,
+                resourceRefs: true,
+                roleSharing: true
+            }
         })
+        if (!installation || (await detachedInstallation(this.installations.manager, installation)))
+            return { ...capabilities, rows }
         for (const { key, xpertId } of assistantRows(resolved, installation)) {
             if (!xpertId) continue
-            const receipt = installation?.roleSharing?.[xpertId]
+            const receipt = installation.roleSharing?.[xpertId]
             // A private or missing Assistant must not block the rest of the installation or expose a partial roster.
             const access = await this.sharing.load(xpertId).catch((error) => {
                 if (error instanceof ForbiddenException || error instanceof NotFoundException) return null

@@ -1,8 +1,14 @@
+import { getRepositoryToken } from '@nestjs/typeorm'
+import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
+import { ApplicationAccessService } from '../../plugin-resource/application/application-access.service'
+import { AssistantSharingService } from '../../xpert/sharing/sharing.service'
+import { XpertWorkspaceService } from '../../xpert-workspace/workspace.service'
+import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { ApplicationManagementService } from '../../plugin-resource/application-management/application-management.service'
 import { ApplicationTeamService } from './application-team.service'
 import { ApplicationModelSetupService } from '../../plugin-resource/application-setup/application-model-setup.service'
 import { ApplicationRoleSharingService } from '../../plugin-resource/role-sharing/role-sharing.service'
-import { BadRequestException, ForbiddenException, type INestApplication } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, NotFoundException, type INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { QueryBus } from '@nestjs/cqrs'
 import type { XpertResolvedViewHostContext } from '@xpert-ai/contracts'
@@ -84,8 +90,8 @@ describe('organization application remote views', () => {
                 { provide: OrganizationOnboardingScopeService, useValue: scope },
                 { provide: OrganizationOnboardingService, useValue: onboarding },
                 { provide: ApplicationModelSetupService, useValue: models },
-                { provide: OrganizationSettingsService, useValue: {} },
-                { provide: ApplicationNotificationsService, useValue: {} }
+                { provide: OrganizationSettingsService, useValue: { form: jest.fn() } },
+                { provide: ApplicationNotificationsService, useValue: { form: jest.fn() } }
             ]
         }).compile()
         provider = module.get(ApplicationViewProvider)
@@ -289,6 +295,119 @@ describe('organization application remote views', () => {
     }
     const grants = { 'assistant:primary': { revision: null, userIds: [id], groupIds: [groupId] } }
     const payload = { initialization, sharing: grants }
+
+    describe('embedded organization configuration guard', () => {
+        const row = { tenantId: 'tenant', organizationId: 'org', workspaceId: 'previous', status: 'ready' }
+        const workspaces = { findOne: jest.fn() }
+        const installations = { findOneBy: jest.fn(), manager: { getRepository: () => workspaces } }
+        const access = { assertMembership: jest.fn() }
+        const workspaceAccess = { assertCanManage: jest.fn() }
+
+        beforeAll(async () => {
+            const module = await Test.createTestingModule({
+                providers: [
+                    ApplicationManagementService,
+                    { provide: getRepositoryToken(PluginApplicationInstallation), useValue: installations },
+                    { provide: PluginApplicationService, useValue: apps },
+                    { provide: ApplicationAccessService, useValue: access },
+                    { provide: XpertWorkspaceService, useValue: {} },
+                    { provide: XpertWorkspaceAccessService, useValue: workspaceAccess },
+                    { provide: AssistantSharingService, useValue: {} }
+                ]
+            }).compile()
+            const guard = module.get(ApplicationManagementService)
+            management.assertInstalledConfiguration.mockImplementation(guard.assertInstalledConfiguration.bind(guard))
+        })
+        afterAll(() => {
+            management.assertInstalledConfiguration.mockReset()
+            apps.getViewDetail.mockReset()
+            apps.getDetail.mockReset()
+            apps.prepare.mockReset()
+        })
+        beforeEach(() => {
+            installations.findOneBy.mockResolvedValue(row)
+            workspaces.findOne.mockResolvedValue(null)
+            workspaceAccess.assertCanManage.mockRejectedValue(new NotFoundException())
+        })
+        async function post(actionKey: string, input: object = target) {
+            return fetch((await http.getUrl()) + '/plugin-applications/view/action', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ actionKey, input })
+            })
+        }
+
+        it.each(['ready', 'degraded'])('opens setup for a %s installation after hard deletion', async (status) => {
+            installations.findOneBy.mockResolvedValue({ ...row, status })
+            apps.getViewDetail.mockResolvedValueOnce({ status: { status: 'not_installed' }, preflight: {} })
+            const detail = await post('detail')
+            expect(detail.status).toBe(201)
+            expect(await detail.json()).toMatchObject({ data: { status: { status: 'not_installed' } } })
+            expect(access.assertMembership).toHaveBeenCalled()
+            expect(workspaces.findOne).toHaveBeenCalledWith({
+                where: { id: row.workspaceId, tenantId: row.tenantId, organizationId: row.organizationId },
+                select: { id: true },
+                withDeleted: true
+            })
+            for (const key of ['settings', 'notifications', 'role-sharing', 'share-users', 'share-groups'])
+                expect((await post(key)).status).toBe(201)
+            expect((await post('model-setup', { ...target, step: 'connections' })).status).toBe(201)
+            apps.getDetail.mockResolvedValueOnce({
+                status: { initializationAccess: 'allowed' },
+                preflight: { connectorRequirements: [{ key: 'files', providerAvailable: true }] }
+            })
+            apps.prepare.mockResolvedValueOnce({ workspaceId: 'replacement' })
+            const prepared = await post('prepare-connector', { ...target, key: 'files' })
+            expect(await prepared.json()).toMatchObject({ data: { workspaceId: 'replacement' } })
+            installations.findOneBy.mockResolvedValueOnce({ ...row, workspaceId: 'replacement', status: 'configuring' })
+            expect((await post('bind-connector', { ...target, key: 'files', bindingId: id })).status).toBe(201)
+            expect((await post('initialize', initialization)).status).toBe(201)
+            expect((await post('initialize-with-sharing', payload)).status).toBe(201)
+            expect(apps.initialize).toHaveBeenCalledTimes(2)
+            expect(workspaceAccess.assertCanManage).not.toHaveBeenCalled()
+        })
+
+        it.each(['ready', 'degraded'])(
+            'rejects actions targeting the previous %s installation after hard deletion',
+            async (status) => {
+                installations.findOneBy.mockResolvedValue({ ...row, status })
+                for (const action of [
+                    'management',
+                    'reset-preview',
+                    'reset',
+                    'save-settings',
+                    'save-notifications',
+                    'update',
+                    'update-progress'
+                ])
+                    expect((await post(action)).status).toBe(409)
+                expect(workspaceAccess.assertCanManage).not.toHaveBeenCalled()
+                expect(management.reset).not.toHaveBeenCalled()
+            }
+        )
+
+        it('rejects nonmembers before looking up a detached workspace', async () => {
+            access.assertMembership.mockRejectedValueOnce(new ForbiddenException())
+            expect((await post('detail')).status).toBe(403)
+            expect(workspaces.findOne).not.toHaveBeenCalled()
+            expect(apps.getViewDetail).not.toHaveBeenCalled()
+        })
+
+        it('keeps recoverable workspaces, running updates and denied managers out of fresh setup', async () => {
+            workspaces.findOne.mockImplementation(async ({ withDeleted }) =>
+                withDeleted ? { id: row.workspaceId } : null
+            )
+            expect((await post('initialize', initialization)).status).toBe(404)
+            workspaces.findOne.mockResolvedValue(null)
+            installations.findOneBy.mockResolvedValueOnce({ ...row, updateRelease: { status: 'running' } })
+            expect((await post('initialize', initialization)).status).toBe(404)
+            workspaces.findOne.mockResolvedValue({ id: row.workspaceId })
+            workspaceAccess.assertCanManage.mockRejectedValueOnce(new ForbiddenException())
+            expect((await post('initialize', initialization)).status).toBe(403)
+            expect(workspaceAccess.assertCanManage).toHaveBeenCalledTimes(3)
+            expect(apps.initialize).not.toHaveBeenCalled()
+        })
+    })
 
     it.each(['system', 'single', 'setup', 'discover'] as const)(
         'uses one organization role and sharing workflow in %s',
