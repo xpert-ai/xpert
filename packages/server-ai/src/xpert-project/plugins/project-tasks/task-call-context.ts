@@ -41,33 +41,6 @@ const createReceipt = z
     })
     .passthrough()
 
-/** Select only task IDs returned by successful host tools in this project, never from user text. */
-export function projectTaskContextIds(messages: BaseMessage[], projectId: string): string[] {
-    const ids = new Set<string>()
-    for (const message of messages) {
-        if (!isToolMessage(message) || message.status !== 'success' || typeof message.content !== 'string') continue
-        let value: unknown
-        try {
-            value = JSON.parse(message.content)
-        } catch {
-            continue
-        }
-        if (message.name === ProjectToolEnum.DispatchTask) {
-            const receipt = dispatchReceipt.safeParse(value)
-            if (receipt.success && receipt.data.projectId === projectId) ids.add(receipt.data.projectTaskId)
-        } else if (message.name === ProjectToolEnum.CreateTasks) {
-            const receipt = createReceipt.safeParse(value)
-            if (receipt.success)
-                for (const task of receipt.data.tasks) if (task.projectId === projectId) ids.add(task.id)
-        } else if (message.name === ProjectToolEnum.GetTask) {
-            const task = z.object({ id: z.string().uuid(), projectId: z.string().uuid() }).safeParse(value)
-            if (task.success && task.data.projectId === projectId) ids.add(task.data.id)
-        }
-    }
-    // Leave large/mixed histories to the general context compressor rather than issuing unbounded reads.
-    return ids.size <= 8 ? [...ids] : []
-}
-
 /**
  * Compact acknowledged task creation/delegation exchanges so later model calls do not repeat large request payloads.
  * Only adjacent, matching single-call/success pairs in this project with >= 1,500 serialized argument characters qualify.

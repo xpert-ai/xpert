@@ -47,7 +47,7 @@ export function waitForPendingTaskReport(messages: BaseMessage[], response: AIMe
         if (!isToolMessage(message)) continue
         if (message.status === 'error') pending.clear()
         if (message.name === ProjectToolEnum.GetTask) {
-            // Long-context rehydration reads on every turn. Fresh running state retains the wake;
+            // A fresh task read that is still running retains the wake;
             // a completed result, changed invocation or unavailable observation invalidates it.
             try {
                 const fresh = taskObservationSchema.safeParse(
