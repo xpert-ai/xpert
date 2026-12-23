@@ -28,7 +28,7 @@ for (const width of [1440, 420])
     const parent = {
       id: randomUUID(),
       taskId: task.id,
-      attempt: 2,
+      attempt: 5,
       status: 'succeeded',
       runtimeStatus: 'success',
       runtimeProvider: 'xpert-task',
@@ -51,8 +51,19 @@ for (const width of [1440, 420])
         error: `网络连接失败 · attempt ${number}`
       }))
     }
-    node.executionIds = [parent.id]
-    graph.tasks.executions = [parent]
+    const earlier = [1, 2, 3, 4].map((attempt) => ({
+      ...parent,
+      id: randomUUID(),
+      agentExecutionId: randomUUID(),
+      attempt,
+      status: 'failed',
+      runtimeStatus: 'failed',
+      runtimeStartedAt: `2026-12-03T23:5${attempt}:00Z`,
+      runtimeCompletedAt: `2026-12-03T23:5${attempt}:30Z`,
+      delegations: []
+    }))
+    graph.tasks.executions = [parent, ...earlier]
+    node.executionIds = graph.tasks.executions.map((item) => item.id)
     for (const other of graph.nodes.filter((item) => item.id !== node.id)) other.executionIds = []
     const history = structuredClone(graph)
     history.roundId = randomUUID()
@@ -123,15 +134,61 @@ for (const width of [1440, 420])
       await page.goto(preview.url)
       const frame = page.frameLocator('#remote-view')
       await frame.getByRole('tab', { name: '流水线', exact: true }).click()
-      const summary = frame.getByRole('button', { name: /Coding Agent \/ CLI · 4/ }).last()
+      const summary = frame.getByRole('button', { name: /编程执行（CLI）· 4/ }).last()
       await expect(summary).toBeVisible()
-      await summary.click()
+      const card = frame.locator('[data-pipeline-executions="node"]')
+      const lane = frame.locator('[data-pipeline-executions="lane"]')
+      const dots = card.getByRole('button', { name: /第 .* 次执行/ })
+      const historyButton = card.getByRole('button', { name: /查看全部 5 次执行/ })
+      await expect(historyButton).toHaveText('+2')
+      await expect(dots).toHaveCount(3)
+      await expect(dots.first()).toHaveAccessibleName(/第 3 次执行/)
+      await expect(dots.last()).toHaveAccessibleName(/第 5 次执行/)
+      await expect(lane.getByRole('button', { name: /查看全部 5 次执行/ })).toHaveText('5 次')
+      for (const group of [lane, card]) {
+        assert.ok(
+          await group.evaluate((el) => {
+            const bounds = el.getBoundingClientRect()
+            return [el, ...el.querySelectorAll('button, div')].every((part) => {
+              const rect = part.getBoundingClientRect()
+              return (
+                part.scrollWidth <= part.clientWidth + 1 &&
+                rect.left >= bounds.left - 1 &&
+                rect.right <= bounds.right + 1
+              )
+            })
+          }),
+          'execution summary must fit without nested scrolling'
+        )
+      }
+      await page.screenshot({ path: resolve(output, `summary-${width}.png`) })
+      await historyButton.press('Enter')
+      const historyPanel = frame.locator('[data-slot="popover-content"]')
+      await expect(historyPanel.getByRole('heading', { name: '执行记录 · 5 次' })).toBeVisible()
+      await expect(historyPanel.getByRole('heading', { name: task.title })).toBeVisible()
+      await expect(historyPanel.getByRole('button', { name: /第 .* 次执行/ })).toHaveCount(5)
+      await expect(historyPanel).toBeInViewport({ ratio: 1 })
+      await expect(historyPanel).toHaveCSS('opacity', '1')
+      await page.screenshot({ path: resolve(output, `history-${width}.png`) })
+      await historyPanel.getByRole('button', { name: /第 1 次执行/ }).click()
+      await expect.poll(() => opened.at(-1)?.executionId).toBe(earlier[0].agentExecutionId)
+      await page.keyboard.press('Escape')
+      await expect(historyButton).toBeFocused()
+      await dots.first().click()
+      await expect.poll(() => opened.at(-1)?.executionId).toBe(earlier[2].agentExecutionId)
+      assert.equal(opened.length, 2)
+      opened.length = 0
+      await lane.getByRole('button', { name: /查看全部 5 次执行/ }).click()
+      await expect(historyPanel.getByRole('heading', { name: task.title })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await summary.click({ timeout: 4000 })
+      await expect(historyPanel.getByRole('heading', { name: '编程执行（CLI）· 4' })).toBeVisible()
       await expect(frame.locator('[data-delegated-execution]')).toHaveCount(4)
       await expect(frame.locator(`[data-delegated-execution="${parent.delegations[3].id}"]`)).toContainText(
         'Claude Code'
       )
       const second = frame.locator(`[data-delegated-execution="${parent.delegations[1].id}"]`)
-      await second.getByRole('button', { name: '打开编程执行', exact: true }).click()
+      await second.getByRole('button', { name: '打开编程执行', exact: true }).click({ timeout: 5000 })
       await expect.poll(() => opened.length).toBe(1)
       assert.equal(opened[0].viewKey, 'platform.coding-execution__execution')
       assert.equal(opened[0].selectionId, parent.delegations[1].invocationId)
@@ -141,7 +198,7 @@ for (const width of [1440, 420])
       await popover.evaluate((element) => {
         element.scrollTop = 0
       })
-      await expect(popover.getByRole('heading', { name: 'Coding Agent / CLI · 4' })).toBeInViewport()
+      await expect(popover.getByRole('heading', { name: '编程执行（CLI）· 4' })).toBeInViewport()
       await page.screenshot({ path: resolve(output, `delegations-${width}.png`) })
       await page.keyboard.press('Escape')
       await frame
@@ -162,7 +219,7 @@ for (const width of [1440, 420])
       await page.keyboard.press('Escape')
       await frame.getByRole('combobox', { name: '历史轮次', exact: true }).click()
       await frame.getByRole('option').filter({ hasText: '1' }).click()
-      const oldSummary = frame.getByRole('button', { name: /Coding Agent \/ CLI · 1/ }).last()
+      const oldSummary = frame.getByRole('button', { name: /编程执行（CLI）· 1/ }).last()
       await expect(oldSummary).toBeVisible()
       await oldSummary.click()
       await expect(frame.locator('[data-delegated-execution]')).toHaveCount(1)

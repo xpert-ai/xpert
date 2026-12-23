@@ -1,5 +1,13 @@
 import type { PipelineGraph, PipelineNode } from './bridge'
-import type { Attempt } from '../model'
+import { attemptTimes, type Attempt } from '../model'
+
+// Attempt numbers restart for each task. Use the recorded time across tasks in a lane.
+export function chronologicalAttempts(attempts: Attempt[]) {
+    if (attempts.every((a) => a.taskId === attempts[0].taskId))
+        return [...attempts].sort((a, b) => a.attempt - b.attempt)
+    const time = (a: Attempt) => Date.parse(attemptTimes(a).start ?? a.startedAt ?? '') || 0
+    return [...attempts].sort((a, b) => time(a) - time(b) || a.attempt - b.attempt)
+}
 
 /** Scope first, then deduplicate. The chosen attempt ID is also the authorized navigation target. */
 export function pipelineExecutions(

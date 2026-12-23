@@ -72,6 +72,15 @@ const zh = {
     details: '任务详情',
     overview: '概览',
     history: '执行记录',
+    assistantLabel: '助手',
+    executionCount: '{count} 次',
+    singleExecution: '1 次',
+    historyCount: '执行记录 · {count} 次',
+    showHistory: '{title} · 查看全部 {count} 次执行',
+    earlierExecutions: '另有 {count} 次更早的执行',
+    attemptNumber: '第 {number} 次执行',
+    codingHistory: '编程执行（CLI）· {count}',
+    cliCount: 'CLI {count}',
     agentExecutions: 'Agent 执行',
     otherExecutionStatus: '其他状态',
     executionLegend: '每个圆点代表一次 Agent 执行，颜色表示执行状态。',
@@ -234,6 +243,15 @@ const en: Texts = {
     details: 'Task details',
     overview: 'Overview',
     history: 'Executions',
+    assistantLabel: 'Assistant',
+    executionCount: '{count} runs',
+    singleExecution: '1 run',
+    historyCount: 'Execution history · {count}',
+    showHistory: '{title} · View execution history ({count})',
+    earlierExecutions: 'Earlier executions: {count}',
+    attemptNumber: 'Attempt {number}',
+    codingHistory: 'Coding Agent / CLI · {count}',
+    cliCount: 'CLI {count}',
     agentExecutions: 'Agent executions',
     otherExecutionStatus: 'Other states',
     executionLegend: 'Each dot represents one Agent execution; its color indicates execution status.',
@@ -322,6 +340,16 @@ const en: Texts = {
     noSummary: 'This execution has no output summary'
 }
 export const texts = (locale: string): Texts => (locale.startsWith('zh') ? zh : en)
+/** Short labels for the fixed-width pipeline footer. Accessible names always retain the exact count. */
+export function executionCountLabel(count: number, locale: string, lane: boolean) {
+    if (lane && count < 100) {
+        const t = texts(locale)
+        return count === 1 ? t.singleExecution : t.executionCount.replace('{count}', String(count))
+    }
+    return count < 1000
+        ? String(count)
+        : new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 0 }).format(count)
+}
 export function dateTime(value: string | null | undefined, locale: string, short = false) {
     if (!value || !Number.isFinite(Date.parse(value))) return '—'
     return new Intl.DateTimeFormat(locale, {

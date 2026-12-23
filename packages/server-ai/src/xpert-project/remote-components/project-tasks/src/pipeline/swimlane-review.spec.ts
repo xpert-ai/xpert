@@ -23,6 +23,9 @@ jest.mock('@xpert-ai/shadcn-ui', () => {
     return {
         Button: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => React.createElement('button', props),
         Separator: box,
+        Popover: box,
+        PopoverTrigger: box,
+        PopoverContent: () => null,
         Tooltip: box,
         TooltipContent: box,
         TooltipTrigger: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => React.createElement('button', props),
@@ -135,9 +138,12 @@ it('renders configured labels/icons and inline controls while keeping node and l
         const control = buttons.find((button) => button.textContent?.includes('Route'))!
         expect(check.parentElement!.style.top).toBe(control.style.top)
         expect(check.parentElement!.textContent).not.toContain('Assistant')
-        const dots = buttons.filter((button) => button.getAttribute('aria-label')?.includes('次执行'))
-        expect(dots).toHaveLength(2) // One node dot and one deduplicated lane dot; no old-round or sibling dot.
-        await act(async () => dots[1].click())
+        const dots = buttons.filter((button) => button.getAttribute('aria-label')?.includes('第 2 次执行'))
+        expect(dots).toHaveLength(1)
+        const lane = container.querySelector('[data-pipeline-executions="lane"]')!
+        expect(lane.querySelectorAll('button')).toHaveLength(1)
+        expect(lane.textContent).toBe('1 次')
+        await act(async () => dots[0].click())
         expect(openTaskExecution).toHaveBeenCalledWith(
             'current',
             expect.any(String),

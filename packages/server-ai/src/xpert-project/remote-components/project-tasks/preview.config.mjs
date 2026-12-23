@@ -257,7 +257,21 @@ export default {
                         item.contributionKey === input.contributionKey &&
                         item.configuration.binding.templateRef === input.templateRef
                 )
-                const configuration = configureProjectPipelineFromForm(item.configuration, item.form, input)
+                // The preview host resolves each selected appointment against the catalog, as the real host does.
+                const assistants = Object.fromEntries(
+                    Object.entries(input.appointmentIds).map(([slot, appointmentId]) => {
+                        const executor = item.configuration.binding.executorBindings?.[slot]
+                        const candidate = item.assistants.find(
+                            (row) => row.appointmentId === appointmentId && row.roleKey === executor?.roleKey
+                        )
+                        if (!candidate) throw new Error('ASSISTANT_APPOINTMENT_UNAVAILABLE')
+                        return [slot, { xpertId: candidate.id, appointmentId }]
+                    })
+                )
+                const configuration = configureProjectPipelineFromForm(item.configuration, item.form, {
+                    ...input,
+                    assistants
+                })
                 if (!state.bindings.some((item) => item.id === input.requestId))
                     state.bindings.unshift({
                         id: input.requestId,
