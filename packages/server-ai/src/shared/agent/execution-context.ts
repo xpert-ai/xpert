@@ -8,7 +8,8 @@ import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons'
 import { getConfig, type LangGraphRunnableConfig } from '@langchain/langgraph'
 import type { TSandboxConfigurable } from '@xpert-ai/contracts'
 import type { XpertRuntimeWorkArea } from '../volume/work-area'
-import { Observable, Subject, takeUntil, type Subscription } from 'rxjs'
+import type { Observable } from 'rxjs'
+import { scopedObservable } from './scoped-observable'
 
 /** Add typed host context fields here; propagation needs no field-specific changes. */
 export interface ExecutionContext {
@@ -49,26 +50,5 @@ export function bindExecutionContextObservable<T>(
 ): Observable<T> {
     const snapshot = captureExecutionContext(context)
     const run = <R>(operation: () => R): R => runWithExecutionContext(snapshot, operation)
-    return new Observable<T>((subscriber) => {
-        const cancelled = new Subject<void>()
-        let subscription: Subscription | undefined
-        // Register before subscribing so synchronous cancellation also stops the source.
-        subscriber.add(() =>
-            run(() => {
-                cancelled.next()
-                cancelled.complete()
-                // Terminal notifications may already be in progress outside this scope.
-                subscription?.unsubscribe()
-            })
-        )
-        subscription = run(() =>
-            factory()
-                .pipe(takeUntil(cancelled))
-                .subscribe({
-                    next: (value) => run(() => subscriber.next(value)),
-                    error: (error) => run(() => subscriber.error(error)),
-                    complete: () => run(() => subscriber.complete())
-                })
-        )
-    })
+    return scopedObservable(run, factory)
 }
