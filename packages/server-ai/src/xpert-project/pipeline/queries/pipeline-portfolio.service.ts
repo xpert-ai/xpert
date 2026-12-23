@@ -33,7 +33,7 @@ export class ProjectPipelinePortfolioService implements ProjectPipelinePortfolio
         private readonly analytics: ProjectPipelineAnalyticsService
     ) {}
 
-    @CapabilityMethod({ access: 'read' })
+    @CapabilityMethod({ access: 'read', maxArgs: 2 })
     async read(actor: ProjectAccessActor, input: ProjectPipelinePortfolioInput): Promise<ProjectPipelinePortfolio> {
         return this.instances.manager.transaction('REPEATABLE READ', async (manager) => {
             const clock: Array<{ snapshotAt: Date }> = await manager.query('SELECT clock_timestamp() AS "snapshotAt"')

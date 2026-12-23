@@ -2,14 +2,15 @@ import { ForbiddenException } from '@nestjs/common'
 import { capabilityMethodsOf, ViewOperations } from '@xpert-ai/server-core'
 import type { RuntimeCapabilityKey } from '@xpert-ai/plugin-sdk'
 import type { CapabilityBinding, CapabilityScope } from './capability-binding-registry'
+import { viewHostProjectId } from './view-identity'
 import { boundOperations } from './view-middleware-lease'
 
-export function viewDefaults({ chain, resource }: CapabilityScope) {
+export function viewDefaults(scope: CapabilityScope) {
+    const { chain, resource } = scope
     const { userId, tenantId, organizationId, view } = chain[0]
     const context = view?.context
     if (!context) return undefined
-    const projectId =
-        resource?.projectId ?? (context.hostType === 'project' ? context.hostId : context.runtimeScope?.projectId)
+    const projectId = resource?.projectId ?? viewHostProjectId(scope)
     return {
         userId,
         tenantId,
@@ -89,7 +90,7 @@ export function bindView(scope: CapabilityScope, domain: ViewBinding) {
             ('userId' in actor && actor.userId != null && actor.userId !== userId)
         )
             throw new ForbiddenException()
-        const project = context.hostType === 'project' ? context.hostId : context.runtimeScope?.projectId
+        const project = viewHostProjectId(scope)
         if (project && 'projectId' in actor && actor.projectId && actor.projectId !== project)
             throw new ForbiddenException()
         if (

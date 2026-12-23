@@ -1,41 +1,35 @@
 import { ForbiddenException } from '@nestjs/common'
+import { projectPipelinePortfolioInputSchema } from '@xpert-ai/contracts'
 import {
     ProjectAccessRuntimeCapability,
+    ProjectConfigurationRuntimeCapability,
     ProjectFilesRuntimeCapability,
     ProjectKnowledgeRuntimeCapability,
+    ProjectPipelineAnalyticsRuntimeCapability,
+    ProjectPipelineCatalogRuntimeCapability,
+    ProjectPipelineCommandsRuntimeCapability,
+    ProjectPipelineConfigurationRuntimeCapability,
+    ProjectPipelineEvidenceRuntimeCapability,
+    ProjectPipelinePortfolioRuntimeCapability,
+    ProjectPipelineProviderActionsRuntimeCapability,
+    ProjectPipelinesRuntimeCapability,
     ProjectProvisioningRuntimeCapability,
-    ProjectConfigurationRuntimeCapability
+    ProjectTasksRuntimeCapability
 } from '@xpert-ai/plugin-sdk'
-import type { CapabilityBinding, CapabilityScope } from '../../shared/runtime/capability-binding-registry'
-import { bindView, type ViewBinding } from '../../shared/runtime/view-domain-bindings'
+import type { CapabilityScope } from '../../shared/runtime/capability-binding-registry'
+import { ViewBinding, viewBindingsFor, type ViewInvocation } from '../../shared/runtime/view-binding.decorator'
+import { trustedViewActor, viewHostProjectId } from '../../shared/runtime/view-identity'
+import { assertInteractiveProjectSelection, delegatedProjectId } from './project-view-access-policy'
 
 function denied(): never {
     throw new ForbiddenException()
 }
 
-function actorFor(scope: CapabilityScope, input: object) {
-    const { tenantId, organizationId, userId } = scope.chain[0]
-    const actor = 'actor' in input && input.actor
-    if (
-        !tenantId ||
-        !userId ||
-        !actor ||
-        typeof actor !== 'object' ||
-        !('tenantId' in actor) ||
-        actor.tenantId !== tenantId ||
-        !('userId' in actor) ||
-        actor.userId !== userId ||
-        ('organizationId' in actor ? (actor.organizationId ?? null) : null) !== (organizationId ?? null)
-    )
-        return denied()
-    return Object.freeze({ tenantId, organizationId, userId })
-}
-
-// Membership checks may target a different project. Only a resource callback fixes the target.
-const access: ViewBinding = {
-    entry: true,
-    required: true,
-    invoke(scope, method, [input], call) {
+// The host adapts View calls here. Platform services and plugin View providers do not select the policy.
+class ProjectViewBindings {
+    // Membership may be checked across projects. A resource callback fixes the target.
+    @ViewBinding(ProjectAccessRuntimeCapability, { entry: true, required: true })
+    static access(...[scope, method, [input], call]: ViewInvocation) {
         if (!input || typeof input !== 'object') return denied()
         const list = method === 'listReadable'
         let request = { ...input }
@@ -48,6 +42,14 @@ const access: ViewBinding = {
                 return denied()
             if (list) request = { ...request, projectIds: [id] }
         }
+        const delegated = delegatedProjectId()
+        if (delegated) {
+            if (list) {
+                const ids = 'projectIds' in request ? request.projectIds : undefined
+                const include = ids === undefined || (Array.isArray(ids) && ids.includes(delegated))
+                request = { ...request, projectIds: include ? [delegated] : [] }
+            } else if (!('projectId' in request) || request.projectId !== delegated) return denied()
+        }
         if (list && scope.permission?.assistantProjects) {
             const context = scope.chain[0].view?.context
             if (context?.hostType !== 'agent') return denied()
@@ -59,78 +61,93 @@ const access: ViewBinding = {
         }
         return checkMembership(scope, request, call)
     }
-}
 
-// Preserve promise rejection for a mismatched actor on the asynchronous ProjectAccess API.
-async function checkMembership(scope: CapabilityScope, request: object, call: (value: object) => unknown) {
-    return call({ ...request, actor: actorFor(scope, request) })
-}
+    // The service revalidates every selected project against the plugin and live membership in one snapshot.
+    @ViewBinding(ProjectPipelinePortfolioRuntimeCapability)
+    static portfolio(...[scope, _method, [supplied, input], call]: ViewInvocation) {
+        if (scope.resource || scope.permission?.assistantProjects) return denied()
+        const actor = trustedViewActor(scope, supplied)
+        const selection = projectPipelinePortfolioInputSchema.parse(input)
+        assertInteractiveProjectSelection(scope, selection.projectIds)
+        return call(actor, selection)
+    }
 
-const provisioning: ViewBinding = {
-    invoke(scope, _method, [input], call) {
+    @ViewBinding(ProjectProvisioningRuntimeCapability)
+    static provisioning(...[scope, _method, [input], call]: ViewInvocation) {
         const host = scope.chain[0].view?.context
         if (!input || typeof input !== 'object' || host?.hostType !== 'agent') return denied()
         const request = { ...input }
-        const project = host.runtimeScope?.projectId
+        const project = viewHostProjectId(scope)
+        const delegated = delegatedProjectId()
         if (
             !('xpertId' in request) ||
             request.xpertId !== host.hostId ||
             !('projectId' in request) ||
             !request.projectId ||
-            (project && request.projectId !== project)
+            (project && request.projectId !== project) ||
+            (delegated && request.projectId !== delegated)
         )
             return denied()
         return call({ ...request, xpertId: host.hostId, projectId: project ?? request.projectId })
     }
-}
 
-function projectView(kind: 'payload' | 'context'): ViewBinding {
-    return {
-        retainDeniedWrites: true,
-        invoke(scope, _method, [input, ...args], call) {
-            if (!input || typeof input !== 'object') return denied()
-            const context = kind === 'payload' || scope.resource ? { ...input } : input
-            const actor = actorFor(scope, context)
-            const host = scope.chain[0].view?.context
-            const project = host?.hostType === 'project' ? host.hostId : host?.runtimeScope?.projectId
-            const projectId = 'projectId' in context && context.projectId
-            if (typeof projectId !== 'string' || (project && projectId !== project)) return denied()
-            if (scope.resource) {
-                const resource = scope.resource
-                if (
-                    !('path' in resource) ||
-                    projectId !== resource.projectId ||
-                    !('path' in context) ||
-                    context.path !== resource.path
-                )
-                    return denied()
-                return call({ ...context, actor, projectId })
-            }
-            // Pipelines and tasks receive only trusted context. File, knowledge and configuration inputs also carry data.
-            return call(kind === 'payload' ? { ...context, actor, projectId } : { actor, projectId }, ...args)
+    @ViewBinding(
+        [ProjectFilesRuntimeCapability, ProjectKnowledgeRuntimeCapability, ProjectConfigurationRuntimeCapability],
+        {
+            retainDeniedWrites: true
         }
+    )
+    static payload(...args: ViewInvocation) {
+        return bindProject('payload', ...args)
+    }
+
+    @ViewBinding(
+        [
+            ProjectPipelineAnalyticsRuntimeCapability,
+            ProjectPipelineCatalogRuntimeCapability,
+            ProjectPipelineCommandsRuntimeCapability,
+            ProjectPipelineConfigurationRuntimeCapability,
+            ProjectPipelineEvidenceRuntimeCapability,
+            ProjectPipelineProviderActionsRuntimeCapability,
+            ProjectPipelinesRuntimeCapability,
+            ProjectTasksRuntimeCapability
+        ],
+        { retainDeniedWrites: true }
+    )
+    static context(...args: ViewInvocation) {
+        return bindProject('context', ...args)
     }
 }
 
-const projectInput = projectView('payload')
-const pipeline = projectView('context')
+export function createProjectCapabilityBindings() {
+    return viewBindingsFor('platform.project', ProjectViewBindings)
+}
 
-export function createProjectCapabilityBindings(): CapabilityBinding {
-    return {
-        namespace: 'platform.project',
-        bind(scope) {
-            switch (scope.id) {
-                case ProjectAccessRuntimeCapability.id:
-                    return bindView(scope, access)
-                case ProjectProvisioningRuntimeCapability.id:
-                    return bindView(scope, provisioning)
-                case ProjectFilesRuntimeCapability.id:
-                case ProjectKnowledgeRuntimeCapability.id:
-                case ProjectConfigurationRuntimeCapability.id:
-                    return bindView(scope, projectInput)
-                default:
-                    return bindView(scope, pipeline)
-            }
-        }
+// Preserve promise rejection for a mismatched actor on the asynchronous ProjectAccess API.
+async function checkMembership(scope: CapabilityScope, request: object, call: (value: object) => unknown) {
+    return call({ ...request, actor: trustedViewActor(scope, 'actor' in request && request.actor) })
+}
+
+function bindProject(kind: 'payload' | 'context', ...[scope, _method, [input, ...args], call]: ViewInvocation) {
+    if (!input || typeof input !== 'object') return denied()
+    const context = kind === 'payload' || scope.resource ? { ...input } : input
+    const actor = trustedViewActor(scope, 'actor' in context && context.actor)
+    const project = viewHostProjectId(scope)
+    const delegated = delegatedProjectId()
+    const projectId = 'projectId' in context && context.projectId
+    if (typeof projectId !== 'string' || (project && projectId !== project) || (delegated && projectId !== delegated))
+        return denied()
+    if (scope.resource) {
+        const resource = scope.resource
+        if (
+            !('path' in resource) ||
+            projectId !== resource.projectId ||
+            !('path' in context) ||
+            context.path !== resource.path
+        )
+            return denied()
+        return call({ ...context, actor, projectId })
     }
+    // Pipelines and tasks receive only trusted context. File, knowledge and configuration inputs also carry data.
+    return call(kind === 'payload' ? { ...context, actor, projectId } : { actor, projectId }, ...args)
 }

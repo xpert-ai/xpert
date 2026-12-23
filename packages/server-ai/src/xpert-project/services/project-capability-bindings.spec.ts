@@ -1,11 +1,15 @@
+import { type IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { hostCapabilityBindings } from '../../runtime-bindings'
 import { pluginCallerOwner, withPluginCaller } from '@xpert-ai/server-core'
 import { recordProviderOrigin } from '../../../../server/src/plugin/provider-origin'
 import {
+    createRuntimeCapability,
     DefaultRuntimeCapabilityRegistry,
     RuntimeCapabilityProvider,
     ProjectAccessRuntimeCapability,
+    ProjectPipelinePortfolioRuntimeCapability,
+    RequestContext,
     ProjectPipelineCatalogRuntimeCapability,
     ProjectPipelineCommandsRuntimeCapability
 } from '@xpert-ai/plugin-sdk'
@@ -14,7 +18,7 @@ import { ScopedViewRuntimeFactory } from '../../shared/runtime/caller-capabiliti
 const source = { kind: 'plugin' as const, pluginName: '@xpert-ai/plugin-code-review', scopeKey: 'global' }
 const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'operator' }
 const context = { actor, projectId: 'own' }
-function fixture() {
+function fixture(hostProjectId?: string) {
     const provider = {}
     const origin = { name: source.pluginName, scopeKey: source.scopeKey, version: '1', active: () => true }
     recordProviderOrigin(provider, origin)
@@ -26,7 +30,20 @@ function fixture() {
             features: [],
             isDraft: false,
             restricted: false,
-            context: { ...actor, hostType: 'agent', hostId: 'assistant', slots: [] }
+            context: {
+                ...actor,
+                hostType: 'agent',
+                hostId: 'assistant',
+                slots: [],
+                runtimeScope: hostProjectId
+                    ? {
+                          projectId: hostProjectId,
+                          conversationId: null,
+                          dataScopeKey: hostProjectId,
+                          workspaceFiles: { catalog: 'projects', scopeId: hostProjectId }
+                      }
+                    : undefined
+            }
         })
     const catalog = {
         list: jest.fn().mockResolvedValue({}),
@@ -138,11 +155,191 @@ describe('project capability bindings', () => {
     })
     it('reserves all project operations even before a new provider has an approved surface', () => {
         const { root, invoke, views } = fixture()
-        const future = 'platform.project.future'
-        root.register(future, { internalQuery: jest.fn() })
+        const future = createRuntimeCapability<{ read(): string }>('platform.project.future')
+        const declare = capabilityMethodFor(future)
+        @RuntimeCapabilityProvider(future)
+        class Future {
+            @declare({ access: 'read' })
+            read() {
+                return 'host'
+            }
+        }
+        root.register(future, new Future())
+        expect(root.require(future).read()).toBe('host')
         const injected = new ScopedViewRuntimeFactory(root, hostCapabilityBindings()).registry()
         invoke(() => {
             for (const reader of [views.create().capabilities, injected]) expect(reader.get(future)).toBeUndefined()
         })
+    })
+})
+
+describe('portfolio view binding', () => {
+    const projectId = '00000000-0000-4000-8000-000000000001'
+    const interactive: IApiPrincipal = {
+        id: actor.userId,
+        tenantId: actor.tenantId,
+        type: UserType.USER,
+        principalType: 'client_secret',
+        clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
+        requestedUserId: actor.userId,
+        requestedOrganizationId: actor.organizationId,
+        resourceScope: { kind: 'assistant', xpertId: 'assistant' },
+        grantSource: { kind: 'assistant' }
+    }
+
+    afterEach(() => {
+        jest.restoreAllMocks()
+    })
+    function report(hostProjectId?: string) {
+        const { root, views, invoke } = fixture(hostProjectId)
+        const read = jest.fn()
+        const method = capabilityMethodFor(ProjectPipelinePortfolioRuntimeCapability)
+        @RuntimeCapabilityProvider(ProjectPipelinePortfolioRuntimeCapability)
+        class Report {
+            @method({ access: 'read', maxArgs: 2 })
+            read(...args: unknown[]) {
+                return read(...args)
+            }
+        }
+        root.register(ProjectPipelinePortfolioRuntimeCapability.id, new Report())
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actor.userId)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(actor.tenantId)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
+        const granted = jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
+        const principal = jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
+        const call = (a = actor, ids = [projectId]) =>
+            invoke(() =>
+                views
+                    .create()
+                    .capabilities.require(ProjectPipelinePortfolioRuntimeCapability)
+                    .read(a, {
+                        projectIds: ids,
+                        window: { from: '2026-01-01T00:00:00.000Z', to: '2026-01-02T00:00:00.000Z' }
+                    })
+            )
+        return { call, read, granted, principal }
+    }
+    it('supplies a fresh trusted actor and validates the whole selection before reading', () => {
+        const { call, read } = report()
+        for (const field of ['userId', 'tenantId', 'organizationId'])
+            expect(() => call({ ...actor, [field]: 'other' })).toThrow()
+        expect(() => call(actor, [])).toThrow()
+        expect(() => call(actor, Array(2).fill(projectId))).toThrow()
+        expect(read).not.toHaveBeenCalled()
+        call()
+        expect(read.mock.calls[0][0]).toEqual(actor)
+        expect(read.mock.calls[0][0]).not.toBe(actor)
+    })
+    it('reads through a workbench user session only with project reporting permission', () => {
+        const { call, read, granted, principal } = report()
+        principal.mockReturnValue(interactive)
+        granted.mockReturnValueOnce(false)
+        expect(() => call()).toThrow()
+        expect(read).not.toHaveBeenCalled()
+        call()
+        expect(read).toHaveBeenCalledWith(actor, expect.objectContaining({ projectIds: [projectId] }))
+    })
+
+    it('intersects the View host scope with the current grant on every call', () => {
+        const { call, read, principal } = report(projectId)
+        const other = '12345678-1234-4234-9234-123456789abc'
+        expect(() => call(actor, [other])).toThrow()
+        principal.mockReturnValue(interactive)
+        expect(() => call(actor, [projectId, other])).toThrow()
+        principal.mockReturnValue({ ...interactive, grantSource: { kind: 'project', projectId: other } })
+        expect(() => call()).toThrow()
+        expect(read).not.toHaveBeenCalled()
+        principal.mockReturnValue(interactive)
+        call()
+        expect(read).toHaveBeenCalledTimes(1)
+    })
+
+    it('never reuses a previous caller identity when the request context changes', () => {
+        const { call, read, principal } = report()
+        principal.mockReturnValue(interactive)
+        call()
+        jest.mocked(RequestContext.currentUserId).mockReturnValueOnce('other')
+        expect(() => call()).toThrow()
+        jest.mocked(RequestContext.currentTenantId).mockReturnValueOnce('other')
+        expect(() => call()).toThrow()
+        jest.mocked(RequestContext.getOrganizationId).mockReturnValueOnce('other')
+        expect(() => call()).toThrow()
+        expect(read).toHaveBeenCalledTimes(1)
+    })
+
+    it('narrows project discovery and single-project calls only for a project-delegated session', async () => {
+        const { invoke, views, root, catalog } = fixture()
+        const list = jest.fn().mockResolvedValue([])
+        const assert = jest.fn()
+        const access = capabilityMethodFor(ProjectAccessRuntimeCapability)
+        @RuntimeCapabilityProvider(ProjectAccessRuntimeCapability)
+        class Access {
+            assertEdit(): never {
+                throw new Error('unexpected edit')
+            }
+            assertManage(): never {
+                throw new Error('unexpected management access')
+            }
+            @access({ access: 'read' })
+            listReadable(input: unknown) {
+                return list(input)
+            }
+            @access({ access: 'read' })
+            assertAssistant(input: unknown) {
+                return assert(input)
+            }
+        }
+        root.register(ProjectAccessRuntimeCapability.id, new Access())
+        const principal = jest.spyOn(RequestContext, 'currentApiPrincipal')
+        principal.mockReturnValue({ ...interactive, grantSource: { kind: 'project', projectId } })
+        await invoke(async () => {
+            const capabilities = views.create().capabilities
+            const api = capabilities.require(ProjectAccessRuntimeCapability)
+            await api.listReadable({ actor })
+            await api.listReadable({ actor, projectIds: [projectId, 'other'] })
+            await api.listReadable({ actor, projectIds: ['other'] })
+            await api.listReadable({ actor, projectIds: [] })
+            expect(list.mock.calls.map(([input]) => input.projectIds)).toEqual([[projectId], [projectId], [], []])
+            expect(() => api.assertAssistant({ actor, projectId: 'other', assistantId: 'assistant' })).toThrow()
+            expect(assert).not.toHaveBeenCalled()
+            const pipelines = capabilities.require(ProjectPipelineCatalogRuntimeCapability)
+            expect(() => pipelines.list({ actor, projectId: 'other' })).toThrow()
+            expect(catalog.list).not.toHaveBeenCalled()
+            await pipelines.list({ actor, projectId })
+            expect(catalog.list).toHaveBeenCalledWith({ actor, projectId })
+        })
+        principal.mockReturnValue(interactive)
+        await invoke(() => views.create().capabilities.require(ProjectAccessRuntimeCapability).listReadable({ actor }))
+        expect(list).toHaveBeenLastCalledWith({ actor })
+    })
+
+    it('keeps a project grant within the original project', () => {
+        const { call, read, principal } = report()
+        principal.mockReturnValue({ ...interactive, grantSource: { kind: 'project', projectId } })
+        expect(() => call(actor, [projectId, '12345678-1234-4234-9234-123456789abc'])).toThrow()
+        expect(read).not.toHaveBeenCalled()
+        call()
+        expect(read).toHaveBeenCalledTimes(1)
+    })
+
+    it.each<Partial<IApiPrincipal>>([
+        { clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT },
+        { clientSecretBindingType: SecretTokenBindingType.ENTERPRISE_XPERT },
+        { clientSecretBindingType: SecretTokenBindingType.USER_CONVERSATION },
+        { clientSecretBindingType: SecretTokenBindingType.API_KEY },
+        { type: UserType.COMMUNICATION },
+        { id: 'other' },
+        { requestedUserId: 'other' },
+        { tenantId: 'other' },
+        { requestedOrganizationId: 'other' },
+        { resourceScope: undefined },
+        { resourceScope: { kind: 'assistant', xpertId: 'other' } },
+        { grantSource: null },
+        { grantSource: { kind: 'conversation', conversationId: 'conversation', requesterXpertId: 'requester' } }
+    ])('rejects credentials outside the interactive report scope %j', (change) => {
+        const { call, read, principal } = report()
+        principal.mockReturnValue({ ...interactive, ...change })
+        expect(() => call()).toThrow()
+        expect(read).not.toHaveBeenCalled()
     })
 })
