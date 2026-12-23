@@ -1,4 +1,4 @@
-import { pluginCallerOwner, requirePluginCallers, withPluginCaller } from './plugin-caller'
+import { ownsCapabilityProvider, pluginCallerOwner, requirePluginCallers, withPluginCaller } from './plugin-caller'
 import { recordProviderOrigin } from './provider-origin'
 
 const actor = { tenantId: 'tenant', organizationId: 'dept', userId: 'operator' }
@@ -37,6 +37,33 @@ describe('host-issued plugin caller', () => {
 			expect(() => withPluginCaller({ ...source, ...mismatch }, actor, read, undefined, owner)).toThrow()
 		}
 		expect(() => pluginCallerOwner(instance, { kind: 'builtin', scopeKey: source.scopeKey })).toThrow()
+	})
+	it('rejects ambiguous providers and keeps instances pinned across scopes and reloads', () => {
+		class Shared {}
+		let active = true
+		const original = { name: source.pluginName, scopeKey: source.scopeKey, version: '1', active: () => active }
+		const other = { ...original, scopeKey: 'other', active: () => true }
+		recordProviderOrigin(Shared, original)
+		recordProviderOrigin(Shared, other)
+		const strategy = new Shared()
+		const service = new Shared()
+		const check = (run: () => void) =>
+			withPluginCaller(source, actor, run, undefined, pluginCallerOwner(new Shared(), source))
+		check(() => {
+			const chain = requirePluginCallers()
+			expect(ownsCapabilityProvider(chain, service)).toBe(false)
+			expect(ownsCapabilityProvider(chain, strategy, { ...source, scopeKey: 'other' })).toBe(false)
+			expect(ownsCapabilityProvider(chain, strategy)).toBe(false)
+			expect(ownsCapabilityProvider(chain, service, source)).toBe(true)
+		})
+		active = false
+		recordProviderOrigin(Shared, { ...original, active: () => true })
+		check(() => {
+			const chain = requirePluginCallers()
+			expect(ownsCapabilityProvider(chain, service)).toBe(false)
+			expect(() => ownsCapabilityProvider(chain, service, source)).toThrow()
+			expect(ownsCapabilityProvider(chain, new Shared(), source)).toBe(true)
+		})
 	})
 	it('revokes an existing frame on unload even when the class is registered again', () => {
 		const { invoke, instance, expire } = fixture()
