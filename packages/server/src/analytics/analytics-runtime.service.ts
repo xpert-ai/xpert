@@ -1,5 +1,6 @@
 // All source kinds share the same deadline, actor check, provider dispatch and post-query revalidation.
 import { Inject, Injectable } from '@nestjs/common'
+import { ActorTokenRuntimeService } from '../actor-token/actor-token-runtime.service'
 import { withAnalyticsActorToken } from './analytics-actor-token'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { GroupAnalyticsBindingCommand } from './commands/group-analytics-binding.command'
@@ -54,7 +55,8 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 		private readonly providers: AnalyticsProviderRegistry,
 		@Inject(ANALYTICS_SOURCE_RESOLVERS) private readonly resolvers: readonly AnalyticsSourceResolver[],
 		private readonly commands: CommandBus,
-		private readonly queries: QueryBus
+		private readonly queries: QueryBus,
+		private readonly tokens: ActorTokenRuntimeService
 	) {
 		if (new Set(resolvers.map((item) => item.kind)).size !== resolvers.length)
 			throw new Error('Duplicate analytics source resolver')
@@ -99,9 +101,9 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 		const parsed = analyticsDiscoveryRequestSchema.safeParse(input)
 		if (!parsed.success) throw analyticsError('ANALYTICS_INVALID_REQUEST')
 		const { source, providerId, request } = parsed.data
-		return this.withProvider(actor, source, providerId, async (provider, context) => {
+		return this.withProvider(actor, source, providerId, async (provider, invoke) => {
 			if (!provider.discover) throw analyticsError('ANALYTICS_DISCOVERY_UNAVAILABLE')
-			return analyticsDiscoveryResultSchema.parse(await provider.discover(request, context))
+			return analyticsDiscoveryResultSchema.parse(await invoke((ctx) => provider.discover(request, ctx)))
 		})
 	}
 
@@ -110,9 +112,9 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 		authorizeAnalyticsActor(actor)
 		const parsed = analyticsQueryRequestSchema.safeParse({ binding, controls: {} })
 		if (!parsed.success) throw analyticsError('ANALYTICS_INVALID_REQUEST')
-		await this.withProvider(actor, binding.source, binding.providerId, async (provider, context) => {
+		await this.withProvider(actor, binding.source, binding.providerId, async (provider, invoke) => {
 			if (!provider.authorizeGroupSharing) throw analyticsError('ANALYTICS_CAPABILITY_UNAVAILABLE')
-			await provider.authorizeGroupSharing(parsed.data.binding, context)
+			await invoke((ctx) => provider.authorizeGroupSharing(parsed.data.binding, ctx))
 		})
 	}
 
@@ -121,9 +123,9 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 		authorizeAnalyticsActor(actor)
 		const parsed = analyticsQueryRequestSchema.safeParse({ binding, controls: {} })
 		if (!parsed.success) throw analyticsError('ANALYTICS_INVALID_REQUEST')
-		return this.withProvider(actor, binding.source, binding.providerId, async (provider, context) => {
+		return this.withProvider(actor, binding.source, binding.providerId, async (provider, invoke) => {
 			if (!provider.authorizeTokenSharing) throw analyticsError('ANALYTICS_CAPABILITY_UNAVAILABLE')
-			const authorization = await provider.authorizeTokenSharing(parsed.data.binding, context)
+			const authorization = await invoke((ctx) => provider.authorizeTokenSharing(parsed.data.binding, ctx))
 			if (!authorization) return
 			if (
 				typeof authorization.sourceVersion !== 'string' ||
@@ -159,7 +161,7 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 				executionActor,
 				binding.source,
 				binding.providerId,
-				async (provider, context) => {
+				async (provider, invoke, context) => {
 					if (
 						!provider.descriptor.operations.some(
 							(operation) =>
@@ -171,10 +173,12 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 						throw analyticsError('ANALYTICS_CAPABILITY_UNAVAILABLE')
 					return normalizeAnalyticsResult(
 						binding,
-						await provider.execute(
-							binding,
-							resolveAnalyticsParameters(binding, normalized.data.controls),
-							context
+						await invoke((ctx) =>
+							provider.execute(
+								binding,
+								resolveAnalyticsParameters(binding, normalized.data.controls),
+								ctx
+							)
 						),
 						context.executionId,
 						context.maxRows
@@ -197,7 +201,7 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 			actor,
 			binding.source,
 			binding.providerId,
-			async (provider, context, revalidateAccess) => {
+			async (provider, invoke, context, revalidateAccess) => {
 				if (
 					!provider.descriptor.operations.some(
 						(op) =>
@@ -211,7 +215,7 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 				const execute = async () =>
 					normalizeAnalyticsResult(
 						binding,
-						await provider.execute(binding, parameters, context),
+						await invoke((ctx) => provider.execute(binding, parameters, ctx)),
 						context.executionId,
 						context.maxRows
 					)
@@ -219,7 +223,7 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 				if (!cache || (!cache.maxAgeMs && !cache.forceRefresh) || !provider.authorizeResultReuse)
 					return execute()
 				const authorize = async () => {
-					const proof = await provider.authorizeResultReuse(binding, parameters, context)
+					const proof = await invoke((ctx) => provider.authorizeResultReuse(binding, parameters, ctx))
 					if (
 						typeof proof?.sourceVersion !== 'string' ||
 						!proof.sourceVersion ||
@@ -274,6 +278,7 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 		providerId: string,
 		run: (
 			provider: AnalyticsQueryProvider,
+			invoke: <R>(callback: (ctx: AnalyticsProviderContext) => Promise<R>) => Promise<R>,
 			context: AnalyticsProviderContext,
 			revalidateAccess: () => Promise<void>
 		) => Promise<T>,
@@ -350,9 +355,34 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 					}
 					let output: T
 					try {
-						output = await withAnalyticsActorToken(this.providers, this.queries, provider, context, () =>
-							run(provider, context, revalidateAccess)
-						)
+						const invoke = <R>(callback: (ctx: AnalyticsProviderContext) => Promise<R>) =>
+							withAnalyticsActorToken(
+								this.providers,
+								this.tokens,
+								provider,
+								context,
+								source.kind === 'definition'
+									? {
+											integrationId: options.data.integrationId,
+											queries: this.queries,
+											executionId: context.executionId,
+											revalidate: revalidateAccess
+										}
+									: undefined,
+								(actorToken) =>
+									callback(
+										actorToken
+											? {
+													...context,
+													actor: { ...context.actor },
+													source: { ...source },
+													options: structuredClone(context.options),
+													actorToken
+												}
+											: context
+									)
+							)
+						output = await run(provider, invoke, context, revalidateAccess)
 					} catch (error) {
 						assertActive()
 						if (error instanceof AnalyticsRuntimeError) throw error

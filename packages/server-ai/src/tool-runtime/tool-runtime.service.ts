@@ -32,7 +32,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { t } from 'i18next'
 import { In, IsNull, Repository } from 'typeorm'
 import { randomUUID } from 'node:crypto'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/index'
+import { RuntimeService } from '../shared/runtime/runtime.service'
 import { _BaseToolset, TBuiltinToolsetParams } from '../shared'
 import { XpertAgentExecutionRecordUsageCommand } from '../xpert-agent-execution/commands/record-usage.command'
 import { createExecutionModelUsageRecorder, TExecutionIdResolver } from '../xpert-agent-execution/types'
@@ -150,7 +150,7 @@ export class ToolRuntimeService {
         private readonly capabilityRepository: Repository<McpCapabilityCatalog>,
         private readonly commandBus: CommandBus,
         private readonly queryBus: QueryBus,
-        private readonly modelRuntime: AgentMiddlewareRuntimeService,
+        private readonly runtimeService: RuntimeService,
         private readonly subscriptions: McpSubscriptionService,
         @Inject(MANAGED_QUEUE_SERVICE_TOKEN)
         private readonly managedQueue: ManagedQueueService
@@ -215,7 +215,7 @@ export class ToolRuntimeService {
                     request.workspaceDataScope,
                     request.mcpRuntime?.files
                 )
-                const scopedModelRuntime = this.modelRuntime.createScopedApi(runtimeScope)
+                const scopedModelRuntime = this.runtimeService.createScopedApi(runtimeScope)
                 const hasWorkspaceScope = Boolean(runtimeScope.catalog && runtimeScope.scopeId)
                 const runtimeCapabilities = createExecutionRuntimeCapabilities(
                     scopedModelRuntime.capabilities,

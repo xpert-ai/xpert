@@ -47,7 +47,8 @@ import { XpertTemplateModule } from './xpert-template/xpert-template.module'
 import { XpertToolModule } from './xpert-tool/index'
 import { XpertToolsetModule } from './xpert-toolset/index'
 import { XpertWorkspaceModule } from './xpert-workspace'
-import { AgentMiddlewareRuntimeModule, CommandHandlers } from './shared'
+import { CommandHandlers } from './shared'
+import { PluginRuntimeModule } from './shared/runtime/runtime.module'
 import { RagVStoreModule } from './rag-vstore'
 import { EnvironmentModule } from './environment'
 import { XpertTableModule } from './xpert-table'
@@ -69,7 +70,6 @@ import { MembershipModule } from './membership'
 import { ModelAccessModule } from './model-access'
 import { ModelGatewayModule } from './model-gateway'
 import { ArtifactsModule } from './artifacts'
-import { ActorTokenRuntimeModule } from './actor-token/actor-token-runtime.module'
 import { CollaborationModule } from './collaboration'
 import { ContentResourceModule } from './content-resource/content-resource.module'
 import { WorkspaceFileAccessModule } from './workspace-file-access'
@@ -84,7 +84,7 @@ import { AgentPluginModule } from './agent-plugin/agent-plugin.module'
         UserNotificationModule,
         forwardRef(() => CqrsModule),
         forwardRef(() => UserModule),
-        AgentMiddlewareRuntimeModule,
+        PluginRuntimeModule,
         AssistantBindingModule,
         ChatModule,
         ChatConversationModule,
@@ -150,7 +150,6 @@ import { AgentPluginModule } from './agent-plugin/agent-plugin.module'
         ArtifactsModule,
         ConversationArtifactPluginModule,
         AnalyticsDefinitionModule,
-        ActorTokenRuntimeModule,
         CollaborationModule,
         ContentResourceModule,
         WorkspaceFileAccessModule,

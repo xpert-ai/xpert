@@ -9,24 +9,25 @@ import { DiscoveryModule } from '@nestjs/core'
 import { DefaultRuntimeCapabilityRegistry, XPERT_RUNTIME_CAPABILITIES_TOKEN } from '@xpert-ai/plugin-sdk'
 import { RuntimeCapabilityProviderExplorer } from './runtime-capability-provider-explorer.service'
 
-/** Owns the platform capability registry independently of any runtime consumer. */
+/** Existing plugin injection and View bindings retain the caller's restrictions. */
 @Global()
 @Module({
     imports: [DiscoveryModule],
     providers: [
-        {
-            provide: RUNTIME_ROOT,
-            useFactory: () => new DefaultRuntimeCapabilityRegistry()
-        },
+        { provide: RUNTIME_ROOT, useFactory: () => new DefaultRuntimeCapabilityRegistry() },
+        RuntimeCapabilityProviderExplorer,
         CodingToolCatalogBinding,
-        { provide: CapabilityBindingRegistry, inject: [CodingToolCatalogBinding], useFactory: hostCapabilityBindings },
+        {
+            provide: CapabilityBindingRegistry,
+            inject: [CodingToolCatalogBinding],
+            useFactory: hostCapabilityBindings
+        },
         {
             provide: XPERT_RUNTIME_CAPABILITIES_TOKEN,
             inject: [RUNTIME_ROOT, CapabilityBindingRegistry],
             useFactory: compatibilityCapabilities
         },
-        { provide: VIEW_RUNTIME_FACTORY, useClass: ScopedViewRuntimeFactory },
-        RuntimeCapabilityProviderExplorer
+        { provide: VIEW_RUNTIME_FACTORY, useClass: ScopedViewRuntimeFactory }
     ],
     exports: [CodingToolCatalogBinding, XPERT_RUNTIME_CAPABILITIES_TOKEN, VIEW_RUNTIME_FACTORY]
 })

@@ -13,7 +13,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { WorkflowNodeTypeEnum, type TXpertGraph, type IWFNMiddleware } from '@xpert-ai/contracts'
 import { MiddlewareMcpAppsService } from './middleware-mcp-apps.service'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/middleware-runtime.service'
+import { RuntimeService } from '../shared/runtime/runtime.service'
 import { McpAppBundleService } from '../mcp-publication/mcp-app-bundle.service'
 import type { McpAppInstanceSnapshot } from './mcp-app-instance-store.service'
 import { registerMcpAppInstance } from '../xpert-toolset/provider/mcp/app-support'
@@ -113,7 +113,7 @@ function fixture() {
     const service = new MiddlewareMcpAppsService(
         registry as unknown as AgentMiddlewareRegistry,
         query as unknown as QueryBus,
-        runtime as unknown as AgentMiddlewareRuntimeService,
+        runtime as unknown as RuntimeService,
         bundles as unknown as McpAppBundleService
     )
     const snapshot: McpAppInstanceSnapshot = {

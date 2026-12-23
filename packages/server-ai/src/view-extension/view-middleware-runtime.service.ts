@@ -14,7 +14,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { requireAssistantMiddleware } from '../xpert/middleware-access/assistant-middleware'
 import { getConnectorMiddlewareScope } from '../shared/agent/connector-runtime'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/middleware-runtime.service'
+import { RuntimeService } from '../shared/runtime/runtime.service'
 import { AgentViewHostDefinition } from './hosts/agent-view-host.definition'
 
 @Injectable()
@@ -23,7 +23,7 @@ export class ViewMiddlewareRuntimeService implements ViewMiddlewareRuntimeResolv
     constructor(
         private readonly host: AgentViewHostDefinition,
         private readonly middlewareRegistry: AgentMiddlewareRegistry,
-        private readonly middlewareRuntime: AgentMiddlewareRuntimeService
+        private readonly middlewareRuntime: RuntimeService
     ) {}
 
     async resolve(input: ViewMiddlewareRuntimeInput): Promise<ViewMiddlewareRuntimeResult> {

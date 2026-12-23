@@ -28,7 +28,7 @@ import { I18nService, TranslateOptions } from 'nestjs-i18n'
 import { createBuiltinToolset } from './provider/builtin'
 import { EnvStateQuery } from '../environment'
 import { BuiltinToolset } from '../shared'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/index'
+import { RuntimeService } from '../shared/runtime/runtime.service'
 import { upgradeConflict } from '../mcp-consumer/upgrade/compare'
 import { assertValidTagAssociations } from '../shared/tag-associations'
 
@@ -73,7 +73,7 @@ export class XpertToolsetService extends XpertWorkspaceBaseService<XpertToolset>
         private readonly i18n: I18nService,
         protected readonly commandBus: CommandBus,
         protected readonly queryBus: QueryBus,
-        private readonly agentMiddlewareRuntime: AgentMiddlewareRuntimeService
+        private readonly runtimeService: RuntimeService
     ) {
         super(repository, workspaceAccessService)
     }
@@ -219,7 +219,7 @@ export class XpertToolsetService extends XpertWorkspaceBaseService<XpertToolset>
         const envState = entity.workspaceId
             ? await this.queryBus.execute(new EnvStateQuery(entity.workspaceId))
             : undefined
-        const scopedModelRuntime = this.agentMiddlewareRuntime.createScopedApi({ tenantId, organizationId })
+        const scopedModelRuntime = this.runtimeService.createScopedApi({ tenantId, organizationId })
         const toolproviderController: BuiltinToolset = await createBuiltinToolset(provider, null, {
             tenantId,
             organizationId,

@@ -1,7 +1,8 @@
 // Only the authorized snapshot may select the actor and the remote server for a revived App.
 import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { MCPServerType, type IXpertToolset, type TMCPSchema } from '@xpert-ai/contracts'
-import { RequestContext, type ActorTokenRuntimeFactory } from '@xpert-ai/plugin-sdk'
+import type { ActorTokenRuntimeService } from '@xpert-ai/server-core'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { getContextEnvState } from '../environment/utils'
 import type { McpAppInstanceSnapshot } from './mcp-app-instance-store.service'
@@ -29,7 +30,7 @@ export async function prepareMcpAppActorConnection(
     schema: TMCPSchema,
     environment: Record<string, unknown> | null,
     snapshot: McpAppInstanceSnapshot,
-    actorTokens: ActorTokenRuntimeFactory
+    actorTokens: Pick<ActorTokenRuntimeService, 'createScopedApi'>
 ): Promise<{ schema: TMCPSchema; environment: Record<string, unknown>; actor?: McpAppActorLease }> {
     const servers = schema.servers ?? schema.mcpServers ?? {}
     const source = Object.entries(servers).find(([name]) => (name || toolset.name || 'default') === snapshot.serverName)

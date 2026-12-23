@@ -4,11 +4,8 @@ import { MODULE_METADATA } from '@nestjs/common/constants'
 import { CqrsModule } from '@nestjs/cqrs'
 import { Test, type TestingModule } from '@nestjs/testing'
 import {
-    ActorTokenRuntimeFactoryCapability,
-    ConnectorRuntimeFactoryCapability,
     DefaultRuntimeCapabilityRegistry,
     ExecutionReviewRuntimeCapability,
-    KnowledgeDocumentVisualAssetsRuntimeFactoryCapability,
     StrategyBus,
     XPERT_AGENT_MIDDLEWARE_RUNTIME_TOKEN,
     XPERT_RUNTIME_CAPABILITIES_TOKEN,
@@ -16,9 +13,8 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { PermissionGuard } from '@xpert-ai/server-core'
 import { DataSource } from 'typeorm'
-import { AgentMiddlewareRuntimeModule } from '../shared/agent/middleware-runtime/middleware-runtime.module'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/middleware-runtime.service'
-import { AgentMiddlewareModelRuntimeService } from '../shared/agent/middleware-runtime/model-runtime.service'
+import { PluginRuntimeModule, RuntimeModule } from '../shared/runtime/runtime.module'
+import { RuntimeService } from '../shared/runtime/runtime.service'
 import { toProjectViewAccess } from '../xpert-project/services/project-view-access'
 import { ExecutionReviewService } from './execution-review/execution-review.service'
 import { AgentEvolutionModule } from './agent-evolution.module'
@@ -56,7 +52,7 @@ describe('AgentEvolutionModule', () => {
 
 describe('execution review in the scoped middleware runtime', () => {
     let moduleRef: TestingModule
-    let runtime: AgentMiddlewareRuntimeService
+    let runtime: RuntimeService
     const scope = {
         tenantId: 'tenant',
         organizationId: 'org',
@@ -67,34 +63,25 @@ describe('execution review in the scoped middleware runtime', () => {
     const feature = 'customer-intent.review'
     const managerView = { feature, projectAccess: toProjectViewAccess('manager', 'active') }
     const factory = { createScopedApi: () => ({}) }
-    const platform = new DefaultRuntimeCapabilityRegistry([
-        [ActorTokenRuntimeFactoryCapability, factory],
-        [ConnectorRuntimeFactoryCapability, factory],
-        [KnowledgeDocumentVisualAssetsRuntimeFactoryCapability, factory]
-    ])
+    const platform = new DefaultRuntimeCapabilityRegistry()
 
     beforeAll(async () => {
         // Exercise the production module import, assembler and plugin token, isolating unrelated capabilities.
-        const imports: ModuleMetadata['imports'] = Reflect.getMetadata(
-            MODULE_METADATA.IMPORTS,
-            AgentMiddlewareRuntimeModule
-        )
+        const imports: ModuleMetadata['imports'] = Reflect.getMetadata(MODULE_METADATA.IMPORTS, RuntimeModule)
         const providers: ModuleMetadata['providers'] = Reflect.getMetadata(
             MODULE_METADATA.PROVIDERS,
-            AgentMiddlewareRuntimeModule
+            PluginRuntimeModule
         )
         moduleRef = await Test.createTestingModule({
             imports: [
                 AgentEvolutionTestInfrastructureModule,
                 ...imports.filter((entry) => entry === AgentEvolutionModule)
             ],
-            providers: [...providers, { provide: XPERT_RUNTIME_CAPABILITIES_TOKEN, useValue: platform }]
+            providers: [RuntimeService, ...providers, { provide: XPERT_RUNTIME_CAPABILITIES_TOKEN, useValue: platform }]
         })
-            .overrideProvider(AgentMiddlewareModelRuntimeService)
-            .useValue({})
             .useMocker((token) => (token === ExecutionReviewService ? undefined : factory))
             .compile()
-        runtime = moduleRef.get(AgentMiddlewareRuntimeService)
+        runtime = moduleRef.get(RuntimeService)
     })
     afterAll(() => moduleRef?.close())
     afterEach(() => jest.restoreAllMocks())

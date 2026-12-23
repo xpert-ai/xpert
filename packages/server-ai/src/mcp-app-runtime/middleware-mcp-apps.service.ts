@@ -21,7 +21,7 @@ import {
 import { t } from 'i18next'
 import { z } from 'zod'
 import { toJsonSchema } from '@langchain/core/utils/json_schema'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/middleware-runtime.service'
+import { RuntimeService } from '../shared/runtime/runtime.service'
 import { getRuntimeEnabledMiddlewareNodes } from '../shared/agent/middleware'
 import { getConnectorMiddlewareScope } from '../shared/agent/connector-runtime'
 import { resolveToolRuntimeScope } from '../tool-runtime/workspace-scope'
@@ -53,7 +53,7 @@ export class MiddlewareMcpAppsService {
     constructor(
         private readonly registry: AgentMiddlewareRegistry,
         private readonly queryBus: QueryBus,
-        private readonly runtime: AgentMiddlewareRuntimeService,
+        private readonly runtime: RuntimeService,
         private readonly bundles: McpAppBundleService
     ) {}
 

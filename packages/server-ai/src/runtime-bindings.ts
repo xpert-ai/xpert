@@ -1,5 +1,5 @@
-import { ActorTokenRuntimeCapability } from '@xpert-ai/plugin-sdk'
-import { currentAnalyticsActorToken } from '@xpert-ai/server-core'
+import { ViewMiddlewareRuntimeCapability, type ViewMiddlewareRuntimeResolver } from '@xpert-ai/plugin-sdk'
+import { checkMiddlewareCaller } from './shared/runtime/view-middleware-lease'
 import { CapabilityBindingRegistry } from './shared/runtime/capability-binding-registry'
 import { createProjectCapabilityBindings } from './xpert-project/services/project-capability-bindings'
 import { CodingToolCatalogBinding } from './model-execution/coding-tool-catalog.binding'
@@ -10,11 +10,21 @@ export function hostCapabilityBindings(catalog = new CodingToolCatalogBinding())
         createProjectCapabilityBindings(),
         catalog,
         {
-            namespace: ActorTokenRuntimeCapability.id,
-            bind: ({ id, mode, parent }) =>
-                mode === 'compatibility' && id === ActorTokenRuntimeCapability.id
-                    ? currentAnalyticsActorToken(parent)
-                    : undefined
+            // Expose the resolver operation without handing its Nest dependencies to the provider.
+            namespace: ViewMiddlewareRuntimeCapability.id,
+            bind({ id, mode, parent, chain }) {
+                if (mode !== 'compatibility' || id !== ViewMiddlewareRuntimeCapability.id) return undefined
+                const resolver = parent.get(ViewMiddlewareRuntimeCapability)
+                if (!resolver) return undefined
+                return {
+                    async resolve(input) {
+                        checkMiddlewareCaller(chain)
+                        const result = await resolver.resolve(input)
+                        checkMiddlewareCaller(chain)
+                        return result
+                    }
+                } satisfies ViewMiddlewareRuntimeResolver
+            }
         }
     ])
 }

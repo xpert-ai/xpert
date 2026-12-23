@@ -86,7 +86,7 @@ import {
 import { AssistantBindingModule } from '../assistant-binding/assistant-binding.module'
 import { AgentViewHostDefinition } from '../view-extension/hosts/agent-view-host.definition'
 import { ViewMiddlewareRuntimeService } from '../view-extension/view-middleware-runtime.service'
-import { AgentMiddlewareRuntimeModule } from '../shared/agent/middleware-runtime/middleware-runtime.module'
+import { RuntimeModule } from '../shared/runtime/runtime.module'
 import { SkillPackageModule } from '../skill-package'
 import { XpertTemplateModule } from '../xpert-template/xpert-template.module'
 import { PromptWorkflowModule } from '../prompt-workflow'
@@ -150,7 +150,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         PromptWorkflowModule,
         ModelAccessModule,
         WorkspaceFilesRuntimeModule,
-        AgentMiddlewareRuntimeModule,
+        forwardRef(() => RuntimeModule),
         ApplicationRuntimeModule,
         SandboxModule,
         CopilotCheckpointModule,

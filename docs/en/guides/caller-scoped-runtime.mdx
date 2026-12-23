@@ -38,6 +38,16 @@ async function listProjects(actor: ProjectAccessActor, runtime?: XpertViewProvid
 
 Do not retain the reader, resolved API, method references or earlier project lists on a singleton. The grant expires on return, error, unload or replacement. Clear stale data and selections when access is denied. Never retry the same read against a global registry.
 
+## Use middleware in a remote View
+
+A workbench that opens a project picker can load its entry before a project or conversation is selected. In the server-side `getRemoteComponentEntry` callback, obtain `ViewMiddlewareRuntimeCapability` from the injected registry and call `resolve({ context, provider, requiredFeature })` with the context supplied by the host. The host rechecks access to the published Assistant, the connected middleware and its declared feature. Selecting a project also requires project access. Return only the content needed to render the iframe.
+
+The host preserves the plugin caller chain while binding scoped APIs. The host injects domain services through NestJS to bind operations without reading factories from the plugin registry. Plugins use the bound operations on the resolved `context.runtime.capabilities`. Views and middleware cannot inherit `.factory` entries through fallback lookups. Test each new scoped capability with no project, an authorized project and denied access. Include checks after the callback returns.
+
+Inside a plugin View callback, the host rejects attempts to create a scope through `XPERT_AGENT_MIDDLEWARE_RUNTIME_TOKEN`. Use the resolver above even when the project ID matches the current project. Ordinary Agent and background calls keep their existing entry point.
+
+Resolve a fresh runtime for each callback, including nested callbacks and retries by the same user. Returning, throwing or unloading the plugin invalidates the reader, detached methods and operations they return. Await asynchronous work within the callback. The host rejects late results after expiry. Already committed business changes remain in effect.
+
 ## Read the coding tool catalog in a View
 
 An account View can use the optional `listCatalog()` on its scoped `CliModelProfilesCapability`. The host returns tools in tenant policy order with the tool ID, policy version, display name and any bundled icon. Unknown brands display the tool ID. The View cannot retrieve the underlying adapter through `get`.

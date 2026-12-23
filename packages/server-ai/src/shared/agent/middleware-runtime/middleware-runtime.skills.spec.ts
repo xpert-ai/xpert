@@ -1,30 +1,27 @@
 import { CommandBus } from '@nestjs/cqrs'
 import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons'
 import {
-    ActorTokenRuntimeFactoryCapability,
-    ConnectorRuntimeFactoryCapability,
     DefaultRuntimeCapabilityRegistry,
     SkillEngineeringRuntimeCapability,
     createRuntimeCapability,
     type SkillEngineeringApi
 } from '@xpert-ai/plugin-sdk'
-import { AgentMiddlewareRuntimeService } from './middleware-runtime.service'
+import { RuntimeService } from '../../runtime/runtime.service'
 import { currentSkillInvocation } from '../../../skill-package/governance/skill-invocation'
 
 function fixture() {
     const platform = new DefaultRuntimeCapabilityRegistry()
-    platform.register(ActorTokenRuntimeFactoryCapability, { createScopedApi: () => ({ getToken: jest.fn() }) })
-    platform.register(ConnectorRuntimeFactoryCapability, {
-        createScopedApi: () => ({ getConnector: jest.fn() }),
-        resolveSelectedRuntimeBindings: jest.fn()
-    })
-    const runtime = new AgentMiddlewareRuntimeService(
+    const runtime = new RuntimeService(
         {} as never,
         { createScopedApi: () => ({}) } as never,
         { createScopedApi: () => null } as never,
         { createScopedApi: () => ({}) } as never,
         { createScopedApi: () => ({}) } as never,
         platform,
+        { createScopedApi: jest.fn() },
+        { createScopedApi: jest.fn(), resolveSelectedRuntimeBindings: jest.fn() },
+        { createScopedApi: jest.fn() },
+        { createScopedApi: jest.fn() },
         { createScopedApi: () => ({}) } as never,
         { forView: () => undefined },
         { forTurn: jest.fn() },

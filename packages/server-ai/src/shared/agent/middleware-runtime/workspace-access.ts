@@ -1,18 +1,15 @@
 import {
     WorkspaceAccessRuntimeCapability,
     type WorkspaceAccessApi,
+    type RuntimeCapabilityReader,
     type RuntimeCapabilityRegistry,
     type RuntimeIdentityScope
 } from '@xpert-ai/plugin-sdk'
 
-export function isWorkspaceAccessCapability(id: string) {
-    return id === WorkspaceAccessRuntimeCapability.id
-}
-
 /** Never inherit the explicit background API into a bound Agent or View. */
 export function bindWorkspaceAccess(
     target: RuntimeCapabilityRegistry,
-    source: RuntimeCapabilityRegistry,
+    source: RuntimeCapabilityReader,
     scope: RuntimeIdentityScope
 ) {
     const { tenantId, organizationId, userId, workspaceId } = scope

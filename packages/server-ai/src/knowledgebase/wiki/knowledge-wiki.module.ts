@@ -19,7 +19,7 @@ import { UserModule } from '@xpert-ai/server-core'
 import { KnowledgeDocumentModule } from '../../knowledge-document'
 import { KnowledgeDocumentChunk } from '../../knowledge-document/chunk/chunk.entity'
 import { KnowledgeDocument } from '../../knowledge-document/document.entity'
-import { AgentMiddlewareRuntimeModule } from '../../shared/agent/middleware-runtime'
+import { ModelRuntimeModule } from '../../shared/runtime/model-runtime.module'
 import { KnowledgebaseModule } from '../management/knowledgebase.module'
 import { Knowledgebase } from '../persistence/knowledgebase.entity'
 import {
@@ -86,7 +86,7 @@ import { KnowledgeWikiPageSchedulerService } from './knowledge-wiki-page-schedul
         ]),
         CqrsModule,
         UserModule,
-        AgentMiddlewareRuntimeModule,
+        ModelRuntimeModule,
         forwardRef(() => KnowledgebaseModule),
         forwardRef(() => KnowledgeDocumentModule),
         BullModule.registerQueue({ name: JOB_KNOWLEDGE_WIKI_GENERATION })

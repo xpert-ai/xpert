@@ -1,7 +1,7 @@
 import { ForbiddenException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { z } from 'zod'
 import {
     WorkflowNodeTypeEnum,
@@ -30,7 +30,7 @@ import { XpertAgent } from '../xpert-agent/xpert-agent.entity'
 import { XpertService } from '../xpert/xpert.service'
 import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertProfileIdentityService } from '../xpert/profile/index'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/middleware-runtime.service'
+import { RuntimeService } from '../shared/runtime/runtime.service'
 import { AgentViewHostDefinition } from './hosts/agent-view-host.definition'
 import { ViewMiddlewareRuntimeService } from './view-middleware-runtime.service'
 import { ApplicationRuntimeService } from '../plugin-resource/application-runtime/application-runtime.service'
@@ -97,12 +97,13 @@ async function fixture() {
             { provide: XpertService, useValue: xpertService },
             { provide: PublishedXpertAccessService, useValue: access },
             { provide: AgentMiddlewareRegistry, useValue: registry },
-            { provide: AgentMiddlewareRuntimeService, useValue: runtimeFactory },
+            { provide: RuntimeService, useValue: runtimeFactory },
             { provide: getRepositoryToken(ChatConversation), useValue: { findOne: jest.fn() } },
             { provide: XpertProjectAccessService, useValue: projectAccess },
             { provide: XpertProjectXpertBindingService, useValue: { isSameXpert: jest.fn() } },
             { provide: VOLUME_CLIENT, useValue: {} },
             { provide: CommandBus, useValue: { execute: jest.fn() } },
+            { provide: QueryBus, useValue: { execute: jest.fn().mockResolvedValue([]) } },
             {
                 provide: ApplicationRuntimeService,
                 useValue: {

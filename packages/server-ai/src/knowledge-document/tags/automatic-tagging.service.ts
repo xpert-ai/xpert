@@ -7,7 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { Repository, SelectQueryBuilder } from 'typeorm'
 import { CopilotModelService } from '../../copilot-model/copilot-model.service'
 import { KnowledgeTagService, TaggingContext } from '../../knowledgebase/tags/knowledge-tag.service'
-import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
+import { ModelRuntimeService } from '../../shared/runtime/model-runtime.service'
 import { extractTextFromMessageContent } from '../../shared/agent/stream-text'
 import { KnowledgeDocumentChunk } from '../chunk/chunk.entity'
 import {
@@ -24,7 +24,7 @@ export class KnowledgeAutomaticTaggingService {
     constructor(
         private readonly tags: KnowledgeTagService,
         @InjectRepository(KnowledgeDocumentChunk) private readonly chunks: Repository<KnowledgeDocumentChunk>,
-        private readonly models: AgentMiddlewareRuntimeService,
+        private readonly models: ModelRuntimeService,
         private readonly copilotModels: CopilotModelService
     ) {}
 

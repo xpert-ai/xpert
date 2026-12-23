@@ -7,6 +7,7 @@ import {
 } from '@xpert-ai/server-core'
 import {
     DefaultRuntimeCapabilityRegistry,
+    WorkspaceAccessRuntimeCapability,
     type RuntimeCapabilityKey,
     type RuntimeCapabilityReader,
     type RuntimeCapabilityRegistry
@@ -27,6 +28,24 @@ function idOf<T>(key: RuntimeCapabilityKey<T> | string) {
     const id = typeof key === 'string' ? key : key?.id
     if (typeof id !== 'string' || !id) return denied()
     return id
+}
+
+// The reserved factory suffix applies to every plugin-facing lookup, including inherited keys.
+function isFactory(id: string) {
+    return id.endsWith('.factory')
+}
+
+/** Inherited reads must never acquire wider permissions after the original View returns. */
+export function middlewareParent(parent: RuntimeCapabilityReader) {
+    const chain = pluginCallers().length ? requirePluginCallers() : undefined
+    return Object.freeze({
+        get<T>(key: RuntimeCapabilityKey<T> | string) {
+            const id = idOf(key)
+            if (isFactory(id) || id === WorkspaceAccessRuntimeCapability.id) return undefined
+            if (chain) requirePluginCallers(chain)
+            return parent.get<T>(id)
+        }
+    })
 }
 
 function reader(get: RuntimeCapabilityReader['get']): RuntimeCapabilityReader {
@@ -62,6 +81,7 @@ export class ScopedViewRuntimeFactory implements ViewRuntimeFactory {
         const capabilities = reader(<T>(key: RuntimeCapabilityKey<T> | string): T | undefined => {
             check()
             const id = idOf(key)
+            if (isFactory(id)) return undefined
             if (!local.has(id)) {
                 const policy = this.bindings.forId(id)
                 if (policy) return bind<T>(policy, { mode: 'view', id, parent: this.parent, chain, check }, local)
@@ -85,7 +105,7 @@ export function compatibilityCapabilities(
         const id = idOf(key)
         if (!pluginCallers().length) return parent.get<T>(id)
         const chain = requirePluginCallers()
-        if (id.endsWith('.factory')) return undefined
+        if (isFactory(id)) return undefined
         const policy = bindings.forId(id)
         if (!policy) return parent.get<T>(id)
         return bind<T>(policy, {

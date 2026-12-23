@@ -1,6 +1,4 @@
-// Import the owning module directly. Importing the shared barrel here creates a
-// runtime cycle through AgentMiddlewareRuntimeModule -> ArtifactsModule ->
-// XpertWorkspaceModule -> shared -> AgentMiddlewareRuntimeModule.
+// Import the volume module directly so the workspace does not load the entire shared barrel.
 import { resolveRuntimeVolume } from '../shared/volume'
 
 export function getWorkspaceRoot(tenantId: string, workspaceId: string): string {

@@ -19,18 +19,3 @@ export type ConnectorRuntimeScope = RuntimeIdentityScope & {
 }
 
 export type SelectedRuntimeConnectorBinding = { bindingId: string; provider: string }
-
-export interface ConnectorRuntimeFactory {
-  /** Snapshot the authorized identity and connector grants for this runtime. */
-  createScopedApi(scope: ConnectorRuntimeScope): ConnectorRuntimeApi
-  /** Preflight selected bindings through the same identity, project and credential checks. */
-  resolveSelectedRuntimeBindings(
-    bindingIds: string[] | null | undefined,
-    scope: ConnectorRuntimeScope
-  ): Promise<SelectedRuntimeConnectorBinding[]>
-}
-
-export const ConnectorRuntimeFactoryCapability = createRuntimeCapability<ConnectorRuntimeFactory>(
-  'platform.connector.factory',
-  { description: 'Create a connector API restricted to host-granted connectors and the authorized execution identity.' }
-)

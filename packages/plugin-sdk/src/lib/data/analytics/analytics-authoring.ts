@@ -1,3 +1,4 @@
+import type { ActorTokenApi } from '../../runtime/capabilities/actor-token'
 import type { AnalyticsVersionedSourceRef, JSONValue } from '@xpert-ai/contracts'
 import { createRuntimeCapability } from '../../core/runtime-capability'
 import type { DataSourceActor } from '../datasource/workbench'
@@ -17,6 +18,8 @@ export type AnalyticsAuthoringConnection =
   | { kind: 'mcp-toolset'; toolsetId: string; serverName: string }
   | { kind: 'integration'; integrationId: string }
 export interface AnalyticsAuthoringContext extends AnalyticsAuthoringScope {
+  /** Bound to the authorized connection and actor for this callback only. */
+  readonly actorToken?: ActorTokenApi
   connection: AnalyticsAuthoringConnection
   signal: AbortSignal
   deadlineAt: number

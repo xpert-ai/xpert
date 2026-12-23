@@ -2,6 +2,10 @@ import { Global, Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { AnalyticsProviderRegistry, DataSourceStrategyRegistry, StrategyBus } from '@xpert-ai/plugin-sdk'
+import {
+	LocalOutboundActorTokenProvider,
+	OutboundActorTokenProvider
+} from '../actor-token/outbound-actor-token.provider'
 import { AnalyticsModule } from './analytics.module'
 import { AnalyticsRuntimeService, ANALYTICS_SOURCE_RESOLVERS } from './analytics-runtime.service'
 import { DataSourceModule } from '../data-source/data-source.module'
@@ -26,6 +30,7 @@ it('wires exactly one registry/runtime and all three host resolvers through expl
 		.compile()
 	try {
 		await module.init()
+		expect(module.get(OutboundActorTokenProvider)).toBe(module.get(LocalOutboundActorTokenProvider))
 		expect(module.get(AnalyticsRuntimeService)).toBeInstanceOf(AnalyticsRuntimeService)
 		expect(module.get(AnalyticsProviderRegistry)).toBeInstanceOf(AnalyticsProviderRegistry)
 		expect(module.get(ANALYTICS_SOURCE_RESOLVERS).map((resolver) => resolver.kind)).toEqual([

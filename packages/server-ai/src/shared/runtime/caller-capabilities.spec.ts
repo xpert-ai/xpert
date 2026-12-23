@@ -1,7 +1,7 @@
 import { DefaultRuntimeCapabilityRegistry, createRuntimeCapability } from '@xpert-ai/plugin-sdk'
 import { pluginCallerOwner, withPluginCaller } from '@xpert-ai/server-core'
 import { recordProviderOrigin } from '../../../../server/src/plugin/provider-origin'
-import { ScopedViewRuntimeFactory, compatibilityCapabilities } from './caller-capabilities'
+import { ScopedViewRuntimeFactory, compatibilityCapabilities, middlewareParent } from './caller-capabilities'
 import { CapabilityBindingRegistry, type CapabilityBinding } from './capability-binding-registry'
 
 const source = { kind: 'plugin' as const, pluginName: 'sample', scopeKey: 'global' }
@@ -77,6 +77,41 @@ describe('host capability binding registry', () => {
                 }
             })
         }
+    })
+    it('preserves caller policy through middleware fallback and refuses a retained reader in a sibling View', () => {
+        const { invoke, legacy, root, raw } = fixture()
+        root.register('platform.example.missing', raw)
+        const retained = invoke(() => {
+            const child = new DefaultRuntimeCapabilityRegistry([], middlewareParent(legacy))
+            expect(child.require(key).read()).toBe('compatibility')
+            expect(child.has('platform.example.missing')).toBe(false)
+            return child
+        })
+        expect(() => retained.require(key)).toThrow()
+        invoke(() => expect(() => retained.require(key)).toThrow())
+        expect(legacy.get(key)).toBe(raw)
+    })
+    it('denies factory IDs before a namespace policy or a provider can publish them', () => {
+        const { root, raw, invoke, origin } = fixture()
+        const bind = jest.fn(() => raw)
+        const bindings = new CapabilityBindingRegistry([{ namespace: 'platform.example', bind }])
+        const views = new ScopedViewRuntimeFactory(root, bindings)
+        const legacy = compatibilityCapabilities(root, bindings)
+        recordProviderOrigin(raw, origin)
+        const ids = ['platform.example.factory', 'sample.factory']
+        for (const id of ids) root.register(id, raw)
+        invoke(() => {
+            const child = new DefaultRuntimeCapabilityRegistry([], middlewareParent(legacy))
+            for (const cap of [views.create().capabilities, legacy, child]) {
+                for (const id of ids) {
+                    expect(cap.get(createRuntimeCapability(id))).toBeUndefined()
+                    expect(cap.has(id)).toBe(false)
+                    expect(() => cap.require(id)).toThrow()
+                }
+            }
+        })
+        expect(bind).not.toHaveBeenCalled()
+        for (const id of ids) expect(legacy.get(id)).toBe(raw)
     })
     it('keeps unrelated legacy APIs available and private factories out of View scope', () => {
         const { root, raw, invoke, views, legacy } = fixture()

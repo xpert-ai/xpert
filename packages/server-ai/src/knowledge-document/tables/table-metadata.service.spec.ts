@@ -1,4 +1,4 @@
-jest.mock('../../shared/agent/middleware-runtime', () => ({ AgentMiddlewareRuntimeService: class {} }))
+jest.mock('../../shared/runtime/model-runtime.service', () => ({ ModelRuntimeService: class {} }))
 import i18next from 'i18next'
 import { Repository } from 'typeorm'
 import {
@@ -13,7 +13,7 @@ import {
     TableMetadataStaleError,
     tableMetadataInputHash
 } from './table-metadata.service'
-import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
+import { ModelRuntimeService } from '../../shared/runtime/model-runtime.service'
 
 function fixture() {
     const knowledgebase: IKnowledgebase = {
@@ -100,7 +100,7 @@ function fixture() {
     }
     const service = new KnowledgeTableMetadataService(
         repository as unknown as Repository<KnowledgeDocument>,
-        runtime as unknown as AgentMiddlewareRuntimeService
+        runtime as unknown as ModelRuntimeService
     )
     return { knowledgebase, document, source, repository, invoke, detectLanguage, runtime, service, builder }
 }

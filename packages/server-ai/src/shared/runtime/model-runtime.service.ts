@@ -1,5 +1,5 @@
-import { ResolveDefaultModelQuery } from '../../../copilot/queries/resolve-default-model.query'
-import { captureTokenSource, tokenReportIds } from '../../../copilot-user/commands/token-record.command'
+import { ResolveDefaultModelQuery } from '../../copilot/queries/resolve-default-model.query'
+import { captureTokenSource, tokenReportIds } from '../../copilot-user/commands/token-record.command'
 import { dispatchCustomEvent } from '@langchain/core/callbacks/dispatch'
 import {
     AiModelTypeEnum,
@@ -14,7 +14,7 @@ import {
     mapTranslationLanguage,
     resolveModelParameterOptions
 } from '@xpert-ai/contracts'
-import { reportedPricing, runUsageSteps, tokenUsageFields } from '../../../copilot-user/commands/usage-callbacks'
+import { reportedPricing, runUsageSteps, tokenUsageFields } from '../../copilot-user/commands/usage-callbacks'
 import { Injectable, Logger } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import {
@@ -32,25 +32,28 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { I18nService } from 'nestjs-i18n'
 import { t } from 'i18next'
-import { AIModelGetProviderQuery } from '../../../ai-model/queries/get-provider.query'
-import { GetCopilotProviderModelQuery } from '../../../copilot-provider/queries/get-model.query'
-import { CopilotCheckLimitCommand } from '../../../copilot-user/commands/check-limit.command'
-import { CopilotTokenRecordCommand } from '../../../copilot-user/commands/token-record.command'
-import { CopilotModelNotFoundException, ExceedingLimitException } from '../../../core/errors'
-import { CopilotGetOneQuery } from '../../../copilot/queries/get-one.query'
-import { CopilotService } from '../../../copilot/copilot.service'
-import { CopilotUsageService } from '../../../copilot-usage'
-import { ensureCopilotModelContextSize } from '../../../copilot-model/utils/context-size'
-import { applicationMetrics } from '../../../metrics'
-import { wrapAgentExecution } from '../execution'
-import { normalizeOptionalString } from '../../runtime/runtime-input'
-import { createNativeModelBudgetGate } from '../native-model-budget'
-import { resolveAgentExecutionScope } from './execution-scope'
-import { resolveExecutionModelOptions } from '../../../model-execution/execution-model-parameters'
-import { resolveServiceOperationUserId } from '../../service-operation'
-import { resolveRequestReasoningOptions, type RequestReasoningControls } from './request-reasoning'
+import { AIModelGetProviderQuery } from '../../ai-model/queries/get-provider.query'
+import { GetCopilotProviderModelQuery } from '../../copilot-provider/queries/get-model.query'
+import { CopilotCheckLimitCommand } from '../../copilot-user/commands/check-limit.command'
+import { CopilotTokenRecordCommand } from '../../copilot-user/commands/token-record.command'
+import { CopilotModelNotFoundException, ExceedingLimitException } from '../../core/errors'
+import { CopilotGetOneQuery } from '../../copilot/queries/get-one.query'
+import { CopilotService } from '../../copilot/copilot.service'
+import { CopilotUsageService } from '../../copilot-usage'
+import { ensureCopilotModelContextSize } from '../../copilot-model/utils/context-size'
+import { applicationMetrics } from '../../metrics'
+import { wrapAgentExecution } from '../agent/execution'
+import { normalizeOptionalString } from './runtime-input'
+import { createNativeModelBudgetGate } from '../agent/native-model-budget'
+import { resolveAgentExecutionScope } from '../agent/middleware-runtime/execution-scope'
+import { resolveExecutionModelOptions } from '../../model-execution/execution-model-parameters'
+import { resolveServiceOperationUserId } from '../service-operation'
+import {
+    resolveRequestReasoningOptions,
+    type RequestReasoningControls
+} from '../agent/middleware-runtime/request-reasoning'
 
-export type AgentMiddlewareRuntimeModelOptions = AgentMiddlewareCreateModelClientOptions &
+export type ModelRuntimeOptions = AgentMiddlewareCreateModelClientOptions &
     RequestReasoningControls & {
         modelAccessOverride?: IModelAccessResolution
         expectedExecutionModel?: ModelExecutionModel
@@ -61,8 +64,8 @@ export type AgentMiddlewareRuntimeModelOptions = AgentMiddlewareCreateModelClien
     }
 
 @Injectable()
-export class AgentMiddlewareModelRuntimeService {
-    readonly #logger = new Logger(AgentMiddlewareModelRuntimeService.name)
+export class ModelRuntimeService {
+    readonly #logger = new Logger(ModelRuntimeService.name)
 
     constructor(
         private readonly commandBus: CommandBus,
@@ -92,7 +95,7 @@ export class AgentMiddlewareModelRuntimeService {
 
     async createModelClient<T = AgentMiddlewareModelClient>(
         copilotModel: ICopilotModel,
-        options: AgentMiddlewareRuntimeModelOptions,
+        options: ModelRuntimeOptions,
         scope: AgentMiddlewareRuntimeScope = {},
         recordApplicationMetrics = false
     ): Promise<T> {
