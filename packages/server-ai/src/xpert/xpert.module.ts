@@ -85,6 +85,9 @@ import {
 } from './profile/index'
 import { AssistantBindingModule } from '../assistant-binding/assistant-binding.module'
 import { AgentViewHostDefinition } from '../view-extension/hosts/agent-view-host.definition'
+import { ExecutionObservationModule } from '../xpert-agent-execution/observability/observation.module'
+import { AgentEvolutionModule } from '../agent-evolution/agent-evolution.module'
+import { SkillGovernanceModule } from '../skill-package/governance/skill-governance.module'
 import { ViewMiddlewareRuntimeService } from '../view-extension/view-middleware-runtime.service'
 import { RuntimeModule } from '../shared/runtime/runtime.module'
 import { SkillPackageModule } from '../skill-package'
@@ -131,6 +134,9 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         DiscoveryModule,
         StorageFileModule,
         ConnectorModule,
+        ExecutionObservationModule,
+        AgentEvolutionModule,
+        forwardRef(() => SkillGovernanceModule),
         SkillRepositoryModule,
         IntegrationModule,
         TenantModule,

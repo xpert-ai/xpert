@@ -29,7 +29,6 @@ import {
     XPERT_AGENT_MIDDLEWARE_RUNTIME_TOKEN,
     XPERT_RUNTIME_CAPABILITIES_TOKEN,
     type AgentMiddlewareRuntimeServiceApi,
-    type ActorTokenApi,
     type RuntimeCapabilityReader
 } from '@xpert-ai/plugin-sdk'
 import {
@@ -135,7 +134,7 @@ describe('plugin Workbench middleware runtime over HTTP', () => {
     let requiredFeature: string
     let retained: RuntimeCapabilityReader | undefined
     let previousResolve: (() => Promise<unknown>) | undefined
-    const issuers = new Set<ActorTokenApi>()
+    const readers = new Set<RuntimeCapabilityReader>()
     const access = { getAccessiblePublishedXpert: jest.fn(async () => assistant) }
     const project = { assertCanUseXpert: jest.fn(), assertCanReadXpert: jest.fn() }
     const source = { kind: 'plugin' as const, pluginName: 'sample', scopeKey: 'org', pluginVersion: '1' }
@@ -190,27 +189,38 @@ describe('plugin Workbench middleware runtime over HTTP', () => {
             const capabilities = resolved.context.runtime.capabilities
             expectNoFactories(capabilities)
             expectNoFactories(new DefaultRuntimeCapabilityRegistry([], capabilities))
-            issuers.add(capabilities.require(ActorTokenRuntimeCapability))
+            readers.add(capabilities)
             for (const key of [
+                ActorTokenRuntimeCapability,
                 ConnectorRuntimeCapability,
                 KnowledgeDocumentVisualAssetsRuntimeCapability,
                 AgentInvocationRuntimeCapability
             ]) {
-                expect(capabilities.require({ id: key.id })).toBeDefined()
+                expect(capabilities.has(key.id)).toBe(false)
+                expect(capabilities.get(key.id)).toBeUndefined()
+                expect(() => capabilities.require(key.id)).toThrow()
             }
             if (readAfterReturn) expect(readAfterReturn).toThrow(ForbiddenException)
-            readAfterReturn = resolved.context.runtime.getDefaultChatModel
+            expect(resolved.context.runtime.getDefaultChatModel).toBeUndefined()
+            expect(resolved.context.runtime.getModelProvider).toBeUndefined()
+            expect(() => Reflect.apply(resolved.context.runtime.wrapWorkflowNodeExecution, undefined, [])).toThrow(
+                ForbiddenException
+            )
+            readAfterReturn = () => Reflect.apply(resolved.context.runtime.createModelClient, undefined, [])
             retained = capabilities
             return { html: '<main>' + (resolved.context.projectId ?? 'picker') + '</main>' }
         })
     }
     beforeAll(async () => {
-        recordProviderOrigin(provider, {
+        const strategy = { meta: { features: [feature] } }
+        const origin = {
             name: source.pluginName,
             scopeKey: source.scopeKey,
             version: '1',
             active: () => true
-        })
+        }
+        recordProviderOrigin(provider, origin)
+        recordProviderOrigin(strategy, origin)
         const module = await Test.createTestingModule({
             imports: [aiAuthorization, RuntimeCapabilityModule, ActorTokenRuntimeModule],
             controllers: [ViewExtensionController],
@@ -231,7 +241,7 @@ describe('plugin Workbench middleware runtime over HTTP', () => {
                     inject: [AgentViewHostDefinition],
                     useFactory: (host: AgentViewHostDefinition) => ({ get: () => host })
                 },
-                { provide: AgentMiddlewareRegistry, useValue: { get: () => ({ meta: { features: [feature] } }) } },
+                { provide: AgentMiddlewareRegistry, useValue: { get: () => strategy, getSource: () => source } },
                 { provide: XpertService, useValue: { findOneByIdWithinTenant: async () => assistant } },
                 { provide: PublishedXpertAccessService, useValue: access },
                 { provide: XpertProjectAccessService, useValue: project },
@@ -271,7 +281,7 @@ describe('plugin Workbench middleware runtime over HTTP', () => {
         readAfterReturn = undefined
         retained = undefined
         previousResolve = undefined
-        issuers.clear()
+        readers.clear()
         requiredFeature = feature
         project.assertCanUseXpert.mockResolvedValue({ project: { id: 'project', status: 'active' }, role: 'member' })
         project.assertCanReadXpert.mockRejectedValue(new ForbiddenException())
@@ -311,7 +321,7 @@ describe('plugin Workbench middleware runtime over HTTP', () => {
     it('allows retries by the same user without reusing a previous callback grant', async () => {
         expect((await get('remote-component/entry')).status).toBe(200)
         expect((await get('remote-component/entry')).status).toBe(200)
-        expect(issuers.size).toBe(2)
+        expect(readers.size).toBe(2)
         expect(provider.getRemoteComponentEntry).toHaveBeenCalledTimes(2)
     })
     it('rejects a missing feature inside the provider', async () => {
@@ -338,21 +348,22 @@ describe('plugin Workbench middleware runtime over HTTP', () => {
         expect(readAfterReturn).toThrow(ForbiddenException)
         expect(modelRead).not.toHaveBeenCalled()
     })
-    it('admits only the verified scope to host factories, keeping ordinary non-View calls available', async () => {
+    it('does not initialize agent capabilities for either picker scope and keeps ordinary agent calls available', async () => {
         const bind = jest.spyOn(app.get(ActorTokenRuntimeService), 'createScopedApi')
+        const other = [
+            jest.spyOn(app.get(ConnectorService), 'createScopedApi'),
+            jest.spyOn(app.get(AgentInvocationFactoryService), 'createScopedApi'),
+            jest.spyOn(app.get(KnowledgeDocumentVisualAssetsRuntimeService), 'createScopedApi')
+        ]
         try {
             expect((await get('remote-component/entry')).status).toBe(200)
-            expect(project.assertCanUseXpert).not.toHaveBeenCalled()
-            expect(bind).toHaveBeenCalledTimes(1)
-            expect(bind.mock.calls[0][0].projectId).toBeNull()
             expect((await get('remote-component/entry', 'project')).status).toBe(200)
-            expect(bind).toHaveBeenCalledTimes(2)
-            expect(bind.mock.calls[1][0].projectId).toBe('project')
+            for (const spy of [bind, ...other]) expect(spy).not.toHaveBeenCalled()
             const ordinary = pluginFacade.createScopedApi({ projectId: 'ordinary' })
             expect(ordinary.capabilities?.has(ActorTokenRuntimeCapability)).toBe(true)
-            expect(bind.mock.calls[2][0].projectId).toBe('ordinary')
+            expect(bind.mock.calls[0][0].projectId).toBe('ordinary')
         } finally {
-            bind.mockRestore()
+            for (const spy of [bind, ...other]) spy.mockRestore()
         }
     })
 })

@@ -15,6 +15,22 @@ description: '了解插件 View 怎样在当前用户和所属应用的权限范
 
 项目读取在成员权限或 Assistant 有效绑定的基础上，同时匹配应用键与项目类型键。不同应用可以使用相同的类型键。提供一个项目 ID、过滤条件或 Assistant ID 只能进一步缩小结果范围。嵌套调用保留每一层限制。没有声明项目类型的通用扩展只能按现有授权核对单个已知项目，不能枚举项目目录。
 
+## 在插件中声明 View 的能力需求
+
+将 View 需要的业务方法写入插件入口的 `permissions`。同一插件的所有 View 共用这份声明。下面的插件只申请读取项目列表。
+
+```ts
+const permissions = [
+  { type: 'runtime', capability: ProjectAccessRuntimeCapability.id, operations: ['listReadable'] }
+] satisfies Permissions
+```
+
+宿主在注册前校验并保存声明。内置插件和外部插件遵循同一规则。中间件需要同时申请解析器的 `resolve` 和所需的业务方法。回调类型、当前身份和资源权限仍会限制实际可用的方法。声明了 `runtime` 后，未列出的方法不可用。`permissions: []` 或空操作列表不授权，格式错误的运行时声明会阻止注册。
+
+历史插件省略 `permissions` 或仅声明原有系统权限时，暂时保留当前回调允许的业务 API。View 始终无法直接获取通用令牌、原始工厂、模型客户端或身份委托。
+
+View 在回调中通过注入的注册表读取业务 API。Agent 中间件从 `context.runtime.capabilities` 取得当前作用域的能力，并显式传给工具和钩子使用的服务。缺少授权时禁止改用后台身份。独立队列任务应在校验任务身份和资源后显式绑定后台作用域。
+
 ## 为 View 接入项目读取
 
 `IXpertViewExtensionProvider.getViewData` 的可选第四个参数 `runtime` 由宿主提供。将当前回调上下文中的 `tenantId`、`organizationId` 和 `userId` 作为 `actor` 传入下面的函数。项目名称和 ID 可以按需返回客户端。能力对象只在服务端当前调用内使用。

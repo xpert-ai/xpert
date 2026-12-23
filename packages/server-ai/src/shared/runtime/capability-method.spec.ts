@@ -11,7 +11,7 @@ const CapabilityMethod = capabilityMethodFor(key)
 
 @RuntimeCapabilityProvider(key)
 class Provider {
-    @CapabilityMethod({ access: 'read', consumers: ['view'] })
+    @CapabilityMethod({ access: 'read' })
     read() {
         return 'provider'
     }
@@ -24,22 +24,24 @@ class Provider {
     }
 }
 
-function scope(mode: CapabilityScope['mode']): CapabilityScope {
-    return { mode, id: key.id, parent: new DefaultRuntimeCapabilityRegistry(), chain: [], check: jest.fn() }
+function scope(): CapabilityScope {
+    return { id: key.id, parent: new DefaultRuntimeCapabilityRegistry(), chain: [], check: jest.fn() }
 }
 
 describe('host method declarations', () => {
-    it('exposes only opted-in consumers, checks every call and keeps mutations out of views', () => {
+    it('exposes only permitted methods, checks every call and keeps mutations out of views', () => {
         const service = new Provider()
-        const view = scope('view')
+        const view = scope()
         const api = bindCapabilityMethods(view, service)!
         expect(Object.isFrozen(api)).toBe(true)
         expect(api.read()).toBe('provider')
         expect(api.read()).toBe('provider')
-        expect(view.check).toHaveBeenCalledTimes(2)
+        expect(view.check).toHaveBeenCalledTimes(4)
         expect(() => api.write()).toThrow(expect.objectContaining({ status: 403 }))
         expect('privateHelper' in api).toBe(false)
-        expect(Object.keys(bindCapabilityMethods(scope('compatibility'), service)!)).toEqual(['write'])
+        expect(
+            Object.keys(bindCapabilityMethods(scope(), service, undefined, (_, access) => access === 'write')!)
+        ).toEqual(['write'])
     })
 
     it('does not accept bare SDK metadata, a different key, a shadowed implementation or an undeclared override', () => {
@@ -55,7 +57,7 @@ describe('host method declarations', () => {
                 return 'other'
             }
         }
-        const ctx = scope('view')
+        const ctx = scope()
         expect(bindCapabilityMethods(ctx, new Bare())).toBeUndefined()
         expect(bindCapabilityMethods(ctx, new Override())).toBeUndefined()
         expect(bindCapabilityMethods(ctx, Object.assign(new Provider(), { read: jest.fn() }))).toBeUndefined()
@@ -65,12 +67,12 @@ describe('host method declarations', () => {
 
     it('copies only declared operations to a host adapter and cannot regain a filtered method', () => {
         const execution = inheritCapabilityMethods(new Provider(), { read: () => 'scoped', extra: jest.fn() })
-        const api = bindCapabilityMethods(scope('view'), execution)!
+        const api = bindCapabilityMethods(scope(), execution)!
         expect(Object.keys(api)).toEqual(['read'])
         expect(api.read()).toBe('scoped')
-        expect(bindCapabilityMethods(scope('compatibility'), api)).toBeUndefined()
-        const legacy = bindCapabilityMethods(scope('compatibility'), new Provider())!
-        expect(bindCapabilityMethods(scope('view'), legacy)).toBeUndefined()
+        expect(bindCapabilityMethods(scope(), api, undefined, (_, access) => access === 'write')).toBeUndefined()
+        const write = bindCapabilityMethods(scope(), new Provider(), undefined, (_, access) => access === 'write')!
+        expect(bindCapabilityMethods(scope(), write)).toBeUndefined()
     })
 
     it('rejects conflicting declarations and invalid argument limits at definition time', () => {

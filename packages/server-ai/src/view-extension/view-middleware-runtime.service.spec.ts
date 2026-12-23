@@ -13,10 +13,16 @@ import {
 } from '@xpert-ai/contracts'
 import {
     AgentMiddlewareRegistry,
-    DefaultRuntimeCapabilityRegistry,
+    type Permissions,
+    ConnectorRuntimeCapability,
+    SkillEngineeringManagementRuntimeCapability,
+    SkillEngineeringRuntimeCapability,
+    ExecutionReviewRuntimeCapability,
+    ExecutionObservabilityRuntimeCapability,
+    type ViewMiddlewareRuntimeInput,
+    type ViewMiddlewareRuntimeResult,
     RequestContext,
     ViewMiddlewareRuntimeCapability,
-    type AgentMiddlewareRuntimeApi,
     type AgentMiddlewareRuntimeScope
 } from '@xpert-ai/plugin-sdk'
 import { aiAuthorization } from '../authorization/ai-authorization'
@@ -30,13 +36,24 @@ import { XpertAgent } from '../xpert-agent/xpert-agent.entity'
 import { XpertService } from '../xpert/xpert.service'
 import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertProfileIdentityService } from '../xpert/profile/index'
-import { RuntimeService } from '../shared/runtime/runtime.service'
+import { pluginCallerOwner, withPluginCaller, ViewOperations, type PluginViewInvocation } from '@xpert-ai/server-core'
+import { recordProviderOrigin } from '../../../server/src/plugin/provider-origin'
+import { ExecutionReviewService } from '../agent-evolution/execution-review/execution-review.service'
+import { ExecutionObservationService } from '../xpert-agent-execution/observability/observation.service'
+import { ConnectorService } from '../connector/connector.service'
+import { SkillManagementRuntimeService } from '../skill-package/governance/skill-management-runtime.service'
+import { SkillEngineeringRuntimeService } from '../skill-package/governance/skill-engineering-runtime.service'
 import { AgentViewHostDefinition } from './hosts/agent-view-host.definition'
 import { ViewMiddlewareRuntimeService } from './view-middleware-runtime.service'
 import { ApplicationRuntimeService } from '../plugin-resource/application-runtime/application-runtime.service'
 
-const PROVIDER = 'test_maps'
-const FEATURE = 'test_maps.explore'
+import { snapshotRuntimePermissions } from '../../../server/src/plugin/runtime-permissions'
+import { permissions as timeline } from '../../../plugins/execution-observability/src/permissions'
+import { permissions as draft } from '../../../plugins/draft/src/permissions'
+import { permissions as skills } from '../../../plugins/skill-engineering/src/permissions'
+
+const PROVIDER = 'maps:explorer'
+const FEATURE = PROVIDER
 const agent = Object.assign(new XpertAgent(), { id: 'agent-node', key: 'agent', name: 'Maps' })
 function middleware(
     key: string,
@@ -52,7 +69,25 @@ function graph(nodes: TXpertTeamNode[]): TXpertGraph {
         connections: nodes.map(({ key }) => ({ key: `agent/${key}`, type: 'workflow', from: agent.key, to: key }))
     }
 }
-async function fixture() {
+async function fixture(
+    pluginName = '@xpert-ai/plugin-maps',
+    middlewareName = PROVIDER,
+    feature: string = FEATURE,
+    key = 'maps-explorer',
+    permissions?: Permissions
+) {
+    const source = { kind: 'plugin' as const, pluginName, scopeKey: 'org' }
+    const origin = {
+        runtimePermissions: snapshotRuntimePermissions(permissions),
+        name: pluginName,
+        scopeKey: 'org',
+        version: '1',
+        active: () => true
+    }
+    const plugin = {}
+    recordProviderOrigin(plugin, origin)
+    const owner = pluginCallerOwner(plugin, source)
+
     const xpert = Object.assign(new Xpert(), {
         id: 'assistant',
         type: XpertTypeEnum.Agent,
@@ -62,7 +97,7 @@ async function fixture() {
         workspaceId: 'workspace',
         agent,
         graph: graph([
-            middleware('maps'),
+            middleware('maps', middlewareName),
             middleware('connector', 'ConnectorMiddleware', { provider: 'amap', connectorId: 'pinned-amap' })
         ])
     })
@@ -71,23 +106,28 @@ async function fixture() {
         assertCanAuthorById: jest.fn(async () => undefined)
     }
     const access = { getAccessiblePublishedXpert: jest.fn(async () => xpert) }
+    const strategy = { meta: { features: [feature] } }
+    recordProviderOrigin(strategy, origin)
     const registry = {
-        get: jest.fn((provider: string) => ({
-            meta: { name: provider, label: { en_US: provider }, features: provider === PROVIDER ? [FEATURE] : [] },
-            createMiddleware: () => ({ name: provider })
+        getSource: jest.fn(() => source),
+        get: jest.fn((name: string) => (name === middlewareName ? strategy : { meta: { features: [] as string[] } }))
+    }
+    const credential = jest.fn()
+    const runtimeFactory = {
+        createScopedApi: jest.fn((_scope: AgentMiddlewareRuntimeScope) => ({ getConnectorCredential: credential }))
+    }
+    const review = { forView: jest.fn(() => ({ get: jest.fn(), list: jest.fn(), submit: jest.fn() })) }
+    const observation = {
+        createScopedApi: jest.fn(() => ({
+            query: jest.fn(),
+            get: jest.fn(),
+            summary: jest.fn(),
+            overview: jest.fn(),
+            workspaces: jest.fn(),
+            conversations: jest.fn()
         }))
     }
-    const runtime: AgentMiddlewareRuntimeApi = {
-        createModelClient: async () => {
-            throw new Error('not used')
-        },
-        wrapWorkflowNodeExecution: async () => {
-            throw new Error('not used')
-        },
-        emitMiddlewareEvent: async () => undefined,
-        capabilities: new DefaultRuntimeCapabilityRegistry()
-    }
-    const runtimeFactory = { createScopedApi: jest.fn((_scope: AgentMiddlewareRuntimeScope) => runtime) }
+    const management = { register: jest.fn(), registrationOptions: jest.fn() }
     const projectAccess = { assertCanReadXpert: jest.fn(), assertCanUseXpert: jest.fn() }
     const module = await Test.createTestingModule({
         imports: [aiAuthorization],
@@ -97,7 +137,11 @@ async function fixture() {
             { provide: XpertService, useValue: xpertService },
             { provide: PublishedXpertAccessService, useValue: access },
             { provide: AgentMiddlewareRegistry, useValue: registry },
-            { provide: RuntimeService, useValue: runtimeFactory },
+            { provide: ConnectorService, useValue: runtimeFactory },
+            { provide: ExecutionReviewService, useValue: review },
+            { provide: ExecutionObservationService, useValue: observation },
+            { provide: SkillEngineeringRuntimeService, useValue: {} },
+            { provide: SkillManagementRuntimeService, useValue: management },
             { provide: getRepositoryToken(ChatConversation), useValue: { findOne: jest.fn() } },
             { provide: XpertProjectAccessService, useValue: projectAccess },
             { provide: XpertProjectXpertBindingService, useValue: { isSameXpert: jest.fn() } },
@@ -123,7 +167,7 @@ async function fixture() {
         ]
     }).compile()
     const definition = module.get(AgentViewHostDefinition)
-    const service = module.get(ViewMiddlewareRuntimeService)
+    const resolver = module.get(ViewMiddlewareRuntimeService)
     const context: XpertResolvedViewHostContext = {
         tenantId: 'tenant',
         organizationId: 'org',
@@ -133,7 +177,49 @@ async function fixture() {
         hostId: 'assistant',
         slots: definition.slots
     }
-    return { xpert, xpertService, access, registry, runtimeFactory, definition, service, context, projectAccess }
+    const input = { context, provider: middlewareName, requiredFeature: feature }
+    const invoke = <T>(grant: Partial<PluginViewInvocation>, work: () => T) =>
+        withPluginCaller(
+            source,
+            { userId: 'user', tenantId: 'tenant', organizationId: 'org' },
+            work,
+            undefined,
+            owner,
+            {
+                context,
+                key,
+                features: [feature],
+                operation: ViewOperations.ReadData,
+                isDraft: false,
+                restricted: false,
+                ...grant
+            }
+        )
+    const service = {
+        resolve: (args: ViewMiddlewareRuntimeInput) =>
+            invoke({ context: args.context, isDraft: !!args.isDraft }, () => resolver.resolve(args))
+    }
+    const use = (grant: Partial<PluginViewInvocation>, work: (result: ViewMiddlewareRuntimeResult) => void) =>
+        invoke(grant, async () => work(await resolver.resolve(input)))
+    return {
+        xpert,
+        xpertService,
+        access,
+        registry,
+        runtimeFactory,
+        definition,
+        service,
+        context,
+        projectAccess,
+        invoke,
+        input,
+        resolver,
+        use,
+        credential,
+        review,
+        observation,
+        management
+    }
 }
 
 describe('View middleware runtime authorization', () => {
@@ -195,7 +281,7 @@ describe('View middleware runtime authorization', () => {
         })
     })
 
-    it('uses the real View host authorization and exact published connector pin without serializing config', async () => {
+    it('authorizes the View without constructing credentials or serializing graph settings', async () => {
         const f = await fixture()
         const result = await f.service.resolve({ context: f.context, provider: PROVIDER, requiredFeature: FEATURE })
         expect(f.access.getAccessiblePublishedXpert).toHaveBeenCalledWith('assistant')
@@ -206,16 +292,7 @@ describe('View middleware runtime authorization', () => {
             userId: 'user',
             agentKey: 'agent'
         })
-        expect(f.runtimeFactory.createScopedApi).toHaveBeenCalledWith(
-            expect.objectContaining({
-                connectorBindingIds: ['pinned-amap'],
-                connectorProviders: [],
-                workspaceId: 'workspace',
-                viewHost: { type: 'agent', id: 'assistant' }
-            }),
-            { feature: FEATURE, projectAccess: null }
-        )
-        expect(f.runtimeFactory.createScopedApi.mock.calls[0][0]).not.toHaveProperty('executionId')
+        expect(f.runtimeFactory.createScopedApi).not.toHaveBeenCalled()
         const view = await f.definition.resolve('assistant')
         expect(JSON.stringify(view)).not.toContain('pinned-amap')
         expect(JSON.stringify(view)).not.toContain('"mode"')
@@ -223,7 +300,13 @@ describe('View middleware runtime authorization', () => {
     })
 
     it('passes the freshly resolved project role even when the View remembers a manager grant', async () => {
-        const f = await fixture()
+        const f = await fixture(
+            '@xpert-ai/plugin-draft',
+            'customer-intent-review',
+            'customer-intent.review',
+            'intent-review',
+            draft
+        )
         const projectId = 'project'
         const context: XpertResolvedViewHostContext = {
             ...f.context,
@@ -240,20 +323,44 @@ describe('View middleware runtime authorization', () => {
                 project: { id: projectId, status: 'active' },
                 role
             })
-            await f.service.resolve({ context, provider: PROVIDER, requiredFeature: FEATURE })
-            expect(f.runtimeFactory.createScopedApi).toHaveBeenLastCalledWith(
-                expect.objectContaining({
-                    tenantId: 'tenant',
-                    organizationId: 'org',
-                    userId: 'user',
-                    xpertId: 'assistant',
-                    projectId
-                }),
-                { feature: FEATURE, projectAccess: toProjectViewAccess(role, 'active') }
-            )
+            const result = f.service.resolve({ ...f.input, context })
+            if (role === 'manager') await expect(result).resolves.toBeDefined()
+            else await expect(result).rejects.toThrow(ForbiddenException)
         }
+        expect(f.review.forView).toHaveBeenCalledTimes(1)
+        expect(f.review.forView).toHaveBeenCalledWith(expect.objectContaining({ projectId }), {
+            feature: 'customer-intent.review',
+            projectAccess: toProjectViewAccess('manager', 'active')
+        })
     })
 
+    it('limits a review submission to the declared target and the live manager grant', async () => {
+        const f = await fixture(
+            '@xpert-ai/plugin-draft',
+            'customer-intent-review',
+            'customer-intent.review',
+            'intent-review',
+            draft
+        )
+        f.context.runtimeScope = {
+            projectId: 'project',
+            conversationId: null,
+            dataScopeKey: 'project:project',
+            projectAccess: toProjectViewAccess('manager', 'active'),
+            workspaceFiles: { catalog: 'projects', scopeId: 'project' }
+        }
+        f.projectAccess.assertCanUseXpert.mockResolvedValue({
+            project: { id: 'project', status: 'active' },
+            role: 'manager'
+        })
+        await f.use({ operation: ViewOperations.ExecuteAction, actionKey: 'submit' }, ({ context }) => {
+            const api = context.runtime.capabilities!.require(ExecutionReviewRuntimeCapability)
+            expect(Object.keys(api)).toEqual(['submit'])
+            expect(() => Reflect.apply(api.submit, api, ['other', {}])).toThrow(ForbiddenException)
+            Reflect.apply(api.submit, api, ['assistant.customer_service_intent', {}])
+        })
+        expect(f.review.forView.mock.results[0].value.submit).toHaveBeenCalledTimes(1)
+    })
     it('rechecks revoked published access on each call', async () => {
         const f = await fixture()
         await f.service.resolve({ context: f.context, provider: PROVIDER, requiredFeature: FEATURE })
@@ -261,7 +368,7 @@ describe('View middleware runtime authorization', () => {
         await expect(
             f.service.resolve({ context: f.context, provider: PROVIDER, requiredFeature: FEATURE })
         ).rejects.toThrow(ForbiddenException)
-        expect(f.runtimeFactory.createScopedApi).toHaveBeenCalledTimes(1)
+        expect(f.runtimeFactory.createScopedApi).not.toHaveBeenCalled()
     })
 
     it.each(['tenantId', 'organizationId', 'userId'] as const)(
@@ -312,13 +419,10 @@ describe('View middleware runtime authorization', () => {
 
     it('does not grant connectors from disconnected graph nodes', async () => {
         const f = await fixture()
-        f.xpert.graph = graph([middleware('maps')])
+        f.xpert.graph = graph([middleware('maps', PROVIDER, { mode: 'live' })])
         f.xpert.graph.nodes.push(middleware('unconnected', 'ConnectorMiddleware', { provider: 'amap' }))
-        await f.service.resolve({ context: f.context, provider: PROVIDER, requiredFeature: FEATURE })
-        expect(f.runtimeFactory.createScopedApi).toHaveBeenCalledWith(
-            expect.objectContaining({ connectorBindingIds: [], connectorProviders: [] }),
-            { feature: FEATURE, projectAccess: null }
-        )
+        await expect(f.use({ queryOperation: 'search' }, jest.fn())).rejects.toThrow(ForbiddenException)
+        expect(f.runtimeFactory.createScopedApi).not.toHaveBeenCalled()
     })
 
     it('never grants shared bindings simply because they exist in the project or workspace', async () => {
@@ -341,36 +445,172 @@ describe('View middleware runtime authorization', () => {
 
         await f.service.resolve({ context, provider: PROVIDER, requiredFeature: FEATURE })
 
-        expect(f.runtimeFactory.createScopedApi).toHaveBeenCalledWith(
-            expect.objectContaining({
-                connectorBindingIds: [],
-                connectorProviders: []
+        expect(f.runtimeFactory.createScopedApi).not.toHaveBeenCalled()
+    })
+    it('only binds the configured live Maps connection for map operations and revokes the detached method', async () => {
+        const f = await fixture()
+        f.xpert.graph = graph([
+            middleware('maps', PROVIDER, { mode: 'live', provider: 'amap', connectorId: 'map' }),
+            middleware('connector', 'ConnectorMiddleware', {
+                provider: 'amap',
+                connectorId: 'map',
+                exposeTools: false
             }),
-            { feature: FEATURE, projectAccess: toProjectViewAccess('editor', 'active') }
+            middleware('mail', 'ConnectorMiddleware', { provider: 'mail' })
+        ])
+        for (const grant of [
+            {},
+            { operation: ViewOperations.ReadEntry },
+            { operation: ViewOperations.ExecuteAction, actionKey: 'other' }
+        ]) {
+            await f.use(grant, ({ context }) =>
+                expect(context.runtime.capabilities?.has(ConnectorRuntimeCapability)).toBe(false)
+            )
+        }
+        const input = { workspaceId: 'workspace', provider: 'amap', connectorId: 'map' }
+        let late: (() => unknown) | undefined
+        for (const grant of [
+            { queryOperation: 'search' },
+            { operation: ViewOperations.ExecuteAction, actionKey: 'maps.detail' }
+        ]) {
+            await f.use(grant, ({ context }) => {
+                const api = context.runtime.capabilities!.require(ConnectorRuntimeCapability)
+                expect(Object.keys(api)).toEqual(['getConnectorCredential'])
+                for (const change of [
+                    { provider: 'mail' },
+                    { workspaceId: 'other' },
+                    { bindingId: 'other' },
+                    { connectorId: 'other' }
+                ]) {
+                    expect(() => api.getConnectorCredential({ ...input, ...change })).toThrow(ForbiddenException)
+                }
+                api.getConnectorCredential(input)
+                late = () => api.getConnectorCredential(input)
+            })
+            expect(late).toThrow(ForbiddenException)
+        }
+        expect(f.credential).toHaveBeenCalledTimes(2)
+        expect(f.runtimeFactory.createScopedApi).toHaveBeenCalledWith(
+            expect.objectContaining({ connectorBindingIds: ['map'], connectorProviders: [] })
+        )
+    })
+    it('does not let a different plugin claim Maps by declaring its feature', async () => {
+        const f = await fixture('other')
+        f.xpert.graph = graph([middleware('maps', PROVIDER, { mode: 'live' })])
+        await f.use({ queryOperation: 'search' }, ({ context }) =>
+            expect(context.runtime.capabilities?.has(ConnectorRuntimeCapability)).toBe(false)
+        )
+        expect(f.runtimeFactory.createScopedApi).not.toHaveBeenCalled()
+    })
+    it('rejects replaced contexts, injected draft, restricted calls, undeclared features and foreign middleware', async () => {
+        const f = await fixture()
+        await expect(f.resolver.resolve(f.input)).rejects.toThrow(ForbiddenException)
+        for (const grant of [
+            { context: { ...f.context } },
+            { isDraft: true },
+            { restricted: true },
+            { features: [] }
+        ]) {
+            await expect(f.use(grant, jest.fn())).rejects.toThrow(ForbiddenException)
+        }
+        expect(f.xpertService.findOneByIdWithinTenant).not.toHaveBeenCalled()
+        f.registry.get.mockReturnValue({ meta: { features: [FEATURE] } })
+        await expect(f.use({}, jest.fn())).rejects.toThrow(ForbiddenException)
+    })
+    it('rejects a middleware selected from a different installation even with matching metadata', async () => {
+        const f = await fixture(
+            'external',
+            'execution_observability.analytics',
+            'execution-observability',
+            'timeline',
+            timeline
+        )
+        const strategy = f.registry.get('execution_observability.analytics')
+        recordProviderOrigin(strategy, { name: 'external', scopeKey: 'other', version: '1', active: () => true })
+        f.registry.getSource.mockReturnValue({ kind: 'plugin', pluginName: 'external', scopeKey: 'other' })
+        await expect(f.use({}, jest.fn())).rejects.toThrow(ForbiddenException)
+        expect(f.observation.createScopedApi).not.toHaveBeenCalled()
+    })
+    it('separates skill query, setup and actions', async () => {
+        const f = await fixture(
+            '@xpert-ai/plugin-skill-engineering',
+            'SkillEngineering',
+            'skill_engineering.coordinate',
+            'workbench',
+            skills
+        )
+        await f.use({}, ({ context }) => {
+            const c = context.runtime.capabilities!
+            expect(c.has(SkillEngineeringManagementRuntimeCapability)).toBe(false)
+            expect(c.require(SkillEngineeringRuntimeCapability).triage).toBeUndefined()
+        })
+        await f.use({ screen: 'setup' }, ({ context }) => {
+            const api = context.runtime.capabilities!.require(SkillEngineeringManagementRuntimeCapability)
+            expect(Object.keys(api)).toEqual(['registrationOptions'])
+            expect(() => api.registrationOptions('other')).toThrow(ForbiddenException)
+        })
+        await f.use({ operation: ViewOperations.ExecuteAction, actionKey: 'feedback' }, ({ context }) => {
+            expect(Object.keys(context.runtime.capabilities!.require(SkillEngineeringRuntimeCapability))).toEqual([
+                'feedback',
+                'choose',
+                'verify',
+                'triage'
+            ])
+        })
+    })
+    it('shares declared observation reads across actions but denies entry callbacks', async () => {
+        const f = await fixture(
+            '@xpert-ai/plugin-execution-observability',
+            'execution_observability.analytics',
+            'execution-observability',
+            'timeline',
+            timeline
+        )
+        await f.use({ operation: ViewOperations.ReadEntry }, ({ context }) =>
+            expect(context.runtime.capabilities!.has(ExecutionObservabilityRuntimeCapability)).toBe(false)
+        )
+        expect(f.observation.createScopedApi).not.toHaveBeenCalled()
+        await f.use({ operation: ViewOperations.ExecuteAction, actionKey: 'analyze' }, ({ context }) =>
+            expect(Object.keys(context.runtime.capabilities!.require(ExecutionObservabilityRuntimeCapability))).toEqual(
+                ['get', 'query', 'summary', 'overview', 'workspaces', 'conversations']
+            )
         )
     })
 
-    it('keeps plugin operations available when the authorized graph hides chat tools', async () => {
-        const f = await fixture()
-        f.xpert.graph = graph([
-            middleware('maps'),
-            middleware('mail', 'ConnectorMiddleware', {
-                provider: 'mail',
-                exposeTools: false
+    it('applies the same permissions to a connected external provider and keeps legacy business access', async () => {
+        for (const permissions of [timeline, undefined]) {
+            const f = await fixture(
+                'external',
+                'execution_observability.analytics',
+                'execution-observability',
+                'timeline',
+                permissions
+            )
+            await f.use({}, ({ context }) => {
+                expect(
+                    context.runtime.capabilities!.require(ExecutionObservabilityRuntimeCapability).summary
+                ).toBeDefined()
+                expect(context.runtime.capabilities!.has(ConnectorRuntimeCapability)).toBe(false)
             })
-        ])
-        const input = { context: f.context, provider: PROVIDER, requiredFeature: FEATURE }
-        await f.service.resolve(input)
-        expect(f.runtimeFactory.createScopedApi.mock.calls[0][0]).toMatchObject({
-            connectorBindingIds: [],
-            connectorProviders: ['mail']
-        })
-        f.xpert.graph = graph([middleware('maps')])
-        await f.service.resolve(input)
-        expect(f.runtimeFactory.createScopedApi.mock.calls[1][0]).toMatchObject({
-            connectorBindingIds: [],
-            connectorProviders: []
-        })
+        }
+    })
+
+    it('requires both resolver and business operations for a declared plugin', async () => {
+        const setup = (permissions: Permissions) =>
+            fixture('external', 'execution_observability.analytics', 'execution-observability', 'timeline', permissions)
+        const missing = await setup([timeline[1]])
+        await expect(missing.use({}, () => undefined)).rejects.toThrow(ForbiddenException)
+        expect(missing.observation.createScopedApi).not.toHaveBeenCalled()
+        const resolver = await setup([timeline[0]])
+        await resolver.use({}, ({ context }) =>
+            expect(context.runtime.capabilities!.has(ExecutionObservabilityRuntimeCapability)).toBe(false)
+        )
+        const limited = await setup([timeline[0], { ...timeline[1], operations: ['summary'] }])
+        await limited.use({ operation: ViewOperations.ExecuteAction, actionKey: 'new-action' }, ({ context }) =>
+            expect(Object.keys(context.runtime.capabilities!.require(ExecutionObservabilityRuntimeCapability))).toEqual(
+                ['summary']
+            )
+        )
     })
 
     it('resolves draft options and grants together only after authoring authorization', async () => {
@@ -386,13 +626,6 @@ describe('View middleware runtime authorization', () => {
         const result = await f.service.resolve(input)
         expect(f.xpertService.assertCanAuthorById).toHaveBeenCalledWith('assistant', 'workspace')
         expect(result.options).toEqual({ mode: 'live', provider: 'tencent' })
-        expect(f.runtimeFactory.createScopedApi).toHaveBeenCalledWith(
-            expect.objectContaining({ connectorBindingIds: [], connectorProviders: ['tencent-map'] }),
-            {
-                feature: FEATURE,
-                projectAccess: null,
-                draftConnectors: expect.objectContaining({ connectorProviders: ['tencent-map'] })
-            }
-        )
+        expect(f.runtimeFactory.createScopedApi).not.toHaveBeenCalled()
     })
 })

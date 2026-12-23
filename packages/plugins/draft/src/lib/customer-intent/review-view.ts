@@ -20,13 +20,7 @@ import {
   renderRemoteReactIframeHtml
 } from '@xpert-ai/plugin-sdk'
 import { getIntentReviewData, submitIntentReview } from './review-data'
-import {
-  canReviewProject,
-  resolveProjectReviewApi,
-  reviewFeature,
-  reviewMiddleware,
-  reviewViewKey
-} from './review-access'
+import { canReviewProject, resolveProjectReview, reviewFeature, reviewMiddleware, reviewViewKey } from './review-access'
 
 const title = { en_US: 'Intent review', zh_Hans: '意图路由复核' }
 @AgentMiddlewareStrategy(reviewMiddleware)
@@ -96,7 +90,7 @@ export class IntentReviewView implements IXpertViewExtensionProvider {
     }
   }
   async getRemoteComponentEntry(c: XpertResolvedViewHostContext, key: string) {
-    await resolveProjectReviewApi(this.capabilities, c, key)
+    await resolveProjectReview(this.capabilities, c, key)
     const root = join(
       extname(__filename) === '.ts' ? join(__dirname, '../../..') : __dirname,
       'remote-components',

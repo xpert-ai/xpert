@@ -11,12 +11,14 @@ export function checkMiddlewareCaller(chain: PluginCallerChain) {
 }
 
 export function middlewareViewLease(source: 'host' | 'plugin') {
-    if (!pluginCallers().length) return undefined
-    // The generic plugin entry accepts caller-supplied scopes. Only the View resolver
-    // can reconstruct a scope from an authorized Assistant, graph and project.
-    if (source === 'plugin') throw new ForbiddenException()
-    const chain = requirePluginCallers()
-    const check = () => checkMiddlewareCaller(chain)
+    const chain = pluginCallers().length ? requirePluginCallers() : undefined
+    if (!chain && source === 'host') return undefined
+    if (chain && source === 'plugin') throw new ForbiddenException()
+    // A plugin may cache its ordinary middleware API before entering a View.
+    const check = () => {
+        if (chain) checkMiddlewareCaller(chain)
+        else if (pluginCallers().length) throw new ForbiddenException()
+    }
 
     return (runtime: AgentMiddlewareRuntimeApi): AgentMiddlewareRuntimeApi => {
         check()
@@ -76,7 +78,7 @@ function isData(value: unknown, seen = new WeakSet<object>()): boolean {
 
 // Separate facades work for frozen providers and detached methods. Calls use
 // the original receiver, including for class instances with private fields.
-function boundOperations(check: () => void) {
+export function boundOperations(check: () => void) {
     const facades = new WeakMap<object, object>()
     function call(method: (...args: unknown[]) => unknown, receiver?: object) {
         return (...args: unknown[]) => {

@@ -1,3 +1,5 @@
+import { withDocumentFiles } from '../shared/runtime/caller-capabilities'
+import { WorkspaceFilesRuntimeCapabilityService } from '../shared/runtime/workspace-files-runtime-capability.service'
 import {
     toRecord,
     collaborationScopeKey,
@@ -131,7 +133,9 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
         @InjectRepository(CollaborationUpdate) private readonly updateRepository: Repository<CollaborationUpdate>,
         private readonly providers: CollaborationDocumentProviderRegistry,
         @Optional() @Inject(REDIS_CLIENT) private readonly redis?: RedisClientType,
-        @Optional() @Inject(MANAGED_QUEUE_SERVICE_TOKEN) private readonly queue?: ManagedQueueService
+        @Optional() @Inject(MANAGED_QUEUE_SERVICE_TOKEN) private readonly queue?: ManagedQueueService,
+        @Inject(WorkspaceFilesRuntimeCapabilityService)
+        private readonly files?: Pick<WorkspaceFilesRuntimeCapabilityService, 'createScopedApi'>
     ) {}
 
     /** Start a dedicated subscriber so broadcasts reach gateways on every API node. */
@@ -346,6 +350,13 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
         if (!ready) throw new Error(document.lastMaterializationError ?? t('server-ai:Error.ContentProjectionFailed'))
     }
 
+    private withDocumentFiles<T>(scope: CollaborationScope, run: () => T) {
+        return withDocumentFiles(
+            () => (scope.xpertId || scope.projectId ? this.files?.createScopedApi(scope) : undefined),
+            run
+        )
+    }
+
     /** Lazily initialize exactly one collaboration document per scope/provider/resource tuple. */
     private async ensureDocumentWithScope(input: EnsureCollaborationDocumentInput, scope: CollaborationScope) {
         const providerKey = requiredText(input.providerKey, 'providerKey', 160)
@@ -358,7 +369,7 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
         }
         const provider = this.providers.get(providerKey, scope.organizationId ?? undefined)
         const context = providerContext(providerKey, resourceId, scope, 'initialize')
-        if (!(await provider.authorize(context)))
+        if (!(await this.withDocumentFiles(scope, () => provider.authorize(context))))
             throw new ForbiddenException('Collaboration document access was denied.')
         const initialized =
             provider.engine === 'operations'
@@ -368,7 +379,7 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
                       initialSequence: await provider.getRevision(context),
                       metadata: null
                   }
-                : await provider.initializeDocument(context)
+                : await this.withDocumentFiles(scope, () => provider.initializeDocument(context))
         let encoded = { stateBase64: '', stateVectorBase64: '' }
         if (provider.engine !== 'operations') {
             const state = parseBase64(initialized.stateBase64, 'initial collaboration state', MAX_DOCUMENT_BYTES)
@@ -751,9 +762,8 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
         actor?: ICollaborationActor
     ) {
         const provider = this.providers.get(document.providerKey, scope.organizationId ?? undefined)
-        const allowed = await provider.authorize(
-            providerContext(document.providerKey, document.resourceId, scope, operation, document.id, actor)
-        )
+        const context = providerContext(document.providerKey, document.resourceId, scope, operation, document.id, actor)
+        const allowed = await this.withDocumentFiles(scope, () => provider.authorize(context))
         if (!allowed) throw new ForbiddenException('Collaboration document access was denied.')
     }
 
@@ -774,16 +784,18 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
             const acceptedUpdate = await this.updateRepository.findOne({
                 where: { documentId: document.id, sequenceNumber: document.sequenceNumber }
             })
-            await provider.materializeDocument({
-                ...providerContext(document.providerKey, document.resourceId, scope, 'materialize', document.id),
-                userId: acceptedUpdate?.userId ?? scope.userId,
-                documentId: document.id,
-                stateBase64: document.stateBase64,
-                stateVectorBase64: document.stateVectorBase64,
-                sequenceNumber: document.sequenceNumber,
-                updateBase64,
-                origin
-            })
+            const owner = { ...scope, userId: acceptedUpdate?.userId ?? scope.userId }
+            await this.withDocumentFiles(owner, () =>
+                provider.materializeDocument({
+                    ...providerContext(document.providerKey, document.resourceId, owner, 'materialize', document.id),
+                    documentId: document.id,
+                    stateBase64: document.stateBase64,
+                    stateVectorBase64: document.stateVectorBase64,
+                    sequenceNumber: document.sequenceNumber,
+                    updateBase64,
+                    origin
+                })
+            )
             await this.documentRepository.update(
                 { id: document.id, sequenceNumber: document.sequenceNumber },
                 {

@@ -11,6 +11,8 @@ jest.mock('@xpert-ai/contracts', () => {
     }
 })
 
+import { WorkspaceFilesRuntimeCapability, type IAgentMiddlewareContext } from '@xpert-ai/plugin-sdk'
+import { useMiddlewareRuntimeFixture } from './middleware-runtime/middleware-runtime.test-fixture'
 import { IWFNMiddleware, IXpertAgent, TXpertGraph, TXpertTeamNode, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
 import { createAgentMiddlewareEntries, getAgentMiddlewares, getRuntimeEnabledMiddlewareNodes } from './middleware'
 import { SKILLS_MIDDLEWARE_NAME } from '../../skill-package/types'
@@ -366,5 +368,61 @@ describe('getAgentMiddlewares', () => {
         expect(() => getRuntimeEnabledMiddlewareNodes(graph, { key: 'agent-1', options: {} } as IXpertAgent)).toThrow(
             'Node "agent-1" can connect to only one Skills Middleware node'
         )
+    })
+})
+
+describe('explicit Agent middleware runtime', () => {
+    const fixture = useMiddlewareRuntimeFixture()
+
+    it('passes the scoped files explicitly and leaves shared tools and hooks untouched', async () => {
+        const invoke = jest.fn()
+        const func = jest.fn()
+        const beforeModel = jest.fn()
+        const tool = { name: 'shared', invoke, func }
+        const nodes = [
+            {
+                key: 'example',
+                type: 'workflow',
+                position: { x: 0, y: 0 },
+                entity: {
+                    id: 'example',
+                    key: 'example',
+                    type: WorkflowNodeTypeEnum.MIDDLEWARE,
+                    provider: 'example'
+                } as IWFNMiddleware
+            }
+        ] as TXpertTeamNode[]
+        const registry = {
+            getSource: () => ({ kind: 'builtin' }),
+            get: () => ({
+                createMiddleware: async (_options: unknown, context: IAgentMiddlewareContext) => {
+                    await Promise.resolve()
+                    const files = context.runtime.capabilities!.require(WorkspaceFilesRuntimeCapability)
+                    expect(files.scope?.userId).toBe(context.userId)
+                    return { name: 'example', tools: [tool], beforeModel }
+                }
+            })
+        }
+        const build = (userId: string) => {
+            const runtime = fixture().service.createScopedApi({
+                tenantId: 'tenant',
+                organizationId: 'org',
+                userId,
+                xpertId: 'assistant',
+                catalog: 'xperts',
+                scopeId: 'assistant'
+            })
+            return createAgentMiddlewareEntries(
+                nodes,
+                registry as never,
+                { userId, runtime } as IAgentMiddlewareContext
+            )
+        }
+        for (const [{ middleware }] of await Promise.all([build('alice'), build('bob')])) {
+            expect(middleware.tools?.[0]).toBe(tool)
+            expect(middleware.beforeModel).toBe(beforeModel)
+        }
+        expect(tool.invoke).toBe(invoke)
+        expect(tool.func).toBe(func)
     })
 })

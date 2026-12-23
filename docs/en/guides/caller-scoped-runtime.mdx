@@ -15,6 +15,22 @@ A user can work on software delivery and bids in the same organization. The Loop
 
 Project reads require membership or an effective Assistant binding and match both the application key and the project type key. Separate applications can use the same type key. A project ID, filter or Assistant ID can only narrow the results. Nested calls retain all enclosing restrictions. Generic extensions without registered project types can check a single known project under their existing authority. They cannot enumerate the directory.
 
+## Declare a View's capability requirements
+
+List the business methods your Views need in the plugin's `permissions`. All Views in the same plugin share one declaration. This example requests access to the project list.
+
+```ts
+const permissions = [
+  { type: 'runtime', capability: ProjectAccessRuntimeCapability.id, operations: ['listReadable'] }
+] satisfies Permissions
+```
+
+The host validates and snapshots permissions before registration. Bundled and external plugins follow the same rules. For middleware, request both the resolver's `resolve` method and the business methods you call. Callback type, identity and resource permissions still limit access. Once you declare a `runtime` permission, unlisted methods are unavailable. An empty `permissions` array or operation list grants nothing. Invalid runtime entries prevent registration.
+
+Legacy plugins that omit `permissions` or only declare existing system permissions temporarily retain the business APIs allowed for the callback. Views cannot directly obtain general tokens, raw factories, model clients or identity delegation.
+
+In a View, look up business APIs on the injected registry during the callback. Agent middleware receives its own APIs through `context.runtime.capabilities`. Pass the required APIs to the services used by tools and hooks. Never retry a missing grant with worker authority. Independent queue consumers must validate the job identity and resource before binding their own scope.
+
 ## Read projects in a view
 
 The host supplies `runtime` as the optional fourth argument to `IXpertViewExtensionProvider.getViewData`. Pass `tenantId`, `organizationId` and `userId` from the callback context as `actor` to the following function. Return only the project fields the client needs. Keep capabilities on the server within the current invocation.

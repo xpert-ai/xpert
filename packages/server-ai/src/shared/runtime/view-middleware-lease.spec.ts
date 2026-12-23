@@ -78,7 +78,20 @@ function fixture() {
 describe('View middleware lifetime', () => {
     it('keeps ordinary plugin and host lifetimes independent, rejecting plugin scopes in a View', () => {
         const f = fixture()
-        expect(middlewareViewLease('plugin')).toBeUndefined()
+        const lease = middlewareViewLease('plugin')
+        if (!lease) throw new Error('Expected plugin guard')
+        const runtime = lease({
+            capabilities: f.registry,
+            createModelClient: jest.fn(),
+            wrapWorkflowNodeExecution: jest.fn()
+        })
+        const api = runtime.capabilities!.require(local)
+        f.invoke(() => {
+            expect(() => api.open()).toThrow(ForbiddenException)
+            expect(() => runtime.capabilities!.get(local)).toThrow(ForbiddenException)
+            expect(() => Reflect.apply(runtime.createModelClient, undefined, [])).toThrow(ForbiddenException)
+        })
+        expect(api.open().read()).toBe('ok')
         expect(middlewareViewLease('host')).toBeUndefined()
         f.invoke(() => expect(() => middlewareViewLease('plugin')).toThrow(ForbiddenException))
     })

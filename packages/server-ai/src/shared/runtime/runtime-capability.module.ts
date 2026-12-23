@@ -3,7 +3,7 @@ import { hostCapabilityBindings } from '../../runtime-bindings'
 import { CapabilityBindingRegistry } from './capability-binding-registry'
 import { VIEW_RUNTIME_FACTORY } from '@xpert-ai/server-core'
 import { RUNTIME_ROOT } from './runtime-root'
-import { compatibilityCapabilities, ScopedViewRuntimeFactory } from './caller-capabilities'
+import { ScopedViewRuntimeFactory } from './caller-capabilities'
 import { Global, Module } from '@nestjs/common'
 import { DiscoveryModule } from '@nestjs/core'
 import { DefaultRuntimeCapabilityRegistry, XPERT_RUNTIME_CAPABILITIES_TOKEN } from '@xpert-ai/plugin-sdk'
@@ -24,8 +24,8 @@ import { RuntimeCapabilityProviderExplorer } from './runtime-capability-provider
         },
         {
             provide: XPERT_RUNTIME_CAPABILITIES_TOKEN,
-            inject: [RUNTIME_ROOT, CapabilityBindingRegistry],
-            useFactory: compatibilityCapabilities
+            inject: [VIEW_RUNTIME_FACTORY],
+            useFactory: (views: ScopedViewRuntimeFactory) => views.registry()
         },
         { provide: VIEW_RUNTIME_FACTORY, useClass: ScopedViewRuntimeFactory }
     ],
