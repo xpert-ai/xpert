@@ -5,9 +5,12 @@ import { ForbiddenException, Injectable, Optional } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { HasProjectTaskConversationQuery } from '../xpert-project/queries/has-project-task-conversation.query'
 import { ChatConversationService } from './conversation.service'
+import type { ChatConversation } from './conversation.entity'
 import { directExternalAssistantIds } from '../xpert/shared/template/index'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 import { XpertProjectXpertBindingService } from '../xpert-project/services/project-xpert-binding.service'
+
+type ConversationAnchor = { threadId?: string; messageId?: string }
 
 @Injectable()
 export class WorkbenchAssistantConversationNavigationService {
@@ -22,12 +25,37 @@ export class WorkbenchAssistantConversationNavigationService {
     async resolve(
         conversationId: string,
         requesterXpertId: string,
-        anchor: { threadId?: string; messageId?: string } = {}
+        anchor: ConversationAnchor = {}
+    ): Promise<WorkbenchAssistantConversationResolution> {
+        const conversation = await this.conversationService.assertAccess(conversationId)
+        return this.resolveTarget(conversation, requesterXpertId, anchor, 'delegation')
+    }
+
+    // Project members can browse ordinary conversations across bound Assistants.
+    // This resolution must never be used to issue or revalidate a delegated credential.
+    async resolveProjectRead(
+        conversationId: string,
+        requesterXpertId: string,
+        projectId: string,
+        anchor: ConversationAnchor = {}
+    ) {
+        const conversation = await this.conversationService.assertAccess(conversationId)
+        if (!projectId || conversation.projectId !== projectId || conversation.purpose !== 'private') {
+            throw navigationDenied()
+        }
+        const resolution = await this.resolveTarget(conversation, requesterXpertId, anchor, 'project-read')
+        return { conversation, resolution }
+    }
+
+    private async resolveTarget(
+        conversation: ChatConversation,
+        requesterXpertId: string,
+        anchor: ConversationAnchor,
+        mode: 'project-read' | 'delegation'
     ): Promise<WorkbenchAssistantConversationResolution> {
         const normalizedRequesterXpertId = normalizeRequiredId(requesterXpertId)
-        const conversation = await this.conversationService.assertAccess(conversationId)
         const threadId = normalizeRequiredId(anchor.threadId ?? conversation.threadId)
-        if (anchor.threadId || anchor.messageId) {
+        if (mode === 'project-read' || anchor.threadId || anchor.messageId) {
             if (!this.threads) throw navigationDenied()
             const thread = await this.threads.requireByThreadId(threadId)
             if (thread.conversationId !== conversation.id) throw navigationDenied()
@@ -50,11 +78,20 @@ export class WorkbenchAssistantConversationNavigationService {
         const organizationId = normalizeOptionalId(conversation.organizationId)
         const xpertScope = { tenantId, organizationId }
 
+        let memberRead = false
         if (projectId) {
-            await Promise.all([
+            const [requester, target] = await Promise.all([
                 this.projectAccessService.assertCanReadXpert(projectId, normalizedRequesterXpertId),
                 this.projectAccessService.assertCanReadXpert(projectId, targetXpertId)
             ])
+            if (mode === 'project-read') {
+                if (
+                    requester.project.tenantId !== tenantId ||
+                    (requester.project.organizationId ?? null) !== organizationId
+                )
+                    throw navigationDenied()
+                memberRead = requester.role !== 'assistant' && target.role !== 'assistant'
+            }
         }
 
         const [requesterXpert, targetXpert] = await Promise.all([
@@ -66,7 +103,11 @@ export class WorkbenchAssistantConversationNavigationService {
         }
 
         const isExternalAssistant = !this.xpertBindingService.isSameXpert(requesterXpert, targetXpert)
-        if (isExternalAssistant && !(await this.isConnectedExternalAssistant(requesterXpert, targetXpert, projectId))) {
+        if (
+            isExternalAssistant &&
+            !memberRead &&
+            !(await this.isConnectedExternalAssistant(requesterXpert, targetXpert, projectId))
+        ) {
             const linkedTask =
                 projectId &&
                 (await this.queryBus.execute(

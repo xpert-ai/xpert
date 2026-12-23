@@ -402,6 +402,35 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
     expect(getRuntimeInput().assistantId?.()).toBe('assistant-1')
     expect(setThreadId).not.toHaveBeenCalledWith('canonical-thread-1')
   })
+  it('opens a directory conversation using the verified project and target without a delegated conversation', async () => {
+    const fixture = TestBed.createComponent(BosiConversationDetailComponent)
+    await settle(fixture)
+    jest.spyOn(fixture.componentInstance, 'openWorkbenchView').mockResolvedValue(true)
+    conversationService.resolveWorkbenchNavigation.mockReturnValue(
+      of({
+        conversationId: 'conversation',
+        threadId: 'thread',
+        xpertId: 'bound-assistant',
+        projectId: 'project',
+        isExternalAssistant: true
+      })
+    )
+    await fixture.componentInstance.openWorkbenchAssistantConversation(
+      { conversationId: 'conversation', projectId: 'project', threadId: 'thread' },
+      { viewKey: 'platform.project-list__list' }
+    )
+    await settle(fixture)
+    expect(conversationService.resolveWorkbenchNavigation).toHaveBeenCalledWith(
+      'conversation',
+      'assistant-1',
+      undefined,
+      expect.objectContaining({ projectId: 'project', threadId: 'thread' })
+    )
+    expect(getRuntimeInput().assistantId?.()).toBe('bound-assistant')
+    expect(getRuntimeInput().projectId?.()).toBe('project')
+    expect(getRuntimeInput().initialThread?.()).toBe('thread')
+    expect(getRuntimeInput().delegatedConversation?.()).toBeNull()
+  })
   it('restores the primary Assistant ChatKit when the host route changes', async () => {
     const setThreadId = jest.fn().mockResolvedValue(undefined)
     runtimeModule.injectHostedAssistantChatkitControl.mockReturnValueOnce(
