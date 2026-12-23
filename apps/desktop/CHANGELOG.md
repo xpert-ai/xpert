@@ -1,5 +1,21 @@
 # @xpert-ai/desktop
 
+## 0.7.2
+
+### Patch Changes
+
+- 82fcc75: Offer native Apple silicon updates when Bosi runs under Rosetta, including a DMG download for the current version.
+- 4bcdd71: Show installed application experts and support requesting, reviewing and managing usage access in Bosi.
+
+  Keep configuration, updates and reset previews in the installed app dialog and protect unsaved edits.
+
+- b8223da: Upgrade ChatKit UI and types to 0.33.1. Match plan approvals to their tool calls,
+  keep Workbench recovery available after project access is denied, and refresh
+  stale widgets without interrupting an active reply.
+- Updated dependencies [b8223da]
+  - @xpert-ai/contracts@3.44.2
+  - @xpert-ai/desktop-protocol@0.5.16
+
 ## 0.7.1
 
 ### Patch Changes

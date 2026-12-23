@@ -1,5 +1,15 @@
 # @xpert-ai/xpert-api
 
+## 3.44.2
+
+### Patch Changes
+
+- 79f7646: Protect pending decisions during chat admission and acknowledge trusted background events in the thread admission transaction.
+- b8223da: Upgrade ChatKit UI and types to 0.33.1. Match plan approvals to their tool calls,
+  keep Workbench recovery available after project access is denied, and refresh
+  stale widgets without interrupting an active reply.
+- f18bbf2: Authorize public assistant Workbench views and read actions against a linked public project. Require system plugin declarations and published features, then recheck project access before returning data.
+
 ## 3.44.1
 
 ### Patch Changes

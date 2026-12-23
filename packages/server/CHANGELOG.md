@@ -1,5 +1,16 @@
 # @xpert-ai/server-core
 
+## 3.44.2
+
+### Patch Changes
+
+- f18bbf2: Authorize public assistant Workbench views and read actions against a linked public project. Require system plugin declarations and published features, then recheck project access before returning data.
+- Updated dependencies [b8223da]
+    - @xpert-ai/contracts@3.44.2
+    - @xpert-ai/plugin-sdk@3.44.2
+    - @xpert-ai/server-common@3.44.2
+    - @xpert-ai/server-config@3.44.2
+
 ## 3.44.1
 
 ### Patch Changes
