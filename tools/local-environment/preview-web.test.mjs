@@ -4,6 +4,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { Server } from 'socket.io'
+import { io } from 'socket.io-client'
+import cloudProxy from '../../apps/cloud/proxy.conf.cjs'
 import { startPreview } from './preview-web.mjs'
 
 test('preview serves the built SPA and proxies API bodies and streaming responses', async (t) => {
@@ -38,6 +41,32 @@ test('preview serves the built SPA and proxies API bodies and streaming response
   assert.deepEqual(await result.json(), { method: 'POST', url: '/api/probe', body: 'local-payload' })
   assert.equal((await (await fetch(origin + '/oidc/discovery')).json()).url, '/oidc/discovery')
   assert.equal(await (await fetch(origin + '/api/events')).text(), 'data: first\n\ndata: second\n\n')
+})
+
+test('Cloud proxy upgrades same-origin Socket.IO connections to the sandbox terminal', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'xpert-terminal-preview-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  await writeFile(path.join(directory, 'index.html'), '<html></html>')
+  const api = createServer()
+  const sockets = new Server(api, { transports: ['websocket'] })
+  sockets.of('/sandbox-terminal')
+  await new Promise((resolve) => api.listen(0, '127.0.0.1', resolve))
+  const target = `http://127.0.0.1:${api.address().port}`
+  const proxy = Object.fromEntries(
+    Object.entries(cloudProxy).map(([route, options]) => [route, { ...options, target }])
+  )
+  const server = await startPreview({ directory, port: 0, proxy })
+  const client = io(`http://127.0.0.1:${server.httpServer.address().port}/sandbox-terminal`, {
+    transports: ['websocket'],
+    reconnection: false,
+    timeout: 3000
+  })
+  t.after(async () => {
+    client.close()
+    await new Promise((resolve) => sockets.close(resolve))
+    await server.close()
+  })
+  await new Promise((resolve, reject) => client.once('connect', resolve).once('connect_error', reject))
 })
 
 test('preview refuses a directory without a completed build', async () => {
