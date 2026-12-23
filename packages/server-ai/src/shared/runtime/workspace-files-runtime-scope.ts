@@ -1,8 +1,33 @@
 // Invariants: file references may narrow paths, but never replace the host-bound owner or catalog.
-import type { WorkspaceFileScope } from '@xpert-ai/plugin-sdk'
-import { BadRequestException } from '@nestjs/common'
+import type { ResourceScope } from './capability-binding-registry'
+import type { WorkspaceFilesApi, WorkspaceFileScope } from '@xpert-ai/plugin-sdk'
+import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { t } from 'i18next'
-import type { WorkspaceFilesRuntimeDefaults } from './workspace-files-runtime-capability.service'
+
+/**
+ * Runtime workspace defaults captured from the current Agent execution.
+ *
+ * These values let plugin code pass simple paths while the platform supplies
+ * tenant, user, project/Xpert scope, and sandbox workspace root information.
+ */
+export type WorkspaceFilesRuntimeDefaults = WorkspaceFileScope & {
+    conversationId?: string | null
+    workspaceRoot?: string | null
+    workspacePath?: string | null
+}
+
+/**
+ * Internal, server-only source evidence used by Sandbox Jobs when a system
+ * Runtime Provider supports read-only seekable inputs.
+ */
+export type WorkspaceReadOnlyFileSource = {
+    serverPath: string
+    hostPath: string
+    size: number
+    mtimeMs: number
+    device: number
+    inode: number
+}
 
 function normalizeOptionalString(value: unknown) {
     return typeof value === 'string' && value.trim() ? value.trim() : undefined
@@ -289,4 +314,19 @@ export function normalizeRequiredWorkspaceFilePath(value: unknown) {
         )
     }
     return normalized
+}
+
+export function resourceSnapshot(
+    files: WorkspaceFilesApi,
+    { projectId }: ResourceScope
+): Pick<WorkspaceFilesApi, 'uploadBuffer'> | undefined {
+    if (!projectId || !files.uploadBuffer) return
+    return {
+        uploadBuffer(input) {
+            const request = { ...input }
+            if (request.catalog !== 'projects' || request.projectId !== projectId || request.scopeId !== projectId)
+                throw new ForbiddenException()
+            return files.uploadBuffer(request)
+        }
+    }
 }

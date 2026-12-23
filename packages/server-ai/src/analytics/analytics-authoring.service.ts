@@ -1,8 +1,10 @@
+import { capabilityMethodFor } from '../shared/runtime/capability-method'
 import { ForbiddenException, HttpException, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
 import { z } from 'zod/v3'
-import { Integration } from '@xpert-ai/server-core'
+import { QueryBus } from '@nestjs/cqrs'
+import { ActorTokenRuntimeService, Integration, withAnalyticsActorToken } from '@xpert-ai/server-core'
 import { XpertToolsetCategoryEnum, type JSONValue } from '@xpert-ai/contracts'
 import {
     AnalyticsDefinitionAuthoringCapability,
@@ -39,6 +41,8 @@ const registrationSchema = selectionSchema
 const mcpSchema = z.object({ servers: z.record(z.unknown()).optional(), mcpServers: z.record(z.unknown()).optional() })
 type Candidate = AnalyticsAuthoringCandidate & { connection: AnalyticsAuthoringConnection }
 
+const CapabilityMethod = capabilityMethodFor(AnalyticsDefinitionAuthoringCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(AnalyticsDefinitionAuthoringCapability)
 export class AnalyticsAuthoringService implements AnalyticsDefinitionAuthoringApi {
@@ -49,7 +53,9 @@ export class AnalyticsAuthoringService implements AnalyticsDefinitionAuthoringAp
         @InjectRepository(Xpert) private readonly assistants: Repository<Xpert>,
         @InjectRepository(XpertToolset) private readonly toolsets: Repository<XpertToolset>,
         @InjectRepository(Integration) private readonly integrations: Repository<Integration>,
-        readonly sharing: AnalyticsDefinitionSharingService
+        readonly sharing: AnalyticsDefinitionSharingService,
+        private readonly queries: QueryBus,
+        private readonly tokens: ActorTokenRuntimeService
     ) {}
     private async authorize(scope: AnalyticsAuthoringScope) {
         const actor = await this.definitions.authorize(scope.actor)
@@ -141,6 +147,7 @@ export class AnalyticsAuthoringService implements AnalyticsDefinitionAuthoringAp
             }))
         })
     }
+    @CapabilityMethod({ access: 'read' })
     async catalog(scope: AnalyticsAuthoringScope) {
         await this.authorize(scope)
         const result: AnalyticsAuthoringCandidate[] = []
@@ -173,19 +180,42 @@ export class AnalyticsAuthoringService implements AnalyticsDefinitionAuthoringAp
         selection: AnalyticsAuthoringSelection,
         action: (
             selected: Awaited<ReturnType<AnalyticsAuthoringService['selected']>>,
-            context: AnalyticsAuthoringContext
+            invoke: <R>(callback: (context: AnalyticsAuthoringContext) => Promise<R>) => Promise<R>
         ) => Promise<T>
     ) {
         const selected = await this.selected(scope, selection)
         const controller = new AbortController(),
             timer = setTimeout(() => controller.abort(), 30000)
         try {
-            const result = await action(selected, {
-                ...scope,
-                connection: selected.candidate.connection,
+            const { connection } = selected.candidate
+            const context: AnalyticsAuthoringContext = {
+                actor: { ...scope.actor },
+                workspaceId: scope.workspaceId,
+                xpertId: scope.xpertId,
+                files: scope.files,
+                connection: { ...connection },
                 signal: controller.signal,
                 deadlineAt: Date.now() + 30000
-            })
+            }
+            const invoke = <R>(callback: (ctx: AnalyticsAuthoringContext) => Promise<R>) =>
+                withAnalyticsActorToken(
+                    this.providers,
+                    this.tokens,
+                    selected.provider,
+                    context,
+                    connection.kind === 'integration'
+                        ? {
+                              integrationId: connection.integrationId,
+                              queries: this.queries,
+                              revalidate: async () => {
+                                  const current = await this.selected(scope, selection)
+                                  if (current.provider !== selected.provider) throw definitionError('denied')
+                              }
+                          }
+                        : undefined,
+                    (actorToken) => callback(actorToken ? { ...context, actorToken } : context)
+                )
+            const result = await action(selected, invoke)
             controller.signal.throwIfAborted()
             await this.selected(scope, selection)
             if (Buffer.byteLength(JSON.stringify(result)) > 200000) throw definitionError('invalid')
@@ -198,20 +228,25 @@ export class AnalyticsAuthoringService implements AnalyticsDefinitionAuthoringAp
             controller.abort()
         }
     }
+    @CapabilityMethod({ access: 'read' })
     inspect(scope: AnalyticsAuthoringScope, selection: AnalyticsAuthoringSelection, input: Record<string, JSONValue>) {
-        return this.run(scope, selection, async ({ authoring }, context) => ({
+        return this.run(scope, selection, async ({ authoring }, invoke) => ({
             inspectSchema: authoring.inspectSchema,
             definitionSchema: authoring.definitionSchema,
             instructions: authoring.instructions,
-            metadata: await authoring.inspect(analyticsOptionsSchema.parse(input), context)
+            metadata: await invoke((context) => authoring.inspect(analyticsOptionsSchema.parse(input), context))
         }))
     }
+    @CapabilityMethod({ access: 'write' })
     async register(scope: AnalyticsAuthoringScope, original: AnalyticsDefinitionRegistration) {
         const input = registrationSchema.parse(original)
         const selection = { providerId: input.providerId, connectionKey: input.connectionKey }
-        return this.run(scope, selection, async ({ authoring }, context) => {
-            const options = analyticsOptionsSchema.parse(await authoring.prepare(input.definition, context))
-            context.signal.throwIfAborted()
+        return this.run(scope, selection, async ({ authoring }, invoke) => {
+            const options = await invoke(async (context) => {
+                const prepared = await authoring.prepare(input.definition, context)
+                context.signal.throwIfAborted()
+                return analyticsOptionsSchema.parse(prepared)
+            })
             await this.selected(scope, selection)
             const saved = await this.definitions.create(
                 { name: input.name, providerId: input.providerId, visibility: 'private', options },

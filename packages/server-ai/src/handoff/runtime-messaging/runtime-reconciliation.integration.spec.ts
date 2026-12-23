@@ -171,11 +171,12 @@ async function fixture(intent: TaskControlIntent = 'terminated') {
     const store = new MemoryInvocationStore()
     await store.insert({ invocation, providerSource })
     const runtime = new AgentInvocationRuntime(store, registry)
+    const capabilities = new DefaultRuntimeCapabilityRegistry()
     const factory = new AgentInvocationFactoryService(
         bindings,
         queries,
         runtime,
-        new DefaultRuntimeCapabilityRegistry(),
+        capabilities,
         new ManagedRuntimeService(bindings, registry, undefined, queries, undefined),
         { forScope: jest.fn() }
     )

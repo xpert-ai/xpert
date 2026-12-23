@@ -79,7 +79,7 @@ export class ProjectFilesRuntimeService implements ProjectFilesApi {
         return result
     }
 
-    @CapabilityMethod({ access: 'read' })
+    @CapabilityMethod({ access: 'read', resource: ['read', 'write'] })
     async read(input: ProjectFileScope & { path: string }) {
         const volume = await this.volume(input)
         return readWorkspaceFile(volume, input.path)
@@ -87,7 +87,7 @@ export class ProjectFilesRuntimeService implements ProjectFilesApi {
 
     /** Trusted native persistence: the host checks Project access and CAS, not provider-to-path ownership.
      * Adapters must authorize their resource; generic uploads/edits use the full ownership guard. */
-    @CapabilityMethod({ access: 'write' })
+    @CapabilityMethod({ access: 'write', resource: ['write'] })
     async write(input: ProjectFileScope & { path: string; buffer: Buffer; expectedHash: string | null }) {
         return this.writeFile(input, false)
     }

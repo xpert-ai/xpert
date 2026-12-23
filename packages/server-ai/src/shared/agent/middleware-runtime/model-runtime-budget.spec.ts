@@ -5,7 +5,7 @@ import { CommandBus } from '@nestjs/cqrs'
 import { BaseCallbackHandler } from '@langchain/core/callbacks/base'
 import { AiModelTypeEnum, AiProviderRole } from '@xpert-ai/contracts'
 import type { TChatModelOptions, TLLMUsage } from '@xpert-ai/plugin-sdk'
-import { AgentMiddlewareModelRuntimeService } from './model-runtime.service'
+import { ModelRuntimeService } from '../../runtime/model-runtime.service'
 import { FakeStreamingChatModel } from '../fake-streaming-chat-model'
 import { CopilotGetOneQuery } from '../../../copilot/queries/get-one.query'
 import { GetCopilotProviderModelQuery } from '../../../copilot-provider/queries/get-model.query'
@@ -48,13 +48,7 @@ describe('middleware-created native LLM budget wiring', () => {
                 throw Error('Unexpected query')
             })
         }
-        const service = new AgentMiddlewareModelRuntimeService(
-            commands,
-            queries as never,
-            {} as never,
-            {} as never,
-            {} as never
-        )
+        const service = new ModelRuntimeService(commands, queries as never, {} as never, {} as never, {} as never)
         const scope = {
             tenantId: randomUUID(),
             organizationId: randomUUID(),

@@ -1,6 +1,5 @@
 import { createRuntimeCapability } from '../../core/runtime-capability'
 import type { AgentInvocation, AgentInvocationRequest, AgentJson, AgentTarget } from './types'
-import type { RuntimeIdentityScope } from '../../runtime/runtime-scope'
 import type { TaskWaitRequest, TaskWaitResult } from './task-wait'
 import type { ConversationResourceCard } from '@xpert-ai/contracts'
 
@@ -34,15 +33,4 @@ export interface AgentInvocationApi {
 export const AgentInvocationRuntimeCapability = createRuntimeCapability<AgentInvocationApi>(
   'platform.agent_invocation',
   { description: 'Scoped, versioned Agent invocation and lifecycle control' }
-)
-
-/** Trusted host factory; scope must come from authenticated context, not model arguments. */
-export interface AgentRuntimeFactory {
-  /** Create an API per caller/execution. Do not cache it as a global singleton. */
-  createScopedApi(scope: RuntimeIdentityScope): AgentInvocationApi
-}
-
-/** Platform factory capability. The wire key is stable across SDK naming changes. */
-export const AgentRuntimeFactoryCapability = createRuntimeCapability<AgentRuntimeFactory>(
-  'platform.agent_invocation.factory'
 )

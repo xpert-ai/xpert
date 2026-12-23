@@ -6,7 +6,12 @@ import {
     type ArtifactVersionContext,
     type IArtifactTypeProvider
 } from '@xpert-ai/plugin-sdk'
-import { AnalyticsRuntimeService, createExecutionIdentity, runWithExecutionIdentity } from '@xpert-ai/server-core'
+import {
+    ActorTokenRuntimeService,
+    AnalyticsRuntimeService,
+    createExecutionIdentity,
+    runWithExecutionIdentity
+} from '@xpert-ai/server-core'
 import { Artifact } from '../entities'
 import { ArtifactUseGrant } from '../use-grants/artifact-use-grant.entity'
 import { DelegatedResourceAnalysisService } from './delegated-resource-analysis.service'
@@ -135,12 +140,12 @@ function fixture(execution: ResourceAnalysisPolicy['execution'] = 'delegated_res
         execute,
         authorizeGroupSharing: share
     }
-    let bindingHandler: GroupAnalyticsBindingHandler
     const runtime = new AnalyticsRuntimeService(
         { list: () => [provider] } as never,
         [{ kind: 'definition', list: async () => [], resolve }],
         { execute: (command: GroupAnalyticsBindingCommand) => bindingHandler.execute(command) } as never,
-        { execute: jest.fn() } as never
+        { execute: jest.fn() } as never,
+        new ActorTokenRuntimeService()
     )
     const restore = jest.fn(async (command: ResolveExecutionIdentityCommand) => {
         expect(command.actor).toEqual({ ...issuer, kind: 'user' })
@@ -170,7 +175,7 @@ function fixture(execution: ResourceAnalysisPolicy['execution'] = 'delegated_res
         expect(command.approvedById).toBe(issuer.userId)
         return resolvedSource
     })
-    bindingHandler = new GroupAnalyticsBindingHandler(analysis, { execute: definition } as never)
+    const bindingHandler = new GroupAnalyticsBindingHandler(analysis, { execute: definition } as never)
     return { analysis, grant, execute, share, restore, definition, recheck, sourceRecheck }
 }
 

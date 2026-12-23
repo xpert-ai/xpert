@@ -93,6 +93,11 @@ import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-file
         ...SKILL_ASSISTANT_ADAPTERS,
         ...SKILL_PIPELINE_ADAPTERS
     ],
-    exports: [SkillGovernanceService, SkillImprovementService]
+    exports: [
+        SkillGovernanceService,
+        SkillImprovementService,
+        SkillManagementRuntimeService,
+        SkillEngineeringRuntimeService
+    ]
 })
 export class SkillGovernanceModule {}

@@ -28,7 +28,10 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
         getOrganizationId: () => 'org-1'
     }
 }))
-jest.mock('@xpert-ai/server-core', () => jest.requireActual('../../../../server/src/plugin/types'))
+jest.mock('@xpert-ai/server-core', () => ({
+    ...jest.requireActual('../../../../server/src/plugin/capability-method'),
+    ...jest.requireActual('../../../../server/src/plugin/types')
+}))
 jest.mock('../../xpert-project/services/project-purge.service', () => ({ XpertProjectPurgeService: class {} }))
 jest.mock('../../xpert/model-selection/assistant-model-selection.service', () => ({
     AssistantModelSelectionService: class {}

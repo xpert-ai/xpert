@@ -1,5 +1,6 @@
 // One coordinator owns every strategy's candidate, assessment, approval and publication intent.
 // Provider writes remain idempotent across a committed write and a failed platform receipt.
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { createHash, randomUUID } from 'crypto'
 import { Inject, Injectable, Optional, Logger } from '@nestjs/common'
 import { InjectDataSource } from '@nestjs/typeorm'
@@ -44,6 +45,8 @@ export const CHANGE_QUEUE = {
     jobName: 'change_preparation'
 }
 
+const CapabilityMethod = capabilityMethodFor(EvolutionChangeRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(EvolutionChangeRuntimeCapability)
 export class EvolutionChangeService implements EvolutionChangeRuntimeApi {
@@ -62,6 +65,7 @@ export class EvolutionChangeService implements EvolutionChangeRuntimeApi {
     ) {}
 
     /** A caller-owned transaction must defer dispatch until its domain links have committed. */
+    @CapabilityMethod({ access: 'write' })
     async prepare(input: SubmitEvolutionChange, options: { defer?: boolean; manager?: EntityManager } = {}) {
         if (options.manager && !options.defer) changeError('transaction_requires_deferred_dispatch')
         this.checkIdentity(input)
@@ -155,10 +159,12 @@ export class EvolutionChangeService implements EvolutionChangeRuntimeApi {
         if (['preparing', 'failed'].includes(change.status)) await this.enqueue(input, change)
     }
 
+    @CapabilityMethod({ access: 'read' })
     async get(input: EvolutionChangeIdentity & { changeId: string }) {
         this.checkIdentity(input)
         return this.present(input, await this.records.read(this.db.manager, input, input.changeId))
     }
+    @CapabilityMethod({ access: 'read' })
     async list(input: EvolutionChangeIdentity & { targetId?: string; requestId?: string }) {
         this.checkIdentity(input)
         return Promise.all((await this.records.list(input)).map((change) => this.present(input, change)))
@@ -346,6 +352,7 @@ export class EvolutionChangeService implements EvolutionChangeRuntimeApi {
         }
     }
 
+    @CapabilityMethod({ access: 'write' })
     async decide(input: Parameters<EvolutionChangeRuntimeApi['decide']>[0]) {
         const actor = this.human(input)
         if (!['approved', 'rejected'].includes(input.decision) || !input.reason?.trim())
@@ -422,6 +429,7 @@ export class EvolutionChangeService implements EvolutionChangeRuntimeApi {
         })
     }
 
+    @CapabilityMethod({ access: 'write' })
     async publish(input: Parameters<EvolutionChangeRuntimeApi['publish']>[0]) {
         const actor = this.human(input)
         await this.db.transaction(async (manager) => {

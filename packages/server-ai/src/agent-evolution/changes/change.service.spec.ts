@@ -25,6 +25,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
     MANAGED_QUEUE_SERVICE_TOKEN: 'queue'
 }))
 jest.mock('@xpert-ai/server-core', () => ({
+    ...jest.requireActual('../../../../server/src/plugin/capability-method'),
     RequestContext: {
         currentTenantId: () => 'tenant',
         getOrganizationId: () => 'org',

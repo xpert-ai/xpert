@@ -6,7 +6,7 @@ import { XpertWorkspaceModule } from '../xpert-workspace/workspace.module'
 import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { AnalyticsModule, Integration, UserOrganizationModule } from '@xpert-ai/server-core'
+import { ActorTokenRuntimeModule, AnalyticsModule, Integration, UserOrganizationModule } from '@xpert-ai/server-core'
 import { ArtifactsModule } from '../artifacts'
 import { AnalyticsDefinition, AnalyticsDefinitionVersion } from './analytics-definition.entity'
 import { AnalyticsDefinitionService } from './analytics-definition.service'
@@ -21,6 +21,7 @@ import {
     imports: [
         CqrsModule,
         XpertWorkspaceModule,
+        ActorTokenRuntimeModule,
         AnalyticsModule,
         UserOrganizationModule,
         ArtifactsModule,

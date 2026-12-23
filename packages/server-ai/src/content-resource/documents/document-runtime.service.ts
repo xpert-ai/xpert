@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { Injectable } from '@nestjs/common'
 import {
     ContentDocumentsRuntimeCapability,
@@ -13,10 +14,13 @@ import { ContentDocumentComments } from './document-comments.service'
 import { ContentDocumentLocations } from './document-location.service'
 import { ContentDocumentHierarchy } from './document-hierarchy.service'
 
+const CapabilityMethod = capabilityMethodFor(ContentDocumentsRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(ContentDocumentsRuntimeCapability)
 export class ContentDocumentsRuntimeService implements ContentDocumentsApi {
-    validateImport: ContentDocumentsApi['validateImport'] = async (input) => {
+    @CapabilityMethod({ access: 'read' })
+    async validateImport(input: Parameters<ContentDocumentsApi['validateImport']>[0]) {
         await this.documents.access.check(input)
         this.documents.models.getTextModel(input.modelKey, input.actor.organizationId).initialize(input.markdown)
     }
@@ -29,18 +33,40 @@ export class ContentDocumentsRuntimeService implements ContentDocumentsApi {
         private readonly pages: ContentDocumentHierarchy,
         private readonly providers: ContentResourceProviderRegistry
     ) {}
-    hierarchy: ContentDocumentsApi['hierarchy'] = (input) => this.pages.hierarchy(input)
-    createChild: ContentDocumentsApi['createChild'] = (input) => this.pages.createChild(input)
-    list: ContentDocumentsApi['list'] = (input) => this.documents.list(input)
-    move: ContentDocumentsApi['move'] = (input) => this.locations.move(input)
+    @CapabilityMethod({ access: 'read' })
+    hierarchy(input: Parameters<ContentDocumentsApi['hierarchy']>[0]) {
+        return this.pages.hierarchy(input)
+    }
+    @CapabilityMethod({ access: 'write' })
+    createChild(input: Parameters<ContentDocumentsApi['createChild']>[0]) {
+        return this.pages.createChild(input)
+    }
+    @CapabilityMethod({ access: 'read' })
+    list(input: Parameters<ContentDocumentsApi['list']>[0]) {
+        return this.documents.list(input)
+    }
+    @CapabilityMethod({ access: 'write' })
+    move(input: Parameters<ContentDocumentsApi['move']>[0]) {
+        return this.locations.move(input)
+    }
     restore: ContentDocumentsApi['restore'] = (input) => this.lifecycle.restore(input)
     reconcile: ContentDocumentsApi['reconcile'] = (input) => this.lifecycle.reconcile(input)
-    setDeleted: ContentDocumentsApi['setDeleted'] = (input) => this.lifecycle.setDeleted(input)
-    comments: ContentDocumentsApi['comments'] = (input) => this.threads.comments(input)
+    @CapabilityMethod({ access: 'write' })
+    setDeleted(input: Parameters<ContentDocumentsApi['setDeleted']>[0]) {
+        return this.lifecycle.setDeleted(input)
+    }
+    @CapabilityMethod({ access: 'read' })
+    comments(input: Parameters<ContentDocumentsApi['comments']>[0]) {
+        return this.threads.comments(input)
+    }
     comment: ContentDocumentsApi['comment'] = (input) => this.threads.comment(input)
     resolveComment: ContentDocumentsApi['resolveComment'] = (input) => this.threads.resolveComment(input)
-    register: ContentDocumentsApi['register'] = (input) => this.documents.register(input)
-    get: ContentDocumentsApi['get'] = async (input) => {
+    @CapabilityMethod({ access: 'write' })
+    register(input: Parameters<ContentDocumentsApi['register']>[0]) {
+        return this.documents.register(input)
+    }
+    @CapabilityMethod({ access: 'read' })
+    async get(input: Parameters<ContentDocumentsApi['get']>[0]) {
         const published = await publishedDocument(this.documents.store, this.providers, input)
         if (!published) return this.documents.get(input)
         const { document, markdown } = published
@@ -56,13 +82,34 @@ export class ContentDocumentsRuntimeService implements ContentDocumentsApi {
             externalChange: false
         }
     }
-    session: ContentDocumentsApi['session'] = (input) => this.documents.session(input)
-    update: ContentDocumentsApi['update'] = (input) => this.documents.update(input)
-    history: ContentDocumentsApi['history'] = (input) => this.documents.history(input)
-    preview: ContentDocumentsApi['preview'] = (input) => this.documents.preview(input)
-    checkpoint: ContentDocumentsApi['checkpoint'] = (input) => this.documents.checkpoint(input)
-    relocate: ContentDocumentsApi['relocate'] = (input) => this.documents.relocate(input)
-    proposals: ContentDocumentsApi['proposals'] = (input) => this.review.proposals(input)
+    @CapabilityMethod({ access: 'write' })
+    session(input: Parameters<ContentDocumentsApi['session']>[0]) {
+        return this.documents.session(input)
+    }
+    @CapabilityMethod({ access: 'write' })
+    update(input: Parameters<ContentDocumentsApi['update']>[0]) {
+        return this.documents.update(input)
+    }
+    @CapabilityMethod({ access: 'read' })
+    history(input: Parameters<ContentDocumentsApi['history']>[0]) {
+        return this.documents.history(input)
+    }
+    @CapabilityMethod({ access: 'read' })
+    preview(input: Parameters<ContentDocumentsApi['preview']>[0]) {
+        return this.documents.preview(input)
+    }
+    @CapabilityMethod({ access: 'write' })
+    checkpoint(input: Parameters<ContentDocumentsApi['checkpoint']>[0]) {
+        return this.documents.checkpoint(input)
+    }
+    @CapabilityMethod({ access: 'write' })
+    relocate(input: Parameters<ContentDocumentsApi['relocate']>[0]) {
+        return this.documents.relocate(input)
+    }
+    @CapabilityMethod({ access: 'read' })
+    proposals(input: Parameters<ContentDocumentsApi['proposals']>[0]) {
+        return this.review.proposals(input)
+    }
     propose: ContentDocumentsApi['propose'] = (input) => this.review.propose(input)
     decide: ContentDocumentsApi['decide'] = (input) => this.review.decide(input)
 }

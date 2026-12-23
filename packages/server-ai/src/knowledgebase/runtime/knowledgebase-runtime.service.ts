@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { Injectable } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import {
@@ -20,6 +21,8 @@ import type { KnowledgebaseQuery, KnowledgebaseGetInput, KnowledgebaseAccessInpu
 import { KnowledgebaseCatalogService } from '../catalog/knowledgebase-catalog.service'
 import { normalizeOptionalString } from '../../shared/runtime/runtime-input'
 
+const CapabilityMethod = capabilityMethodFor(KnowledgebaseRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(KnowledgebaseRuntimeCapability)
 export class KnowledgebaseRuntimeService implements KnowledgebaseApi {
@@ -29,19 +32,23 @@ export class KnowledgebaseRuntimeService implements KnowledgebaseApi {
         private readonly catalog: KnowledgebaseCatalogService
     ) {}
 
+    @CapabilityMethod({ access: 'read' })
     query(input: KnowledgebaseQuery) {
         return this.catalog.query(input)
     }
 
+    @CapabilityMethod({ access: 'read' })
     get(input: KnowledgebaseGetInput) {
         return this.catalog.get(input)
     }
 
+    @CapabilityMethod({ access: 'read' })
     getAccess(input: KnowledgebaseAccessInput) {
         return this.catalog.getAccess(input)
     }
 
     /** @deprecated Use query for new integrations; preserve this method's legacy behavior. */
+    @CapabilityMethod({ access: 'read' })
     async list(input: KnowledgebaseListInput = {}): Promise<KnowledgebaseListItem[]> {
         const workspaceId = normalizeOptionalString(input.workspaceId)
         if (!workspaceId && input.scope !== 'tenant') {
@@ -58,6 +65,7 @@ export class KnowledgebaseRuntimeService implements KnowledgebaseApi {
         )
     }
 
+    @CapabilityMethod({ access: 'read' })
     async search(input: KnowledgebaseSearchInput): Promise<KnowledgebaseSearchResult> {
         return this.queryBus.execute(
             new KnowledgeSearchQuery({
@@ -76,10 +84,12 @@ export class KnowledgebaseRuntimeService implements KnowledgebaseApi {
         )
     }
 
+    @CapabilityMethod({ access: 'write' })
     async writeChunk(input: KnowledgebaseWriteChunkInput): Promise<KnowledgebaseWriteChunkResult> {
         return this.commandBus.execute(new WriteAgentKnowledgeChunkCommand(input))
     }
 
+    @CapabilityMethod({ access: 'write' })
     async deleteChunks(input: KnowledgebaseDeleteChunksInput): Promise<KnowledgebaseDeleteChunksResult> {
         return this.commandBus.execute(new DeleteAgentKnowledgeChunksCommand(input))
     }

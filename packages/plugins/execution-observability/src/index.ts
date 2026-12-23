@@ -1,3 +1,4 @@
+import { permissions } from './permissions'
 import { XpertServerPlugin, type XpertPlugin } from '@xpert-ai/plugin-sdk'
 import { z } from 'zod/v3'
 import manifest from '../package.json'
@@ -14,6 +15,7 @@ import { NAMESPACE, FEATURE, ICON, APP_COVER, label } from './constants'
 export class ExecutionObservabilityPlugin {}
 
 const plugin: XpertPlugin = {
+  permissions,
   meta: {
     name: manifest.name,
     version: manifest.version,

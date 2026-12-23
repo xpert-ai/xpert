@@ -26,14 +26,3 @@ export const ActorTokenRuntimeCapability = createRuntimeCapability<ActorTokenApi
 
 /** Host-defined delegation claims are fixed when the API is created. */
 export type ActorTokenRuntimeScope = RuntimeIdentityScope & { act?: ActorTokenAct }
-
-export interface ActorTokenRuntimeFactory {
-  /** Create one independent token cache for a host-authorized caller/execution. */
-  createScopedApi(scope: ActorTokenRuntimeScope): ActorTokenApi
-}
-
-/** Platform registry entry. The operation capability above is bound only inside a caller runtime. */
-export const ActorTokenRuntimeFactoryCapability = createRuntimeCapability<ActorTokenRuntimeFactory>(
-  'platform.actor-token.factory',
-  { description: 'Create an actor-token API with host-bound identity, delegation claims and an isolated token cache.' }
-)

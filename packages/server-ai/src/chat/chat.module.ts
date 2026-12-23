@@ -23,7 +23,7 @@ import {
 } from './video-generation-permission'
 import { VideoGenerationService } from './video-generation.service'
 import { XpertAgentModule } from '../xpert-agent/xpert-agent.module'
-import { AgentMiddlewareRuntimeModule } from '../shared/agent/middleware-runtime'
+import { RuntimeModule } from '../shared/runtime/runtime.module'
 
 @Module({
     imports: [
@@ -35,7 +35,7 @@ import { AgentMiddlewareRuntimeModule } from '../shared/agent/middleware-runtime
         XpertToolsetModule,
         XpertProjectModule,
         forwardRef(() => XpertAgentModule),
-        AgentMiddlewareRuntimeModule,
+        RuntimeModule,
         XpertModule
     ],
     controllers: [ChatController],

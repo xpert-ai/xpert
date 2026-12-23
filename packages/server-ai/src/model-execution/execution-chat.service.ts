@@ -8,7 +8,7 @@ import type { Response } from 'express'
 import { executeGatewayChat } from '../model-gateway/chat-execution'
 import type { GatewayChatWriter } from '../model-gateway/chat-writer'
 import { assertRequestCapabilities, type OpenAIChatRequest } from '../model-gateway/openai-adapter'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/middleware-runtime.service'
+import { ModelRuntimeService } from '../shared/runtime/model-runtime.service'
 import { runWithCapturedRequestContext } from '../shared/request-context'
 import { AssistantExecutionPolicyService } from './assistant-execution-policy.service'
 import { ModelExecutionAdmissionService } from './execution-admission.service'
@@ -24,7 +24,7 @@ export class ModelExecutionChatService {
         private readonly grants: ModelExecutionGrantService,
         private readonly admission: ModelExecutionAdmissionService,
         private readonly assistants: AssistantExecutionPolicyService,
-        private readonly runtime: AgentMiddlewareRuntimeService,
+        private readonly runtime: ModelRuntimeService,
         private readonly metering: ModelExecutionMeteringService
     ) {}
     async execute(input: {

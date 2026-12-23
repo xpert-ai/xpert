@@ -80,7 +80,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
         private readonly authorization: AuthorizationService
     ) {}
 
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
+    @CapabilityMethod({ access: 'read', maxArgs: 2 })
     async list(context: ProjectPipelineContext, input: { after?: string; limit?: number; search?: string } = {}) {
         await resolveTaskReadAccess(this.access, context, this.authorization)
         const limit = Math.min(100, Math.max(1, input.limit ?? 30))
@@ -98,7 +98,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
         return { items: rows.slice(0, limit).map(summary), next: rows.length > limit ? rows[limit - 1].id : null }
     }
 
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 3 })
+    @CapabilityMethod({ access: 'read', maxArgs: 3 })
     async graph(
         context: ProjectPipelineContext,
         instanceId: string,
@@ -487,7 +487,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
         return { graph: result, clock: saved.clock }
     }
 
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 3 })
+    @CapabilityMethod({ access: 'read', maxArgs: 3 })
     async rounds(context: ProjectPipelineContext, instanceId: string, input: { after?: string; limit?: number } = {}) {
         await resolveTaskReadAccess(this.access, context, this.authorization)
         const scope = projectionScope(context)

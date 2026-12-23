@@ -92,11 +92,14 @@ export class ExecutionObservationViewProvider implements IXpertViewExtensionProv
     ]
   }
 
-  private async api(context: XpertResolvedViewHostContext, viewKey: string) {
+  private async resolve(context: XpertResolvedViewHostContext, viewKey: string) {
     if (viewKey !== VIEW_KEY) throw new ForbiddenException()
-    const resolved = await this.capabilities
+    return this.capabilities
       .require(ViewMiddlewareRuntimeCapability)
       .resolve({ context, provider: PROVIDER, requiredFeature: FEATURE })
+  }
+  private async api(context: XpertResolvedViewHostContext, viewKey: string) {
+    const resolved = await this.resolve(context, viewKey)
     const api = resolved.context.runtime?.capabilities?.require(ExecutionObservabilityRuntimeCapability)
     if (!api) throw new ForbiddenException()
     return api
@@ -179,7 +182,7 @@ export class ExecutionObservationViewProvider implements IXpertViewExtensionProv
   }
 
   async getRemoteComponentEntry(context: XpertResolvedViewHostContext, viewKey: string) {
-    await this.api(context, viewKey)
+    await this.resolve(context, viewKey)
     // Local plugin discovery can load TypeScript directly; packaged builds live at the package root.
     const root = join(extname(__filename) === '.ts' ? dirname(__dirname) : __dirname, 'remote-components', 'timeline')
     const packageFile = (name: string, file: string) =>

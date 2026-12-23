@@ -205,9 +205,7 @@ export class ToolImageArtifacts implements ToolImagesApi {
                     content: JSON.stringify({
                         code: failure.code,
                         causeCode: failure.causeCode,
-                        message: t('server-ai:ToolImage.UnavailableForInspection', {
-                            defaultValue: 'The image could not be loaded or verified for visual inspection.'
-                        }),
+                        message: failure.message,
                         observationUnavailable: true,
                         operationReceipt: hasLegacyImageContent(message) ? undefined : message.content,
                         nextStep:
@@ -221,9 +219,10 @@ export class ToolImageArtifacts implements ToolImagesApi {
             .flatMap((message) => {
                 try {
                     const presentation = parsePresentation(message.artifact)
-                    if (!presentation || hasLegacyImageContent(message)) throw unavailableImage()
+                    if (!presentation || hasLegacyImageContent(message)) throw unavailableImage('invalid_output')
                     const summary = imageToolMessageForModel(message, presentation)
-                    if (typeof summary.content !== 'string' || !summary.content.trim()) throw unavailableImage()
+                    if (typeof summary.content !== 'string' || !summary.content.trim())
+                        throw unavailableImage('invalid_output')
                     return [{ message, summary: summary.content, attachments: presentation.attachments }]
                 } catch (error) {
                     report(message, error)
@@ -354,10 +353,10 @@ export class ToolImageArtifacts implements ToolImagesApi {
             !version.size ||
             version.size > MAX_IMAGE_BYTES
         )
-            throw unavailableImage()
+            throw unavailableImage('verification_failed')
         const { buffer } = await this.files.readRuntimeBuffer(version.workspaceFileRef)
         if (buffer.length !== version.size || buffer.length > MAX_IMAGE_BYTES || hash(buffer) !== attachment.sha256) {
-            throw unavailableImage()
+            throw unavailableImage('verification_failed')
         }
         return buffer
     }
@@ -416,14 +415,22 @@ function invalidImage() {
         })
     )
 }
-function unavailableImage() {
-    return new ImagePreparationError(
-        'tool_image_unavailable',
-        t('server-ai:Error.ToolImageUnavailable', {
-            defaultValue:
-                'The tool image is unavailable in this conversation or its content has changed. Call the image tool again.'
-        })
-    )
+function unavailableImage(
+    reason: 'invalid_output' | 'verification_failed' | 'unavailable_reference' = 'unavailable_reference'
+) {
+    const message =
+        reason === 'invalid_output'
+            ? t('server-ai:Error.ToolImageOutputInvalid', {
+                  defaultValue: 'The image tool did not return a valid image attachment and summary.'
+              })
+            : reason === 'verification_failed'
+              ? t('server-ai:Error.ToolImageVerificationFailed', {
+                    defaultValue: 'The image version or file contents failed verification. Request a new image.'
+                })
+              : t('server-ai:Error.ToolImageUnavailable', {
+                    defaultValue: 'The image reference is missing or inaccessible in this conversation.'
+                })
+    return new ImagePreparationError('tool_image_unavailable', message, reason)
 }
 
 class ImagePreparationError extends BadRequestException {

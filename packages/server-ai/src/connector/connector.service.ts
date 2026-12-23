@@ -1,4 +1,3 @@
-import { RuntimeCapabilityProvider } from '../shared/runtime/runtime-capability-provider.decorator'
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'crypto'
 import {
     BadRequestException,
@@ -17,12 +16,10 @@ import { environment } from '@xpert-ai/server-config'
 import { t } from 'i18next'
 import {
     assertConnectorDefinition,
-    ConnectorRuntimeFactoryCapability,
     getConnectorAuthorizationModes,
     getConnectorAuthMethods
 } from '@xpert-ai/plugin-sdk'
 import type {
-    ConnectorRuntimeFactory,
     ConnectorRuntimeScope,
     SelectedRuntimeConnectorBinding,
     ConnectorAuthorizationMode,
@@ -176,8 +173,7 @@ type ConnectorProviderSelectOption = {
 const DEFAULT_STATE_TTL_MS = 10 * 60 * 1000
 
 @Injectable()
-@RuntimeCapabilityProvider(ConnectorRuntimeFactoryCapability)
-export class ConnectorService implements ConnectorRuntimeFactory {
+export class ConnectorService {
     private readonly encryptionKey = environment.secretsEncryptionKey
 
     constructor(

@@ -34,7 +34,7 @@ function isCatalogAvatar(url: string | undefined) {
   selector: 'emoji-avatar',
   hostDirectives: [NgxControlValueAccessor],
   template: `@if (resolvedAvatar()?.url) {
-      <img class="max-h-full" [src]="resolvedAvatar()?.url" [alt]="alt()" />
+      <img class="h-full w-full object-cover" [src]="resolvedAvatar()?.url" [alt]="alt()" />
     } @else if (emoji()?.emoji) {
       <div
         class="emoji-container flex justify-center items-center w-full h-full"

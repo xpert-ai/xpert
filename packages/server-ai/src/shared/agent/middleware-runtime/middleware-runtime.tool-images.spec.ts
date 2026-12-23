@@ -1,43 +1,28 @@
 import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons'
-import {
-    ActorTokenRuntimeFactoryCapability,
-    ConnectorRuntimeFactoryCapability,
-    DefaultRuntimeCapabilityRegistry,
-    KnowledgeDocumentVisualAssetsRuntimeFactoryCapability,
-    ToolImagesRuntimeCapability
-} from '@xpert-ai/plugin-sdk'
-import { AgentMiddlewareRuntimeService } from './middleware-runtime.service'
+import { DefaultRuntimeCapabilityRegistry, ToolImagesRuntimeCapability } from '@xpert-ai/plugin-sdk'
+import { RuntimeService } from '../../runtime/runtime.service'
 
 function fixture() {
     const platform = new DefaultRuntimeCapabilityRegistry()
-    platform.register(ActorTokenRuntimeFactoryCapability, { createScopedApi: () => ({ getToken: jest.fn() }) })
-    platform.register(ConnectorRuntimeFactoryCapability, {
-        createScopedApi: () => ({ getConnector: jest.fn() }),
-        resolveSelectedRuntimeBindings: jest.fn()
-    })
-    platform.register(KnowledgeDocumentVisualAssetsRuntimeFactoryCapability, {
-        createScopedApi: () => ({
-            issueCandidates: jest.fn(),
-            prepareImages: jest.fn(),
-            consumeImageBatch: jest.fn(),
-            discardImageBatch: jest.fn()
-        })
-    })
     const files = { createScopedApi: jest.fn(() => ({ readRuntimeBuffer: jest.fn(), writeRuntimeBuffer: jest.fn() })) }
     const artifacts = { createScopedApi: jest.fn(() => ({})) }
-    const runtime = Reflect.construct(AgentMiddlewareRuntimeService, [
+    const runtime = Reflect.construct(RuntimeService, [
         {},
         { createScopedApi: () => ({}) },
         files,
         artifacts,
         { createScopedApi: () => ({}) },
         platform,
+        { createScopedApi: jest.fn() },
+        { createScopedApi: jest.fn(), resolveSelectedRuntimeBindings: jest.fn() },
+        { createScopedApi: jest.fn() },
+        { createScopedApi: jest.fn() },
         { createScopedApi: () => ({}) },
         { forView: () => undefined },
         { forTurn: () => undefined },
         {},
         { createScopedApi: jest.fn() }
-    ]) as AgentMiddlewareRuntimeService
+    ]) as RuntimeService
     return { runtime, files, artifacts }
 }
 

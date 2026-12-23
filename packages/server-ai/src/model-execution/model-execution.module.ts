@@ -22,7 +22,7 @@ import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { Copilot } from '../copilot/copilot.entity'
 import { ModelAccessModule } from '../model-access/model-access.module'
 import { ModelGatewayCall } from '../model-gateway/model-gateway-call.entity'
-import { AgentMiddlewareRuntimeModule } from '../shared/agent/middleware-runtime'
+import { ModelRuntimeModule } from '../shared/runtime/model-runtime.module'
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { AssistantUserPreference } from '../xpert/user-preferences/index'
 import { AssistantExecutionPolicyService } from './assistant-execution-policy.service'
@@ -42,7 +42,7 @@ import { MembershipPointLedger } from '../membership/membership-point-ledger.ent
         CqrsModule,
         forwardRef(() => XpertModule),
         ModelAccessModule,
-        AgentMiddlewareRuntimeModule,
+        ModelRuntimeModule,
         TypeOrmModule.forFeature([
             User,
             Xpert,

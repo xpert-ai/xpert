@@ -8,7 +8,7 @@ import { CopilotModel } from './copilot-model.entity'
 import { CopilotModelService } from './copilot-model.service'
 import { QueryHandlers } from './queries/handlers'
 import { CommandHandlers } from './commands'
-import { AgentMiddlewareRuntimeModule } from '../shared/agent/middleware-runtime/index'
+import { ModelRuntimeModule } from '../shared/runtime/model-runtime.module'
 
 @Module({
     imports: [
@@ -17,7 +17,7 @@ import { AgentMiddlewareRuntimeModule } from '../shared/agent/middleware-runtime
         TenantModule,
         CqrsModule,
         UserModule,
-        forwardRef(() => AgentMiddlewareRuntimeModule)
+        forwardRef(() => ModelRuntimeModule)
     ],
     controllers: [CopilotModelController],
     providers: [CopilotModelService, ...QueryHandlers, ...CommandHandlers],

@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../plugin/capability-method'
 import { ForbiddenException, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { PermissionsEnum } from '@xpert-ai/contracts'
@@ -17,6 +18,8 @@ import { t } from 'i18next'
 import { RequestContext } from '../core/context'
 import { DataSource } from './data-source.entity'
 import { DataSourceService } from './data-source.service'
+
+const CapabilityMethod = capabilityMethodFor(DataSourceRuntimeCapability)
 
 /** Only safe summaries and scoped, independent runners cross the plugin boundary. */
 @Injectable()
@@ -42,6 +45,7 @@ export class DataSourceRuntimeService implements DataSourceRuntimeApi {
 			throw new ForbiddenException('Data source permission denied')
 	}
 
+	@CapabilityMethod({ access: 'read' })
 	async list(actor: DataSourceRuntimeActor): Promise<DatabaseConnectionSummary[]> {
 		this.authorize(actor)
 		const sources = await this.repository.find({
@@ -71,6 +75,7 @@ export class DataSourceRuntimeService implements DataSourceRuntimeApi {
 		return { revision: source.updatedAt.toISOString() }
 	}
 
+	@CapabilityMethod({ access: 'read' })
 	async open(input: {
 		actor: DataSourceRuntimeActor
 		dataSourceId: string

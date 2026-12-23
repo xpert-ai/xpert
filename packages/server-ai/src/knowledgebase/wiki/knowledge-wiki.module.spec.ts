@@ -1,6 +1,7 @@
 import { MODULE_METADATA } from '@nestjs/common/constants'
 import { Test } from '@nestjs/testing'
-import { AgentMiddlewareRuntimeModule, AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
+import { ModelRuntimeModule } from '../../shared/runtime/model-runtime.module'
+import { ModelRuntimeService } from '../../shared/runtime/model-runtime.service'
 import { KnowledgeWikiFinalizeService } from './knowledge-wiki-finalize.service'
 import { KnowledgeWikiGenerationService } from './knowledge-wiki-generation.service'
 import { KnowledgeWikiPageReduceService } from './knowledge-wiki-page-reduce.service'
@@ -47,7 +48,7 @@ describe('KnowledgeWikiModule', () => {
             throw new Error('KnowledgeWikiModule metadata is unavailable')
         }
 
-        expect(imports).toContain(AgentMiddlewareRuntimeModule)
-        expect(dependencies[1]).toBe(AgentMiddlewareRuntimeService)
+        expect(imports).toContain(ModelRuntimeModule)
+        expect(dependencies[1]).toBe(ModelRuntimeService)
     })
 })

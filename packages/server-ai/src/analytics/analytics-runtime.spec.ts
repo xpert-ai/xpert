@@ -1,8 +1,11 @@
+import { recordProviderOrigin } from '../../../server/src/plugin/provider-origin'
+import { ActorTokenRuntimeService } from '@xpert-ai/server-core'
 import { INestApplication, BadRequestException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import type { AnalyticsBinding, AnalyticsSourceRef } from '@xpert-ai/contracts'
 import {
+    SYSTEM_GLOBAL_SCOPE,
     AnalyticsProviderRegistry,
     RequestContext,
     SandboxJobRuntimeError,
@@ -63,7 +66,8 @@ const result: AnalyticsProviderResult = {
 }
 describe('one Analytics Runtime for governed sources', () => {
     let app: INestApplication, runtime: AnalyticsRuntimeService
-    const execute = jest.fn(),
+    const getSource = jest.fn(),
+        execute = jest.fn(),
         discover = jest.fn(),
         resolve = jest.fn(),
         revalidate = jest.fn(),
@@ -104,9 +108,10 @@ describe('one Analytics Runtime for governed sources', () => {
             controllers: [AnalyticsController],
             providers: [
                 AnalyticsRuntimeService,
+                ActorTokenRuntimeService,
                 { provide: QueryBus, useValue: { execute: jest.fn() } },
                 { provide: CommandBus, useValue: { execute: groupBinding } },
-                { provide: AnalyticsProviderRegistry, useValue: { list } },
+                { provide: AnalyticsProviderRegistry, useValue: { list, getSource } },
                 {
                     provide: ANALYTICS_SOURCE_RESOLVERS,
                     useValue: ['definition', 'artifact', 'data-source'].map((kind) => ({
@@ -354,7 +359,8 @@ describe('one Analytics Runtime for governed sources', () => {
                 }
             ],
             app.get(CommandBus),
-            app.get(QueryBus)
+            app.get(QueryBus),
+            app.get(ActorTokenRuntimeService)
         )
         expect((await service.list(actor))[0].providers[0].sharing).toEqual(restricted.sharing)
         register.mockReturnValue([{ ...provider, descriptor: restricted }])
@@ -374,7 +380,8 @@ describe('one Analytics Runtime for governed sources', () => {
                 }
             ],
             app.get(CommandBus),
-            app.get(QueryBus)
+            app.get(QueryBus),
+            app.get(ActorTokenRuntimeService)
         )
         expect((await publicSource.list(actor))[0].providers[0].sharing?.mode).toBe('owner_only')
     })
@@ -413,7 +420,7 @@ describe('one Analytics Runtime for governed sources', () => {
         const normalizeControls = jest.fn(async () => ({ plant: 'A' }))
         groupBinding.mockResolvedValue({
             binding: parameterized,
-            revalidate: async () => {},
+            revalidate: async () => undefined,
             project: (dataset) => dataset,
             normalizeControls
         })
@@ -571,21 +578,64 @@ describe('one Analytics Runtime for governed sources', () => {
         expect(response.body.code).toBe('ANALYTICS_QUERY_FAILED')
         expect(JSON.stringify(response.body)).not.toContain('credential-secret')
     })
+    function useDataProvider() {
+        const data: AnalyticsQueryProvider = {
+            ...provider,
+            descriptor: { ...provider.descriptor, id: 'data-xpert.ontology' }
+        }
+        const name = '@xpert-ai/plugin-analytics-data-xpert'
+        recordProviderOrigin(data, { name, scopeKey: SYSTEM_GLOBAL_SCOPE, version: '1', active: () => true })
+        getSource.mockReturnValue({ kind: 'plugin', pluginName: name, scopeKey: SYSTEM_GLOBAL_SCOPE })
+        list.mockReturnValue([data])
+        resolve.mockResolvedValue({
+            source,
+            providerIds: [data.descriptor.id],
+            options: { integrationId: uuid },
+            revalidate
+        })
+        const options = { baseUrl: 'https://analytics.example/api', audience: 'test' }
+        jest.mocked(app.get(QueryBus).execute).mockResolvedValue({ options })
+        const getToken = jest.fn().mockResolvedValue({ token: 'private-viewer-token', audience: 'test' })
+        jest.spyOn(app.get(ActorTokenRuntimeService), 'createScopedApi').mockReturnValue({ getToken })
+
+        return { data, options, getToken }
+    }
+    it('isolates token APIs between cache authorization and execution for the same query', async () => {
+        const { data, options, getToken } = useDataProvider()
+        let previous: AnalyticsProviderContext['actorToken']
+        const check = async (context: AnalyticsProviderContext) => {
+            if (previous) await expect(previous.getToken({ audience: options.audience })).rejects.toThrow()
+            previous = context.actorToken
+            await previous.getToken({ audience: options.audience })
+            context.actor.userId = 'changed'
+            context.options.integrationId = 'changed'
+        }
+        data.authorizeResultReuse = async (_binding, _params, context) => {
+            await check(context)
+            return { sourceVersion: 'v1' }
+        }
+        execute.mockImplementation(async (_binding, _params, context) => {
+            await check(context)
+            return { ...result, sourceVersion: 'v1' }
+        })
+        await runtime.query(actor, {
+            binding: { ...binding, providerId: data.descriptor.id },
+            controls: {},
+            cache: { maxAgeMs: 60000 }
+        })
+        expect(getToken).toHaveBeenCalledTimes(4)
+        expect(actor.userId).toBe('viewer')
+        await expect(previous.getToken({ audience: options.audience })).rejects.toThrow()
+    })
     // Optional paired-repository acceptance: run with the built DataXpert client module path.
     ;(process.env.ANALYTICS_DATAX_CLIENT_MODULE ? it : it.skip)(
         'carries a real DataXpert client HTTP failure through runtime and ToolNode',
         async () => {
             const clientModule: {
-                DataXpertAnalyticsClient: new (
-                    registry: unknown
-                ) => Pick<AnalyticsQueryProvider, 'execute' | 'discover'>
+                DataXpertAnalyticsClient: new () => Pick<AnalyticsQueryProvider, 'execute' | 'discover'>
             } = require(process.env.ANALYTICS_DATAX_CLIENT_MODULE)
-            const client = new clientModule.DataXpertAnalyticsClient({
-                get: () => undefined,
-                require: () => ({
-                    createScopedApi: () => ({ getToken: async () => ({ token: 'private-viewer-token' }) })
-                })
-            })
+            const client = new clientModule.DataXpertAnalyticsClient()
+            const { data, options, getToken } = useDataProvider()
             const diagnostic = {
                 schema: 'xpert.analytics.diagnostic',
                 version: 1,
@@ -618,8 +668,7 @@ describe('one Analytics Runtime for governed sources', () => {
                     {
                         ...context,
                         options: {
-                            baseUrl: 'https://analytics.example/api',
-                            audience: 'test',
+                            ...options,
                             assistantCode: 'assistant',
                             assistantXpertId: uuid,
                             workspaceId: uuid
@@ -627,14 +676,19 @@ describe('one Analytics Runtime for governed sources', () => {
                     }
                 )
             )
-            const preview = tool(async () => runtime.query(actor, { binding, controls: {} }), {
-                name: 'dashboard_preview',
-                description: 'Preview',
-                schema: z.object({})
-            })
+            const preview = tool(
+                async () =>
+                    runtime.query(actor, { binding: { ...binding, providerId: data.descriptor.id }, controls: {} }),
+                {
+                    name: 'dashboard_preview',
+                    description: 'Preview',
+                    schema: z.object({})
+                }
+            )
             const output = await new ToolNode([preview]).invoke({
                 toolCall: { id: 'preview-1', name: 'dashboard_preview', args: {} }
             })
+            expect(getToken).toHaveBeenCalledWith({ audience: 'test' })
             expect(JSON.stringify(output)).toContain('FILTER_OPERATOR_INVALID')
             expect(JSON.stringify(output)).toContain('filters.0.op')
             expect(JSON.stringify(output)).toContain('audit-run')

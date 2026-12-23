@@ -26,7 +26,7 @@ import { McpCapabilityCatalog } from './entities/mcp-capability-catalog.entity'
 import { McpPublicationCapability } from './entities/mcp-publication-capability.entity'
 import { McpSubscriptionService } from './mcp-subscription.service'
 import { McpConsumerCapabilitiesService } from '../mcp-consumer'
-import { XpertToolsetService } from '../xpert-toolset'
+import { XpertToolsetService } from '../xpert-toolset/xpert-toolset.service'
 
 export interface ReplaceMcpCapabilityCatalogInput {
     tenantId: string

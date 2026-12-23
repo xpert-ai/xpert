@@ -1,3 +1,4 @@
+import type { RuntimeCapabilityReader } from '../core/runtime-capability'
 import type { ContentReferenceProvider } from './reference'
 import { applyDecorators, Injectable, SetMetadata } from '@nestjs/common'
 import { DiscoveryService, Reflector } from '@nestjs/core'
@@ -51,10 +52,13 @@ export interface ContentLocationProvider {
   onLocationPrepared?(input: import('./document').ContentLocationChangeInput & { operationId: string }): Promise<void>
   onLocationChanged(input: import('./document').ContentLocationChangeInput & { operationId: string }): Promise<void>
 }
-/** Resource authorization is mandatory. Content extensions are explicitly composed, never inferred. */
+/** Resource authorization is mandatory. Optional readers belong only to the current callback and must not be retained. */
 export interface IContentResourceProvider {
   readonly title: string
-  authorize(input: ContentResourceRequest & { principal: ContentPrincipal }): Promise<ContentResourceDescriptor>
+  authorize(
+    input: ContentResourceRequest & { principal: ContentPrincipal },
+    runtime?: RuntimeCapabilityReader
+  ): Promise<ContentResourceDescriptor>
   readonly editor?: import('./editor').ContentResourceEditor
   readonly references?: ContentReferenceProvider
   readonly pages?: ContentPageProvider

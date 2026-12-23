@@ -30,7 +30,7 @@ import {
 } from '@xpert-ai/contracts'
 import { getErrorMessage, pick } from '@xpert-ai/server-common'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
-import { AgentMiddlewareRuntimeService } from '../../../shared/agent/middleware-runtime'
+import { RuntimeService } from '../../../shared/runtime/runtime.service'
 import { isUUID } from 'class-validator'
 import { format } from 'date-fns/format'
 import { t } from 'i18next'
@@ -100,7 +100,7 @@ export class ChatCommonHandler implements ICommandHandler<ChatCommonCommand> {
         @Inject(VOLUME_CLIENT)
         private readonly volumeClient: VolumeClient,
         private readonly middlewareRegistry: AgentMiddlewareRegistry,
-        private readonly middlewareRuntime: AgentMiddlewareRuntimeService,
+        private readonly middlewareRuntime: RuntimeService,
         @Optional() private readonly redisSseStreamService?: RedisSseStreamService
     ) {}
 

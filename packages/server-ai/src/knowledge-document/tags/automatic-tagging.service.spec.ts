@@ -2,7 +2,7 @@ import { AiModelTypeEnum, KBDocumentStatusEnum, KnowledgebaseTypeEnum } from '@x
 import { Repository } from 'typeorm'
 import { CopilotModelService } from '../../copilot-model/copilot-model.service'
 import { KnowledgeTagService, TaggingContext } from '../../knowledgebase/tags/knowledge-tag.service'
-import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
+import { ModelRuntimeService } from '../../shared/runtime/model-runtime.service'
 import { KnowledgeDocumentChunk } from '../chunk/chunk.entity'
 import { KnowledgeAutomaticTaggingService } from './automatic-tagging.service'
 
@@ -54,7 +54,7 @@ describe('KnowledgeAutomaticTaggingService', () => {
         const service = new KnowledgeAutomaticTaggingService(
             tags as unknown as KnowledgeTagService,
             chunks as unknown as Repository<KnowledgeDocumentChunk>,
-            models as unknown as AgentMiddlewareRuntimeService,
+            models as unknown as ModelRuntimeService,
             copilotModels as unknown as CopilotModelService
         )
         return { service, tags, snapshot, models, client, chunks, copilotModels, query }

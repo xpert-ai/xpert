@@ -14,9 +14,6 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import {
-    ActorTokenRuntimeFactoryCapability,
-    ConnectorRuntimeFactoryCapability,
-    KnowledgeDocumentVisualAssetsRuntimeFactoryCapability,
     AssistantTaskRuntimeCapability,
     DefaultRuntimeCapabilityRegistry,
     KnowledgebaseDocumentsRuntimeCapability,
@@ -40,7 +37,7 @@ import { CopilotService } from '../../../copilot/copilot.service'
 import { applicationMetrics } from '../../../metrics'
 import { VolumeHandle, type VolumeScope } from '../../volume/volume'
 import { WorkspaceFilesRuntimeCapabilityService } from '../../runtime/workspace-files-runtime-capability.service'
-import { ActorTokenRuntimeService } from '../../../actor-token/actor-token-runtime.service'
+import { ActorTokenRuntimeService } from '@xpert-ai/server-core'
 import { AssistantTaskRuntimeService } from '../../../xpert-agent-execution/runtime/assistant-task-runtime.service'
 import { FileRuntimeService } from '../../../file-understanding/runtime/file-runtime.service'
 import { KnowledgebaseRuntimeService } from '../../../knowledgebase/runtime/knowledgebase-runtime.service'
@@ -52,8 +49,8 @@ import {
     type AssistantFileAccess
 } from '../../../xpert/assistant-files/commands/index'
 import { ProjectProvisioningRuntimeService } from '../../../xpert-project/services/project-provisioning-runtime.service'
-import { AgentMiddlewareModelRuntimeService } from './model-runtime.service'
-import { AgentMiddlewareRuntimeService } from './middleware-runtime.service'
+import { ModelRuntimeService } from '../../runtime/model-runtime.service'
+import { RuntimeService } from '../../runtime/runtime.service'
 
 jest.mock('../../../xpert-agent-execution/observability/observation.service', () => ({
     ExecutionObservationService: class {}
@@ -171,7 +168,8 @@ export function useMiddlewareRuntimeFixture() {
 
     let assistantTaskRuntime: AssistantTaskRuntimeService
 
-    let service: AgentMiddlewareRuntimeService
+    let modelRuntime: ModelRuntimeService
+    let service: RuntimeService
 
     beforeEach(() => {
         ;(applicationMetrics.recordLlmUsage as jest.Mock).mockClear()
@@ -269,7 +267,7 @@ export function useMiddlewareRuntimeFixture() {
                 discardImageBatch: jest.fn().mockResolvedValue(undefined)
             }))
         }
-        const modelRuntime = new AgentMiddlewareModelRuntimeService(
+        modelRuntime = new ModelRuntimeService(
             commandBus as never,
             queryBus as never,
             {
@@ -337,17 +335,17 @@ export function useMiddlewareRuntimeFixture() {
                     { confirm: jest.fn() } as never
                 )
             )
-        platformCapabilities
-            .register(ConnectorRuntimeFactoryCapability, connectors as never)
-            .register(ActorTokenRuntimeFactoryCapability, new ActorTokenRuntimeService(actorTokenProvider as never))
-            .register(KnowledgeDocumentVisualAssetsRuntimeFactoryCapability, visualAssetsRuntime)
-        service = new AgentMiddlewareRuntimeService(
+        service = new RuntimeService(
             modelRuntime,
             fileRuntime,
             workspaceFiles,
             artifacts as never,
             collaboration,
             platformCapabilities,
+            new ActorTokenRuntimeService(actorTokenProvider as never),
+            connectors,
+            visualAssetsRuntime,
+            { createScopedApi: jest.fn() },
             {
                 createScopedApi: () => ({
                     workspaces: jest.fn(),
@@ -453,6 +451,7 @@ export function useMiddlewareRuntimeFixture() {
         platformCapabilities,
         assistantTaskRuntime,
         service,
+        modelRuntime,
         mockCreateModelClientDependencies
     })
 }

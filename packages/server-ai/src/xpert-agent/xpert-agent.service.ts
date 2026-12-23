@@ -27,7 +27,7 @@ import { assign } from 'lodash'
 import { Repository } from 'typeorm'
 import { rejectUnboundProvider } from '../shared/agent/app-role-tools'
 import { ToolSchemaParser } from '../shared/tools/utils'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/index'
+import { RuntimeService } from '../shared/runtime/runtime.service'
 import { resolveXpertDataVolumeScope } from '../shared/volume'
 import { FindXpertQuery } from '../xpert/queries'
 import { XpertService } from '../xpert/xpert.service'
@@ -49,7 +49,7 @@ export class XpertAgentService extends TenantOrganizationAwareCrudService<XpertA
         repository: Repository<XpertAgent>,
         private readonly commandBus: CommandBus,
         private readonly queryBus: QueryBus,
-        private readonly agentMiddlewareRuntimeService: AgentMiddlewareRuntimeService,
+        private readonly runtimeService: RuntimeService,
         private readonly xpertService: XpertService,
         @Optional()
         @Inject(LOADED_PLUGINS)
@@ -211,7 +211,7 @@ export class XpertAgentService extends TenantOrganizationAwareCrudService<XpertA
                   workspaceDataScope: draftContext.workspaceDataScope
               })
             : null
-        return this.agentMiddlewareRuntimeService.createScopedApi({
+        return this.runtimeService.createScopedApi({
             tenantId,
             organizationId: RequestContext.getOrganizationId(),
             userId,

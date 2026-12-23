@@ -1,3 +1,4 @@
+import type { AgentExecutionRunnerFactory } from './execution-runner'
 import { ManagedRuntimeService } from './managed/managed-runtime.service'
 import { AuthorizeProjectPipelineRuntimeCommand } from '../xpert-project/pipeline/runtime/pipeline-runtime-access.command'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
@@ -10,7 +11,6 @@ import {
     AgentExecutionRunner,
     projectPipelineInvocationScopeSchema,
     AgentExecutionRunnerCapability,
-    AgentExecutionRunnerFactoryCapability,
     AgentInvocationScope,
     AgentSandboxProcess,
     AgentSandboxProcessCapability,
@@ -35,7 +35,7 @@ import { NativeAgentInvocationReader } from './native-invocation-reader'
 
 const bindingId = '00000000-0000-4000-8000-000000000010'
 
-function fixture() {
+function fixture(runners?: AgentExecutionRunnerFactory) {
     const binding: { enabled: boolean; workspaceIds: string[]; target: AgentTarget } = {
         enabled: true,
         workspaceIds: ['workspace'],
@@ -79,7 +79,11 @@ function fixture() {
         runtime,
         capabilities,
         managed as unknown as ManagedRuntimeService,
-        sandboxProcesses
+        sandboxProcesses,
+        undefined,
+        undefined,
+        undefined,
+        runners
     )
     const identity: RuntimeIdentityScope = {
         tenantId: 'tenant',
@@ -252,18 +256,17 @@ describe('Agent invocation factory and controller boundaries', () => {
         expect(f.provider.cancel).toHaveBeenCalledTimes(1)
     })
     it('binds the runner to the persisted call identity after its admitting execution resumes', async () => {
-        const f = fixture()
-        jest.spyOn(f.runtime, 'resolveIdentityScope').mockImplementation(async (scope) => ({
-            ...scope,
-            parentExecutionId: 'original-attempt'
-        }))
         const scopes: Readonly<AgentInvocationScope>[] = []
-        f.capabilities.register(AgentExecutionRunnerFactoryCapability, {
+        const f = fixture({
             createScopedRunner(scope) {
                 scopes.push(scope)
                 return runnerFixture(scope)
             }
         })
+        jest.spyOn(f.runtime, 'resolveIdentityScope').mockImplementation(async (scope) => ({
+            ...scope,
+            parentExecutionId: 'original-attempt'
+        }))
         jest.mocked(f.provider.start).mockImplementation(async (_request, context) => {
             expect(scopes.at(-1)).toEqual(context.scope)
             expect(context.scope.parentExecutionId).toBe('original-attempt')
@@ -412,22 +415,23 @@ describe('Agent invocation factory and controller boundaries', () => {
         execute.mockRejectedValueOnce(new Error('group member revoked'))
         await expect(api.inspect(first.id)).rejects.toThrow('group member revoked')
     })
-    it('keeps the runner optional and does not expose global capabilities to runtime strategies', async () => {
+    it('never falls back to a registry runner when no host runner is installed', async () => {
         const f = fixture()
+        const createScopedRunner = jest.fn(runnerFixture)
+        f.capabilities.register('platform.agent_execution.runner.factory', { createScopedRunner })
         f.capabilities.register('host-only', { secretReference: 'private' })
         await f.api.start({ target: await f.api.resolve(bindingId), callId: 'without-runner', input: { prompt: 'x' } })
         const context = jest.mocked(f.provider.start).mock.calls[0][1]
+        expect(createScopedRunner).not.toHaveBeenCalled()
         expect(context.capabilities.has(AgentExecutionRunnerCapability)).toBe(false)
-        expect(context.capabilities.has(AgentExecutionRunnerFactoryCapability)).toBe(false)
+        expect(context.capabilities.has('platform.agent_execution.runner.factory')).toBe(false)
         expect(context.capabilities.has('host-only')).toBe(false)
     })
 
     it('isolates runner scopes for concurrent users and Assistants, and recreates them when inspecting', async () => {
-        const f = fixture()
         const scopes: Readonly<AgentInvocationScope>[] = []
         const runners: ReturnType<typeof runnerFixture>[] = []
-        f.capabilities.register('host-only', {})
-        f.capabilities.register(AgentExecutionRunnerFactoryCapability, {
+        const f = fixture({
             createScopedRunner(scope) {
                 expect(Object.isFrozen(scope)).toBe(true)
                 expect(Reflect.set(scope, 'userId', 'injected')).toBe(false)
@@ -437,8 +441,9 @@ describe('Agent invocation factory and controller boundaries', () => {
                 return runner
             }
         })
+        f.capabilities.register('host-only', {})
         jest.mocked(f.provider.start).mockImplementation(async (request, context) => {
-            expect(context.capabilities.has(AgentExecutionRunnerFactoryCapability)).toBe(false)
+            expect(context.capabilities.has('platform.agent_execution.runner.factory')).toBe(false)
             expect(context.capabilities.has('host-only')).toBe(false)
             const runner = context.capabilities.require(AgentExecutionRunnerCapability)
             const receipt = await runner.start(context.invocationId, async (receipt) => {
@@ -487,7 +492,6 @@ describe('Agent invocation factory and controller boundaries', () => {
     })
 
     it('rejects modified bindings before any runner launch', async () => {
-        const f = fixture()
         const runner = runnerFixture({
             tenantId: 'tenant',
             organizationId: 'org',
@@ -495,7 +499,7 @@ describe('Agent invocation factory and controller boundaries', () => {
             parentExecutionId: 'parent',
             callerAgentKey: 'leader'
         })
-        f.capabilities.register(AgentExecutionRunnerFactoryCapability, { createScopedRunner: () => runner })
+        const f = fixture({ createScopedRunner: () => runner })
         await expect(
             f.api.start({
                 target: { ...(await f.api.resolve(bindingId)), configuration: { profileVersion: 'injected' } },

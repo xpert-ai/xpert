@@ -1,7 +1,7 @@
 import { hostCapabilityBindings } from '../../runtime-bindings'
 import { randomUUID } from 'node:crypto'
 import { DataSource, EntitySchema } from 'typeorm'
-import { ScopedViewRuntimeFactory, compatibilityCapabilities } from '../../shared/runtime/caller-capabilities'
+import { ScopedViewRuntimeFactory } from '../../shared/runtime/caller-capabilities'
 import {
     DefaultRuntimeCapabilityRegistry,
     ProjectAccessRuntimeCapability,
@@ -30,7 +30,14 @@ function withPluginCaller<T>(
     read: () => T,
     app?: Parameters<typeof invoke>[3]
 ) {
-    return invoke(origin, identity, read, app, owner)
+    return invoke(origin, identity, read, app, owner, {
+        key: 'sample',
+        operation: 'view.data.read',
+        features: [],
+        isDraft: false,
+        restricted: false,
+        context: { ...identity, hostType: 'agent', hostId: 'assistant', slots: [] }
+    })
 }
 const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'user' }
 const installation = {
@@ -158,12 +165,12 @@ integration('Project runtime application isolation', () => {
         })
         expect(await list()).toEqual(['foreign', 'own', 'plain', 'sibling', 'unknown'])
     })
-    it('checks bound access across the View reader and injected compatibility registry', async () => {
+    it('checks bound access across the View reader and injected registry', async () => {
         const root = new DefaultRuntimeCapabilityRegistry().register(ProjectAccessRuntimeCapability, service)
-        const legacy = compatibilityCapabilities(root, hostCapabilityBindings())
+        const injected = new ScopedViewRuntimeFactory(root, hostCapabilityBindings()).registry()
         const factory = new ScopedViewRuntimeFactory(root, hostCapabilityBindings())
         await withPluginCaller(source, actor, async () => {
-            for (const registry of [factory.create().capabilities, legacy]) {
+            for (const registry of [factory.create().capabilities, injected]) {
                 const api = registry.require(ProjectAccessRuntimeCapability)
                 expect((await api.listReadable({ actor })).map((x) => x.projectId)).toEqual(['own'])
                 expect(await api.listReadable({ actor, projectIds: ['foreign'] })).toEqual([])
@@ -175,7 +182,9 @@ integration('Project runtime application isolation', () => {
             }
         })
         // Access outside a View continues to use the existing project permissions.
-        expect(legacy.require(ProjectAccessRuntimeCapability)).toBe(service)
+        expect((await injected.require(ProjectAccessRuntimeCapability).listReadable({ actor })).length).toBeGreaterThan(
+            0
+        )
         expect(await list(['own', 'foreign', 'private'])).toEqual(['foreign', 'own'])
     })
     it('restricts an Assistant principal even when it is bound to a foreign project', async () => {

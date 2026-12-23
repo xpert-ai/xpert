@@ -14,6 +14,7 @@ import {
 } from '../entities'
 
 jest.mock('@xpert-ai/server-core', () => ({
+    ...jest.requireActual('../../../../server/src/plugin/capability-method'),
     RequestContext: {
         currentTenantId: jest.fn(() => 'tenant-1'),
         getOrganizationId: jest.fn(() => 'org-1'),

@@ -2,6 +2,7 @@
 // Only a verified published binding may establish server-only delegation, and
 // both stream creation and subscription must inherit it. Runtime success is
 // an execution receipt, not acceptance of a plugin's business output.
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { AgentInvocationRuntime, invocationError } from '../../agent-invocation/invocation-runtime'
 import { invokeAssistantTask } from '../../agent-invocation/assistant-task-adapter'
 import { ModuleRef } from '@nestjs/core'
@@ -73,6 +74,8 @@ import { runWithIndependentWorkspaceLeases } from '../../shared/volume/workspace
 import { TaskControlStore, currentTaskControl } from '@xpert-ai/server-core'
 import { ExecutionControlEvidenceService } from '../../execution-control/execution-control-evidence.service'
 
+const CapabilityMethod = capabilityMethodFor(AssistantTaskRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(AssistantTaskRuntimeCapability)
 export class AssistantTaskRuntimeService implements AgentMiddlewareAssistantTaskApi {
@@ -86,10 +89,12 @@ export class AssistantTaskRuntimeService implements AgentMiddlewareAssistantTask
         private readonly controlEvidence: ExecutionControlEvidenceService
     ) {}
 
+    @CapabilityMethod({ access: 'read' })
     resolvePublishedAgent(input: Parameters<NonNullable<AgentMiddlewareAssistantTaskApi['resolvePublishedAgent']>>[0]) {
         return this.queryBus.execute(new ResolvePublishedAgentQuery(input))
     }
 
+    @CapabilityMethod({ access: 'read' })
     getPublishedContext(xpertId: string) {
         return this.queryBus.execute(new PublishedAgentContextQuery(xpertId))
     }
@@ -112,6 +117,7 @@ export class AssistantTaskRuntimeService implements AgentMiddlewareAssistantTask
         return this.moduleRef.get(AssistantModelSelectionService, { strict: false }).getModels(xpert)
     }
 
+    @CapabilityMethod({ access: 'read' })
     async getTaskStatus(
         input: AgentMiddlewareAssistantTaskStatusInput
     ): Promise<AgentMiddlewareAssistantTaskResult | null> {
@@ -146,6 +152,7 @@ export class AssistantTaskRuntimeService implements AgentMiddlewareAssistantTask
     }
 
     /** Re-resolve the published graph so required-edge changes take effect without persisted instance IDs. */
+    @CapabilityMethod({ access: 'read' })
     async assertExternalAssistantBinding(input: {
         requesterXpertId: string
         requesterAgentKey: string
@@ -167,6 +174,7 @@ export class AssistantTaskRuntimeService implements AgentMiddlewareAssistantTask
     }
 
     /** Re-resolve the published graph so required-edge changes take effect without persisted instance IDs. */
+    @CapabilityMethod({ access: 'read' })
     async listExternalAssistantBindings(
         input: AgentMiddlewareListExternalAssistantBindingsInput
     ): Promise<AgentMiddlewareExternalAssistantBinding[]> {
@@ -176,6 +184,7 @@ export class AssistantTaskRuntimeService implements AgentMiddlewareAssistantTask
     }
 
     /** Limit reconciliation to requester-owned runs from currently bound external Assistants. */
+    @CapabilityMethod({ access: 'read' })
     async listCorrelatedExecutions(
         input: AgentMiddlewareListCorrelatedExecutionsInput
     ): Promise<AgentMiddlewareCorrelatedExecution[]> {
@@ -254,6 +263,7 @@ export class AssistantTaskRuntimeService implements AgentMiddlewareAssistantTask
         })
     }
 
+    @CapabilityMethod({ access: 'write' })
     async cancelTask(
         input: AgentMiddlewareAssistantTaskStatusInput
     ): Promise<AgentMiddlewareAssistantTaskCancelResult> {
@@ -274,6 +284,7 @@ export class AssistantTaskRuntimeService implements AgentMiddlewareAssistantTask
         }
     }
 
+    @CapabilityMethod({ access: 'write' })
     async preparePipelineTask(input: AgentMiddlewareAssistantTaskInput): Promise<AgentMiddlewareAssistantTaskInput> {
         if (
             !input.xpertId ||
@@ -326,6 +337,7 @@ export class AssistantTaskRuntimeService implements AgentMiddlewareAssistantTask
     }
 
     /** Starts a task on the current Assistant or one deterministically resolved external Assistant. */
+    @CapabilityMethod({ access: 'write' })
     async startTask(input: AgentMiddlewareAssistantTaskInput): Promise<AgentMiddlewareAssistantTaskResult> {
         if (!input.xpertId || !input.prompt?.trim()) throw invocationError('InvalidRequest')
         if (input.target && input.target.requesterXpertId !== input.xpertId) throw invocationError('InvalidScope')

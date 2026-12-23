@@ -1,5 +1,3 @@
-import { KnowledgeDocumentVisualAssetsRuntimeFactoryCapability } from '@xpert-ai/plugin-sdk'
-import { RuntimeCapabilityProvider } from '../shared/runtime/runtime-capability-provider.decorator'
 import { CACHE_MANAGER } from '@nestjs/cache-manager'
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common'
 import type { Cache } from 'cache-manager'
@@ -11,8 +9,6 @@ import { t } from 'i18next'
 import type {
     RuntimeIdentityScope,
     KnowledgeDocumentVisualAssetsApi,
-    KnowledgeDocumentVisualAssetsRuntimeFactory,
-    KnowledgeDocumentVisualAssetsRuntimeDependencies,
     KnowledgeDocumentVisualCandidate,
     KnowledgeDocumentVisualCandidateReason,
     KnowledgeDocumentVisualCandidateRequest,
@@ -101,9 +97,13 @@ type LegacyAssetContext = {
     summary?: string
 }
 
+type KnowledgeDocumentVisualAssetsRuntimeDependencies = {
+    workspaceFiles: WorkspaceFilesApi
+    resolveExecutionScope?: () => RuntimeIdentityScope
+}
+
 @Injectable()
-@RuntimeCapabilityProvider(KnowledgeDocumentVisualAssetsRuntimeFactoryCapability)
-export class KnowledgeDocumentVisualAssetsRuntimeService implements KnowledgeDocumentVisualAssetsRuntimeFactory {
+export class KnowledgeDocumentVisualAssetsRuntimeService {
     constructor(
         @Inject(CACHE_MANAGER)
         private readonly cacheManager: Cache,

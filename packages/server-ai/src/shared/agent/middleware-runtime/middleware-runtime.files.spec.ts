@@ -9,7 +9,7 @@ import { GetOwnedStorageFileQuery } from '../../../file-understanding/queries/ge
 import { ResolveAuthorizedFileAssetQuery } from '../../../file-understanding/queries/resolve-authorized-file-asset.query'
 import { ResolveAssistantFileAccessCommand } from '../../../xpert/assistant-files/commands/index'
 
-describe('AgentMiddlewareRuntimeService files', () => {
+describe('RuntimeService files', () => {
     const fixture = useMiddlewareRuntimeFixture()
 
     it('uploads workspace files through the volume upload target', async () => {

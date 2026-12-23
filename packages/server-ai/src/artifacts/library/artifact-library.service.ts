@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { ConflictException, GoneException, Injectable, NotFoundException } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import { t } from 'i18next'
@@ -17,6 +18,8 @@ import { ArtifactLibraryAccess } from './artifact-library-access'
 import { runWithCapturedRequestContext } from '../../shared/request-context'
 
 export const ARTIFACT_LIBRARY_PROVIDER = 'platform.artifact-reference'
+
+const CapabilityMethod = capabilityMethodFor(ArtifactLibraryRuntimeCapability)
 
 @Injectable()
 @RuntimeCapabilityProvider(ArtifactLibraryRuntimeCapability)
@@ -42,6 +45,7 @@ export class ArtifactLibraryService implements ArtifactLibraryApi {
         if (artifact.status !== 'active' || !version) throw new NotFoundException(t('server-ai:Error.ArtifactNotFound'))
         return { reference, artifact, version, versions }
     }
+    @CapabilityMethod({ access: 'write' })
     async add(input: Parameters<ArtifactLibraryApi['add']>[0]) {
         await this.access.check(input, true)
         const resolved = await this.artifacts.readArtifactVersion(
@@ -75,6 +79,7 @@ export class ArtifactLibraryService implements ArtifactLibraryApi {
         })
         return { referenceId: reference.id, contentId: item.contentId }
     }
+    @CapabilityMethod({ access: 'read' })
     async open(input: Parameters<ArtifactLibraryApi['open']>[0]): Promise<ArtifactLibraryItem> {
         const { reference, artifact, versions } = await this.resolve(input, input.referenceId)
         const { canWrite } = await this.access.check(input)
@@ -116,6 +121,7 @@ export class ArtifactLibraryService implements ArtifactLibraryApi {
             versions: versions.map((v) => ({ id: v.id, number: v.versionNumber, title: v.title || v.fileName || '' }))
         }
     }
+    @CapabilityMethod({ access: 'write' })
     async selectVersion(input: Parameters<ArtifactLibraryApi['selectVersion']>[0]) {
         const { reference, versions } = await this.resolve(input, input.referenceId, true)
         if (!versions.some((v) => v.id === input.versionId)) throw this.access.denied()
@@ -146,6 +152,7 @@ export class ArtifactLibraryService implements ArtifactLibraryApi {
             throw error
         }
     }
+    @CapabilityMethod({ access: 'write' })
     async share(input: Parameters<ArtifactLibraryApi['share']>[0]) {
         const { artifact, version } = await this.resolve(input, input.referenceId)
         await assertArtifactAccess(this.sourceAccess, artifact, input.actor, 'manage')
@@ -174,6 +181,7 @@ export class ArtifactLibraryService implements ArtifactLibraryApi {
             })
         ).link
     }
+    @CapabilityMethod({ access: 'write' })
     async revoke(input: Parameters<ArtifactLibraryApi['revoke']>[0]) {
         const { artifact } = await this.resolve(input, input.referenceId)
         await assertArtifactAccess(this.sourceAccess, artifact, input.actor, 'manage')

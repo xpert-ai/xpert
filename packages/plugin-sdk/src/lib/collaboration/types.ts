@@ -1,3 +1,4 @@
+import type { RuntimeCapabilityReader } from '../core/runtime-capability'
 import type {
   CollaborationAccess,
   CollaborationActorStatus,
@@ -282,9 +283,9 @@ export interface ICollaborationOperationsProvider {
   /** Session compatibility version; independent of the monotonically increasing domain revision. */
   readonly schemaVersion: number
   /** Recheck current resource access; a session never grants domain write permission on its own. */
-  authorize(context: CollaborationProviderContext): Promise<boolean> | boolean
+  authorize(context: CollaborationProviderContext, runtime?: RuntimeCapabilityReader): Promise<boolean> | boolean
   /** Read the committed, monotonic safe-integer revision (>= 0); must not mutate domain state. */
-  getRevision(context: CollaborationProviderContext): Promise<number> | number
+  getRevision(context: CollaborationProviderContext, runtime?: RuntimeCapabilityReader): Promise<number> | number
   onDocumentDeleted?(context: CollaborationProviderContext): Promise<void> | void
 }
 export type CollaborationProvider = ICollaborationDocumentProvider | ICollaborationOperationsProvider
