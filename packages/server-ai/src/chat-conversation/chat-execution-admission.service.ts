@@ -15,6 +15,9 @@ import { ChatConversation } from './conversation.entity'
 import { ChatConversationThread } from './conversation-thread.entity'
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { ThreadRunControlService, threadControlConflict } from './thread-run-control.service'
+import { executeOwned } from './thread-run-context'
+import { acceptsRunWriter, currentRunWriter } from './thread-run-writer'
+import { hasRunBinding } from './thread-run-owner'
 import { resolveResumeTarget, resumeTargetDenied } from './resolve-resume-target'
 
 export async function lockRuntimeThread(manager: EntityManager, conversation: ChatConversation, threadId: string) {
@@ -100,6 +103,11 @@ export class ChatExecutionAdmissionService {
             throw resumeTargetDenied()
         const threadId = options.threadId?.trim() || conversation.threadId
         let executionId = request.action === 'resume' ? undefined : (options.execution?.id ?? randomUUID())
+        const incoming = currentRunWriter()
+        const prepared =
+            executionId && !options.automatic && incoming?.binding.executionId !== executionId
+                ? await this.control.prepareWriter(threadId, executionId)
+                : undefined
         let admittedRequest = request
         const claimed = await this.dataSource.transaction(async (manager) => {
             if (options.eventBinding) {
@@ -223,8 +231,9 @@ export class ChatExecutionAdmissionService {
                     'ThreadHasActiveOperation',
                     'Thread already has a running or paused operation.'
                 )
-            if (request.action === 'resume') return false
-            if (thread.operation)
+            if (request.action === 'resume' && !options.execution?.id) return 'input'
+            if (options.automatic && !hasRunBinding(thread.metadata)) return 'automatic'
+            if (request.action !== 'resume' && thread.operation)
                 throw threadControlConflict('ThreadHasActiveOperation', 'Pending input requires a decision.')
             if (!thread.runControl) {
                 const insert = manager
@@ -252,30 +261,45 @@ export class ChatExecutionAdmissionService {
                 await options.onAdmission?.(manager)
                 thread.runControl = { executionId, state: 'running' }
                 thread.status = 'busy'
+                if (!prepared) throw threadControlConflict('RunNotActive', 'This run is no longer active.')
+                await this.control.reserve(manager, thread, prepared)
                 await manager.save(thread)
-                return true
+                return 'reserved'
             }
-            return false
+            // A preassigned ID identifies the run, never its caller. Check the original local
+            // capability and the durable claim under the same lock as the admission decision.
+            if (
+                thread.runControl.state !== 'running' ||
+                !incoming ||
+                incoming.threadId !== threadId ||
+                this.control.captureWriter(threadId, executionId) !== incoming ||
+                !(await acceptsRunWriter(manager, thread.metadata, executionId, incoming))
+            )
+                throw threadControlConflict('RunNotActive', 'This run is no longer active.')
+            return 'bound'
         })
         if (claimed === 'already_admitted') return EMPTY
-        // Reject duplicate decisions before entering the cleanup path for an admitted run.
-        if (request.action === 'resume' && !options.execution?.id)
-            await this.control.start(threadId, executionId, options.context, true)
-        // Automatic replies pre-reserved the writer. Establish ownership outside cleanup:
-        // a rejected duplicate must not finalize another process's admitted execution.
-        if (options.automatic) await this.control.start(threadId, executionId, options.context)
+        // A failed input or automatic claim must never enter cleanup for the winning producer.
+        const writer =
+            claimed === 'input' || claimed === 'automatic'
+                ? await this.control.start(threadId, executionId, options.context, claimed === 'input')
+                : claimed === 'reserved'
+                  ? prepared
+                  : incoming
+        if (!writer) throw threadControlConflict('RunNotActive', 'This run is no longer active.')
         try {
             // Preassigned execution IDs bypass the handler's direct-run start.
-            if (claimed) await this.control.start(threadId, executionId, options.context)
-            const stream = await execute(executionId, admittedRequest)
+            if (claimed === 'reserved') await this.control.start(threadId, executionId, options.context, false, writer)
+            const stream = await executeOwned(writer, () => execute(executionId, admittedRequest))
             return new Observable<T>((subscriber) => {
                 const subscription = stream.subscribe({
                     next: (value) => subscriber.next(value),
                     error: (error) => {
-                        void this.finish(threadId, executionId).finally(() => subscriber.error(error))
+                        const forward = () => subscriber.error(error)
+                        void this.control.finishAdmission(writer, getErrorMessage(error)).then(forward, forward)
                     },
                     complete: () => {
-                        void this.finish(threadId, executionId).then(
+                        void this.control.finishAdmission(writer).then(
                             () => subscriber.complete(),
                             (error) => subscriber.error(error)
                         )
@@ -284,37 +308,10 @@ export class ChatExecutionAdmissionService {
                 return () => subscription.unsubscribe()
             })
         } catch (error) {
-            await this.dataSource.getRepository(XpertAgentExecution).update(
-                { id: executionId, status: XpertAgentExecutionStatusEnum.RUNNING },
-                {
-                    status: XpertAgentExecutionStatusEnum.ERROR,
-                    error: getErrorMessage(error)
-                }
-            )
-            await this.finish(threadId, executionId)
+            // A rolled-back settlement is already queued against the original claim.
+            // Report the actual setup error without replaying any graph work.
+            await this.control.finishAdmission(writer, getErrorMessage(error)).catch(() => undefined)
             throw error
         }
-    }
-
-    private async finish(threadId: string, executionId: string) {
-        const thread = await this.dataSource.getRepository(ChatConversationThread).findOneBy({ threadId })
-        if (thread?.runControl?.executionId !== executionId || thread.runControl.state === 'paused') return
-        const execution = await this.dataSource.getRepository(XpertAgentExecution).findOneBy({ id: executionId })
-        const conversation = await this.dataSource
-            .getRepository(ChatConversation)
-            .findOneBy({ id: thread.conversationId })
-        const status =
-            execution?.status === XpertAgentExecutionStatusEnum.SUCCESS
-                ? 'idle'
-                : execution?.status === XpertAgentExecutionStatusEnum.INTERRUPTED
-                  ? 'interrupted'
-                  : 'error'
-        await this.control.finish(
-            threadId,
-            executionId,
-            conversation?.operation ? 'interrupted' : status,
-            execution?.error,
-            conversation?.operation
-        )
     }
 }

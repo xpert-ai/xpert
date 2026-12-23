@@ -1,3 +1,4 @@
+import { testWriter } from '../../../chat-conversation/testing/process-owner.fixture'
 import { AssertXpertAgentExecutionAccessQuery } from '../../../xpert-agent-execution/queries/assert-access.query'
 jest.mock('../../../xpert-project/services/conversation-project.service', () => ({
     ConversationProjectService: class {}
@@ -64,7 +65,6 @@ jest.mock('@xpert-ai/plugin-sdk', () => {
 
 import { BadRequestException, ConflictException } from '@nestjs/common'
 import { EMPTY } from 'rxjs'
-import { XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
 import { XpertAgentExecutionUpsertCommand } from '../../../xpert-agent-execution/commands/upsert.command'
 import { XpertChatCommand } from '../../../xpert/commands/chat.command'
 import { RunCreateStreamCommand } from '../run-create-stream.command'
@@ -131,6 +131,7 @@ describe('run stream admission failures', () => {
     it.each([true, false])(
         'preserves errors while releasing the run claim (run control: %s)',
         async (withRunControl) => {
+            const writer = testWriter('thread', 'run')
             const failure = new BadRequestException('Model unavailable')
             const conversation = { id: 'conversation', threadId: 'thread', xpertId: 'assistant', options: {} }
             const commandBus = {
@@ -145,7 +146,12 @@ describe('run stream admission failures', () => {
                 claimForRun: jest.fn(),
                 updateRuntimeState: jest.fn()
             }
-            const control = { start: jest.fn(), finish: jest.fn() }
+            const control = {
+                prepareWriter: async () => writer,
+                reservation: jest.fn(),
+                start: jest.fn(),
+                finishAdmission: jest.fn().mockRejectedValue(new Error('settlement deferred'))
+            }
             const handler = new RunCreateStreamHandler(
                 commandBus as never,
                 { execute: jest.fn() } as never,
@@ -156,33 +162,26 @@ describe('run stream admission failures', () => {
                 threads as never,
                 withRunControl ? (control as never) : undefined
             )
-            await expect(
-                handler.execute(
-                    new RunCreateStreamCommand('thread', {
-                        assistant_id: 'assistant',
-                        stream_mode: ['messages'],
-                        stream_subgraphs: false,
-                        on_disconnect: 'continue',
-                        multitask_strategy: 'reject',
-                        if_not_exists: 'reject',
-                        input: { action: 'send', message: { input: { input: 'Test', model: 'mdl_removed' } } }
-                    })
-                )
-            ).rejects.toBe(failure)
-            expect(commandBus.execute).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    execution: expect.objectContaining({
-                        id: 'run',
-                        status: XpertAgentExecutionStatusEnum.ERROR,
-                        error: failure.message
-                    })
+            const result = handler.execute(
+                new RunCreateStreamCommand('thread', {
+                    assistant_id: 'assistant',
+                    stream_mode: ['messages'],
+                    stream_subgraphs: false,
+                    on_disconnect: 'continue',
+                    multitask_strategy: 'reject',
+                    if_not_exists: 'reject',
+                    input: { action: 'send', message: { input: { input: 'Test', model: 'mdl_removed' } } }
                 })
             )
-            if (withRunControl) {
-                expect(control.finish).toHaveBeenCalledWith('thread', 'run', 'error', failure.message)
-            } else {
-                expect(threads.updateRuntimeState).toHaveBeenCalledWith('thread', 'error', failure.message)
+            if (!withRunControl) {
+                await expect(result).rejects.toThrow('This run is no longer active.')
+                expect(threads.claimForRun).not.toHaveBeenCalled()
+                expect(threads.updateRuntimeState).not.toHaveBeenCalled()
+                return
             }
+            await expect(result).rejects.toBe(failure)
+            expect(control.finishAdmission).toHaveBeenCalledWith(writer, failure.message)
+            expect(control.finishAdmission).toHaveBeenCalledTimes(1)
         }
     )
     it.each([true, false])(

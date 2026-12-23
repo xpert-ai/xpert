@@ -119,6 +119,7 @@ export function createInvokeHarness() {
         resolve: jest.fn((input) => createTestWorkArea(input))
     }
     const chatMessageRepository = {
+        manager: { transaction: (work) => work({ query: async () => [], getRepository: () => chatMessageRepository }) },
         find: jest.fn().mockResolvedValue([]),
         save: jest.fn().mockResolvedValue(undefined),
         update: jest.fn().mockResolvedValue(undefined)

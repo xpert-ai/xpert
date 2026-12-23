@@ -1,4 +1,11 @@
 import { executionIdentityFixture } from '../../../shared/testing/execution-identity.fixture'
+import { currentRunWriter } from '../../../chat-conversation/thread-run-writer'
+import { testWriter } from '../../../chat-conversation/testing/process-owner.fixture'
+import {
+    PrepareGroupChatCommand,
+    ResolveGroupDeliveryContextCommand,
+    FinishGroupChatCommand
+} from '../../../chat-group/group-dispatch.commands'
 import { Observable, of } from 'rxjs'
 import { BadRequestException } from '@nestjs/common'
 import type { AgentChatDispatchPayload, HandoffMessage } from '@xpert-ai/plugin-sdk'
@@ -91,6 +98,35 @@ describe('AgentChatDispatchHandoffProcessor', () => {
             )
         }
     )
+
+    it('passes a group claim locally to chat admission and leaves it out of the queue payload', async () => {
+        const writer = testWriter('thread', 'run')
+        const payload: AgentChatDispatchPayload = {
+            request: { action: 'send', conversationId: 'conversation', message: { input: { input: 'hello' } } },
+            options: { xpertId: 'assistant', groupDeliveryId: 'delivery', execution: { id: 'run' } },
+            callback: { messageType: 'channel.example.chat_stream_event.v1' }
+        }
+        const seen: unknown[] = []
+        const commandBus = {
+            execute: jest.fn(async (command: unknown) => {
+                if (command instanceof PrepareGroupChatCommand) {
+                    command.onAdmitted(writer)
+                    return payload
+                }
+                if (command instanceof ResolveGroupDeliveryContextCommand)
+                    return { user: null, headers: { 'tenant-id': 'tenant-id' } }
+                seen.push(currentRunWriter())
+                if (command instanceof FinishGroupChatCommand) return
+                return of()
+            })
+        }
+        const processor = createProcessor({ commandBus })
+        const message: HandoffMessage<AgentChatDispatchPayload> = { ...createMessage(payload), payload }
+        await processor.process(message, createContext())
+        expect(seen).toEqual([writer, writer])
+        expect(currentRunWriter()).toBeUndefined()
+        expect(JSON.stringify(message)).not.toContain(writer.binding.claimId)
+    })
 
     it('returns dead when required payload fields are missing', async () => {
         const commandBus = { execute: jest.fn() }

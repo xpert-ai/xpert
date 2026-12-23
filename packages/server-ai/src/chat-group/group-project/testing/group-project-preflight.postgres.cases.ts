@@ -238,9 +238,10 @@ export function groupProjectPreflightCases(fixture: () => Fixture) {
                     {
                         metadata: {
                             chatkitRunLease: {
-                                owner: 'worker',
-                                executionId: f.execution.id,
-                                expiresAt: new Date(Date.now() + 90_000).toISOString()
+                                version: 2,
+                                ownerId: randomUUID(),
+                                claimId: randomUUID(),
+                                executionId: f.execution.id
                             }
                         }
                     }

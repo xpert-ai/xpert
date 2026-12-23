@@ -1,3 +1,4 @@
+import { continuationControl } from './testing/continuation-control.fixture'
 import { ExecutionUserLoader } from '../../../../server/src/user/execution-identity/execution-user-loader'
 import { ResolveExecutionIdentityHandler } from '../../../../server/src/user/execution-identity/resolve-execution-identity.handler'
 import { ResolveUserOrganizationAccessHandler } from '../../../../server/src/user-organization/commands/handlers/resolve-user-organization-access.handler'
@@ -233,6 +234,7 @@ async function fixture(intent: TaskControlIntent = 'terminated') {
         findOne: async () => inbox,
         findOneBy: async () => inbox
     }
+    const control = continuationControl(database)
     Object.assign(database, {
         getRepository: (entity: unknown) => {
             if (entity === User) return users
@@ -295,7 +297,8 @@ async function fixture(intent: TaskControlIntent = 'terminated') {
         access,
         undefined,
         tasks,
-        new RuntimeLifecycleService()
+        new RuntimeLifecycleService(),
+        control
     )
     return {
         scope,

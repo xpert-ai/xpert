@@ -46,7 +46,7 @@ const url = process.env.XPERT_PAUSE_TEST_DATABASE_URL
     })
 
     it('sets, cancels, publishes after downtime and admits a single new run on the original thread', async () => {
-        await f.control.finish(f.threadId, f.executionId, 'idle')
+        await f.control.finish(f.threadId, f.executionId, 'idle', undefined, undefined, f.writer)
         await f.db.manager.update(ChatConversation, f.conversation.id, { createdById: userId })
         const context = {
             ...f.tenant,

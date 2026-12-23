@@ -1,3 +1,5 @@
+import { ThreadRunControlService } from '../../chat-conversation/thread-run-control.service'
+import { testWriter } from '../../chat-conversation/testing/process-owner.fixture'
 import { Module } from '@nestjs/common'
 import { DiscoveryModule } from '@nestjs/core'
 import { CqrsModule, QueryBus } from '@nestjs/cqrs'
@@ -43,6 +45,13 @@ jest.mock('../../xpert/published-access/published-xpert-access.service', () => (
 }))
 jest.mock('../../shared/volume/work-area', () => ({ XpertWorkAreaResolver: class {} }))
 
+const moveControl = () =>
+    Object.assign(Object.create(ThreadRunControlService.prototype) as ThreadRunControlService, {
+        prepareWriter: async (threadId: string, executionId: string) => testWriter(threadId, executionId),
+        reserve: jest.fn(),
+        start: jest.fn(),
+        finishAdmission: jest.fn().mockResolvedValue('idle')
+    })
 const suite = process.env.CHAT_CONVERSATION_MOVE_PG_E2E === '1' ? describe : describe.skip
 suite('move an existing text conversation at the run boundary', () => {
     const schema = 'move_test_' + randomUUID().replace(/-/g, '')
@@ -635,8 +644,8 @@ suite('move an existing text conversation at the run boundary', () => {
         commands.execute.mockRejectedValueOnce(Error('offline'))
         await expect(service.confirm(f.confirm)).rejects.toThrow('offline')
         const command = commands.execute.mock.lastCall[0]
-        const control = { start: jest.fn(), finish: jest.fn() }
-        const admission = new ChatExecutionAdmissionService(db, control as never, admissionModule.get(QueryBus))
+        const control = moveControl()
+        const admission = new ChatExecutionAdmissionService(db, control, admissionModule.get(QueryBus))
         const start = jest.fn(async () => of('started'))
         const deliver = async () =>
             lastValueFrom((await admission.run(command.request, command.options, start)).pipe(toArray()))
@@ -644,6 +653,7 @@ suite('move an existing text conversation at the run boundary', () => {
         expect(result.flat()).toEqual(['started'])
         expect(start).toHaveBeenCalledTimes(1)
         expect(control.start).toHaveBeenCalledTimes(1)
+        expect(control.finishAdmission).toHaveBeenCalledTimes(1)
     })
 
     it('admits a trusted continuation without a project or project move receipt', async () => {
@@ -672,11 +682,7 @@ suite('move an existing text conversation at the run boundary', () => {
         const queries = admissionModule.get(QueryBus)
         const projectCheck = jest.spyOn(queries, 'execute')
         try {
-            const admission = new ChatExecutionAdmissionService(
-                db,
-                { start: jest.fn(), finish: jest.fn() } as never,
-                queries
-            )
+            const admission = new ChatExecutionAdmissionService(db, moveControl(), queries)
             const start = jest.fn(async () => of('continued'))
             const stream = await admission.run(
                 {
@@ -703,11 +709,7 @@ suite('move an existing text conversation at the run boundary', () => {
 
     it('requires once-only admission for a continuation without a project', async () => {
         const f = await fixture('existing')
-        const admission = new ChatExecutionAdmissionService(
-            db,
-            { start: jest.fn(), finish: jest.fn() } as never,
-            admissionModule.get(QueryBus)
-        )
+        const admission = new ChatExecutionAdmissionService(db, moveControl(), admissionModule.get(QueryBus))
         const start = jest.fn(async () => of('continued'))
         await expect(
             admission.run(
@@ -743,11 +745,7 @@ suite('move an existing text conversation at the run boundary', () => {
                           continuation: { ...command.options.continuation, sourceMessageId: randomUUID() }
                       })
             }
-            const admission = new ChatExecutionAdmissionService(
-                db,
-                { start: jest.fn(), finish: jest.fn() } as never,
-                admissionModule.get(QueryBus)
-            )
+            const admission = new ChatExecutionAdmissionService(db, moveControl(), admissionModule.get(QueryBus))
             const start = jest.fn(async () => of('continued'))
             await expect(admission.run(command.request, options, start)).rejects.toThrow()
             expect(start).not.toHaveBeenCalled()

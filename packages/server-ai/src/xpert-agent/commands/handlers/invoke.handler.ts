@@ -1,6 +1,6 @@
 import { ExecutionTraceStore } from '../../../xpert-agent-execution/trace/trace.store'
 import { prepareAgentWorkspace } from '../../prepare-agent-workspace'
-import { taskControlledStream } from '@xpert-ai/server-core'
+import { executeAgent, agentEventSource } from '../../../chat-conversation/thread-run-context'
 import { resolveAgentExecutionScope } from '../../../shared/agent/middleware-runtime/execution-scope'
 import { executionToolReceipts } from '../../../execution-control/adapters/execution-tool-receipts'
 import { ExecutionControlStore } from '../../../execution-control/execution-control.store'
@@ -77,6 +77,7 @@ import { ThreadRunControlService } from '../../../chat-conversation/thread-run-c
 import { threadGraphRevision, legacyThreadGraphRevision } from '../../../chat-conversation/thread-graph-revision'
 import { isThreadPause } from '../../../shared/agent/thread-pause'
 import { toolApprovalTasks } from './tool-approval-tasks'
+import { writeProducerMessages, queuePendingSteer } from '../../../chat-message/producer-write'
 import { MessageCheckpointService } from '../../../chat-conversation/message-checkpoint.service'
 import {
     bindExecutionContextObservable,
@@ -107,39 +108,8 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
         @Optional() private readonly traces?: ExecutionTraceStore
     ) {}
 
-    private async downgradePendingSteerFollowUpsToQueue(conversationId?: string, executionId?: string) {
-        if (!conversationId || !executionId) {
-            return []
-        }
-
-        const pendingMessages = await this.chatMessageRepository.find({
-            where: {
-                conversationId,
-                targetExecutionId: executionId,
-                followUpMode: 'steer',
-                followUpStatus: 'pending'
-            },
-            order: {
-                createdAt: 'ASC'
-            }
-        })
-
-        if (!pendingMessages.length) {
-            return []
-        }
-
-        await this.chatMessageRepository.save(
-            pendingMessages.map((message) => ({
-                ...message,
-                followUpMode: 'queue' as const
-            }))
-        )
-
-        return pendingMessages.map((message) => message.id).filter((id): id is string => Boolean(id))
-    }
-
     public async execute(command: XpertAgentInvokeCommand): Promise<Observable<string | TMessageContentComplex>> {
-        const { state, agentKeyOrName, xpert, options } = command
+        const { agentKeyOrName, xpert, options } = command
         const { execution, subscriber } = options
         const tenantId = RequestContext.currentTenantId()
         const organizationId = RequestContext.getOrganizationId()
@@ -151,8 +121,6 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
         if (!userId) {
             throw new Error('Xpert workspace requires userId')
         }
-        const mute = [] as TXpertAgentConfig['mute']
-        let unmutes = [] as TXpertAgentConfig['mute']
         const threadId = options.thread_id
         const latestXpert = figureOutXpert(xpert as IXpert, options?.isDraft)
         const workspaceXpertId = resolveWorkspaceXpertId(latestXpert, xpert)
@@ -176,11 +144,10 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
                 } as MessageEvent)
             }
         }
-        const { workArea, sandboxContext, workspacePath } = await prepareAgentWorkspace(
+        const workspace = await prepareAgentWorkspace(
             { tenantId, userId, xpertId: workspaceXpertId, xpert: latestXpert, options },
             { commandBus: this.commandBus, workAreaResolver: this.workAreaResolver }
         )
-        const { volumePath, workspaceUrl } = workArea
 
         // Env
         options.context = this.withOutboundOidcTokenEnv(options.context, {
@@ -203,9 +170,25 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
         }
         options.environment = mergeEnvironmentWithEnvState(options.environment, getContextEnvState(options.context))
 
+        return executeAgent(this.threadRunControl, threadId, execution?.id, () => this.invoke(command, workspace))
+    }
+
+    private async invoke(
+        command: XpertAgentInvokeCommand,
+        workspace: Awaited<ReturnType<typeof prepareAgentWorkspace>>
+    ) {
+        const { state, agentKeyOrName, xpert, options } = command
+        const { execution, subscriber, thread_id: threadId } = options
+        const tenantId = RequestContext.currentTenantId()
+        const organizationId = RequestContext.getOrganizationId()
+        const userId = RequestContext.currentUserId()
+        const user = RequestContext.currentUser()
+        const mute = [] as TXpertAgentConfig['mute']
+        let unmutes = [] as TXpertAgentConfig['mute']
+        const { workArea, sandboxContext, workspacePath } = workspace
+        const { volumePath, workspaceUrl } = workArea
         const abortController = new AbortController()
         if (execution?.id) {
-            await this.threadRunControl?.ensureExecution(threadId, execution.id)
             this.executionCancelService.register(execution.id, abortController)
             await this.executionCancelService.check(execution.id)
             abortController.signal.throwIfAborted()
@@ -254,19 +237,21 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
             const previous = await this.checkpointSaver.getCopilotCheckpoint({
                 configurable: { thread_id: threadId, checkpoint_ns: '' }
             })
-            await this.chatMessageRepository.update(options.inputMessageId, {
-                inputCheckpoint: {
-                    version: 1,
-                    graphRevision,
-                    checkpoint: previous.checkpoint
-                        ? {
-                              threadId,
-                              checkpointNs: previous.checkpoint.checkpoint_ns,
-                              checkpointId: previous.checkpoint.checkpoint_id
-                          }
-                        : null
-                }
-            })
+            await writeProducerMessages(this.chatMessageRepository, execution.id, threadId, (messages) =>
+                messages.update(options.inputMessageId, {
+                    inputCheckpoint: {
+                        version: 1,
+                        graphRevision,
+                        checkpoint: previous.checkpoint
+                            ? {
+                                  threadId,
+                                  checkpointNs: previous.checkpoint.checkpoint_ns,
+                                  checkpointId: previous.checkpoint.checkpoint_id
+                              }
+                            : null
+                    }
+                })
+            )
         }
 
         let task: IKnowledgebaseTask = null
@@ -518,15 +503,12 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
                       )
                     : Promise.resolve(undefined)
         })
-        const contentStream = defer(() =>
-            controlTask
-                ? taskControlledStream(
-                      { version: 2, targetId: controlTask.id },
-                      source,
-                      () => resolveAgentExecutionScope({}).executionId ?? execution.id
-                  )
-                : source()
-        ).pipe(
+        const controlled = agentEventSource(
+            controlTask ? { version: 2, targetId: controlTask.id } : undefined,
+            source,
+            () => resolveAgentExecutionScope({}).executionId ?? execution.id
+        )
+        const contentStream = defer(controlled).pipe(
             concatMap(async (event) => transformEvent(event)),
             tap((content) => {
                 if (showStructuredDebugResult && content?.type === 'text' && content.text) streamedAnswer = true
@@ -567,7 +549,12 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
                                 }
                             }
                         }
-                        await this.downgradePendingSteerFollowUpsToQueue(options.conversationId, execution?.id)
+                        await queuePendingSteer(
+                            this.chatMessageRepository,
+                            options.conversationId,
+                            execution?.id,
+                            threadId
+                        )
                         // Translate recursion limit error
                         if (err instanceof GraphRecursionError) {
                             const recursionLimitReached = await this.i18nService.t(
@@ -672,7 +659,7 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
                             status: XpertAgentExecutionStatusEnum.SUCCESS
                         })
                     )
-                    await this.downgradePendingSteerFollowUpsToQueue(options.conversationId, execution?.id)
+                    await queuePendingSteer(this.chatMessageRepository, options.conversationId, execution?.id, threadId)
                     // Function-calling models can put the entire structured answer in state without a text delta.
                     if (showStructuredDebugResult && !streamedAnswer) {
                         const reply = state.values[channelName(agent.key)]?.messages?.at(-1)
@@ -720,7 +707,12 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
                                 error: 'Aborted!'
                             })
                         )
-                        await this.downgradePendingSteerFollowUpsToQueue(options.conversationId, execution?.id)
+                        await queuePendingSteer(
+                            this.chatMessageRepository,
+                            options.conversationId,
+                            execution?.id,
+                            threadId
+                        )
                     } catch (err) {
                         //
                     }

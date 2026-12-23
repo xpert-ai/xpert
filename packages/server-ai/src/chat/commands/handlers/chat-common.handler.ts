@@ -1,3 +1,4 @@
+import { chatStreamPersistence } from '../../../xpert/commands/handlers/chat-stream-persistence'
 import { AgentTimeline } from '../../../shared/stream/agent-timeline'
 import { RedisSseStreamService } from '../../../shared/stream'
 import { isToolMessage } from '@langchain/core/messages'
@@ -444,6 +445,19 @@ export class ChatCommonHandler implements ICommandHandler<ChatCommonCommand> {
         let operation: TSensitiveOperation = null
         const timeline = new AgentTimeline()
         const messageAppendContextTracker = createMessageAppendContextTracker()
+        // The admission wrapper releases the claim on completion. Drain the last write first.
+        let closing: Promise<void> | undefined
+        const saveReply = () =>
+            (closing ??= (async () => {
+                try {
+                    if (aiMessage) {
+                        aiMessage.status = status
+                        await this.commandBus.execute(new ChatMessageUpsertCommand(aiMessage))
+                    }
+                } finally {
+                    abortController.abort()
+                }
+            })())
         const stream = new Observable<MessageEvent>((subscriber) => {
             // Send conversation start event
             subscriber.next({
@@ -474,6 +488,7 @@ export class ChatCommonHandler implements ICommandHandler<ChatCommonCommand> {
                     aiMessage = await this.commandBus.execute(
                         new ChatMessageUpsertCommand({
                             role: 'ai',
+                            createdInThreadId: conversation.threadId,
                             content: ``,
                             executionId,
                             conversationId: conversation.id,
@@ -630,15 +645,20 @@ export class ChatCommonHandler implements ICommandHandler<ChatCommonCommand> {
                             }
 
                             const _conversation = await this.commandBus.execute(
-                                new ChatConversationUpsertCommand({
-                                    id: conversation.id,
-                                    status: convStatus,
-                                    title: conversation.title || execution.title,
-                                    error,
-                                    operation
-                                })
+                                new ChatConversationUpsertCommand(
+                                    {
+                                        id: conversation.id,
+                                        status: convStatus,
+                                        title: conversation.title || execution.title,
+                                        error,
+                                        operation
+                                    },
+                                    undefined,
+                                    conversation.threadId
+                                )
                             )
 
+                            await saveReply()
                             subscriber.next({
                                 data: {
                                     type: ChatMessageTypeEnum.EVENT,
@@ -655,6 +675,10 @@ export class ChatCommonHandler implements ICommandHandler<ChatCommonCommand> {
                             subscriber.complete()
                         } catch (err) {
                             this.#logger.warn(err)
+                            if (!closing) {
+                                status = XpertAgentExecutionStatusEnum.ERROR
+                                await saveReply()
+                            }
                             subscriber.error(err)
                         }
                     }
@@ -735,7 +759,7 @@ export class ChatCommonHandler implements ICommandHandler<ChatCommonCommand> {
                             error = getErrorMessage(err)
                         }
                     } finally {
-                        complete().catch((err) => this.#logger.error(err))
+                        complete().catch((err) => subscriber.error(err))
                     }
                 } catch (err) {
                     console.error(err)
@@ -745,7 +769,11 @@ export class ChatCommonHandler implements ICommandHandler<ChatCommonCommand> {
                         status: 'error',
                         error: getErrorMessage(err)
                     } as Partial<IChatConversation>
-                    await this.commandBus.execute(new ChatConversationUpsertCommand(entity))
+                    status = XpertAgentExecutionStatusEnum.ERROR
+                    await this.commandBus.execute(
+                        new ChatConversationUpsertCommand(entity, undefined, conversation.threadId)
+                    )
+                    await saveReply()
                     subscriber.next({
                         data: {
                             type: ChatMessageTypeEnum.EVENT,
@@ -779,11 +807,11 @@ export class ChatCommonHandler implements ICommandHandler<ChatCommonCommand> {
                         }
                     ]
                 })
-                .catch((err) => {
-                    console.error(err)
-                })
+                .catch((err) => subscriber.error(err))
         }).pipe(
             map((event) => {
+                // Conversation start can precede the creation of the first AI message.
+                if (!aiMessage) return event
                 const receipt =
                     bindResourceCardEvent(event.data, { messageId: aiMessage.id, executionId }) ??
                     bindFileActivityEvent(event.data, { messageId: aiMessage.id, executionId })
@@ -821,24 +849,17 @@ export class ChatCommonHandler implements ICommandHandler<ChatCommonCommand> {
                         }
                     }
                 },
-                finalize: async () => {
-                    try {
-                        if (aiMessage) {
-                            // Update ai message
-                            aiMessage.status = status
-                            await this.commandBus.execute(new ChatMessageUpsertCommand(aiMessage))
-                        }
-                    } catch (err) {
-                        this.#logger.error(err)
-                    } finally {
-                        abortController.abort()
-                    }
-                }
+                unsubscribe: () => void saveReply().catch((err) => this.#logger.error(err))
             })
         )
         return (
             this.redisSseStreamService?.wrapChatStream(stream, {
-                target: command.options.streamPersistence,
+                target: chatStreamPersistence(
+                    command.options.streamPersistence,
+                    conversation,
+                    conversation.threadId,
+                    executionId
+                ),
                 threadId: conversation.threadId,
                 runId: executionId
             }) ?? stream

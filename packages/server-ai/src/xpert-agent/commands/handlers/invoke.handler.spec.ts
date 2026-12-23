@@ -24,7 +24,7 @@ describe('XpertAgentInvokeHandler', () => {
     let envService: { findOne: jest.Mock }
     let i18nService: { t: jest.Mock }
     let executionCancelService: { check: jest.Mock; register: jest.Mock; unregister: jest.Mock }
-    let chatMessageRepository: { find: jest.Mock; save: jest.Mock }
+    let chatMessageRepository: { find: jest.Mock; update: jest.Mock }
     let workAreaResolver: { resolve: jest.Mock }
     let createHandler: ReturnType<typeof createInvokeHarness>['createHandler']
     let handler: XpertAgentInvokeHandler
@@ -686,13 +686,14 @@ describe('XpertAgentInvokeHandler', () => {
                 })
             })
         )
-        expect(chatMessageRepository.save).toHaveBeenCalledWith(
-            expect.arrayContaining([
-                expect.objectContaining({
-                    id: 'db-message-1',
-                    followUpMode: 'queue'
-                })
-            ])
+        expect(chatMessageRepository.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+                id: expect.objectContaining({ value: ['db-message-1'] }),
+                targetExecutionId: 'execution-1',
+                followUpMode: 'steer',
+                followUpStatus: 'pending'
+            }),
+            { followUpMode: 'queue' }
         )
         expect(subscriber.next).not.toHaveBeenCalledWith(
             expect.objectContaining({
@@ -765,13 +766,14 @@ describe('XpertAgentInvokeHandler', () => {
         await consumeStream(stream)
 
         expect(completionOrder).toEqual(['status', 'drain'])
-        expect(chatMessageRepository.save).toHaveBeenCalledWith(
-            expect.arrayContaining([
-                expect.objectContaining({
-                    id: 'db-message-2',
-                    followUpMode: 'queue'
-                })
-            ])
+        expect(chatMessageRepository.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+                id: expect.objectContaining({ value: ['db-message-2'] }),
+                targetExecutionId: 'execution-1',
+                followUpMode: 'steer',
+                followUpStatus: 'pending'
+            }),
+            { followUpMode: 'queue' }
         )
     })
 

@@ -1,3 +1,4 @@
+import { continuationControl } from './continuation-control.fixture'
 import { RuntimeLifecycleService } from '@xpert-ai/server-core'
 // Run only as a child of queue-recovery.cases. SIGKILL deliberately skips cleanup
 // after durable commits; the parent owns the disposable database and Redis.
@@ -191,7 +192,8 @@ child(
                     {
                         execution: async () => null
                     } as never,
-                    new RuntimeLifecycleService()
+                    new RuntimeLifecycleService(),
+                    continuationControl(database)
                 )
                 await continuation.reconcile()
                 expect(

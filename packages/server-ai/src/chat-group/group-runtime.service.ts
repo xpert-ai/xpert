@@ -7,7 +7,8 @@ import { legacyThreadGraphRevision } from '../chat-conversation/thread-graph-rev
 // Invariants: reserve exactly one writer per Assistant runtime; never re-execute an ambiguous started run.
 // Busy inputs use the existing persisted steer path, while public messages remain in the group timeline.
 import { GroupComposerService } from './group-composer.service'
-import { readRunLease } from '../chat-conversation/thread-run-lease'
+import { hasRunBinding } from '../chat-conversation/thread-run-owner'
+import { currentRunWriter, type RunWriter } from '../chat-conversation/thread-run-writer'
 import { GroupInteractionsService } from './group-interactions.service'
 import { GroupOutboxService } from './group-outbox.service'
 import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../xpert/queries/get-xpert-workflow.query'
@@ -54,7 +55,10 @@ export class GroupRuntimeService {
      * Reauthorize a durable receipt, reserve its runtime under locks, and build a common chat dispatch.
      * Busy inputs become persisted steer messages; queued jobs never supply model input or actor identity.
      */
-    async prepare(job: HandoffMessage<AgentChatDispatchPayload>): Promise<AgentChatDispatchPayload | null> {
+    async prepare(
+        job: HandoffMessage<AgentChatDispatchPayload>,
+        onAdmitted?: (writer: RunWriter) => void
+    ): Promise<AgentChatDispatchPayload | null> {
         // TypeORM skips undefined criteria; incomplete queue scope must never broaden the receipt lookup.
         if (!job.payload.options.groupDeliveryId || !job.tenantId || !job.headers?.organizationId) return null
         const receipt = await this.db.getRepository(GroupMessageRecipient).findOneBy({
@@ -343,12 +347,13 @@ export class GroupRuntimeService {
                 legacyThreadGraphRevision(graph.graph),
                 resumeClaimId
             )
-            await this.control.bindResumedExecution(
+            const writer = await this.control.bindResumedExecution(
                 member.runtimeThreadId,
                 receipt.control.pauseId,
                 receipt.executionId,
                 resumeClaimId
             )
+            onAdmitted?.(writer)
             await this.db
                 .getRepository(XpertAgentExecution)
                 .update({ id: receipt.executionId }, { status: XpertAgentExecutionStatusEnum.RUNNING })
@@ -357,8 +362,11 @@ export class GroupRuntimeService {
             await this.db
                 .getRepository(XpertAgentExecution)
                 .update({ id: receipt.executionId }, { status: XpertAgentExecutionStatusEnum.RUNNING })
-        if (action === 'send' || (action === 'resume' && !receipt.control.pauseId))
-            await this.control.start(member.runtimeThreadId, receipt.executionId)
+        if (action === 'send' || (action === 'resume' && !receipt.control.pauseId)) {
+            const writer = await this.control.start(member.runtimeThreadId, receipt.executionId)
+            if (!writer) return null
+            onAdmitted?.(writer)
+        }
         const selection = communication.composer
         const input = {
             clientMessageId: receipt.id,
@@ -449,14 +457,16 @@ export class GroupRuntimeService {
         )
             return
         const member = await this.db.getRepository(GroupParticipant).findOneBy({ id: receipt.participantId })
-        if (dispatchFailed && receipt.status === 'starting') {
-            const current = await this.db.getRepository(XpertAgentExecution).findOneBy({ id: receipt.executionId })
-            if (current?.status === XpertAgentExecutionStatusEnum.RUNNING) {
-                await this.control.finish(member.runtimeThreadId, receipt.executionId, 'error', 'group_dispatch_failed')
-                await this.db
-                    .getRepository(XpertAgentExecution)
-                    .update({ id: receipt.executionId }, { status: XpertAgentExecutionStatusEnum.ERROR })
-            }
+        const writer = currentRunWriter()
+        if (
+            dispatchFailed &&
+            receipt.status === 'starting' &&
+            writer?.threadId === member.runtimeThreadId &&
+            writer.binding.executionId === receipt.executionId
+        ) {
+            // A resume can reuse both IDs. Recheck the original claim and update the execution
+            // in the same transaction as Thread settlement, never in a later unguarded update.
+            await this.control.finishAdmission(writer, 'group_dispatch_failed')
         }
         const input = await this.db
             .getRepository(ChatMessage)
@@ -516,7 +526,7 @@ export class GroupRuntimeService {
             if (
                 thread?.runControl?.executionId === receipt.executionId &&
                 thread.status === 'busy' &&
-                !readRunLease(thread.metadata) &&
+                !hasRunBinding(thread.metadata) &&
                 (receipt.startedAt ?? receipt.updatedAt).getTime() < Date.now() - 120_000
             ) {
                 thread.status = 'error'
@@ -530,7 +540,7 @@ export class GroupRuntimeService {
                 )
             }
         })
-        await this.control.recoverExpiredRun(member.runtimeThreadId)
+        await this.control.recoverOrphanRun(member.runtimeThreadId)
         const execution = await this.db.getRepository(XpertAgentExecution).findOneBy({ id: receipt.executionId })
         if (
             !execution ||
@@ -749,7 +759,7 @@ export class GroupRuntimeService {
 export class PrepareGroupChatHandler implements ICommandHandler<PrepareGroupChatCommand> {
     constructor(private readonly runtime: GroupRuntimeService) {}
     execute(command: PrepareGroupChatCommand) {
-        return this.runtime.prepare(command.message)
+        return this.runtime.prepare(command.message, command.onAdmitted)
     }
 }
 @CommandHandler(FinishGroupChatCommand)

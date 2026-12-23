@@ -1,6 +1,7 @@
+import { continuationControl } from './continuation-control.fixture'
+import { installOwnerTables } from '../../../chat-conversation/testing/process-owner.fixture'
 import { workerDeliveryCases } from '../../../xpert-agent/dynamic-subagents/testing/worker-delivery.cases'
 import { runtimeAttentionCases } from './attention.cases'
-import { ExecutionControlStore } from '../../../execution-control/execution-control.store'
 import { ChatExecutionAdmissionService } from '../../../chat-conversation/chat-execution-admission.service'
 import { ThreadRunControlService } from '../../../chat-conversation/thread-run-control.service'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -70,11 +71,14 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
         let inbox: RuntimeMessageInboxService
         let conversation: ChatConversation
         let lifecycle: RuntimeLifecycleService
+        let control: ThreadRunControlService
         let continuation: RuntimeMessageContinuationService
         let run: jest.Mock
         let bus: CommandBus
         beforeEach(async () => {
             ;({ database, store, service, factory, scope, caller, input, start, strategy } = fixture())
+            await installOwnerTables(database, false)
+            control = continuationControl(database)
             jest.spyOn(RequestContext, 'currentTenantId').mockImplementation(() => scope.tenantId)
             jest.spyOn(RequestContext, 'getOrganizationId').mockImplementation(() => scope.organizationId)
             jest.spyOn(RequestContext, 'currentUserId').mockImplementation(() => scope.userId)
@@ -134,9 +138,7 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
                 await database
                     .getRepository(XpertAgentExecution)
                     .update(command.options.execution.id, { status: XpertAgentExecutionStatusEnum.SUCCESS })
-                await database
-                    .getRepository(ChatConversationThread)
-                    .update({ threadId: caller.threadId }, { status: 'idle', runControl: null })
+                await control.finish(caller.threadId, command.options.execution.id, 'idle')
                 return of(undefined)
             })
             bus = Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute: run })
@@ -146,7 +148,8 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
                 access,
                 bus,
                 new TaskControlStore(database),
-                lifecycle
+                lifecycle,
+                control
             )
         })
         afterEach(() => jest.restoreAllMocks())
@@ -249,6 +252,7 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
             ).toMatchObject({ status: 'interrupted', runControl: { state: 'input_wait' } })
         })
         runtimeAttentionCases(() => ({
+            reconcileRuns: () => control.reconcileRuns(),
             conversation,
             database,
             factory,
@@ -281,7 +285,8 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
                 access,
                 bus,
                 new TaskControlStore(database),
-                new RuntimeLifecycleService()
+                new RuntimeLifecycleService(),
+                continuationControl(database)
             )
             await replacement.consume(row)
             expect(run).toHaveBeenCalledTimes(1)
@@ -321,13 +326,14 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
         it('preserves the same unstarted claim if shutdown races the started-phase write', async () => {
             const { row } = await receive()
             const repo = database.getRepository(AgentRuntimeInbox)
-            const original = repo.update.bind(repo)
-            jest.spyOn(repo, 'update').mockImplementation(async (criteria, patch) => {
-                const result = await original(criteria, patch)
-                if (patch.phase === 'started')
-                    lifecycle.beginDrain({ restartId: 'test-drain', requestedAt: new Date().toISOString() })
-                return result
-            })
+            const startClaim = control.start.bind(control)
+            jest.spyOn(control, 'start').mockImplementationOnce(
+                (threadId, executionId, context, resume, writer, beforeLock) =>
+                    startClaim(threadId, executionId, context, resume, writer, async (manager) => {
+                        lifecycle.beginDrain({ restartId: 'test-drain', requestedAt: new Date().toISOString() })
+                        await beforeLock(manager)
+                    })
+            )
             await continuation.consume(row)
             const pending = await repo.findOneByOrFail({ id: row.id })
             expect(pending).toMatchObject({ state: 'processing', phase: 'reserved', leaseToken: null })
@@ -381,15 +387,7 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
                 expect(query.manager.queryRunner.isTransactionActive).toBe(true)
             })
             const queries = Object.assign(Object.create(QueryBus.prototype) as QueryBus, { execute: authorize })
-            const admission = new ChatExecutionAdmissionService(
-                database,
-                new ThreadRunControlService(
-                    database.getRepository(ChatConversationThread),
-                    database,
-                    new ExecutionControlStore(database, new TaskControlStore(database))
-                ),
-                queries
-            )
+            const admission = new ChatExecutionAdmissionService(database, control, queries)
             const execute = jest.fn(async (id: string) => {
                 await database
                     .getRepository(XpertAgentExecution)
@@ -598,7 +596,8 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
                     execute: deliver
                 } as unknown as CommandBus,
                 new TaskControlStore(database),
-                lifecycle
+                lifecycle,
+                control
             )
             await Promise.allSettled([
                 inbox.claimWait(new ClaimAgentRuntimeResultsCommand(scope, 'group-wait', [invocationId])),
@@ -632,7 +631,8 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
                     execute: deliver
                 } as unknown as CommandBus,
                 new TaskControlStore(database),
-                lifecycle
+                lifecycle,
+                control
             )
             await groupContinuation.consume(row)
             await groupContinuation.consume(row)

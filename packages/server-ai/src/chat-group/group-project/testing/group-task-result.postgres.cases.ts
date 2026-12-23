@@ -1,8 +1,9 @@
+import { installOwnerTables, testRegistry } from '../../../chat-conversation/testing/process-owner.fixture'
 import { TaskControlStore } from '@xpert-ai/server-core'
 import { ExecutionControlStore } from '../../../execution-control/execution-control.store'
 import { ThreadRunControlService } from '../../../chat-conversation/thread-run-control.service'
 import { ChatConversationThread } from '../../../chat-conversation/conversation-thread.entity'
-import { RUN_LEASE_KEY, readRunLease } from '../../../chat-conversation/thread-run-lease'
+import { RUN_OWNER_KEY, readRunOwner } from '../../../chat-conversation/thread-run-owner'
 import { runtimeExecutionOrigin } from '../../../handoff/runtime-messaging/runtime-execution-origin'
 import { randomUUID } from 'node:crypto'
 import { CommandBus } from '@nestjs/cqrs'
@@ -247,10 +248,11 @@ export function groupTaskResultCases(fixture: () => Fixture) {
                             pendingFinish: { status: 'idle' }
                         },
                         metadata: {
-                            [RUN_LEASE_KEY]: {
-                                owner: 'old-writer',
-                                executionId: invocation.scope.parentExecutionId,
-                                expiresAt: new Date(Date.now() + 90000).toISOString()
+                            [RUN_OWNER_KEY]: {
+                                version: 2,
+                                ownerId: randomUUID(),
+                                claimId: randomUUID(),
+                                executionId: invocation.scope.parentExecutionId
                             }
                         }
                     }
@@ -355,10 +357,13 @@ export function groupTaskResultCases(fixture: () => Fixture) {
                         .getRepository(ChatMessage)
                         .countBy({ groupPublicationId: `project-runtime:${f.inbox.id}` })
                 ).toBe(1)
+                await installOwnerTables(f.db, false)
                 const control = new ThreadRunControlService(
                     f.db.getRepository(ChatConversationThread),
                     f.db,
-                    new ExecutionControlStore(f.db, f.tasks)
+                    new ExecutionControlStore(f.db, f.tasks),
+                    undefined,
+                    testRegistry()
                 )
                 f.control.start.mockImplementationOnce((threadId: string, executionId: string) =>
                     control.start(threadId, executionId)
@@ -371,8 +376,10 @@ export function groupTaskResultCases(fixture: () => Fixture) {
                     const thread = await f.db
                         .getRepository(ChatConversationThread)
                         .findOneByOrFail({ threadId: f.c.runtimeThreadId })
-                    expect(readRunLease(thread.metadata)).toMatchObject({ executionId: f.command.executionId })
-                    expect(readRunLease(thread.metadata).owner).not.toBe('old-writer')
+                    expect(readRunOwner(thread.metadata)).toMatchObject({ executionId: f.command.executionId })
+                    expect(readRunOwner(thread.metadata)).toEqual(
+                        control.captureWriter(thread.threadId, thread.runControl.executionId).binding
+                    )
                     expect((await f.tasks.read(f.parentId)).currentExecutionId).toBe(f.command.executionId)
                     const execution = await f.db
                         .getRepository(XpertAgentExecution)

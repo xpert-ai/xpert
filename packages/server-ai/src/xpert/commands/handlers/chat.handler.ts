@@ -1,3 +1,5 @@
+import { producerStream } from '../../../chat-conversation/thread-run-context'
+import { withRunWriter, currentRunWriter } from '../../../chat-conversation/thread-run-writer'
 import { AssistantCapabilityProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { AgentTimeline } from '../../../shared/stream/agent-timeline'
 import { resolveRetryInputCheckpointId } from '../../../chat-conversation/recovery/retry-checkpoint'
@@ -464,6 +466,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
         let goalRunVisibleInput: string | null = null
         let createdConversationForRequest = false
         let activeThreadId: string
+        let producer = currentRunWriter()
         let isDerivedThread = Boolean(options?.isDerivedThread)
         let sourceModelExecution: IXpertAgentExecution | null = null
         let primaryModelSelection: TAssistantPrimaryModelSelection | null = null
@@ -869,7 +872,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
             // Admit their root execution before the graph writes recovery checkpoints.
             // Protocol runs already carry a claimed execution; preserve their lease/context.
             if (!options?.execution?.id) {
-                await this.threadRunControl?.start(activeThreadId, executionId, options?.context)
+                producer = await this.threadRunControl?.start(activeThreadId, executionId, options?.context)
             }
 
             if (request.action !== 'retry') {
@@ -978,18 +981,20 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                 inputMessageId = userMessage.id
                 submittedUserMessage = userMessage
             }
-            aiMessage = await this.commandBus.execute(
-                new ChatMessageUpsertCommand({
-                    parent: options.continuation?.sourceMessageId ? conversation.messages.at(-1) : userMessage,
-                    role: 'ai',
-                    content: ``,
-                    executionId,
-                    conversationId: conversation.id,
-                    createdInThreadId: activeThreadId,
-                    status: 'thinking'
-                })
-            )
-            await this.conversationThreadService?.advanceHead(activeThreadId, aiMessage.id)
+            await withRunWriter(producer, async () => {
+                aiMessage = await this.commandBus.execute(
+                    new ChatMessageUpsertCommand({
+                        parent: options.continuation?.sourceMessageId ? conversation.messages.at(-1) : userMessage,
+                        role: 'ai',
+                        content: ``,
+                        executionId,
+                        conversationId: conversation.id,
+                        createdInThreadId: activeThreadId,
+                        status: 'thinking'
+                    })
+                )
+                await this.conversationThreadService?.advanceHead(activeThreadId, aiMessage.id)
+            })
         }
         if (request.action === 'resume') {
             primaryModelSelection = await prepareModels()
@@ -1056,10 +1061,12 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
         const logger = this.logger
 
         // Regeneration reuses the message ID, so its previous successful boundary is no longer valid.
-        await this.messageCheckpoints?.invalidate(aiMessage.id, conversation.id)
+        await withRunWriter(producer, () =>
+            this.messageCheckpoints?.invalidate(aiMessage.id, conversation.id, activeThreadId, executionId)
+        )
         delete aiMessage.outputCheckpoint
 
-        const stream = new Observable<MessageEvent>((subscriber) => {
+        const source = new Observable<MessageEvent>((subscriber) => {
             let chatMetricsFinished = false
             applicationMetrics.startChat({ from: metricFrom })
             const finishChatMetrics = (status: string) => {
@@ -1126,7 +1133,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                 }
             } as MessageEvent)
 
-            RunnableLambda.from(async (input: TChatRequestHuman) => {
+            const produce = RunnableLambda.from(async (input: TChatRequestHuman) => {
                 let status = XpertAgentExecutionStatusEnum.SUCCESS
                 let error = null
                 let result = ''
@@ -1396,13 +1403,27 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                                     visibleConversationTitleInput,
                                     isGoalRun ? titleInput : null
                                 )
+                                // Save presentation while this segment still owns the thread. Only finish publishes status.
+                                if (producer && !isDerivedThread)
+                                    await this.commandBus.execute(
+                                        new ChatConversationUpsertCommand(
+                                            {
+                                                id: conversation.id,
+                                                title: resolvedTitle,
+                                                options: conversation.options
+                                            },
+                                            undefined,
+                                            activeThreadId
+                                        )
+                                    )
                                 if (this.threadRunControl) {
                                     convStatus = await this.threadRunControl.finish(
                                         activeThreadId,
                                         executionId,
                                         convStatus,
                                         _execution?.error || error,
-                                        operation
+                                        operation,
+                                        producer
                                     )
                                 } else {
                                     await this.conversationThreadService?.updateRuntimeState(
@@ -1412,27 +1433,29 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                                         operation
                                     )
                                 }
-                                const _conversation = !isDerivedThread
-                                    ? await this.commandBus.execute(
-                                          new ChatConversationUpsertCommand(
-                                              {
-                                                  id: conversation.id,
-                                                  status: convStatus,
-                                                  title: resolvedTitle,
-                                                  operation,
-                                                  error: _execution?.error || error,
-                                                  options: conversation.options
-                                              },
-                                              undefined,
-                                              activeThreadId
+                                const _conversation =
+                                    !isDerivedThread && !producer
+                                        ? await this.commandBus.execute(
+                                              new ChatConversationUpsertCommand(
+                                                  {
+                                                      id: conversation.id,
+                                                      status: convStatus,
+                                                      title: resolvedTitle,
+                                                      operation,
+                                                      error: _execution?.error || error,
+                                                      options: conversation.options
+                                                  },
+                                                  undefined,
+                                                  activeThreadId
+                                              )
                                           )
-                                      )
-                                    : {
-                                          ...conversation,
-                                          status: convStatus,
-                                          operation,
-                                          error: _execution?.error || error
-                                      }
+                                        : {
+                                              ...conversation,
+                                              ...(producer && !isDerivedThread ? { title: resolvedTitle } : {}),
+                                              status: convStatus,
+                                              operation,
+                                              error: _execution?.error || error
+                                          }
 
                                 finishChatMetrics(metricStatus)
 
@@ -1492,7 +1515,9 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                                               activeThreadId,
                                               executionId,
                                               'interrupted',
-                                              'Aborted!'
+                                              'Aborted!',
+                                              undefined,
+                                              producer
                                           )
                                         : 'idle'
                                     if (!this.threadRunControl)
@@ -1500,7 +1525,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                                             activeThreadId,
                                             canceledStatus
                                         )
-                                    if (!isDerivedThread) {
+                                    if (!isDerivedThread && !producer) {
                                         await this.commandBus.execute(
                                             new ChatConversationUpsertCommand(
                                                 {
@@ -1529,6 +1554,7 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                     )
                     .subscribe(subscriber)
             })
+            produce
                 .invoke(input, {
                     callbacks: [
                         {
@@ -1549,8 +1575,11 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                         }
                     ]
                 })
-                .catch((err) => {
-                    console.error(err)
+                .catch(async (err) => {
+                    if (producer)
+                        await this.threadRunControl
+                            .finish(activeThreadId, executionId, 'error', getErrorMessage(err), undefined, producer)
+                            .catch(() => this.logger.warn('Run completion deferred'))
                     finishChatMetrics('error')
                     subscriber.next({
                         data: {
@@ -1565,14 +1594,8 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
                     } as MessageEvent)
                     subscriber.error(err)
                 })
-
-            // It will be triggered when the subscription ends normally or is unsubscribed.
-            // This function can be used for cleanup work.
-            return () => {
-                //
-            }
         })
-
+        const stream = producerStream(producer, source)
         const persistedStream =
             this.redisSseStreamService?.wrapChatStream(stream, {
                 target: chatStreamPersistence(
