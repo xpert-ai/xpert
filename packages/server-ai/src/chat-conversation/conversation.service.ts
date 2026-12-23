@@ -1,3 +1,4 @@
+import { guardProducerWrite, currentRunWriter } from './thread-run-writer'
 import { pendingThreadActivity } from './pending-thread-activity'
 import { runningThreadActivity } from './running-thread-activity'
 import { assertAppPlatformUpload } from '../shared/app-platform-resource-policy'
@@ -116,6 +117,18 @@ export class ChatConversationService extends TenantOrganizationAwareCrudService<
                     )
                 }
             }
+        }
+        const writer = currentRunWriter()
+        if (typeof id === 'object' && typeof id.threadId === 'string') {
+            const targetThread = id.threadId
+            await this.checkUpdateAuthorization(id)
+            return this.repository.manager.transaction(async (manager) => {
+                await guardProducerWrite(manager, writer?.binding.executionId, writer, targetThread)
+                return manager.getRepository(ChatConversation).update(id, {
+                    ...partialEntity,
+                    updatedById: RequestContext.currentUserId() ?? partialEntity.updatedById
+                })
+            })
         }
         return super.update(id, partialEntity, ...options)
     }

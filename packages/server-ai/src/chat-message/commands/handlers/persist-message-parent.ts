@@ -4,6 +4,7 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { IsNull, type Repository } from 'typeorm'
 import { t } from 'i18next'
+import { guardProducerWrite } from '../../../chat-conversation/thread-run-writer'
 import { ChatConversation } from '../../../chat-conversation/conversation.entity'
 import { ChatMessage } from '../../chat-message.entity'
 import { readMessageAncestry } from '../../message-ancestry'
@@ -28,6 +29,9 @@ export async function persistMessageParent(
         throw invalidParent()
 
     return repository.manager.transaction(async (manager) => {
+        // Follow-ups are authorized human writes even while a producer is active.
+        if (input.role !== 'human' && input.executionId)
+            await guardProducerWrite(manager, input.executionId, undefined, input.createdInThreadId)
         const messages = manager.getRepository(ChatMessage)
         const current = input.id ? await messages.findOne({ where: { id: input.id }, withDeleted: true }) : null
         const conversationId = input.conversationId ?? current?.conversationId

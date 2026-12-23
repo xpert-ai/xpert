@@ -24,6 +24,9 @@ return id
 export const OPEN_SEGMENT_SCRIPT = `
 local previous = redis.call('GET', KEYS[3]) or ''
 local protected = ARGV[6]
+-- A protected producer retains its proof even when closed or sealed. Reject an
+-- unbound open before inserting a boundary or replacing either recovery cursor.
+if not protected and string.find(previous, '|', 1, true) then return false end
 -- During PostgreSQL admission the same predecessor may drain or complete (+).
 -- A revocation (#) must invalidate every observation made before the seal.
 local function identity(value)

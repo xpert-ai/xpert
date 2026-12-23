@@ -16,6 +16,7 @@ import { ChatMessageService } from './chat-message.service'
 import { ChatMessageUpsertCommand } from './commands/upsert.command'
 import { ChatMessageUpsertHandler } from './commands/handlers/upsert.handler'
 import { readMessageAncestry, readMessagePath } from './message-ancestry'
+import { ExecutionControl } from '../execution-control/execution-control.entity'
 import { MessageCheckpointService } from '../chat-conversation/message-checkpoint.service'
 import { CopilotCheckpoint } from '../copilot-checkpoint/copilot-checkpoint.entity'
 import { ConversationFileLink } from '../file-understanding/entities/conversation-file-link.entity'
@@ -42,6 +43,19 @@ integration('message parent persistence and visible history', () => {
                 name: 'MessageScopeTenant',
                 tableName: 'tenant',
                 columns: { id: { ...uuid, primary: true } }
+            }),
+            ExecutionControl,
+            new EntitySchema<ChatConversationThread>({
+                name: 'ChatConversationThread',
+                target: ChatConversationThread,
+                tableName: 'chat_conversation_thread',
+                columns: {
+                    threadId: { type: 'varchar', primary: true },
+                    tenantId: uuid,
+                    organizationId: nullableUuid,
+                    metadata: { type: 'jsonb', nullable: true },
+                    runControl: { type: 'jsonb', nullable: true }
+                }
             }),
             new EntitySchema<ChatConversation>({
                 name: 'ChatConversation',

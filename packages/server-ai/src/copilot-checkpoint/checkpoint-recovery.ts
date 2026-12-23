@@ -8,7 +8,7 @@ import { EntityManager, IsNull } from 'typeorm'
 import { z } from 'zod'
 import { ChatConversationThread } from '../chat-conversation/conversation-thread.entity'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
-import { readRunLease } from '../chat-conversation/thread-run-lease'
+import { acceptsRunWriter } from '../chat-conversation/thread-run-writer'
 import { recoveryConflict } from '../chat-conversation/recovery/recovery-error'
 import { readExecutionRecovery } from '../chat-conversation/recovery/execution-recovery.schema'
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
@@ -50,13 +50,12 @@ export async function persistRecoveryCheckpoint(
         where: { ...scope, threadId: writer.thread_id },
         lock: { mode: 'pessimistic_write' }
     })
-    const lease = readRunLease(thread?.metadata)
     if (
         !thread ||
         thread.runControl?.executionId !== writer.executionId ||
         !['running', 'pausing'].includes(thread.runControl.state) ||
         !['busy', 'pausing'].includes(thread.status) ||
-        (lease && Date.parse(lease.expiresAt) <= Date.now())
+        !(await acceptsRunWriter(manager, thread.metadata, writer.executionId))
     )
         throw recoveryConflict('conversation_recovery_unavailable')
     if (

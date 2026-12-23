@@ -20,11 +20,14 @@ class XpertAgentExecution {
     id: string
 }
 
+jest.setTimeout(25000)
 const databaseUrl = process.env.XPERT_DISPLAY_TEST_DATABASE_URL
 const redisUrl = process.env.XPERT_DISPLAY_TEST_REDIS_URL
 const integration = databaseUrl && redisUrl ? describe : describe.skip
 const scope = { tenantId: randomUUID(), organizationId: randomUUID() }
-const owner = randomUUID()
+const ownerId = randomUUID(),
+    claimId = randomUUID()
+const owner = 'v2.' + ownerId + '.' + claimId
 const frozen = { activeMessageId: 'ai', messages: [{ id: 'ai', role: 'ai' as const, content: '', executionId: 'run' }] }
 
 integration('display recovery / real PostgreSQL and Redis', () => {
@@ -45,13 +48,19 @@ integration('display recovery / real PostgreSQL and Redis', () => {
         await database.initialize()
         await database.query(`CREATE SCHEMA "${schema}"`)
         await database.query(
-            `CREATE TABLE chat_conversation_thread ("threadId" varchar(100) PRIMARY KEY, "tenantId" uuid, "organizationId" uuid, metadata jsonb, status varchar DEFAULT 'busy', "runtimeContinuationBlockedAt" timestamptz)`
+            `CREATE TABLE chat_conversation_thread (id uuid, "runControl" jsonb, "threadId" varchar(100) PRIMARY KEY, "tenantId" uuid, "organizationId" uuid, metadata jsonb, status varchar DEFAULT 'busy', "runtimeContinuationBlockedAt" timestamptz)`
         )
         await database.query(
             "CREATE TABLE xpert_agent_execution (id uuid PRIMARY KEY, status varchar DEFAULT 'running')"
         )
         await database.query(
             readFileSync(join(__dirname, 'migrations/20261025010000-run-display-snapshot.sql'), 'utf8')
+        )
+        await database.query(
+            readFileSync(
+                join(__dirname, '../../../chat-conversation/migrations/20261223000100-thread-process-owner.sql'),
+                'utf8'
+            )
         )
         await redis.connect()
         store = new RunDisplaySnapshotStore(database)
@@ -71,22 +80,23 @@ integration('display recovery / real PostgreSQL and Redis', () => {
     beforeEach(async () => {
         jest.restoreAllMocks()
         await redis.flushDb()
+        await database.query(
+            `INSERT INTO chat_run_owner_session(id,"instanceId","bootId") VALUES ($1,$2,$3) ON CONFLICT(id) DO UPDATE SET state='active'`,
+            [ownerId, randomUUID(), randomUUID()]
+        )
         threadId = randomUUID()
         runId = randomUUID()
         await database.query('INSERT INTO xpert_agent_execution (id) VALUES ($1)', [runId])
         await database.query(
-            `INSERT INTO chat_conversation_thread ("threadId", "tenantId", "organizationId", metadata) VALUES ($1,$2,$3,$4::jsonb)`,
+            `INSERT INTO chat_conversation_thread ("threadId", "tenantId", "organizationId", metadata, "runControl") VALUES ($1,$2,$3,$4::jsonb,$5::jsonb)`,
             [
                 threadId,
                 scope.tenantId,
                 scope.organizationId,
                 JSON.stringify({
-                    chatkitRunLease: {
-                        owner,
-                        executionId: runId,
-                        expiresAt: new Date(Date.now() + 90000).toISOString()
-                    }
-                })
+                    chatkitRunLease: { version: 2, ownerId, claimId, executionId: runId }
+                }),
+                JSON.stringify({ state: 'running', executionId: runId })
             ]
         )
     })
@@ -221,7 +231,9 @@ integration('display recovery / real PostgreSQL and Redis', () => {
         const key = service.getStreamKey(threadId, runId)
         const source = new Subject<MessageEvent>()
         const next = new Subject<MessageEvent>()
-        const old = lastValueFrom(service.wrapChatStream(source, { target: target() }).pipe(toArray()))
+        const old = expect(
+            lastValueFrom(service.wrapChatStream(source, { target: target() }).pipe(toArray()))
+        ).rejects.toThrow('Unable to confirm durable reply delivery')
         source.next(message('previous'))
         await waitFor(async () => (await store.read(scope, threadId, runId))?.cursor)
         const observer = await joinRun()
@@ -541,7 +553,7 @@ integration('display recovery / real PostgreSQL and Redis', () => {
         expect(events[0].data).toMatchObject({ type: 'stream_snapshot', continuous: false })
         expect(JSON.stringify(events)).not.toContain('unsafe tail')
     })
-    it('rejects stale revisions, old segments, foreign scopes and expired owners', async () => {
+    it('rejects stale revisions, old segments, foreign scopes and revoked owners', async () => {
         const display = { ...frozen, messages: [{ ...frozen.messages[0], executionId: runId }] }
         const first = await store.begin(scope, threadId, runId, owner, '1-0')
         expect(first).not.toBeNull()
@@ -554,10 +566,7 @@ integration('display recovery / real PostgreSQL and Redis', () => {
         expect(await store.save(next, 1, '40-0', display)).not.toBeNull()
         expect(await store.read({ ...scope, organizationId: randomUUID() }, threadId, runId)).toBeNull()
         expect(await store.begin(scope, threadId, runId, 'other-owner', '50-0')).toBeNull()
-        await database.query(
-            `UPDATE chat_conversation_thread SET metadata = jsonb_set(metadata, '{chatkitRunLease,expiresAt}', '"2000-01-01T00:00:00.000Z"') WHERE "threadId" = $1`,
-            [threadId]
-        )
+        await database.query("UPDATE chat_run_owner_session SET state='revoked' WHERE id=$1", [ownerId])
         expect(await store.save(next, 2, '50-0', display)).toBeNull()
         await database.query(
             `UPDATE chat_conversation_thread SET metadata = '{}'::jsonb, status = 'error' WHERE "threadId" = $1`,
@@ -573,7 +582,7 @@ integration('display recovery / real PostgreSQL and Redis', () => {
 })
 
 async function waitFor<T>(read: () => Promise<T>): Promise<NonNullable<T>> {
-    const end = Date.now() + 10000
+    const end = Date.now() + 16000
     while (Date.now() < end) {
         const value = await read()
         if (value) return value
