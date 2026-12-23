@@ -15,6 +15,7 @@ import { invocationCanRelease } from '../../agent-invocation/invocation-control-
 import { XpertProjectTask } from '../entities/project-task.entity'
 import { XpertProjectAccessService } from '../services/project-access.service'
 import { projectTaskInvocationView, runtimeToolId } from './project-task-invocation-view'
+import { projectTaskExecutionForReader } from './project-task-execution-identity'
 import { ProjectTaskRuntimeContextService } from './project-task-runtime-context.service'
 import { projectTaskRuntimeError } from './project-task-runtime.errors'
 import { createProjectTaskSpecificationSnapshot } from './project-task-specification'
@@ -79,7 +80,7 @@ export class ProjectTaskRuntimeReadService {
         const executions = []
         for (const execution of [...(task.executions ?? [])].sort((a, b) => b.attempt - a.attempt)) {
             if (!execution.invocationId) {
-                executions.push(execution)
+                executions.push(projectTaskExecutionForReader(execution, task.controlKind))
                 continue
             }
             const record = await this.tasks.manager.getRepository(AgentInvocationEntity).findOneBy({

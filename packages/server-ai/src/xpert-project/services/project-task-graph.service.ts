@@ -6,6 +6,7 @@ import { latestTaskExecutor } from '../runtime/project-task-executor'
 import { readProjectTaskDelegations, readTimelineParents } from './project-task-delegations'
 import { projectTaskRuntimeError } from '../runtime/project-task-runtime.errors'
 import { observeProjectTaskInvocations } from '../runtime/project-task-invocation-view'
+import { projectTaskExecutionForReader } from '../runtime/project-task-execution-identity'
 // Task graph reads never acquire projection locks or invoke plugin callbacks.
 // Runtime success does not override a provider's business acceptance status.
 import { createHash } from 'node:crypto'
@@ -189,9 +190,13 @@ export class ProjectTaskGraphService {
             options.compact
         )
         const ids = executions.flatMap((item) => (item.agentExecutionId ? [item.agentExecutionId] : []))
+        const taskKinds = new Map(rows.map((task) => [task.id, task.controlKind]))
+        const runtimeColumns: (keyof XpertAgentExecution)[] = ['id', 'status', 'createdAt', 'completedAt']
+        if (!options.compact && executions.some((item) => taskKinds.get(item.taskId) === 'pipeline' && item.agentKey))
+            runtimeColumns.push('createdById')
         const runtime = ids.length
             ? await manager.find(XpertAgentExecution, {
-                  select: ['id', 'status', 'createdAt', 'completedAt'],
+                  select: runtimeColumns,
                   loadEagerRelations: false,
                   where: {
                       id: In(ids),
@@ -206,7 +211,12 @@ export class ProjectTaskGraphService {
             if (item.invocationId) return { ...item, pipelineAttemptKind }
             const run = runtimeById.get(item.agentExecutionId)
             return {
-                ...item,
+                ...projectTaskExecutionForReader(
+                    item,
+                    taskKinds.get(item.taskId),
+                    options.compact ? undefined : context.actor.userId,
+                    run?.createdById
+                ),
                 pipelineAttemptKind,
                 ...(run ? { runtimeProvider: 'xpert-task' } : {}),
                 // Runtime timestamps are separate from domain acceptance/lease timestamps.
@@ -254,6 +264,7 @@ export class ProjectTaskGraphService {
             assigneeIds.length
                 ? manager.find(Xpert, {
                       where: { id: In(assigneeIds), ...scope },
+                      loadEagerRelations: false,
                       select: ['id', 'title', 'name', 'avatar']
                   })
                 : Promise.resolve([])

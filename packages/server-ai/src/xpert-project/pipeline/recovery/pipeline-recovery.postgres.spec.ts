@@ -1,12 +1,20 @@
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
-import { Table } from 'typeorm'
 import { randomUUID } from 'node:crypto'
+import { DiscoveryService, Reflector } from '@nestjs/core'
+import { ProjectPipelineProjectionProviderRegistry, ProjectTaskProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { AgentInvocationEntity } from '../../../agent-invocation/invocation.entity'
+import { projectAuthorization } from '../../../authorization/project-authorization.test-fixture'
 import { ExecutionControl } from '../../../execution-control/execution-control.entity'
+import { ChatConversation } from '../../../chat-conversation/conversation.entity'
 import { ChatConversationThread } from '../../../chat-conversation/conversation-thread.entity'
+import { XpertAgentExecution } from '../../../xpert-agent-execution/agent-execution.entity'
 import { pipelineRecoveryAccess } from '../runtime/pipeline-owner-loss'
 import { controlLedger } from '../runtime/testing/control-evidence.fixture'
 import { XpertProjectTaskExecution } from '../../entities/project-task-execution.entity'
+import { XpertProjectTask } from '../../entities/project-task.entity'
+import { ProjectAccessRuntimeService } from '../../services/project-access-runtime.service'
+import { ProjectTaskGraphService } from '../../services/project-task-graph.service'
+import { ProjectTaskProjectionService } from '../../services/task-projection/project-task-projection.service'
 import { managedPipelineFixture } from '../runtime/testing/pipeline-managed.fixture'
 import { ProjectPipelineRecoveryStore } from './pipeline-recovery.store'
 import { recoveryVersion, hasManualRetry } from './pipeline-recovery-record'
@@ -21,11 +29,6 @@ import {
 const integration = process.env.XPERT_PIPELINE_TEST_DATABASE_URL ? describe : describe.skip
 integration('manual pipeline recovery transactions', () => {
     const f = managedPipelineFixture()
-    beforeAll(async () => {
-        const runner = f.db.createQueryRunner()
-        await runner.createTable(Table.create(f.db.getMetadata(ChatConversationThread), f.db.driver))
-        await runner.release()
-    })
     let store: ProjectPipelineRecoveryStore
     beforeEach(() => {
         store = new ProjectPipelineRecoveryStore(
@@ -55,6 +58,18 @@ integration('manual pipeline recovery transactions', () => {
         const ledger = await controlLedger(f.db)
         const task = await ledger.seed(op.id, f.context.actor)
         const conversationId = row.assistantIntent.conversationId
+        if (mode === 'tool') {
+            const { actor, projectId } = f.context
+            const scope = {
+                tenantId: actor.tenantId,
+                organizationId: actor.organizationId,
+                createdById: actor.userId,
+                xpertId: row.assistantIntent.xpertId,
+                threadId: task.threadId
+            }
+            await f.db.manager.save(ChatConversation, { ...scope, id: conversationId, projectId, from: 'job' })
+            await f.db.manager.save(XpertAgentExecution, { ...scope, id: op.id, agentKey: 'original' })
+        }
         await f.db.manager.save(ChatConversationThread, {
             ...f.context.actor,
             conversationId,
@@ -96,7 +111,7 @@ integration('manual pipeline recovery transactions', () => {
                 inputDigest: row.context.work.inputDigest,
                 generation: row.context.work.generation
             })
-        return { current, retry, ledger }
+        return { current, retry, ledger, threadId: task.threadId }
     }
 
     it('opens exactly one same-round retry after confirmed owner loss and preserves the failed attempt', async () => {
@@ -310,7 +325,32 @@ integration('manual pipeline recovery transactions', () => {
     })
 
     it('allows passive evidence recovery but no regular replay for a lost tool callback', async () => {
-        const { current, retry } = await interruptAssistant('tool')
+        const { current, retry, threadId } = await interruptAssistant('tool')
+        const attempt = () => f.db.manager.findOneByOrFail(XpertProjectTaskExecution, { sourceKey: current.id })
+        const identity = { agentExecutionId: current.id, agentKey: 'original', threadId }
+        expect(await attempt()).toMatchObject(identity)
+        // Recovery adapters locate the failed parent through the project task graph.
+        const discovery = f.module.get(DiscoveryService)
+        const reflector = f.module.get(Reflector)
+        const tasks = new ProjectTaskGraphService(
+            f.db.getRepository(XpertProjectTask),
+            f.module.get(ProjectAccessRuntimeService),
+            new ProjectTaskProviderRegistry(discovery, reflector),
+            Object.assign(Object.create(ProjectTaskProjectionService.prototype), { diagnostics: async () => [] }),
+            new ProjectPipelineProjectionProviderRegistry(discovery, reflector),
+            projectAuthorization
+        )
+        const member = { projectId: f.context.projectId, role: 'manager', archived: false, canManage: true }
+        f.access.listReadable.mockResolvedValueOnce([member]).mockResolvedValueOnce([member])
+        const graph = await tasks.graph(f.context)
+        expect(graph.executions.filter((item) => item.sourceKey === current.id)).toEqual([
+            expect.objectContaining({ ...identity, status: 'failed', createdById: f.context.actor.userId })
+        ])
+        const other = await tasks.graph({ ...f.context, actor: { ...f.context.actor, userId: randomUUID() } })
+        const hidden = other.executions.find((item) => item.sourceKey === current.id)
+        expect(hidden).toBeDefined()
+        expect(hidden).not.toHaveProperty('agentKey')
+        expect(hidden).not.toHaveProperty('threadId')
         expect(current.receipt).toMatchObject({ status: 'failed', code: 'ASSISTANT_OWNER_LOST_UNCONFIRMED' })
         await expect(retry()).rejects.toThrow()
         await expect(
@@ -333,6 +373,7 @@ integration('manual pipeline recovery transactions', () => {
         )
         const recovered = await store.operation(f.context, current.id)
         expect(recovered.state).toBe('accepted')
+        expect(await attempt()).toMatchObject(identity)
         expect(await store.recoveredInterruption(f.context, recovered)).toBe(true)
         recovered.attempt += 1
         expect(await store.recoveredInterruption(f.context, recovered)).toBe(false)

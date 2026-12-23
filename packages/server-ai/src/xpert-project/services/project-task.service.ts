@@ -1,5 +1,6 @@
 import { isAgentInvocationTerminal, RequestContext } from '@xpert-ai/plugin-sdk'
 import { observeProjectTaskInvocations } from '../runtime/project-task-invocation-view'
+import { projectTaskExecutionForReader } from '../runtime/project-task-execution-identity'
 import { projectTaskRuntimeError } from '../runtime/project-task-runtime.errors'
 import {
     IXpertProjectTask,
@@ -332,7 +333,9 @@ export class XpertProjectTaskService extends TenantOrganizationAwareCrudService<
                       }
                     : undefined
             })),
-            executions: await this.observeExecutions(projectId, executions)
+            executions: (await this.observeExecutions(projectId, executions)).map((item) =>
+                projectTaskExecutionForReader(item, task.controlKind)
+            )
         }
     }
 

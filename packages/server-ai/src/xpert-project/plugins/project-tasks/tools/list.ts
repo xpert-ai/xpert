@@ -1,6 +1,7 @@
 import { tool } from '@langchain/core/tools'
 import { z } from 'zod/v3'
 import { XpertProjectTaskService } from '../../../services'
+import { projectTaskExecutionForReader } from '../../../runtime/project-task-execution-identity'
 import { ProjectToolEnum } from '../constants'
 
 export const createListTasksTool = ({
@@ -27,6 +28,7 @@ export const createListTasksTool = ({
             for (const task of items)
                 task.executions = observed
                     .filter((attempt) => attempt.taskId === task.id)
+                    .map((attempt) => projectTaskExecutionForReader(attempt, task.controlKind))
                     .sort((a, b) => a.attempt - b.attempt)
             return items.map((task) => ({
                 id: task.id,
