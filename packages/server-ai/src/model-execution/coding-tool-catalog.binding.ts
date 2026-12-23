@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common'
-import { requirePluginCallers } from '@xpert-ai/server-core'
+import { requirePluginCallers, ViewOperations } from '@xpert-ai/server-core'
 import { CliModelProfilesCapability, type CliModelProfiles } from '@xpert-ai/plugin-sdk'
 import { builtinCliModelProfiles } from '@xpert-ai/cli-model-profiles'
 import type { CapabilityBinding, CapabilityScope } from '../shared/runtime/capability-binding-registry'
@@ -17,7 +17,8 @@ function callerTenant(scope: CapabilityScope) {
     if (
         !actor?.tenantId ||
         !actor.userId ||
-        chain.length !== scope.chain.length ||
+        chain.length !== 1 ||
+        chain !== scope.chain ||
         chain.some(
             (frame) =>
                 frame.tenantId !== actor.tenantId ||
@@ -42,7 +43,14 @@ export class CodingToolCatalogBinding implements CapabilityBinding {
 
     readonly bind = (scope: CapabilityScope): CliModelProfiles | undefined => {
         const policies = this.#policies
-        if (!policies || scope.mode !== 'view' || scope.id !== this.namespace) return undefined
+        if (
+            !policies ||
+            (scope.permission && !scope.permission.operations.includes('listCatalog')) ||
+            scope.id !== this.namespace ||
+            scope.chain[0].view?.operation !== ViewOperations.ReadData ||
+            scope.chain[0].view.restricted
+        )
+            return undefined
         callerTenant(scope)
         return {
             get: deny,

@@ -1,8 +1,7 @@
 import { toolResultForHistoryResume } from '../mcp-app-runtime/mcp-app-history-visualization'
 import { MCP_APP_TOOL_AUTHORIZE } from '@xpert-ai/chatkit-types'
 import { authorizeMcpAppViewTool } from '../mcp-app-runtime/mcp-app-view-tools'
-import type { ActorTokenRuntimeFactory } from '@xpert-ai/plugin-sdk'
-import { ActorTokenRuntimeService } from '../actor-token/actor-token-runtime.service'
+import { ActorTokenRuntimeService } from '@xpert-ai/server-core'
 import {
     assertMcpAppActorScope,
     prepareMcpAppActorConnection,
@@ -101,7 +100,8 @@ export class McpAppsService implements OnModuleInit, OnModuleDestroy {
         private readonly approvals: McpAppToolApprovalService,
         private readonly history: McpAppHistoryService,
         private readonly historyStore: McpAppHistoryStoreService,
-        @Inject(ActorTokenRuntimeService) private readonly actorTokens: ActorTokenRuntimeFactory,
+        @Inject(ActorTokenRuntimeService)
+        private readonly actorTokens: Pick<ActorTokenRuntimeService, 'createScopedApi'>,
         @Optional() @Inject('XpertRuntimeResourceService') private readonly runtimeResources?: RuntimeResourceService,
         @Optional() private readonly middlewareApps?: MiddlewareMcpAppsService
     ) {}

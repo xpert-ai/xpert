@@ -3,6 +3,19 @@ export const sharingUserIdsSchema = z.object({ userIds: z.array(z.string().uuid(
 export const sharingGroupsSchema = z
     .object({ groupIds: z.array(z.string().uuid()).max(100), revision: z.string().min(1).max(64) })
     .strict()
+const selection = z.array(z.string().uuid()).max(100)
+export const sharingSelectionSchema = z
+    .object({
+        add: selection,
+        remove: selection,
+        groups: sharingGroupsSchema.optional()
+    })
+    .strict()
+export type SharingSelection = {
+    add: string[]
+    remove: string[]
+    groups?: { groupIds: string[]; revision: string }
+}
 export const sharingSearchSchema = z
     .object({ search: z.string().trim().max(100).default(''), skip: z.coerce.number().int().min(0).default(0) })
     .strict()

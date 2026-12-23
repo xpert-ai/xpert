@@ -1,25 +1,12 @@
 import type { PluginApplicationDetail, PluginApplicationScope } from '@xpert-ai/contracts'
 import { z } from 'zod/v3'
-export const user = z
-    .object({
-        id: z.string(),
-        firstName: z.string().nullish(),
-        lastName: z.string().nullish(),
-        username: z.string().nullish(),
-        email: z.string().nullish()
-    })
-    .transform(({ id, firstName, lastName, username, email }) => ({
-        id,
-        label: [[firstName, lastName].filter(Boolean).join(' ') || username, email].filter(Boolean).join(' · ') || id
-    }))
-export const group = z.object({ id: z.string(), name: z.string() }).transform(({ id, name }) => ({ id, label: name }))
+import { user, group, type Recipient, type Selection } from '../../../../shared/remote-components/sharing-recipients'
+export { user, group, type Selection, type Recipient } from '../../../../shared/remote-components/sharing-recipients'
 export const grants = z.object({
     canManage: z.boolean(),
     canUseGroups: z.boolean(),
     rows: z.record(z.object({ users: z.array(user), groups: z.array(group), revision: z.string().nullable() }))
 })
-export type Recipient = z.output<typeof user>
-export type Selection = { users: Recipient[]; groups: Recipient[] }
 export type Sharing = z.output<typeof grants>
 export type Selections = Record<string, Selection>
 export type Roles = NonNullable<PluginApplicationDetail['roleAssignments']>

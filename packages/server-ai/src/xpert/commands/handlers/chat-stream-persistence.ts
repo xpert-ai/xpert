@@ -1,3 +1,5 @@
+import { currentRunWriter } from '../../../chat-conversation/thread-run-writer'
+import { displayOwner } from '../../../chat-conversation/thread-run-owner'
 import type { IChatConversation } from '@xpert-ai/contracts'
 import type { XpertChatStreamPersistenceOptions } from '../chat.command'
 
@@ -7,14 +9,18 @@ export function chatStreamPersistence(
     conversation: Pick<IChatConversation, 'tenantId' | 'organizationId'>,
     threadId: string,
     runId: string,
-    owner: string | undefined
+    owner?: string
 ): XpertChatStreamPersistenceOptions | undefined {
     if (!target) return undefined
+    const writer = currentRunWriter()
     return {
         transport: 'redis-stream',
         threadId,
         runId,
-        snapshotOwner: owner ?? target.snapshotOwner,
+        snapshotOwner:
+            writer?.threadId === threadId && writer.binding.executionId === runId
+                ? displayOwner(writer.binding)
+                : (owner ?? target.snapshotOwner),
         snapshotScope: { tenantId: conversation.tenantId, organizationId: conversation.organizationId }
     }
 }

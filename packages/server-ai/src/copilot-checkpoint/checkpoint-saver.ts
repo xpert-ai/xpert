@@ -15,6 +15,7 @@ import { CopilotCheckpoint } from './copilot-checkpoint.entity'
 import { CopilotCheckpointWrites } from './writes/writes.entity'
 import { checkpointReadConfig } from './checkpoint-reference'
 import { MessageStateSerializer } from './serde/message-state'
+import { currentRunWriter, guardProducerWrite } from '../chat-conversation/thread-run-writer'
 import { checkpointRecoveryWriter, persistRecoveryCheckpoint } from './checkpoint-recovery'
 
 @Injectable()
@@ -169,9 +170,18 @@ export class CopilotCheckpointSaver extends BaseCheckpointSaver {
         } as CopilotCheckpoint
         const writer = checkpointRecoveryWriter(config)
         if (writer) {
+            await currentRunWriter()?.reconfirm()
             await this.repository.manager.transaction((manager) =>
                 persistRecoveryCheckpoint(manager, writer, row, metadata)
             )
+        } else if (currentRunWriter() || config.configurable?.thread_id) {
+            const proof = currentRunWriter()
+            await this.repository.manager.transaction(async (manager) => {
+                await guardProducerWrite(manager, proof?.binding.executionId, proof, row.thread_id)
+                await manager.upsert(CopilotCheckpoint, row, {
+                    conflictPaths: ['organizationId', 'thread_id', 'checkpoint_ns', 'checkpoint_id']
+                })
+            })
         } else {
             await this.repository.upsert(row, {
                 conflictPaths: ['organizationId', 'thread_id', 'checkpoint_ns', 'checkpoint_id']
@@ -191,6 +201,13 @@ export class CopilotCheckpointSaver extends BaseCheckpointSaver {
         const { tenantId, organizationId, userId } = config.configurable ?? {}
 
         await this.wRepository.manager.transaction(async (transactionalEntityManager) => {
+            const proof = currentRunWriter()
+            await guardProducerWrite(
+                transactionalEntityManager,
+                proof?.binding.executionId,
+                proof,
+                config.configurable?.thread_id
+            )
             let idx = 0
             for await (const write of writes) {
                 const [type, serializedWrite] = await this.serde.dumpsTyped(write[1])

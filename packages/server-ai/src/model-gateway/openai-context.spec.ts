@@ -38,7 +38,7 @@ import { AIModelGetProviderQuery } from '../ai-model/queries/get-provider.query'
 import { AIModelGetProviderHandler } from '../ai-model/queries/handlers/get-provider.handler'
 import { CopilotGetOneQuery } from '../copilot/queries/get-one.query'
 import { GetCopilotProviderModelQuery } from '../copilot-provider/queries/get-model.query'
-import { AgentMiddlewareModelRuntimeService } from '../shared/agent/middleware-runtime/model-runtime.service'
+import { ModelRuntimeService } from '../shared/runtime/model-runtime.service'
 import { FakeStreamingChatModel } from '../shared/agent/fake-streaming-chat-model'
 import { runWithCapturedRequestContext } from '../shared/request-context'
 import { ModelGatewayApiKey } from './model-gateway-api-key.entity'
@@ -153,13 +153,7 @@ async function createFixture(
             throw new Error('Unexpected model runtime query')
         })
     }
-    const runtime = new AgentMiddlewareModelRuntimeService(
-        undefined,
-        queryBus as never,
-        undefined,
-        undefined,
-        undefined
-    )
+    const runtime = new ModelRuntimeService(undefined, queryBus as never, undefined, undefined, undefined)
     const callRepository = {
         findOne: jest.fn(async () => call),
         save: jest.fn(async (value: ModelGatewayCall) => value)

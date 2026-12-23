@@ -1,3 +1,6 @@
+import { installOwnerTables, testRegistry, testWriter } from '../chat-conversation/testing/process-owner.fixture'
+import { withRunWriter, type RunWriter } from '../chat-conversation/thread-run-writer'
+import { RUN_OWNER_KEY } from '../chat-conversation/thread-run-owner'
 import { executionControlTestEntities, seedExecutionControlScope } from '../execution-control/testing/scope.fixture'
 import { ExecutionTaskControl, TaskControlPublication, TaskControlStore } from '@xpert-ai/server-core'
 import { ExecutionControlStore } from '../execution-control/execution-control.store'
@@ -43,6 +46,10 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
     const schema = `recovery_${randomUUID().replace(/-/g, '')}`
     let database: DataSource
     let saver: CopilotCheckpointSaver
+    const writers = new Map<string, RunWriter>()
+    const produce = <T>(config: { configurable: { thread_id: string } }, work: () => T) =>
+        withRunWriter(writers.get(config.configurable.thread_id), work)
+
     let conversationId: string
     let parentThreadId: string
     beforeAll(async () => {
@@ -134,6 +141,7 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
         await database.initialize()
         await database.query(`CREATE SCHEMA "${schema}"`)
         await database.synchronize()
+        await installOwnerTables(database, false)
         await seedExecutionControlScope(database, scope)
         saver = new CopilotCheckpointSaver(
             database.getRepository(CopilotCheckpoint),
@@ -162,6 +170,13 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
     async function candidate(graphRevision = 'graph') {
         const threadId = randomUUID(),
             executionId = randomUUID()
+        const writer = testWriter(threadId, executionId)
+        await database.query('INSERT INTO chat_run_owner_session(id,"instanceId","bootId") VALUES ($1,$2,$3)', [
+            writer.binding.ownerId,
+            randomUUID(),
+            randomUUID()
+        ])
+        writers.set(threadId, writer)
         await database.getRepository(ChatConversationThread).save({
             ...scope,
             threadId,
@@ -170,6 +185,7 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
             status: 'busy',
             runControl: { state: 'running', executionId, graphRevision },
             metadata: {
+                [RUN_OWNER_KEY]: writer.binding,
                 purpose: 'message-edit',
                 forkGraphRevision: 'graph',
                 editAdmission: {
@@ -218,27 +234,36 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
             const row = await repository.findOneByOrFail({ threadId: config.configurable.thread_id })
             await repository.update(row.id, { metadata: { ...row.metadata, forkGraphRevision: stored } })
             const checkpoint = input()
-            await saver.put(config, checkpoint, metadata)
+            await produce(config, () => saver.put(config, checkpoint, metadata))
             if (!legacy) graph.nodes[0].position.x = 500
             const control = new ThreadRunControlService(
                 repository,
                 database,
-                new ExecutionControlStore(database, new TaskControlStore(database))
+                new ExecutionControlStore(database, new TaskControlStore(database)),
+                undefined,
+                testRegistry()
             )
             const selected = await control.recordGraph(
                 config.configurable.thread_id,
                 config.configurable.executionId,
                 threadGraphRevision(graph),
-                legacyThreadGraphRevision(graph)
+                legacyThreadGraphRevision(graph),
+                writers.get(config.configurable.thread_id)
             )
             expect(selected).toBe(stored)
             const next = input()
-            await saver.put(
-                {
-                    configurable: { ...config.configurable, xpertGraphRevision: selected, checkpoint_id: checkpoint.id }
-                },
-                next,
-                { source: 'loop', step: 0, parents: {} }
+            await produce(config, () =>
+                saver.put(
+                    {
+                        configurable: {
+                            ...config.configurable,
+                            xpertGraphRevision: selected,
+                            checkpoint_id: checkpoint.id
+                        }
+                    },
+                    next,
+                    { source: 'loop', step: 0, parents: {} }
+                )
             )
             const execution = await database
                 .getRepository(XpertAgentExecution)
@@ -254,7 +279,7 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
     it('commits checkpoint, execution recovery and branch selection together, without changing workspace identity', async () => {
         const config = await candidate(),
             checkpoint = input()
-        await saver.put(config, checkpoint, metadata)
+        await produce(config, () => saver.put(config, checkpoint, metadata))
         // Re-read persisted rows; no execution finalizer has run.
         const execution = await database
             .getRepository(XpertAgentExecution)
@@ -272,7 +297,9 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
 
     it('admits only one of two competing edits and rolls the losing checkpoint and execution update back', async () => {
         const configs = await Promise.all([candidate(), candidate()])
-        const results = await Promise.allSettled(configs.map((config) => saver.put(config, input(), metadata)))
+        const results = await Promise.allSettled(
+            configs.map((config) => produce(config, () => saver.put(config, input(), metadata)))
+        )
         expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
         const loser = configs[results.findIndex((result) => result.status === 'rejected')]
         expect(
@@ -286,7 +313,7 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
 
     it('rejects a workflow changed after copy without selecting the branch or saving a false recovery point', async () => {
         const config = await candidate('changed')
-        await expect(saver.put(config, input(), metadata)).rejects.toMatchObject({
+        await expect(produce(config, () => saver.put(config, input(), metadata))).rejects.toMatchObject({
             response: { code: 'conversation_graph_changed' }
         })
         expect((await database.getRepository(ChatConversation).findOneByOrFail({ id: conversationId })).threadId).toBe(
@@ -305,7 +332,9 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
             .addEdge(START, 'businessTool')
             .addEdge('businessTool', END)
             .compile({ checkpointer: saver })
-        await graph.invoke({ input: 'approved input' }, { ...config, interruptBefore: '*', durability: 'sync' })
+        await produce(config, () =>
+            graph.invoke({ input: 'approved input' }, { ...config, interruptBefore: '*', durability: 'sync' })
+        )
         expect(tool).not.toHaveBeenCalled()
         const execution = await database
             .getRepository(XpertAgentExecution)
@@ -314,7 +343,7 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
         expect((await database.getRepository(ChatConversation).findOneByOrFail({ id: conversationId })).threadId).toBe(
             config.configurable.thread_id
         )
-        const result = await graph.invoke(null, config)
+        const result = await produce(config, () => graph.invoke(null, config))
         expect(result).toMatchObject({ input: 'approved input', result: 'done' })
         expect(tool).toHaveBeenCalledTimes(1)
     })
@@ -337,13 +366,14 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
                 .addEdge('prepare', 'review')
                 .addEdge('review', END)
                 .compile({ checkpointer: saver })
-        await graph().invoke({ result: '' }, config)
+        await produce(config, () => graph().invoke({ result: '' }, config))
         const paused = await graph().getState(config)
         expect(paused.tasks[0].interrupts[0].value).toBe('approval')
         await database.getRepository(ChatConversationThread).update(
             { threadId },
             {
                 status: 'paused',
+                metadata: {},
                 runControl: {
                     state: 'paused',
                     executionId: configurable.executionId,
@@ -399,7 +429,20 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
         }
         expect(await history()).toEqual(before)
         expect((await graph().getState(config)).tasks[0].interrupts[0].value).toBe('approval')
-        expect(await graph().invoke(new Command({ resume: 'approved' }), config)).toMatchObject({ result: 'approved' })
+        const previousWriter = writers.get(threadId)!
+        const resumed = { ...previousWriter, binding: { ...previousWriter.binding, claimId: randomUUID() } }
+        writers.set(threadId, resumed)
+        await database.getRepository(ChatConversationThread).update(
+            { threadId },
+            {
+                status: 'busy',
+                metadata: { [RUN_OWNER_KEY]: resumed.binding },
+                runControl: { state: 'running', executionId: configurable.executionId }
+            }
+        )
+        expect(await produce(config, () => graph().invoke(new Command({ resume: 'approved' }), config))).toMatchObject({
+            result: 'approved'
+        })
         expect(prepare).toHaveBeenCalledTimes(1)
         expect(approve).toHaveBeenCalledTimes(1)
     })
@@ -414,7 +457,9 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
             .addEdge('businessTool', END)
             .compile({ checkpointer: saver })
         await expect(
-            graph.invoke({ input: 'should not execute' }, { ...config, interruptBefore: '*', durability: 'sync' })
+            produce(config, () =>
+                graph.invoke({ input: 'should not execute' }, { ...config, interruptBefore: '*', durability: 'sync' })
+            )
         ).rejects.toMatchObject({ response: { code: 'conversation_branch_selection_changed' } })
         expect(tool).not.toHaveBeenCalled()
         expect((await database.getRepository(ChatConversation).findOneByOrFail({ id: conversationId })).threadId).toBe(

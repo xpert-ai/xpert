@@ -1,7 +1,7 @@
 import { ConversationDTO } from './conversation.dto'
 import { publicRunControl, PublicRunControl } from '../../chat-conversation/control-view/public-run-control'
 import type { ThreadControlView } from '@xpert-ai/contracts'
-import { RUN_LEASE_KEY } from '../../chat-conversation/thread-run-lease'
+import { RUN_OWNER_KEY } from '../../chat-conversation/thread-run-owner'
 import { DISPLAY_PAUSE_KEY } from '../../chat-conversation/thread-display-pause'
 import { ChatThreadPurpose, IUser, TChatConversationStatus, TSensitiveOperation } from '@xpert-ai/contracts'
 import { pick } from '@xpert-ai/server-common'
@@ -82,7 +82,7 @@ export class ThreadDTO {
 
         const {
             [DISPLAY_PAUSE_KEY]: _snapshot,
-            [RUN_LEASE_KEY]: _lease,
+            [RUN_OWNER_KEY]: _owner,
             editAdmission: _admission,
             ...publicMetadata
         } = thread?.metadata ?? {}

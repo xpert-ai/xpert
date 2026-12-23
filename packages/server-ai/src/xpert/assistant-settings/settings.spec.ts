@@ -22,6 +22,7 @@ import {
 import { draftRevision } from '../shared/draft-revision'
 import { save } from './settings.schema'
 import { AssistantSettingsViewProvider } from './settings.provider'
+import { AssistantSharingService } from '../sharing/sharing.service'
 import { AssistantSettingsService } from './settings.service'
 import { SettingsGraphService, mergeOptions, visibleOptions } from './graph.service'
 import { ConnectorService } from '../../connector/connector.service'
@@ -85,6 +86,7 @@ async function setup() {
         draft: structuredClone(draft),
         graph: null
     }
+    const sharing = { get: jest.fn(), candidates: jest.fn(), saveSelection: jest.fn() }
     const xperts = {
         findOneByIdWithinTenant: jest.fn().mockResolvedValue(row),
         assertCanAuthorById: jest.fn().mockResolvedValue(undefined),
@@ -107,6 +109,7 @@ async function setup() {
         providers: [
             AssistantSettingsAccessPolicy,
             AssistantSettingsViewProvider,
+            { provide: AssistantSharingService, useValue: sharing },
             AssistantSettingsService,
             AssistantDslService,
             SettingsGraphService,
@@ -126,6 +129,7 @@ async function setup() {
         .compile()
     return {
         provider: module.get(AssistantSettingsViewProvider),
+        sharing,
         settings: module.get(AssistantSettingsService),
         xperts,
         views,
@@ -219,6 +223,74 @@ describe('Assistant settings Workbench', () => {
         }
         expect(xperts.findOneByIdWithinTenant).not.toHaveBeenCalled()
         expect(xperts.saveSettingsDraft).not.toHaveBeenCalled()
+    })
+    it('binds sharing data, search and atomic writes to the resolved host without publishing', async () => {
+        const { provider, sharing, xperts } = await setup()
+        const [manifest] = provider.getViewManifests(ctx, AGENT_WORKBENCH_SLOT)
+        expect(manifest.actions).toContainEqual(expect.objectContaining({ key: 'saveSharing' }))
+        expect(manifest.clientCommands?.some((command) => command.key.includes('sharing'))).toBe(false)
+        sharing.get.mockResolvedValue({ users: [] })
+        await expect(provider.getViewData(ctx, 'settings', { parameters: { resource: 'sharing' } })).resolves.toEqual({
+            item: { users: [] }
+        })
+        expect(sharing.get).toHaveBeenCalledWith(ctx)
+        for (const groups of [false, true]) {
+            await provider.getViewData(ctx, 'settings', {
+                parameters: { resource: 'sharingCandidates', groups, skip: 30, search: ' alice ' }
+            })
+            expect(sharing.candidates).toHaveBeenLastCalledWith(ctx, { skip: 30, search: 'alice' }, groups)
+        }
+        const input = {
+            add: ['3fa85f64-5717-4562-b3fc-2c963f66afa7'],
+            remove: [],
+            groups: { groupIds: [], revision: 'prior' }
+        }
+        await expect(provider.executeViewAction(ctx, 'settings', 'saveSharing', { input })).resolves.toEqual({
+            success: true,
+            data: { saved: true }
+        })
+        expect(sharing.saveSelection).toHaveBeenCalledWith(ctx, input)
+        expect(xperts.saveSettingsDraft).not.toHaveBeenCalled()
+    })
+    it('rejects sharing scope overrides, invalid selections and malformed searches', async () => {
+        const { provider, sharing } = await setup()
+        const input = { add: [], remove: [] }
+        for (const request of [
+            { input: { ...input, assistantId: 'another' } },
+            { input, targetId: 'another' },
+            { input, parameters: { organizationId: 'another' } },
+            { input: { ...input, groups: { groupIds: [] } } },
+            { input: { ...input, add: Array(101).fill('3fa85f64-5717-4562-b3fc-2c963f66afa7') } }
+        ])
+            await expect(provider.executeViewAction(ctx, 'settings', 'saveSharing', request)).resolves.toMatchObject({
+                success: false,
+                failure: { code: 'invalid' }
+            })
+        for (const parameters of [
+            { resource: 'sharing', id: 'other' },
+            { resource: 'sharingCandidates', groups: true, skip: -1 },
+            { resource: 'sharingCandidates', groups: 'false', skip: 0 },
+            { resource: 'sharingCandidates', groups: false, skip: 0, organizationId: 'another' }
+        ])
+            await expect(provider.getViewData(ctx, 'settings', { parameters })).rejects.toMatchObject({ status: 400 })
+        expect(sharing.get).not.toHaveBeenCalled()
+        expect(sharing.candidates).not.toHaveBeenCalled()
+        expect(sharing.saveSelection).not.toHaveBeenCalled()
+    })
+    it('distinguishes denied sharing from transient failures and rechecks authoring before saving', async () => {
+        const { provider, sharing, xperts } = await setup()
+        const read = () => provider.getViewData(ctx, 'settings', { parameters: { resource: 'sharing' } })
+        sharing.get.mockRejectedValueOnce(new ForbiddenException('private')).mockRejectedValueOnce(new Error('offline'))
+        await expect(read()).resolves.toEqual({ item: { success: false, code: 'forbidden' } })
+        await expect(read()).rejects.toThrow('offline')
+        xperts.assertCanAuthorById.mockRejectedValueOnce(new ForbiddenException('private'))
+        await expect(
+            provider.executeViewAction(ctx, 'settings', 'saveSharing', { input: { add: [], remove: [] } })
+        ).resolves.toEqual({
+            success: false,
+            failure: { kind: 'business', code: 'forbidden' }
+        })
+        expect(sharing.saveSelection).not.toHaveBeenCalled()
     })
     it('keeps the settings view available in an authorized project runtime', async () => {
         const { provider, settings } = await setup()

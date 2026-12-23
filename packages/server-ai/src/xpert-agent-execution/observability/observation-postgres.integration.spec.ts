@@ -549,7 +549,7 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
             // Process ownership without activity events must not keep a quiet execution blue.
             await runner.query('UPDATE observation_thread_fixture SET metadata = $1 WHERE "threadId" = $2', [
                 JSON.stringify({
-                    chatkitRunLease: { executionId: uuid(12), owner: 'private-owner', expiresAt: at(100) }
+                    chatkitRunLease: { version: 2, executionId: uuid(12), ownerId: 'private-owner', claimId: uuid(13) }
                 }),
                 'branch-a'
             ])

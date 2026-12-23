@@ -295,6 +295,18 @@ export interface HostMethods extends UsageManagementMethods {
   assistantTriggerManageUrl: { input: { botId: string }; output: { url: string } }
   botConversations: { input: { botId: string; page: number }; output: { items: ProfileConversation[]; total: number } }
   botProfileViews: { input: string; output: XpertExtensionViewManifest[] }
+  assistantSharingAvailable: { input: string; output: boolean }
+  workbenchHostAction: {
+    input: {
+      commandKey: 'workbench.host.action'
+      botId: string
+      assistantId: string
+      viewKey: string
+      projectId?: string | null
+      payload: unknown
+    }
+    output: unknown
+  }
   workbenchInboxConversation: { input: { assistantId: string; viewKey: string; payload: unknown }; output: unknown }
   personalInboxViews: { input: void; output: XpertExtensionViewManifest[] }
   projectDirectory: { input: { organizationId: string }; output: import('@xpert-ai/contracts').ProjectDirectoryItem[] }

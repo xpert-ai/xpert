@@ -197,7 +197,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
   readonly chatkitInitialThread = computed(() => this.#workbenchConversationScope()?.threadId ?? this.facade.threadId())
   readonly chatkitDelegatedConversation = computed(() => {
     const scope = this.#workbenchConversationScope()
-    return scope
+    return scope?.requesterXpertId
       ? {
           conversationId: scope.conversationId,
           requesterXpertId: scope.requesterXpertId
@@ -286,6 +286,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
         conversations: this.#conversationService,
         openView: this.#chatkitNavigation.openView,
         getScope: () => ({
+          organizationId: this.#store.organizationId,
           assistantId: this.chatkitAssistantId(),
           assistantSlug: this.facade.currentXpert?.()?.slug,
           runtimeScope: {
@@ -704,8 +705,11 @@ export class BosiConversationDetailComponent implements OnDestroy {
       throw new Error('The current Workbench Assistant is not available.')
     }
 
+    // Directory reads use the existing Project session, with its own membership and binding checks.
+    const projectRead = view?.viewKey === 'platform.project-list__list' ? request.projectId : undefined
     const resolution = await firstValueFrom(
       this.#conversationService.resolveWorkbenchNavigation(request.conversationId, requesterXpertId, undefined, {
+        ...(projectRead ? { projectId: projectRead } : {}),
         threadId: request.threadId,
         messageId: request.messageId
       })
@@ -727,7 +731,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
       requiresScopedRuntime
         ? {
             ...resolution,
-            requesterXpertId,
+            requesterXpertId: projectRead ? null : requesterXpertId,
             hostRouteKey: this.#hostChatRouteKey()
           }
         : null

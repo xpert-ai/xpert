@@ -32,6 +32,17 @@ import type { SsoBindingPermission } from './sso-binding'
 import type { UserPermission } from './user'
 import type { VideoGenerationPermission } from './video-generation'
 
+/** View API requests are intersected with host policy and the current user's access. */
+export interface RuntimePermission {
+  readonly type: 'runtime'
+  readonly capability: string
+  readonly operations: readonly string[]
+  /** Limit project discovery to projects bound to the current assistant. */
+  readonly assistantProjects?: true
+  /** Limit content discovery to one registered resource type. */
+  readonly resourceType?: string
+}
+
 /**
  * Union type for all permissions
  */
@@ -48,6 +59,7 @@ export type Permission =
   | HandoffPermission
   | SpeechToTextPermission
   | VideoGenerationPermission
+  | RuntimePermission
 
 /**
  * Permissions array type

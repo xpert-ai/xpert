@@ -1,3 +1,4 @@
+import { testRegistry, unitOwner } from './testing/process-owner.fixture'
 import * as quotaPolicy from '../shared/volume/storage-quota-policy'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { AppPlatformDelivery } from '../plugin-resource/app-platform/app-platform-delivery.entity'
@@ -5,7 +6,7 @@ import { ExecutionControlStore } from '../execution-control/execution-control.st
 jest.mock('i18next', () => ({ t: (_key: string, options?: { defaultValue: string }) => options?.defaultValue ?? _key }))
 import { ThreadDTO } from '../ai/dto/thread.dto'
 import { ChatConversation } from './conversation.entity'
-import { RUN_LEASE_KEY } from './thread-run-lease'
+import { RUN_OWNER_KEY } from './thread-run-owner'
 import { ExecutionCancelService } from '../execution-control/execution-cancel.service'
 import { readThreadDisplayPause } from './thread-display-pause'
 import { ConflictException } from '@nestjs/common'
@@ -25,7 +26,8 @@ describe('ThreadRunControlService', () => {
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user')
     })
     afterEach(() => jest.restoreAllMocks())
-    function setup() {
+    async function setup(context?: Record<string, unknown>) {
+        const owner = unitOwner()
         const thread = {
             threadId: 'thread',
             tenantId: 'tenant',
@@ -46,15 +48,20 @@ describe('ThreadRunControlService', () => {
         const accounts = { find: jest.fn().mockResolvedValue([]) }
         const usage = { externalBytes: 0, databaseBytes: 0, measuredAt: new Date() }
         const manager = {
-            query: jest.fn(async (sql: string) =>
-                sql.includes('app_platform_storage_usage')
-                    ? [usage]
-                    : sql.includes('app_platform_storage_grant')
-                      ? [{ bytes: null }]
-                      : threadControlSchema.flatMap((item) =>
-                            item.columns.map((column) => ({ table_name: item.table, column_name: column }))
-                        )
+            query: jest.fn(
+                async (sql: string) =>
+                    owner.query(sql) ??
+                    (sql.includes('app_platform_storage_usage')
+                        ? [usage]
+                        : sql.includes('app_platform_storage_grant')
+                          ? [{ bytes: null }]
+                          : owner.columns.concat(
+                                threadControlSchema.flatMap((item) =>
+                                    item.columns.map((column) => ({ table_name: item.table, column_name: column }))
+                                )
+                            ))
             ),
+            findOneOrFail: async () => thread,
             getRepository: jest.fn((entity: unknown) =>
                 entity === AppPlatformDelivery
                     ? accounts
@@ -68,7 +75,9 @@ describe('ThreadRunControlService', () => {
             update: jest.fn(),
             save: jest.fn(async () => thread)
         } as unknown as EntityManager
-        const cancellations = { notifyTermination: jest.fn() }
+        const cancellations = Object.assign(Object.create(ExecutionCancelService.prototype) as ExecutionCancelService, {
+            notifyTermination: jest.fn()
+        })
         const controls = {
             tasks: { execution: jest.fn().mockResolvedValue(null), bind: jest.fn(), restoreAttempt: jest.fn() },
             has: jest.fn(),
@@ -80,11 +89,19 @@ describe('ThreadRunControlService', () => {
         }
         const service = new ThreadRunControlService(
             { findOne: jest.fn(async () => thread) } as unknown as Repository<ChatConversationThread>,
-            { transaction: async (work: (m: EntityManager) => Promise<unknown>) => work(manager) } as DataSource,
+            {
+                manager,
+                transaction: async (work: (m: EntityManager) => Promise<unknown>) => work(manager)
+            } as DataSource,
             controls as unknown as ExecutionControlStore,
-            cancellations as unknown as ExecutionCancelService
+            cancellations,
+            testRegistry()
         )
+        await service.start('thread', 'run', context)
+        thread.runControl.graphRevision = 'revision'
+        jest.mocked(manager.save).mockClear()
         return {
+            owner,
             thread,
             service,
             manager,
@@ -103,11 +120,18 @@ describe('ThreadRunControlService', () => {
         { used: 20, active: 0, rejected: null }
     ])('checks account capacity before resuming a paused thread: %j', async ({ used, active, rejected }) => {
         jest.spyOn(quotaPolicy, 'enforcesStorageQuota').mockReturnValue(true)
-        const f = setup()
+        const f = await setup()
         const pause = await f.service.requestPause('thread', 'run')
         const reference = { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' }
-        await f.service.stageCheckpoint('thread', 'run', reference)
-        await f.service.finish('thread', 'run', 'interrupted')
+        await f.service.stageCheckpoint('thread', 'run', reference, f.service.captureWriter('thread', 'run'))
+        await f.service.finish(
+            'thread',
+            'run',
+            'interrupted',
+            undefined,
+            undefined,
+            f.service.captureWriter('thread', 'run')
+        )
         f.accounts.find.mockResolvedValue([
             {
                 tenantId: 'tenant',
@@ -135,15 +159,18 @@ describe('ThreadRunControlService', () => {
         } else {
             await expect(f.service.claimResume('thread', 'run', pause.pauseId, 'revision')).resolves.toEqual(reference)
             expect(f.thread.status).toBe('busy')
-            expect(jest.mocked(f.manager.query).mock.calls[0][0]).toContain('pg_advisory_xact_lock')
-            expect(jest.mocked(f.manager.query).mock.invocationCallOrder[0]).toBeLessThan(
+            const lockIndex = jest
+                .mocked(f.manager.query)
+                .mock.calls.findIndex(([sql]) => sql.includes('pg_advisory_xact_lock'))
+            expect(lockIndex).toBeGreaterThanOrEqual(0)
+            expect(jest.mocked(f.manager.query).mock.invocationCallOrder[lockIndex]).toBeLessThan(
                 f.threadRepository.findOne.mock.invocationCallOrder[0]
             )
         }
     })
 
     it('admits one approval and rejects duplicate or stale decisions before changing the active run', async () => {
-        const { thread, service, manager } = setup()
+        const { thread, service, manager } = await setup()
         thread.status = 'interrupted'
         thread.runControl.state = 'input_wait'
         thread.operation = { tasks: [] }
@@ -161,7 +188,7 @@ describe('ThreadRunControlService', () => {
     it.each(['position', 'size', 'hash'] as const)(
         'resumes the saved checkpoint after a %s-only publication',
         async (field) => {
-            const { thread, service } = setup()
+            const { thread, service } = await setup()
             const graph: TXpertGraph = {
                 nodes: [
                     {
@@ -176,8 +203,15 @@ describe('ThreadRunControlService', () => {
             thread.runControl.graphRevision = threadGraphRevision(graph)
             const pause = await service.requestPause('thread', 'run')
             const reference = { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' }
-            await service.stageCheckpoint('thread', 'run', reference)
-            await service.finish('thread', 'run', 'interrupted')
+            await service.stageCheckpoint('thread', 'run', reference, service.captureWriter('thread', 'run'))
+            await service.finish(
+                'thread',
+                'run',
+                'interrupted',
+                undefined,
+                undefined,
+                service.captureWriter('thread', 'run')
+            )
             if (field === 'position') graph.nodes[0].position = { x: 300, y: 200 }
             if (field === 'size') graph.nodes[0].size = { width: 320, height: 180 }
             if (field === 'hash') graph.nodes[0].hash = 'new-layout-cache'
@@ -189,11 +223,18 @@ describe('ThreadRunControlService', () => {
     )
 
     it.each(['', 'agent:child'])('resumes using only the checkpoint ID in namespace "%s"', async (checkpointNs) => {
-        const { thread, service, checkpointRepository, threadRepository } = setup()
+        const { thread, service, checkpointRepository, threadRepository } = await setup()
         const pause = await service.requestPause('thread', 'run')
         const reference = { threadId: 'thread', checkpointNs, checkpointId: 'saved' }
-        await service.stageCheckpoint('thread', 'run', reference)
-        await service.finish('thread', 'run', 'interrupted')
+        await service.stageCheckpoint('thread', 'run', reference, service.captureWriter('thread', 'run'))
+        await service.finish(
+            'thread',
+            'run',
+            'interrupted',
+            undefined,
+            undefined,
+            service.captureWriter('thread', 'run')
+        )
 
         await expect(service.claimResume('thread', 'run', pause.pauseId, 'revision')).resolves.toEqual(reference)
 
@@ -216,10 +257,22 @@ describe('ThreadRunControlService', () => {
     })
 
     it('leaves the thread paused when the saved checkpoint no longer exists', async () => {
-        const { thread, service, manager, checkpointRepository } = setup()
+        const { thread, service, manager, checkpointRepository } = await setup()
         const pause = await service.requestPause('thread', 'run')
-        await service.stageCheckpoint('thread', 'run', { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' })
-        await service.finish('thread', 'run', 'interrupted')
+        await service.stageCheckpoint(
+            'thread',
+            'run',
+            { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' },
+            service.captureWriter('thread', 'run')
+        )
+        await service.finish(
+            'thread',
+            'run',
+            'interrupted',
+            undefined,
+            undefined,
+            service.captureWriter('thread', 'run')
+        )
         checkpointRepository.findOne.mockResolvedValue(null)
         jest.mocked(manager.save).mockClear()
 
@@ -233,10 +286,22 @@ describe('ThreadRunControlService', () => {
     })
 
     it('propagates checkpoint lookup failures without claiming the paused thread', async () => {
-        const { thread, service, manager, checkpointRepository } = setup()
+        const { thread, service, manager, checkpointRepository } = await setup()
         const pause = await service.requestPause('thread', 'run')
-        await service.stageCheckpoint('thread', 'run', { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' })
-        await service.finish('thread', 'run', 'interrupted')
+        await service.stageCheckpoint(
+            'thread',
+            'run',
+            { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' },
+            service.captureWriter('thread', 'run')
+        )
+        await service.finish(
+            'thread',
+            'run',
+            'interrupted',
+            undefined,
+            undefined,
+            service.captureWriter('thread', 'run')
+        )
         const error = new Error('Checkpoint database unavailable')
         checkpointRepository.findOne.mockRejectedValue(error)
         jest.mocked(manager.save).mockClear()
@@ -251,14 +316,26 @@ describe('ThreadRunControlService', () => {
     it.each(['execution', 'pause', 'revision'] as const)(
         'rejects a stale %s before reading the checkpoint',
         async (mismatch) => {
-            const { thread, service, checkpointRepository } = setup()
+            const { thread, service, checkpointRepository } = await setup()
             const pause = await service.requestPause('thread', 'run')
-            await service.stageCheckpoint('thread', 'run', {
-                threadId: 'thread',
-                checkpointNs: '',
-                checkpointId: 'saved'
-            })
-            await service.finish('thread', 'run', 'interrupted')
+            await service.stageCheckpoint(
+                'thread',
+                'run',
+                {
+                    threadId: 'thread',
+                    checkpointNs: '',
+                    checkpointId: 'saved'
+                },
+                service.captureWriter('thread', 'run')
+            )
+            await service.finish(
+                'thread',
+                'run',
+                'interrupted',
+                undefined,
+                undefined,
+                service.captureWriter('thread', 'run')
+            )
 
             await expect(
                 service.claimResume(
@@ -275,11 +352,20 @@ describe('ThreadRunControlService', () => {
     )
 
     it('releases a rejected run and preserves its error through repeated cleanup', async () => {
-        const { thread, service } = setup()
-        await service.finish('thread', 'run', 'error', 'Model unavailable')
+        const { thread, service } = await setup()
+        await service.finish(
+            'thread',
+            'run',
+            'error',
+            'Model unavailable',
+            undefined,
+            service.captureWriter('thread', 'run')
+        )
         expect(thread.runControl).toBeNull()
         expect(thread.encryptedRunContext).toBeNull()
-        expect(await service.finish('thread', 'run', 'idle')).toBe('error')
+        expect(
+            await service.finish('thread', 'run', 'idle', undefined, undefined, service.captureWriter('thread', 'run'))
+        ).toBe('error')
         expect(thread.error).toBe('Model unavailable')
         await service.start('thread', 'retry')
         expect(thread.runControl?.executionId).toBe('retry')
@@ -287,20 +373,22 @@ describe('ThreadRunControlService', () => {
     })
 
     it('retains a copied graph revision through failed first attempts and clears it on success', async () => {
-        const { thread, service } = setup()
-        thread.metadata = { forkGraphRevision: 'revision' }
-        await service.recordGraph('thread', 'run', 'revision')
+        const { thread, service } = await setup()
+        thread.metadata = { ...thread.metadata, forkGraphRevision: 'revision' }
+        await service.recordGraph('thread', 'run', 'revision', undefined, service.captureWriter('thread', 'run'))
         expect(thread.metadata.forkGraphRevision).toBe('revision')
-        await service.finish('thread', 'run', 'error')
+        await service.finish('thread', 'run', 'error', undefined, undefined, service.captureWriter('thread', 'run'))
         await service.start('thread', 'retry')
-        await expect(service.recordGraph('thread', 'retry', 'changed')).rejects.toBeInstanceOf(ConflictException)
-        await service.recordGraph('thread', 'retry', 'revision')
-        await service.finish('thread', 'retry', 'idle')
+        await expect(
+            service.recordGraph('thread', 'retry', 'changed', undefined, service.captureWriter('thread', 'retry'))
+        ).rejects.toBeInstanceOf(ConflictException)
+        await service.recordGraph('thread', 'retry', 'revision', undefined, service.captureWriter('thread', 'retry'))
+        await service.finish('thread', 'retry', 'idle', undefined, undefined, service.captureWriter('thread', 'retry'))
         expect(thread.metadata.forkGraphRevision).toBeUndefined()
     })
 
     it('never exposes legacy snapshots in detail or lists', async () => {
-        const { thread } = setup()
+        const { thread } = await setup()
         thread.metadata = { chatkitDisplayPause: { executionId: 'run', pauseId: 'old', createdAt: 'date', snapshot } }
         const conversation = { id: 'conversation' } as ChatConversation
         for (const includeSnapshot of [true, false]) {
@@ -312,24 +400,43 @@ describe('ThreadRunControlService', () => {
     })
 
     it('persists only a small idempotent control command and discards legacy UI state', async () => {
-        const { thread, service } = setup()
-        thread.metadata = { chatkitDisplayPause: { snapshot: 'x'.repeat(3 * 1024 * 1024) }, keep: 'metadata' }
+        const { thread, service } = await setup()
+        thread.metadata = {
+            ...thread.metadata,
+            chatkitDisplayPause: { snapshot: 'x'.repeat(3 * 1024 * 1024) },
+            keep: 'metadata'
+        }
         const request = await service.requestPause('thread', 'run')
         const duplicate = await service.requestPause('thread', 'run')
         expect(duplicate).toEqual(request)
         expect(request.pauseId).toBeTruthy()
         expect(JSON.stringify(request).length).toBeLessThan(512)
-        expect(thread.metadata).toEqual({ keep: 'metadata' })
-        await service.finish('thread', 'run', 'idle')
+        expect(thread.metadata).toEqual({
+            keep: 'metadata',
+            [RUN_OWNER_KEY]: service.captureWriter('thread', 'run').binding
+        })
+        await service.finish('thread', 'run', 'idle', undefined, undefined, service.captureWriter('thread', 'run'))
         expect(thread.runControl).toBeNull()
         expect(readThreadDisplayPause(thread)).toBeNull()
     })
 
     it('resumes legacy paused checkpoints independently of malformed UI snapshots', async () => {
-        const { thread, service } = setup()
+        const { thread, service } = await setup()
         const pause = await service.requestPause('thread', 'run')
-        await service.stageCheckpoint('thread', 'run', { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' })
-        await service.finish('thread', 'run', 'interrupted')
+        await service.stageCheckpoint(
+            'thread',
+            'run',
+            { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' },
+            service.captureWriter('thread', 'run')
+        )
+        await service.finish(
+            'thread',
+            'run',
+            'interrupted',
+            undefined,
+            undefined,
+            service.captureWriter('thread', 'run')
+        )
         thread.metadata = { chatkitDisplayPause: { snapshot: '{broken' } }
         await service.claimResume('thread', 'run', pause.pauseId, 'revision')
         await service.bindResumedExecution('thread', pause.pauseId, 'resumed')
@@ -337,47 +444,66 @@ describe('ThreadRunControlService', () => {
         expect(thread.status).toBe('paused')
         await service.claimResume('thread', 'run', pause.pauseId, 'revision')
         await service.bindResumedExecution('thread', pause.pauseId, 'resumed')
-        await service.finish('thread', 'resumed', 'idle')
+        await service.finish(
+            'thread',
+            'resumed',
+            'idle',
+            undefined,
+            undefined,
+            service.captureWriter('thread', 'resumed')
+        )
         expect(thread.metadata.chatkitDisplayPause).toBeUndefined()
     })
 
     it('keeps cancellation barriers while admitting a fresh run after cancellation', async () => {
-        const { thread, service } = setup()
+        const { thread, service } = await setup()
         await service.requestPause('thread', 'run')
         expect(await service.cancel('thread', ['old-run'])).toBe(false)
         expect(thread.runControl.executionId).toBe('run')
         expect(await service.cancel('thread', ['run'])).toBe(true)
         expect(thread.runControl.state).toBe('terminating')
         await expect(service.start('thread', 'next')).rejects.toThrow()
-        await service.finish('thread', 'run', 'interrupted')
+        await service.finish(
+            'thread',
+            'run',
+            'interrupted',
+            undefined,
+            undefined,
+            service.captureWriter('thread', 'run')
+        )
         expect(thread.runtimeContinuationBlockedAt).toBeInstanceOf(Date)
         thread.status = 'busy'
         await service.start('thread', 'next')
         await service.requestPause('thread', 'next')
         await expect(service.start('thread', 'new')).rejects.toBeInstanceOf(ConflictException)
         await service.cancel('thread', ['next'])
-        await service.finish('thread', 'next', 'interrupted')
+        await service.finish(
+            'thread',
+            'next',
+            'interrupted',
+            undefined,
+            undefined,
+            service.captureWriter('thread', 'next')
+        )
         await service.start('thread', 'new')
         expect(thread.runControl.executionId).toBe('new')
         expect(thread.runControl.state).toBe('running')
     })
 
-    it('recovers an expired process without falsely confirming a staged pause or replaying work', async () => {
-        const { thread, service, cancellations, manager } = setup()
+    it('recovers a revoked process without falsely confirming a staged pause or replaying work', async () => {
+        const { owner, thread, service, cancellations, manager } = await setup()
         await service.start('thread', 'run')
         expect(service.displaySnapshotOwner('thread', 'run')).toEqual(expect.any(String))
         expect(service.displaySnapshotOwner('thread', 'other-run')).toBeUndefined()
         await service.requestPause('thread', 'run')
-        await service.stageCheckpoint('thread', 'run', { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' })
-        thread.metadata = {
-            ...thread.metadata,
-            [RUN_LEASE_KEY]: {
-                owner: 'dead-process',
-                executionId: 'run',
-                expiresAt: new Date(0).toISOString()
-            }
-        }
-        expect(await service.recoverExpiredRun('thread')).toBe(true)
+        await service.stageCheckpoint(
+            'thread',
+            'run',
+            { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' },
+            service.captureWriter('thread', 'run')
+        )
+        owner.revoke()
+        expect(await service.recoverOrphanRun('thread')).toBe(true)
         expect(service.displaySnapshotOwner('thread', 'run')).toBeUndefined()
         expect(manager.update).toHaveBeenCalledWith(
             XpertAgentExecution,
@@ -392,23 +518,20 @@ describe('ThreadRunControlService', () => {
         expect(thread.runControl).toBeNull()
         expect(thread.encryptedRunContext).toBeNull()
         expect(cancellations.notifyTermination).toHaveBeenCalledWith(['run'], 'Run owner lost')
-        expect(await service.finish('thread', 'run', 'idle')).toBe('error')
-        await expect(service.shouldPause('thread', 'run')).rejects.toThrow('Execution ownership ended')
-        expect(await service.recoverExpiredRun('thread')).toBe(false)
+        expect(
+            await service.finish('thread', 'run', 'idle', undefined, undefined, service.captureWriter('thread', 'run'))
+        ).toBe('error')
+        await expect(
+            service.shouldPause('thread', 'run', undefined, service.captureWriter('thread', 'run'))
+        ).rejects.toThrow('Execution ownership ended')
+        expect(await service.recoverOrphanRun('thread')).toBe(false)
     })
 
-    it('marks an unsettled expired thread terminating once without repeated writes or cancel broadcasts', async () => {
-        const { thread, service, manager, controls, cancellations } = setup()
+    it('marks an unsettled revoked thread terminating once without repeated writes or cancel broadcasts', async () => {
+        const { owner, thread, service, manager, controls, cancellations } = await setup()
         controls.settleOrphan.mockResolvedValue(false)
-        thread.metadata = {
-            ...thread.metadata,
-            [RUN_LEASE_KEY]: {
-                owner: 'dead-process',
-                executionId: 'run',
-                expiresAt: new Date(0).toISOString()
-            }
-        }
-        expect(await service.recoverExpiredRun('thread')).toBe(true)
+        owner.revoke()
+        expect(await service.recoverOrphanRun('thread')).toBe(true)
         const firstBlockedAt = thread.runtimeContinuationBlockedAt
         expect(firstBlockedAt).toBeInstanceOf(Date)
         expect(thread.runControl).toMatchObject({ executionId: 'run', state: 'terminating' })
@@ -416,7 +539,7 @@ describe('ThreadRunControlService', () => {
         expect(manager.save).toHaveBeenCalledTimes(1)
         expect(cancellations.notifyTermination).toHaveBeenCalledTimes(1)
 
-        expect(await service.recoverExpiredRun('thread')).toBe(false)
+        expect(await service.recoverOrphanRun('thread')).toBe(false)
         expect(thread.runtimeContinuationBlockedAt).toBe(firstBlockedAt)
         expect(manager.save).toHaveBeenCalledTimes(1)
         expect(cancellations.notifyTermination).toHaveBeenCalledTimes(1)
@@ -425,43 +548,61 @@ describe('ThreadRunControlService', () => {
     it.each(['busy', 'pausing', 'paused'] as const)(
         'does not interrupt a healthy or finalized %s run',
         async (status) => {
-            const { thread, service, cancellations } = setup()
+            const { thread, service, cancellations } = await setup()
             await service.start('thread', 'run')
             thread.status = status
-            expect(await service.recoverExpiredRun('thread')).toBe(false)
+            expect(await service.recoverOrphanRun('thread')).toBe(false)
             expect(cancellations.notifyTermination).not.toHaveBeenCalled()
         }
     )
 
-    it('keeps unleased roots compatible but fences foreign execution identities and expired owners', async () => {
-        const { thread, service } = setup()
-        expect(await service.recoverExpiredRun('thread')).toBe(false)
+    it('fences foreign execution identities and obsolete owners', async () => {
+        const { thread, service } = await setup()
+        expect(await service.recoverOrphanRun('thread')).toBe(false)
         await expect(service.start('thread', 'replacement')).rejects.toBeInstanceOf(ConflictException)
-        await service.finish('thread', 'run', 'idle')
+        await service.finish('thread', 'run', 'idle', undefined, undefined, service.captureWriter('thread', 'run'))
         await service.start('thread', 'replacement')
-        await expect(service.shouldPause('thread', 'child-execution')).rejects.toThrow('Execution ownership ended')
+        await expect(
+            service.shouldPause(
+                'thread',
+                'child-execution',
+                undefined,
+                service.captureWriter('thread', 'child-execution')
+            )
+        ).rejects.toThrow('Execution ownership ended')
         thread.metadata = {
             ...thread.metadata,
-            [RUN_LEASE_KEY]: {
+            [RUN_OWNER_KEY]: {
                 owner: 'expired',
                 executionId: 'replacement',
                 expiresAt: new Date(0).toISOString()
             }
         }
-        await expect(service.shouldPause('thread', 'replacement')).rejects.toThrow('Execution ownership ended')
+        await expect(
+            service.shouldPause('thread', 'replacement', undefined, service.captureWriter('thread', 'replacement'))
+        ).rejects.toThrow('Execution ownership ended')
     })
 
     it('acknowledges pause only after checkpoint and finalization, then exclusively claims the saved checkpoint', async () => {
-        const { thread, service } = setup()
+        const { thread, service } = await setup()
         const request = await service.requestPause('thread', 'run')
         expect(thread.status).toBe('pausing')
         await expect(service.claimResume('thread', 'run', request.pauseId, 'revision')).rejects.toBeInstanceOf(
             ConflictException
         )
         const checkpoint = { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' }
-        await service.stageCheckpoint('thread', 'run', checkpoint)
+        await service.stageCheckpoint('thread', 'run', checkpoint, service.captureWriter('thread', 'run'))
         expect(thread.status).toBe('pausing')
-        expect(await service.finish('thread', 'run', 'interrupted')).toBe('paused')
+        expect(
+            await service.finish(
+                'thread',
+                'run',
+                'interrupted',
+                undefined,
+                undefined,
+                service.captureWriter('thread', 'run')
+            )
+        ).toBe('paused')
         await expect(service.claimResume('thread', 'run', request.pauseId, 'changed')).rejects.toBeInstanceOf(
             ConflictException
         )
@@ -470,29 +611,47 @@ describe('ThreadRunControlService', () => {
             ConflictException
         )
         await service.bindResumedExecution('thread', request.pauseId, 'new-run')
-        expect(await service.finish('thread', 'run', 'idle')).toBe('busy')
+        expect(
+            await service.finish('thread', 'run', 'idle', undefined, undefined, service.captureWriter('thread', 'run'))
+        ).toBe('busy')
         expect(thread.runControl.executionId).toBe('new-run')
     })
 
     it('lets completion win when no pending graph work remains', async () => {
-        const { thread, service } = setup()
+        const { thread, service } = await setup()
         await service.requestPause('thread', 'run')
-        expect(await service.finish('thread', 'run', 'idle')).toBe('idle')
+        expect(
+            await service.finish('thread', 'run', 'idle', undefined, undefined, service.captureWriter('thread', 'run'))
+        ).toBe('idle')
         expect(thread.runControl).toBeNull()
     })
 
     it('restores an encrypted context after reloading the paused thread and keeps it across resume failure', async () => {
-        const { thread, service } = setup()
         const context = { targetXpertId: 'target', env: { workspaceId: 'workspace', token: 'private-value' } }
-        await service.start('thread', 'run', context)
-        await service.recordGraph('thread', 'run', 'revision')
+        const { thread, service } = await setup(context)
+        const original = thread.encryptedRunContext
+        await service.start('thread', 'run', { targetXpertId: 'duplicate' })
+        expect(thread.encryptedRunContext).toBe(original)
+        expect(thread.runControl.graphRevision).toBe('revision')
         expect(thread.encryptedRunContext).not.toContain('private-value')
         expect(instanceToPlain(Object.assign(new ChatConversationThread(), thread))).not.toHaveProperty(
             'encryptedRunContext'
         )
         const pause = await service.requestPause('thread', 'run')
-        await service.stageCheckpoint('thread', 'run', { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' })
-        await service.finish('thread', 'run', 'interrupted')
+        await service.stageCheckpoint(
+            'thread',
+            'run',
+            { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' },
+            service.captureWriter('thread', 'run')
+        )
+        await service.finish(
+            'thread',
+            'run',
+            'interrupted',
+            undefined,
+            undefined,
+            service.captureWriter('thread', 'run')
+        )
         context.env.workspaceId = 'changed-after-save'
         await expect(service.getResumeContext('thread', 'run', pause.pauseId)).resolves.toEqual({
             targetXpertId: 'target',
@@ -513,31 +672,52 @@ describe('ThreadRunControlService', () => {
     })
 
     it.each([undefined, 'invalid-ciphertext'])('rejects an unavailable saved context: %s', async (ciphertext) => {
-        const { thread, service } = setup()
+        const { thread, service } = await setup()
         const pause = await service.requestPause('thread', 'run')
-        await service.stageCheckpoint('thread', 'run', { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' })
-        await service.finish('thread', 'run', 'interrupted')
+        await service.stageCheckpoint(
+            'thread',
+            'run',
+            { threadId: 'thread', checkpointNs: '', checkpointId: 'saved' },
+            service.captureWriter('thread', 'run')
+        )
+        await service.finish(
+            'thread',
+            'run',
+            'interrupted',
+            undefined,
+            undefined,
+            service.captureWriter('thread', 'run')
+        )
         thread.encryptedRunContext = ciphertext
         await expect(service.getResumeContext('thread', 'run', pause.pauseId)).rejects.toBeInstanceOf(ConflictException)
         expect(thread.status).toBe('paused')
     })
 
     it('rejects a stale run and preserves an explicit cancellation against late finalization', async () => {
-        const { thread, service } = setup()
+        const { thread, service } = await setup()
         await expect(service.requestPause('thread', 'old-run')).rejects.toBeInstanceOf(ConflictException)
         thread.runControl = null
         thread.status = 'interrupted'
         thread.error = 'Canceled by user'
-        expect(await service.finish('thread', 'run', 'idle')).toBe('interrupted')
+        expect(
+            await service.finish('thread', 'run', 'idle', undefined, undefined, service.captureWriter('thread', 'run'))
+        ).toBe('interrupted')
     })
     it('does not let cancellation of an older execution clear the resumed run control', async () => {
-        const { thread, service } = setup()
+        const { thread, service } = await setup()
         expect(await service.cancel('thread', ['old-run'])).toBe(false)
         expect(thread.status).toBe('busy')
         expect(thread.runControl.executionId).toBe('run')
         expect(await service.cancel('thread', ['run'])).toBe(true)
         expect(thread.status).toBe('busy')
-        await service.finish('thread', 'run', 'interrupted')
+        await service.finish(
+            'thread',
+            'run',
+            'interrupted',
+            undefined,
+            undefined,
+            service.captureWriter('thread', 'run')
+        )
         expect(thread.status).toBe('interrupted')
         expect(thread.runControl).toBeNull()
     })

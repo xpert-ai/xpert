@@ -129,6 +129,8 @@ const methods = new Set([
   'botConversations',
   'botProfileViews',
   'personalInboxViews',
+  'assistantSharingAvailable',
+  'workbenchHostAction',
   'workbenchInboxConversation',
   'resolveWorkbenchEntry',
   'organizationEntry',

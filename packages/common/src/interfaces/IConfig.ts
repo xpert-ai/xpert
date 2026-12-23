@@ -64,6 +64,11 @@ export interface IPluginConfig {
   }
   /** Cloud URL, inherited from the existing CLIENT_BASE_URL setting. */
   clientBaseUrl?: string
+  /**
+   * Grace period in seconds for a continuously missing owner heartbeat. Defaults to 120 with a minimum of 45.
+   * A silent Thread with a live heartbeat never starts this period. A confirmed boot replacement bypasses it.
+   */
+  threadOwnerGraceSeconds?: number
   managedQueueOptions?: {
     concurrency: number
     sandboxBrowserConcurrency: number

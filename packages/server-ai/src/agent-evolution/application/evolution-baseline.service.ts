@@ -1,5 +1,6 @@
 // Baselines capture published source rules. They must never replace a governed
 // candidate release, and publication must compare the reviewed source and pointer.
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { randomUUID } from 'node:crypto'
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common'
 import { InjectDataSource } from '@nestjs/typeorm'
@@ -26,6 +27,8 @@ import {
 } from '../entities'
 import { AgentEvolutionStore } from './agent-evolution.store'
 
+const CapabilityMethod = capabilityMethodFor(EvolutionBaselineRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(EvolutionBaselineRuntimeCapability)
 export class EvolutionBaselineService implements EvolutionBaselineRuntimeApi {
@@ -35,6 +38,7 @@ export class EvolutionBaselineService implements EvolutionBaselineRuntimeApi {
         @InjectDataSource() private readonly dataSource: DataSource
     ) {}
 
+    @CapabilityMethod({ access: 'read' })
     async inspect(input: EvolutionBaselineIdentity): Promise<EvolutionBaselineInspection> {
         this.authorize(input, false)
         const provider = this.providers.get(input.targetId, input.organizationId)
@@ -73,6 +77,7 @@ export class EvolutionBaselineService implements EvolutionBaselineRuntimeApi {
         }
     }
 
+    @CapabilityMethod({ access: 'write' })
     async publish(input: EvolutionBaselinePublishRequest): Promise<ActiveCapabilityPointer> {
         this.authorize(input, true)
         if (

@@ -13,6 +13,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { WorkspaceFilesRuntimeModule } from './workspace-files-runtime.module'
 import { WorkspaceFilesRuntimeCapabilityService } from './workspace-files-runtime-capability.service'
+import { RUNTIME_ROOT } from './runtime-root'
 import { VOLUME_CLIENT } from '../volume'
 
 @Global()
@@ -38,11 +39,14 @@ describe('Workspace files runtime module', () => {
         try {
             await module.init()
             const registry = module.get<RuntimeCapabilityRegistry>(XPERT_RUNTIME_CAPABILITIES_TOKEN)
-            expect(registry.get(WorkspaceAccessRuntimeCapability)).toBe(module.get(WorkspaceAccessRuntimeService))
+            const root = module.get<RuntimeCapabilityRegistry>(RUNTIME_ROOT)
+            expect(root.get(WorkspaceAccessRuntimeCapability)).toBe(module.get(WorkspaceAccessRuntimeService))
+            expect(root.get(WorkspaceFilesRuntimeCapability)).toBe(module.get(WorkspaceFilesRuntimeCapabilityService))
             expect(registry.get(ProjectAccessRuntimeCapability)).toBeDefined()
-            expect(registry.get(WorkspaceFilesRuntimeCapability)).toBe(
-                module.get(WorkspaceFilesRuntimeCapabilityService)
-            )
+            const files = registry.require(WorkspaceFilesRuntimeCapability)
+            expect(files === root.get(WorkspaceFilesRuntimeCapability)).toBe(false)
+            expect(files.readBuffer).toEqual(expect.any(Function))
+            expect(registry.require(WorkspaceFilesRuntimeCapability)).toBe(files)
         } finally {
             await module.close()
         }

@@ -28,6 +28,7 @@ import { ResolvePublishedAgentHandler } from './published-agent/resolve-publishe
 import { PublishedAgentContextHandler } from './published-agent/published-agent-context.query'
 import { GetAccessiblePublishedXpertHandler } from './published-agent/get-accessible-published-xpert.query'
 import { AssistantSharingModule } from './sharing/sharing.module'
+import { AssistantSettingsManagementService } from './assistant-settings/management.service'
 import { AssistantSharingController } from './sharing/sharing.controller'
 import { TemplateAuthoring } from './template-lifecycle/template-authoring'
 import { XpertPublicationPersistence } from './publication/publication-persistence'
@@ -85,8 +86,11 @@ import {
 } from './profile/index'
 import { AssistantBindingModule } from '../assistant-binding/assistant-binding.module'
 import { AgentViewHostDefinition } from '../view-extension/hosts/agent-view-host.definition'
+import { ExecutionObservationModule } from '../xpert-agent-execution/observability/observation.module'
+import { AgentEvolutionModule } from '../agent-evolution/agent-evolution.module'
+import { SkillGovernanceModule } from '../skill-package/governance/skill-governance.module'
 import { ViewMiddlewareRuntimeService } from '../view-extension/view-middleware-runtime.service'
-import { AgentMiddlewareRuntimeModule } from '../shared/agent/middleware-runtime/middleware-runtime.module'
+import { RuntimeModule } from '../shared/runtime/runtime.module'
 import { SkillPackageModule } from '../skill-package'
 import { XpertTemplateModule } from '../xpert-template/xpert-template.module'
 import { PromptWorkflowModule } from '../prompt-workflow'
@@ -131,6 +135,9 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         DiscoveryModule,
         StorageFileModule,
         ConnectorModule,
+        ExecutionObservationModule,
+        AgentEvolutionModule,
+        forwardRef(() => SkillGovernanceModule),
         SkillRepositoryModule,
         IntegrationModule,
         TenantModule,
@@ -150,7 +157,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         PromptWorkflowModule,
         ModelAccessModule,
         WorkspaceFilesRuntimeModule,
-        AgentMiddlewareRuntimeModule,
+        forwardRef(() => RuntimeModule),
         ApplicationRuntimeModule,
         SandboxModule,
         CopilotCheckpointModule,
@@ -203,6 +210,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         ReceiptProvider,
         AssistantSettingsAccessPolicy,
         AssistantSettingsViewProvider,
+        AssistantSettingsManagementService,
         AssistantSettingsService,
         SettingsGraphService,
         AssistantDslService,

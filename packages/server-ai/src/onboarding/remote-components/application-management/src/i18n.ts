@@ -9,6 +9,7 @@ export function labels(locale: string) {
     const jp = /^ja/i.test(locale)
     const dict: typeof en = tw ? traditional : zh ? simplified : jp ? ja : en
     return {
+        locale,
         t: (key: Message, n?: number) => (n === undefined ? dict[key] : dict[key].replace('{n}', String(n))),
         text: (value?: string | object | null) => {
             if (!value || typeof value === 'string') return value || ''

@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { ArtifactContentAccess, assertArtifactAccess } from '../artifact-content-access'
 import { t } from 'i18next'
 import {
@@ -25,6 +26,8 @@ import { Artifact, ArtifactLink, ArtifactVersion } from '../entities'
 import { isSupportedArtifactMimeType } from '../artifact-mime-policy'
 import { ArtifactDraft } from './artifact-draft.entity'
 
+const CapabilityMethod = capabilityMethodFor(ArtifactDraftsRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(ArtifactDraftsRuntimeCapability)
 export class ArtifactDraftsService implements ArtifactDraftsApi {
@@ -43,18 +46,23 @@ export class ArtifactDraftsService implements ArtifactDraftsApi {
             publish: (input) => this.commit(input, scope)
         }
     }
+    @CapabilityMethod({ access: 'read' })
     list(ids: string[]) {
         return this.readMany(ids, {})
     }
+    @CapabilityMethod({ access: 'read' })
     get(id: string, options?: { includeArchived?: boolean }) {
         return this.read(id, {}, options?.includeArchived)
     }
+    @CapabilityMethod({ access: 'write' })
     setRecycled(input: Parameters<ArtifactDraftsApi['setRecycled']>[0]) {
         return this.recycle(input, {})
     }
+    @CapabilityMethod({ access: 'write' })
     save(input: SaveArtifactDraftInput) {
         return this.write(input, {})
     }
+    @CapabilityMethod({ access: 'write' })
     publish(input: PublishArtifactDraftInput) {
         return this.commit(input, {})
     }

@@ -31,6 +31,61 @@ const tool = {
 const answer = { type: 'text' as const, text: 'parent answer', executionId: 'parent' }
 
 describe('delegated reply projection', () => {
+    it('keeps late replies visible through parallel streams and child completion before the parent commits', () => {
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(1800000000000)
+        try {
+            const timeline = new AgentTimeline()
+            const capture = new DisplaySnapshotCapture()
+            const message = { content: '' }
+            capture.capture({
+                type: 'event',
+                event: 'on_message_start',
+                data: { id: 'm', role: 'ai', executionId: 'parent', content: 'x'.repeat(1800 * 1024) }
+            })
+            const send = (data: object) => capture.capture(timeline.bind({ data }, message).data)
+            const launch = (id: string) => send({ ...start.data, data: { ...start.data.data, id, status: 'running' } })
+            const children = ['a'.repeat(36), 'b'.repeat(36)]
+            children.forEach(launch)
+            // Repeating each chunk's identity would exceed the 2 MiB display limit.
+            for (let i = 0; i < 500; i++) {
+                for (const executionId of children)
+                    send({
+                        type: 'message',
+                        data: {
+                            type: 'reasoning',
+                            id: 'same-part-id',
+                            parentExecutionId: 'parent',
+                            executionId,
+                            runId: 'r'.repeat(36),
+                            agentKey: 'k'.repeat(36),
+                            text: executionId[0] + i
+                        }
+                    })
+            }
+            launch(run.id)
+            const reply = { type: 'text', id: 'answer', executionId: run.id }
+            clock.mockReturnValue(1800000001000)
+            const live = send({ type: 'message', data: { ...reply, text: 'first' } })
+            expect(live).not.toBeNull()
+            expect(live.messages[0].reasoning?.map((part) => part.text)).toEqual(
+                children.map((id) => Array.from({ length: 500 }, (_, i) => id[0] + i).join(''))
+            )
+            const items = transcriptItems(live.messages, [run], run.id)
+            expect(items).toMatchObject([{ content: [{ text: 'first' }] }])
+            send({ type: 'message', data: { ...reply, text: ' second' } })
+            clock.mockReturnValue(1800000002000)
+            const finished = send({ type: 'event', event: 'on_agent_end', data: { id: run.id, status: 'success' } })
+            const changes = transcriptPage(transcriptItems(finished.messages, [run], run.id), {
+                after: items[0].seq,
+                limit: 10
+            })
+            expect(changes.items).toMatchObject([{ id: items[0].id, content: [{ text: 'first second' }] }])
+            expect(transcriptItems(live.messages, [run], run.id)).toEqual(items)
+        } finally {
+            clock.mockRestore()
+        }
+    })
+
     it('anchors a live call, filters child events even after a mid-stream join, and retains a display snapshot', async () => {
         const timeline = new AgentTimeline()
         const message = { content: [tool] }

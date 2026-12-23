@@ -14,6 +14,7 @@ import { XpertWorkspaceService } from '../../xpert-workspace/workspace.service'
 import { ApplicationAccessService } from '../application/application-access.service'
 import { applicationInitializationAccess, installationBoundary } from '../application/application-scope'
 import {
+    detachedInstallation,
     pendingInitialization,
     resetWorkspaceTransaction,
     workspaceWasRemoved
@@ -178,6 +179,10 @@ export class ApplicationManagementService {
         }
         await this.access.assertMembership()
         if (!row.workspaceId) conflict()
+        if (!busy(row) && (await detachedInstallation(this.installations.manager, row))) {
+            if (requireBound) conflict()
+            return 'detached' as const
+        }
         const { workspace } = await this.workspaceAccess.assertCanManage(row.workspaceId)
         if (workspace.status === 'archived' || !(await this.uniqueBinding(this.installations.manager, row, workspace)))
             conflict()

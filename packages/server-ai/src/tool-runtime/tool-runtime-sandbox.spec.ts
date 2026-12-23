@@ -3,7 +3,7 @@ import { MCPServerType, XpertToolsetCategoryEnum } from '@xpert-ai/contracts'
 import { Repository } from 'typeorm'
 import { ToolRuntimeService } from './tool-runtime.service'
 import { XpertToolset } from '../xpert-toolset/xpert-toolset.entity'
-import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime'
+import { RuntimeService } from '../shared/runtime/runtime.service'
 import { McpSubscriptionService } from '../mcp-publication/mcp-subscription.service'
 import { createMCPClient } from '../xpert-toolset/provider/mcp/types'
 import { getExecutionContext, withExecutionContext } from '../shared/agent/execution-context'
@@ -32,9 +32,12 @@ describe('ToolRuntimeService sandbox propagation', () => {
             schema: JSON.stringify({ servers: { sales: { type: MCPServerType.STDIO, command: 'python3' } } })
         })
         const service = new ToolRuntimeService(
-            { find: jest.fn().mockResolvedValue([toolset]), manager: {
-                getRepository: () => ({ findOneBy: jest.fn().mockResolvedValue(null) })
-            } } as unknown as Repository<XpertToolset>,
+            {
+                find: jest.fn().mockResolvedValue([toolset]),
+                manager: {
+                    getRepository: () => ({ findOneBy: jest.fn().mockResolvedValue(null) })
+                }
+            } as unknown as Repository<XpertToolset>,
             null,
             { execute: jest.fn() } as unknown as CommandBus,
             { execute: jest.fn() } as unknown as QueryBus,
@@ -43,7 +46,7 @@ describe('ToolRuntimeService sandbox propagation', () => {
                     createModelClient: jest.fn(),
                     getModelProvider: jest.fn()
                 })
-            } as unknown as AgentMiddlewareRuntimeService,
+            } as unknown as RuntimeService,
             { eventsApiForToolset: jest.fn() } as unknown as McpSubscriptionService,
             null
         )

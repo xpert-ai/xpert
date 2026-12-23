@@ -1,10 +1,16 @@
+import { recordProviderOrigin } from '../../../../server/src/plugin/provider-origin'
 import { ApplicationInitializationLocks } from '../application/application-initialization-locks'
 import { ApplicationModelReaderService } from './application-model-reader.service'
 import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
-import { AnalyticsProviderRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
-import { Integration } from '@xpert-ai/server-core'
+import {
+    AnalyticsProviderRegistry,
+    RequestContext,
+    SYSTEM_GLOBAL_SCOPE,
+    type AnalyticsModelSetupContext
+} from '@xpert-ai/plugin-sdk'
+import { Integration, ActorTokenRuntimeService } from '@xpert-ai/server-core'
 import { AnalyticsDefinitionService } from '../../analytics/analytics-definition.service'
 import { ApplicationAccessService } from '../application/application-access.service'
 import { PluginApplicationService } from '../application/plugin-application.service'
@@ -18,7 +24,17 @@ describe('organization application model setup over HTTP', () => {
     const versionId = '33333333-3333-4333-8333-333333333333'
     const actor = { tenantId: 'tenant', organizationId: 'org', userId: '44444444-4444-4444-8444-444444444444' }
     const target = { pluginName: 'example-plugin', appName: 'orders', installationScope: 'organization' }
-    const providerId = 'example.analytics'
+    const providerId = 'data-xpert.ontology'
+    const name = '@xpert-ai/plugin-analytics-data-xpert'
+    const options = { baseUrl: 'https://data.example/api', audience: 'setup' }
+    const getToken = jest.fn().mockResolvedValue({ token: 'private', audience: options.audience })
+    const findOne = jest.fn(async () => ({
+        id: connection,
+        tenantId: actor.tenantId,
+        organizationId: actor.organizationId,
+        options
+    }))
+    const initialize = jest.fn()
     const keys = ['cost', 'quantities', 'recheck']
     const fields = keys.map((key) => ({ kind: 'analytics', key, providerId, requiredNumericFields: ['value'] }))
     const recipes = Object.fromEntries(keys.map((key) => [key, { businessRule: key }]))
@@ -77,25 +93,34 @@ describe('organization application model setup over HTTP', () => {
     }))
     const modelSetup = {
         bootstrap: { inspect: inspected, apply },
-        integrationProvider: 'example',
-        models: jest.fn(async () => [{ id: 'm', label: 'Model' }]),
+        integrationProvider: 'analytics-data-xpert',
+        models: jest.fn(async (ctx: AnalyticsModelSetupContext) => {
+            await ctx.actorToken.getToken({ audience: options.audience })
+            return [{ id: 'm', label: 'Model' }]
+        }),
         preview
     }
     let app: INestApplication
     let url: string
     beforeAll(async () => {
+        const provider = { descriptor: { id: providerId }, modelSetup }
+        recordProviderOrigin(provider, { name, scopeKey: SYSTEM_GLOBAL_SCOPE, version: '1', active: () => true })
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(actor.tenantId)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actor.userId)
         jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
         const module = await Test.createTestingModule({
             controllers: [ApplicationModelSetupController],
             providers: [
                 ApplicationModelSetupService,
+                { provide: ActorTokenRuntimeService, useValue: { createScopedApi: () => ({ getToken }) } },
                 {
                     provide: ApplicationInitializationLocks,
                     useValue: { run: (_key: string, fn: () => Promise<unknown>) => fn() }
                 },
                 { provide: ApplicationModelReaderService, useValue: { authorize: jest.fn(), scoped: jest.fn() } },
                 { provide: PluginApplicationService, useValue: { getDefinition } },
-                { provide: ApplicationAccessService, useValue: { assertCanInitialize: jest.fn() } },
+                { provide: ApplicationAccessService, useValue: { assertCanInitialize: initialize } },
                 {
                     provide: AnalyticsDefinitionService,
                     useValue: { authorize: async () => actor, ensureOrganizationDefinition: ensure }
@@ -108,17 +133,15 @@ describe('organization application model setup over HTTP', () => {
                 },
                 {
                     provide: AnalyticsProviderRegistry,
-                    useValue: { list: () => [{ descriptor: { id: providerId }, modelSetup }] }
+                    useValue: {
+                        list: () => [provider],
+                        getSource: () => ({ kind: 'plugin', pluginName: name, scopeKey: SYSTEM_GLOBAL_SCOPE })
+                    }
                 },
                 {
                     provide: getRepositoryToken(Integration),
                     useValue: {
-                        findOne: async () => ({
-                            id: connection,
-                            tenantId: 'tenant',
-                            organizationId: 'org',
-                            options: {}
-                        }),
+                        findOne,
                         find: async () => [
                             { id: connection, tenantId: 'tenant', organizationId: 'org', name: 'Org' },
                             {
@@ -199,6 +222,30 @@ describe('organization application model setup over HTTP', () => {
             model: { id: 'published', label: 'Demo' }
         })
         expect(apply).toHaveBeenCalledTimes(1)
+    })
+    it('denies reuse after model discovery, loss of application access and connection changes', async () => {
+        const request = { step: 'models', integrationId: connection }
+        getToken.mockClear()
+        expect((await post(request)).status).toBe(201)
+        const ctx = modelSetup.models.mock.calls.at(-1)[0]
+        await expect(ctx.actorToken.getToken({ audience: options.audience })).rejects.toThrow()
+        modelSetup.models.mockImplementationOnce(async (context) => {
+            initialize.mockRejectedValueOnce(new Error('revoked'))
+            await context.actorToken.getToken({ audience: options.audience })
+            return []
+        })
+        expect((await post(request)).status).toBe(400)
+        modelSetup.models.mockImplementationOnce(async (context) => {
+            findOne.mockResolvedValueOnce({
+                ...actor,
+                id: connection,
+                options: { ...options, baseUrl: 'https://other.example' }
+            })
+            await context.actorToken.getToken({ audience: options.audience })
+            return []
+        })
+        expect((await post(request)).status).toBe(400)
+        expect(getToken).toHaveBeenCalledTimes(1)
     })
     it('rejects injected scope, custom recipes, missing receipt and stale revisions', async () => {
         for (const extra of [{ organizationId: 'another' }, { recipes }, { step: 'confirm' }]) {

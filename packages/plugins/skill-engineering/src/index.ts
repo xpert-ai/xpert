@@ -1,3 +1,4 @@
+import { permissions } from './permissions'
 import { XpertServerPlugin, type XpertPlugin } from '@xpert-ai/plugin-sdk'
 import { z } from 'zod/v3'
 import manifest from '../package.json'
@@ -22,6 +23,7 @@ import { skillEngineeringApplication } from './application'
 export class SkillEngineeringModule {}
 
 const plugin: XpertPlugin = {
+  permissions,
   meta: {
     name: manifest.name,
     version: manifest.version,

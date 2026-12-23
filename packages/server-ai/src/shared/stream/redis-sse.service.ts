@@ -5,8 +5,9 @@ import type { RedisClientType } from 'redis'
 import { randomUUID } from 'crypto'
 import { Observable } from 'rxjs'
 import { share } from 'rxjs/operators'
-import { APPEND_EVENT_SCRIPT, OPEN_SEGMENT_SCRIPT } from './redis-sse-segment'
+import { APPEND_EVENT_SCRIPT, OPEN_SEGMENT_SCRIPT, producerKey, runStreamKey } from './redis-sse-segment'
 import { serializeRunStreamPayload } from './run-stream-payload'
+import { replyProof } from './display-snapshot/durable-reply'
 import { DisplaySnapshotCapture } from './display-snapshot/display-snapshot.capture'
 import {
     DisplaySnapshotScope,
@@ -82,7 +83,7 @@ export class RedisSseStreamService {
     ) {}
 
     getStreamKey(threadId: string, runId: string) {
-        return `ai:sse:thread:${threadId}:run:${runId}`
+        return runStreamKey(threadId, runId)
     }
 
     getConnectionSetKey(threadId: string, runId: string) {
@@ -97,7 +98,15 @@ export class RedisSseStreamService {
         return `ai:sse:segment:thread:${threadId}:run:${runId}`
     }
 
-    async appendEvent(threadId: string, runId: string, data: unknown, protectedTail = false, producerId?: string) {
+    async appendEvent(
+        threadId: string,
+        runId: string,
+        data: unknown,
+        protectedTail = false,
+        producerId?: string,
+        proof?: string,
+        previous?: string
+    ) {
         const maxLen = this.getStreamMaxLen() * (protectedTail ? 4 : 1)
         const ttlSeconds = this.getStreamTtlSeconds()
 
@@ -106,12 +115,16 @@ export class RedisSseStreamService {
             const payload = JSON.stringify(persistedData ?? null)
             const args = [String(maxLen), payload, String(ttlSeconds)]
             if (producerId) args.push(producerId, this.isCompletePayload(data) ? SSE_COMPLETE_EVENT : '')
+            if (proof) {
+                if (!producerId) args.push('', '')
+                args.push(proof, previous ?? '')
+            }
             const script = !producerId && isStreamStart(data) ? OPEN_SEGMENT_SCRIPT : APPEND_EVENT_SCRIPT
             const id = await this.redis.eval(script, {
                 keys: [
                     this.getStreamKey(threadId, runId),
                     this.segmentKey(threadId, runId),
-                    `ai:sse:producer:thread:${threadId}:run:${runId}`
+                    producerKey(threadId, runId)
                 ],
                 arguments: args
             })
@@ -152,11 +165,20 @@ export class RedisSseStreamService {
             let savedRevision = 0
             let retryClaimAt = 0
             let flushPending = false
-            const capture = new DisplaySnapshotCapture()
             const protectedTail = Boolean(target.snapshotOwner && target.snapshotScope)
+            const proof = protectedTail
+                ? replyProof(target.snapshotScope, threadId, runId, target.snapshotOwner)
+                : undefined
+            const interval = 5000
+            const capture = new DisplaySnapshotCapture(interval)
+            let deliveryClosed = false
             let producerId: string | null = null
-            const append = (data: unknown) =>
-                producerId ? this.appendEvent(threadId, runId, data, protectedTail, producerId) : null
+            const append = (data: unknown) => {
+                if (!producerId) return null
+                return proof
+                    ? this.appendEvent(threadId, runId, data, protectedTail, producerId, proof)
+                    : this.appendEvent(threadId, runId, data, protectedTail, producerId)
+            }
             const claimWriter = async () => {
                 if (!producerId || !protectedTail || writer || Date.now() < retryClaimAt) return
                 retryClaimAt = Infinity
@@ -178,7 +200,7 @@ export class RedisSseStreamService {
                 version: number,
                 id: string | null
             ) => {
-                if (!display || !id || failed || version <= savedRevision) return
+                if (deliveryClosed || !display || !id || failed || version <= savedRevision) return
                 await claimWriter()
                 if (!writer) return
                 try {
@@ -191,13 +213,38 @@ export class RedisSseStreamService {
                     this.#logger.warn('Display snapshot persistence failed; retaining the bounded uncovered tail')
                 }
             }
-            // Submit the boundary before subscribing to a synchronous source or waiting on PostgreSQL.
             let writes = (async () => {
-                producerId = await this.appendEvent(threadId, runId, { type: 'stream_start' }, protectedTail)
+                const start = { type: 'stream_start' }
+                if (proof) {
+                    const previous = await this.redis.get(producerKey(threadId, runId))
+                    if (!(await this.snapshots.canOpen(target.snapshotScope, threadId, runId, target.snapshotOwner))) {
+                        failed = true
+                        return
+                    }
+                    producerId = await this.appendEvent(threadId, runId, start, true, undefined, proof, previous)
+                } else {
+                    producerId = await this.appendEvent(threadId, runId, start, protectedTail)
+                }
                 failed ||= !producerId
                 await claimWriter()
-            })()
+                // If begin returned no row, the owner changed during admission.
+                // A failed optional projection can still be recovered from stream_start.
+                if (proof && !writer && retryClaimAt === Infinity) failed = true
+            })().catch(() => {
+                failed = true
+                this.#logger.warn('SSE segment admission failed')
+            })
+            const closeDelivery = async () => {
+                if (deliveryClosed) return
+                deliveryClosed = true
+                if (flushTimer) clearInterval(flushTimer)
+                await append({ type: 'stream_resync' })
+                await append({ type: SSE_COMPLETE_EVENT })
+                // A transport outage is not a graph-end receipt. Keep the admission
+                // subscriber attached until the original execution actually finishes.
+            }
             const enqueue = (data: unknown, event?: MessageEvent) => {
+                if (deliveryClosed) return
                 let snapshot: unknown
                 let display: ReturnType<DisplaySnapshotCapture['capture']> = null
                 const eventRevision = ++revision
@@ -208,12 +255,19 @@ export class RedisSseStreamService {
                     failed = true
                     this.#logger.warn('SSE event could not be serialized; readers will reconcile committed messages')
                     writes = writes.then(() => {
+                        if (proof || !producerId) return closeDelivery()
                         if (event) subscriber.next(event)
                     })
                     return
                 }
                 writes = writes.then(async () => {
+                    if (deliveryClosed) return
+                    if (!producerId || (proof && failed)) return closeDelivery()
                     const id = await append(snapshot)
+                    if (proof && !id) {
+                        this.#logger.warn('Redis reply append failed or producer fenced. Closing delivery.')
+                        return closeDelivery()
+                    }
                     failed ||= !id
                     lastWrittenId = id
                     await saveDisplay(display, eventRevision, id)
@@ -238,7 +292,7 @@ export class RedisSseStreamService {
                           .finally(() => {
                               flushPending = false
                           })
-                  }, 1000)
+                  }, interval)
                 : null
             flushTimer?.unref()
             const finish = (error?: unknown) => {
@@ -253,6 +307,11 @@ export class RedisSseStreamService {
                 const finalRevision = ++revision
                 writes = writes
                     .then(async () => {
+                        if (!producerId || (proof && failed)) await closeDelivery()
+                        if (deliveryClosed) {
+                            subscriber.error(error ?? new Error('Unable to confirm durable reply delivery'))
+                            return
+                        }
                         await saveDisplay(finalDisplay, finalRevision, lastWrittenId)
                         if (failed) await append({ type: 'stream_resync' })
                         await append({ type: SSE_COMPLETE_EVENT })

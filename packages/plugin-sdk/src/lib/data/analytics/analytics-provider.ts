@@ -1,3 +1,4 @@
+import type { ActorTokenApi } from '../../runtime/capabilities/actor-token'
 import type { AnalyticsDefinitionAuthoring } from './analytics-authoring'
 import type {
   AnalyticsSourceRef,
@@ -18,6 +19,8 @@ import type { DataSourceActor } from '../datasource/workbench'
 
 /** Host-created execution scope. Providers must not accept replacements from payload or controls. */
 export interface AnalyticsProviderContext {
+  /** Bound to the authorized connection and actor for this callback only. */
+  readonly actorToken?: ActorTokenApi
   /** Current authenticated actor, not the source owner or Assistant creator. */
   actor: DataSourceActor
   source: AnalyticsSourceRef
@@ -69,6 +72,8 @@ export interface AnalyticsProviderResult {
  * Providers use this actor and connection for source access and propagate the signal and deadline to upstream calls.
  */
 export interface AnalyticsModelSetupContext {
+  /** Bound to the authorized connection and actor for this callback only. */
+  readonly actorToken?: ActorTokenApi
   /** Include models prepared through application templates when the actor has access to them. */
   includeProvisioned?: boolean
   /** Only the selected connection. Rechecks the acting organization's configuration grant on every read. */

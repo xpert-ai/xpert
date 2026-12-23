@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { Bot as BotIcon } from '@/icons/hugeicons'
 import type { DesktopWorkbenchTarget, WorkbenchNavigation, WorkbenchRuntimeScope } from './workbench-entry'
+import { sharingTarget } from './workbench-entry'
 import { PersonalEventInbox } from './profile/PersonalEventInbox'
 import { ChatPanel } from './ChatPanel'
 import { ConnectionSettings } from './ConnectionSettings'
@@ -731,6 +732,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     pending={pending}
                     error={error}
                     onSelect={selectBot}
+                    onSharing={(id) => openWorkbench(sharingTarget(id, organizationId, runtimeScope.current))}
                     notice={notice}
                     onBotRemoved={async () => {
                       if (!(await loadBots())) throw new Error(t('Could not load Bots.'))

@@ -79,7 +79,7 @@ it('separates successful Assistant and failed CLI retries and opens the selected
                 })
             )
         )
-        expect(container.textContent).toContain('Assistant')
+        expect(container.textContent).toContain(texts('zh-Hans').assistantLabel)
         expect(container.querySelectorAll('[data-delegated-execution]')).toHaveLength(4)
         expect(container.querySelector('button span')!.className).toContain('bg-[var(--success)]')
         expect(container.querySelector('[data-delegated-execution="child-2"]')!.textContent).toContain('network-2')
@@ -186,5 +186,46 @@ it('opens the precise visible attempt after lane deduplication and after switchi
     } finally {
         await act(async () => root.unmount())
         container.remove()
+    }
+})
+
+it('groups lane history by task and keeps unavailable executions readable without navigating', async () => {
+    const attempts: Attempt[] = [
+        { id: 'a', taskId: 'plan', attempt: 1, status: 'failed', error: 'Connection lost' },
+        { id: 'b', taskId: 'plan', attempt: 2, status: 'succeeded', agentExecutionId: 'b' },
+        { id: 'c', taskId: 'build', attempt: 1, status: 'succeeded', agentExecutionId: 'c' }
+    ]
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    try {
+        await act(async () =>
+            root.render(
+                React.createElement(ExecutionIndicators, {
+                    title: 'Delivery',
+                    variant: 'lane',
+                    taskTitles: new Map([
+                        ['plan', 'Planning'],
+                        ['build', 'Build']
+                    ]),
+                    attempts,
+                    locale: 'en',
+                    t: texts('en'),
+                    onError: jest.fn()
+                })
+            )
+        )
+        expect(container.querySelector('button')!.textContent).toBe('3 runs')
+        expect(container.querySelector('h3')!.textContent).toBe('Execution history · 3')
+        const groups = Array.from(container.querySelectorAll('section'))
+        expect(groups.map((group) => group.querySelector('h4')!.textContent).sort()).toEqual(['Build', 'Planning'])
+        const plan = groups.find((group) => group.querySelector('h4')!.textContent === 'Planning')!
+        const entries = plan.querySelectorAll('button')
+        expect(entries[0].textContent).toContain('Attempt 2')
+        expect(entries[1].textContent).toContain('Connection lost')
+        expect(entries[1].getAttribute('aria-disabled')).toBe('true')
+        await act(async () => entries[1].click())
+        expect(request).not.toHaveBeenCalled()
+    } finally {
+        await act(async () => root.unmount())
     }
 })

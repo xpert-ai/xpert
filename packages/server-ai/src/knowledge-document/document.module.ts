@@ -2,6 +2,7 @@ import { KnowledgeDocumentImportService } from './document-import.service'
 import { JOB_KNOWLEDGE_AUTO_TAGGING } from './tags/automatic-tagging.command'
 import { KnowledgeAutoTaggingConsumer, KnowledgeAutoTaggingEnqueueHandler } from './tags/automatic-tagging.job'
 import { KnowledgeAutomaticTaggingService } from './tags/automatic-tagging.service'
+import { ModelRuntimeModule } from '../shared/runtime/model-runtime.module'
 import { CopilotModelModule } from '../copilot-model/copilot-model.module'
 import { JOB_KNOWLEDGE_QUESTIONS } from './questions/question-generation.command'
 import { KnowledgeQuestionGenerationService } from './questions/question-generation.service'
@@ -52,6 +53,7 @@ import { KnowledgeTableMetadataService } from './tables/table-metadata.service'
             KnowledgeDocumentPublicationAttemptSource
         ]),
         CopilotModelModule,
+        ModelRuntimeModule,
         DiscoveryModule,
         RuntimeCapabilityModule,
         TenantModule,

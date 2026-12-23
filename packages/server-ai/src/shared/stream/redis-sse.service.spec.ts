@@ -2,7 +2,7 @@ import { DataSource } from 'typeorm'
 import { RunDisplaySnapshotStore } from './display-snapshot/display-snapshot.store'
 import { DisplaySnapshotCapture } from './display-snapshot/display-snapshot.capture'
 import { ChatMessageEventTypeEnum, ChatMessageTypeEnum, filterMessageText } from '@xpert-ai/contracts'
-import { lastValueFrom, of, Subject, throwError, toArray } from 'rxjs'
+import { lastValueFrom, of, Subject, tap, throwError, toArray } from 'rxjs'
 import { RedisSseStreamService } from './redis-sse.service'
 
 describe('RedisSseStreamService', () => {
@@ -20,12 +20,13 @@ describe('RedisSseStreamService', () => {
             release = resolve
         })
         const store = new RunDisplaySnapshotStore(new DataSource({ type: 'postgres' }))
+        jest.spyOn(store, 'canOpen').mockResolvedValue(true)
         jest.spyOn(store, 'begin').mockResolvedValue({
             tenantId: 'tenant',
             threadId: 'thread',
             runId: 'run',
             segmentId: 'segment',
-            owner: 'owner',
+            owner: 'v2.owner.claim',
             startedAt: 'now'
         })
         const save = jest.spyOn(store, 'save').mockImplementation(async () => {
@@ -42,7 +43,7 @@ describe('RedisSseStreamService', () => {
                         transport: 'redis-stream',
                         threadId: 'thread',
                         runId: 'run',
-                        snapshotOwner: 'owner',
+                        snapshotOwner: 'v2.owner.claim',
                         snapshotScope: { tenantId: 'tenant' }
                     }
                 })
@@ -291,7 +292,11 @@ describe('RedisSseStreamService', () => {
         const source = service.wrapChatStream(of(event), {
             target: { transport: 'redis-stream', threadId: 'thread', runId: 'run' }
         })
-        expect(await lastValueFrom(source)).toBe(event)
+        const delivered = jest.fn()
+        await expect(lastValueFrom(source.pipe(tap(delivered)))).rejects.toThrow(
+            'Unable to confirm durable reply delivery'
+        )
+        expect(delivered).not.toHaveBeenCalled()
         expect(redis.eval).toHaveBeenCalledTimes(1)
         const events = await lastValueFrom(reader.stream.pipe(toArray()))
         expect(events.map((entry) => entry.data)).toEqual([{ type: 'stream_resync' }, { type: 'complete' }])
@@ -609,7 +614,7 @@ describe('RedisSseStreamService', () => {
             keys: streamKeys,
             arguments: ['10000', JSON.stringify({ type: 'message' }), '86400']
         })
-        expect(redis.eval.mock.calls[0][0]).toContain("redis.call('EXPIRE', KEYS[1], ARGV[3])")
+        expect(redis.eval.mock.calls[0][0]).toContain("redis.call('EXPIRE', KEYS[1], ttl)")
         expect(redis.sendCommand).not.toHaveBeenCalled()
     })
 

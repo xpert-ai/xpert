@@ -1969,5 +1969,6 @@
   "The requested SOP is unavailable for this project type.": "此專案類型無法使用所選 SOP。",
   "Tokens reserved per call": "單次預留 Token 數",
   "Total token limit": "Token 總量上限",
-  "{{count}} assistants to add · {{roles}} roles": "將加入 {{count}} 位助理 · {{roles}} 個職務"
+  "{{count}} assistants to add · {{roles}} roles": "將加入 {{count}} 位助理 · {{roles}} 個職務",
+  "Sharing & access": "分享與存取"
 }

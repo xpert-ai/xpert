@@ -1,3 +1,4 @@
+import { permissions } from './permissions'
 import { z } from 'zod'
 import type { XpertPlugin } from '@xpert-ai/plugin-sdk'
 import { customerIntentTemplates } from './lib/customer-intent/templates'
@@ -12,6 +13,7 @@ import {
 const ConfigSchema = DraftFileStoragePluginConfigSchema
 
 const plugin: XpertPlugin<z.infer<typeof ConfigSchema>> = {
+  permissions,
   meta: {
     name: DRAFT_FILE_STORAGE_PLUGIN_NAME,
     version: '0.0.1',

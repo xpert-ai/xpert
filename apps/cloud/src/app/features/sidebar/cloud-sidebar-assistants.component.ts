@@ -344,6 +344,7 @@ export class CloudSidebarAssistantsComponent {
     )
   }
 
+  readonly #sharingTitle = toSignal(inject(TranslateService).stream('XP.Sharing.Title'))
   readonly #libraryTitle = toSignal(inject(TranslateService).stream('XP.WorkspaceFiles.Title'))
   readonly listXperts = computed(() => {
     const boundId = this.boundXpert()?.id
@@ -551,9 +552,13 @@ export class CloudSidebarAssistantsComponent {
   }
 
   filteredAssistantViews(xpert: IXpert, query: string) {
+    const sharing = this.#sharingTitle()
     const title = this.#libraryTitle()
     return this.assistantMenuState(xpert)
-      .items.map((item) =>
+      .items.flatMap((item): AssistantMenuItem[] =>
+        item.canShare && typeof sharing === 'string' ? [item, { ...item, section: 'sharing', title: sharing }] : [item]
+      )
+      .map((item) =>
         isLibraryView(item.viewKey) && typeof title === 'string' && title !== 'XP.WorkspaceFiles.Title'
           ? { ...item, title }
           : item
@@ -661,9 +666,13 @@ export class CloudSidebarAssistantsComponent {
     event.stopPropagation()
     const menu = this.#assistantMenu
     const target = menu.target()
-    if (!target || xpert.id !== target.assistantId || !menu.state().items.some((view) => view.viewKey === item.viewKey))
+    if (
+      !target ||
+      xpert.id !== target.assistantId ||
+      !menu.state().items.some((view) => view.viewKey === item.viewKey && (!item.section || view.canShare))
+    )
       return
-    void openAssistantView(this.#router, xpert, false, item.viewKey, target.projectId)
+    void openAssistantView(this.#router, xpert, false, item.viewKey, target.projectId, item.section)
   }
 
   openAssistantSettings(event: Event, xpert: IXpert) {
@@ -707,6 +716,11 @@ export class CloudSidebarAssistantsComponent {
 
   isAssistantMenuItemActive(xpert: IXpert, item: AssistantMenuItem) {
     const key = this.currentViewKey()
+    if (
+      item.viewKey === ASSISTANT_SETTINGS_VIEW &&
+      !!item.section !== (this.#router.parseUrl(this.currentUrl()).queryParams.viewSelection === 'sharing')
+    )
+      return false
     return (
       this.isActive(xpert) && (viewKeysMatch(item.viewKey, key) || (isLibraryView(item.viewKey) && isLibraryView(key)))
     )

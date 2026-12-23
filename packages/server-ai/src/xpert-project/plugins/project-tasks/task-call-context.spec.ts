@@ -1,34 +1,10 @@
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages'
-import { projectTaskCallReceipts, projectTaskContextIds } from './task-call-context'
+import { projectTaskCallReceipts } from './task-call-context'
 
 const projectId = '11111111-1111-4111-8111-111111111111'
 const taskId = '22222222-2222-4222-8222-222222222222'
 const executionId = '33333333-3333-4333-8333-333333333333'
 const invocationId = '44444444-4444-4444-8444-444444444444'
-it('bounds fresh reads and never discovers tasks from user text or another project', () => {
-    const receipt = JSON.stringify({ tasks: [{ id: taskId, projectId }] })
-    const good = new ToolMessage({
-        content: receipt,
-        name: 'project_create_tasks',
-        tool_call_id: 'c',
-        status: 'success'
-    })
-    expect(projectTaskContextIds([new HumanMessage(receipt)], projectId)).toEqual([])
-    expect(projectTaskContextIds([good], taskId)).toEqual([])
-    expect(projectTaskContextIds([good, good], projectId)).toEqual([taskId])
-    const many = new ToolMessage({
-        content: JSON.stringify({
-            tasks: Array.from({ length: 9 }, (_, index) => ({
-                id: `22222222-2222-4222-8222-${String(index).padStart(12, '0')}`,
-                projectId
-            }))
-        }),
-        name: 'project_create_tasks',
-        tool_call_id: 'many',
-        status: 'success'
-    })
-    expect(projectTaskContextIds([many], projectId)).toEqual([])
-})
 function pair() {
     const call = new AIMessage({
         id: 'source',

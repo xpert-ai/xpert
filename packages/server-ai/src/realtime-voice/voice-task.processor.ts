@@ -17,6 +17,7 @@ import { ChatMessage } from '../chat-message/chat-message.entity'
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { ChatConversationThreadService } from '../chat-conversation/conversation-thread.service'
 import { ThreadRunControlService } from '../chat-conversation/thread-run-control.service'
+import { withRunWriter } from '../chat-conversation/thread-run-writer'
 import { XpertAgentExecutionUpsertCommand } from '../xpert-agent-execution/commands'
 import { VoiceSessionService } from './voice-session.service'
 import { RealtimeVoiceTask } from './voice.entity'
@@ -55,13 +56,15 @@ export class VoiceTaskProcessor implements IHandoffProcessor<{ taskId: string }>
         )
         if (claimed.affected !== 1) return { status: 'ok' }
         let ownsThread = false
+        let writer: ReturnType<ThreadRunControlService['captureWriter']>
         try {
             await withVoiceScope(scope, async () => {
                 // A finished call does not revoke an accepted task; current Assistant/thread access still applies.
                 const authorized = await this.sessions.authorize(scope.threadId)
                 if (task.action === 'send') {
                     try {
-                        await this.threads.claimForRun(scope.threadId)
+                        writer = await this.control.prepareWriter(scope.threadId, task.executionId)
+                        await this.threads.claimForRun(scope.threadId, this.control.reservation(writer))
                     } catch (error) {
                         if (error instanceof ConflictException) {
                             await this.tasks.update(
@@ -85,7 +88,7 @@ export class VoiceTaskProcessor implements IHandoffProcessor<{ taskId: string }>
                             status: XpertAgentExecutionStatusEnum.RUNNING
                         })
                     )
-                    await this.control.start(scope.threadId, task.executionId)
+                    await this.control.start(scope.threadId, task.executionId, undefined, false, writer)
                 }
                 const current = await this.tasks.findOneByOrFail({ id: task.id })
                 if (ctx.abortSignal.aborted || current.cancelRequested) {
@@ -133,7 +136,7 @@ export class VoiceTaskProcessor implements IHandoffProcessor<{ taskId: string }>
                     },
                     callback: { transport: 'redis-pubsub' }
                 }
-                const result = await this.dispatch.process({ ...message, payload }, ctx)
+                const result = await withRunWriter(writer, () => this.dispatch.process({ ...message, payload }, ctx))
                 const execution = await this.executions.findOneBy({ id: task.executionId, tenantId: scope.tenantId })
                 const answer = await this.messages.findOne({
                     where: {
@@ -180,7 +183,10 @@ export class VoiceTaskProcessor implements IHandoffProcessor<{ taskId: string }>
                 await this.control.finish(
                     scope.threadId,
                     task.executionId,
-                    execution?.status === XpertAgentExecutionStatusEnum.INTERRUPTED ? 'interrupted' : 'idle'
+                    execution?.status === XpertAgentExecutionStatusEnum.INTERRUPTED ? 'interrupted' : 'idle',
+                    undefined,
+                    undefined,
+                    writer
                 )
             }
         }

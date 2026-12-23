@@ -1,0 +1,149 @@
+import { ForbiddenException } from '@nestjs/common'
+import { ViewOperations } from '@xpert-ai/server-core'
+import type { RuntimeCapabilityKey } from '@xpert-ai/plugin-sdk'
+import type { CapabilityBinding, CapabilityScope } from './capability-binding-registry'
+import { RuntimeCapabilityAuthorizer } from './runtime-capability-authorizer'
+import { viewHostProjectId } from './view-identity'
+import { boundOperations } from './view-middleware-lease'
+
+export function viewDefaults(scope: CapabilityScope) {
+    const { chain, resource } = scope
+    const { userId, tenantId, organizationId, view } = chain[0]
+    const context = view?.context
+    if (!context) return undefined
+    const projectId = resource?.projectId ?? viewHostProjectId(scope)
+    return {
+        userId,
+        tenantId,
+        organizationId,
+        projectId,
+        workspaceId: projectId ? null : context.workspaceId,
+        xpertId: context.hostType === 'agent' ? context.hostId : undefined,
+        conversationId: context.runtimeScope?.conversationId
+    }
+}
+
+// Guarded operations enforce their own scope, including cross-project discovery and database transactions.
+type ViewSource = { source?: object; guarded?: object }
+
+export interface ViewBinding {
+    entry?: boolean
+    required?: boolean
+    /** Some SDKs expose write methods on a readable API but reject calls to them. */
+    retainDeniedWrites?: boolean
+    /** Domain-specific argument binding runs inside the same lease as ordinary calls. */
+    invoke?(scope: CapabilityScope, method: string, args: unknown[], call: (...args: unknown[]) => unknown): unknown
+    download?: readonly string[]
+    adapt?(scope: CapabilityScope, action: boolean): ViewSource | undefined
+}
+
+export function viewDomainBindings(entries: [RuntimeCapabilityKey<unknown>, ViewBinding?][]): CapabilityBinding[] {
+    const domains = new Map(
+        entries.map(([key, options]) => [key.id, { ...options, download: options?.download?.slice() }])
+    )
+    const ids = [...domains.keys()]
+    // Nested SDK keys share a namespace, but every provider needs an exact registration.
+    function bind(scope: CapabilityScope) {
+        const domain = domains.get(scope.id)
+        return domain && bindView(scope, domain)
+    }
+    return ids
+        .filter((id) => !ids.some((parent) => id.startsWith(parent + '.')))
+        .map((namespace) => ({ namespace, bind }))
+}
+
+export function bindView(scope: CapabilityScope, domain: ViewBinding) {
+    const { view, tenantId, organizationId, userId } = scope.chain[0]
+    if (
+        !view?.context ||
+        view.restricted ||
+        scope.chain.length !== 1 ||
+        (view.operation === ViewOperations.ReadEntry && !domain.entry)
+    )
+        return
+    const provider = scope.parent.get<object>(scope.id)
+    // Resource callbacks carry the resource provider's narrowed grant, not the outer plugin's grant.
+    const grants = scope.permission ? [scope.permission] : scope.chain[0].runtimePermissions
+    const authorizer = provider && RuntimeCapabilityAuthorizer.forProvider(scope.chain[0], provider, scope.id, grants)
+    if (!authorizer) {
+        if (domain.required) throw new ForbiddenException()
+        return
+    }
+    const action =
+        !!view.actionKey &&
+        (view.operation === ViewOperations.ExecuteAction || view.operation === ViewOperations.ExecuteFileAction)
+    const allowed = [...authorizer.methods()]
+    const writable = (path: string) => action || (view.operation === 'file' && domain.download?.includes(path))
+    if (!allowed.some(([path, method]) => method.access === 'read' || writable(path))) return
+    const adapted = domain.adapt ? domain.adapt(scope, action) : { source: provider }
+    if (!adapted) return
+    const context = view.context
+    // Domain services also handle workers with explicit actors. Never let a View borrow one.
+    function checkActor(value: unknown) {
+        if (!value || typeof value !== 'object') return
+        if ('actor' in value) checkIdentity(value.actor)
+        checkIdentity(value)
+    }
+    function checkIdentity(actor: unknown) {
+        if (!actor || typeof actor !== 'object') return
+
+        if (
+            ('tenantId' in actor && actor.tenantId != null && actor.tenantId !== tenantId) ||
+            ('organizationId' in actor && actor.organizationId != null && actor.organizationId !== organizationId) ||
+            ('userId' in actor && actor.userId != null && actor.userId !== userId)
+        )
+            throw new ForbiddenException()
+        const project = viewHostProjectId(scope)
+        if (project && 'projectId' in actor && actor.projectId && actor.projectId !== project)
+            throw new ForbiddenException()
+        if (
+            'workspaceId' in actor &&
+            actor.workspaceId &&
+            context.workspaceId &&
+            actor.workspaceId !== context.workspaceId
+        )
+            throw new ForbiddenException()
+        if (context.hostType === 'agent' && 'xpertId' in actor && actor.xpertId && actor.xpertId !== context.hostId)
+            throw new ForbiddenException()
+    }
+    const guard = boundOperations(scope.check)
+    const api: Record<string, unknown> = {}
+    const groups: Record<string, Record<string, unknown>> = {}
+    for (const [path, { access, maxArgs, group, implementation }] of allowed) {
+        const name = group ? path.slice(group.length + 1) : path
+        if (access === 'write' && !writable(path)) {
+            if (domain.retainDeniedWrites)
+                api[path] = () => {
+                    throw new ForbiddenException()
+                }
+            continue
+        }
+        // A missing scoped implementation must not fall back to the provider's raw method.
+        const override = adapted.guarded && Object.getOwnPropertyDescriptor(adapted.guarded, path)
+        if (override) {
+            if (typeof override.value !== 'function') continue
+            const target = group ? (groups[group] ??= {}) : api
+            target[name] = (...args: unknown[]) => {
+                authorizer.assertAllowed(path)
+                return Reflect.apply(override.value, adapted.guarded, args)
+            }
+            continue
+        }
+        const receiver =
+            group && adapted.source ? Object.getOwnPropertyDescriptor(adapted.source, group)?.value : adapted.source
+        if (!receiver) continue
+        const method: unknown = domain.adapt ? Reflect.get(receiver, name) : implementation
+        if (typeof method !== 'function') continue
+        const target = group ? (groups[group] ??= {}) : api
+        const call = (...args: unknown[]) => Reflect.apply(method, receiver, args)
+        target[name] = guard((...args: unknown[]) => {
+            authorizer.assertAllowed(path)
+            const input = maxArgs === undefined ? args : args.slice(0, maxArgs)
+            if (domain.invoke) return domain.invoke(scope, path, input, call)
+            checkActor(input[0])
+            return call(...input)
+        })
+    }
+    for (const [key, group] of Object.entries(groups)) api[key] = Object.freeze(group)
+    return Object.keys(api).length ? Object.freeze(api) : undefined
+}

@@ -48,7 +48,7 @@ export class XpertAPIComponent {
   readonly #route = inject(ActivatedRoute)
   readonly #clipboard = inject(Clipboard)
   readonly #dialog = inject(Dialog)
-  readonly apiReferenceUrl = derivedHelpUrl(() => `/api-reference/aiv1/post-apiaiv1kb`)
+  readonly apiReferenceUrl = derivedHelpUrl(() => `/ai/agent/development-api`)
 
   readonly xpert = this.xpertComponent.latestXpert
 

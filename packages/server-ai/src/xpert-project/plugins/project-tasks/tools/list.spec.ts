@@ -17,7 +17,11 @@ it('distinguishes an ordinary summary from a provider-managed stage in task disc
     ]
     const service = Object.assign(Object.create(XpertProjectTaskService.prototype) as XpertProjectTaskService, {
         findAll: jest.fn().mockResolvedValue({ items }),
-        observeExecutions: jest.fn().mockResolvedValue([])
+        observeExecutions: jest
+            .fn()
+            .mockResolvedValue([
+                { id: 'attempt', taskId: 'stage', agentKey: 'private', threadId: 'branch', status: 'running' }
+            ])
     })
     const assertPermission = jest.fn()
     const result = await createListTasksTool({ projectId: 'project', service, assertPermission }).invoke({})
@@ -27,7 +31,13 @@ it('distinguishes an ordinary summary from a provider-managed stage in task disc
             kind: 'task',
             controlKind: 'pipeline',
             providerKey: 'example_pipeline',
-            pipelineInstanceId: 'pipeline'
+            pipelineInstanceId: 'pipeline',
+            latestExecution: expect.objectContaining({
+                id: 'attempt',
+                status: 'running',
+                agentKey: undefined,
+                threadId: undefined
+            })
         }),
         expect.objectContaining({ id: 'summary', kind: 'summary', controlKind: 'ordinary' })
     ])

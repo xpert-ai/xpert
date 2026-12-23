@@ -1,3 +1,5 @@
+import { currentRunWriter } from '../chat-conversation/thread-run-writer'
+import { testWriter } from '../chat-conversation/testing/process-owner.fixture'
 import { ConflictException } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { Repository } from 'typeorm'
@@ -39,7 +41,7 @@ function fixture() {
     const dispatch = { process: jest.fn(async () => ({ status: 'ok' })) }
     const sessions = { authorize: jest.fn(async () => ({ isDerivedThread: false })) }
     const threads = { claimForRun: jest.fn() }
-    const control = { start: jest.fn(), finish: jest.fn() }
+    const control = { prepareWriter: testWriter, reservation: jest.fn(), start: jest.fn(), finish: jest.fn() }
     const processor = new VoiceTaskProcessor(
         tasks as unknown as Repository<RealtimeVoiceTask>,
         { findOne: jest.fn(async () => ({ content: 'Done' })) } as unknown as Repository<ChatMessage>,
@@ -69,7 +71,13 @@ function fixture() {
 }
 describe('durable voice task dispatch', () => {
     it('claims once when duplicate queue deliveries race', async () => {
-        const { processor, message, context, dispatch, row } = fixture()
+        const { processor, message, context, dispatch, row, control } = fixture()
+        const proof = testWriter(id, row.executionId)
+        control.prepareWriter = () => proof
+        dispatch.process.mockImplementationOnce(async () => {
+            expect(currentRunWriter()).toBe(proof)
+            return { status: 'ok' }
+        })
         await Promise.all([processor.process(message, context), processor.process(message, context)])
         expect(dispatch.process).toHaveBeenCalledTimes(1)
         expect(row.status).toBe('completed')

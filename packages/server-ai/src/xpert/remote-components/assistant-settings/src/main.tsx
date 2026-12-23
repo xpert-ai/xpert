@@ -1,6 +1,9 @@
+import { Management } from './management'
+import { ExpertSharing, type SharingGateway } from '../../../../shared/remote-components/assistant-sharing'
 import { Installation } from './installation'
 import { YamlEditor } from './orchestration/yaml-editor'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ViewQueryCache } from '../../../../shared/remote-components/view-query'
 import { createRoot } from 'react-dom/client'
 import { z } from 'zod'
 import { connect, request, saveViewState, scopedRequest } from '@xpert-ai/plugin-sdk/remote-component'
@@ -34,6 +37,10 @@ import {
     X,
     Settings as SettingsIcon,
     MessageSquare,
+    MessageSquareShare,
+    Globe,
+    Server,
+    FileCode2,
     Palette,
     Layers,
     Database,
@@ -71,7 +78,7 @@ import {
 import { Locale, matchesSection, useText } from './i18n'
 import { AssistantIdentity, Basic } from './basic'
 import { Statistics } from './statistics'
-import { Capabilities, Personal } from './additional'
+import { Capabilities, Personal, type CapabilityConfig } from './additional'
 import { Orchestration } from './orchestration'
 import { Graph } from './graph'
 import { Triggers } from './triggers'
@@ -80,6 +87,10 @@ import { useCloseGuard } from './close'
 
 const icons = {
     general: SettingsIcon,
+    sharing: MessageSquareShare,
+    web: Globe,
+    api: Server,
+    advanced: FileCode2,
     models: Box,
     conversation: MessageSquare,
     workbench: Palette,
@@ -97,6 +108,7 @@ const icons = {
     personalization: Sparkles,
     statistics: ChartHistogram
 }
+const managementPages = ['web', 'api', 'advanced']
 const graphPages = ['externalExperts', 'subagents', 'skills', 'middleware']
 const viewportState = z.object({ x: z.number().finite(), y: z.number().finite(), zoom: z.number().min(0.1).max(2) })
 const viewState = z.object({ section: z.string() })
@@ -108,10 +120,21 @@ type Context = {
     target?: string
     receipt?: string
     initial?: Section
+    sectionRequest?: number
     resource?: string
     locale: string
 }
-function Settings({ target, initial, resource, viewport, rem }: Context) {
+// Only the current view's host can be shared. The server resolves the assistant and actor.
+const sharing: SharingGateway = {
+    load: () => load('sharing', z.unknown()),
+    candidates: (query) => load('sharingCandidates', z.unknown(), query),
+    save: async (delta) => {
+        const result = response.parse(await request('executeAction', { actionKey: 'saveSharing', input: delta }))
+        return result.success ? result.data : { success: false, code: result.failure?.code }
+    }
+}
+
+function Settings({ target, initial, sectionRequest, resource, viewport, rem, locale }: Context) {
     const view = useRef(viewport)
     const [menuOpen, setMenuOpen] = useState(false)
     const menuToggle = useRef<HTMLButtonElement>(null)
@@ -121,6 +144,8 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
     const [yaml, showYaml] = useState(false)
     const [stale, setStale] = useState(false)
     const isCanvas = section === 'orchestration'
+    const isManagement = !target && managementPages.includes(section)
+    const isSharing = !target && section === 'sharing'
     const [callingAgent, setCallingAgent] = useState('')
     const [query, search] = useState('')
     const [changes, edit] = useState<Changes>({})
@@ -130,6 +155,11 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
     const [error, fail] = useState('')
     const [dialog, confirm] = useState<'discard' | 'publish' | 'reload'>()
     const [epoch, reset] = useState(0)
+    // Voice and capabilities share the same read. Never reuse a prior draft's validation.
+    const capabilityCache = useMemo(
+        () => new ViewQueryCache<CapabilityConfig>(1),
+        [base, epoch, locale, changes.models, changes.capabilities?.capabilities]
+    )
     const lock = useRef(false)
     const alive = useRef(true)
     const [canvas, setCanvas] = useState<object>()
@@ -141,6 +171,10 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
         setMenuOpen(false)
         if ((editing && editing !== key) || (canvas && key !== 'orchestration')) {
             fail(t(canvas ? 'flow.finish' : 'finishEditing'))
+            return
+        }
+        if (managementPages.includes(key) && hasChanges) {
+            fail(t('mg.finish'))
             return
         }
         // Resolve earlier invalid fields before entering a canvas with its own undo history.
@@ -184,6 +218,10 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
             await operation()
         } catch (e) {
             const code = e instanceof Error ? e.message : ''
+            if (code === 'invalid-import' || code === 'invalid-duplicate') {
+                fail(t(code === 'invalid-import' ? 'mg.importError' : 'mg.duplicateError'))
+                return
+            }
             fail(
                 code === 'conflict'
                     ? t('draftConflict')
@@ -207,7 +245,7 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
     }, [])
     useEffect(() => {
         if (initial && base) navigate(initial)
-    }, [initial])
+    }, [initial, resource, sectionRequest])
     // Refresh only the displayed target. Keep local editors and the canvas viewport intact.
     useEffect(() => {
         if (!base || busy || !isCanvas) return
@@ -351,7 +389,7 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
                 await save(graph)
             }),
         dirty: (flag: boolean) => {
-            if (graphPages.includes(section)) fail('')
+            if (graphPages.includes(section) || isSharing || isManagement) fail('')
             mark(flag ? section : undefined)
         }
     }
@@ -450,7 +488,7 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
                             (isCanvas ? (menuOpen ? 'flex pb-1' : 'hidden') : 'hidden md:flex')
                         }
                     >
-                        <div className="relative mx-3 mt-3 mb-3 shrink-0">
+                        <div className="relative mx-3 my-3 shrink-0 [@media(max-height:50rem)]:my-2">
                             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 className="h-8 border-transparent bg-muted/65 px-9 shadow-none focus-visible:border-input focus-visible:bg-background focus-visible:ring-1"
@@ -473,7 +511,7 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
                         </div>
                         <nav
                             aria-label={t('section')}
-                            className="grid min-h-0 grid-cols-1 content-start gap-2 overflow-y-auto overscroll-contain px-2.5 py-1"
+                            className="grid min-h-0 grid-cols-1 content-start gap-2 overflow-y-auto overscroll-contain px-2.5 py-1 [@media(max-height:50rem)]:gap-1"
                         >
                             {navigation.map(({ label, sections }) => {
                                 const keys = sections.filter((k) => visible.includes(k))
@@ -481,7 +519,7 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
                                 return (
                                     <div
                                         key={label}
-                                        className="grid min-w-0 grid-cols-1 gap-0.5 border-t border-border/60 pt-2 first:border-t-0 first:pt-0 [@media(max-height:48rem)]:gap-0"
+                                        className="grid min-w-0 grid-cols-1 gap-0.5 border-t border-border/60 pt-2 first:border-t-0 first:pt-0 [@media(max-height:50rem)]:gap-0 [@media(max-height:50rem)]:pt-1"
                                     >
                                         <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">
                                             {t(label)}
@@ -500,7 +538,7 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
                                                     disabled={busy}
                                                     variant="ghost"
                                                     className={
-                                                        'h-auto min-h-8 justify-start gap-2.5 rounded-lg px-2.5 py-1 text-left whitespace-normal shadow-none ' +
+                                                        'h-auto min-h-8 [@media(max-height:50rem)]:min-h-6 [@media(max-height:50rem)]:py-0 justify-start gap-2.5 rounded-lg px-2.5 py-1 text-left whitespace-normal shadow-none ' +
                                                         (active
                                                             ? 'bg-muted font-semibold text-foreground hover:bg-muted'
                                                             : 'font-normal text-foreground/80 hover:bg-muted/60 hover:text-foreground')
@@ -530,7 +568,35 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
                     </CardContent>
                 </Card>
             </aside>
-            {isCanvas ? (
+            {isSharing ? (
+                <section className="mx-auto flex min-h-0 w-full max-w-4xl flex-col px-1 pt-4 sm:px-3 md:col-start-2 md:row-span-2 md:row-start-1 md:pt-7 lg:px-6">
+                    {error && (
+                        <p role="alert" className="mx-5 pb-2 text-destructive">
+                            {error}
+                        </p>
+                    )}
+                    <ExpertSharing
+                        key={base.id}
+                        locale={locale}
+                        gateway={sharing}
+                        setDirty={shared.dirty}
+                        setBusy={setBusy}
+                        heading={
+                            <>
+                                <span className="hidden size-11 shrink-0 place-items-center rounded-xl bg-info/10 text-info sm:grid">
+                                    <MessageSquareShare className="size-6" />
+                                </span>
+                                <div className="min-w-0">
+                                    <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
+                                        {title('sharing')}
+                                    </h2>
+                                    <p className="mt-1 text-muted-foreground">{t('hint.sharing')}</p>
+                                </div>
+                            </>
+                        }
+                    />
+                </section>
+            ) : isCanvas ? (
                 <div
                     key={epoch}
                     className="absolute inset-0"
@@ -600,9 +666,19 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
                                 if (element) element.inert = busy || base.pending
                             }}
                         >
+                            {!target && (section === 'web' || section === 'api' || section === 'advanced') && (
+                                <Management
+                                    section={section}
+                                    run={run}
+                                    refresh={refresh}
+                                    announce={announce}
+                                    mark={shared.dirty}
+                                />
+                            )}
                             <Basic section={section} data={base} values={values} patch={patch} upload={upload} />
                             {(section === 'capabilities' || section === 'speech') && (
                                 <Capabilities
+                                    cache={capabilityCache}
                                     revision={base.revision}
                                     voiceOnly={section === 'speech'}
                                     patch={patch}
@@ -658,90 +734,109 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
                     )}
                 </div>
             )}
-            <footer
-                className={
-                    isCanvas
-                        ? 'absolute right-3 bottom-5 z-20 grid min-h-(--canvas-bar) max-w-[calc(100%-1.5rem)] items-center rounded-2xl bg-card p-1.5 shadow-md ring-1 ring-foreground/10 sm:right-4'
-                        : 'grid min-w-0 gap-2 border-t bg-background px-4 py-3 sm:px-7 md:col-start-2 md:row-start-3 lg:px-10'
-                }
-            >
-                {(error || stale) && !(editing && graphPages.includes(editing)) && (
-                    <p
-                        role="alert"
-                        className={
-                            isCanvas
-                                ? 'absolute right-0 bottom-full mb-2 w-max max-w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-destructive/20 bg-card px-3 py-2 text-sm text-destructive shadow-md'
-                                : 'text-sm text-destructive'
-                        }
-                    >
-                        {error || t('draftConflict')}
-                    </p>
-                )}
-                <div
+            {isManagement && (message || stale || error) && (
+                <div className="border-t px-5 py-3 md:col-start-2 md:row-start-3">
+                    {error || stale ? (
+                        <p role="alert" className="text-destructive">
+                            {error || t('draftConflict')}
+                        </p>
+                    ) : (
+                        <p role="status" className="text-muted-foreground">
+                            {message}
+                        </p>
+                    )}
+                </div>
+            )}
+            {!isSharing && !isManagement && (
+                <footer
                     className={
-                        isCanvas ? 'flex flex-wrap items-center justify-end gap-1' : 'flex flex-wrap items-center gap-2'
+                        isCanvas
+                            ? 'absolute right-3 bottom-5 z-20 grid min-h-(--canvas-bar) max-w-[calc(100%-1.5rem)] items-center rounded-2xl bg-card p-1.5 shadow-md ring-1 ring-foreground/10 sm:right-4'
+                            : 'grid min-w-0 gap-2 border-t bg-background px-4 py-3 sm:px-7 md:col-start-2 md:row-start-3 lg:px-10'
                     }
                 >
-                    <span
-                        role="status"
-                        className={
-                            'mr-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground ' +
-                            (isCanvas ? (dirty ? 'px-2 max-sm:sr-only' : 'px-2') : '')
-                        }
-                    >
-                        {busy || dirty || base.hasDraft || base.pending ? (
-                            <CircleDashed className="size-4 shrink-0 text-warning" />
-                        ) : (
-                            <CircleCheck className="size-4 shrink-0 text-success" />
-                        )}
-                        <span className={isCanvas ? 'max-md:sr-only md:max-w-44 md:truncate lg:max-w-72' : undefined}>
-                            {busy
-                                ? t('working')
-                                : dirty
-                                  ? t('unsaved')
-                                  : message || (base.hasDraft ? t('unpublishedDraft') : t('published'))}
-                        </span>
-                    </span>
-                    {dirty && (
-                        <Button
-                            variant="ghost"
-                            className={isCanvas ? 'max-sm:w-(--xui-button-height) max-sm:px-0' : undefined}
-                            disabled={busy}
-                            title={isCanvas ? t('discard') : undefined}
-                            onClick={() => confirm('discard')}
-                        >
-                            {isCanvas && <X className="sm:hidden" />}
-                            <span className={isCanvas ? 'max-sm:sr-only' : undefined}>{t('discard')}</span>
-                        </Button>
-                    )}
-                    {hasChanges && !editing && (
-                        <Button
-                            variant="outline"
-                            title={isCanvas ? t('saveDraft') : undefined}
-                            disabled={busy}
-                            onClick={() =>
-                                run(async () => {
-                                    await save()
-                                })
+                    {(error || stale) && !(editing && graphPages.includes(editing)) && (
+                        <p
+                            role="alert"
+                            className={
+                                isCanvas
+                                    ? 'absolute right-0 bottom-full mb-2 w-max max-w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-destructive/20 bg-card px-3 py-2 text-sm text-destructive shadow-md'
+                                    : 'text-sm text-destructive'
                             }
                         >
-                            <Save className={isCanvas ? 'min-[22rem]:max-sm:hidden' : undefined} />
-                            <span className={isCanvas ? 'max-[22rem]:sr-only' : undefined}>{t('saveDraft')}</span>
-                        </Button>
+                            {error || t('draftConflict')}
+                        </p>
                     )}
-                    <Button
-                        disabled={busy || !!editing || !canPublish}
-                        className={isCanvas && dirty ? 'max-sm:w-(--xui-button-height) max-sm:px-0' : undefined}
-                        title={isCanvas ? (base.pending ? t('resumeActivation') : t('publish')) : undefined}
-                        onClick={() => confirm('publish')}
+                    <div
+                        className={
+                            isCanvas
+                                ? 'flex flex-wrap items-center justify-end gap-1'
+                                : 'flex flex-wrap items-center gap-2'
+                        }
                     >
-                        <CloudUpload />
-                        <span className={isCanvas && dirty ? 'max-sm:sr-only' : undefined}>
-                            {base.pending ? t('resumeActivation') : t('publish')}
+                        <span
+                            role="status"
+                            className={
+                                'mr-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground ' +
+                                (isCanvas ? (dirty ? 'px-2 max-sm:sr-only' : 'px-2') : '')
+                            }
+                        >
+                            {busy || dirty || base.hasDraft || base.pending ? (
+                                <CircleDashed className="size-4 shrink-0 text-warning" />
+                            ) : (
+                                <CircleCheck className="size-4 shrink-0 text-success" />
+                            )}
+                            <span
+                                className={isCanvas ? 'max-md:sr-only md:max-w-44 md:truncate lg:max-w-72' : undefined}
+                            >
+                                {busy
+                                    ? t('working')
+                                    : dirty
+                                      ? t('unsaved')
+                                      : message || (base.hasDraft ? t('unpublishedDraft') : t('published'))}
+                            </span>
                         </span>
-                    </Button>
-                </div>
-            </footer>
+                        {dirty && (
+                            <Button
+                                variant="ghost"
+                                className={isCanvas ? 'max-sm:w-(--xui-button-height) max-sm:px-0' : undefined}
+                                disabled={busy}
+                                title={isCanvas ? t('discard') : undefined}
+                                onClick={() => confirm('discard')}
+                            >
+                                {isCanvas && <X className="sm:hidden" />}
+                                <span className={isCanvas ? 'max-sm:sr-only' : undefined}>{t('discard')}</span>
+                            </Button>
+                        )}
+                        {hasChanges && !editing && (
+                            <Button
+                                variant="outline"
+                                title={isCanvas ? t('saveDraft') : undefined}
+                                disabled={busy}
+                                onClick={() =>
+                                    run(async () => {
+                                        await save()
+                                    })
+                                }
+                            >
+                                <Save className={isCanvas ? 'min-[22rem]:max-sm:hidden' : undefined} />
+                                <span className={isCanvas ? 'max-[22rem]:sr-only' : undefined}>{t('saveDraft')}</span>
+                            </Button>
+                        )}
+                        <Button
+                            disabled={busy || !!editing || !canPublish}
+                            className={isCanvas && dirty ? 'max-sm:w-(--xui-button-height) max-sm:px-0' : undefined}
+                            title={isCanvas ? (base.pending ? t('resumeActivation') : t('publish')) : undefined}
+                            onClick={() => confirm('publish')}
+                        >
+                            <CloudUpload />
+                            <span className={isCanvas && dirty ? 'max-sm:sr-only' : undefined}>
+                                {base.pending ? t('resumeActivation') : t('publish')}
+                            </span>
+                        </Button>
+                    </div>
+                </footer>
+            )}
             <AlertDialog open={!!dialog} onOpenChange={(v) => !v && confirm(undefined)}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
@@ -803,6 +898,10 @@ function App() {
                             sectionOf(initialQuery?.parameters?.section) ??
                             sectionOf(viewState.safeParse(state).data?.section) ??
                             (changed ? undefined : old?.initial),
+                        sectionRequest:
+                            initialQuery || changed
+                                ? z.number().safeParse(initialQuery?.parameters?.sectionRequest).data
+                                : old?.sectionRequest,
                         resource: initialQuery?.selectionId ?? (changed ? undefined : old?.resource)
                     }))
                 },

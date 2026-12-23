@@ -57,6 +57,7 @@ describe('ChatMessageUpsertHandler', () => {
         }
         const service = {
             save: jest.fn((entity) => Promise.resolve(entity)),
+            saveProducerResult: jest.fn((entity) => Promise.resolve(entity)),
             create: jest.fn().mockResolvedValue(created),
             findOneInOrganizationOrTenant: jest.fn().mockResolvedValue({
                 id: 'ai-message-1',
@@ -79,10 +80,15 @@ describe('ChatMessageUpsertHandler', () => {
             })
         )
 
-        expect(service.save).toHaveBeenCalledWith({
-            id: 'ai-message-1',
-            taskSummary: expect.objectContaining({ version: 1 })
-        })
+        expect(service.saveProducerResult).toHaveBeenCalledWith(
+            {
+                id: 'ai-message-1',
+                taskSummary: expect.objectContaining({ version: 1 })
+            },
+            'execution-1',
+            undefined
+        )
+        expect(service.save).not.toHaveBeenCalled()
         expect(result).toEqual(
             expect.objectContaining({
                 role: 'ai',

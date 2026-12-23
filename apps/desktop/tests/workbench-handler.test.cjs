@@ -628,3 +628,129 @@ test('only the active assistant can suggest a new project and cannot assign role
   assert.equal((await handle(request)).success, true)
   assert.deepEqual(seen, [payload])
 })
+
+test('only built-in settings advertise sharing and only verified built-ins use signed-in view actions', async () => {
+  const { service } = fixture()
+  const commandKey = 'workbench.host.action'
+  const viewKey = 'platform.assistant-settings__settings'
+  const manifest = {
+    key: viewKey,
+    hostType: 'agent',
+    slot: 'agent.workbench',
+    view: { type: 'remote_component' },
+    source: { provider: 'platform.assistant-settings' },
+    actions: [{ key: 'saveSharing' }, { key: 'hostAction' }],
+    clientCommands: []
+  }
+  const operations = []
+  service.request = async (path, options) => {
+    assert.equal(options.scope, 'organization')
+    if (path.endsWith('/slots/agent.workbench/views')) return [manifest]
+    operations.push([path, options.method, options.body])
+    assert.equal(options.viewProjectId, 'project')
+    return { success: true, data: { effect: 'result', value: { saved: true } } }
+  }
+  assert.equal(await service.assistantSharingAvailable('local-copy'), true)
+  manifest.actions = []
+  assert.equal(await service.assistantSharingAvailable('local-copy'), false)
+  manifest.actions = [{ key: 'saveSharing' }, { key: 'hostAction' }]
+  const handle = createHandler(service, () => assert.fail(), undefined, {
+    assistantId: () => 'assistant-A',
+    projectId: () => 'project'
+  })
+  const request = {
+    commandKey,
+    hostType: 'agent',
+    hostId: 'assistant-A',
+    viewKey,
+    payload: { input: { sample: true } }
+  }
+  assert.equal((await handle(request)).success, false)
+  manifest.clientCommands.push({ key: commandKey })
+  assert.deepEqual(await handle(request), { saved: true })
+  for (const patch of [{ viewKey: 'foreign' }, { hostId: 'assistant-B' }, { payload: { op: 'load', url: '/other' } }]) {
+    assert.equal((await handle({ ...request, ...patch })).success, false)
+  }
+  manifest.source.plugin = 'plugin'
+  assert.equal(await service.assistantSharingAvailable('local-copy'), false)
+  assert.equal((await handle(request)).success, false)
+  assert.deepEqual(operations, [
+    [
+      '/api/view-hosts/agent/assistant-A/views/platform.assistant-settings__settings/actions/hostAction',
+      'POST',
+      request.payload
+    ]
+  ])
+})
+
+test('sharing shortcut retains only the current project of the same organization and assistant', () => {
+  const { sharingTarget } = require('../src/workbench-entry.ts')
+  const current = { assistantId: 'a', projectId: 'project', organizationId: 'org' }
+  const target = sharingTarget('a', 'org', current)
+  assert.equal(target.projectId, 'project')
+  assert.equal(target.parameters.section, 'sharing')
+  assert.equal(sharingTarget('b', 'org', current).projectId, null)
+  assert.equal(sharingTarget('a', 'other', current).projectId, null)
+})
+
+test('host actions handle local effects without returning their contents to the frame', async () => {
+  const { runHostAction } = require('../electron/workbench-host-action.cjs')
+  const fake = 'synthetic-only'
+  const writes = [],
+    urls = [],
+    requests = []
+  const system = () => ({
+    clipboard: { writeText: (text) => writes.push(text) },
+    shell: { openExternal: async (url) => urls.push(url) },
+    dialog: { showSaveDialog: async () => ({ canceled: true }) }
+  })
+  let data
+  const service = {
+    config: { webUrl: 'https://web.example.test' },
+    async request(path, options) {
+      requests.push({ path, options })
+      return { success: true, data }
+    }
+  }
+  const call = (payload = { input: { sample: true } }, active = () => true) =>
+    runHostAction(service, '/bound', null, payload, active, system)
+  assert.deepEqual(await call({ clipboard: 'local' }), { saved: true })
+  assert.equal((await call({ effect: 'clipboard', text: fake })).success, false)
+  assert.equal(requests.length, 0)
+  data = { effect: 'clipboard', text: fake }
+  assert.deepEqual(await call(), { saved: true })
+  assert.equal(requests[0].options.retry, false)
+  assert.equal(requests[0].path, '/bound/actions/hostAction')
+  let fresh = true
+  assert.equal(
+    (
+      await call(undefined, () => {
+        const old = fresh
+        fresh = false
+        return old
+      })
+    ).code,
+    'stale_context'
+  )
+  assert.deepEqual(writes, ['local', fake])
+  data = { effect: 'download', filename: '../file.yaml', content: fake }
+  assert.equal((await call()).success, false)
+  data = { effect: 'download', filename: 'file.yaml', content: fake }
+  assert.deepEqual(await call(), { canceled: true })
+  for (const url of [
+    '//foreign.example',
+    'file:///tmp/test',
+    'javascript:alert(1)',
+    'https://docs.xpertai.cn.evil.test'
+  ]) {
+    data = { effect: 'open', url }
+    assert.equal((await call()).success, false)
+  }
+  for (const url of ['/local', 'https://docs.xpertai.cn/example']) {
+    data = { effect: 'open', url }
+    assert.deepEqual(await call(), { saved: true })
+  }
+  assert.deepEqual(urls, ['https://web.example.test/local', 'https://docs.xpertai.cn/example'])
+  data = { token: fake }
+  assert.deepEqual(await call(), { success: false, code: 'failed' })
+})

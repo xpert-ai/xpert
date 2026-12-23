@@ -7,8 +7,8 @@ import { ProjectTaskGraphService } from './project-task-graph.service'
 import { readProjectTaskDelegations } from './project-task-delegations'
 jest.mock('./project-task-delegations', () => ({ readProjectTaskDelegations: jest.fn(async () => new Map()) }))
 
-describe('task timeline execution timestamps', () => {
-    it('refreshes actual completion from runtime instead of the earlier business receipt or elapsed time', async () => {
+describe('task timeline execution facts', () => {
+    function fixture(controlKind: 'ordinary' | 'pipeline' = 'ordinary') {
         const runtime = Object.assign(new XpertAgentExecution(), {
             id: 'run',
             status: Status.RUNNING,
@@ -26,7 +26,8 @@ describe('task timeline execution timestamps', () => {
         }
         const manager = {
             find: jest.fn(async (entity: unknown) => {
-                if (entity === XpertProjectTask) return [{ id: 'task', status: 'in_progress', revision: 1 }]
+                if (entity === XpertProjectTask)
+                    return [{ id: 'task', controlKind, status: 'in_progress', revision: 1 }]
                 if (entity === XpertProjectTaskExecution) return [attempt]
                 if (entity === XpertAgentExecution) return [runtime]
                 return []
@@ -42,6 +43,29 @@ describe('task timeline execution timestamps', () => {
             { listForActor: () => [] } as never,
             projectAuthorization
         )
+        return { service, manager, runtime, attempt, context }
+    }
+
+    it('shows the pinned pipeline entrypoint only to the owner of both the attempt and the execution', async () => {
+        const { service, manager, runtime, attempt, context } = fixture('pipeline')
+        const identity = { agentKey: 'original', threadId: 'branch' }
+        Object.assign(attempt, identity, { createdById: context.actor.userId })
+        Object.assign(runtime, { createdById: context.actor.userId, agentKey: 'changed' })
+        const read = async () => (await service.graph(context)).executions[0]
+        expect(await read()).toMatchObject(identity)
+        expect(manager.find.mock.calls.filter(([entity]) => entity === XpertAgentExecution)).toHaveLength(1)
+        const compact = (await service.viewIndex(context)).executions[0]
+        expect(compact).not.toHaveProperty('agentKey')
+        expect(compact).not.toHaveProperty('threadId')
+        runtime.createdById = 'other'
+        expect(await read()).not.toHaveProperty('agentKey')
+        context.actor.userId = 'other'
+        expect(await read()).not.toHaveProperty('threadId')
+        expect(attempt).toMatchObject(identity)
+    })
+
+    it('refreshes actual completion from runtime instead of the earlier business receipt or elapsed time', async () => {
+        const { service, manager, runtime, context } = fixture()
         const running = await service.graph(context)
         expect(manager.find).toHaveBeenCalledWith(
             XpertAgentExecution,

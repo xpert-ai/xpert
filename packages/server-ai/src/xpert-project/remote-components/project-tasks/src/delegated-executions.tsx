@@ -1,3 +1,5 @@
+import { Terminal } from '@/icons/hugeicons'
+import { fmt } from './pipeline/cycle-metrics'
 import { viewPermissions } from './permissions'
 import { useState } from 'react'
 import { Button, Popover, PopoverTrigger, PopoverContent, cn } from '@xpert-ai/shadcn-ui'
@@ -7,7 +9,7 @@ import { attemptTimes } from './model'
 import { executionSummary } from './execution-summary'
 import { executionProviderLabel } from './execution-provider'
 import { openTaskExecution } from './execution-navigation'
-import { texts, dateTime } from './i18n'
+import { texts, dateTime, executionCountLabel } from './i18n'
 
 type Delegation = NonNullable<Attempt['delegations']>[number]
 type Props = {
@@ -34,8 +36,10 @@ export function DelegatedExecutionList({ attempts, locale, onError, returnPositi
     const [busy, setBusy] = useState<string | null>(null)
     if (!children.length) return null
     return (
-        <section aria-label="Coding Agent / CLI" className="min-w-0 space-y-2">
-            <h4 className="text-xs font-semibold text-muted-foreground">Coding Agent / CLI · {children.length}</h4>
+        <section aria-label={fmt(t.codingHistory, { count: children.length })} className="min-w-0 space-y-2">
+            <h4 className="text-xs font-semibold text-muted-foreground">
+                {fmt(t.codingHistory, { count: children.length })}
+            </h4>
             <ul className="divide-y">
                 {children.map((child) => {
                     const summary = executionSummary(child, t),
@@ -104,29 +108,46 @@ export function DelegatedExecutionList({ attempts, locale, onError, returnPositi
     )
 }
 
-export function DelegatedExecutionPopover(props: Props) {
+export function DelegatedExecutionPopover({ compact, lane, ...props }: Props & { compact?: boolean; lane?: boolean }) {
     const children = delegatedExecutions(props.attempts),
         t = texts(props.locale)
     if (!children.length) return null
     const latest = executionSummary(children[children.length - 1], t)
+    const label = `${fmt(t.codingHistory, { count: children.length })} · ${latest.label}`
     return (
         <Popover>
             <PopoverTrigger asChild>
                 <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 min-w-0 shrink gap-1 px-1 text-[10px]"
-                    aria-label={`Coding Agent / CLI · ${children.length} · ${latest.label}`}
+                    type="button"
+                    className={
+                        compact
+                            ? 'ml-auto h-6 shrink-0 gap-0.5 px-0.5 text-[11px] text-muted-foreground tabular-nums'
+                            : 'h-6 min-w-0 shrink gap-1 px-1 text-[10px]'
+                    }
+                    aria-label={label}
+                    title={label}
                     onClick={(event) => event.stopPropagation()}
                 >
-                    <span className="shrink-0">CLI {children.length}</span>
+                    {compact ? (
+                        <>
+                            <Terminal className="size-3.5" aria-hidden />
+                            {executionCountLabel(children.length, props.locale, !!lane)}
+                        </>
+                    ) : (
+                        <span className="shrink-0">{fmt(t.cliCount, { count: children.length })}</span>
+                    )}
                     <span className={cn('size-1.5 shrink-0 rounded-full', latest.color)} />
-                    <span className="truncate">{latest.label}</span>
+                    {!compact && <span className="truncate">{latest.label}</span>}
                 </Button>
             </PopoverTrigger>
             <PopoverContent
                 collisionPadding={8}
-                className="max-h-[min(32rem,70dvh,var(--radix-popover-content-available-height))] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
+                className={cn(
+                    'max-h-[min(32rem,70dvh,var(--radix-popover-content-available-height))] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto',
+                    compact && 'overscroll-contain data-closed:hidden'
+                )}
                 onClick={(event) => event.stopPropagation()}
             >
                 <DelegatedExecutionList {...props} />

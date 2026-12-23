@@ -3,7 +3,6 @@ import {
     ConnectorActionsRuntimeCapability,
     RequestContext,
     ConnectorRuntimeCapability,
-    ConnectorRuntimeFactoryCapability,
     type ConnectorAssistantContext
 } from '@xpert-ai/plugin-sdk'
 import { getConnectorMiddlewareScope } from '../shared/agent/connector-runtime'
@@ -122,7 +121,7 @@ describe('ConnectorActionsRuntimeService', () => {
         await expect(legacy.getConnector({ bindingId: 'project-mail' })).rejects.toThrow(ForbiddenException)
         expect(f.connectorRepository.findOne).not.toHaveBeenCalled()
         expect(f.connectorRepository.find).not.toHaveBeenCalled()
-        expect(runtime.capabilities.get(ConnectorRuntimeFactoryCapability)).toBeUndefined()
+        expect(runtime.capabilities.get('platform.connector.factory')).toBeUndefined()
         expect(runtime.capabilities.has('platform.connector.factory')).toBe(false)
         expect(() => runtime.capabilities.require('platform.connector.factory')).toThrow()
         jest.spyOn(f.legacyFactory, 'getRuntimeConnectorCredentialForScope').mockResolvedValueOnce({
@@ -138,7 +137,7 @@ describe('ConnectorActionsRuntimeService', () => {
         expect(f.legacyFactory.createScopedApi).toHaveBeenLastCalledWith(
             expect.objectContaining({ tenantId: TENANT_ID })
         )
-        expect(host.capabilities.get(ConnectorRuntimeFactoryCapability)).toBeUndefined()
+        expect(host.capabilities.get('platform.connector.factory')).toBeUndefined()
         await expect(
             host.capabilities.require(ConnectorRuntimeCapability).getConnectorCredential({ provider: 'mail' })
         ).resolves.toMatchObject({ credentials: { token: 'scoped' } })

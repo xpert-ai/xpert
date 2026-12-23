@@ -13,6 +13,8 @@ import type { ChatMessage } from '../chat-message/chat-message.entity'
 import type { ChatConversation } from './conversation.entity'
 
 @Entity('chat_conversation_thread')
+// The migration owns this partial JSON index. Recovery queries must match its version and ownerId expressions.
+@Index('IDX_chat_thread_process_owner', { synchronize: false })
 @Index(['threadId'], { unique: true })
 @Index(['conversationId', 'updatedAt'])
 export class ChatConversationThread extends TenantOrganizationBaseEntity {

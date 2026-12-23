@@ -1,10 +1,15 @@
 import { Command } from '@nestjs/cqrs'
 import type { AgentChatDispatchPayload, HandoffMessage } from '@xpert-ai/plugin-sdk'
 import type { RequestContextSnapshot } from '../shared/request-context'
+import type { RunWriter } from '../chat-conversation/thread-run-writer'
 
 /** Bind a durable group receipt to one runtime input before the common chat processor executes it. */
 export class PrepareGroupChatCommand extends Command<AgentChatDispatchPayload | null> {
-    constructor(public readonly message: HandoffMessage<AgentChatDispatchPayload>) {
+    constructor(
+        public readonly message: HandoffMessage<AgentChatDispatchPayload>,
+        /** Transfer the admission proof locally. Never attach it to a queue payload. */
+        public readonly onAdmitted?: (writer: RunWriter) => void
+    ) {
         super()
     }
 }

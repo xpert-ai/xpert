@@ -77,6 +77,8 @@ jest.mock('../../../xpert/commands/handlers/chat-file-assets', () => ({
     toLegacyChatStorageFileAttachments: jest.fn(() => [])
 }))
 
+import { lastValueFrom } from 'rxjs'
+import { AIMessage } from '@langchain/core/messages'
 import type { IUser, TChatRequest } from '@xpert-ai/contracts'
 import { ForbiddenException } from '@nestjs/common'
 import type { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -123,7 +125,7 @@ describe('ChatCommonHandler Project FileAsset persistence', () => {
             if (command instanceof ChatConversationUpsertCommand) return conversation
             if (command instanceof ChatMessageUpsertCommand) return { id: 'message-1', ...command.entity }
             if (command instanceof XpertAgentExecutionUpsertCommand) {
-                return { id: 'execution-1', threadId: conversation.threadId, ...command.execution }
+                return { ...command.execution, id: 'execution-1', threadId: conversation.threadId }
             }
             return {}
         })
@@ -132,7 +134,7 @@ describe('ChatCommonHandler Project FileAsset persistence', () => {
             throw new Error(`Unexpected query: ${query?.constructor?.name}`)
         })
         handler = new ChatCommonHandler(
-            {} as never,
+            { getCopilotCheckpoint: jest.fn().mockResolvedValue({}) } as never,
             { findOne: jest.fn().mockResolvedValue(null) } as never,
             { execute: commandExecute } as unknown as CommandBus,
             { execute: queryExecute } as unknown as QueryBus,
@@ -179,6 +181,42 @@ describe('ChatCommonHandler Project FileAsset persistence', () => {
         expect(messageCommands()).toHaveLength(0)
         expect(attachChatFileAssetsToConversation).not.toHaveBeenCalled()
     })
+
+    it.each(['success', 'failure'])(
+        'waits for the actual AI message write before closing the stream on %s',
+        async (result) => {
+            const graph = {
+                streamEvents: async function* () {},
+                getState: async () => ({ values: { messages: [new AIMessage('answer')] }, tasks: [] })
+            }
+            jest.spyOn(handler, 'createReactAgent').mockResolvedValue(graph as never)
+            const stream = await handler.execute(commandFor('send'))
+            const execute = commandExecute.getMockImplementation()
+            const persisted: string[] = []
+            commandExecute.mockImplementation(async (command) => {
+                if (command instanceof ChatMessageUpsertCommand && command.entity.role === 'ai') {
+                    expect(command.entity).toMatchObject({
+                        createdInThreadId: conversation.threadId,
+                        executionId: 'execution-1'
+                    })
+                    if ('id' in command.entity) {
+                        await new Promise((resolve) => setImmediate(resolve))
+                        if (result === 'failure') throw new Error('write rejected')
+                        persisted.push('saved')
+                    } else persisted.push('created')
+                }
+                return execute(command)
+            })
+            const done = lastValueFrom(stream)
+            if (result === 'failure') {
+                await expect(done).rejects.toThrow('write rejected')
+                expect(persisted).toEqual(['created'])
+            } else {
+                await done
+                expect(persisted).toEqual(['created', 'saved'])
+            }
+        }
+    )
 
     function commandFor(action: 'send' | 'follow_up') {
         const input = {

@@ -1,3 +1,4 @@
+import { testRegistry } from '../testing/process-owner.fixture'
 import { DataSource } from 'typeorm'
 import { firstValueFrom } from 'rxjs'
 import type { ThreadActivitySnapshot } from '@xpert-ai/contracts'
@@ -86,7 +87,9 @@ integration('control view snapshots during concurrent execution updates / Postgr
         const control = new ThreadRunControlService(
             reader.getRepository(ChatConversationThread),
             reader,
-            new ExecutionControlStore(reader, new TaskControlStore(reader))
+            new ExecutionControlStore(reader, new TaskControlStore(reader)),
+            undefined,
+            testRegistry()
         )
         const gate = pauseAfterRead(reader, table)
         const pending = f.makeView(reader).read(f.threadId)

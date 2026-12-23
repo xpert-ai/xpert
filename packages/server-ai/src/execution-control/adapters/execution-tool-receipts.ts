@@ -1,6 +1,7 @@
 import { BaseCallbackHandler } from '@langchain/core/callbacks/base'
 import { Logger } from '@nestjs/common'
 import { createHash } from 'node:crypto'
+import { currentRunWriter, withRunWriter } from '../../chat-conversation/thread-run-writer'
 import { ExecutionControlStore } from '../execution-control.store'
 
 const logger = new Logger('ExecutionToolReceipts')
@@ -22,7 +23,11 @@ function trace(
 }
 
 /** StructuredTool callbacks surround _call itself, unlike Runnable's abortable promise wrapper. */
-export function executionToolReceipts(store: ExecutionControlStore, executionId: string): BaseCallbackHandler {
+export function executionToolReceipts(
+    store: ExecutionControlStore,
+    executionId: string,
+    writer = currentRunWriter()
+): BaseCallbackHandler {
     const admitted = new Map<string, string>()
     const settle = async (runId: string, phase: 'end_callback' | 'error_callback') => {
         const owner = admitted.get(runId)
@@ -40,7 +45,7 @@ export function executionToolReceipts(store: ExecutionControlStore, executionId:
         handleToolStart: async (_tool, _input, runId, _parent, _tags, metadata) => {
             const owner = typeof metadata?.executionId === 'string' ? metadata.executionId : executionId
             try {
-                await store.admit(owner, runId, executionId)
+                await withRunWriter(writer, () => store.admit(owner, runId, executionId))
                 admitted.set(runId, owner)
                 trace('admitted', owner, runId)
             } catch (error) {

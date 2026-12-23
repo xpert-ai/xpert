@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { Injectable } from '@nestjs/common'
 import { ChatConversationThread } from '../chat-conversation/conversation-thread.entity'
 import { prepareInlineRecovery } from '../agent-invocation/inline-orphan'
-import { readRunLease } from '../chat-conversation/thread-run-lease'
+import { acceptsRunWriter, currentRunWriter } from '../chat-conversation/thread-run-writer'
 import { TExecutionControlIntent, TExecutionOwnership, TExecutionWorkReceipt } from '@xpert-ai/contracts'
 import { DataSource, EntityManager, In, IsNull } from 'typeorm'
 import { ExecutionCancelledError } from './execution-cancelled.error'
@@ -136,12 +136,13 @@ export class ExecutionControlStore {
         }
     }
 
-    private registerChild(
+    private async registerChild(
         executionId: string,
         parentExecutionId: string,
         policy: TExecutionOwnership['policy'],
         start = false
     ) {
+        await currentRunWriter()?.reconfirm()
         return this.database.transaction(async (manager) => {
             const parent = await this.lock(manager, parentExecutionId)
             if (!parent) this.reject(parentExecutionId)
@@ -239,6 +240,7 @@ export class ExecutionControlStore {
     }
 
     async admit(executionId: string, workId: string, expectedRoot?: string) {
+        await currentRunWriter()?.reconfirm()
         await this.database.transaction(async (manager) => {
             const record = await this.lock(manager, executionId)
             if (!record) this.reject(executionId)
@@ -273,12 +275,15 @@ export class ExecutionControlStore {
         return this.drained(record.root)
     }
 
+    /** Background scan only. Each candidate owns a short transaction so a contended
+     * execution root can be retried without blocking the remaining Threads. */
     async drainedExecution(manager: EntityManager, executionId: string) {
+        await manager.query("SET LOCAL lock_timeout='300ms'")
         const record = await this.lock(manager, executionId)
         return !record || (record.target.graphEnded && this.drained(record.root))
     }
 
-    /** The thread lock protects an expired lease or a confirmed force request for this exact stopping run. */
+    /** The thread lock protects a revoked process claim or a confirmed force request for this exact stopping run. */
     async settleOrphan(
         manager: EntityManager,
         scope: ExecutionControlScope,
@@ -510,11 +515,10 @@ export class ExecutionControlStore {
                     organizationId: root.organizationId ?? IsNull()
                 }
             })
-            const lease = readRunLease(thread?.metadata)
             if (
                 thread?.runControl?.executionId !== root.executionId ||
                 !['running', 'pausing'].includes(thread.runControl.state) ||
-                (lease && Date.parse(lease.expiresAt) <= Date.now())
+                !(await acceptsRunWriter(manager, thread.metadata, root.executionId))
             )
                 this.reject(target.executionId)
         }

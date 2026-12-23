@@ -1,6 +1,29 @@
 import { Injectable } from '@nestjs/common'
 import { ControlRuntimeAdmissionService, taskControlSchema, type ControlSchemaRequirement } from '@xpert-ai/server-core'
 
+/**
+ * A process session is shared by all Threads claimed by one API boot.
+ * Keep this requirement separate so owner registration can check its own table before taking any Thread lock.
+ * The migration verifies column types and indexes. Runtime admission checks only column availability.
+ */
+export const processOwnerSchema: readonly ControlSchemaRequirement[] = [
+    {
+        table: 'chat_run_owner_session',
+        columns: [
+            'id',
+            'instanceId',
+            'bootId',
+            'state',
+            'revision',
+            'suspectSince',
+            'lastMissAt',
+            'revokedAt',
+            'reason',
+            'createdAt'
+        ]
+    }
+]
+
 export const threadControlSchema: readonly ControlSchemaRequirement[] = [
     ...taskControlSchema,
     {
@@ -78,7 +101,8 @@ export const sandboxControlSchema: readonly ControlSchemaRequirement[] = [
 @Injectable()
 export class ExecutionControlAdmissionRegistration {
     constructor(admission: ControlRuntimeAdmissionService) {
-        admission.register('threadControlView', threadControlSchema)
+        // Advertise Thread control only when both Thread data and process ownership are available.
+        admission.register('threadControlView', [...threadControlSchema, ...processOwnerSchema])
         admission.register('mcpControl', mcpControlSchema)
         admission.register('sandboxControl', sandboxControlSchema)
         admission.register('invocationEvidence', [

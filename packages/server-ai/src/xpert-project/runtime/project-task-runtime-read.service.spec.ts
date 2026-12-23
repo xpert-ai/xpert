@@ -7,6 +7,7 @@ import i18next from 'i18next'
 import { Repository } from 'typeorm'
 import { AgentInvocationFactoryService } from '../../agent-invocation/invocation-factory.service'
 import { XpertProjectTask } from '../entities/project-task.entity'
+import { XpertProjectTaskDto } from '../dto/project-task.dto'
 import { XpertProjectAccessService } from '../services/project-access.service'
 import { ProjectTaskRuntimeContextService } from './project-task-runtime-context.service'
 import { ProjectTaskRuntimeReadService } from './project-task-runtime-read.service'
@@ -107,6 +108,21 @@ function fixture(status = 'succeeded', executionBudget?: { maxDurationSeconds: n
 
 beforeAll(async () => {
     await i18next.init({ lng: 'en' })
+})
+
+it('omits native pipeline identity in task detail and DTOs without altering ordinary tasks', async () => {
+    const f = fixture()
+    const task = await f.repository.findOne({})
+    const identity = { agentKey: 'worker', threadId: 'branch' }
+    Object.assign(task.executions[0], identity, { invocationId: undefined, agentExecutionId: 'run' })
+    task.controlKind = 'pipeline'
+    for (const view of [new XpertProjectTaskDto(task), await f.service.get(projectId, taskId)]) {
+        expect(view.executions[0]).not.toHaveProperty('agentKey')
+        expect(view.executions[0]).not.toHaveProperty('threadId')
+    }
+    task.controlKind = 'ordinary'
+    expect(new XpertProjectTaskDto(task).executions[0]).toMatchObject(identity)
+    expect((await f.service.get(projectId, taskId)).executions[0]).toMatchObject(identity)
 })
 
 it('keeps failure, stop and requested file context visible to the Assistant without deciding quality', async () => {

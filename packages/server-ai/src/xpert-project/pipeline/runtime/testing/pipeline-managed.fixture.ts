@@ -53,6 +53,9 @@ import { Xpert } from '../../../../xpert/xpert.entity'
 import { XpertWorkspace } from '../../../../xpert-workspace/workspace.entity'
 import { XpertProjectTask } from '../../../entities/project-task.entity'
 import { XpertProjectTaskExecution } from '../../../entities/project-task-execution.entity'
+import { ChatConversation } from '../../../../chat-conversation/conversation.entity'
+import { ChatConversationThread } from '../../../../chat-conversation/conversation-thread.entity'
+import { XpertAgentExecution } from '../../../../xpert-agent-execution/agent-execution.entity'
 import {
     ProjectPipelineInstanceEntity,
     ProjectPipelineRunEntity,
@@ -300,6 +303,9 @@ export function managedPipelineFixture() {
             Xpert,
             XpertProjectTask,
             XpertProjectTaskExecution,
+            ChatConversation,
+            ChatConversationThread,
+            XpertAgentExecution,
             AgentRuntimeBindingEntity,
             AgentInvocationEntity,
             AgentInvocationEventEntity,

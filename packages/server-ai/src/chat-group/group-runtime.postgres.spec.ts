@@ -30,6 +30,7 @@ import { GroupRuntimeService } from './group-runtime.service'
 import { GroupOutboxService } from './group-outbox.service'
 import { GroupToolsService } from './group-tools.service'
 import { ThreadRunControlService } from '../chat-conversation/thread-run-control.service'
+import { testWriter } from '../chat-conversation/testing/process-owner.fixture'
 import { QueryBus } from '@nestjs/cqrs'
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { Xpert } from '../xpert/xpert.entity'
@@ -234,7 +235,7 @@ postgres('group runtime admission and recovery with PostgreSQL', () => {
     let a: GroupParticipant, b: GroupParticipant, c: GroupParticipant, e: GroupParticipant
     const scope = { tenantId: randomUUID(), organizationId: randomUUID() }
     const access = { authorize: jest.fn(), assistant: jest.fn(), withRootUser: jest.fn() }
-    const control = { start: jest.fn(), recoverExpiredRun: jest.fn() }
+    const control = { start: jest.fn(testWriter), recoverOrphanRun: jest.fn(), finishAdmission: jest.fn() }
     beforeAll(async () => {
         await i18next.init({ lng: 'en', resources: {} })
         db = await new DataSource({
@@ -713,6 +714,17 @@ postgres('group runtime admission and recovery with PostgreSQL', () => {
         const row = await db.getRepository(GroupMessageRecipient).findOneByOrFail({ messageId: human.id })
         expect(await runtime.prepare(job(row))).toBeNull()
         expect(control.start).not.toHaveBeenCalled()
+    })
+    it('does not settle the active producer on a failure from an unowned delivery', async () => {
+        const human = await messages.send(group.id, request([c.id]))
+        const receipt = await db.getRepository(GroupMessageRecipient).findOneByOrFail({ messageId: human.id })
+        const prepared = await runtime.prepare(job(receipt))
+        await runtime.finish(receipt.id, true, true)
+        expect(control.finishAdmission).not.toHaveBeenCalled()
+        const execution = await db
+            .getRepository(XpertAgentExecution)
+            .findOneByOrFail({ id: prepared.options.execution.id })
+        expect(execution.status).toBe(XpertAgentExecutionStatusEnum.RUNNING)
     })
     it('fails closed after a worker disappears between reservation and lease creation', async () => {
         const human = await messages.send(group.id, request([c.id]))

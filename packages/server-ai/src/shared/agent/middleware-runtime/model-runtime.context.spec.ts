@@ -6,7 +6,7 @@ import { AIModelGetProviderQuery } from '../../../ai-model/queries/get-provider.
 import { GetCopilotProviderModelQuery } from '../../../copilot-provider/queries/get-model.query'
 import { CopilotGetOneQuery } from '../../../copilot/queries/get-one.query'
 import { ContextCompressionMiddleware } from '../../../xpert-middleware/context-compression.middleware'
-import { AgentMiddlewareModelRuntimeService } from './model-runtime.service'
+import { ModelRuntimeService } from '../../runtime/model-runtime.service'
 
 describe('middleware model context window', () => {
     function fixture(providerWindow?: number, rules: ParameterRule[] = []) {
@@ -42,7 +42,7 @@ describe('middleware model context window', () => {
             if (query instanceof AIModelGetProviderQuery) return provider
             throw new Error('Unexpected model query')
         })
-        const service = new AgentMiddlewareModelRuntimeService(
+        const service = new ModelRuntimeService(
             commandBus,
             queryBus,
             { t: () => 'Missing model' } as never,

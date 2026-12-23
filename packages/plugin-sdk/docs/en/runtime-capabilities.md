@@ -1,59 +1,36 @@
-# Platform capabilities and scoped factories
+# Platform capabilities and scoped operations
 
-The platform registry is populated by `RuntimeCapabilityProvider` discovery after Nest has instantiated the application modules. Domain modules own their providers. HTTP handlers, View Actions, background jobs and Agent runtimes can consume this registry without constructing an Agent middleware runtime.
+## Choosing an API
 
-## Choose the correct registry entry
+NestJS services inside the host inject domain services directly. The host authorizes a caller and binds each operation to its execution before invoking a plugin. Plugins use the APIs supplied by the current callback. Never derive identity, binding IDs or permissions from tool arguments or iframe data.
 
-Stateless domain APIs such as ProjectProvisioning, Knowledgebase, Artifacts and File are registered directly. Their domain authorization checks still run for each operation. Agent runtimes may bind additional defaults to the same domain service, such as the conversation for File access.
+| Scoped key                                       | Host binding                                        |
+| ------------------------------------------------ | --------------------------------------------------- |
+| `ConnectorRuntimeCapability`                     | Selected connector bindings and execution identity  |
+| `ActorTokenRuntimeCapability`                    | Caller identity, delegation claims and token cache  |
+| `KnowledgeDocumentVisualAssetsRuntimeCapability` | Issued document image paths and execution identity  |
+| `AgentInvocationRuntimeCapability`               | Authorized Agent binding and caller                 |
+| `AgentExecutionRunnerCapability`                 | Authorized runner for the execution, when available |
 
-Three capabilities expose a **factory** in the platform registry. The operation API has a separate key and belongs only to a caller's scoped runtime:
+The SDK no longer exports the five corresponding factories. The host does not register their IDs. In middleware use `context.runtime.capabilities`. In a View use the capabilities supplied by that View. A missing operation must remain unavailable. Never fall back to another registry or retain an API for a later call.
 
-| Platform factory key                                    | Scoped operation key                             | State owned by one API                                     |
-| ------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------- |
-| `ConnectorRuntimeFactoryCapability`                     | `ConnectorRuntimeCapability`                     | Host-selected connector binding IDs and execution identity |
-| `ActorTokenRuntimeFactoryCapability`                    | `ActorTokenRuntimeCapability`                    | Caller identity, fixed delegation claims and token cache   |
-| `KnowledgeDocumentVisualAssetsRuntimeFactoryCapability` | `KnowledgeDocumentVisualAssetsRuntimeCapability` | Issued image paths and execution binding                   |
+Stateless domain operations such as Knowledgebase and Artifacts still perform their own authorization checks. Connector APIs reject empty selections. Visual asset APIs recheck document fingerprints and execution bindings before consuming issued paths.
 
-The platform registry deliberately does not return a shared operation API for these three keys. Checking the scoped operation key on the platform registry is not a provider availability check; check the factory key there instead.
+## Analytics delegation
 
-## Bind once for a caller operation
+The host may provide `context.actorToken` to an authorized analytics provider in query, authoring and model setup callbacks. The API accepts only the selected integration's audience. It expires when the callback finishes. Do not persist it or include it in a response, definition or log.
 
 ```ts
-import {
-  ActorTokenRuntimeFactoryCapability,
-  type ActorTokenRuntimeScope,
-  type RuntimeCapabilityRegistry
-} from '@xpert-ai/plugin-sdk'
-
-// authorizedScope comes from the host's authenticated, authorized request/job context.
-function bindJobTokenApi(capabilities: RuntimeCapabilityRegistry, authorizedScope: ActorTokenRuntimeScope) {
-  return capabilities.require(ActorTokenRuntimeFactoryCapability).createScopedApi({
-    ...authorizedScope,
-    act: { sub: 'background-task' }
-  })
-}
+if (!context.actorToken) throw new Error('Actor token unavailable')
+const { token } = await context.actorToken.getToken({ audience: connection.audience })
+context.signal.throwIfAborted()
 ```
 
-Reuse the returned API during that one operation. Create a new API for the next caller/execution. Never keep a scoped API in a singleton, or register it back into the platform registry. Factory resolution must happen after provider discovery, not in service constructors.
-
-`RuntimeIdentityScope` carries the authorized tenant, organization, user and optional project/Assistant/conversation/execution identity. It is an in-process host contract, not an HTTP DTO or model-visible tool input. A factory does not grant access: callers must first validate request/job ownership, and operations retain their domain checks.
-
-- Connector APIs copy the selected binding IDs. Empty selection denies access. Credential access retains identity, Assistant, project membership, personal/shared authorization and audit checks. Existing connector execution binding requirements remain in force.
-- ActorToken APIs capture identity and host-defined `act` claims. Per-call `act` adds metadata but cannot replace fixed host claims. Cached tokens are rejected if used under a different caller identity.
-- Visual-assets APIs require a complete authorized execution binding when used. They only read paths issued to the same API/execution and recheck document fingerprints. The caller supplies an already scoped WorkspaceFiles writer.
-
-## Agent integration
-
-The Agent facade resolves the platform factories when initializing a scoped runtime and registers the resulting operation APIs in that runtime's child registry. This does not change the model-visible tool list inside a tool-call loop.
-
-Some child Agent identities are assigned after graph construction. Visual-assets factories accept an optional host-owned `resolveExecutionScope` callback for this case. The Agent integration supplies the LangGraph resolver; the domain factory has no LangGraph dependency. Platform callers that omit the callback use the fixed scope captured at API creation. Every image issuance and consumption still verifies the execution binding.
+Deploy providers that require this field together with a compatible host. Updating the SDK dependency alone cannot grant access.
 
 ## Agent invocation
 
-Agent runtime extension contracts live under `src/lib/agent/runtime` and are
-exported from `@xpert-ai/plugin-sdk`. `AgentRuntimeFactory`, strategies and the
-registry describe the execution mechanism; `AgentInvocation*` types describe an
-individual call. Renaming the factory does not change capability identifiers.
+Providers implement runtime strategies. The host authorizes individual invocations and supplies scoped operations.
 
 `AgentInvocationRuntimeCapability` is the scoped consumer API for invoking an
 approved Agent binding. Resolve the binding immediately before starting a call;
@@ -70,9 +47,8 @@ const completed = await api.awaitResult(invocation.id)
 ```
 
 `inspect`, `cancel` and `respond` operate on the same invocation. A cancelling or
-unknown state is not proof of termination. Caller jobs may use
-`AgentRuntimeFactoryCapability` with a host-authorized identity;
-never accept that identity from model arguments.
+unknown state is not proof of termination. Caller jobs must restore and authorize
+their own identity before invoking a binding.
 
 Providers implement `IAgentRuntimeStrategy` and use `@AgentRuntimeStrategy(key)`.
 Persist a receipt with `context.checkpoint` before waiting for external work.
@@ -82,7 +58,6 @@ owns binding authorization, persistence, idempotency, waiting and audit history.
 The native Xpert graph and native background Task transports are separate
 strategies behind that same boundary. Providers must not call the Task facade
 back from their own executor.
-
 
 ## Artifact source, ownership and resource authorization
 
@@ -116,7 +91,6 @@ scan candidates in bounded batches; a future bulk-authorize API can optimize lar
 Public/signed links still need their own audience/token checks; they cannot bypass a
 protected resource's current ACL or a shared artifact's Project membership.
 
-
 ## Project content capabilities
 
 Content extensions use server-authenticated `RuntimeActor` identities. Organization-bound APIs
@@ -124,17 +98,17 @@ require `OrganizationRuntimeActor`; Project APIs also support tenant-level Proje
 Never copy actor fields from a view action body. Views derive actors from their resolved host,
 and jobs retain the authorized execution context.
 
-| Capability | Responsibility |
-| --- | --- |
+| Capability                             | Responsibility                                                                                                                                                                                                             |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `platform.assistant.middleware-access` | `assertAccess({ actor, assistantId, scope, provider, requiredFeature })` checks the exact installed middleware using standalone Assistant access or Project membership + binding. Does not grant file/resource operations. |
-| `platform.project.access` | Human membership, editing/management and explicit Assistant binding. |
-| `platform.project.files` | Authorized Project file facade with CAS writes; shares Volume IO with WorkspaceFiles. |
-| `platform.project.knowledge` | `ensureBinding({ actor, projectId, title })` creates/binds one Project-owned knowledge library. |
-| `platform.content.resources` | Resource authorization, plus an `identities` subinterface for organization principal/directory resolution. |
-| `platform.content.documents` | Model-backed collaborative documents, immutable revisions, publication and Assistant review. |
-| `platform.content.references` | Authorize containing document and target before dispatching reference hooks. |
-| `platform.content.editors` | Editor discovery and resource routing; versioned opaque file IO with Project and source ACL checks. Concrete formats and edit operations belong to plugins. |
-| `platform.connector.documents` | Credential-bound remote document discovery/read; no implicit synchronization or remote write-back. |
+| `platform.project.access`              | Human membership, editing/management and explicit Assistant binding.                                                                                                                                                       |
+| `platform.project.files`               | Authorized Project file facade with CAS writes; shares Volume IO with WorkspaceFiles.                                                                                                                                      |
+| `platform.project.knowledge`           | `ensureBinding({ actor, projectId, title })` creates/binds one Project-owned knowledge library.                                                                                                                            |
+| `platform.content.resources`           | Resource authorization, plus an `identities` subinterface for organization principal/directory resolution.                                                                                                                 |
+| `platform.content.documents`           | Model-backed collaborative documents, immutable revisions, publication and Assistant review.                                                                                                                               |
+| `platform.content.references`          | Authorize containing document and target before dispatching reference hooks.                                                                                                                                               |
+| `platform.content.editors`             | Editor discovery and resource routing; versioned opaque file IO with Project and source ACL checks. Concrete formats and edit operations belong to plugins.                                                                |
+| `platform.connector.documents`         | Credential-bound remote document discovery/read; no implicit synchronization or remote write-back.                                                                                                                         |
 
 `IContentResourceProvider.authorize` is mandatory. Optional `references`, `pages`, `publication`
 and `locations` extension objects are independently composed in the same registration. Registering
@@ -161,7 +135,10 @@ use `AssistantMiddlewareAccessRuntimeCapability.assertAccess` once per invocatio
 
 ```ts
 await access.assertAccess({
-  actor, assistantId, provider: 'spaces', requiredFeature: 'spaces',
+  actor,
+  assistantId,
+  provider: 'spaces',
+  requiredFeature: 'spaces',
   scope: projectId ? { type: 'project', projectId } : { type: 'assistant' }
 })
 ```

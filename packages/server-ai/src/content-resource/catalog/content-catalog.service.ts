@@ -1,12 +1,17 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
+import { VIEW_RUNTIME_FACTORY } from '@xpert-ai/server-core'
+import { ScopedViewRuntimeFactory } from '../../shared/runtime/caller-capabilities'
 import {
     BadRequestException,
     ConflictException,
     ForbiddenException,
     NotFoundException,
+    Inject,
     Injectable
 } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import {
+    ContentResourcesRuntimeCapability,
     ContentResourceProviderRegistry,
     RequestContext,
     type ContentCatalogApi,
@@ -28,6 +33,8 @@ import { contentSnapshotSchema, contentProjectionSchema } from './catalog.schema
 import { ContentOperations } from './content-operations.service'
 import { contentTransferReferenceSchema, parseContentTransfer } from './content-transfer.schema'
 
+const CapabilityMethod = capabilityMethodFor(ContentResourcesRuntimeCapability, 'catalog')
+
 /** Invariants: directory IDs grant no rights; discovery and direct links reauthorize the live source.
  * A binding is unique within its Project. Plugin metadata never chooses the authenticated actor. */
 @Injectable()
@@ -37,7 +44,8 @@ export class ContentCatalogService implements ContentCatalogApi {
         private readonly providers: ContentResourceProviderRegistry,
         private readonly identities: ContentIdentityService,
         private readonly projects: ProjectAccessRuntimeService,
-        private readonly operations: ContentOperations
+        private readonly operations: ContentOperations,
+        @Inject(VIEW_RUNTIME_FACTORY) private readonly views?: ScopedViewRuntimeFactory
     ) {}
 
     private readonly refreshes = new Map<string, Promise<void>>()
@@ -75,11 +83,12 @@ export class ContentCatalogService implements ContentCatalogApi {
         if (!provider?.catalog) throw new BadRequestException(t('server-ai:Error.ContentEditorUnavailable'))
         return { provider, catalog: provider.catalog }
     }
+    @CapabilityMethod({ access: 'read' })
     async types(scope: ContentDocumentScope) {
         await this.check(scope)
         const types = await Promise.all(
             this.providers.listRegistrations(scope.actor.organizationId).map(async ({ type, strategy }) =>
-                (strategy.catalog ? await this.catalogTypes(strategy.catalog, scope) : []).map((item) => ({
+                (strategy.catalog ? await this.catalogTypes(strategy, scope) : []).map((item) => ({
                     ...item,
                     providerKey: type
                 }))
@@ -89,8 +98,17 @@ export class ContentCatalogService implements ContentCatalogApi {
             .flat()
             .sort((a, b) => a.typeId.localeCompare(b.typeId) || a.implementationKey.localeCompare(b.implementationKey))
     }
-    private async catalogTypes(catalog: NonNullable<IContentResourceProvider['catalog']>, scope: ContentDocumentScope) {
-        return [...catalog.types, ...((await catalog.listTypes?.(scope)) ?? [])]
+    private async catalogTypes(provider: IContentResourceProvider, scope: ContentDocumentScope) {
+        const catalog = provider.catalog!
+        if (!catalog.listTypes) return catalog.types
+        const types = await ScopedViewRuntimeFactory.forProvider(
+            this.views,
+            this.providers,
+            provider,
+            { operation: 'describe', projectId: scope.projectId },
+            (...runtime) => catalog.listTypes!(scope, ...runtime)
+        )
+        return [...catalog.types, ...(types ?? [])]
     }
     private async describe(
         scope: ContentDocumentScope,
@@ -101,18 +119,33 @@ export class ContentCatalogService implements ContentCatalogApi {
         const access = checked ?? (await this.check(scope, write))
         const { provider, catalog } = this.provider(source.providerKey, scope)
         const principal = access.principal
-        const permissions = await provider.authorize({
-            ...source,
-            actor: scope.actor,
-            principal,
-            operation: write ? 'write' : 'read'
-        })
+        const call = { operation: 'describe' as const, projectId: scope.projectId }
+        const permissions = await ScopedViewRuntimeFactory.forProvider(
+            this.views,
+            this.providers,
+            provider,
+            call,
+            (...runtime) =>
+                provider.authorize(
+                    {
+                        ...source,
+                        actor: scope.actor,
+                        principal,
+                        operation: write ? 'write' : 'read'
+                    },
+                    ...runtime
+                )
+        )
         const input: ContentSourceInput = { ...scope, sourceResourceId: source.resourceId }
         // The runtime schema is the trust boundary; TS with strictNullChecks disabled widens Zod object fields.
-        const snapshot = contentSnapshotSchema.parse(await catalog.describe(input)) as ContentResourceSnapshot
+        const snapshot = contentSnapshotSchema.parse(
+            await ScopedViewRuntimeFactory.forProvider(this.views, this.providers, provider, call, (...runtime) =>
+                catalog.describe(input, ...runtime)
+            )
+        ) as ContentResourceSnapshot
         if (snapshot.projectId !== scope.projectId) throw this.denied()
         if (
-            !(await this.catalogTypes(catalog, scope)).some(
+            !(await this.catalogTypes(provider, scope)).some(
                 (type) =>
                     type.typeId === snapshot.typeId &&
                     type.modelId === snapshot.modelId &&
@@ -124,6 +157,7 @@ export class ContentCatalogService implements ContentCatalogApi {
         if (write && !canWrite) throw this.denied()
         return { snapshot: { ...snapshot, allowedActions: canWrite ? snapshot.allowedActions : [] }, canWrite }
     }
+    @CapabilityMethod({ access: 'write' })
     async register(input: ContentDocumentScope & { source: ContentResourceReference }): Promise<ContentCatalogItem> {
         await this.describe(input, input.source)
         const where = { ...this.where(input), ...input.source }
@@ -193,6 +227,7 @@ export class ContentCatalogService implements ContentCatalogApi {
         return current
     }
 
+    @CapabilityMethod({ access: 'read' })
     async get(input: ContentDocumentScope & { contentId: string }): Promise<ContentCatalogItem> {
         const access = await this.check(input)
         const entry = await this.entries.findOneBy({ ...this.where(input), id: input.contentId })
@@ -233,6 +268,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             canWrite
         }
     }
+    @CapabilityMethod({ access: 'read' })
     async projectText(input: Parameters<ContentCatalogApi['projectText']>[0]) {
         const item = await this.get(input)
         if (item.deleted) throw this.denied()
@@ -255,6 +291,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             throw new ConflictException(t('server-ai:Error.ContentVersionConflict'))
         return projection as import('@xpert-ai/contracts').ContentSearchProjection
     }
+    @CapabilityMethod({ access: 'write' })
     async refresh(input: Parameters<ContentCatalogApi['refresh']>[0] & { typeId?: string }) {
         await this.check(input)
         const key = JSON.stringify([
@@ -283,13 +320,19 @@ export class ContentCatalogService implements ContentCatalogApi {
                 !strategy.catalog ||
                 input.excludedProviderKeys?.includes(type) ||
                 (input.typeId &&
-                    !(await this.catalogTypes(strategy.catalog, input)).some((item) => item.typeId === input.typeId))
+                    !(await this.catalogTypes(strategy, input)).some((item) => item.typeId === input.typeId))
             )
                 continue
             let cursor: string | undefined
             const seen = new Set<string>()
             do {
-                const page = await strategy.catalog.discover({ ...input, cursor })
+                const page = await ScopedViewRuntimeFactory.forProvider(
+                    this.views,
+                    this.providers,
+                    strategy,
+                    { operation: 'describe', projectId: input.projectId },
+                    (...runtime) => strategy.catalog!.discover({ ...input, cursor }, ...runtime)
+                )
                 for (const resourceId of page.resourceIds) {
                     try {
                         await this.register({ ...input, source: { providerKey: type, resourceId } })
@@ -304,6 +347,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             } while (cursor)
         }
     }
+    @CapabilityMethod({ access: 'read' })
     async coverage(input: Parameters<ContentCatalogApi['coverage']>[0]) {
         await this.check(input)
         const rows = await this.entries.find({
@@ -330,6 +374,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             ]
         })
     }
+    @CapabilityMethod({ access: 'read' })
     async list(input: CatalogListInput) {
         const access = await this.check(input)
         let after = parseCatalogCursor(input)
@@ -393,6 +438,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             if (rows.length < limit + 1) return { items, hasMore: false }
         }
     }
+    @CapabilityMethod({ access: 'write' })
     async create(request: Parameters<ContentCatalogApi['create']>[0]) {
         const transfer =
             request.transferFrom === undefined
@@ -423,8 +469,8 @@ export class ContentCatalogService implements ContentCatalogApi {
                 : {})
         }
         await this.check(input, true)
-        const { catalog } = this.provider(input.providerKey, input)
-        const implementation = (await this.catalogTypes(catalog, input)).find(
+        const { catalog, provider } = this.provider(input.providerKey, input)
+        const implementation = (await this.catalogTypes(provider, input)).find(
             (type) => type.implementationKey === input.implementationKey && type.creatable !== false
         )
         if (
@@ -516,6 +562,7 @@ export class ContentCatalogService implements ContentCatalogApi {
             throw error
         }
     }
+    @CapabilityMethod({ access: 'write' })
     async mutate(input: Parameters<ContentCatalogApi['mutate']>[0]) {
         await this.check(input, true)
         const item = await this.get(input)

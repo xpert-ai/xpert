@@ -28,11 +28,16 @@ export class ChatMessageUpsertHandler implements ICommandHandler<ChatMessageUpse
             },
             async () => {
                 const entity = { ...command.entity }
+                const producer = entity.role === 'ai' && entity.executionId
+                const save = (message: ChatMessage) =>
+                    producer
+                        ? this.service.saveProducerResult(message, entity.executionId, entity.createdInThreadId)
+                        : this.service.save(message)
                 const saved =
                     entity.parent !== undefined || entity.parentId !== undefined
                         ? await persistMessageParent(this.messages, entity)
-                        : entity.id
-                          ? await this.service.save(entity as ChatMessage)
+                        : entity.id || producer
+                          ? await save(entity as ChatMessage)
                           : await this.service.create(entity)
 
                 if (!this.shouldExtractTaskSummary(entity)) {
@@ -47,7 +52,7 @@ export class ChatMessageUpsertHandler implements ICommandHandler<ChatMessageUpse
                     ...message,
                     taskSummary: entity.taskSummary
                 })
-                await this.service.save({ id: saved.id, taskSummary } as ChatMessage)
+                await save({ id: saved.id, taskSummary } as ChatMessage)
                 saved.taskSummary = taskSummary
                 return saved
             }

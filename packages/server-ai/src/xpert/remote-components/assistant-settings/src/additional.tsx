@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Badge, Button, Textarea } from '@xpert-ai/shadcn-ui'
 import { SlidersHorizontal, Zap, AudioLines, UserRound, Sparkles, Save, RotateCcw } from '@/icons/hugeicons'
 import { z } from 'zod'
-import { action, type Patch, type Selection } from './model'
+import { useViewQuery, type ViewQueryCache } from '../../../../shared/remote-components/view-query'
+import { action, load, type Patch, type Selection } from './model'
 import { Choice, Group, Hint, Empty, Num, Pending, Toggle, useData } from './ui'
 import { useText } from './i18n'
 import { ModelCascader, display } from '../../../../shared/remote-components/model-cascader'
@@ -28,7 +29,10 @@ const config = z.object({
     providers: z.array(z.string()),
     sandboxProvider: z.string().nullish()
 })
+export type CapabilityConfig = z.output<typeof config>
+
 export function Capabilities({
+    cache,
     selection,
     set,
     voiceOnly,
@@ -36,6 +40,7 @@ export function Capabilities({
     limit,
     revision
 }: {
+    cache: ViewQueryCache<CapabilityConfig>
     selection?: Selection
     set: (v: Selection) => void
     voiceOnly: boolean
@@ -44,8 +49,13 @@ export function Capabilities({
     revision: string
 }) {
     const { t } = useText()
-    const state = useData('capabilities', config, { selected: selection?.capabilities })
-    const [last, keep] = useState<z.output<typeof config>>()
+    const params = { selected: selection?.capabilities }
+    const state = useViewQuery(cache, JSON.stringify(params), async () => {
+        const result = await load('capabilities', config, params)
+        if (result.revision !== revision) cache.clear()
+        return result
+    })
+    const [last, keep] = useState<CapabilityConfig>()
     useEffect(() => {
         if (state.data) keep(state.data)
     }, [state.data])

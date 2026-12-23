@@ -22,6 +22,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
 }))
 
 jest.mock('@xpert-ai/server-core', () => ({
+    ...jest.requireActual('../../../../../server/src/task-control/task-control.context'),
     RequestContext: jest.requireMock('@xpert-ai/plugin-sdk').RequestContext
 }))
 
@@ -118,6 +119,7 @@ export function createInvokeHarness() {
         resolve: jest.fn((input) => createTestWorkArea(input))
     }
     const chatMessageRepository = {
+        manager: { transaction: (work) => work({ query: async () => [], getRepository: () => chatMessageRepository }) },
         find: jest.fn().mockResolvedValue([]),
         save: jest.fn().mockResolvedValue(undefined),
         update: jest.fn().mockResolvedValue(undefined)

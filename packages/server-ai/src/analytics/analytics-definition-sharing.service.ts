@@ -1,10 +1,12 @@
 // Visibility covers all definition versions. Upstream permissions and immutable content are unchanged.
 // Validate the entire bounded batch under row locks before applying any permission changes.
+import { capabilityMethodFor } from '../shared/runtime/capability-method'
 import { Injectable } from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import { createHash } from 'node:crypto'
 import { z } from 'zod/v3'
 import {
+    AnalyticsDefinitionAuthoringCapability,
     AnalyticsProviderRegistry,
     type AnalyticsDefinitionSharingApi,
     type AnalyticsDefinitionShareReference,
@@ -65,6 +67,8 @@ export function definitionSharingRevision(definition: AnalyticsDefinition): stri
         .digest('hex')
 }
 
+const CapabilityMethod = capabilityMethodFor(AnalyticsDefinitionAuthoringCapability, 'sharing')
+
 @Injectable()
 export class AnalyticsDefinitionSharingService implements AnalyticsDefinitionSharingApi {
     constructor(
@@ -85,6 +89,7 @@ export class AnalyticsDefinitionSharingService implements AnalyticsDefinitionSha
             return provider.descriptor.sharing.reasonCode ?? 'ANALYTICS_DEFINITION_SHARE_UNSUPPORTED'
     }
 
+    @CapabilityMethod({ access: 'read' })
     async inspect(
         actor: DataSourceActor,
         references: AnalyticsDefinitionShareReference[]
@@ -117,6 +122,7 @@ export class AnalyticsDefinitionSharingService implements AnalyticsDefinitionSha
         return [...result.values()].sort((a, b) => a.definitionId.localeCompare(b.definitionId))
     }
 
+    @CapabilityMethod({ access: 'write' })
     async authorizeOrganization(
         actor: DataSourceActor,
         input: Parameters<AnalyticsDefinitionSharingApi['authorizeOrganization']>[1]

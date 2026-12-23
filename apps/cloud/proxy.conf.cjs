@@ -27,6 +27,7 @@ const sharedProxy = {
 }
 
 module.exports = {
+  '/socket.io/': { ...sharedProxy, ws: true },
   '/api': sharedProxy,
   '/artifacts/share': sharedProxy
 }

@@ -2,6 +2,7 @@ import { ProjectGroupDisplayCommand } from '../../../chat-group/commands/project
 import { projectGroupDisplayStream } from '../../../chat-group/group-display-stream'
 import { ResolveExecutionIdentityCommand } from '@xpert-ai/server-core'
 import { withGroupRuntime } from '../../../chat-group/group-runtime-context'
+import { withRunWriter, type RunWriter } from '../../../chat-conversation/thread-run-writer'
 import {
     PrepareGroupChatCommand,
     FinishGroupChatCommand,
@@ -60,13 +61,18 @@ export class AgentChatDispatchHandoffProcessor implements IHandoffProcessor<Agen
         // Group admission owns the input and actor; ordinary chat execution and callbacks remain shared.
         let dispatchFailed = false
         let dispatchStarted = false
+        let writer: RunWriter | undefined
         try {
-            const payload = await this.commandBus.execute(new PrepareGroupChatCommand(message))
+            const payload = await this.commandBus.execute(
+                new PrepareGroupChatCommand(message, (proof) => {
+                    writer = proof
+                })
+            )
             if (!payload) return { status: 'ok' }
             dispatchStarted = true
             const result = await withGroupRuntime(
                 payload.request.conversationId,
-                () => this.processChat({ ...message, payload }, ctx),
+                () => withRunWriter(writer, () => this.processChat({ ...message, payload }, ctx)),
                 payload.options.groupDeliveryId
             )
             dispatchFailed = result.status === 'dead'
@@ -75,8 +81,11 @@ export class AgentChatDispatchHandoffProcessor implements IHandoffProcessor<Agen
             dispatchFailed = true
             throw error
         } finally {
-            await this.commandBus.execute(
-                new FinishGroupChatCommand(message.payload.options.groupDeliveryId, dispatchFailed, dispatchStarted)
+            // A delayed callback must settle only the claim obtained by this dispatch.
+            await withRunWriter(writer, () =>
+                this.commandBus.execute(
+                    new FinishGroupChatCommand(message.payload.options.groupDeliveryId, dispatchFailed, dispatchStarted)
+                )
             )
         }
     }

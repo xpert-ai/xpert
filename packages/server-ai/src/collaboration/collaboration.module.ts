@@ -1,3 +1,4 @@
+import { WorkspaceFilesRuntimeModule } from '../shared/runtime/workspace-files-runtime.module'
 import { Global, Module } from '@nestjs/common'
 import { DiscoveryModule } from '@nestjs/core'
 import { TypeOrmModule } from '@nestjs/typeorm'
@@ -14,6 +15,7 @@ import { RuntimeCapabilityModule } from '../shared/runtime/runtime-capability.mo
 @Module({
     imports: [
         RuntimeCapabilityModule,
+        WorkspaceFilesRuntimeModule,
         DiscoveryModule,
         RedisModule,
         TypeOrmModule.forFeature([CollaborationDocument, CollaborationUpdate])

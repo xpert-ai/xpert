@@ -1,3 +1,4 @@
+import { testWriter } from './testing/process-owner.fixture'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { InjectionToken } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
@@ -59,7 +60,10 @@ describe('root writer admission', () => {
             }),
             transaction: async (work: (value: typeof manager) => Promise<unknown>) => work(manager)
         })
-        const service = new ChatExecutionAdmissionService(database, Object.create(ThreadRunControlService.prototype))
+        const service = new ChatExecutionAdmissionService(
+            database,
+            Object.assign(Object.create(ThreadRunControlService.prototype), { prepareWriter: testWriter })
+        )
         const execute = jest.fn(async () => of(undefined))
         const request: XpertChatCommand['request'] = {
             action: 'send',

@@ -2,7 +2,7 @@ import { XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
 import { EntityManager } from 'typeorm'
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { ChatConversationThread } from '../../chat-conversation/conversation-thread.entity'
-import { readRunLease } from '../../chat-conversation/thread-run-lease'
+import { hasRunBinding } from '../../chat-conversation/thread-run-owner'
 import { ChatMessage } from '../../chat-message/chat-message.entity'
 import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
 import { GroupMessageRecipient, GroupParticipant } from '../group.entity'
@@ -14,7 +14,7 @@ export async function canBindEmptyGroupRuntime(
     runtime: ChatConversation,
     thread: ChatConversationThread
 ): Promise<boolean> {
-    if (thread.operation || readRunLease(thread.metadata)) return false
+    if (thread.operation || hasRunBinding(thread.metadata)) return false
     if (await manager.existsBy(ChatMessage, { conversationId: runtime.id })) return false
     if (thread.status === 'idle') return true
     if (thread.status !== 'error' || runtime.status !== 'error' || runtime.projectId) return false

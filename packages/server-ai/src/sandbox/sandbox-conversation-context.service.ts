@@ -66,6 +66,19 @@ export class SandboxConversationContextService {
 
     /** Preserve tenant, owner and Project checks without acquiring a runtime. */
     async authorizeConversation(params: ConversationSandboxParams): Promise<AuthorizedConversationSandboxContext> {
+        const binding = await this.authorizeBinding(params)
+        const provider = binding.provider
+        if (!provider) {
+            throw new ForbiddenException({
+                code: SandboxTerminalErrorCode.ProviderUnavailable,
+                message: 'Sandbox provider is not configured for this conversation'
+            })
+        }
+        return { ...binding, provider }
+    }
+
+    /** Read-only binding discovery also supports an environment or default provider with no Assistant override. */
+    async authorizeBinding(params: ConversationSandboxParams) {
         const conversationId = params.conversationId?.trim()
         if (!conversationId) {
             throw new ForbiddenException({
@@ -102,14 +115,6 @@ export class SandboxConversationContextService {
             throw new ForbiddenException({
                 code: SandboxTerminalErrorCode.SandboxDisabled,
                 message: 'Sandbox is not enabled for this conversation'
-            })
-        }
-
-        const provider = sandboxFeature.provider?.trim()
-        if (!provider) {
-            throw new ForbiddenException({
-                code: SandboxTerminalErrorCode.ProviderUnavailable,
-                message: 'Sandbox provider is not configured for this conversation'
             })
         }
 
@@ -164,7 +169,7 @@ export class SandboxConversationContextService {
             conversationId,
             effectiveProjectId,
             effectiveSandboxEnvironmentId,
-            provider,
+            provider: sandboxFeature.provider?.trim() || null,
             tenantId,
             userId
         }

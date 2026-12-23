@@ -6,6 +6,7 @@ import { DeepPartial, FindManyOptions, In, IsNull, Repository } from 'typeorm'
 import { XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
 import { XpertAgentExecution } from './agent-execution.entity'
 import { accumulateActualExecutionUsage, type TExecutionUsageRecord } from './types'
+import { guardProducerWrite } from '../chat-conversation/thread-run-writer'
 import { executionCompletedAt } from './execution-timing'
 
 import { postedPointsByExecutionSql } from '../membership/posted-model-points'
@@ -30,6 +31,7 @@ export class XpertAgentExecutionService extends TenantOrganizationAwareCrudServi
         const scope = await super.findOne(id)
         // Serialize lifecycle and metadata saves so an older read cannot erase a concurrent end.
         return this.repository.manager.transaction(async (manager) => {
+            if (scope.threadId) await guardProducerWrite(manager, id, undefined, scope.threadId)
             const current = await manager.findOne(XpertAgentExecution, {
                 where: { id, tenantId: scope.tenantId, organizationId: scope.organizationId ?? IsNull() },
                 lock: { mode: 'pessimistic_write' }

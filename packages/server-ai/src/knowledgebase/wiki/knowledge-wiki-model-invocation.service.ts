@@ -32,7 +32,7 @@ import { In, Repository } from 'typeorm'
 import { usageAcknowledgement } from '../../copilot-usage/model-usage/model-usage-acknowledgement'
 import { CopilotTokenRecordCommand } from '../../copilot-user'
 import { KnowledgeDocument } from '../../knowledge-document/document.entity'
-import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
+import { ModelRuntimeService } from '../../shared/runtime/model-runtime.service'
 import { extractTextFromMessageContent } from '../../shared/agent/stream-text'
 import { Knowledgebase } from '../persistence/knowledgebase.entity'
 import { KnowledgeWikiJob, KnowledgeWikiModelInvocation, KnowledgeWikiPage } from './entities'
@@ -109,7 +109,7 @@ export class KnowledgeWikiModelInvocationService {
     constructor(
         @InjectRepository(KnowledgeWikiModelInvocation)
         private readonly invocationRepository: Repository<KnowledgeWikiModelInvocation>,
-        private readonly modelRuntime: AgentMiddlewareRuntimeService,
+        private readonly modelRuntime: ModelRuntimeService,
         private readonly commandBus: CommandBus,
         private readonly budget: KnowledgeWikiInvocationBudgetService
     ) {}

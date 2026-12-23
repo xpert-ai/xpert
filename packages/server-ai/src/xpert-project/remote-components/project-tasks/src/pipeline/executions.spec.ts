@@ -1,4 +1,4 @@
-import { pipelineExecutions } from './executions'
+import { chronologicalAttempts, pipelineExecutions } from './executions'
 import type { Attempt } from '../model'
 const attempt = (id: string, patch: Partial<Attempt> = {}): Attempt => ({
     id,
@@ -53,4 +53,17 @@ it('deduplicates invocations but does not merge distinct service attempts with t
             tasks: { executions }
         }).map((item) => item.id)
     ).toEqual(['a', 'c', 'd'])
+})
+
+it('orders retries by attempt within one task and uses time when a second task restarts at 1', () => {
+    const retry = attempt('retry', { attempt: 4, startedAt: '2026-12-01T10:00:00Z' })
+    const first = attempt('first', { attempt: 1 })
+    const next = attempt('next', {
+        taskId: 'second-task',
+        attempt: 1,
+        agentExecutionId: 'latest',
+        runtimeStartedAt: '2026-12-01T10:15:00Z'
+    })
+    expect(chronologicalAttempts([retry, first])).toEqual([first, retry])
+    expect(chronologicalAttempts([next, retry, first])).toEqual([first, retry, next])
 })

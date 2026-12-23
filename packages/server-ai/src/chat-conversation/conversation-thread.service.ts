@@ -1,3 +1,4 @@
+import { RUN_OWNER_KEY } from './thread-run-owner'
 import { t } from 'i18next'
 import { saveSideChatTitle } from './side-chat-title/save-title'
 import { omit } from 'lodash'
@@ -14,7 +15,18 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { InjectRepository } from '@nestjs/typeorm'
 import { QueryBus } from '@nestjs/cqrs'
 import { v4 as uuidv4 } from 'uuid'
-import { And, DataSource, Equal, FindOptionsOrder, FindOptionsWhere, In, IsNull, Repository } from 'typeorm'
+import {
+    And,
+    DataSource,
+    EntityManager,
+    Equal,
+    FindOptionsOrder,
+    FindOptionsWhere,
+    In,
+    IsNull,
+    Repository
+} from 'typeorm'
+import { guardProducerWrite } from './thread-run-writer'
 import { threadControlConflict, threadGraphRevision } from './thread-run-control.service'
 import { recoveryConflict } from './recovery/recovery-error'
 import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../xpert/queries/get-xpert-workflow.query'
@@ -296,7 +308,12 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
                 metadata: {
                     purpose: ChatThreadPurpose.SideChat,
                     primary: false,
-                    ...omit(input.metadata ?? {}, ['editAdmission', 'forkGraphRevision', 'forkRequestId']),
+                    ...omit(input.metadata ?? {}, [
+                        'editAdmission',
+                        'forkGraphRevision',
+                        'forkRequestId',
+                        RUN_OWNER_KEY
+                    ]),
                     ...(input.requestId ? { forkRequestId: input.requestId } : {}),
                     ...(editedMessage
                         ? {
@@ -409,6 +426,7 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
 
     async claimForRun(
         threadId: string,
+        reserve: (manager: EntityManager, thread: ChatConversationThread) => Promise<void>,
         expectedProjectId?: string | null,
         recoveryExecutionId?: string
     ): Promise<ChatConversationThread> {
@@ -452,6 +470,7 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
                     'ThreadHasActiveOperation',
                     'Thread already has a running or paused operation.'
                 )
+            await reserve(manager, thread)
             thread.status = 'busy'
             thread.error = null
             thread.operation = null
@@ -482,10 +501,16 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
         const thread = await this.requireByThreadId(threadId)
         const message = await this.messageRepository.findOne({
             where: { id: messageId, conversationId: thread.conversationId },
-            select: { id: true, role: true, content: true, createdInThreadId: true }
+            select: { id: true, role: true, content: true, createdInThreadId: true, executionId: true }
         })
         if (!message) throw new NotFoundException(`Message "${messageId}" not found in thread conversation`)
-        await this.repository.update(thread.id, { headMessageId: message.id })
+        if (message.role === 'ai' && message.executionId) {
+            await this.dataSource.transaction(async (manager) => {
+                // Acquire the exclusive Thread lock first. A stale owner rolls back the head change.
+                await manager.update(ChatConversationThread, thread.id, { headMessageId: message.id })
+                await guardProducerWrite(manager, message.executionId, undefined, threadId)
+            })
+        } else await this.repository.update(thread.id, { headMessageId: message.id })
         if (
             message.role === 'ai' &&
             message.createdInThreadId === threadId &&

@@ -1,33 +1,27 @@
-import {
-    DefaultRuntimeCapabilityRegistry,
-    ProjectProvisioningRuntimeCapability,
-    ConnectorRuntimeFactoryCapability,
-    ActorTokenRuntimeFactoryCapability
-} from '@xpert-ai/plugin-sdk'
-import { AgentMiddlewareRuntimeService } from './middleware-runtime.service'
+import { DefaultRuntimeCapabilityRegistry, ProjectProvisioningRuntimeCapability } from '@xpert-ai/plugin-sdk'
+import { RuntimeService } from '../../runtime/runtime.service'
 
 it('inherits project provisioning registered after the Agent facade is constructed', async () => {
     const input = { projectId: 'project-1', xpertId: 'xpert-1' }
     const purge = jest.fn().mockResolvedValue({ projectId: input.projectId, deleted: true })
     const platform = new DefaultRuntimeCapabilityRegistry()
-    const runtime = Reflect.construct(AgentMiddlewareRuntimeService, [
+    const runtime = Reflect.construct(RuntimeService, [
         {},
         { createScopedApi: () => ({}) },
         {},
         { createScopedApi: () => ({}) },
         { createScopedApi: () => ({}) },
         platform,
+        { createScopedApi: jest.fn() },
+        { createScopedApi: jest.fn(), resolveSelectedRuntimeBindings: jest.fn() },
+        { createScopedApi: jest.fn() },
+        { createScopedApi: jest.fn() },
         { createScopedApi: () => ({}) },
         { forView: () => undefined },
         { forTurn: () => undefined },
         {},
         { createScopedApi: jest.fn() }
-    ]) as AgentMiddlewareRuntimeService
-    platform.register(ConnectorRuntimeFactoryCapability, {
-        createScopedApi: () => ({ getConnector: jest.fn() }),
-        resolveSelectedRuntimeBindings: jest.fn()
-    })
-    platform.register(ActorTokenRuntimeFactoryCapability, { createScopedApi: () => ({ getToken: jest.fn() }) })
+    ]) as RuntimeService
     const implementation = { ensure: jest.fn(), purge }
     platform.register(ProjectProvisioningRuntimeCapability, implementation)
     const capability = runtime.api.capabilities?.require(ProjectProvisioningRuntimeCapability)

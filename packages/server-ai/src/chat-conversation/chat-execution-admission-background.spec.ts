@@ -1,3 +1,4 @@
+import { testWriter } from './testing/process-owner.fixture'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { DataSource } from 'typeorm'
 import { firstValueFrom, of } from 'rxjs'
@@ -44,8 +45,10 @@ describe('Pipeline background events share root admission', () => {
             transaction: async (work: (value: typeof manager) => Promise<unknown>) => work(manager)
         })
         const control = Object.assign(Object.create(ThreadRunControlService.prototype) as ThreadRunControlService, {
+            prepareWriter: async () => testWriter('thread', 'event'),
+            reserve: jest.fn(),
             start: jest.fn(async () => undefined),
-            finish: jest.fn(async () => undefined)
+            finishAdmission: jest.fn(async () => undefined)
         })
         const service = new ChatExecutionAdmissionService(db, control)
         const execute = jest.fn(async () => of('entered'))

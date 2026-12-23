@@ -1,3 +1,6 @@
+// An instance ID can survive a restart. Its boot ID identifies the process that owns the heartbeat.
+// Membership entries can outlive the heartbeat key, and draining processes can still own running work.
+// Check the live key for process identity. Readiness governs admission of new work.
 import type {
 	IRuntimeInstanceRegistration,
 	IRuntimeInstanceRetirementResult,
@@ -62,6 +65,17 @@ export interface RuntimeInstance {
 	bootId: string
 }
 
+/** A single observation of the requested boot. The returned IDs always identify the expected process. */
+export type BootObservation = RuntimeInstance & {
+	/**
+	 * - `matching` means the expected boot holds the live key, even while draining.
+	 * - `missing` means Redis confirmed the key is absent. A single miss cannot establish process loss.
+	 * - `replaced` means a different boot holds the live key for the same instance.
+	 * - `unknown` means the read was inconclusive and breaks the sequence of confirmed misses.
+	 */
+	status: 'matching' | 'missing' | 'replaced' | 'unknown'
+}
+
 export interface RuntimePluginStateItem {
 	scopeKey: string
 	pluginName: string
@@ -95,6 +109,7 @@ export class InstanceRegistryService implements OnModuleInit, OnModuleDestroy {
 	private timer?: ReturnType<typeof setInterval>
 	private pluginState: RuntimePluginState | null = null
 	private heartbeatInFlight?: Promise<void>
+	private nextRecoveryAttempt = 0
 	private ready = false
 	private readyUntil = 0
 	private leaseExpiresAt = 0
@@ -321,6 +336,56 @@ export class InstanceRegistryService implements OnModuleInit, OnModuleDestroy {
 		return active
 	}
 
+	/**
+	 * Read each instance's heartbeat key once, independently of readiness and historical membership.
+	 * Results preserve input order and duplicates for callers that pair them with owner records.
+	 */
+	async observeBoots(expected: readonly RuntimeInstance[]): Promise<BootObservation[]> {
+		const ids = [...new Set(expected.map(({ instanceId }) => instanceId))]
+		// Only an explicit Redis null means missing. Leave failures and timeouts out of the map.
+		const live = new Map<string, string | null>()
+		const schema = z.object({ instanceId: z.string().min(1), bootId: z.string().uuid() })
+		for (let i = 0; i < ids.length; i += 16) {
+			await Promise.all(
+				ids.slice(i, i + 16).map(async (id) => {
+					let timer: ReturnType<typeof setTimeout> | undefined
+					try {
+						const response = await Promise.race([
+							this.redisClient.get?.(this.key(id)),
+							new Promise<undefined>((resolve) => {
+								timer = setTimeout(() => resolve(undefined), 1000)
+							})
+						])
+						if (response === null) live.set(id, null)
+						else if (response !== undefined) {
+							const parsed = schema.safeParse(JSON.parse(response))
+							if (parsed.success && parsed.data.instanceId === id) live.set(id, parsed.data.bootId)
+						}
+					} catch {
+						// A failed or malformed read cannot prove that the process disappeared.
+					} finally {
+						clearTimeout(timer)
+					}
+				})
+			)
+		}
+		return expected.map(({ instanceId, bootId }) => {
+			const current = live.get(instanceId)
+			return {
+				instanceId,
+				bootId,
+				status:
+					current === undefined
+						? 'unknown'
+						: current === null
+							? 'missing'
+							: current === bootId
+								? 'matching'
+								: 'replaced'
+			}
+		})
+	}
+
 	async isAlive(instanceId: string): Promise<boolean> {
 		const value = await this.redisClient.get?.(this.key(instanceId))
 		return Boolean(value)
@@ -347,6 +412,30 @@ export class InstanceRegistryService implements OnModuleInit, OnModuleDestroy {
 				...failure,
 				...(failure.isolation ? { isolation: { ...failure.isolation } } : {})
 			}))
+		}
+	}
+
+	/**
+	 * A delayed event loop can resume admission before the next scheduled heartbeat runs.
+	 * The timeout bounds the caller's wait. The shared write can still finish later, so callers
+	 * must recheck lease validity and read the current epoch before relying on ownership.
+	 */
+	async recoverExpiredHeartbeat(): Promise<void> {
+		// Only an initialized, running registry may renew. Initial registration can replace a live boot.
+		if (this.isLeaseValid() || !this.timer || this.leaseEpoch === 0) return
+		// Let concurrent callers join the same write while throttling new attempts during an outage.
+		if (!this.heartbeatInFlight && Date.now() < this.nextRecoveryAttempt) return
+		this.nextRecoveryAttempt = Date.now() + INSTANCE_HEARTBEAT_INTERVAL_MS
+		let timer: ReturnType<typeof setTimeout> | undefined
+		try {
+			await Promise.race([
+				this.refreshHeartbeat(),
+				new Promise<void>((resolve) => {
+					timer = setTimeout(resolve, 1000)
+				})
+			])
+		} finally {
+			clearTimeout(timer)
 		}
 	}
 
@@ -387,6 +476,7 @@ export class InstanceRegistryService implements OnModuleInit, OnModuleDestroy {
 				this.leaseEpoch === 0 ? 'register' : 'renew'
 			]
 		})
+		// Even the same boot must invalidate its previous epoch after a gap in local lease coverage.
 		if (continued !== 1 || !this.isLeaseValid()) {
 			this.leaseEpoch++
 			this.ready = false

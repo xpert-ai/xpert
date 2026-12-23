@@ -1,7 +1,6 @@
+import { currentRunWriter } from '../../../chat-conversation/thread-run-writer'
 import { of } from 'rxjs'
-import { ThreadRunControlService } from '../../../chat-conversation/thread-run-control.service'
-import { readRunLease, RUN_LEASE_KEY } from '../../../chat-conversation/thread-run-lease'
-import { ExecutionControlStore } from '../../../execution-control/execution-control.store'
+import { readRunOwner, RUN_OWNER_KEY } from '../../../chat-conversation/thread-run-owner'
 import i18next from 'i18next'
 import en from '../../../i18n/en.json'
 import { AgentInvocationFactoryService } from '../../../agent-invocation/invocation-factory.service'
@@ -34,6 +33,7 @@ type Fixture = {
     caller: ProjectTaskCaller
     input: ProjectTaskDispatchInput
     inbox: RuntimeMessageInboxService
+    reconcileRuns: () => Promise<void>
     continuation: RuntimeMessageContinuationService
     access: RuntimeMessageAccessService
     run: jest.Mock
@@ -95,10 +95,11 @@ export function runtimeAttentionCases(fixture: () => Fixture) {
             {
                 status: 'busy',
                 metadata: {
-                    [RUN_LEASE_KEY]: {
-                        owner: 'ended-owner',
-                        executionId: f.scope.parentExecutionId,
-                        expiresAt: new Date(Date.now() + 90000).toISOString()
+                    [RUN_OWNER_KEY]: {
+                        version: 2,
+                        ownerId: randomUUID(),
+                        claimId: randomUUID(),
+                        executionId: f.scope.parentExecutionId
                     }
                 },
                 runControl: {
@@ -149,7 +150,18 @@ export function runtimeAttentionCases(fixture: () => Fixture) {
         const rows = await f.database.getRepository(AgentRuntimeInbox).findBy({ invocationId: a.invocationId })
         const final = rows.find((r) => r.event.kind === 'result')!
         expect(final.consumptionKey).not.toBe(consumed.consumptionKey)
+        // The observation fixture updates the invocation only. Mirror the worker's
+        // terminal receipt before allowing settlement of its attached parent.
+        const child = (await tasks.descendants(parent.id)).find(
+            (task) => task.kind === 'invocation' && task.resourceId === a.invocationId
+        )
+        expect(child).toBeDefined()
+        await tasks.receipt(child.id, 'completed', child.claim)
+        await f.reconcileRuns()
         await f.continuation.consume(final)
+        expect(
+            (await f.database.getRepository(AgentRuntimeInbox).findOneByOrFail({ id: final.id })).lastError
+        ).toBeNull()
         expect(f.run).toHaveBeenCalledTimes(2)
     })
 
@@ -178,22 +190,17 @@ export function runtimeAttentionCases(fixture: () => Fixture) {
         })
     })
 
-    it('transfers the ended writer lease so real thread admission can start the diagnostic turn', async () => {
+    it('transfers the ended writer claim so real thread admission can start the diagnostic turn', async () => {
         const f = fixture(),
             a = await attention(f)
         await settling(f)
-        const control = new ThreadRunControlService(
-            f.database.getRepository(ChatConversationThread),
-            f.database,
-            new ExecutionControlStore(f.database, new TaskControlStore(f.database))
-        )
         f.run.mockImplementationOnce(async (command: { options: { execution: { id: string } } }) => {
-            await control.start(f.caller.threadId, command.options.execution.id)
+            expect(currentRunWriter()?.threadId).toBe(f.caller.threadId)
             const thread = await f.database
                 .getRepository(ChatConversationThread)
                 .findOneByOrFail({ threadId: f.caller.threadId })
-            expect(readRunLease(thread.metadata)?.executionId).toBe(command.options.execution.id)
-            expect(readRunLease(thread.metadata)?.owner).not.toBe('ended-owner')
+            expect(readRunOwner(thread.metadata)?.executionId).toBe(command.options.execution.id)
+            expect(readRunOwner(thread.metadata)).toEqual(currentRunWriter()?.binding)
             await f.database
                 .getRepository(XpertAgentExecution)
                 .update(command.options.execution.id, { status: XpertAgentExecutionStatusEnum.SUCCESS })
@@ -205,7 +212,6 @@ export function runtimeAttentionCases(fixture: () => Fixture) {
             state: 'processed',
             lastError: null
         })
-        control.onModuleDestroy()
     })
 
     it('defers while the caller model is active and wakes after the same caller finishes its turn', async () => {

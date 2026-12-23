@@ -1,6 +1,6 @@
 // Workbench discovery is advisory, not a grant. Each mutation re-enters the
 // existing governance policy with the current authenticated human identity.
-import { Injectable } from '@nestjs/common'
+import { Injectable, ForbiddenException } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { In, IsNull, Repository } from 'typeorm'
@@ -108,10 +108,15 @@ export class SkillManagementRuntimeService implements SkillEngineeringManagement
         return this.governance.register(input)
     }
 
-    async freezeEvaluation(rawSkillId: string, raw: SkillEvaluationSuiteInput) {
+    async freezeEvaluation(rawSkillId: string, raw: SkillEvaluationSuiteInput, projectId?: string) {
         const skillId = validate(managedSkillIdSchema, rawSkillId)
         const input = validate(skillEvaluationSuiteSchema, raw)
         this.human()
+        if (
+            projectId !== undefined &&
+            (await this.governance.get(skillId, 'manage')).engineeringProjectId !== projectId
+        )
+            throw new ForbiddenException()
         return this.commands.execute(new FreezeSkillEvaluationSuiteCommand(skillId, input))
     }
 

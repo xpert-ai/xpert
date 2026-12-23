@@ -18,6 +18,7 @@ import {
 } from '@xpert-ai/contracts'
 import { XpertProject } from '../xpert-project/entities/project.entity'
 import { XpertWorkspace } from '../xpert-workspace/workspace.entity'
+import { AGENT_EXECUTION_RUNNER, type AgentExecutionRunnerFactory } from './execution-runner'
 import { AgentInvocationError } from './invocation-errors'
 import { Inject, Injectable, Optional } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -29,16 +30,12 @@ import {
     agentInvocationDispatchContextSchema,
     AgentExecutionRunnerCapability,
     AgentRuntimeDeploymentCapability,
-    AgentExecutionRunnerFactoryCapability,
-    AgentRuntimeFactory,
-    AgentRuntimeFactoryCapability,
     AgentInvocationScope,
     AgentTarget,
     DefaultRuntimeCapabilityRegistry,
     RequestContext,
-    RuntimeCapabilityProvider,
     RuntimeIdentityScope,
-    RuntimeCapabilityRegistry,
+    type RuntimeCapabilityReader,
     XPERT_RUNTIME_CAPABILITIES_TOKEN,
     ProjectAccessRuntimeCapability,
     type ProjectAccessActor
@@ -56,13 +53,12 @@ import { AgentSandboxProcessCapability } from '@xpert-ai/plugin-sdk'
 import { AgentSandboxProcessService } from './sandbox/sandbox-process.service'
 
 @Injectable()
-@RuntimeCapabilityProvider(AgentRuntimeFactoryCapability)
-export class AgentInvocationFactoryService implements AgentRuntimeFactory {
+export class AgentInvocationFactoryService {
     constructor(
         @InjectRepository(AgentRuntimeBindingEntity) private readonly bindings: Repository<AgentRuntimeBindingEntity>,
         private readonly queries: QueryBus,
         private readonly runtime: AgentInvocationRuntime,
-        @Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) private readonly capabilities: RuntimeCapabilityRegistry,
+        @Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) private readonly capabilities: RuntimeCapabilityReader,
         private readonly managed: ManagedRuntimeService,
         @Inject(AgentSandboxProcessService)
         private readonly sandboxProcesses: Pick<AgentSandboxProcessService, 'forScope'>,
@@ -70,7 +66,8 @@ export class AgentInvocationFactoryService implements AgentRuntimeFactory {
         @InjectRepository(AgentInvocationEntity)
         private readonly records?: Repository<AgentInvocationEntity>,
         @Optional() private readonly commands?: CommandBus,
-        @Optional() private readonly cards?: InvocationCardProvider
+        @Optional() private readonly cards?: InvocationCardProvider,
+        @Optional() @Inject(AGENT_EXECUTION_RUNNER) private readonly runners?: AgentExecutionRunnerFactory
     ) {}
 
     /** Host-only replay uses the persisted identity, never the next graph turn's ambient scope. */
@@ -348,8 +345,8 @@ export class AgentInvocationFactoryService implements AgentRuntimeFactory {
             // Runner ownership must match the persisted call; authorization below still uses this execution attempt.
             const identityScope = Object.freeze(await this.resolveInvocationIdentityScope(scope))
             const scoped = new DefaultRuntimeCapabilityRegistry()
-            const factory = this.capabilities.get(AgentExecutionRunnerFactoryCapability)
-            if (factory) scoped.register(AgentExecutionRunnerCapability, factory.createScopedRunner(identityScope))
+            const runner = this.runners?.createScopedRunner(identityScope)
+            if (runner) scoped.register(AgentExecutionRunnerCapability, runner)
             return this.runtime.scoped({
                 scope,
                 // Group/Project schedulers own accepted work; phase 2 does not replace their control protocol.

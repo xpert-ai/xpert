@@ -1,3 +1,4 @@
+import { RUNTIME_ROOT } from '../../shared/runtime/runtime-root'
 import 'reflect-metadata'
 import { init } from 'i18next'
 import en from '../../i18n/en-US.json'
@@ -38,7 +39,12 @@ it('loads the real action notification module and exposes its host API across ca
         expect(module.get(ActionDeliveryService)).toBeInstanceOf(ActionDeliveryService)
         const registry = module.get<RuntimeCapabilityRegistry>(XPERT_RUNTIME_CAPABILITIES_TOKEN)
         const independentlyCreatedKey = createRuntimeCapability<unknown>(ChannelActionDecisionsCapability.id)
-        expect(registry.get(independentlyCreatedKey)).toBe(module.get(ActionDecisionService))
+        const root = module.get<RuntimeCapabilityRegistry>(RUNTIME_ROOT)
+        expect(root.require(independentlyCreatedKey)).toBe(module.get(ActionDecisionService))
+        const exposed = registry.require(ChannelActionDecisionsCapability)
+        expect(registry.require(independentlyCreatedKey)).toBe(exposed)
+        expect(exposed === root.require(ChannelActionDecisionsCapability)).toBe(false)
+        expect(exposed.capture).toEqual(expect.any(Function))
     } finally {
         await module.close()
     }

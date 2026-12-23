@@ -16,6 +16,7 @@ import {
     AssistantSharingState,
     AssistantSharingUser,
     PermissionsEnum,
+    type XpertResolvedViewHostContext,
     UserGroupManagedByEnum,
     UserGroupManagedEntityTypeEnum,
     UserType,
@@ -29,7 +30,12 @@ import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-acc
 import { lockSetupReceipts, releaseSetupGrants } from '../../plugin-resource/role-sharing/released-grants'
 import type { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
 import { Xpert } from '../xpert.entity'
-import { SharingSearch } from './sharing.schema'
+import { hasSettingsSession } from '../assistant-settings/settings-session'
+import { SharingSearch, SharingSelection } from './sharing.schema'
+
+// Only the built-in settings provider supplies a resolved target. IDs from other callers
+// keep the original user-session boundary, including the Studio and installation APIs.
+type SharingTarget = string | XpertResolvedViewHostContext
 
 const userFields = ['id', 'firstName', 'lastName', 'email', 'username', 'imageUrl'] as const
 const publicUser = (user: AssistantSharingUser): AssistantSharingUser =>
@@ -51,18 +57,29 @@ export class AssistantSharingService {
         private readonly workspaces: XpertWorkspaceAccessService
     ) {}
 
-    private scope() {
+    private scope(target?: SharingTarget) {
         const tenantId = RequestContext.currentTenantId()
         const organizationId = RequestContext.getOrganizationId()
         const userId = RequestContext.currentUserId()
-        if (
-            !tenantId ||
-            !organizationId ||
-            !userId ||
-            RequestContext.currentApiPrincipal() ||
-            !RequestContext.hasPermission(AIPermissionsEnum.XPERT_VIEW)
-        )
+        const principal = RequestContext.currentApiPrincipal()
+        if (!tenantId || !organizationId || !userId || !RequestContext.hasPermission(AIPermissionsEnum.XPERT_VIEW))
             this.denied()
+        if (typeof target === 'object') {
+            if (
+                target.hostType !== 'agent' ||
+                !target.hostId ||
+                !target.workspaceId ||
+                target.tenantId !== tenantId ||
+                target.organizationId !== organizationId ||
+                target.userId !== userId ||
+                target.assistant?.organizationId !== organizationId ||
+                !target.permissions?.includes(AIPermissionsEnum.XPERT_EDIT) ||
+                !RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT) ||
+                RequestContext.currentUser()?.type !== UserType.USER
+            )
+                this.denied()
+            if (!hasSettingsSession(target)) this.denied()
+        } else if (principal) this.denied()
         return { tenantId, organizationId, userId }
     }
 
@@ -103,8 +120,8 @@ export class AssistantSharingService {
         return capabilities
     }
 
-    private activeUsers(manager: EntityManager) {
-        const { tenantId, organizationId } = this.scope()
+    private activeUsers(manager: EntityManager, target?: SharingTarget) {
+        const { tenantId, organizationId } = this.scope(target)
         return manager
             .getRepository(User)
             .createQueryBuilder('user')
@@ -124,29 +141,42 @@ export class AssistantSharingService {
         return this.loadAccess(id, manager, false)
     }
 
-    private async loadAccess(id: string, manager: EntityManager, withDeleted: boolean) {
-        const { tenantId, organizationId, userId } = this.scope()
+    private async loadAccess(target: SharingTarget, manager: EntityManager, withDeleted: boolean) {
+        const { tenantId, organizationId, userId } = this.scope(target)
+        const id = typeof target === 'string' ? target : target.hostId
         const xpert = await manager.getRepository(Xpert).findOne({
             where: { id, tenantId, organizationId },
             withDeleted,
             relations: ['workspace', 'workspace.members', 'organization', 'createdBy']
         })
         if (!xpert) throw new NotFoundException(t('server-ai:Error.AssistantSharingNotFound'))
-        if (
-            !(await manager
-                .getRepository(UserOrganization)
-                .existsBy({ tenantId, organizationId, userId, isActive: true }))
-        )
+        if (typeof target !== 'string' && (xpert.workspaceId !== target.workspaceId || xpert.active === false))
             this.denied()
+        const membership = await manager.getRepository(UserOrganization).findOne({
+            where: { tenantId, organizationId, userId },
+            select: { isActive: true }
+        })
         const workspace = xpert.workspace
         const access = workspace
-            ? await this.workspaces.getCapabilities(workspace, { includePublishedRunAccess: false })
+            ? await this.workspaces.getCapabilities(workspace, {
+                  includePublishedRunAccess: false,
+                  // The runtime grant cannot substitute for the user's own workspace membership.
+                  ...(typeof target !== 'string' && { excludeUserAssistantGrant: true })
+              })
             : null
+        const canEdit = RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT)
+        // A workspace administrator need not belong to the directory. An explicit suspension still wins.
+        const managesWorkspace =
+            workspace?.tenantId === tenantId &&
+            workspace.organizationId === organizationId &&
+            access?.canManage &&
+            canEdit &&
+            RequestContext.currentUser()?.type === UserType.USER
+        if (membership ? !membership.isActive : !managesWorkspace) this.denied()
         const owner = !xpert.workspaceId && xpert.createdById === userId
         const capabilities: AssistantSharingCapabilities = {
             canViewAccess: owner || !!access?.canRead,
-            canManageAccess:
-                RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT) && (owner || !!access?.canManage),
+            canManageAccess: canEdit && (owner || !!access?.canManage),
             canUseGroups: RequestContext.hasPermission(PermissionsEnum.ORG_USERS_VIEW),
             canManageGroups: RequestContext.hasPermission(PermissionsEnum.ORG_USERS_EDIT)
         }
@@ -158,8 +188,13 @@ export class AssistantSharingService {
         return this.checkManagement(id, manager, groups, false)
     }
 
-    private async checkManagement(id: string, manager: EntityManager, groups: boolean, withDeleted: boolean) {
-        const access = await this.loadAccess(id, manager, withDeleted)
+    private async checkManagement(
+        target: SharingTarget,
+        manager: EntityManager,
+        groups: boolean,
+        withDeleted: boolean
+    ) {
+        const access = await this.loadAccess(target, manager, withDeleted)
         if (!access.capabilities.canManageAccess || (groups && !access.capabilities.canUseGroups)) this.denied()
         return access
     }
@@ -193,11 +228,11 @@ export class AssistantSharingService {
         return { family, personal, groups: groups.filter((group) => !group.managedBy) }
     }
 
-    async get(id: string): Promise<AssistantSharingState> {
-        const { xpert, capabilities } = await this.load(id)
+    async get(target: SharingTarget): Promise<AssistantSharingState> {
+        const { xpert, capabilities } = await this.loadAccess(target, this.repository.manager, false)
         const { personal, groups } = await this.familyGroups(xpert)
         const users = personal.length
-            ? await this.activeUsers(this.repository.manager)
+            ? await this.activeUsers(this.repository.manager, target)
                   .innerJoin(
                       'user_group_to_user',
                       'recipient',
@@ -233,18 +268,18 @@ export class AssistantSharingService {
         }
     }
 
-    async candidates(id: string, query: SharingSearch, groups = false) {
-        await this.assertManage(id, this.repository.manager, groups)
-        return this.directoryCandidates(query, groups)
+    async candidates(target: SharingTarget, query: SharingSearch, groups = false) {
+        await this.checkManagement(target, this.repository.manager, groups, false)
+        return this.directoryCandidates(query, groups, target)
     }
 
     async setupCandidates(query: SharingSearch, groups = false) {
         await this.assertSetupDirectory(groups)
-        return this.directoryCandidates(query, groups, true)
+        return this.directoryCandidates(query, groups)
     }
 
-    private async directoryCandidates(query: SharingSearch, groups: boolean, setup = false) {
-        const { tenantId, organizationId } = this.scope()
+    private async directoryCandidates(query: SharingSearch, groups: boolean, target?: SharingTarget) {
+        const { tenantId, organizationId } = this.scope(target)
         const search = query.search.replace(/[\\%_]/g, '\\$&')
         if (groups) {
             const qb = this.repository.manager
@@ -265,8 +300,7 @@ export class AssistantSharingService {
                 .getManyAndCount()
             return { items: items.map(publicGroup), total }
         }
-        const qb = this.activeUsers(this.repository.manager)
-        if (setup) qb.andWhere({ isActive: true })
+        const qb = this.activeUsers(this.repository.manager, target).andWhere({ isActive: true })
         if (search)
             qb.andWhere(
                 '(user.email ILIKE :search OR user.firstName ILIKE :search OR user.lastName ILIKE :search OR user.username ILIKE :search)',
@@ -318,24 +352,30 @@ export class AssistantSharingService {
             .map(([, target]) => target)
     }
 
-    private async lock(manager: EntityManager, xpert: Xpert, groups: boolean, withDeleted = false) {
+    private async lock(
+        manager: EntityManager,
+        xpert: Xpert,
+        groups: boolean,
+        withDeleted = false,
+        target: SharingTarget = xpert.id
+    ) {
         await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [assistantSharingLock(xpert)])
         // Recheck inside the write boundary; do not trust a prior page load or the generic XpertGuard cache.
-        const current = await this.checkManagement(xpert.id, manager, groups, withDeleted)
+        const current = await this.checkManagement(target, manager, groups, withDeleted)
         if (assistantSharingLock(current.xpert) !== assistantSharingLock(xpert))
             throw new ConflictException(t('server-ai:Error.AssistantSharingChanged'))
         return current.xpert
     }
 
     private async editShares(
-        id: string,
+        target: SharingTarget,
         groups: boolean,
         action: (manager: EntityManager, xpert: Xpert, installs: PluginApplicationInstallation[]) => Promise<void>
     ) {
         return this.repository.manager.transaction(async (manager) => {
-            const { xpert } = await this.assertManage(id, manager, groups)
+            const { xpert } = await this.checkManagement(target, manager, groups, false)
             const installs = await lockSetupReceipts(manager, [xpert])
-            await action(manager, await this.lock(manager, xpert, groups), installs)
+            await action(manager, await this.lock(manager, xpert, groups, false, target), installs)
         })
     }
 
@@ -656,15 +696,8 @@ export class AssistantSharingService {
     }
 
     /** One submit, one locked family. Only explicit edits affect personal grants. */
-    async saveSelection(
-        id: string,
-        changes: {
-            add: string[]
-            remove: string[]
-            groups?: { groupIds: string[]; revision: string }
-        }
-    ) {
-        await this.editShares(id, !!changes.groups, async (manager, xpert, installs) => {
+    async saveSelection(target: SharingTarget, changes: SharingSelection) {
+        await this.editShares(target, !!changes.groups, async (manager, xpert, installs) => {
             const add = [...new Set(changes.add)]
             const remove = [...new Set(changes.remove)]
             if (add.some((user) => remove.includes(user)))
@@ -673,7 +706,7 @@ export class AssistantSharingService {
                 await this.replaceGroups(manager, xpert, installs, changes.groups.groupIds, changes.groups.revision)
             const { family, personal } = await this.familyGroups(xpert, manager)
             if (add.length) {
-                const users = await this.activeUsers(manager)
+                const users = await this.activeUsers(manager, target)
                     .andWhere({ isActive: true })
                     .andWhere('user.id IN (:...ids)', { ids: add })
                     .getMany()

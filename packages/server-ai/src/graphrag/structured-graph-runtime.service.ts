@@ -1,5 +1,6 @@
 // Invariants: only the managed document owner can publish. Reserve a complete snapshot under
 // the KB/source locks; dispatch after commit. Retrying a structured publication never invokes a model.
+import { capabilityMethodFor } from '../shared/runtime/capability-method'
 import { ForbiddenException, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { In, Repository } from 'typeorm'
@@ -25,12 +26,16 @@ import { invalidGraphPublication, parseGraphPublication, toStructuredExtraction 
 import { BoundedGraphReader } from './bounded-graph-reader'
 import type { KnowledgeGraphEntityQuery, KnowledgeGraphNeighborhoodQuery } from '@xpert-ai/plugin-sdk'
 
+const CapabilityMethod = capabilityMethodFor(KnowledgeGraphRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(KnowledgeGraphRuntimeCapability)
 export class StructuredGraphRuntimeService implements KnowledgeGraphApi {
+    @CapabilityMethod({ access: 'read' })
     queryEntities(input: KnowledgeGraphEntityQuery) {
         return new BoundedGraphReader(this.jobs.manager, this.knowledgebases).query(input)
     }
+    @CapabilityMethod({ access: 'read' })
     readNeighborhood(input: KnowledgeGraphNeighborhoodQuery) {
         return new BoundedGraphReader(this.jobs.manager, this.knowledgebases).neighborhood(input)
     }
@@ -56,6 +61,7 @@ export class StructuredGraphRuntimeService implements KnowledgeGraphApi {
         return kb
     }
 
+    @CapabilityMethod({ access: 'write' })
     async publish(value: KnowledgeGraphPublishInput): Promise<KnowledgeGraphPublicationResult> {
         const input = parseGraphPublication(value)
         const kb = await this.authorize(input)
@@ -145,6 +151,7 @@ export class StructuredGraphRuntimeService implements KnowledgeGraphApi {
         return this.result(reserved.job, reserved.unchanged)
     }
 
+    @CapabilityMethod({ access: 'read' })
     async status(input: KnowledgeGraphPublicationOwner): Promise<KnowledgeGraphPublicationResult | null> {
         await this.authorize(input)
         const job = await this.jobs.findOne({

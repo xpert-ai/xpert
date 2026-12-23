@@ -4,7 +4,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
         getOrganizationId: () => 'org',
         currentUserId: () => 'owner',
         currentUser: jest.fn(),
-        currentApiPrincipal: () => null,
+        currentApiPrincipal: jest.fn(),
         hasPermission: jest.fn()
     }
 }))
@@ -31,6 +31,9 @@ import { DataSource, EntityManager, EntitySchema, SelectQueryBuilder } from 'typ
 import {
     AIPermissionsEnum,
     PermissionsEnum,
+    SecretTokenBindingType,
+    type IApiPrincipal,
+    type XpertResolvedViewHostContext,
     UserGroupManagedByEnum,
     UserType,
     XpertTypeEnum
@@ -162,6 +165,7 @@ describe('Application setup uses the Assistant sharing ACL', () => {
         db.transaction((manager) => service.syncSetupSharing(manager, 'assistant', prior, next))
     beforeEach(async () => {
         configure()
+        jest.mocked(RequestContext.currentApiPrincipal).mockReturnValue(null)
         // Keep real transactions and relation writes, substituting PostgreSQL locks in SQL.js.
         jest.spyOn(EntityManager.prototype, 'query').mockImplementation(async (sql) => {
             expect(sql).toContain('pg_advisory_xact_lock')
@@ -298,6 +302,95 @@ describe('Application setup uses the Assistant sharing ACL', () => {
         await expect(service.orderedSetupTargets(db.manager, ['assistant', 'other'])).rejects.toBeInstanceOf(
             ForbiddenException
         )
+    })
+
+    const view: XpertResolvedViewHostContext = {
+        ...scope,
+        hostType: 'agent',
+        hostId: 'assistant',
+        userId: 'owner',
+        workspaceId: 'workspace',
+        permissions: [AIPermissionsEnum.XPERT_EDIT],
+        slots: [],
+        assistant: {
+            instanceId: 'assistant',
+            currentId: 'assistant',
+            versionIds: ['assistant'],
+            organizationId: scope.organizationId
+        }
+    }
+    function session(): IApiPrincipal {
+        return {
+            id: 'owner',
+            type: UserType.USER,
+            tenantId: scope.tenantId,
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
+            requestedUserId: 'owner',
+            requestedOrganizationId: scope.organizationId,
+            resourceScope: { kind: 'assistant', xpertId: 'assistant' },
+            grantSource: { kind: 'assistant' },
+            clientSecretExpiresAt: new Date(Date.now() + 60_000)
+        }
+    }
+    it('uses live member authority for a bound settings session without granting access to other sharing APIs', async () => {
+        await provision(false)
+        const capabilities = jest.spyOn(XpertWorkspaceAccessService.prototype, 'getCapabilities')
+        jest.mocked(RequestContext.currentApiPrincipal).mockReturnValue(session())
+        const initial = await service.get(view)
+        expect(capabilities).toHaveBeenCalledWith(expect.objectContaining({ id: 'workspace' }), {
+            includePublishedRunAccess: false,
+            excludeUserAssistantGrant: true
+        })
+        await expect(service.get('assistant')).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(service.saveSelection('assistant', { add: ['manual'], remove: [] })).rejects.toBeInstanceOf(
+            ForbiddenException
+        )
+        await expect(service.setupCandidates({ search: '', skip: 0 })).rejects.toBeInstanceOf(ForbiddenException)
+        expect((await service.candidates(view, { search: '', skip: 0 })).items.map((m) => m.id)).toContain('reviewer')
+        const groups = { groupIds: ['team'], revision: initial.groupRevision }
+        await service.saveSelection(view, { add: ['reviewer'], remove: [], groups })
+        const result = await service.get(view)
+        expect(result.users.map((m) => m.id)).toEqual(['reviewer'])
+        expect(result.groups.map((m) => m.id)).toEqual(['team'])
+        configure(false)
+        expect((await service.get(view)).groups).toEqual([])
+        await expect(service.candidates(view, { search: '', skip: 0 }, true)).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(service.saveSelection(view, { add: [], remove: ['reviewer'], groups })).rejects.toBeInstanceOf(
+            ForbiddenException
+        )
+        await service.saveSelection(view, { add: [], remove: ['reviewer'] })
+        expect((await service.get(view)).users).toEqual([])
+    })
+    it('rejects foreign, expired and indirect grants and rechecks workspace and membership changes', async () => {
+        await provision(false)
+        const principal = jest.mocked(RequestContext.currentApiPrincipal)
+        const denied = async (target = view) => {
+            await expect(service.get(target)).rejects.toBeInstanceOf(ForbiddenException)
+            await expect(service.candidates(target, { search: '', skip: 0 })).rejects.toBeInstanceOf(ForbiddenException)
+            await expect(service.saveSelection(target, { add: ['reviewer'], remove: [] })).rejects.toBeInstanceOf(
+                ForbiddenException
+            )
+        }
+        for (const override of [
+            { principalType: 'api_key' },
+            { clientSecretExpiresAt: new Date(0) },
+            { requestedUserId: 'other' },
+            { requestedOrganizationId: 'foreign' },
+            { tenantId: 'other' },
+            { resourceScope: { kind: 'assistant', xpertId: 'other' } },
+            { grantSource: { kind: 'project', projectId: 'p' } },
+            { grantSource: { kind: 'conversation', conversationId: 'c', requesterXpertId: 'other' } },
+            { clientSecretBindingType: SecretTokenBindingType.ENTERPRISE_XPERT }
+        ] satisfies Partial<IApiPrincipal>[]) {
+            principal.mockReturnValue({ ...session(), ...override })
+            await denied()
+        }
+        principal.mockReturnValue(session())
+        await denied({ ...view, workspaceId: 'moved' })
+        await denied({ ...view, permissions: [] })
+        await db.getRepository(UserOrganization).update('owner', { isActive: false })
+        await denied()
     })
 
     it('commits individual and group changes together, rejecting stale groups and inactive users', async () => {

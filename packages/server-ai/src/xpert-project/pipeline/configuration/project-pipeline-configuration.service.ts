@@ -26,7 +26,7 @@ export class ProjectPipelineConfigurationService implements ProjectPipelineConfi
         private readonly contributions: ProjectPipelineContributionRegistry
     ) {}
 
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
+    @CapabilityMethod({ access: 'read', maxArgs: 2 })
     async check(context: ProjectPipelineContext, configuration: ProjectPipelineConfiguration) {
         const access = await this.access.assertManage({ actor: context.actor, projectId: context.projectId })
         const contributions = this.contributions.listForActor(context.actor)

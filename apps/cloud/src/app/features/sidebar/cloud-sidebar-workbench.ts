@@ -58,13 +58,22 @@ export function openAssistantView(
   assistant: AssistantXpertLike,
   bosi: boolean,
   viewKey: string,
-  projectId: string | null
+  projectId: string | null,
+  section?: 'sharing'
 ) {
   const active = bosi ? !!bosiConversationScope(router.url) : isAssistantRouteActive(router.url, assistant)
-  const rootOnly = viewKey === ASSISTANT_SETTINGS_VIEW && !!projectId
+  const sharing = viewKey === ASSISTANT_SETTINGS_VIEW && section === 'sharing'
+  const rootOnly = viewKey === ASSISTANT_SETTINGS_VIEW && !!projectId && !sharing
   const stay = active && !rootOnly
   const path = bosi ? ['/chat/bosi/c'] : ['/chat/x', getAssistantRouteId(assistant), 'c']
-  const queryParams = { view: viewKey, viewLayout: 'maximized' }
+  const queryParams = {
+    view: viewKey,
+    viewLayout: 'maximized',
+    // A repeated shortcut must target the section even when the same settings tab is mounted.
+    ...(sharing
+      ? { viewSelection: section, viewParameters: JSON.stringify({ section, sectionRequest: Date.now() }) }
+      : {})
+  }
   return router.navigate(stay ? [] : path, {
     info: WORKBENCH_VIEW_MENU_CLICK,
     onSameUrlNavigation: 'reload',
@@ -72,7 +81,7 @@ export function openAssistantView(
     ...(stay
       ? {
           queryParamsHandling: 'merge' as const,
-          queryParams: { ...queryParams, viewProject: null, viewSelection: null, viewParameters: null }
+          queryParams: { viewProject: null, viewSelection: null, viewParameters: null, ...queryParams }
         }
       : { queryParams })
   })

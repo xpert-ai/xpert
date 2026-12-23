@@ -1,3 +1,4 @@
+import { testRegistry, unitOwner } from './testing/process-owner.fixture'
 import { threadControlSchema } from '../execution-control/control-admission'
 import { ExecutionControlStore } from '../execution-control/execution-control.store'
 import { RunnableConfig } from '@langchain/core/runnables'
@@ -21,7 +22,8 @@ class PinnedMemorySaver extends MemorySaver {
 // The graph fixture exercises checkpoint ownership after admission; quota accounting has its own database tests.
 jest.mock('./app-platform-run-capacity', () => ({ assertAppPlatformRunCapacity: jest.fn() }))
 
-function fixture(legacy = false) {
+async function fixture(legacy = false) {
+    const owner = unitOwner()
     const definition: TXpertGraph = {
         nodes: [
             {
@@ -49,22 +51,26 @@ function fixture(legacy = false) {
         runControl: { executionId: 'run', state: 'running', graphRevision: savedRevision }
     })
     const checkpointRepository = { findOne: jest.fn().mockResolvedValue({ checkpoint_id: 'present' }) }
-    const manager = {
-        query: async () =>
-            threadControlSchema.flatMap(({ table, columns }) =>
-                columns.map((column) => ({ table_name: table, column_name: column }))
+    const manager = Object.assign(Object.create(EntityManager.prototype) as EntityManager, {
+        findOneOrFail: async () => thread,
+        query: async (sql: string) =>
+            owner.query(sql) ??
+            owner.columns.concat(
+                threadControlSchema.flatMap(({ table, columns }) =>
+                    columns.map((column) => ({ table_name: table, column_name: column }))
+                )
             ),
         getRepository: (entity: unknown) =>
             entity === ChatConversationThread ? { findOne: async () => thread } : checkpointRepository,
         save: async () => thread,
         update: jest.fn()
-    }
+    })
     const control = new ThreadRunControlService(
         { findOne: async () => thread } as unknown as Repository<ChatConversationThread>,
-        {
-            transaction: async (work: (manager: EntityManager) => Promise<unknown>) =>
-                work(manager as unknown as EntityManager)
-        } as DataSource,
+        Object.assign(Object.create(DataSource.prototype) as DataSource, {
+            manager,
+            transaction: async (work: (manager: EntityManager) => Promise<unknown>) => work(manager)
+        }),
         {
             tasks: { execution: jest.fn().mockResolvedValue(null), bind: jest.fn() },
             has: jest.fn(),
@@ -73,8 +79,11 @@ function fixture(legacy = false) {
             end: jest.fn().mockResolvedValue(true),
             drainedExecution: jest.fn().mockResolvedValue(true)
         } as unknown as ExecutionControlStore,
-        undefined
+        undefined,
+        testRegistry()
     )
+    await control.start('thread', 'run')
+    thread.runControl.graphRevision = savedRevision
     const State = Annotation.Root({ result: Annotation<string> })
     const tool = jest.fn(async () => {
         await control.requestPause('thread', 'run')
@@ -89,7 +98,9 @@ function fixture(legacy = false) {
             .addEdge(START, 'tool')
             .addEdge('tool', 'next')
             .addEdge('next', END)
-        installThreadPauseGuards(builder.nodes, () => control.shouldPause('thread', 'run'))
+        installThreadPauseGuards(builder.nodes, () =>
+            control.shouldPause('thread', 'run', undefined, control.captureWriter('thread', 'run'))
+        )
         return builder.compile({ checkpointer: saver })
     }
     const config = { configurable: { thread_id: 'thread' } }
@@ -103,8 +114,15 @@ function fixture(legacy = false) {
             checkpointNs: '',
             checkpointId: saved.config.configurable.checkpoint_id
         }
-        await control.stageCheckpoint('thread', 'run', reference)
-        await control.finish('thread', 'run', 'interrupted')
+        await control.stageCheckpoint('thread', 'run', reference, control.captureWriter('thread', 'run'))
+        await control.finish(
+            'thread',
+            'run',
+            'interrupted',
+            undefined,
+            undefined,
+            control.captureWriter('thread', 'run')
+        )
         return { reference, pauseId: thread.runControl.pauseId }
     }
     return { definition, savedRevision, thread, control, tool, next, compile, pause, checkpointRepository }
@@ -113,7 +131,7 @@ function fixture(legacy = false) {
 it.each([false, true])(
     'resumes from the persisted boundary without replaying a completed tool (legacy=%s)',
     async (legacy) => {
-        const f = fixture(legacy)
+        const f = await fixture(legacy)
         const { reference, pauseId } = await f.pause()
         if (!legacy) {
             f.definition.nodes[0].position = { x: 500, y: 300 }
@@ -123,7 +141,9 @@ it.each([false, true])(
         const exact = legacyThreadGraphRevision(f.definition)
         const admitted = await f.control.claimResume('thread', 'run', pauseId, current, exact)
         expect(admitted).toEqual(reference)
-        expect(await f.control.recordGraph('thread', 'run', current, exact)).toBe(f.savedRevision)
+        expect(
+            await f.control.recordGraph('thread', 'run', current, exact, f.control.captureWriter('thread', 'run'))
+        ).toBe(f.savedRevision)
         expect(f.thread.runControl.graphRevision).toBe(f.savedRevision)
         await expect(f.control.claimResume('thread', 'run', pauseId, current, exact)).rejects.toThrow()
 
@@ -139,7 +159,7 @@ it.each([false, true])(
 it.each(['prompt', 'connection', 'legacy-layout', 'missing-revision', 'future-revision'] as const)(
     'rejects %s before admitting another tool or reading a checkpoint',
     async (change) => {
-        const f = fixture(change === 'legacy-layout')
+        const f = await fixture(change === 'legacy-layout')
         const { pauseId } = await f.pause()
         if (change === 'prompt' && f.definition.nodes[0].type === 'agent')
             f.definition.nodes[0].entity.prompt = 'Different task'
@@ -164,17 +184,29 @@ it.each(['prompt', 'connection', 'legacy-layout', 'missing-revision', 'future-re
 )
 
 it('keeps the exact legacy fork revision through admission and does not upgrade it from current layout', async () => {
-    const f = fixture(true)
-    f.thread.metadata = { forkGraphRevision: f.savedRevision }
+    const f = await fixture(true)
+    f.thread.metadata = { ...f.thread.metadata, forkGraphRevision: f.savedRevision }
     delete f.thread.runControl.graphRevision
     const current = threadGraphRevision(f.definition)
     await expect(
-        f.control.recordGraph('thread', 'run', current, legacyThreadGraphRevision(f.definition))
+        f.control.recordGraph(
+            'thread',
+            'run',
+            current,
+            legacyThreadGraphRevision(f.definition),
+            f.control.captureWriter('thread', 'run')
+        )
     ).resolves.toBe(f.savedRevision)
     expect(f.thread.runControl.graphRevision).toBe(f.savedRevision)
     f.definition.nodes[0].position.x = 800
     await expect(
-        f.control.recordGraph('thread', 'run', current, legacyThreadGraphRevision(f.definition))
+        f.control.recordGraph(
+            'thread',
+            'run',
+            current,
+            legacyThreadGraphRevision(f.definition),
+            f.control.captureWriter('thread', 'run')
+        )
     ).rejects.toThrow()
     expect(f.thread.metadata.forkGraphRevision).toBe(f.savedRevision)
 })

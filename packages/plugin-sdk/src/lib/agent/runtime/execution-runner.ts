@@ -1,6 +1,6 @@
 import type { CliPermissionMode, ExecutionEnvironment } from '@xpert-ai/contracts'
 import { createRuntimeCapability } from '../../core/runtime-capability'
-import type { AgentInvocationScope, AgentInvocationResult, AgentJson } from './types'
+import type { AgentInvocationResult, AgentJson } from './types'
 import type { AgentArtifactSelection, AgentTaskReport } from './results'
 
 /** A host-managed process location. Remote service runtimes can use their own session/run handles. */
@@ -75,11 +75,4 @@ export interface AgentExecutionRunner {
 
 export const AgentExecutionRunnerCapability = createRuntimeCapability<AgentExecutionRunner>(
   'platform.agent_execution.runner'
-)
-export interface AgentExecutionRunnerFactory {
-  /** Capture trusted scope only; defer authorization and I/O to runner methods. Never launch during construction. */
-  createScopedRunner(scope: Readonly<AgentInvocationScope>): AgentExecutionRunner
-}
-export const AgentExecutionRunnerFactoryCapability = createRuntimeCapability<AgentExecutionRunnerFactory>(
-  'platform.agent_execution.runner.factory'
 )

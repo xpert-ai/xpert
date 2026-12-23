@@ -1,13 +1,13 @@
 jest.mock('../document.service', () => ({ KnowledgeDocumentService: class {} }))
 jest.mock('../../knowledgebase/management/knowledgebase.service', () => ({ KnowledgebaseService: class {} }))
-jest.mock('../../shared/agent/middleware-runtime', () => ({ AgentMiddlewareRuntimeService: class {} }))
+jest.mock('../../shared/runtime/model-runtime.service', () => ({ ModelRuntimeService: class {} }))
 import { AiModelTypeEnum, KBDocumentStatusEnum, KnowledgeQuestionGenerationConfig } from '@xpert-ai/contracts'
 import { FindOperator, Repository } from 'typeorm'
 import { KnowledgeQuestionGenerationService } from './question-generation.service'
 import { KnowledgeDocumentChunk } from '../chunk/chunk.entity'
 import { KnowledgeDocumentService } from '../document.service'
 import { KnowledgebaseService } from '../../knowledgebase/management/knowledgebase.service'
-import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
+import { ModelRuntimeService } from '../../shared/runtime/model-runtime.service'
 import { questionInputHash } from './question-generation'
 
 function fixture() {
@@ -85,7 +85,7 @@ function fixture() {
         repository as unknown as Repository<KnowledgeDocumentChunk>,
         documents as unknown as KnowledgeDocumentService,
         knowledgebases as unknown as KnowledgebaseService,
-        models as unknown as AgentMiddlewareRuntimeService
+        models as unknown as ModelRuntimeService
     )
     return {
         service,

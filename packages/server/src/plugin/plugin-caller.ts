@@ -1,9 +1,27 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { ForbiddenException } from '@nestjs/common'
-import type { RuntimeActor, StrategySource, XpertViewProviderRuntime } from '@xpert-ai/plugin-sdk'
-import { providerOrigin, ownsProvider } from './provider-origin'
+import type { RuntimeActor, RuntimePermission, StrategySource, XpertViewProviderRuntime } from '@xpert-ai/plugin-sdk'
+import { providerOrigin, ownsProvider, registeredOrigin } from './provider-origin'
+
+import type { XpertResolvedViewHostContext } from '@xpert-ai/contracts'
+import type { ViewOperations } from '../view-extension/view-operations'
+
+/** Captured after host authorization. Discovery callbacks have no execution grant. */
+export interface PluginViewInvocation {
+	readonly context: XpertResolvedViewHostContext
+	readonly key: string
+	readonly operation: (typeof ViewOperations)[keyof typeof ViewOperations] | 'file'
+	readonly features: readonly string[]
+	readonly actionKey?: string
+	readonly queryOperation?: string
+	readonly screen?: string
+	readonly isDraft: boolean
+	readonly restricted: boolean
+}
 
 interface PluginCaller extends RuntimeActor {
+	readonly runtimePermissions?: readonly RuntimePermission[]
+	readonly view?: PluginViewInvocation
 	readonly pluginName: string
 	readonly scopeKey: string
 	readonly installation?: Readonly<{ pluginName: string; appName: string }>
@@ -49,17 +67,22 @@ export function withPluginCaller<T>(
 	actor: RuntimeActor,
 	run: () => T,
 	installation?: PluginCaller['installation'] | null,
-	owner?: ReturnType<typeof pluginCallerOwner>
+	owner?: ReturnType<typeof pluginCallerOwner>,
+	view?: PluginViewInvocation
 ): T {
 	if (source.kind === 'builtin') {
 		if (owner) throw new ForbiddenException()
 		return run()
 	}
 	const { tenantId, organizationId, userId } = actor
+	const grant = owner && owners.get(owner)
+	const origin = grant && registeredOrigin(grant.validate)
 	const frame = Object.freeze({
+		runtimePermissions: origin?.runtimePermissions,
 		tenantId,
 		organizationId,
 		userId,
+		...(view ? { view: Object.freeze({ ...view, features: Object.freeze([...view.features]) }) } : {}),
 		pluginName: source.pluginName,
 		scopeKey: source.scopeKey,
 		installation: installation
@@ -67,7 +90,7 @@ export function withPluginCaller<T>(
 			: undefined
 	})
 	const release = () => leases.delete(frame)
-	const grant = owner && owners.get(owner)
+
 	if (
 		owner &&
 		grant &&
@@ -91,7 +114,45 @@ export function withPluginCaller<T>(
 	})
 }
 
-export function ownsCapabilityProvider(chain: PluginCallerChain, provider: object) {
+// DB Studio holds a transaction across requests. The original callback never authorizes
+// the next one. Require a live registration and a fresh invocation of the same View.
+export function viewSessionCaller(bound: PluginCallerChain) {
+	const first = bound[0]
+	const lease = leases.get(first)
+	const view = first.view
+	if (!lease || !view || bound.length !== 1) throw new ForbiddenException()
+	const context = view.context
+	return () => {
+		lease.validate()
+		const current = requirePluginCallers()
+		const frame = current[0]
+		const next = frame.view
+		if (
+			current.length !== 1 ||
+			registeredOrigin(leases.get(frame)!.validate) !== registeredOrigin(lease.validate) ||
+			!next ||
+			next.restricted ||
+			next.key !== view.key ||
+			next.isDraft !== view.isDraft ||
+			frame.pluginName !== first.pluginName ||
+			frame.scopeKey !== first.scopeKey ||
+			frame.installation?.appName !== first.installation?.appName ||
+			frame.userId !== first.userId ||
+			frame.tenantId !== first.tenantId ||
+			frame.organizationId !== first.organizationId ||
+			next.context.hostType !== context.hostType ||
+			next.context.hostId !== context.hostId ||
+			next.context.workspaceId !== context.workspaceId ||
+			next.context.runtimeScope?.dataScopeKey !== context.runtimeScope?.dataScopeKey ||
+			next.context.runtimeScope?.projectId !== context.runtimeScope?.projectId ||
+			next.context.runtimeScope?.conversationId !== context.runtimeScope?.conversationId
+		)
+			throw new ForbiddenException()
+		return current
+	}
+}
+
+export function ownsCapabilityProvider(chain: PluginCallerChain, provider: object, source?: StrategySource) {
 	const lease = leases.get(chain[chain.length - 1])
-	return !!lease && ownsProvider(provider, lease.validate)
+	return !!lease && ownsProvider(provider, lease.validate, source)
 }

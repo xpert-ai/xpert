@@ -16,7 +16,7 @@ import {
     runtimeClaimMatchesEvent
 } from '../../handoff/runtime-messaging/runtime-attention'
 import { ChatConversationThread } from '../../chat-conversation/conversation-thread.entity'
-import { clearRunLease } from '../../chat-conversation/thread-run-lease'
+import { clearRunOwner } from '../../chat-conversation/thread-run-owner'
 import { GroupParticipant } from '../group.entity'
 import { groupDenied } from '../group.errors'
 
@@ -146,7 +146,7 @@ export async function admitGroupRuntimeEvent(
             ))
         )
             return { state: 'pending' as const }
-        clearRunLease(thread)
+        clearRunOwner(thread)
         thread.encryptedRunContext = null
     }
     if (parent) await tasks.bind(parent.currentExecutionId, notice.consumerExecutionId, manager)

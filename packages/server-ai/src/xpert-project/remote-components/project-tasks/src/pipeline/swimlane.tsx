@@ -300,6 +300,7 @@ export function Swimlane({
                                 )}
                             </div>
                             <ExecutionIndicators
+                                variant="lane"
                                 title={row.label}
                                 returnPosition={(attempt) => pipelineReturnPosition(graph, attempt.id)}
                                 attempts={pipelineExecutions(
@@ -580,7 +581,7 @@ export function Swimlane({
                                     ) : (
                                         <>
                                             {nodeAttempts.some((attempt) => attempt.delegations?.length)
-                                                ? 'Assistant'
+                                                ? texts(locale).assistantLabel
                                                 : t[projection.kind]}{' '}
                                             ·{' '}
                                             {followUp?.length
@@ -598,6 +599,7 @@ export function Swimlane({
                                 </span>
                             </button>
                             <ExecutionIndicators
+                                variant="node"
                                 title={projection.title}
                                 returnPosition={(attempt) => pipelineReturnPosition(graph, attempt.id, node.id)}
                                 attempts={nodeAttempts}

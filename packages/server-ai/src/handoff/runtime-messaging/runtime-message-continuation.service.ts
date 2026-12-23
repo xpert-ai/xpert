@@ -25,7 +25,9 @@ import { AuthorizedRuntimeReply, RuntimeMessageAccessService } from './runtime-m
 import { ChatConversationThread } from '../../chat-conversation/conversation-thread.entity'
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { lockRuntimeThread } from '../../chat-conversation/chat-execution-admission.service'
-import { clearRunLease } from '../../chat-conversation/thread-run-lease'
+import { ThreadRunControlService } from '../../chat-conversation/thread-run-control.service'
+import { withRunWriter } from '../../chat-conversation/thread-run-writer'
+import { clearRunOwner, hasRunBinding } from '../../chat-conversation/thread-run-owner'
 import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
 import { ChatCommonCommand } from '../../chat/commands/chat-common.command'
 import { XpertChatCommand } from '../../xpert/commands/chat.command'
@@ -63,7 +65,8 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
         private readonly access: RuntimeMessageAccessService,
         private readonly commands: CommandBus,
         private readonly tasks: TaskControlStore,
-        private readonly lifecycle: RuntimeLifecycleService
+        private readonly lifecycle: RuntimeLifecycleService,
+        private readonly control: ThreadRunControlService
     ) {}
 
     onModuleDestroy() {
@@ -139,22 +142,42 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
                     return
                 }
                 const claim = agentRuntimeContinuationClaimSchema.parse(reservation.claim)
-                const started = await repo.update(
-                    { ...owned, phase: 'reserved', state: 'processing' },
-                    { phase: 'started' }
-                )
-                if (!started.affected) return
-                // Drain may begin during the database write. No command has run yet, so
-                // retain this exact reservation for the next process instead of replaying a started turn.
-                if (this.isDraining()) {
-                    await repo.update({ ...owned, phase: 'started', state: 'processing' }, { phase: 'reserved' })
-                    return
+                const threadId = claim.recipient.threadId
+                const executionId = claim.consumer.executionId
+                const writer = await this.control.prepareWriter(threadId, executionId)
+                // Establish the claim and mark the exact inbox delivery started in one commit.
+                // A different process may retry a reservation, but cannot replay a started turn.
+                await this.control.start(threadId, executionId, undefined, false, writer, async (manager) => {
+                    const accepted = await manager.update(
+                        AgentRuntimeInbox,
+                        { ...owned, phase: 'reserved', state: 'processing' },
+                        { phase: 'started' }
+                    )
+                    if (!accepted.affected || this.isDraining()) throw runtimeMessageError('Invalid')
+                })
+                try {
+                    await withRunWriter(writer, () => this.run(reply, reservation, claim))
+                } catch (error) {
+                    // A callback may fail after the execution committed its business result.
+                    const saved = await this.consumerExecution(reservation, executionId)
+                    const completed = saved?.status === XpertAgentExecutionStatusEnum.SUCCESS
+                    const interrupted = saved?.status === XpertAgentExecutionStatusEnum.INTERRUPTED
+                    await this.control.finish(
+                        threadId,
+                        executionId,
+                        completed ? 'idle' : interrupted ? 'interrupted' : 'error',
+                        completed ? null : (saved?.error ?? (interrupted ? null : 'continuation_unavailable')),
+                        interrupted ? saved.operation : undefined,
+                        writer
+                    )
+                    throw error
                 }
-                await this.run(reply, reservation, claim)
                 await this.recover(reservation)
             })
         } catch (error) {
             const current = await repo.findOneBy(owned)
+            // A drain racing admission rolls back the phase and the writer together.
+            if (current?.phase === 'reserved' && this.isDraining()) return
             if (current?.phase === 'started') {
                 await this.recover(current)
             } else if (current?.state !== 'processed') {
@@ -308,9 +331,9 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
             }
             const target = reply.dispatch.replyTo
             if (settlingAttention) {
-                // The old model has ended, but its lease remains while attached work
-                // settles. Transfer this fenced slot; a new turn obtains its own lease.
-                clearRunLease(thread)
+                // The old model has ended, but its claim remains while attached work
+                // settles. Transfer this fenced slot; a new turn obtains its own claim.
+                clearRunOwner(thread)
                 thread.encryptedRunContext = null
             }
             // A durable result starts a new graph turn of the same logical task. Bind it
@@ -444,6 +467,7 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
             if (
                 thread?.runControl?.executionId !== parsed.data.consumer.executionId ||
                 thread.runControl.state !== 'running' ||
+                hasRunBinding(thread.metadata) ||
                 thread.status !== 'busy'
             )
                 return
@@ -453,16 +477,20 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
         })
     }
 
-    // Observe the exact claimed execution; an unknown outcome blocks replay rather than guessing success.
-    private async recover(inbox: AgentRuntimeInbox) {
-        const parsed = agentRuntimeContinuationClaimSchema.safeParse(inbox.claim)
-        if (!parsed.success) throw runtimeMessageError('Invalid')
-        const execution = await this.dataSource.getRepository(XpertAgentExecution).findOneBy({
-            id: parsed.data.consumer.executionId,
+    private consumerExecution(inbox: AgentRuntimeInbox, executionId: string) {
+        return this.dataSource.getRepository(XpertAgentExecution).findOneBy({
+            id: executionId,
             tenantId: inbox.tenantId,
             organizationId: inbox.organizationId,
             createdById: inbox.ownerId
         })
+    }
+
+    // Observe the exact claimed execution; an unknown outcome blocks replay rather than guessing success.
+    private async recover(inbox: AgentRuntimeInbox) {
+        const parsed = agentRuntimeContinuationClaimSchema.safeParse(inbox.claim)
+        if (!parsed.success) throw runtimeMessageError('Invalid')
+        const execution = await this.consumerExecution(inbox, parsed.data.consumer.executionId)
         const finished =
             execution &&
             [
@@ -500,6 +528,7 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
             if (
                 thread?.runControl?.executionId !== execution.id ||
                 thread.runControl.state !== 'running' ||
+                hasRunBinding(thread.metadata) ||
                 thread.status !== 'busy'
             )
                 return

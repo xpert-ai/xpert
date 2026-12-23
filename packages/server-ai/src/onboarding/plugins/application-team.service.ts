@@ -16,7 +16,7 @@ import { catalogThumbnail } from '../../shared/catalog-thumbnail'
 import { Xpert } from '../../xpert/xpert.entity'
 import { PublishedXpertAccessService } from '../../xpert/published-access'
 import { AssistantSharingService } from '../../xpert/sharing/sharing.service'
-import { sharingGroupsSchema, sharingSearchSchema } from '../../xpert/sharing/sharing.schema'
+import { sharingSelectionSchema, sharingSearchSchema } from '../../xpert/sharing/sharing.schema'
 import { XpertAccessRequest } from '../../xpert-marketplace/xpert-access-request.entity'
 import { XpertMarketplaceService } from '../../xpert-marketplace/xpert-marketplace.service'
 import { parseInput } from './application-view.schema'
@@ -32,8 +32,7 @@ export const teamActions = [
 ]
 const target = applicationDetailQuerySchema.extend({ installationScope: z.literal('organization') })
 const expert = target.extend({ key: z.string().min(1).max(512), expertId: z.string().uuid() })
-const selection = z.array(z.string().uuid()).max(100)
-const save = expert.extend({ add: selection, remove: selection, groups: sharingGroupsSchema.optional() })
+const save = expert.extend(sharingSelectionSchema.shape)
 
 @Injectable()
 export class ApplicationTeamService {
@@ -266,8 +265,8 @@ export class ApplicationTeamService {
         }
         if (action !== 'expert-sharing') throw new ForbiddenException()
         parseInput(expert, input)
-        const { capabilities, users, groups, groupRevision } = await this.sharing.get(expertId)
-        if (!capabilities.canManageAccess) throw new ForbiddenException()
-        return { users, groups, groupRevision, canUseGroups: capabilities.canUseGroups }
+        const state = await this.sharing.get(expertId)
+        if (!state.capabilities.canManageAccess) throw new ForbiddenException()
+        return state
     }
 }

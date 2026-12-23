@@ -1,5 +1,9 @@
+import { ScopedViewRuntimeFactory, withDocumentFiles } from '../shared/runtime/caller-capabilities'
+import { CapabilityBindingRegistry } from '../shared/runtime/capability-binding-registry'
 import {
     RequestContext,
+    WorkspaceFilesRuntimeCapability,
+    DefaultRuntimeCapabilityRegistry,
     type ICollaborationOperationsProvider,
     type ICollaborationDocumentProvider
 } from '@xpert-ai/plugin-sdk'
@@ -111,15 +115,17 @@ function createHarness(redis?: TestRedis, operationProvider?: ICollaborationOper
     }
     const providers = { get: jest.fn(() => operationProvider ?? provider) }
     const queue = { enqueue: jest.fn() }
+    const files = { createScopedApi: jest.fn((scope) => ({ scope })) }
     const service = new CollaborationService(
         documentRepository as never,
         updateRepository as never,
         providers as never,
         redis as never,
-        queue as never
+        queue as never,
+        files as never
     )
     const api = service.createScopedApi({ tenantId: 'tenant', organizationId: 'organization', userId: 'user' })
-    return { api, service, documents, updates, provider, providers, queue }
+    return { api, service, documents, updates, provider, providers, queue, files }
 }
 
 class TestRedis {
@@ -507,4 +513,31 @@ describe('domain operation collaboration transport', () => {
         }
         await expect(f.service.getRevisionForSession(session!)).rejects.toThrow()
     })
+})
+
+it('binds standalone document callbacks to the verified owner without replacing an active denial', async () => {
+    const { provider, service, files } = createHarness()
+    const owner = { tenantId: 'tenant', organizationId: 'org', userId: 'user', xpertId: 'assistant' }
+    const api = service.createScopedApi(owner)
+    const key = WorkspaceFilesRuntimeCapability
+    const registry = new ScopedViewRuntimeFactory(
+        new DefaultRuntimeCapabilityRegistry(),
+        new CapabilityBindingRegistry([])
+    ).registry()
+    const input = { providerKey: 'example.document', resourceId: 'resource' }
+    jest.mocked(provider.authorize).mockImplementation(() => {
+        expect(registry.get(key)).toMatchObject({ scope: owner })
+        return true
+    })
+    await api.ensureDocument(input)
+    expect(registry.get(key)).toBeUndefined()
+    files.createScopedApi.mockClear()
+    jest.mocked(provider.authorize).mockImplementation(() => registry.has(key))
+    await expect(
+        withDocumentFiles(
+            () => undefined,
+            () => api.ensureDocument(input)
+        )
+    ).rejects.toThrow()
+    expect(files.createScopedApi).not.toHaveBeenCalled()
 })

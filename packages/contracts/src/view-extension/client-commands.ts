@@ -23,6 +23,8 @@ export const WORKBENCH_ASSISTANT_EXECUTION_TARGET = 'assistant.execution'
 /** Opens the current Assistant inside a Project-scoped workbench route. */
 export const WORKBENCH_ASSISTANT_PROJECT_TARGET = 'assistant.project'
 export const WORKBENCH_EXTENSION_VIEW_TARGET = 'workbench.view'
+/** Focus a native tool in the current conversation without passing input or changing scope. */
+export const WORKBENCH_TOOL_TARGET = 'workbench.tool'
 export const WORKBENCH_KNOWLEDGEBASE_DOCUMENTS_TARGET = 'knowledgebase.documents'
 /** Resolve the Project's application entry through its registered type and current access checks. */
 export const WORKBENCH_PROJECT_APPLICATION_TARGET = 'project.application'
@@ -94,11 +96,15 @@ export type WorkbenchNavigationOpenTarget =
   | typeof WORKBENCH_ASSISTANT_EXECUTION_TARGET
   | typeof WORKBENCH_ASSISTANT_PROJECT_TARGET
   | typeof WORKBENCH_EXTENSION_VIEW_TARGET
+  | typeof WORKBENCH_TOOL_TARGET
   | typeof WORKBENCH_PROJECT_APPLICATION_TARGET
   | typeof WORKBENCH_PROJECT_PIPELINES_TARGET
 
 export interface WorkbenchNavigationOpenPayload {
   target: WorkbenchNavigationOpenTarget
+  /** Required for workbench.tool. The source must declare workbench.tool.terminal
+   * on its navigation command. The host owns the terminal session and its input. */
+  tool?: 'terminal'
   targetId?: string
   /** Exact evolution request to select on the existing evaluation page. */
   changeId?: string

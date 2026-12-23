@@ -1,3 +1,4 @@
+import { RUNTIME_ROOT } from '../../shared/runtime/runtime-root'
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { DataSource } from 'typeorm'
@@ -61,7 +62,12 @@ integration('Artifact working drafts / PostgreSQL', () => {
         try {
             await module.init()
             const registry = module.get<RuntimeCapabilityRegistry>(XPERT_RUNTIME_CAPABILITIES_TOKEN)
-            expect(registry.require(ArtifactDraftsRuntimeCapability)).toBe(module.get(ArtifactDraftsService))
+            const root = module.get<RuntimeCapabilityRegistry>(RUNTIME_ROOT)
+            expect(root.require(ArtifactDraftsRuntimeCapability)).toBe(module.get(ArtifactDraftsService))
+            const exposed = registry.require(ArtifactDraftsRuntimeCapability)
+            expect(registry.require(ArtifactDraftsRuntimeCapability)).toBe(exposed)
+            expect(exposed === root.require(ArtifactDraftsRuntimeCapability)).toBe(false)
+            expect(exposed.list).toEqual(expect.any(Function))
         } finally {
             await module.close()
         }

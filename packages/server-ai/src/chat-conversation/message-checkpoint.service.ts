@@ -10,6 +10,7 @@ import { CopilotCheckpoint } from '../copilot-checkpoint/copilot-checkpoint.enti
 import { ChatConversationThread } from './conversation-thread.entity'
 import { ConversationFileLink } from '../file-understanding/entities/conversation-file-link.entity'
 import { ConversationAgentRunsService } from '../ai/conversation-agent-runs.service'
+import { writeProducerMessages } from '../chat-message/producer-write'
 import { readMessagePath } from '../chat-message/message-ancestry'
 
 @Injectable()
@@ -23,8 +24,10 @@ export class MessageCheckpointService {
     ) {}
 
     /** Remove a previous boundary before regenerating or reusing an assistant message. */
-    async invalidate(messageId: string, conversationId: string): Promise<void> {
-        await this.messages.update({ id: messageId, conversationId }, { outputCheckpoint: null })
+    async invalidate(messageId: string, conversationId: string, threadId: string, executionId?: string): Promise<void> {
+        await writeProducerMessages(this.messages, executionId, threadId, (repo) =>
+            repo.update({ id: messageId, conversationId }, { outputCheckpoint: null })
+        )
     }
 
     /** Persist a provisional boundary at graph completion; streaming presentation may still be catching up. */
@@ -75,9 +78,11 @@ export class MessageCheckpointService {
                     checkpointId: row.checkpoint_id
                 })
         }
-        await this.messages.update(message.id, {
-            outputCheckpoint: { version: 1, checkpoint: root, checkpoints: [...pinned.values()], graphRevision }
-        })
+        await writeProducerMessages(this.messages, executionId, root.threadId, (repo) =>
+            repo.update(message.id, {
+                outputCheckpoint: { version: 1, checkpoint: root, checkpoints: [...pinned.values()], graphRevision }
+            })
+        )
     }
 
     /** Seal only the saved final reply, attaching its path, file grants and display-only execution history. */
@@ -124,13 +129,16 @@ export class MessageCheckpointService {
                     fileAssetIds: files.map((file) => file.fileAssetId),
                     agentRuns: { version: 1, runs: runs.get(saved.id) ?? [] }
                 }
-                await this.messages.update(saved.id, { outputCheckpoint: saved.outputCheckpoint })
-                if (carrier && carrier.id !== saved.id) await this.invalidate(carrier.id, saved.conversationId)
+                await writeProducerMessages(this.messages, saved.executionId, saved.createdInThreadId, (repo) =>
+                    repo.update(saved.id, { outputCheckpoint: saved.outputCheckpoint })
+                )
+                if (carrier && carrier.id !== saved.id)
+                    await this.invalidate(carrier.id, saved.conversationId, saved.createdInThreadId, saved.executionId)
             } catch {
                 // A failed snapshot must never advertise an incomplete boundary or
                 // turn an otherwise completed assistant reply into a stream error.
                 saved.outputCheckpoint = null
-                await this.invalidate(saved.id, saved.conversationId)
+                await this.invalidate(saved.id, saved.conversationId, saved.createdInThreadId, saved.executionId)
                 this.logger.warn('Assistant branch snapshot unavailable')
             }
         }

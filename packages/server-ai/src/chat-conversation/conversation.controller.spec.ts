@@ -147,6 +147,20 @@ describe('ChatConversationController goal routes', () => {
         })
     })
 
+    it('resolves project reads without exporting the conversation record or requesting delegation', async () => {
+        const resolution = { projectId: 'project-1', conversationId: 'conversation-1' }
+        const read = jest.fn().mockResolvedValue({ conversation: { private: true }, resolution })
+        workbenchNavigationService.resolveProjectRead = read
+        await expect(
+            controller.resolveWorkbenchNavigation('conversation-1', 'host', 'org', 'thread', undefined, 'project-1')
+        ).resolves.toEqual(resolution)
+        expect(read).toHaveBeenCalledWith('conversation-1', 'host', 'project-1', {
+            threadId: 'thread',
+            messageId: undefined
+        })
+        expect(resolveWorkbenchNavigation).not.toHaveBeenCalled()
+    })
+
     afterEach(() => {
         jest.restoreAllMocks()
     })

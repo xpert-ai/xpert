@@ -40,6 +40,7 @@
     "chat_conversation_thread",
     "chat_message",
     "chat_run_display_snapshot",
+    "chat_run_owner_session",
     "cli_session",
     "compute_resource_operation",
     "content_comment",
@@ -113,6 +114,8 @@
     "core/database/platform-baseline/migrations/checks/20261020000500-validate-adoption.sql"
   ],
   "checks": [
+    "ai/chat-conversation/migrations/checks/20261223000100-thread-process-owner.sql",
+    "ai/chat-conversation/migrations/checks/thread-process-owner-indexes.sql",
     "core/api-key/migrations/checks/20261222010000-principal-resource-scope.sql",
     "core/plugin/marketplace/migrations/checks/20261218010000-public-catalog-snapshot.sql",
     "ai/copilot/migrations/checks/20261213000100-provider-ownership.sql",

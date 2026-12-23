@@ -92,14 +92,14 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         ]
     }
 
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
+    @CapabilityMethod({ access: 'read', maxArgs: 2 })
     bindings(
         context: ProjectPipelineContext,
         input?: ProjectPipelineCatalogRequest & { after?: string; limit?: number }
     ) {
         return this.saved.list(context, input)
     }
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 3 })
+    @CapabilityMethod({ access: 'read', maxArgs: 3 })
     binding(context: ProjectPipelineContext, bindingId: string, input?: ProjectPipelineCatalogRequest) {
         return this.saved.get(context, bindingId, input)
     }
@@ -111,7 +111,7 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         return this.saved.view(context, input)
     }
 
-    @CapabilityMethod({ access: 'read', consumers: ['view', 'compatibility'], maxArgs: 2 })
+    @CapabilityMethod({ access: 'read', maxArgs: 2 })
     async list(
         context: ProjectPipelineContext,
         request: ProjectPipelineCatalogRequest = {},

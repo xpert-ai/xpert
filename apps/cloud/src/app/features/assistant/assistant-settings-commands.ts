@@ -1,3 +1,4 @@
+import { createWorkbenchHostAction } from './workbench-host-action'
 import { TemplateInstallationService } from '../../@core/services/template-installation.service'
 import { ViewExtensionApiService } from '../../@core/services/view-extension-api.service'
 import { firstValueFrom } from 'rxjs'
@@ -16,6 +17,7 @@ export function injectAssistantSettingsCommands() {
   const views = inject(ViewExtensionApiService)
   const installations = inject(TemplateInstallationService)
   return {
+    hostAction: createWorkbenchHostAction(views, document),
     /** Handle a target selected in Workbench using the signed-in user's session. */
     async target(payload: unknown) {
       const receipt = z.object({ receipt: z.string().uuid() }).strict().safeParse(payload)

@@ -1,5 +1,4 @@
 import { of, Subject } from 'rxjs'
-import type { ChatKitWorkbenchClientCommandRequest } from '@xpert-ai/chatkit-types'
 import { createResourceCardContent, type XpertExtensionViewManifest } from '@xpert-ai/contracts'
 import { createChatkitWorkbenchClientCommandHandler } from './chatkit-workbench-client-command'
 
@@ -19,7 +18,7 @@ const manifest: XpertExtensionViewManifest = {
   dataSource: { mode: 'platform' },
   clientCommands: [{ key: 'workbench.navigation.open', label: { en_US: 'Open' } }]
 }
-const request: ChatKitWorkbenchClientCommandRequest = {
+const request: Parameters<ReturnType<typeof createChatkitWorkbenchClientCommandHandler>>[0] = {
   hostType: 'agent',
   hostId: 'assistant',
   viewKey: manifest.key,
@@ -310,4 +309,69 @@ it('never executes a server action through the resource navigation bridge', asyn
   })
   expect(execute).not.toHaveBeenCalled()
   expect(getSlotViews).not.toHaveBeenCalled()
+})
+
+describe('signed-in workbench actions', () => {
+  const viewKey = 'platform.assistant-settings__settings'
+  const entry = {
+    ...manifest,
+    key: viewKey,
+    source: { provider: 'platform.assistant-settings' },
+    actions: [{ key: 'hostAction', label: { en_US: 'Host' }, actionType: 'invoke' as const }],
+    clientCommands: [{ key: 'workbench.host.action' }]
+  }
+  const message = {
+    ...request,
+    viewKey,
+    commandKey: 'workbench.host.action',
+    payload: { input: { operation: 'example' } }
+  }
+  function setupHost(view: XpertExtensionViewManifest = entry) {
+    const hostAction = jest.fn().mockResolvedValue({ saved: true })
+    const scope = {
+      assistantId: request.hostId,
+      organizationId: 'org',
+      runtimeScope: { projectId: 'project', groupId: undefined as string | undefined }
+    }
+    const run = createChatkitWorkbenchClientCommandHandler({
+      getScope: () => ({ ...scope, runtimeScope: { ...scope.runtimeScope } }),
+      views: { getSlotViews: () => of([view]) },
+      commands: { execute: jest.fn() },
+      settings: { hostAction, open: jest.fn(), published: jest.fn() }
+    })
+    return { run, scope, hostAction }
+  }
+  it('checks the scope before host side effects and discards a stale response', async () => {
+    const { run, scope, hostAction } = setupHost()
+    expect(await run(message)).toEqual({ saved: true })
+    expect(hostAction).toHaveBeenCalledWith(
+      request.hostId,
+      viewKey,
+      scope.runtimeScope,
+      message.payload,
+      expect.any(Function)
+    )
+    hostAction.mockImplementationOnce(async (_id, _view, _scope, _payload, active) => {
+      scope.organizationId = 'other'
+      expect(active()).toBe(false)
+      return { saved: true }
+    })
+    expect(await run(message)).toMatchObject({ code: 'stale_context' })
+  })
+  it('rejects substituted sources, unadvertised commands, groups and foreign assistants', async () => {
+    for (const view of [
+      { ...entry, source: { ...entry.source, plugin: 'third-party' } },
+      { ...entry, actions: [] },
+      { ...entry, clientCommands: [] }
+    ]) {
+      const { run, hostAction } = setupHost(view)
+      expect(await run(message)).toMatchObject({ success: false })
+      expect(hostAction).not.toHaveBeenCalled()
+    }
+    const { run, scope, hostAction } = setupHost()
+    expect(await run({ ...message, hostId: 'other' })).toMatchObject({ success: false })
+    scope.runtimeScope.groupId = 'group'
+    expect(await run(message)).toMatchObject({ success: false })
+    expect(hostAction).not.toHaveBeenCalled()
+  })
 })

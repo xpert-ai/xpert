@@ -1969,5 +1969,6 @@
   "The requested SOP is unavailable for this project type.": "The requested SOP is unavailable for this project type.",
   "Tokens reserved per call": "Tokens reserved per call",
   "Total token limit": "Total token limit",
-  "{{count}} assistants to add · {{roles}} roles": "{{count}} assistants to add · {{roles}} roles"
+  "{{count}} assistants to add · {{roles}} roles": "{{count}} assistants to add · {{roles}} roles",
+  "Sharing & access": "Sharing & access"
 }

@@ -16,6 +16,8 @@ export function isLibraryView(key: string | null | undefined) {
 
 export type AssistantMenuItem = {
   viewKey: string
+  canShare?: boolean
+  section?: 'sharing'
   title: string
   icon: IconDefinition | null
   order: number
@@ -74,6 +76,16 @@ export function assistantMenuItems(
       const menu = manifest.workbench?.menu
       return {
         viewKey: manifest.key,
+        ...(manifest === settings &&
+        scoped.some(
+          (item) =>
+            item.key === ASSISTANT_SETTINGS_VIEW &&
+            item.source.provider === 'platform.assistant-settings' &&
+            !item.source.plugin &&
+            item.actions?.some((action) => action.key === 'saveSharing')
+        )
+          ? { canShare: true }
+          : {}),
         title: resolveI18nText(menu?.label ?? manifest.title, manifest.key, language),
         icon: menu?.icon ?? manifest.icon ?? null,
         order: menu?.order ?? manifest.order ?? Number.MAX_SAFE_INTEGER

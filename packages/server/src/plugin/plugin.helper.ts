@@ -1,3 +1,4 @@
+import { snapshotRuntimePermissions } from './runtime-permissions'
 import { recordProviderOrigin } from './provider-origin'
 import {
 	hasImmutableArtifact,
@@ -626,12 +627,14 @@ export async function registerPluginsAsync(opts: XpertPluginModuleOptions = {}, 
 					packageName: name
 				})
 			}
+			const permissions = plugin.permissions
+			const runtimePermissions = snapshotRuntimePermissions(permissions)
 			const cfgRaw = opts.configs?.[plugin.meta.name] ?? {}
 			const { config: cfg } = inspectConfig(plugin.meta.name, cfgRaw, plugin.config)
 
 			// 3) Create a plugin context and register the plugin module.
 			// Construct a temporary ctx as a placeholder; the actual app instance will be completed after the app goes online
-			const ctx = createPluginContext<any>(opts.module, plugin.meta.name, cfg, plugin.permissions ?? [], {
+			const ctx = createPluginContext<any>(opts.module, plugin.meta.name, cfg, permissions ?? [], {
 				tenantId: scope.tenantId,
 				organizationId,
 				scopeKey
@@ -694,6 +697,7 @@ export async function registerPluginsAsync(opts: XpertPluginModuleOptions = {}, 
 				name: normalizePluginName(name),
 				version: plugin.meta.version,
 				scopeKey,
+				runtimePermissions,
 				active: () => loaded.includes(record)
 			})
 			for (const entry of declaredPluginProviders(mod)) {

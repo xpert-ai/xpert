@@ -1,3 +1,4 @@
+import { continuationControl } from './testing/continuation-control.fixture'
 import { ExecutionUserLoader } from '../../../../server/src/user/execution-identity/execution-user-loader'
 import { ResolveExecutionIdentityHandler } from '../../../../server/src/user/execution-identity/resolve-execution-identity.handler'
 import { ResolveUserOrganizationAccessHandler } from '../../../../server/src/user-organization/commands/handlers/resolve-user-organization-access.handler'
@@ -171,11 +172,12 @@ async function fixture(intent: TaskControlIntent = 'terminated') {
     const store = new MemoryInvocationStore()
     await store.insert({ invocation, providerSource })
     const runtime = new AgentInvocationRuntime(store, registry)
+    const capabilities = new DefaultRuntimeCapabilityRegistry()
     const factory = new AgentInvocationFactoryService(
         bindings,
         queries,
         runtime,
-        new DefaultRuntimeCapabilityRegistry(),
+        capabilities,
         new ManagedRuntimeService(bindings, registry, undefined, queries, undefined),
         { forScope: jest.fn() }
     )
@@ -232,6 +234,7 @@ async function fixture(intent: TaskControlIntent = 'terminated') {
         findOne: async () => inbox,
         findOneBy: async () => inbox
     }
+    const control = continuationControl(database)
     Object.assign(database, {
         getRepository: (entity: unknown) => {
             if (entity === User) return users
@@ -294,7 +297,8 @@ async function fixture(intent: TaskControlIntent = 'terminated') {
         access,
         undefined,
         tasks,
-        new RuntimeLifecycleService()
+        new RuntimeLifecycleService(),
+        control
     )
     return {
         scope,

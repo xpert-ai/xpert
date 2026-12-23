@@ -227,12 +227,13 @@ function Directory({
             return JSON.stringify(previous) === JSON.stringify(value) ? previous : value
         })
     }, [initialQuery])
-    function openConversation(row: Conversation) {
+    function openConversation(row: Conversation, projectId: string) {
         return navigate(
             row.id,
             {
                 target: WORKBENCH_ASSISTANT_CONVERSATION_TARGET,
                 conversationId: row.id,
+                projectId,
                 threadId: row.threadId ?? undefined,
                 preserveView: true,
                 viewKey: viewKey ?? 'platform.project-list__list',
@@ -494,7 +495,7 @@ function Directory({
                                                     load={(page, retry) => void load(row.id, page, retry)}
                                                     openProject={(view) => void open(row, view)}
                                                     openConversation={(conversation) =>
-                                                        void openConversation(conversation)
+                                                        void openConversation(conversation, row.id)
                                                     }
                                                     openTree={(row, conversationId, projectId) =>
                                                         void openTree(row, conversationId, projectId)

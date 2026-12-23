@@ -83,19 +83,39 @@ const stepSchema = z.object({
 export interface FrozenDisplay extends Pick<TRunDisplaySnapshot, 'lastEventAt'> {
     activeMessageId: string
     messages: TRunDisplayMessage[]
+    /** Private reducer state for joining the first text delta after the saved cursor. */
+    appendContext?: { source?: string; streamId?: string } | null
 }
 
 export class DisplaySnapshotCapture {
     private readonly messages = new Map<string, IChatMessage>()
     private readonly agents = new Map<string, Map<string, TChatAgentRunSummary>>()
-    private readonly appendContext = createMessageAppendContextTracker()
+    private readonly appendContext: ReturnType<typeof createMessageAppendContextTracker>
     private activeMessageId: string | null = null
     private lastEventAt: string | undefined
     private lastCapture = 0
     private dirty = false
     private frozen: FrozenDisplay | null = null
 
-    capture(event: unknown): FrozenDisplay | null {
+    constructor(
+        private readonly interval = 1000,
+        initial?: FrozenDisplay
+    ) {
+        this.appendContext = createMessageAppendContextTracker(initial?.appendContext)
+        if (initial) {
+            this.activeMessageId = initial.activeMessageId
+            for (const message of initial.messages) this.messages.set(message.id, { ...message })
+        }
+    }
+
+    /** Read the accumulated replies after replay, even when the projection exceeded the snapshot size limit. */
+    get replies() {
+        return [...this.messages.values()]
+    }
+
+    // Recovery feeds the same pure display reducer without serializing snapshots
+    // or dispatching any business events, tools or actions.
+    apply(event: unknown) {
         let receivedActivity = false
         const lifecycle = lifecycleSchema.safeParse(event)
         if (lifecycle.success) {
@@ -121,7 +141,7 @@ export class DisplaySnapshotCapture {
             }
         }
         const message = this.activeMessageId ? this.messages.get(this.activeMessageId) : null
-        if (!message) return null
+        if (!message) return false
         const delta = deltaSchema.safeParse(event)
         if (delta.success && (typeof delta.data.data !== 'string' || delta.data.data.length > 0)) {
             const incoming = cloneContent(delta.data.data)
@@ -129,7 +149,18 @@ export class DisplaySnapshotCapture {
                 incoming,
                 fallbackStreamId: message.id
             })
-            appendMessageContent(message, incoming, messageContext)
+            // A plain string belongs to the active reply. Preserve that provenance when
+            // the reducer turns it into a text part. Structured parts keep their own producer.
+            const part =
+                typeof incoming === 'string'
+                    ? {
+                          type: 'text' as const,
+                          text: incoming,
+                          id: message.id,
+                          executionId: message.executionId
+                      }
+                    : incoming
+            appendMessageContent(message, part, messageContext)
             this.dirty = true
             receivedActivity = true
         }
@@ -157,17 +188,25 @@ export class DisplaySnapshotCapture {
             receivedActivity = true
         }
         if (receivedActivity) this.lastEventAt = new Date(Date.now()).toISOString()
+        return { message, receivedActivity, lifecycle: lifecycle.success }
+    }
+
+    capture(event: unknown): FrozenDisplay | null {
+        const updated = this.apply(event)
+        if (!updated) return null
         const complete = typeof event === 'object' && event !== null && 'type' in event && event.type === 'complete'
         // Heartbeats and unrelated events do not change the display. Retrying a
         // quiet save reuses the same frozen value, including an oversized null.
-        if (!complete && !lifecycle.success && !delta.success && !step.success && !agent.success) return null
+        if (!complete && !updated.receivedActivity) return null
         if (!this.dirty) return complete ? this.frozen : null
         // Coalesce tool/agent bursts as well as text. Lifecycle and final flushes
         // remain synchronous boundaries with the exact represented Redis cursor.
-        if (!complete && !lifecycle.success && Date.now() - this.lastCapture < 1000) return null
+        if (!complete && !updated.lifecycle && Date.now() - this.lastCapture < this.interval) return null
         this.lastCapture = Date.now()
+        compactDelegatedReasoning(updated.message)
         const result: FrozenDisplay = {
-            activeMessageId: message.id,
+            activeMessageId: updated.message.id,
+            appendContext: this.appendContext.current(),
             lastEventAt: this.lastEventAt,
             messages: [...this.messages.values()].map((item) => ({
                 id: item.id,
@@ -189,6 +228,32 @@ export class DisplaySnapshotCapture {
         this.dirty = false
         return this.frozen
     }
+}
+
+// Parallel children interleave deltas, so the adjacent-chunk reducer alone can
+// exhaust the snapshot budget on repeated metadata. AgentTimeline assigns a
+// stable first sequence to each part. Leave untagged reasoning in its original order.
+function compactDelegatedReasoning(message: IChatMessage) {
+    if (!message.reasoning?.length) return
+    const streams = new Map<number, (typeof message.reasoning)[number]>()
+    message.reasoning = message.reasoning.filter((part) => {
+        if (
+            !part.id ||
+            !part.executionId ||
+            !('transcriptFirstSeq' in part) ||
+            typeof part.transcriptFirstSeq !== 'number'
+        )
+            return true
+        const previous = streams.get(part.transcriptFirstSeq)
+        if (!previous) {
+            streams.set(part.transcriptFirstSeq, part)
+            return true
+        }
+        if (previous.id !== part.id || previous.executionId !== part.executionId || previous.runId !== part.runId)
+            return true
+        previous.text += part.text
+        return false
+    })
 }
 
 function cloneContent<T>(content: T): T {

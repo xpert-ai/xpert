@@ -13,6 +13,7 @@ import {
     ClaimAgentRuntimeResultsHandler
 } from '../handoff/runtime-messaging/runtime-message-inbox.service'
 import { RuntimeMessageTransportService } from '../handoff/runtime-messaging/runtime-message-transport.service'
+import { ThreadRunControlModule } from '../chat-conversation/thread-run-control.module'
 import { RuntimeMessageContinuationService } from '../handoff/runtime-messaging/runtime-message-continuation.service'
 import { RuntimeMessageProcessor } from '../handoff/runtime-messaging/runtime-message.processor'
 import { RuntimeObservationMonitorService } from '../handoff/runtime-messaging/runtime-observation-monitor.service'
@@ -65,6 +66,7 @@ import { ReadTrailActivityHandler } from './execution-view/read-trail-activity.h
         XpertProjectAccessModule,
         TaskControlModule,
         RuntimeControlModule,
+        ThreadRunControlModule,
         ArtifactsModule,
         DiscoveryModule,
         CqrsModule,

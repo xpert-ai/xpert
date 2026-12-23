@@ -1,3 +1,4 @@
+import * as quotaPolicy from '../shared/volume/storage-quota-policy'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { AppPlatformDelivery } from '../plugin-resource/app-platform/app-platform-delivery.entity'
 import { QueryBus } from '@nestjs/cqrs'
@@ -144,7 +145,7 @@ describe('ChatConversationThreadService', () => {
             } as DataSource
         })
         jest.spyOn(service, 'requireByThreadId').mockResolvedValue(thread)
-        await expect(service.claimForRun('thread')).rejects.toBeInstanceOf(ConflictException)
+        await expect(service.claimForRun('thread', jest.fn())).rejects.toBeInstanceOf(ConflictException)
         expect(save).not.toHaveBeenCalled()
         expect(thread.status).toBe(status)
     })
@@ -155,6 +156,7 @@ describe('ChatConversationThreadService', () => {
         { used: 20, active: 0, rejected: null }
     ])('applies account admission before claiming an idle thread: %j', async ({ used, active, rejected }) => {
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('organization')
+        jest.spyOn(quotaPolicy, 'enforcesStorageQuota').mockReturnValue(true)
         const thread = { id: 'row', threadId: 'thread', status: 'idle' } as ChatConversationThread
         const events: string[] = []
         const threads = {
@@ -201,14 +203,18 @@ describe('ChatConversationThreadService', () => {
             } as DataSource
         })
         jest.spyOn(service, 'requireByThreadId').mockResolvedValue(thread)
+        const reserve = jest.fn(async () => {
+            events.push('reserve')
+        })
         if (rejected) {
-            await expect(service.claimForRun('thread')).rejects.toMatchObject({ status: rejected })
+            await expect(service.claimForRun('thread', reserve)).rejects.toMatchObject({ status: rejected })
             expect(threads.findOne).not.toHaveBeenCalled()
             expect(manager.save).not.toHaveBeenCalled()
             expect(thread.status).toBe('idle')
         } else {
-            await expect(service.claimForRun('thread')).resolves.toBe(thread)
-            expect(events).toEqual(['account-lock', 'thread-lock'])
+            await expect(service.claimForRun('thread', reserve)).resolves.toBe(thread)
+            expect(events).toEqual(['account-lock', 'thread-lock', 'reserve'])
+            expect(reserve).toHaveBeenCalledWith(manager, thread)
             expect(thread.status).toBe('busy')
         }
         expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('app_platform_storage_usage'), [

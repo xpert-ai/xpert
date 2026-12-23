@@ -1,3 +1,4 @@
+import { withRunWriter } from '../../../chat-conversation/thread-run-writer'
 import { applyRuntimeInputPolicy } from '../../runtime-input-policy'
 import { randomUUID } from 'node:crypto'
 import { legacyThreadGraphRevision } from '../../../chat-conversation/thread-graph-revision'
@@ -616,6 +617,7 @@ export class RunCreateStreamHandler implements ICommandHandler<RunCreateStreamCo
         const ownsRunClaim = chatRequest.action !== 'follow_up' && !inputResume
         const resumeClaimId = command.resumePaused ? randomUUID() : undefined
         let resumeCheckpoint: TChatCheckpointReference | undefined
+        let writer: ReturnType<ThreadRunControlService['captureWriter']>
         if (command.resumePaused && this.threadRunControl) {
             const workflow = await this.queryBus.execute<GetXpertWorkflowQuery, TXpertWorkflowQueryOutput>(
                 new GetXpertWorkflowQuery(xpert.id, referencedExecution.agentKey, false)
@@ -629,8 +631,11 @@ export class RunCreateStreamHandler implements ICommandHandler<RunCreateStreamCo
                 resumeClaimId
             )
         } else if (ownsRunClaim && this.conversationThreadService) {
+            if (!this.threadRunControl) throw threadControlConflict('RunNotActive', 'This run is no longer active.')
+            writer = await this.threadRunControl.prepareWriter(threadId, randomUUID())
             await this.conversationThreadService.claimForRun(
                 threadId,
+                this.threadRunControl.reservation(writer),
                 conversation.projectId ?? null,
                 referencedExecutionId
             )
@@ -656,7 +661,7 @@ export class RunCreateStreamHandler implements ICommandHandler<RunCreateStreamCo
                                         ? chatRequest.target.executionId
                                         : chatRequest.action === 'follow_up'
                                           ? chatRequest.target?.executionId
-                                          : undefined,
+                                          : writer?.binding.executionId,
                                 threadId,
                                 type: referencedExecution?.type,
                                 ...(command.resumePaused
@@ -679,50 +684,61 @@ export class RunCreateStreamHandler implements ICommandHandler<RunCreateStreamCo
             }
 
             if (command.resumePaused) {
-                await this.threadRunControl.bindResumedExecution(
+                writer = await this.threadRunControl.bindResumedExecution(
                     threadId,
                     command.resumePaused.pauseId,
                     execution.id,
                     resumeClaimId
                 )
             } else if (ownsRunClaim) {
-                await this.threadRunControl?.start(
-                    threadId,
-                    execution.id,
-                    mergeRuntimeContextWithEnv(runtimeContext, environment)
-                )
+                const context = mergeRuntimeContextWithEnv(runtimeContext, environment)
+                if (writer) await this.threadRunControl.start(threadId, execution.id, context, false, writer)
+                else writer = await this.threadRunControl?.start(threadId, execution.id, context)
             }
 
-            stream = await this.commandBus.execute<XpertChatCommand, Observable<MessageEvent>>(
-                new XpertChatCommand(chatRequest, {
-                    xpertId: xpert.id,
-                    threadId,
-                    isDerivedThread: conversation.threadId !== threadId,
-                    ...chatSource,
-                    execution:
-                        chatRequest.action === 'resume' && !command.resumePaused ? undefined : { id: execution.id },
-                    ...(resumeCheckpoint ? { resumeCheckpoint } : {}),
-                    ...(runtimeContext ? { context: runtimeContext } : {}),
-                    environment,
-                    sandboxEnvironmentId: conversation.options?.sandboxEnvironmentId,
-                    projectId: conversation.projectId,
-                    streamPersistence: {
-                        transport: 'redis-stream',
-                        snapshotOwner: this.threadRunControl?.displaySnapshotOwner?.(threadId, execution.id),
-                        snapshotScope: { tenantId: conversation.tenantId, organizationId: conversation.organizationId },
+            stream = await withRunWriter(writer, () =>
+                this.commandBus.execute<XpertChatCommand, Observable<MessageEvent>>(
+                    new XpertChatCommand(chatRequest, {
+                        xpertId: xpert.id,
                         threadId,
-                        runId: execution.id
-                    }
-                })
+                        isDerivedThread: conversation.threadId !== threadId,
+                        ...chatSource,
+                        execution:
+                            chatRequest.action === 'resume' && !command.resumePaused ? undefined : { id: execution.id },
+                        ...(resumeCheckpoint ? { resumeCheckpoint } : {}),
+                        ...(runtimeContext ? { context: runtimeContext } : {}),
+                        environment,
+                        sandboxEnvironmentId: conversation.options?.sandboxEnvironmentId,
+                        projectId: conversation.projectId,
+                        streamPersistence: {
+                            transport: 'redis-stream',
+                            snapshotOwner: this.threadRunControl?.displaySnapshotOwner?.(threadId, execution.id),
+                            snapshotScope: {
+                                tenantId: conversation.tenantId,
+                                organizationId: conversation.organizationId
+                            },
+                            threadId,
+                            runId: execution.id
+                        }
+                    })
+                )
             )
         } catch (error) {
+            // A failed execution insert or status update must not strand a committed reservation.
+            // Paused resumes have their own rollback to the original checkpoint below.
+            if (ownsRunClaim && writer && !command.resumePaused) {
+                await this.threadRunControl.finishAdmission(writer, getErrorMessage(error)).catch(() => undefined)
+                throw error
+            }
             if (execution?.id && ownsRunClaim) {
-                await this.commandBus.execute(
-                    new XpertAgentExecutionUpsertCommand({
-                        id: execution.id,
-                        status: XpertAgentExecutionStatusEnum.ERROR,
-                        error: getErrorMessage(error)
-                    })
+                await withRunWriter(writer, () =>
+                    this.commandBus.execute(
+                        new XpertAgentExecutionUpsertCommand({
+                            id: execution.id,
+                            status: XpertAgentExecutionStatusEnum.ERROR,
+                            error: getErrorMessage(error)
+                        })
+                    )
                 )
             }
             if (command.resumePaused) {
@@ -733,8 +749,16 @@ export class RunCreateStreamHandler implements ICommandHandler<RunCreateStreamCo
                     resumeClaimId
                 )
             } else if (ownsRunClaim && this.conversationThreadService) {
-                if (execution?.id && this.threadRunControl) {
-                    await this.threadRunControl.finish(threadId, execution.id, 'error', getErrorMessage(error))
+                const ownedId = writer?.binding.executionId ?? execution?.id
+                if (ownedId && this.threadRunControl) {
+                    await this.threadRunControl.finish(
+                        threadId,
+                        ownedId,
+                        'error',
+                        getErrorMessage(error),
+                        undefined,
+                        writer
+                    )
                 } else {
                     await this.conversationThreadService.updateRuntimeState(threadId, 'error', getErrorMessage(error))
                 }

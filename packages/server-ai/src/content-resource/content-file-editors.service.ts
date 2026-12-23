@@ -1,3 +1,5 @@
+import { VIEW_RUNTIME_FACTORY } from '@xpert-ai/server-core'
+import { ScopedViewRuntimeFactory } from '../shared/runtime/caller-capabilities'
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import { createHash } from 'node:crypto'
 import { extname, basename } from 'node:path'
@@ -30,7 +32,8 @@ export class ContentFileEditors {
         private readonly providers: ContentResourceProviderRegistry,
         private readonly resources: ContentResourceService,
         private readonly commands: CommandBus,
-        @Inject(VOLUME_CLIENT) private readonly volumes: VolumeClient
+        @Inject(VOLUME_CLIENT) private readonly volumes: VolumeClient,
+        @Inject(VIEW_RUNTIME_FACTORY) private readonly views?: ScopedViewRuntimeFactory
     ) {}
     private async authorize(input: ContentFileEditorInput, write = false) {
         if (input.projectId) return this.access.check({ ...input, projectId: input.projectId }, write)
@@ -65,7 +68,15 @@ export class ContentFileEditors {
         const retained = await this.ownership.findFileResource(input.actor.tenantId, input.projectId, path)
         if (retained) return retained
         for (const { type, strategy } of this.providers.listRegistrations(input.actor.organizationId)) {
-            const resourceId = await strategy.catalog?.resolveFile?.({ ...input, projectId: input.projectId, path })
+            if (!strategy.catalog?.resolveFile) continue
+            const projectId = input.projectId
+            const resourceId = await ScopedViewRuntimeFactory.forProvider(
+                this.views,
+                this.providers,
+                strategy,
+                { operation: 'describe', projectId },
+                (...runtime) => strategy.catalog!.resolveFile!({ ...input, projectId, path }, ...runtime)
+            )
             if (!resourceId) continue
             const source = { providerKey: type, resourceId }
             await this.resources.catalog.register({ ...input, projectId: input.projectId, source })

@@ -14,17 +14,24 @@ export function canReviewProject(context: XpertResolvedViewHostContext): boolean
   return Boolean(context.runtimeScope?.projectId && context.runtimeScope.projectAccess?.canManage)
 }
 
-export async function resolveProjectReviewApi(
+export async function resolveProjectReview(
   capabilities: RuntimeCapabilityRegistry,
   context: XpertResolvedViewHostContext,
   viewKey: string
 ) {
   if (viewKey !== reviewViewKey || !canReviewProject(context)) throw new ForbiddenException()
-  const view = await capabilities.require(ViewMiddlewareRuntimeCapability).resolve({
+  return capabilities.require(ViewMiddlewareRuntimeCapability).resolve({
     context,
     provider: reviewMiddleware,
     requiredFeature: reviewFeature
   })
+}
+export async function resolveProjectReviewApi(
+  capabilities: RuntimeCapabilityRegistry,
+  context: XpertResolvedViewHostContext,
+  viewKey: string
+) {
+  const view = await resolveProjectReview(capabilities, context, viewKey)
   const api = view.context.runtime?.capabilities?.get(ExecutionReviewRuntimeCapability)
   if (!api) throw new ForbiddenException()
   return api

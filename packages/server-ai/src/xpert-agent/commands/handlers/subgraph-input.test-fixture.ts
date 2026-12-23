@@ -33,7 +33,7 @@ import { GetXpertWorkflowQuery } from '../../../xpert/queries/get-xpert-workflow
 import type { CommandBus, QueryBus } from '@nestjs/cqrs'
 import type { AgentMiddleware, IAgentMiddlewareContext, IAgentMiddlewareStrategy } from '@xpert-ai/plugin-sdk'
 import { z } from 'zod'
-import type { AgentMiddlewareRuntimeService } from '../../../shared/agent/middleware-runtime'
+import type { RuntimeService } from '../../../shared/runtime/runtime.service'
 import { setModelVisionSupport } from '../../../copilot-model/model-capabilities'
 import { XpertAgentSubgraphCommand } from '../subgraph.command'
 import { CreateNodeStagePendingSteerFollowUpsCommand } from '../create-node-stage-pending-steer-follow-ups.command'
@@ -209,7 +209,7 @@ export function createInputGraphFixture(
         queryBus as unknown as QueryBus,
         { t: jest.fn(), translate: jest.fn() } as never,
         null,
-        runtime as unknown as AgentMiddlewareRuntimeService,
+        runtime as unknown as RuntimeService,
         { findOne: jest.fn(async (id: string) => ({ id })) } as never
     )
     if (options.localFollower) {

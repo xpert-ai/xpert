@@ -14,7 +14,7 @@ import { ChatConversationModule } from '../chat-conversation/conversation.module
 import { CopilotCheckpointModule } from '../copilot-checkpoint'
 import { ChatMessage } from '../chat-message/chat-message.entity'
 import { EnvironmentModule } from '../environment'
-import { AgentMiddlewareRuntimeModule } from '../shared/agent/middleware-runtime/index'
+import { RuntimeModule } from '../shared/runtime/runtime.module'
 import { ConversationTitleService } from '../shared/agent/conversation-title.service'
 import { ExecutionControlModule } from '../execution-control/execution-control.module'
 import { XpertAgentExecutionModule } from '../xpert-agent-execution'
@@ -53,7 +53,7 @@ import { McpAppBundleService } from '../mcp-publication/mcp-app-bundle.service'
         CopilotCheckpointModule,
         forwardRef(() => ChatConversationModule),
         XpertAgentExecutionModule,
-        AgentMiddlewareRuntimeModule,
+        forwardRef(() => RuntimeModule),
         forwardRef(() => XpertModule),
         forwardRef(() => EnvironmentModule),
         ExecutionControlModule,

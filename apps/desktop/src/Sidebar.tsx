@@ -58,6 +58,7 @@ export function Sidebar({
   pending,
   error,
   onSelect,
+  onSharing,
   onRefresh,
   onOrganization,
   onRefreshOrganizations,
@@ -101,6 +102,7 @@ export function Sidebar({
   pending: boolean
   error: string
   onSelect: (id: string, threadId?: string | null) => void
+  onSharing: (assistantId: string) => Promise<boolean>
   onRefresh: () => void
   onOrganization: (id: string) => void
   onRefreshOrganizations: () => void
@@ -169,6 +171,10 @@ export function Sidebar({
       return
     }
     void list.run(async () => {
+      if (action === 'sharing') {
+        await onSharing(row.bot.assistantId || row.bot.id)
+        return
+      }
       if (action === 'pin') await list.update({ action: 'pin', botId: row.bot.id, pinned: !row.preference?.pinnedAt })
       if (action === 'unread') {
         if (row.unread) {

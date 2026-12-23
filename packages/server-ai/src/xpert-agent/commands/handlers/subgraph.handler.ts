@@ -143,7 +143,7 @@ import {
 import { createCollaboratorsMiddleware } from '../../collaborators/collaborators.middleware'
 import { AgentInvocationGraphService } from '../../../agent-invocation/agent-invocation-graph.service'
 import { nativeInvocationTool } from '../../../agent-invocation/graph-tool'
-import { AgentMiddlewareRuntimeService } from '../../../shared/agent/middleware-runtime/index'
+import { RuntimeService } from '../../../shared/runtime/runtime.service'
 import { AgenticWorkflowTypes } from '../../types'
 import { createThreadContextUsageEventHook } from '../../hooks/context-usage.hook'
 import { CONVERSATION_TURN, type ConversationMiddlewareContext } from '../../../chat-conversation/conversation-turn'
@@ -197,7 +197,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         private readonly queryBus: QueryBus,
         private readonly i18nService: I18nService,
         private readonly xpertTitleMiddlewareService: XpertTitleMiddlewareService,
-        private readonly agentMiddlewareRuntimeService: AgentMiddlewareRuntimeService,
+        private readonly runtimeService: RuntimeService,
         private readonly executionService: XpertAgentExecutionService
     ) {}
 
@@ -900,7 +900,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             workspacePath: options.workspacePath
         }
         const selectedRuntimeConnectorBindings =
-            await this.agentMiddlewareRuntimeService.resolveSelectedConnectorRuntimeBindings(middlewareRuntimeScope)
+            await this.runtimeService.resolveSelectedConnectorRuntimeBindings(middlewareRuntimeScope)
         const { additionalBindings, ...connectorScope } = getChatConnectorMiddlewareScope(
             enabledNodes,
             visibleMiddlewareNodes,
@@ -909,7 +909,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         const connectorGrants = getAppConnectorGrants(enabledNodes, visibleMiddlewareNodes)
         const primary = isPrimaryAgentRun(options, agent, isWorker(command))
         const conversationTurn = createConversationTurn(options, middlewareScope, primary)
-        const middlewareRuntime = this.agentMiddlewareRuntimeService.createScopedApi(
+        const middlewareRuntime = this.runtimeService.createScopedApi(
             { ...middlewareRuntimeScope, ...connectorScope },
             undefined,
             conversationTurn

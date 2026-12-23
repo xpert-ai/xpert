@@ -1,3 +1,4 @@
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { StorageFile, TenantOrganizationAwareCrudService } from '@xpert-ai/server-core'
 import type { IStorageFile } from '@xpert-ai/contracts'
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common'
@@ -9,6 +10,7 @@ import type { ChatConversationAccessOperation } from '../chat-conversation/conve
 import type { AuthorizedFileAsset } from '../file-understanding/file-asset-access.service'
 import type { FileAsset } from '../file-understanding/entities'
 import { GetOwnedStorageFileQuery, ResolveAuthorizedFileAssetQuery } from '../file-understanding/queries'
+import { writeProducerMessages } from './producer-write'
 import { ChatMessage } from './chat-message.entity'
 
 @Injectable()
@@ -22,6 +24,20 @@ export class ChatMessageService extends TenantOrganizationAwareCrudService<ChatM
         readonly queryBus: QueryBus
     ) {
         super(repository)
+    }
+
+    async saveProducerResult(message: Partial<ChatMessage>, executionId: string, threadId: string) {
+        return writeProducerMessages(this.repository, executionId, threadId, async (repository) => {
+            const scoped = this.writeToCurrentScope(message)
+            if (message.id) return repository.save(scoped)
+            const userId = RequestContext.currentUserId()
+            return repository.save(
+                repository.create({
+                    ...scoped,
+                    ...(userId && { createdById: message.createdById ?? userId, updatedById: userId })
+                })
+            )
+        })
     }
 
     async deleteByIds(ids: string[]) {

@@ -278,6 +278,25 @@ describe('execution context async scope', () => {
         expect(cleanup).toHaveBeenCalledTimes(1)
     })
 
+    it('delivers synchronous factory errors in the bound scope and restores the subscriber', () => {
+        const failure = new Error('factory failed')
+        const factory = jest.fn(() => {
+            throw failure
+        })
+        const source = bindExecutionContextObservable({ sandbox: sandboxes[0] }, factory)
+        const onError = jest.fn(() => getExecutionContext()?.sandbox)
+        expect(factory).not.toHaveBeenCalled()
+        withExecutionContext({ sandbox: sandboxes[1] }, () => {
+            const subscription = source.subscribe({ error: onError })
+            expect(subscription.closed).toBe(true)
+            expect(getExecutionContext()?.sandbox).toBe(sandboxes[1])
+        })
+        expect(factory).toHaveBeenCalledTimes(1)
+        expect(onError).toHaveBeenCalledTimes(1)
+        expect(onError).toHaveBeenCalledWith(failure)
+        expect(onError.mock.results[0].value).toBe(sandboxes[0])
+    })
+
     it('propagates subscription errors without leaking context', async () => {
         const source = bindExecutionContextObservable({ sandbox: sandboxes[0] }, () => {
             expect(getExecutionContext()?.sandbox).toBe(sandboxes[0])

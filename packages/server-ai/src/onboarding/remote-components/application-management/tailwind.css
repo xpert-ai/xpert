@@ -1,6 +1,7 @@
 @import '@xpert-ai/shadcn-ui/styles.css';
 @source "./src/**/*.{ts,tsx}";
 @source "../../../shared/remote-components/model-cascader.tsx";
+@source "../../../shared/remote-components/assistant-sharing.tsx";
 html,
 body,
 #root {

@@ -1,16 +1,12 @@
-import { forwardRef, Inject } from '@nestjs/common'
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs'
 import { CreateModelClientCommand } from '@xpert-ai/plugin-sdk'
-import { AgentMiddlewareRuntimeService } from '../../../shared/agent/middleware-runtime/index'
+import { ModelRuntimeService } from '../../../shared/runtime/model-runtime.service'
 
 @CommandHandler(CreateModelClientCommand)
 export class CreateModelClientHandler implements ICommandHandler<CreateModelClientCommand> {
-    constructor(
-        @Inject(forwardRef(() => AgentMiddlewareRuntimeService))
-        private readonly agentMiddlewareRuntimeService: AgentMiddlewareRuntimeService
-    ) {}
+    constructor(private readonly modelRuntime: ModelRuntimeService) {}
 
     public async execute(command: CreateModelClientCommand) {
-        return this.agentMiddlewareRuntimeService.createModelClient(command.copilotModel, command.options)
+        return this.modelRuntime.createModelClient(command.copilotModel, command.options)
     }
 }

@@ -2,6 +2,7 @@ import {
 	pluginCallerOwner,
 	VIEW_RUNTIME_FACTORY,
 	type ViewRuntimeFactory,
+	type PluginViewInvocation,
 	withPluginCaller
 } from '../plugin/plugin-caller'
 import { forView, restrictManifest, checkPage } from './view-grants'
@@ -204,15 +205,20 @@ export class ViewExtensionService {
 
 		const invoke = () =>
 			Promise.resolve(
-				this.fromProvider(resolved.provider, resolved.context, () =>
-					this.runtimes && this.providerRegistry.getSource(resolved.provider).kind === 'plugin'
-						? resolved.provider.getViewData(
-								resolved.context,
-								resolved.manifestKey,
-								query,
-								this.runtimes.create()
-							)
-						: resolved.provider.getViewData(resolved.context, resolved.manifestKey, query)
+				this.invokeView(
+					resolved,
+					ViewOperations.ReadData,
+					undefined,
+					() =>
+						this.runtimes && this.providerRegistry.getSource(resolved.provider).kind === 'plugin'
+							? resolved.provider.getViewData(
+									resolved.context,
+									resolved.manifestKey,
+									query,
+									this.runtimes.create()
+								)
+							: resolved.provider.getViewData(resolved.context, resolved.manifestKey, query),
+					query
 				)
 			)
 		if (restriction) return restriction.withRead(viewKey, invoke)
@@ -241,7 +247,7 @@ export class ViewExtensionService {
 			!resolved.manifest.clientCommands?.some((command) => command.key === WORKBENCH_CONTENT_DRAFT_COMMAND)
 		)
 			throw new ForbiddenException(t('server-ai:Error.ViewLocalDraftUnavailable'))
-		const canonical = await this.fromProvider(resolved.provider, resolved.context, () =>
+		const canonical = await this.invokeView(resolved, ViewOperations.ReadLocalDraftBinding, undefined, () =>
 			resolved.provider.authorizeLocalDraftResource!(resolved.context, resolved.manifestKey, resourceId)
 		)
 		// Plugin output crosses a runtime boundary even when the TypeScript interface declares a string.
@@ -308,7 +314,7 @@ export class ViewExtensionService {
 		}
 
 		const entry = await Promise.resolve(
-			this.fromProvider(resolved.provider, resolved.context, () =>
+			this.invokeView(resolved, ViewOperations.ReadEntry, undefined, () =>
 				resolved.provider.getRemoteComponentEntry!(resolved.context, resolved.manifestKey, view.component)
 			)
 		)
@@ -350,7 +356,7 @@ export class ViewExtensionService {
 		}
 
 		return Promise.resolve(
-			this.fromProvider(resolved.provider, resolved.context, () =>
+			this.invokeView(resolved, ViewOperations.ReadParameterOptions, undefined, () =>
 				resolved.provider.getViewParameterOptions!(resolved.context, resolved.manifestKey, parameterKey, query)
 			)
 		)
@@ -396,7 +402,7 @@ export class ViewExtensionService {
 
 		const invoke = () =>
 			Promise.resolve(
-				this.fromProvider(resolved.provider, resolved.context, () =>
+				this.invokeView(resolved, ViewOperations.ExecuteAction, actionKey, () =>
 					resolved.provider.executeViewAction!(resolved.context, resolved.manifestKey, actionKey, request)
 				)
 			)
@@ -461,7 +467,7 @@ export class ViewExtensionService {
 
 		checkPage(resolved.context, preparedRequest.parameters?.pageKey, actionKey)
 		const result = await Promise.resolve(
-			this.fromProvider(resolved.provider, resolved.context, () =>
+			this.invokeView(resolved, ViewOperations.ExecuteFileAction, actionKey, () =>
 				resolved.provider.executeViewFileAction!(
 					resolved.context,
 					resolved.manifestKey,
@@ -516,7 +522,7 @@ export class ViewExtensionService {
 		}
 
 		const resource = await Promise.resolve(
-			this.fromProvider(resolved.provider, resolved.context, () =>
+			this.invokeView(resolved, 'file', undefined, () =>
 				resolved.provider.resolveViewFile!(resolved.context, resolved.manifestKey, request)
 			)
 		)
@@ -537,29 +543,58 @@ export class ViewExtensionService {
 		}
 	}
 
+	private invokeView<T>(
+		resolved: {
+			provider: IXpertViewExtensionProvider
+			context: XpertResolvedViewHostContext
+			manifestKey: string
+			manifest: XpertExtensionViewManifest
+			isDraft: boolean
+			restricted: boolean
+		},
+		operation: PluginViewInvocation['operation'],
+		actionKey: string | undefined,
+		run: () => T,
+		query?: XpertViewQuery
+	) {
+		const { provider, context, manifestKey, manifest, isDraft, restricted } = resolved
+		return this.fromProvider(provider, context, run, {
+			context,
+			key: manifestKey,
+			operation,
+			actionKey,
+			queryOperation: typeof query?.parameters?.operation === 'string' ? query.parameters.operation : undefined,
+			screen: typeof query?.parameters?.screen === 'string' ? query.parameters.screen : undefined,
+			features: manifest.activation?.requiredFeatures ?? [],
+			isDraft,
+			restricted
+		})
+	}
+
+	private readonly drafts = new WeakSet<XpertResolvedViewHostContext>()
+
 	private fromProvider<T>(
 		provider: IXpertViewExtensionProvider,
 		context: XpertResolvedViewHostContext,
-		run: () => T
+		run: () => T,
+		view?: PluginViewInvocation
 	): T {
 		const source = this.providerRegistry.getSource(provider)
 		const owner = pluginCallerOwner(provider, source)
 		// Supports, manifest resolution and data callbacks share a context. A provider must
 		// never be able to change the identity that the host signs on the next callback.
-		if (source.kind === 'plugin') {
-			if (context.application) Object.freeze(context.application)
-			if (context.appAccess) {
-				for (const page of context.appAccess.pages) {
-					for (const grant of page.actions) {
-						Object.freeze(grant.operations)
-						Object.freeze(grant)
-					}
-					if (page.filePurposes) Object.freeze(page.filePurposes)
-					Object.freeze(page.actions)
-					Object.freeze(page)
-				}
-				Object.freeze(context.appAccess.pages)
-				Object.freeze(context.appAccess)
+		if (source.kind === 'plugin' && !Object.isFrozen(context)) {
+			// A host may reuse its feature list or grants between requests. Freeze only this
+			// request's permission DTOs, leaving the host's own objects and snapshot intact.
+			for (const key of [
+				'capabilities',
+				'permissions',
+				'runtimeScope',
+				'application',
+				'appAccess',
+				'slots'
+			] as const) {
+				if (context[key]) Object.defineProperty(context, key, { value: frozenCopy(context[key]) })
 			}
 			Object.freeze(context)
 		}
@@ -570,9 +605,9 @@ export class ViewExtensionService {
 				(context.application.pluginName !== source.pluginName || context.application.appName !== appName)
 			)
 				throw new ForbiddenException('APP_VIEW_FORBIDDEN')
-			return withPluginCaller(source, context, run, { pluginName: source.pluginName, appName }, owner)
+			return withPluginCaller(source, context, run, { pluginName: source.pluginName, appName }, owner, view)
 		}
-		return withPluginCaller(source, context, run, context.application, owner)
+		return withPluginCaller(source, context, run, context.application, owner, view)
 	}
 
 	private async providerGrants(
@@ -638,6 +673,7 @@ export class ViewExtensionService {
 		if (binding && !matchesViewSource(binding, this.providerRegistry.getSource(provider)))
 			throw new ForbiddenException()
 		const grants = await this.providerGrants(context, providerKey, provider)
+		const isDraft = this.drafts.has(context)
 		context = forView(context, grants, publicViewKey)
 		if (!(await this.fromProvider(provider, context, () => provider.supports(context)))) {
 			throw new NotFoundException(`View provider '${providerKey}' does not support this host`)
@@ -665,7 +701,7 @@ export class ViewExtensionService {
 					? this.permissionService.filterVisibleManifests([normalized], context, restriction)[0]
 					: normalized
 				if (!visible) throw new ForbiddenException()
-				return { context, provider, manifestKey, manifest: visible }
+				return { context, provider, manifestKey, manifest: visible, isDraft, restricted: !!restriction }
 			}
 		}
 
@@ -754,6 +790,7 @@ export class ViewExtensionService {
 				.filter((slot) => !access.allowedSlots || access.allowedSlots.includes(slot.key))
 				.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 		}
+		if (resolutionOptions?.isDraft) this.drafts.add(context)
 		const permissions = await resolution.permissions?.(context)
 		if (permissions) bindHostPermissions(context, permissions)
 		return { context, restriction: undefined }
@@ -794,4 +831,15 @@ function matchesViewSource(
 ) {
 	if (!binding.plugin) return source.kind === 'builtin'
 	return !!binding.plugin.systemPlugin && systemPluginName(source) === binding.plugin.systemPlugin
+}
+
+function frozenCopy<T>(value: T): T {
+	const copy = structuredClone(value)
+	function freeze(item: unknown) {
+		if (!item || typeof item !== 'object' || Object.isFrozen(item)) return
+		Object.freeze(item)
+		for (const child of Object.values(item)) freeze(child)
+	}
+	freeze(copy)
+	return copy
 }

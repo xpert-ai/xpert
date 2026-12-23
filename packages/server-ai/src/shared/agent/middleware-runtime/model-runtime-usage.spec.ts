@@ -6,7 +6,7 @@ import { GetCopilotProviderModelQuery } from '../../../copilot-provider/queries/
 import { CopilotGetOneQuery } from '../../../copilot/queries/get-one.query'
 import { CopilotCheckLimitCommand } from '../../../copilot-user/commands/check-limit.command'
 import { CopilotUsageService } from '../../../copilot-usage'
-import { AgentMiddlewareModelRuntimeService } from './model-runtime.service'
+import { ModelRuntimeService } from '../../runtime/model-runtime.service'
 import { FakeStreamingChatModel } from '../fake-streaming-chat-model'
 
 describe('middleware model actual usage recording', () => {
@@ -67,7 +67,7 @@ describe('middleware model actual usage recording', () => {
             if (query instanceof AIModelGetProviderQuery) return provider
             throw new Error('Unexpected query')
         })
-        const service = new AgentMiddlewareModelRuntimeService(
+        const service = new ModelRuntimeService(
             commands,
             queries,
             {} as never,

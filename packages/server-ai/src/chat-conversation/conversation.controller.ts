@@ -56,7 +56,7 @@ import { CancelConversationCommand, ChatConversationBindXpertCommand } from './c
 import { ChatConversationGoalService } from './goal'
 import { assertSafeChatConversationRelations } from './conversation-relations'
 import { conversationDetailRelationsSchema, type ConversationDetailRelations } from './conversation-detail.schema'
-import { navigationThreadSchema, navigationMessageSchema } from './workbench-navigation.schema'
+import { navigationThreadSchema, navigationMessageSchema, navigationProjectSchema } from './workbench-navigation.schema'
 import { WorkbenchAssistantConversationNavigationService } from './workbench-assistant-conversation-navigation.service'
 import { GetGroupConversationEntryCommand } from '../chat-group/group-conversation-entry.command'
 
@@ -244,11 +244,29 @@ export class ChatConversationController {
                 () => new BadRequestException(t('server-ai:ConversationMap.InvalidQuery'))
             )
         )
-        messageId?: string
-    ) {
-        return this.organizationScopeService.run(organizationId, () =>
-            this.workbenchNavigationService.resolve(id, requesterXpertId, { threadId, messageId })
+        messageId?: string,
+        @Query(
+            'projectId',
+            new ZodValidationPipe(
+                navigationProjectSchema,
+                () => new BadRequestException(t('server-ai:ConversationMap.InvalidQuery'))
+            )
         )
+        projectId?: string
+    ) {
+        return this.organizationScopeService.run(organizationId, async () => {
+            const anchor = { threadId, messageId }
+            if (projectId) {
+                const { resolution } = await this.workbenchNavigationService.resolveProjectRead(
+                    id,
+                    requesterXpertId,
+                    projectId,
+                    anchor
+                )
+                return resolution
+            }
+            return this.workbenchNavigationService.resolve(id, requesterXpertId, anchor)
+        })
     }
 
     @Put(':id')

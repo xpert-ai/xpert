@@ -1969,5 +1969,6 @@
   "The requested SOP is unavailable for this project type.": "この種類のプロジェクトでは指定された SOP を利用できません。",
   "Tokens reserved per call": "1 回の予約トークン数",
   "Total token limit": "合計トークン上限",
-  "{{count}} assistants to add · {{roles}} roles": "追加するアシスタント {{count}} 人 · 役割 {{roles}} 件"
+  "{{count}} assistants to add · {{roles}} roles": "追加するアシスタント {{count}} 人 · 役割 {{roles}} 件",
+  "Sharing & access": "共有とアクセス"
 }

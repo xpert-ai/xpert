@@ -1,6 +1,6 @@
 import { writePipelineAudit } from '../events/pipeline-event-writer'
 import { Injectable } from '@nestjs/common'
-import { EntityManager } from 'typeorm'
+import { EntityManager, In } from 'typeorm'
 import type { ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import type { ProjectPipelinePolicyReceipt, ProjectPipelineOperationReceipt } from '@xpert-ai/contracts'
 import { XpertProjectTaskExecution } from '../../entities/project-task-execution.entity'
@@ -15,6 +15,7 @@ import {
 } from '../persistence/pipeline.entity'
 import { pipelineIdentity } from '../persistence/pipeline-identity'
 import { ProjectPipelineCoordinatorService } from './pipeline-coordinator.service'
+import { bindPipelineAssistantIdentity } from './pipeline-assistant-execution-identity'
 import { managedAudit } from './pipeline-transaction'
 import { finishPipelineCancellation } from './pipeline-cancellation'
 import { capturePipelineHumanWaitSnapshot } from '../persistence/pipeline-human-wait-snapshot'
@@ -84,33 +85,33 @@ export class ProjectPipelineOperationObserverService {
             })
         }
         const now = ((await manager.query('SELECT clock_timestamp() AS now')) as Array<{ now: Date }>)[0].now
-        for (const taskId of node.taskIds) {
-            const attempt = await manager.findOneBy(XpertProjectTaskExecution, {
-                ...scope,
-                taskId,
-                sourceKey: operation.id
-            })
-            if (attempt) {
-                if (receipt.status === 'failed') attempt.error = receipt.code
-                if (receipt.status !== 'unknown')
-                    attempt.status = receipt.status === 'pending' ? 'running' : receipt.status
-                if (receipt.execution) {
-                    Object.assign(attempt, runtimeExecutionUpdate(receipt.execution))
-                    const status = receipt.execution.status
-                    if (
-                        status === 'queued' ||
-                        status === 'running' ||
-                        status === 'succeeded' ||
-                        status === 'failed' ||
-                        status === 'cancelled'
-                    )
-                        attempt.status = status
-                }
-                if (!attempt.startedAt && operation.dispatchStartedAt) attempt.startedAt = operation.dispatchStartedAt
-                if (operation.terminalObservedAt) attempt.completedAt ??= operation.terminalObservedAt
-                await manager.save(attempt)
+        const attempts = node.taskIds.length
+            ? await manager.findBy(XpertProjectTaskExecution, {
+                  ...scope,
+                  taskId: In(node.taskIds),
+                  sourceKey: operation.id
+              })
+            : []
+        await bindPipelineAssistantIdentity(manager, operation, attempts)
+        for (const attempt of attempts) {
+            if (receipt.status === 'failed') attempt.error = receipt.code
+            if (receipt.status !== 'unknown') attempt.status = receipt.status === 'pending' ? 'running' : receipt.status
+            if (receipt.execution) {
+                Object.assign(attempt, runtimeExecutionUpdate(receipt.execution))
+                const status = receipt.execution.status
+                if (
+                    status === 'queued' ||
+                    status === 'running' ||
+                    status === 'succeeded' ||
+                    status === 'failed' ||
+                    status === 'cancelled'
+                )
+                    attempt.status = status
             }
+            if (!attempt.startedAt && operation.dispatchStartedAt) attempt.startedAt = operation.dispatchStartedAt
+            if (operation.terminalObservedAt) attempt.completedAt ??= operation.terminalObservedAt
         }
+        if (attempts.length) await manager.save(attempts)
         if (receipt.status !== 'unknown')
             await manager.update(
                 ProjectPipelineAttentionEntity,
@@ -147,15 +148,20 @@ export class ProjectPipelineOperationObserverService {
         const scope = projectionScope(context)
         const status = operation.receipt?.execution?.status ?? operation.receipt?.status
         if (status === 'succeeded' || status === 'failed' || status === 'cancelled') {
-            await manager.update(
-                XpertProjectTaskExecution,
-                { ...scope, sourceKey: operation.id },
-                {
-                    status,
-                    completedAt: operation.terminalObservedAt ?? new Date(),
-                    ...runtimeExecutionUpdate(operation.receipt.execution)
-                }
-            )
+            const where = { ...scope, sourceKey: operation.id }
+            const update = {
+                status,
+                completedAt: operation.terminalObservedAt ?? new Date(),
+                ...runtimeExecutionUpdate(operation.receipt.execution)
+            }
+            if (operation.receipt.execution?.kind === 'assistant_task') {
+                const attempts = await manager.findBy(XpertProjectTaskExecution, where)
+                await bindPipelineAssistantIdentity(manager, operation, attempts)
+                for (const attempt of attempts) Object.assign(attempt, update)
+                if (attempts.length) await manager.save(attempts)
+            } else {
+                await manager.update(XpertProjectTaskExecution, where, update)
+            }
             const node = await manager.findOneByOrFail(ProjectPipelineNodeEntity, {
                 ...scope,
                 id: operation.nodeInstanceId

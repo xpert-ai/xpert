@@ -6,11 +6,7 @@ jest.mock('@langchain/core/callbacks/dispatch', () => ({ dispatchCustomEvent: je
 import { CommandBus } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
 import { DiscoveryService, Reflector } from '@nestjs/core'
-import { ConflictException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common'
-import { GraphInterrupt } from '@langchain/langgraph'
-import { TaskControlRejected } from '@xpert-ai/server-core'
-import { AgentInvocationAuthorizationError, AgentInvocationError } from '../../../agent-invocation/invocation-errors'
-import { ExecutionCancelledError } from '../../../execution-control/execution-cancelled.error'
+import { ForbiddenException } from '@nestjs/common'
 import i18next from 'i18next'
 import en from '../../../i18n/en.json'
 import { randomUUID } from 'node:crypto'
@@ -279,133 +275,23 @@ it('lets coordination consume another tool result returned alongside a running d
     expect(handler.mock.calls[0][0].messages).toEqual(messages)
 })
 
-function longHistoryFixture() {
-    const f = fixture()
-    const taskIds = [randomUUID(), randomUUID()]
-    const middleware = f.strategy.createMiddleware({}, f.context)
-    const messages = [
-        new HumanMessage('x'.repeat(65000)),
-        new ToolMessage({
-            name: ProjectToolEnum.CreateTasks,
-            tool_call_id: 'historical-create',
-            status: 'success',
-            content: JSON.stringify({ tasks: taskIds.map((id) => ({ id, projectId: f.context.projectId })) })
-        })
-    ]
-    const request = {
-        model: new FakeStreamingChatModel({ sleep: 0 }),
-        messages,
-        tools: middleware.tools,
-        state: { messages },
-        runtime: {}
-    } as ModelRequest
-    const handler = jest.fn(async (_request: ModelRequest) => new AIMessage('ok'))
-    return { ...f, taskIds, middleware, request, messages, handler }
-}
-
-describe('historical task read isolation', () => {
-    beforeAll(async () => {
-        await i18next.init({ lng: 'en', resources: { en: { 'server-ai': en } } })
-    })
-
-    it('keeps a successful observation and an unavailable task in matching tool pairs without mutating history', async () => {
-        const f = longHistoryFixture()
-        const before = JSON.stringify(f.messages)
-        f.execute
-            .mockImplementationOnce(async () => ({
-                status: 'todo',
-                id: f.taskIds[0],
-                projectId: f.context.projectId,
-                executions: [],
-                requirements: ['Preserve independent review'],
-                decisionOptions: [{ decisionRef: 'current-reference' }]
-            }))
-            .mockRejectedValueOnce(new NotFoundException('sensitive-internal-detail'))
-        await f.middleware.wrapModelCall(f.request, f.handler)
-        expect(f.permission).toHaveBeenCalledWith(f.context.projectId, 'view')
-        expect(f.execute.mock.calls.map(([command]) => command)).toEqual(
-            f.taskIds.map((id) => new GetProjectRuntimeTaskCommand(f.context.projectId, id))
-        )
-        expect(f.handler).toHaveBeenCalledTimes(1)
-        const messages = f.handler.mock.calls[0][0].messages
-        const calls = messages.at(-3)
-        expect(calls).toBeInstanceOf(AIMessage)
-        if (!(calls instanceof AIMessage)) throw new Error('Expected host observation call')
-        expect(messages.at(-2)).toMatchObject({ status: 'success', tool_call_id: calls.tool_calls[0].id })
-        expect(messages.at(-2).content).toContain('current-reference')
-        expect(messages.at(-1)).toMatchObject({ status: 'error', tool_call_id: calls.tool_calls[1].id })
-        expect(JSON.parse(String(messages.at(-1).content))).toMatchObject({
-            taskId: f.taskIds[1],
-            reason: 'http_404',
-            message: expect.stringContaining('Earlier snapshots are historical')
-        })
-        expect(JSON.stringify(messages)).not.toContain('sensitive-internal-detail')
-        expect(JSON.stringify(f.messages)).toBe(before)
-    })
-
-    it.each([new NotFoundException(), new ConflictException(), new AgentInvocationError('ProviderUnavailable')])(
-        'reports missing evidence when all historical reads fail (%s)',
-        async (error) => {
-            const f = longHistoryFixture()
-            f.execute.mockRejectedValue(error)
-            await f.middleware.wrapModelCall(f.request, f.handler)
-            expect(f.execute).toHaveBeenCalledTimes(2)
-            expect(f.handler).toHaveBeenCalledTimes(1)
-            const observations = f.handler.mock.calls[0][0].messages.slice(-2)
-            expect(observations.every((message) => message instanceof ToolMessage && message.status === 'error')).toBe(
-                true
-            )
-            expect(observations.map((message) => JSON.parse(String(message.content)).taskId)).toEqual(f.taskIds)
-        }
-    )
-
-    it('does not read tasks or call the model when the project permission gate denies access', async () => {
-        const f = longHistoryFixture(),
-            error = new ForbiddenException()
-        f.permission.mockRejectedValue(error)
-        await expect(f.middleware.wrapModelCall(f.request, f.handler)).rejects.toBe(error)
-        expect(f.execute).not.toHaveBeenCalled()
-        expect(f.handler).not.toHaveBeenCalled()
-    })
-
-    it.each([
-        new UnauthorizedException(),
-        new ForbiddenException(),
-        new AgentInvocationError('InvalidScope'),
-        new AgentInvocationAuthorizationError(new Error('revoked')),
-        new GraphInterrupt(),
-        new ExecutionCancelledError(randomUUID(), 'cancelled'),
-        new TaskControlRejected('paused'),
-        Object.assign(new Error('aborted'), { name: 'AbortError' }),
-        new Error('unexpected implementation failure')
-    ])('propagates authorization, control and unexpected failures (%s)', async (error) => {
-        const f = longHistoryFixture()
-        f.execute.mockResolvedValueOnce({ status: 'todo' }).mockRejectedValueOnce(error)
-        await expect(f.middleware.wrapModelCall(f.request, f.handler)).rejects.toBe(error)
-        expect(f.handler).not.toHaveBeenCalled()
-    })
-})
-
 describe('built-in Project Tasks Plugin', () => {
-    it('rehydrates bounded authorized tasks for long history without dispatching or deciding', async () => {
-        const f = fixture(),
-            taskId = randomUUID()
+    it.each([63999, 64001, 77000])('preserves real tool turns at %i bytes without synthesizing calls', async (size) => {
+        const f = fixture()
         const middleware = f.strategy.createMiddleware({}, f.context)
-        const prior = new ToolMessage({
-            name: ProjectToolEnum.CreateTasks,
-            tool_call_id: 'old',
-            status: 'success',
-            content: JSON.stringify({ tasks: [{ id: taskId, projectId: f.context.projectId }] })
-        })
-        const messages = [new HumanMessage('x'.repeat(65000)), prior]
-        f.execute.mockImplementation(async () => ({
-            status: 'todo',
-            id: taskId,
-            projectId: f.context.projectId,
-            executions: [],
-            requirements: ['Read independent negative findings'],
-            decisionOptions: [{ decisionRef: 'bound-reference' }]
-        }))
+        const call = { id: 'created', name: ProjectToolEnum.CreateTasks, args: {} }
+        const messages = [
+            new HumanMessage(''),
+            new AIMessage({ content: '', tool_calls: [call], additional_kwargs: { reasoning_content: 'fixture' } }),
+            new ToolMessage({
+                name: call.name,
+                tool_call_id: call.id,
+                status: 'success',
+                content: JSON.stringify({ tasks: [{ id: randomUUID(), projectId: f.context.projectId }] })
+            })
+        ]
+        const overhead = Buffer.byteLength(JSON.stringify(messages.map((message) => message.toDict())))
+        messages[0] = new HumanMessage('x'.repeat(size - overhead))
         const request = {
             model: new FakeStreamingChatModel({ sleep: 0 }),
             messages,
@@ -413,31 +299,20 @@ describe('built-in Project Tasks Plugin', () => {
             state: { messages },
             runtime: {}
         } as ModelRequest
-        const handler = jest.fn().mockResolvedValue(new AIMessage('ok'))
-        await middleware.wrapModelCall(request, handler)
-        expect(f.permission).toHaveBeenCalledWith(f.context.projectId, 'view')
-        expect(f.execute).toHaveBeenCalledWith(new GetProjectRuntimeTaskCommand(f.context.projectId, taskId))
-        expect(f.execute).toHaveBeenCalledTimes(1)
-        const projected = handler.mock.calls[0][0].messages
-        expect(projected[0]).toBe(messages[0])
-        expect(projected.at(-1).content).toContain('bound-reference')
-        expect(messages).toHaveLength(2)
-        f.execute.mockClear()
-        const failure = new ToolMessage({
-            tool_call_id: 'failed-decision',
-            name: ProjectToolEnum.DecideTask,
-            status: 'error',
-            content: 'Original Computer unavailable; do not repeat acceptance without resolving this condition.'
+        const response = new AIMessage({
+            content: '',
+            tool_calls: [{ id: 'read', name: ProjectToolEnum.GetTask, args: { taskId: randomUUID() } }]
         })
-        await middleware.wrapModelCall({ ...request, messages: [...messages, failure] }, handler)
+        const handler = jest.fn(async (_request: ModelRequest) => response)
+        expect(await middleware.wrapModelCall(request, handler)).toBe(response)
         expect(f.execute).not.toHaveBeenCalled()
-        expect(handler.mock.calls.at(-1)[0].messages.at(-1)).toBe(failure)
-        await middleware.wrapModelCall({ ...request, tools: [] }, handler)
-        expect(f.execute).not.toHaveBeenCalled()
-        f.permission.mockRejectedValueOnce(new Error('Revoked'))
-        await expect(middleware.wrapModelCall(request, handler)).rejects.toThrow('Revoked')
-        expect(f.execute).not.toHaveBeenCalled()
+        expect(handler).toHaveBeenCalledTimes(1)
+        const sent = handler.mock.calls[0][0].messages
+        expect(sent).toHaveLength(3)
+        expect(sent[1].additional_kwargs.reasoning_content).toBe('fixture')
+        expect(sent[2]).toMatchObject({ tool_call_id: call.id })
     })
+
     it('does not use a human or stale Assistant identity as the Project general agent default', async () => {
         const { strategy, context, tasks } = fixture()
         context.xpertId = randomUUID()
@@ -788,74 +663,80 @@ describe('pending Runtime report coordination', () => {
     })
 })
 
-it.each([false, true])(
-    'retains the pending-report guard after long-context rehydration (result=%s)',
-    async (completed) => {
-        const f = fixture(),
-            middleware = f.strategy.createMiddleware({}, f.context)
-        const taskId = randomUUID(),
-            executionId = randomUUID(),
-            invocationId = randomUUID()
-        const call = {
-            id: 'read-pending',
-            name: ProjectToolEnum.ReadResult,
-            args: { taskId, executionId, expectedRevision: 21 }
-        }
-        const messages = [
-            new HumanMessage('Long actual delivery history. '.repeat(2500)),
-            new ToolMessage({
-                name: ProjectToolEnum.CreateTasks,
-                tool_call_id: 'created',
-                status: 'success',
-                content: JSON.stringify({ tasks: [{ id: taskId, projectId: f.context.projectId }] })
-            }),
-            new AIMessage({ content: '', tool_calls: [call] }),
-            new ToolMessage({
-                name: call.name,
-                tool_call_id: call.id,
-                status: 'success',
-                content: JSON.stringify({
-                    projectId: f.context.projectId,
-                    taskId,
-                    executionId,
-                    invocationId,
-                    invocationStatus: 'running',
-                    reportStatus: 'pending',
-                    canAwaitDelivery: true,
-                    nextAction: 'await_delivery'
-                })
-            })
-        ]
-        f.execute.mockImplementation(async () => ({
-            status: 'in_progress',
-            id: taskId,
-            projectId: f.context.projectId,
-            executions: [
-                {
-                    id: executionId,
-                    invocationId,
-                    invocationStatus: completed ? 'succeeded' : 'running',
-                    invocationRevision: 27,
-                    result: completed ? { text: 'Actual completed report' } : undefined
-                }
-            ]
-        }))
-        const repeated = new AIMessage({
-            content: '',
-            tool_calls: [{ ...call, id: 'read-again', args: { ...call.args, expectedRevision: 27 } }]
-        })
-        const handler = jest.fn(async (_request: ModelRequest) => repeated)
-        const request = {
-            model: new FakeStreamingChatModel({ sleep: 0 }),
-            messages,
-            tools: middleware.tools,
-            state: { messages },
-            runtime: {}
-        } as ModelRequest
-        const response = await middleware.wrapModelCall(request, handler)
-        expect(f.execute).toHaveBeenCalledWith(new GetProjectRuntimeTaskCommand(f.context.projectId, taskId))
-        expect(f.execute).toHaveBeenCalledTimes(1)
-        if (completed) expect(response).toBe(repeated)
-        else expect(response.tool_calls).toHaveLength(0)
+it.each([false, true])('respects the latest real task observation in long history (result=%s)', async (completed) => {
+    const f = fixture(),
+        middleware = f.strategy.createMiddleware({}, f.context)
+    const taskId = randomUUID(),
+        executionId = randomUUID(),
+        invocationId = randomUUID()
+    const call = {
+        id: 'read-pending',
+        name: ProjectToolEnum.ReadResult,
+        args: { taskId, executionId, expectedRevision: 21 }
     }
-)
+    const messages = [
+        new HumanMessage('Long actual delivery history. '.repeat(2500)),
+        new ToolMessage({
+            name: ProjectToolEnum.CreateTasks,
+            tool_call_id: 'created',
+            status: 'success',
+            content: JSON.stringify({ tasks: [{ id: taskId, projectId: f.context.projectId }] })
+        }),
+        new AIMessage({ content: '', tool_calls: [call] }),
+        new ToolMessage({
+            name: call.name,
+            tool_call_id: call.id,
+            status: 'success',
+            content: JSON.stringify({
+                projectId: f.context.projectId,
+                taskId,
+                executionId,
+                invocationId,
+                invocationStatus: 'running',
+                reportStatus: 'pending',
+                canAwaitDelivery: true,
+                nextAction: 'await_delivery'
+            })
+        })
+    ]
+    const latest = {
+        status: 'in_progress',
+        id: taskId,
+        projectId: f.context.projectId,
+        executions: [
+            {
+                id: executionId,
+                invocationId,
+                invocationStatus: completed ? 'succeeded' : 'running',
+                invocationRevision: 27,
+                result: completed ? { text: 'Actual completed report' } : undefined
+            }
+        ]
+    }
+    const read = { id: 'latest', name: ProjectToolEnum.GetTask, args: { taskId } }
+    messages.push(
+        new AIMessage({ content: '', tool_calls: [read] }),
+        new ToolMessage({
+            name: read.name,
+            tool_call_id: read.id,
+            status: 'success',
+            content: JSON.stringify(latest)
+        })
+    )
+    const repeated = new AIMessage({
+        content: '',
+        tool_calls: [{ ...call, id: 'read-again', args: { ...call.args, expectedRevision: 27 } }]
+    })
+    const handler = jest.fn(async (_request: ModelRequest) => repeated)
+    const request = {
+        model: new FakeStreamingChatModel({ sleep: 0 }),
+        messages,
+        tools: middleware.tools,
+        state: { messages },
+        runtime: {}
+    } as ModelRequest
+    const response = await middleware.wrapModelCall(request, handler)
+    expect(f.execute).not.toHaveBeenCalled()
+    if (completed) expect(response).toBe(repeated)
+    else expect(response.tool_calls).toHaveLength(0)
+})
