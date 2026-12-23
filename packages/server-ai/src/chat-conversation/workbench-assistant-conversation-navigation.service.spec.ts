@@ -30,6 +30,7 @@ describe('WorkbenchAssistantConversationNavigationService', () => {
 
     beforeEach(() => {
         assertAccess = jest.fn().mockResolvedValue({
+            purpose: 'private',
             id: 'conversation-1',
             threadId: 'thread-1',
             xpertId: 'role-assistant-old',
@@ -37,7 +38,10 @@ describe('WorkbenchAssistantConversationNavigationService', () => {
             tenantId: 'tenant-1',
             organizationId: 'organization-1'
         })
-        assertCanReadXpert = jest.fn().mockResolvedValue({ project: { id: 'project-1' }, role: 'member' })
+        assertCanReadXpert = jest.fn().mockResolvedValue({
+            project: { id: 'project-1', tenantId: 'tenant-1', organizationId: 'organization-1' },
+            role: 'member'
+        })
         resolveCurrentById = jest.fn(async (id: string) => {
             if (id === 'orchestrator-old' || id === requester.id) return requester
             if (id === 'role-assistant-old' || id === target.id) return target
@@ -127,6 +131,43 @@ describe('WorkbenchAssistantConversationNavigationService', () => {
         expect(resolveCurrentById).toHaveBeenCalledWith('role-assistant-old', {
             tenantId: 'tenant-1',
             organizationId: 'organization-1'
+        })
+    })
+
+    describe('project directory reads', () => {
+        const read = () => service.resolveProjectRead('conversation-1', unrelated.id, 'project-1')
+        it('allows a member to browse an independent Assistant without authorizing delegation', async () => {
+            const { resolution } = await read()
+            expect(resolution).toMatchObject({ projectId: 'project-1', xpertId: target.id, isExternalAssistant: true })
+            expect(requireThread).toHaveBeenCalledWith('thread-1')
+            expect(assertCanReadXpert).toHaveBeenCalledWith('project-1', unrelated.id)
+            expect(assertCanReadXpert).toHaveBeenCalledWith('project-1', 'role-assistant-old')
+            expect(taskProof).not.toHaveBeenCalled()
+            await expect(service.resolve('conversation-1', unrelated.id)).rejects.toBeInstanceOf(ForbiddenException)
+        })
+        it.each([
+            { purpose: 'group' },
+            { purpose: 'group_assistant_runtime' },
+            { purpose: 'runtime' },
+            { projectId: 'different' },
+            { projectId: null },
+            { organizationId: 'another' },
+            { tenantId: 'another' }
+        ])('denies a mismatched conversation %j', async (change) => {
+            assertAccess.mockResolvedValueOnce({ ...(await assertAccess()), ...change })
+            await expect(read()).rejects.toBeInstanceOf(ForbiddenException)
+        })
+        it('does not infer human membership from an Assistant principal', async () => {
+            assertCanReadXpert.mockResolvedValue({ ...(await assertCanReadXpert()), role: 'assistant' })
+            await expect(read()).rejects.toBeInstanceOf(ForbiddenException)
+        })
+        it('rejects a revoked target binding and a foreign thread', async () => {
+            assertCanReadXpert
+                .mockResolvedValueOnce(await assertCanReadXpert())
+                .mockRejectedValueOnce(new ForbiddenException())
+            await expect(read()).rejects.toBeInstanceOf(ForbiddenException)
+            requireThread.mockResolvedValueOnce({ conversationId: 'different' })
+            await expect(read()).rejects.toBeInstanceOf(ForbiddenException)
         })
     })
 

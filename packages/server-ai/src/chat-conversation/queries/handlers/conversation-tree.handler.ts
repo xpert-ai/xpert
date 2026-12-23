@@ -4,7 +4,6 @@ import { DataSource } from 'typeorm'
 import { t } from 'i18next'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ReadConversationTreeQuery } from '../conversation-tree.query'
-import { ChatConversationService } from '../../conversation.service'
 import { WorkbenchAssistantConversationNavigationService } from '../../workbench-assistant-conversation-navigation.service'
 import { ReadConversationTasksQuery, ReadConversationAttemptTargetQuery } from '../../../xpert-project/queries/index'
 import { readTreeExecutions } from '../../project-tree/executions'
@@ -16,17 +15,17 @@ import type { TreePage } from '../../project-tree/schema'
 export class ReadConversationTreeHandler implements IQueryHandler<ReadConversationTreeQuery> {
     constructor(
         private readonly db: DataSource,
-        private readonly conversations: ChatConversationService,
         private readonly navigation: WorkbenchAssistantConversationNavigationService,
         private readonly queries: QueryBus
     ) {}
     async execute({ assistantId, input, cursor, limit }: ReadConversationTreeQuery): Promise<TreePage> {
         if (limit < 1 || limit > 50 || (cursor && cursor.length > 256))
             throw new BadRequestException(t('server:ViewExtension.Errors.QueryParameters'))
-        const conversation = await this.conversations.assertAccess(input.conversationId)
-        if (conversation.projectId !== input.projectId || conversation.purpose !== 'private')
-            throw new ForbiddenException(t('server-ai:Error.ConversationAccessDenied'))
-        await this.navigation.resolve(conversation.id, assistantId, { threadId: conversation.threadId })
+        const { conversation } = await this.navigation.resolveProjectRead(
+            input.conversationId,
+            assistantId,
+            input.projectId
+        )
         const scope = {
             tenantId: RequestContext.currentTenantId(),
             organizationId: RequestContext.getOrganizationId(),

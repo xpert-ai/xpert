@@ -11,7 +11,7 @@ export type LoadedChatkitConversation = Pick<
 
 export type WorkbenchConversationChatkitScope = WorkbenchAssistantConversationResolution & {
   hostRouteKey: string
-  requesterXpertId: string
+  requesterXpertId: string | null
 }
 
 export function getChatProjectCreateName(event: { name: string; data?: Record<string, unknown> }): string | null {
