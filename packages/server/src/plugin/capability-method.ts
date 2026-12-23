@@ -1,4 +1,5 @@
-// Only the host can declare View methods. SDK provider metadata alone never grants access.
+// Only the host can declare capability methods. SDK provider metadata alone never grants access.
+import type { AIPermissionsEnum, PermissionsEnum } from '@xpert-ai/contracts'
 import { RUNTIME_CAPABILITY_PROVIDER, type RuntimeCapabilityKey } from '@xpert-ai/plugin-sdk'
 
 /** Authorization for one resource callback. Each invocation gets its own bindings. */
@@ -12,6 +13,8 @@ export type ResourceScope = Readonly<
 
 type MethodPolicy = {
 	readonly access: 'read' | 'write'
+	/** Every listed business permission is required for the current user at invocation. */
+	readonly permissions?: readonly (AIPermissionsEnum | PermissionsEnum)[]
 	/** Omission keeps this method out of delegated resource callbacks. */
 	readonly resource?: readonly ResourceScope['operation'][]
 	/** Cap arguments where the host implementation accepts additional, private options. */
@@ -45,6 +48,14 @@ export function capabilityMethodFor<T extends object, G extends keyof T & string
 				throw new Error(`Invalid capability method '${name}'`)
 			if (policy.maxArgs !== undefined && (!Number.isInteger(policy.maxArgs) || policy.maxArgs < 0))
 				throw new Error('Invalid capability argument limit')
+			const { permissions } = policy
+			if (
+				permissions !== undefined &&
+				(!Array.isArray(permissions) ||
+					!permissions.length ||
+					[...permissions].some((permission) => typeof permission !== 'string' || !permission.trim()))
+			)
+				throw new Error('Invalid capability user permissions')
 			if (group) {
 				const names = groups.get(key.id) ?? new Set<string>()
 				groups.set(key.id, names.add(group))
@@ -56,6 +67,7 @@ export function capabilityMethodFor<T extends object, G extends keyof T & string
 					group,
 					resource: policy.resource && Object.freeze([...policy.resource]),
 					access: policy.access,
+					permissions: permissions && Object.freeze([...permissions]),
 					maxArgs: policy.maxArgs,
 					implementation: descriptor.value
 				})

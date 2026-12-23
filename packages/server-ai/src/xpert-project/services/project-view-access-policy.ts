@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common'
-import { AIPermissionsEnum, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
+import { SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import type { CapabilityScope } from '../../shared/runtime/capability-binding-registry'
 import { viewHostProjectId } from '../../shared/runtime/view-identity'
@@ -22,14 +22,7 @@ export function delegatedProjectId(principal = RequestContext.currentApiPrincipa
 export function assertInteractiveProjectSelection(scope: CapabilityScope, projectIds: readonly string[]) {
     const { userId, tenantId, organizationId, view } = scope.chain[0]
     const project = viewHostProjectId(scope)
-    if (
-        RequestContext.currentUserId() !== userId ||
-        RequestContext.currentTenantId() !== tenantId ||
-        (RequestContext.getOrganizationId() ?? null) !== (organizationId ?? null) ||
-        !RequestContext.hasPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW) ||
-        (project && projectIds.some((id) => id !== project))
-    )
-        throw new ForbiddenException()
+    if (project && projectIds.some((id) => id !== project)) throw new ForbiddenException()
 
     const principal = RequestContext.currentApiPrincipal()
     if (principal?.principalType !== 'client_secret') return

@@ -1,9 +1,15 @@
-import { type IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
+import { IncomingMessage, ServerResponse } from 'node:http'
+import { Socket } from 'node:net'
+import { AIPermissionsEnum, type IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { hostCapabilityBindings } from '../../runtime-bindings'
 import { pluginCallerOwner, withPluginCaller } from '@xpert-ai/server-core'
+import { ProjectPipelinePortfolioService } from '../pipeline/queries/pipeline-portfolio.service'
+import { snapshotRuntimePermissions } from '../../../../server/src/plugin/runtime-permissions'
 import { recordProviderOrigin } from '../../../../server/src/plugin/provider-origin'
 import {
+    als,
+    type RuntimePermission,
     createRuntimeCapability,
     DefaultRuntimeCapabilityRegistry,
     RuntimeCapabilityProvider,
@@ -18,10 +24,10 @@ import { ScopedViewRuntimeFactory } from '../../shared/runtime/caller-capabiliti
 const source = { kind: 'plugin' as const, pluginName: '@xpert-ai/plugin-code-review', scopeKey: 'global' }
 const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'operator' }
 const context = { actor, projectId: 'own' }
-function fixture(hostProjectId?: string) {
+function fixture(hostProjectId?: string, permissions?: RuntimePermission[]) {
     const provider = {}
     const origin = { name: source.pluginName, scopeKey: source.scopeKey, version: '1', active: () => true }
-    recordProviderOrigin(provider, origin)
+    recordProviderOrigin(provider, { ...origin, runtimePermissions: snapshotRuntimePermissions(permissions) })
     const owner = pluginCallerOwner(provider, source)!
     const invoke = <T>(run: () => T) =>
         withPluginCaller(source, actor, run, undefined, owner, {
@@ -190,23 +196,28 @@ describe('portfolio view binding', () => {
     afterEach(() => {
         jest.restoreAllMocks()
     })
+    function session() {
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actor.userId)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(actor.tenantId)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
+        const granted = jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
+        const principal = jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
+        return { granted, principal }
+    }
+
     function report(hostProjectId?: string) {
         const { root, views, invoke } = fixture(hostProjectId)
         const read = jest.fn()
         const method = capabilityMethodFor(ProjectPipelinePortfolioRuntimeCapability)
         @RuntimeCapabilityProvider(ProjectPipelinePortfolioRuntimeCapability)
         class Report {
-            @method({ access: 'read', maxArgs: 2 })
+            @method({ access: 'read', maxArgs: 2, permissions: [AIPermissionsEnum.XPERT_PROJECT_VIEW] })
             read(...args: unknown[]) {
                 return read(...args)
             }
         }
         root.register(ProjectPipelinePortfolioRuntimeCapability.id, new Report())
-        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actor.userId)
-        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(actor.tenantId)
-        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
-        const granted = jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
-        const principal = jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
+        const { granted, principal } = session()
         const call = (a = actor, ids = [projectId]) =>
             invoke(() =>
                 views
@@ -219,6 +230,49 @@ describe('portfolio view binding', () => {
             )
         return { call, read, granted, principal }
     }
+    it('intersects a registered plugin grant and live user permission on the actual portfolio service', async () => {
+        const key = ProjectPipelinePortfolioRuntimeCapability
+        const grant = { type: 'runtime' as const, capability: key.id, operations: ['read'] }
+        const transaction = jest.fn().mockResolvedValue({})
+        const service = Object.create(ProjectPipelinePortfolioService.prototype, {
+            instances: { value: { manager: { transaction } } }
+        })
+        const rolePermission = { permission: AIPermissionsEnum.XPERT_PROJECT_VIEW, enabled: true }
+        const request = Object.assign(new IncomingMessage(new Socket()), {
+            user: { ...interactive, role: { rolePermissions: [rolePermission] } },
+            headers: { 'organization-id': actor.organizationId, 'x-scope-level': 'organization' }
+        })
+        await als.run(new RequestContext(request, new ServerResponse(request), 'test'), async () => {
+            for (const permissions of [
+                [],
+                [{ ...grant, capability: key.id + '.other' }],
+                [{ ...grant, operations: ['write'] }]
+            ]) {
+                const { root, invoke, views } = fixture(undefined, permissions)
+                root.register(key.id, service)
+                invoke(() => expect(views.create().capabilities.get(key)).toBeUndefined())
+            }
+            const { root, invoke, views } = fixture(undefined, [grant])
+            root.register(key.id, service)
+            await invoke(async () => {
+                const api = views.create().capabilities.require(key)
+                const read = () =>
+                    api.read(actor, {
+                        projectIds: [projectId],
+                        window: { from: '2026-01-01T00:00:00.000Z', to: '2026-01-02T00:00:00.000Z' }
+                    })
+                rolePermission.enabled = false
+                expect(read).toThrow(expect.objectContaining({ status: 403 }))
+                expect(transaction).not.toHaveBeenCalled()
+                rolePermission.enabled = true
+                await read()
+                rolePermission.enabled = false
+                expect(read).toThrow(expect.objectContaining({ status: 403 }))
+                expect(transaction).toHaveBeenCalledTimes(1)
+            })
+        })
+    })
+
     it('supplies a fresh trusted actor and validates the whole selection before reading', () => {
         const { call, read } = report()
         for (const field of ['userId', 'tenantId', 'organizationId'])

@@ -6,6 +6,7 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import {
     aggregatePipelineAnalytics,
+    AIPermissionsEnum,
     pipelineAnalyticsFacts,
     type ProjectPipelinePortfolio,
     type ProjectPipelinePortfolioInput
@@ -33,7 +34,7 @@ export class ProjectPipelinePortfolioService implements ProjectPipelinePortfolio
         private readonly analytics: ProjectPipelineAnalyticsService
     ) {}
 
-    @CapabilityMethod({ access: 'read', maxArgs: 2 })
+    @CapabilityMethod({ access: 'read', maxArgs: 2, permissions: [AIPermissionsEnum.XPERT_PROJECT_VIEW] })
     async read(actor: ProjectAccessActor, input: ProjectPipelinePortfolioInput): Promise<ProjectPipelinePortfolio> {
         return this.instances.manager.transaction('REPEATABLE READ', async (manager) => {
             const clock: Array<{ snapshotAt: Date }> = await manager.query('SELECT clock_timestamp() AS "snapshotAt"')

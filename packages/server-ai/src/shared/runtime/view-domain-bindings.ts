@@ -1,7 +1,8 @@
 import { ForbiddenException } from '@nestjs/common'
-import { capabilityMethodsOf, ViewOperations } from '@xpert-ai/server-core'
+import { ViewOperations } from '@xpert-ai/server-core'
 import type { RuntimeCapabilityKey } from '@xpert-ai/plugin-sdk'
 import type { CapabilityBinding, CapabilityScope } from './capability-binding-registry'
+import { RuntimeCapabilityAuthorizer } from './runtime-capability-authorizer'
 import { viewHostProjectId } from './view-identity'
 import { boundOperations } from './view-middleware-lease'
 
@@ -61,15 +62,17 @@ export function bindView(scope: CapabilityScope, domain: ViewBinding) {
     )
         return
     const provider = scope.parent.get<object>(scope.id)
-    const methods = provider && capabilityMethodsOf(provider, scope.id)
-    if (!methods) {
+    // Resource callbacks carry the resource provider's narrowed grant, not the outer plugin's grant.
+    const grants = scope.permission ? [scope.permission] : scope.chain[0].runtimePermissions
+    const authorizer = provider && RuntimeCapabilityAuthorizer.forProvider(scope.chain[0], provider, scope.id, grants)
+    if (!authorizer) {
         if (domain.required) throw new ForbiddenException()
         return
     }
     const action =
         !!view.actionKey &&
         (view.operation === ViewOperations.ExecuteAction || view.operation === ViewOperations.ExecuteFileAction)
-    const allowed = [...methods].filter(([path]) => !scope.permission || scope.permission.operations.includes(path))
+    const allowed = [...authorizer.methods()]
     const writable = (path: string) => action || (view.operation === 'file' && domain.download?.includes(path))
     if (!allowed.some(([path, method]) => method.access === 'read' || writable(path))) return
     const adapted = domain.adapt ? domain.adapt(scope, action) : { source: provider }
@@ -120,7 +123,10 @@ export function bindView(scope: CapabilityScope, domain: ViewBinding) {
         if (override) {
             if (typeof override.value !== 'function') continue
             const target = group ? (groups[group] ??= {}) : api
-            target[name] = override.value
+            target[name] = (...args: unknown[]) => {
+                authorizer.assertAllowed(path)
+                return Reflect.apply(override.value, adapted.guarded, args)
+            }
             continue
         }
         const receiver =
@@ -131,6 +137,7 @@ export function bindView(scope: CapabilityScope, domain: ViewBinding) {
         const target = group ? (groups[group] ??= {}) : api
         const call = (...args: unknown[]) => Reflect.apply(method, receiver, args)
         target[name] = guard((...args: unknown[]) => {
+            authorizer.assertAllowed(path)
             const input = maxArgs === undefined ? args : args.slice(0, maxArgs)
             if (domain.invoke) return domain.invoke(scope, path, input, call)
             checkActor(input[0])
