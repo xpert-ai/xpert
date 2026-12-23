@@ -1,5 +1,13 @@
 # @xpert-ai/contracts
 
+## 3.44.3
+
+### Patch Changes
+
+- 90b8118: Upgrade the ChatKit packages to 0.34.0 for Workbench URL starters, permissioned
+  terminal navigation and live subagent transcript updates. Include the new
+  conversation recovery and project access behavior in the application images.
+
 ## 3.44.2
 
 ### Patch Changes

@@ -1,5 +1,20 @@
 # @xpert-ai/desktop
 
+## 0.7.3
+
+### Patch Changes
+
+- 396bb3c: Open Sharing & access from assistant menus in Cloud and Desktop. Review inherited access and save member and group grants independently of draft publication using the same editor as organization apps. Workspace managers can share experts with active members without joining the organization directory. Explicitly suspended memberships remain blocked, and permission denials are shown separately from loading failures.
+
+  Manage web app access, DingTalk, previews, QR codes, embeds, the API and scoped keys from the same assistant settings view. Duplicate assistants and export or replace saved drafts with revision checks, independently of publication.
+
+- 90b8118: Upgrade the ChatKit packages to 0.34.0 for Workbench URL starters, permissioned
+  terminal navigation and live subagent transcript updates. Include the new
+  conversation recovery and project access behavior in the application images.
+- Updated dependencies [90b8118]
+  - @xpert-ai/contracts@3.44.3
+  - @xpert-ai/desktop-protocol@0.5.17
+
 ## 0.7.2
 
 ### Patch Changes
