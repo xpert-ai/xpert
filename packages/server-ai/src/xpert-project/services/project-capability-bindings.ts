@@ -29,17 +29,33 @@ function bindAccess(scope: CapabilityScope) {
     if (!service || !bind) return denied()
     const { view } = scope.chain[0]
     const access = bind(scope.chain)
+    const restrictProject = ([value]: unknown[], method: string) => {
+        if (!value || typeof value !== 'object') return denied()
+        const input = { ...value }
+        const ids = 'projectIds' in input ? input.projectIds : undefined
+        const id =
+            method === 'listReadable'
+                ? Array.isArray(ids) && ids.length === 1 && ids[0]
+                : 'projectId' in input && input.projectId
+        if (typeof id !== 'string' || !id || (scope.resource?.projectId && id !== scope.resource.projectId))
+            return denied()
+        return [method === 'listReadable' ? { ...input, projectIds: [id] } : input]
+    }
+    let api = access
     if (scope.permission?.assistantProjects && view) {
         const { hostId, hostType } = view.context
         const list = access.listReadable
-        const picker = inheritCapabilityMethods(service, {
+        api = {
             ...access,
             listReadable: (input: Parameters<ProjectAccessApi['listReadable']>[0]) =>
                 hostType === 'agent' ? list({ ...input, filter: { ...input.filter, assistantId: hostId } }) : denied()
-        })
-        return bindCapabilityMethods(scope, picker)
+        }
     }
-    return bindCapabilityMethods(scope, inheritCapabilityMethods(service, access))
+    return bindCapabilityMethods(
+        scope,
+        inheritCapabilityMethods(service, api),
+        scope.resource ? restrictProject : undefined
+    )
 }
 
 // Pipeline operations take an actor and project only. File/configuration APIs additionally need their own payload.
@@ -100,6 +116,19 @@ export function createProjectCapabilityBindings(): CapabilityBinding {
                         )
                             return denied()
                         return [{ ...context, xpertId: hostId, projectId: project ?? context.projectId }]
+                    }
+                    if (scope.resource) {
+                        const { resource } = scope
+                        if (!('path' in resource) || !context || typeof context !== 'object') return denied()
+                        const input = { ...context }
+                        const trusted = pipelineContext(input, scope.chain)
+                        if (
+                            trusted.projectId !== resource.projectId ||
+                            !('path' in input) ||
+                            input.path !== resource.path
+                        )
+                            return denied()
+                        return [{ ...input, ...trusted }]
                     }
                     const trusted = pipelineContext(context, scope.chain)
                     if (

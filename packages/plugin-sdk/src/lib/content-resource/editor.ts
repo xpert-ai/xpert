@@ -1,3 +1,4 @@
+import type { RuntimeCapabilityReader } from '../core/runtime-capability'
 import { applyDecorators, Injectable, SetMetadata } from '@nestjs/common'
 import { DiscoveryService, Reflector } from '@nestjs/core'
 import type {
@@ -60,15 +61,19 @@ export type ContentEditorFile = (Omit<ContentDocumentScope, 'actor'> | { assista
 }
 /** Resource owner supplies current identity/location and owns atomic versions, independent of format. */
 export interface ContentResourceEditor {
-  describe(input: ContentSourceInput): Promise<ContentEditorFile>
+  describe(input: ContentSourceInput, runtime?: RuntimeCapabilityReader): Promise<ContentEditorFile>
   files?: {
-    read(input: ContentSourceInput): Promise<{ buffer: Buffer; revision: string; sequence?: number }>
+    read(
+      input: ContentSourceInput,
+      runtime?: RuntimeCapabilityReader
+    ): Promise<{ buffer: Buffer; revision: string; sequence?: number }>
     write(
-      input: ContentSourceInput & { buffer: Buffer; expectedRevision: string }
+      input: ContentSourceInput & { buffer: Buffer; expectedRevision: string },
+      runtime?: RuntimeCapabilityReader
     ): Promise<{ revision: string; sequence?: number }>
   }
   /** Presence and revision notifications only; file bytes remain owned by the CAS writer above. */
-  createSession?(input: ContentSourceInput): Promise<CollaborationSessionDescriptor>
+  createSession?(input: ContentSourceInput, runtime?: RuntimeCapabilityReader): Promise<CollaborationSessionDescriptor>
 }
 export type ContentEditorInput = ContentDocumentScope & { source: ContentResourceReference; editorKey?: string }
 export type ContentFileEditorInput = ContentFileScope & { path: string; editorKey?: string }

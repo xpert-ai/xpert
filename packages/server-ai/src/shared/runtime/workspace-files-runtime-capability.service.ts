@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from './capability-method'
 import { WorkspaceRuntimeAccessService } from '../../xpert-workspace/runtime/workspace-runtime-access.service'
 import { ProjectAccessRuntimeService } from '../../xpert-project/services/project-access-runtime.service'
 import { checkedWorkspacePath, readWorkspaceFile } from '../volume/workspace-file-io'
@@ -38,6 +39,9 @@ import {
     WorkspaceRuntimeWriteInput,
     WorkspaceFileReference,
     WorkspaceFilesApi,
+    ArtifactContentRuntimeCapability,
+    XPERT_RUNTIME_CAPABILITIES_TOKEN,
+    type RuntimeCapabilityRegistry,
     WorkspaceFilesRuntimeCapability,
     WorkspaceUnderstandFileInput,
     WorkspaceUnderstoodFile,
@@ -85,11 +89,8 @@ import {
 import { createWorkspaceAppData, authorizeAssistantWorkspace } from './workspace-files-app-data'
 import { assertPublicWorkspacePath } from '../volume/workspace-managed-path'
 import { RuntimeCapabilityProvider } from './runtime-capability-provider.decorator'
-import {
-    ArtifactContentRuntimeCapability,
-    XPERT_RUNTIME_CAPABILITIES_TOKEN,
-    type RuntimeCapabilityRegistry
-} from '@xpert-ai/plugin-sdk'
+
+const CapabilityMethod = capabilityMethodFor(WorkspaceFilesRuntimeCapability)
 
 const WORKSPACE_FILES_SOURCE = 'platform.workspace.files'
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -215,6 +216,7 @@ export class WorkspaceFilesRuntimeCapabilityService implements WorkspaceFilesApi
         )
     }
 
+    @CapabilityMethod({ access: 'write', resource: ['write'] })
     async uploadBuffer(input: WorkspaceUploadBufferInput): Promise<WorkspaceFile> {
         return this.withWorkspaceScope(input, 'write', (scope) => this.upload(input, scope))
     }

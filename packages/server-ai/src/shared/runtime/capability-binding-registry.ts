@@ -1,8 +1,19 @@
+import { resourcePermission } from './capability-method'
 import { boundOperations } from './view-middleware-lease'
 import type { PluginCallerChain } from '@xpert-ai/server-core'
 import type { RuntimeCapabilityReader, RuntimePermission } from '@xpert-ai/plugin-sdk'
 
+/** Authorization for one resource callback. Each invocation gets its own bindings. */
+export type ResourceScope = Readonly<
+    { projectId?: string | null } & (
+        | { operation: 'describe' }
+        | { operation: 'read' | 'write'; path: string; resourceId: string }
+        | { operation: 'session'; resourceId: string }
+    )
+>
+
 export interface CapabilityScope {
+    readonly resource?: ResourceScope
     readonly id: string
     readonly permission?: RuntimePermission
     readonly parent: RuntimeCapabilityReader
@@ -36,6 +47,13 @@ export class CapabilityBindingRegistry {
 
     forId(id: string) {
         return this.bindings.find((entry) => owns(entry.namespace, id))
+    }
+
+    bind(scope: CapabilityScope) {
+        const policy = this.forId(scope.id)
+        if (!policy || !scope.resource) return policy?.bind(scope)
+        const permission = resourcePermission(scope)
+        return permission && policy.bind({ ...scope, permission })
     }
 }
 

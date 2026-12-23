@@ -1,8 +1,12 @@
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import {
     ownsCapabilityProvider,
+    providerOrigin,
+    registeredOrigin,
     pluginCallers,
     requirePluginCallers,
+    ViewOperations,
+    type PluginCallerChain,
     type ViewRuntimeFactory
 } from '@xpert-ai/server-core'
 import {
@@ -13,17 +17,14 @@ import {
     type XpertViewProviderRuntime,
     type RuntimeCapabilityKey,
     type RuntimeCapabilityReader,
+    type RuntimePermission,
+    type StrategySource,
     type RuntimeCapabilityRegistry
 } from '@xpert-ai/plugin-sdk'
 import { boundOperations, checkMiddlewareCaller } from './view-middleware-lease'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { RUNTIME_ROOT } from './runtime-root'
-import {
-    CapabilityBindingRegistry,
-    scopedOperations,
-    type CapabilityScope,
-    type CapabilityBinding
-} from './capability-binding-registry'
+import { CapabilityBindingRegistry, scopedOperations, type ResourceScope } from './capability-binding-registry'
 
 function denied(): never {
     throw new ForbiddenException()
@@ -64,17 +65,6 @@ function reader(get: RuntimeCapabilityReader['get']): RuntimeCapabilityReader {
         has: <T>(key: RuntimeCapabilityKey<T> | string) => get(key) !== undefined,
         require: <T>(key: RuntimeCapabilityKey<T> | string) => get(key) ?? denied()
     })
-}
-
-function bind<T>(
-    policy: CapabilityBinding,
-    scope: CapabilityScope,
-    bound: DefaultRuntimeCapabilityRegistry
-): T | undefined {
-    const api = policy.bind(scope)
-    if (!api) return undefined
-    bound.register(scope.id, Object.freeze(api))
-    return bound.get<T>(scope.id)
 }
 
 // Standalone document callbacks (socket and retry) have no middleware context.
@@ -140,38 +130,91 @@ export class ScopedViewRuntimeFactory implements ViewRuntimeFactory {
         return Object.freeze({ ...scoped, register: denied })
     }
 
+    static async forProvider<P extends object, T>(
+        views: ScopedViewRuntimeFactory | undefined,
+        registry: { getSource(provider: P): StrategySource },
+        provider: P,
+        call: ResourceScope,
+        run: (...runtime: [RuntimeCapabilityReader?]) => T
+    ): Promise<Awaited<T>> {
+        if (!pluginCallers().length) return await run()
+        const chain = requirePluginCallers()
+        const view = chain[0].view
+        if (!views || chain.length !== 1 || !view || view.restricted) return denied()
+        if (call.operation === 'write' || call.operation === 'session') {
+            if (
+                !view.actionKey ||
+                (view.operation !== ViewOperations.ExecuteAction && view.operation !== ViewOperations.ExecuteFileAction)
+            )
+                return denied()
+        }
+        const validate = providerOrigin(provider, registry.getSource(provider))
+        if (!validate) return await run()
+        validate()
+        const origin = registeredOrigin(validate) ?? denied()
+        const project = view.context.hostType === 'project' ? view.context.hostId : view.context.runtimeScope?.projectId
+        if (project && call.projectId && project !== call.projectId) return denied()
+        if (call.operation !== 'describe' && !(call.projectId ?? project)) return denied()
+        let active = true
+        const check = () => {
+            if (!active) denied()
+            checkMiddlewareCaller(chain)
+            validate()
+        }
+        const resource = Object.freeze({ ...call, projectId: call.projectId ?? project })
+        const caps = views.#capabilities(chain, check, origin.runtimePermissions, resource)
+        try {
+            const result = await run(caps)
+            check()
+            return result
+        } finally {
+            active = false
+        }
+    }
+
     create() {
         const chain = requirePluginCallers()
         const existing = this.#views.get(chain)
         if (existing) return existing
         const check = () => checkMiddlewareCaller(chain)
+        const capabilities = this.#capabilities(chain, check, chain[0].runtimePermissions)
+        const view = Object.freeze({ capabilities })
+        this.#views.set(chain, view)
+        return view
+    }
+
+    #capabilities(
+        chain: PluginCallerChain,
+        check: () => void,
+        runtimePermissions: readonly RuntimePermission[] | undefined,
+        resource?: ResourceScope
+    ): RuntimeCapabilityReader {
         const local = new DefaultRuntimeCapabilityRegistry()
-        const capabilities = reader(<T>(key: RuntimeCapabilityKey<T> | string): T | undefined => {
+        return reader(<T>(key: RuntimeCapabilityKey<T> | string): T | undefined => {
             check()
             const id = idOf(key)
             if (isFactory(id)) return undefined
-            if (!local.has(id)) {
-                const { runtimePermissions, view } = chain[0]
+            if (local.has(id)) return local.get<T>(id)
+            if (id.startsWith('platform.')) {
+                const { view } = chain[0]
                 const permission = runtimePermissions?.find((item) => item.capability === id)
                 if (
-                    id.startsWith('platform.') &&
-                    (!view ||
-                        view.restricted ||
-                        chain.length !== 1 ||
-                        (runtimePermissions && !permission?.operations.length))
+                    !view ||
+                    view.restricted ||
+                    chain.length !== 1 ||
+                    (runtimePermissions && !permission?.operations.length)
                 )
                     return undefined
-                const policy = this.#bindings.forId(id)
-                if (policy) return bind<T>(policy, { id, parent: this.#root, chain, check, permission }, local)
-                if (id.startsWith('platform.')) return undefined
+                const api = this.#bindings.bind({ id, parent: this.#root, chain, check, permission, resource })
+                if (!api) return undefined
+                local.register(id, Object.freeze(api))
+            } else {
+                if (resource) return undefined
                 const service = this.#root.get(id)
                 if (!service || typeof service !== 'object' || !ownsCapabilityProvider(chain, service)) return undefined
                 local.register(id, scopedOperations(service, check))
             }
             return local.get<T>(id)
         })
-        const view = Object.freeze({ capabilities })
-        this.#views.set(chain, view)
-        return view
     }
 }

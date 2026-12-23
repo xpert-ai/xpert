@@ -1,4 +1,7 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { capabilityMethodFor } from '../shared/runtime/capability-method'
+import { VIEW_RUNTIME_FACTORY } from '@xpert-ai/server-core'
+import { ScopedViewRuntimeFactory } from '../shared/runtime/caller-capabilities'
+import { BadRequestException, Inject, Injectable } from '@nestjs/common'
 import { t } from 'i18next'
 import { CONTENT_CATALOG_PROVIDER } from '@xpert-ai/contracts'
 import {
@@ -19,6 +22,8 @@ import { ContentResourceService } from './content-resource.service'
 import { ContentDocumentAccess } from './documents/document-access.service'
 import { ContentFileEditors } from './content-file-editors.service'
 
+const CapabilityMethod = capabilityMethodFor(ContentEditorsRuntimeCapability)
+
 /** The platform routes metadata and bytes; concrete edit semantics stay in the editor plugin. */
 @Injectable()
 @RuntimeCapabilityProvider(ContentEditorsRuntimeCapability)
@@ -29,7 +34,8 @@ export class ContentEditorsService implements ContentEditorsApi {
         private readonly providers: ContentResourceProviderRegistry,
         private readonly access: ContentDocumentAccess,
         private readonly defaults: ContentEditorPreferences,
-        private readonly workspace: ContentFileEditors
+        private readonly workspace: ContentFileEditors,
+        @Inject(VIEW_RUNTIME_FACTORY) private readonly views?: ScopedViewRuntimeFactory
     ) {}
     preferences(input: Parameters<ContentEditorsApi['preferences']>[0]) {
         return this.defaults.get(input)
@@ -37,6 +43,7 @@ export class ContentEditorsService implements ContentEditorsApi {
     setPreference(input: Parameters<ContentEditorsApi['setPreference']>[0]) {
         return this.defaults.set(input)
     }
+    @CapabilityMethod({ access: 'read', resource: ['describe', 'read', 'write', 'session'] })
     async list(scope: Parameters<ContentEditorsApi['list']>[0]) {
         await this.access.check(scope)
         return this.editors.listRegistrations(scope.actor.organizationId).map(({ strategy }) => strategy.descriptor)
@@ -51,24 +58,41 @@ export class ContentEditorsService implements ContentEditorsApi {
     }
     private async authorized(input: ContentEditorInput, write = false, provider?: IContentResourceProvider) {
         const permissions = await this.access.check(input, write)
+        // A reload or organization override must not transfer a decision to a new provider.
+        const current = () => {
+            try {
+                return this.providers.get(input.source.providerKey, input.actor.organizationId)
+            } catch {
+                return this.access.denied()
+            }
+        }
+        const owner = provider ?? current()
         const resource = await this.resources.authorize({
             ...input.source,
             actor: input.actor,
             operation: write ? 'write' : 'read'
         })
-        const source = (provider ?? this.providers.get(input.source.providerKey, input.actor.organizationId)).editor
+        const source = owner.editor
         if (!source) throw this.unavailable()
+        if (owner !== current()) this.access.denied()
         const scope = {
             actor: input.actor,
             projectId: input.projectId,
             assistantId: input.assistantId,
             sourceResourceId: input.source.resourceId
         }
-        const file = await source.describe(scope)
+        const file = await ScopedViewRuntimeFactory.forProvider(
+            this.views,
+            this.providers,
+            owner,
+            { operation: 'describe', projectId: scope.projectId },
+            (...runtime) => source.describe(scope, ...runtime)
+        )
         if (file.projectId !== input.projectId) this.access.denied()
         const editor = this.editors.get(file.editorKey, input.actor.organizationId)
         const registration = editor.descriptor
         return {
+            owner,
             source,
             scope,
             editor,
@@ -141,9 +165,20 @@ export class ContentEditorsService implements ContentEditorsApi {
         return (await this.authorized(input, false, provider)).result
     }
     async read(input: ContentEditorInput) {
-        const { source, scope, editor, result } = await this.authorized(input)
+        const { owner, source, scope, editor, result } = await this.authorized(input)
         if (!source.files || !isFileContentEditor(editor)) throw this.unavailable()
-        const file = await source.files.read(scope)
+        const file = await ScopedViewRuntimeFactory.forProvider(
+            this.views,
+            this.providers,
+            owner,
+            {
+                operation: 'read',
+                projectId: scope.projectId,
+                path: result.file.path,
+                resourceId: scope.sourceResourceId
+            },
+            (...runtime) => source.files!.read(scope, ...runtime)
+        )
         await editor.validateFile(file.buffer)
         return {
             ...result,
@@ -173,16 +208,37 @@ export class ContentEditorsService implements ContentEditorsApi {
         return this.workspace.write(input)
     }
     async createSession(input: ContentEditorInput) {
-        const { source, scope } = await this.authorized(input)
+        const { owner, source, scope } = await this.authorized(input)
         if (!source.createSession) throw this.unavailable()
-        return source.createSession(scope)
+        return ScopedViewRuntimeFactory.forProvider(
+            this.views,
+            this.providers,
+            owner,
+            { operation: 'session', projectId: scope.projectId, resourceId: scope.sourceResourceId },
+            (...runtime) => source.createSession!(scope, ...runtime)
+        )
     }
     async write(input: Parameters<ContentEditorsApi['write']>[0]) {
-        const { source, scope, editor, result } = await this.authorized(input, true)
+        const { owner, source, scope, editor, result } = await this.authorized(input, true)
         if (!result.canWrite) this.access.denied()
         if (!source.files || !isFileContentEditor(editor)) throw this.unavailable()
         await editor.validateFile(input.buffer)
-        return source.files.write({ ...scope, buffer: input.buffer, expectedRevision: input.expectedRevision })
+        return ScopedViewRuntimeFactory.forProvider(
+            this.views,
+            this.providers,
+            owner,
+            {
+                operation: 'write',
+                projectId: scope.projectId,
+                path: result.file.path,
+                resourceId: scope.sourceResourceId
+            },
+            (...runtime) =>
+                source.files!.write(
+                    { ...scope, buffer: input.buffer, expectedRevision: input.expectedRevision },
+                    ...runtime
+                )
+        )
     }
     private unavailable() {
         return new BadRequestException(t('server-ai:Error.ContentEditorUnavailable'))

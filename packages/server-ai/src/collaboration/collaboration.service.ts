@@ -1,4 +1,6 @@
-import { withDocumentFiles } from '../shared/runtime/caller-capabilities'
+import { capabilityMethodFor } from '../shared/runtime/capability-method'
+import type { CollaborationRuntimeDefaults } from './resource-collaboration'
+import { ScopedViewRuntimeFactory, withDocumentFiles } from '../shared/runtime/caller-capabilities'
 import { WorkspaceFilesRuntimeCapabilityService } from '../shared/runtime/workspace-files-runtime-capability.service'
 import {
     toRecord,
@@ -48,6 +50,8 @@ import {
     type CollaborationDocumentRecord,
     type CollaborationDocumentState,
     type CollaborationPresencePatch,
+    type CollaborationProvider,
+    type RuntimeCapabilityReader,
     type CollaborationProviderContext,
     type CollaborationRuntimeActor,
     type CollaborationScope,
@@ -63,7 +67,7 @@ import {
     RequestContext,
     type UpsertVirtualPresenceInput
 } from '@xpert-ai/plugin-sdk'
-import { closeRedisSubscriber, REDIS_CLIENT } from '@xpert-ai/server-core'
+import { VIEW_RUNTIME_FACTORY, closeRedisSubscriber, REDIS_CLIENT } from '@xpert-ai/server-core'
 import type { RedisClientType } from 'redis'
 import { Repository } from 'typeorm'
 import * as Y from 'yjs'
@@ -73,6 +77,7 @@ import { optionalBase64, optionalText, positiveInteger, requiredText } from './c
 import { runWithCapturedRequestContext } from '../shared/request-context'
 import { decodeDocument, encodeDocument, parseBase64 } from './collaboration-state'
 
+const CapabilityMethod = capabilityMethodFor(CollaborationRuntimeCapability)
 const SESSION_TTL_SECONDS = 600
 const PRESENCE_TTL_SECONDS = 30
 const PRESENCE_STALE_MS = 15_000
@@ -85,13 +90,7 @@ const COLLABORATION_NAMESPACE = '/api/collaboration'
 const BROADCAST_CHANNEL = 'xpert:collaboration:broadcast'
 const MATERIALIZATION_PLUGIN = '@xpert-ai/platform'
 
-/** Identity and scope inherited by a runtime-scoped Collaboration API instance. */
-export type CollaborationRuntimeDefaults = CollaborationScope & {
-    conversationId?: string | null
-    agentKey?: string | null
-    xpertName?: string | null
-    executionId?: string | null
-}
+export type { CollaborationRuntimeDefaults } from './resource-collaboration'
 
 /** Server-side session record; only the hash of `clientKey` is retained. */
 export type CollaborationSession = CollaborationScope & {
@@ -135,7 +134,8 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
         @Optional() @Inject(REDIS_CLIENT) private readonly redis?: RedisClientType,
         @Optional() @Inject(MANAGED_QUEUE_SERVICE_TOKEN) private readonly queue?: ManagedQueueService,
         @Inject(WorkspaceFilesRuntimeCapabilityService)
-        private readonly files?: Pick<WorkspaceFilesRuntimeCapabilityService, 'createScopedApi'>
+        private readonly files?: Pick<WorkspaceFilesRuntimeCapabilityService, 'createScopedApi'>,
+        @Inject(VIEW_RUNTIME_FACTORY) private readonly views?: ScopedViewRuntimeFactory
     ) {}
 
     /** Start a dedicated subscriber so broadcasts reach gateways on every API node. */
@@ -181,10 +181,12 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
         }
     }
 
+    @CapabilityMethod({ access: 'write', resource: ['write'] })
     notifyRevision(input: GetCollaborationDocumentInput) {
         return this.notifyRevisionWithScope(input, this.resolveScope({}))
     }
 
+    @CapabilityMethod({ access: 'write', resource: ['session'] })
     ensureDocument(input: EnsureCollaborationDocumentInput) {
         return this.api.ensureDocument(input)
     }
@@ -200,6 +202,7 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
     applyUpdate(input: ApplyCollaborationUpdateInput) {
         return this.api.applyUpdate(input)
     }
+    @CapabilityMethod({ access: 'write', resource: ['session'] })
     createSession(input: CreateCollaborationSessionInput) {
         return this.api.createSession(input)
     }
@@ -259,9 +262,8 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
         const provider = this.providers.get(document.providerKey, scope.organizationId ?? undefined)
         if (document.engine !== 'operations' || provider.engine !== 'operations')
             throw new BadRequestException(t('server-ai:Error.CollaborationEngineMismatch'))
-        const revision = await provider.getRevision(
-            providerContext(document.providerKey, document.resourceId, scope, 'read', document.id)
-        )
+        const context = providerContext(document.providerKey, document.resourceId, scope, 'read', document.id)
+        const revision = await this.callProvider(provider, context, provider.getRevision)
         if (!Number.isSafeInteger(revision) || revision < 0)
             throw new BadRequestException(t('server-ai:Error.CollaborationInvalidRevision'))
         await this.authorize(document, scope, 'read')
@@ -350,6 +352,17 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
         if (!ready) throw new Error(document.lastMaterializationError ?? t('server-ai:Error.ContentProjectionFailed'))
     }
 
+    private callProvider<T>(
+        provider: CollaborationProvider,
+        context: CollaborationProviderContext,
+        method: (context: CollaborationProviderContext, runtime?: RuntimeCapabilityReader) => T
+    ) {
+        const run = method.bind(provider, context)
+        if (provider.engine !== 'operations') return run()
+        const call = { operation: 'describe' as const, projectId: context.projectId }
+        return ScopedViewRuntimeFactory.forProvider(this.views, this.providers, provider, call, run)
+    }
+
     private withDocumentFiles<T>(scope: CollaborationScope, run: () => T) {
         return withDocumentFiles(
             () => (scope.xpertId || scope.projectId ? this.files?.createScopedApi(scope) : undefined),
@@ -369,14 +382,16 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
         }
         const provider = this.providers.get(providerKey, scope.organizationId ?? undefined)
         const context = providerContext(providerKey, resourceId, scope, 'initialize')
-        if (!(await this.withDocumentFiles(scope, () => provider.authorize(context))))
-            throw new ForbiddenException('Collaboration document access was denied.')
+        const allowed = await this.withDocumentFiles(scope, () =>
+            this.callProvider(provider, context, provider.authorize)
+        )
+        if (!allowed) throw new ForbiddenException('Collaboration document access was denied.')
         const initialized =
             provider.engine === 'operations'
                 ? {
                       stateBase64: '',
                       schemaVersion: provider.schemaVersion,
-                      initialSequence: await provider.getRevision(context),
+                      initialSequence: await this.callProvider(provider, context, provider.getRevision),
                       metadata: null
                   }
                 : await this.withDocumentFiles(scope, () => provider.initializeDocument(context))
@@ -763,7 +778,9 @@ export class CollaborationService implements CollaborationApi, OnModuleInit, OnM
     ) {
         const provider = this.providers.get(document.providerKey, scope.organizationId ?? undefined)
         const context = providerContext(document.providerKey, document.resourceId, scope, operation, document.id, actor)
-        const allowed = await this.withDocumentFiles(scope, () => provider.authorize(context))
+        const allowed = await this.withDocumentFiles(scope, () =>
+            this.callProvider(provider, context, provider.authorize)
+        )
         if (!allowed) throw new ForbiddenException('Collaboration document access was denied.')
     }
 

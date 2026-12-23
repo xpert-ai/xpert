@@ -11,7 +11,7 @@ const CapabilityMethod = capabilityMethodFor(key)
 
 @RuntimeCapabilityProvider(key)
 class Provider {
-    @CapabilityMethod({ access: 'read' })
+    @CapabilityMethod({ access: 'read', resource: ['read', 'write'] })
     read() {
         return 'provider'
     }
@@ -73,6 +73,33 @@ describe('host method declarations', () => {
         expect(bindCapabilityMethods(scope(), api, undefined, (_, access) => access === 'write')).toBeUndefined()
         const write = bindCapabilityMethods(scope(), new Provider(), undefined, (_, access) => access === 'write')!
         expect(bindCapabilityMethods(scope(), write)).toBeUndefined()
+    })
+
+    it('preserves resource restrictions through scoped adapters without changing ordinary View exposure', () => {
+        const adapter = inheritCapabilityMethods(new Provider(), { read: () => 'scoped', write: jest.fn() })
+        const ctx = scope()
+        const resource = { operation: 'write' as const, projectId: 'project', path: 'file', resourceId: 'resource' }
+        const ordinary = bindCapabilityMethods(ctx, adapter, undefined, () => true)!
+        const delegated = bindCapabilityMethods({ ...ctx, resource }, adapter, undefined, () => true)!
+        expect(ordinary.write).toBeDefined()
+        expect(delegated.read()).toBe('scoped')
+        expect(delegated.write).toBeUndefined()
+        expect(bindCapabilityMethods({ ...ctx, resource: { operation: 'describe' } }, adapter)).toBeUndefined()
+    })
+
+    it('does not expose write methods during read callbacks even with a mistaken annotation', () => {
+        @RuntimeCapabilityProvider(key)
+        class Unsafe {
+            @CapabilityMethod({ access: 'write', resource: ['read'] })
+            write() {
+                return 'update'
+            }
+            read() {
+                return 'read'
+            }
+        }
+        const resource = { operation: 'read' as const, projectId: 'project', path: 'file', resourceId: 'resource' }
+        expect(bindCapabilityMethods({ ...scope(), resource }, new Unsafe(), undefined, () => true)).toBeUndefined()
     })
 
     it('rejects conflicting declarations and invalid argument limits at definition time', () => {

@@ -1,3 +1,4 @@
+import { capabilityMethodFor } from '../../shared/runtime/capability-method'
 import { Inject, Injectable } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import {
@@ -50,6 +51,8 @@ import {
 import { RuntimeCapabilityProvider } from '../../shared/runtime/runtime-capability-provider.decorator'
 import { KnowledgeUploadSessionsService } from './knowledge-upload-sessions.service'
 
+const CapabilityMethod = capabilityMethodFor(KnowledgebaseDocumentsRuntimeCapability)
+
 @Injectable()
 @RuntimeCapabilityProvider(KnowledgebaseDocumentsRuntimeCapability)
 export class KnowledgebaseDocumentsRuntimeService implements KnowledgebaseDocumentsApi {
@@ -64,6 +67,7 @@ export class KnowledgebaseDocumentsRuntimeService implements KnowledgebaseDocume
         return this.commandBus.execute(new GetKnowledgebaseProcessingOptionsCommand(input))
     }
 
+    @CapabilityMethod({ access: 'write', resource: ['write'] })
     async uploadFile(input: KnowledgebaseUploadFileInput): Promise<KnowledgebaseUploadedFile> {
         return this.commandBus.execute(new UploadKnowledgebaseDocumentFileCommand(input))
     }
@@ -84,10 +88,12 @@ export class KnowledgebaseDocumentsRuntimeService implements KnowledgebaseDocume
         return this.commandBus.execute(new ImportKnowledgebaseArchiveCommand(input))
     }
 
+    @CapabilityMethod({ access: 'write', resource: ['write'] })
     async createDocuments(input: KnowledgebaseCreateDocumentsInput): Promise<KnowledgebaseCreateDocumentsResult> {
         return this.commandBus.execute(new CreateKnowledgebaseDocumentsCommand(input))
     }
 
+    @CapabilityMethod({ access: 'write', resource: ['write'] })
     async startProcessing(input: KnowledgebaseStartProcessingInput): Promise<KnowledgebaseDocumentStatusResult> {
         return this.commandBus.execute(new StartKnowledgebaseDocumentsProcessingCommand(input))
     }
@@ -96,10 +102,12 @@ export class KnowledgebaseDocumentsRuntimeService implements KnowledgebaseDocume
         return this.commandBus.execute(new ReprocessKnowledgebaseDocumentsCommand(input))
     }
 
+    @CapabilityMethod({ access: 'read', resource: ['write'] })
     async getDocumentStatus(input: KnowledgebaseDocumentStatusInput): Promise<KnowledgebaseDocumentStatusResult> {
         return this.commandBus.execute(new GetKnowledgebaseDocumentStatusCommand(input))
     }
 
+    @CapabilityMethod({ access: 'write', resource: ['write'] })
     async deleteDocuments(input: KnowledgebaseDeleteDocumentsInput): Promise<KnowledgebaseDeleteDocumentsResult> {
         return this.commandBus.execute(new DeleteKnowledgebaseDocumentsCommand(input))
     }

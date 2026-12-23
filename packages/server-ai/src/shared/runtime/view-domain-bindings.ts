@@ -32,7 +32,9 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import type { CapabilityBinding, CapabilityScope } from './capability-binding-registry'
 import { boundOperations } from './view-middleware-lease'
-import { bindDiscovery } from './view-content-bindings'
+import { bindDiscovery, resourceEditors } from './view-content-bindings'
+import { resourceSnapshot } from './workspace-files-runtime-scope'
+import { resourceCollaboration } from '../../collaboration/resource-collaboration'
 import type { CollaborationService } from '../../collaboration/collaboration.service'
 import type { WorkspaceFilesRuntimeCapabilityService } from './workspace-files-runtime-capability.service'
 import { viewDatabase } from './view-database'
@@ -183,11 +185,12 @@ const surfaces = new Map<string, { read: readonly string[]; write: readonly stri
 ])
 
 // Derive file and collaboration defaults from the authorized host. The raw binding method is never exported.
-function viewSource({ id, parent, chain }: CapabilityScope): object | undefined {
+function viewSource({ id, parent, chain, resource, permission }: CapabilityScope): object | undefined {
     const { userId, tenantId, organizationId, view } = chain[0]
     const context = view?.context
     if (!context) return undefined
-    const projectId = context.hostType === 'project' ? context.hostId : context.runtimeScope?.projectId
+    const projectId =
+        resource?.projectId ?? (context.hostType === 'project' ? context.hostId : context.runtimeScope?.projectId)
     const defaults = {
         userId,
         tenantId,
@@ -197,16 +200,24 @@ function viewSource({ id, parent, chain }: CapabilityScope): object | undefined 
         xpertId: context.hostType === 'agent' ? context.hostId : undefined,
         conversationId: context.runtimeScope?.conversationId
     }
-    if (id === CollaborationRuntimeCapability.id) return parent.get<CollaborationService>(id)?.createScopedApi(defaults)
+    if (id === CollaborationRuntimeCapability.id) {
+        const api = parent.get<CollaborationService>(id)?.createScopedApi(defaults)
+        return api && resource ? resourceCollaboration(api, resource, permission?.operations ?? []) : api
+    }
     if (id === WorkspaceFilesRuntimeCapability.id) {
         const service = parent.get<WorkspaceFilesRuntimeCapabilityService>(id)
         const files = context.runtimeScope?.workspaceFiles
-        return service?.createScopedApi({
+        const api = service?.createScopedApi({
             ...defaults,
             catalog: files?.catalog,
             scopeId: files?.scopeId,
             isolateByUser: files?.isolateByUser
         })
+        return api && resource ? resourceSnapshot(api, resource) : api
+    }
+    if (resource && id === ContentEditorsRuntimeCapability.id) {
+        const editors = parent.get(ContentEditorsRuntimeCapability)
+        return editors?.list && resourceEditors(editors, resource)
     }
     return parent.get<object>(id)
 }
@@ -321,9 +332,10 @@ function bind(scope: CapabilityScope) {
         }
         target[name] = guard((...args: unknown[]) => {
             checkActor(args[0])
-            // Temporary uploads and exports use the authenticated user's own volume.
+            // Only direct Views can switch to the authenticated user's volume for exports.
             const input = args[0]
             if (
+                !scope.resource &&
                 scope.id === WorkspaceFilesRuntimeCapability.id &&
                 input &&
                 typeof input === 'object' &&

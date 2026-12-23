@@ -1,6 +1,7 @@
 // Invariants: file references may narrow paths, but never replace the host-bound owner or catalog.
-import type { WorkspaceFileScope } from '@xpert-ai/plugin-sdk'
-import { BadRequestException } from '@nestjs/common'
+import type { ResourceScope } from './capability-binding-registry'
+import type { WorkspaceFilesApi, WorkspaceFileScope } from '@xpert-ai/plugin-sdk'
+import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { t } from 'i18next'
 import type { WorkspaceFilesRuntimeDefaults } from './workspace-files-runtime-capability.service'
 
@@ -289,4 +290,19 @@ export function normalizeRequiredWorkspaceFilePath(value: unknown) {
         )
     }
     return normalized
+}
+
+export function resourceSnapshot(
+    files: WorkspaceFilesApi,
+    { projectId }: ResourceScope
+): Pick<WorkspaceFilesApi, 'uploadBuffer'> | undefined {
+    if (!projectId || !files.uploadBuffer) return
+    return {
+        uploadBuffer(input) {
+            const request = { ...input }
+            if (request.catalog !== 'projects' || request.projectId !== projectId || request.scopeId !== projectId)
+                throw new ForbiddenException()
+            return files.uploadBuffer(request)
+        }
+    }
 }

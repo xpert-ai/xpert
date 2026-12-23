@@ -1,5 +1,7 @@
+import { VIEW_RUNTIME_FACTORY } from '@xpert-ai/server-core'
+import { ScopedViewRuntimeFactory } from '../shared/runtime/caller-capabilities'
 import { ContentIdentityService } from './content-identity.service'
-import { ForbiddenException, Injectable } from '@nestjs/common'
+import { ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import {
     ContentResourceProviderRegistry,
     ContentResourcesRuntimeCapability,
@@ -18,7 +20,8 @@ export class ContentResourceService implements ContentResourcesApi {
         readonly identities: ContentIdentityService,
         private readonly providers: ContentResourceProviderRegistry,
         readonly catalog: ContentCatalogService,
-        readonly discovery: ConversationResourceService
+        readonly discovery: ConversationResourceService,
+        @Inject(VIEW_RUNTIME_FACTORY) private readonly views?: ScopedViewRuntimeFactory
     ) {}
 
     async authorize(input: ContentResourceRequest) {
@@ -29,7 +32,13 @@ export class ContentResourceService implements ContentResourcesApi {
         } catch {
             throw this.denied()
         }
-        return provider.authorize({ ...input, principal })
+        return ScopedViewRuntimeFactory.forProvider(
+            this.views,
+            this.providers,
+            provider,
+            { operation: 'describe' },
+            (...runtime) => provider.authorize({ ...input, principal }, ...runtime)
+        )
     }
 
     private denied() {

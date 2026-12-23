@@ -1,7 +1,11 @@
 import { ForbiddenException } from '@nestjs/common'
-import type { CapabilityScope } from './capability-binding-registry'
+import type { CapabilityScope, ResourceScope } from './capability-binding-registry'
 import { boundOperations } from './view-middleware-lease'
-import { ProjectAccessRuntimeCapability, type ConversationResourcesApi } from '@xpert-ai/plugin-sdk'
+import {
+    ProjectAccessRuntimeCapability,
+    type ContentEditorsApi,
+    type ConversationResourcesApi
+} from '@xpert-ai/plugin-sdk'
 
 export function bindDiscovery(scope: CapabilityScope, discovery: ConversationResourcesApi) {
     const { view, tenantId, organizationId, userId } = scope.chain[0]
@@ -36,4 +40,14 @@ export function bindDiscovery(scope: CapabilityScope, discovery: ConversationRes
         )
     }
     return boundOperations(scope.check)(list)
+}
+
+export function resourceEditors(editors: ContentEditorsApi, scope: ResourceScope): Pick<ContentEditorsApi, 'list'> {
+    return {
+        list(input) {
+            const request = { ...input }
+            if (request.projectId !== scope.projectId) throw new ForbiddenException()
+            return editors.list(request)
+        }
+    }
 }
