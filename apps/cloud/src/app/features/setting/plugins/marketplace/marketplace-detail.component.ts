@@ -103,7 +103,20 @@ export class PluginMarketplaceDetailComponent {
   readonly assistantTemplateContents = computed(() =>
     this.marketplaceContents().filter((content) => this.isAssistantTemplate(content))
   )
-  readonly contents = computed(() => this.marketplaceContents().filter((content) => this.isPrimaryContent(content)))
+  readonly contents = computed(() => {
+    const contents = this.marketplaceContents().filter((content) => this.isPrimaryContent(content))
+    if (!this.plugin()?.installed) return contents
+
+    const declaredSkills = new Set(
+      contents.filter((content) => content.type === 'skill').map((content) => content.name)
+    )
+    for (const component of this.componentDefinitionMap().values()) {
+      if (component.componentType === PLUGIN_COMPONENT_TYPE.SKILL && !declaredSkills.has(component.componentKey)) {
+        contents.push({ type: 'skill', name: component.componentKey })
+      }
+    }
+    return contents
+  })
   readonly selectedApp = signal<TPluginMarketplaceContribution | null>(
     this.#data.plugin?.contributions?.find((content) => content.type === 'app') ?? null
   )
