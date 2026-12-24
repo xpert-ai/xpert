@@ -14,8 +14,10 @@ import {
     ExecutionReviewRuntimeCapability,
     SkillEngineeringRuntimeCapability,
     SkillEngineeringManagementRuntimeCapability,
+    ConnectorActionsRuntimeCapability,
     ConnectorRuntimeCapability,
     type AgentMiddlewareRuntimeApi,
+    type ConnectorActionsScopedApi,
     type ConnectorRuntimeApi,
     type SkillEngineeringManagementApi,
     type SkillEngineeringApi,
@@ -38,6 +40,7 @@ import {
 import { middlewareViewLease, checkMiddlewareCaller } from '../shared/runtime/view-middleware-lease'
 import { ExecutionReviewService } from '../agent-evolution/execution-review/execution-review.service'
 import { ExecutionObservationService } from '../xpert-agent-execution/observability/observation.service'
+import { ConnectorActionsRuntimeService } from '../connector/connector-actions.service'
 import { ConnectorService } from '../connector/connector.service'
 import { SkillManagementRuntimeService } from '../skill-package/governance/skill-management-runtime.service'
 import { SkillEngineeringRuntimeService } from '../skill-package/governance/skill-engineering-runtime.service'
@@ -57,6 +60,7 @@ export class ViewMiddlewareRuntimeService implements ViewMiddlewareRuntimeResolv
         private readonly observations: ExecutionObservationService,
         private readonly reviews: ExecutionReviewService,
         private readonly connectors: ConnectorService,
+        private readonly connectorActions: ConnectorActionsRuntimeService,
         private readonly skills: SkillEngineeringRuntimeService,
         private readonly management: SkillManagementRuntimeService
     ) {}
@@ -144,6 +148,24 @@ export class ViewMiddlewareRuntimeService implements ViewMiddlewareRuntimeResolv
         const read = view.operation === ViewOperations.ReadData
         const action = view.operation === ViewOperations.ExecuteAction ? view.actionKey : undefined
         const projectAccess = runtimeScope.projectAccess
+        // Connector actions require an explicit grant even for legacy plugins. Only named actions may invoke.
+        const connectorOps = runtimePermissions?.find(
+            (p) => p.capability === ConnectorActionsRuntimeCapability.id
+        )?.operations
+        if ((read || action) && connectorOps?.some((op) => op === 'listActions' || (action && op === 'invoke'))) {
+            const grants = getConnectorMiddlewareScope(nodes, [])
+            const { connectorBindingIds, connectorProviders } = grants
+            if (connectorBindingIds.length || connectorProviders.length) {
+                const api = this.connectorActions.createScopedApi(
+                    { ...scope, connectorBindingIds, connectorProviders },
+                    view.isDraft ? grants : undefined
+                )
+                register(ConnectorActionsRuntimeCapability.id, {
+                    listActions: api.listActions,
+                    ...(action ? { invoke: api.invoke } : {})
+                } satisfies Partial<ConnectorActionsScopedApi>)
+            }
+        }
         if (
             resolvedProvider === 'execution_observability.analytics' &&
             requiredFeature === 'execution-observability' &&
