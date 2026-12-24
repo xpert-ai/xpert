@@ -7,7 +7,7 @@ import { XpertSkillSelectComponent } from './skill.component'
 
 jest.mock('echarts/core', () => ({ registerTheme: jest.fn() }))
 
-describe('XpertSkillSelectComponent role labels', () => {
+describe('XpertSkillSelectComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [XpertSkillSelectComponent, TranslateModule.forRoot()],
@@ -38,6 +38,25 @@ describe('XpertSkillSelectComponent role labels', () => {
   })
 
   afterEach(() => TestBed.resetTestingModule())
+
+  it('keeps every switch off after closing the last skill', async () => {
+    const fixture = TestBed.createComponent(XpertSkillSelectComponent)
+    fixture.autoDetectChanges()
+    await fixture.whenStable()
+    const element: HTMLElement = fixture.nativeElement
+    const switches = element.querySelectorAll<HTMLButtonElement>('button[role="switch"]')
+    const selectAll = element.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    expect(selectAll.checked).toBe(true)
+
+    switches[1].click()
+    await fixture.whenStable()
+    expect(fixture.componentInstance.visibleSelectedSkillIds()).toEqual(['role'])
+    switches[0].click()
+    await fixture.whenStable()
+    expect(fixture.componentInstance.visibleSelectedSkillIds()).toEqual([])
+    expect(selectAll.checked).toBe(false)
+    expect(Array.from(switches, (button) => button.getAttribute('aria-checked'))).toEqual(['false', 'false'])
+  })
 
   it('renders localized role names and falls back to technical names for old skills', fakeAsync(() => {
     const fixture = TestBed.createComponent(XpertSkillSelectComponent)
