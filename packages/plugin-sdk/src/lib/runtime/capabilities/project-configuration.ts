@@ -95,6 +95,8 @@ export interface ProjectConfigurationApi {
     scope: ProjectConfigurationScope
   ): Promise<Pick<XpertProjectConfigurationView, 'projectType' | 'revision' | 'effectiveValues'>>
   getOverview(scope: ProjectConfigurationScope): Promise<ProjectConfigurationOverview>
+  /** Change Project public visibility. The host revalidates owner, tenant, organization and lifecycle status. */
+  updateVisibility(scope: ProjectConfigurationScope, input: { isPublic: boolean }): Promise<void>
   get(scope: ProjectConfigurationScope): Promise<XpertProjectConfigurationView>
   form(scope: ProjectConfigurationScope, input: ProjectConfigurationFormInput): Promise<ProjectConfigurationForm>
   update(scope: ProjectConfigurationScope, input: ProjectConfigurationUpdate): Promise<XpertProjectConfigurationView>

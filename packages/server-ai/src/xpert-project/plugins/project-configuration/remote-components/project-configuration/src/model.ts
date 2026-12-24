@@ -3,6 +3,8 @@ import { z } from 'zod'
 export const projectConfigurationOverviewSchema = z.object({
     projectId: z.string(),
     name: z.string(),
+    isPublic: z.boolean(),
+    status: z.enum(['active', 'deprecated', 'archived']),
     userId: z.string(),
     canEdit: z.boolean(),
     canManage: z.boolean(),
@@ -16,7 +18,13 @@ export const projectConfigurationOverviewSchema = z.object({
         z.object({ id: z.string(), name: z.string(), role: z.enum(['owner', 'manager', 'editor', 'member']) })
     ),
     skills: z.array(
-        z.object({ id: z.string(), name: z.string(), description: z.string().optional(), enabled: z.boolean(), skillIndexId: z.string().optional() })
+        z.object({
+            id: z.string(),
+            name: z.string(),
+            description: z.string().optional(),
+            enabled: z.boolean(),
+            skillIndexId: z.string().optional()
+        })
     ),
     automations: z.array(z.object({ id: z.string(), name: z.string(), schedule: z.string(), status: z.string() })),
     automationTotal: z.number()
