@@ -115,6 +115,7 @@ import { XpertProjectModule } from '../xpert-project/project.module'
 import { WorkspaceFilesRuntimeModule } from '../shared/runtime/workspace-files-runtime.module'
 import { XpertTriggerConnectionController, XpertTriggerConnectionService } from './trigger-connection/index'
 import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime/application-runtime.module'
+import { ViewCapabilityStrategyRegistry } from '../view-extension/view-capability-strategy.registry'
 
 @Module({
     imports: [
@@ -223,6 +224,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         AgentViewHostDefinition,
         StudioMemoryHostDefinition,
         ViewMiddlewareRuntimeService,
+        ViewCapabilityStrategyRegistry,
         XpertProfileIdentityService,
         XpertProfileIndicatorsService,
         XpertPrincipalService,

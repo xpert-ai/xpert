@@ -43,6 +43,10 @@ import { SkillEvolutionProvider } from './skill-evolution.provider'
 import { AgentEvolutionModule } from '../../agent-evolution/agent-evolution.module'
 import { SandboxModule } from '../../sandbox/sandbox.module'
 import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-files-runtime.module'
+import {
+    SkillEngineeringManagementViewStrategy,
+    SkillEngineeringViewStrategy
+} from './skill-engineering-view.strategies'
 
 @Module({
     imports: [
@@ -80,6 +84,8 @@ import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-file
         SkillParticipantsService,
         SkillManagementRuntimeService,
         SkillEngineeringRuntimeService,
+        SkillEngineeringViewStrategy,
+        SkillEngineeringManagementViewStrategy,
         SkillUsageFeedbackCapabilityProvider,
         SkillRequestService,
         SkillEvaluationService,

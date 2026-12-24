@@ -1,51 +1,27 @@
 // Resolve configuration and connector grants from one freshly authorized graph.
 // The returned runtime is server-only and must never become part of a View response.
-import { ForbiddenException, Injectable } from '@nestjs/common'
-import {
-    type ExecutionReviewApi,
-    SKILL_ENGINEERING_MIDDLEWARE_NAME,
-    SKILL_FEEDBACK_MIDDLEWARE_NAME,
-    normalizeMiddlewareOptions
-} from '@xpert-ai/contracts'
+import { ForbiddenException, Inject, Injectable } from '@nestjs/common'
+import { normalizeMiddlewareOptions } from '@xpert-ai/contracts'
 import {
     AgentMiddlewareRegistry,
     DefaultRuntimeCapabilityRegistry,
-    ExecutionObservabilityRuntimeCapability,
-    ExecutionReviewRuntimeCapability,
-    SkillEngineeringRuntimeCapability,
-    SkillEngineeringManagementRuntimeCapability,
-    ConnectorActionsRuntimeCapability,
-    ConnectorRuntimeCapability,
     type AgentMiddlewareRuntimeApi,
-    type ConnectorActionsScopedApi,
-    type ConnectorRuntimeApi,
-    type SkillEngineeringManagementApi,
-    type SkillEngineeringApi,
     RequestContext,
     RuntimeCapabilityProvider,
     ViewMiddlewareRuntimeCapability,
     type AgentMiddlewareRuntimeScope,
+    type RuntimeCapabilityReader,
     type ViewMiddlewareRuntimeInput,
     type ViewMiddlewareRuntimeResolver,
     type ViewMiddlewareRuntimeResult
 } from '@xpert-ai/plugin-sdk'
 import { requireAssistantMiddleware } from '../xpert/middleware-access/assistant-middleware'
-import { getConnectorMiddlewareScope } from '../shared/agent/connector-runtime'
-import {
-    requirePluginCallers,
-    ownsCapabilityProvider,
-    ViewOperations,
-    type PluginViewInvocation
-} from '@xpert-ai/server-core'
+import { requirePluginCallers, ownsCapabilityProvider } from '@xpert-ai/server-core'
 import { middlewareViewLease, checkMiddlewareCaller } from '../shared/runtime/view-middleware-lease'
-import { ExecutionReviewService } from '../agent-evolution/execution-review/execution-review.service'
-import { ExecutionObservationService } from '../xpert-agent-execution/observability/observation.service'
-import { ConnectorActionsRuntimeService } from '../connector/connector-actions.service'
-import { ConnectorService } from '../connector/connector.service'
-import { SkillManagementRuntimeService } from '../skill-package/governance/skill-management-runtime.service'
-import { SkillEngineeringRuntimeService } from '../skill-package/governance/skill-engineering-runtime.service'
-import { scopedSkillEngineeringApi } from '../skill-package/governance/skill-invocation'
 import { AgentViewHostDefinition } from './hosts/agent-view-host.definition'
+import { ViewCapabilityStrategyRegistry } from './view-capability-strategy.registry'
+import { CapabilityBindingRegistry } from '../shared/runtime/capability-binding-registry'
+import { RUNTIME_ROOT } from '../shared/runtime/runtime-root'
 
 function denied(): never {
     throw new ForbiddenException()
@@ -57,12 +33,9 @@ export class ViewMiddlewareRuntimeService implements ViewMiddlewareRuntimeResolv
     constructor(
         private readonly host: AgentViewHostDefinition,
         private readonly middlewareRegistry: AgentMiddlewareRegistry,
-        private readonly observations: ExecutionObservationService,
-        private readonly reviews: ExecutionReviewService,
-        private readonly connectors: ConnectorService,
-        private readonly connectorActions: ConnectorActionsRuntimeService,
-        private readonly skills: SkillEngineeringRuntimeService,
-        private readonly management: SkillManagementRuntimeService
+        private readonly capabilityStrategies: ViewCapabilityStrategyRegistry,
+        private readonly capabilityBindings: CapabilityBindingRegistry,
+        @Inject(RUNTIME_ROOT) private readonly runtimeRoot: RuntimeCapabilityReader
     ) {}
 
     async resolve(input: ViewMiddlewareRuntimeInput): Promise<ViewMiddlewareRuntimeResult> {
@@ -139,111 +112,46 @@ export class ViewMiddlewareRuntimeService implements ViewMiddlewareRuntimeResolv
         }
         const options = normalizeMiddlewareOptions(node.options)
         const capabilities = new DefaultRuntimeCapabilityRegistry()
-        // A declaration narrows the API after provider ownership, live access and domain checks.
-        const register = (id: string, api: object) => {
-            const operations = runtimePermissions?.find((p) => p.capability === id)?.operations
-            const allowed = Object.entries(api).filter(([key]) => !runtimePermissions || operations?.includes(key))
-            if (allowed.length) capabilities.register(id, Object.fromEntries(allowed))
-        }
-        const read = view.operation === ViewOperations.ReadData
-        const action = view.operation === ViewOperations.ExecuteAction ? view.actionKey : undefined
         const projectAccess = runtimeScope.projectAccess
-        // Connector actions require an explicit grant even for legacy plugins. Only named actions may invoke.
-        const connectorOps = runtimePermissions?.find(
-            (p) => p.capability === ConnectorActionsRuntimeCapability.id
-        )?.operations
-        if ((read || action) && connectorOps?.some((op) => op === 'listActions' || (action && op === 'invoke'))) {
-            const grants = getConnectorMiddlewareScope(nodes, [])
-            const { connectorBindingIds, connectorProviders } = grants
-            if (connectorBindingIds.length || connectorProviders.length) {
-                const api = this.connectorActions.createScopedApi(
-                    { ...scope, connectorBindingIds, connectorProviders },
-                    view.isDraft ? grants : undefined
-                )
-                register(ConnectorActionsRuntimeCapability.id, {
-                    listActions: api.listActions,
-                    ...(action ? { invoke: api.invoke } : {})
-                } satisfies Partial<ConnectorActionsScopedApi>)
+        const capabilityScope = {
+            chain,
+            parent: this.runtimeRoot,
+            check: () => checkMiddlewareCaller(chain),
+            middleware: {
+                resolvedProvider,
+                requiredFeature,
+                scope,
+                projectAccess
             }
         }
-        if (
-            resolvedProvider === 'execution_observability.analytics' &&
-            requiredFeature === 'execution-observability' &&
-            (read || !!action)
-        ) {
-            const { get, query, summary, overview, workspaces, conversations } =
-                this.observations.createScopedApi(scope)
-            register(ExecutionObservabilityRuntimeCapability.id, {
-                get,
-                query,
-                summary,
-                overview,
-                workspaces,
-                conversations
-            })
+        for (const id of this.capabilityBindings.middlewareNamespaces()) {
+            const permission = runtimePermissions?.find((item) => item.capability === id)
+            if (runtimePermissions && (!permission || permission.operations.length === 0)) continue
+            const api = this.capabilityBindings.bindMiddleware({ ...capabilityScope, id })
+            if (api) capabilities.register(id, api)
         }
-        if (resolvedProvider === 'customer-intent-review' && requiredFeature === 'customer-intent.review') {
-            if (!projectAccess?.canManage || !scope.projectId) return denied()
-            if (read || action) {
-                const review = this.reviews.forView(scope, { feature: requiredFeature, projectAccess })
-                if (!review) return denied()
-                const target = (id: string) => (id === 'assistant.customer_service_intent' ? id : denied())
-                const operations: Partial<ExecutionReviewApi> = read
-                    ? {
-                          list: (id, query) => review.list(target(id), query),
-                          get: (id, execution) => review.get(target(id), execution)
-                      }
-                    : { submit: (id, input) => review.submit(target(id), input) }
-                register(ExecutionReviewRuntimeCapability.id, operations)
-            }
-        }
-        const coordinator =
-            resolvedProvider === SKILL_ENGINEERING_MIDDLEWARE_NAME && requiredFeature === 'skill_engineering.coordinate'
-        const feedback =
-            resolvedProvider === SKILL_FEEDBACK_MIDDLEWARE_NAME && requiredFeature === 'skill_engineering.feedback'
-        if (coordinator || feedback) this.bindSkills(register, scope, view, coordinator, !!projectAccess?.canManage)
-        if (
-            pluginName === '@xpert-ai/plugin-maps' &&
-            view.key === 'maps-explorer' &&
-            resolvedProvider === 'maps:explorer' &&
-            requiredFeature === 'maps:explorer' &&
-            ['maps.search', 'maps.detail', 'maps.route', 'maps.render'].includes(
-                read ? 'maps.' + view.queryOperation : (action ?? '')
-            ) &&
-            (options.mode === 'live' || options.mode === undefined)
-        ) {
-            const provider =
-                options.provider === 'tencent'
-                    ? 'tencent-map'
-                    : options.provider === 'amap' || options.provider === undefined
-                      ? 'amap'
-                      : denied()
-            const connectorId = typeof options.connectorId === 'string' ? options.connectorId.trim() : undefined
-            const grants = getConnectorMiddlewareScope(nodes, [])
-            if (
-                connectorId
-                    ? grants.pinnedProviders.get(connectorId) !== provider
-                    : !grants.connectorProviders.includes(provider)
+        const bindings = await this.capabilityStrategies.bind({
+            pluginName,
+            provider,
+            resolvedProvider,
+            requiredFeature,
+            view,
+            isDraft: view.isDraft,
+            runtimePermissions,
+            scope,
+            nodes,
+            node,
+            options,
+            projectAccess
+        })
+        // An explicit permission list closes the capability. Omitted permissions
+        // retain the legacy business API surface for old plugins.
+        for (const { capability, api } of bindings) {
+            const operations = runtimePermissions?.find((p) => p.capability === capability)?.operations
+            const allowed = Object.entries(api).filter(
+                ([key]) => runtimePermissions === undefined || operations?.includes(key)
             )
-                return denied()
-            const api = this.connectors.createScopedApi({
-                ...scope,
-                connectorBindingIds: connectorId ? [connectorId] : [],
-                connectorProviders: connectorId ? [] : [provider]
-            })
-            register(ConnectorRuntimeCapability.id, {
-                getConnectorCredential: (input) => {
-                    if (
-                        !scope.workspaceId ||
-                        input.workspaceId !== scope.workspaceId ||
-                        input.provider !== provider ||
-                        input.bindingId !== undefined ||
-                        input.connectorId !== connectorId
-                    )
-                        return denied()
-                    return api.getConnectorCredential({ workspaceId: scope.workspaceId, provider, connectorId })
-                }
-            } satisfies Pick<ConnectorRuntimeApi, 'getConnectorCredential'>)
+            if (allowed.length) capabilities.register(capability, Object.fromEntries(allowed))
         }
         const runtime: AgentMiddlewareRuntimeApi = lease({
             capabilities,
@@ -266,43 +174,5 @@ export class ViewMiddlewareRuntimeService implements ViewMiddlewareRuntimeResolv
                 runtime
             }
         }
-    }
-
-    private bindSkills(
-        register: (id: string, operations: object) => void,
-        scope: AgentMiddlewareRuntimeScope,
-        view: PluginViewInvocation,
-        coordinator: boolean,
-        canManage: boolean
-    ) {
-        const api = scopedSkillEngineeringApi(this.skills, () => scope)
-        const operations: Partial<SkillEngineeringApi> = {}
-        const management: Partial<SkillEngineeringManagementApi> = {}
-        const project = (id: string) => (scope.projectId && id === scope.projectId ? id : denied())
-        if (view.operation === ViewOperations.ReadData) {
-            operations.mine = api.mine
-            operations.recentReads = (id) => api.recentReads(project(id))
-            operations.verificationExecutions = api.verificationExecutions
-            if (coordinator) {
-                operations.catalog = api.catalog
-                operations.get = api.get
-                operations.requests = api.requests
-                if (view.screen === 'setup')
-                    management.registrationOptions = (id) => this.management.registrationOptions(project(id))
-            }
-        } else if (view.operation === ViewOperations.ExecuteAction && view.actionKey) {
-            operations.feedback = api.feedback
-            operations.choose = api.choose
-            operations.verify = api.verify
-            if (coordinator) operations.triage = api.triage
-            if (coordinator && canManage && scope.projectId) {
-                const projectId = scope.projectId
-                management.register = (input) =>
-                    this.management.register({ ...input, engineeringProjectId: project(input.engineeringProjectId) })
-                management.freezeEvaluation = (id, input) => this.management.freezeEvaluation(id, input, projectId)
-            }
-        }
-        register(SkillEngineeringRuntimeCapability.id, operations)
-        register(SkillEngineeringManagementRuntimeCapability.id, management)
     }
 }

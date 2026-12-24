@@ -7,6 +7,7 @@ import { MembershipPointLedger } from '../../membership/membership-point-ledger.
 import { ExecutionObservationService } from './observation.service'
 import { ObservationAccessService } from './observation-access.service'
 import { ObservationUsageService } from './observation-usage.service'
+import { ExecutionObservabilityViewStrategy } from './execution-observability-view.strategy'
 
 @Module({
     imports: [
@@ -20,7 +21,12 @@ import { ObservationUsageService } from './observation-usage.service'
             SecretToken
         ])
     ],
-    providers: [ExecutionObservationService, ObservationAccessService, ObservationUsageService],
+    providers: [
+        ExecutionObservationService,
+        ObservationAccessService,
+        ObservationUsageService,
+        ExecutionObservabilityViewStrategy
+    ],
     exports: [ExecutionObservationService, ObservationAccessService]
 })
 export class ExecutionObservationModule {}
