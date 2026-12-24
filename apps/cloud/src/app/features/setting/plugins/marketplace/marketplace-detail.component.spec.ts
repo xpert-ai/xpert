@@ -14,7 +14,7 @@ import { of } from 'rxjs'
 import { XpertTypeEnum } from '@xpert-ai/contracts'
 import { IPluginComponentDefinition, PLUGIN_COMPONENT_TYPE, PluginAPIService } from '@cloud/app/@core/state'
 import { XpertNewBlankComponent } from '../../../xpert/xpert/blank/blank.component'
-import { TPluginWithDownloads } from '../types'
+import { TPluginMarketplaceContribution, TPluginWithDownloads } from '../types'
 import { PluginResourcesComponent } from '../resources/resources.component'
 import { PluginMarketplaceDetailComponent } from './marketplace-detail.component'
 import { PluginMarketplaceSkillDetailDialogComponent } from './marketplace-skill-detail-dialog.component'
@@ -71,6 +71,60 @@ describe('PluginMarketplaceDetailComponent', () => {
     expect(component.resourceContribution(component.contents()[0])?.componentType).toBe(PLUGIN_COMPONENT_TYPE.SKILL)
     expect(fixture.nativeElement.textContent).toContain('Product Design')
     expect(fixture.nativeElement.textContent).not.toContain('No assistant templates or installable resources')
+  })
+
+  it('shows a bundled skill without marketplace contents and opens its details and workspace installer', async () => {
+    const skill = {
+      componentType: PLUGIN_COMPONENT_TYPE.SKILL,
+      componentKey: 'workspace-script-dataset',
+      definitionHash: 'script-hash'
+    }
+    const { component, fixture, dialog } = await createComponent(createPlugin({ contributions: [] }), [skill])
+
+    expect(component.contents().map((content) => content.name)).toEqual([skill.componentKey])
+    expect(fixture.nativeElement.textContent).not.toContain('No assistant templates or installable resources')
+    const row = fixture.debugElement.query(By.css('[role="button"]'))
+    expect(row.nativeElement.textContent).toContain(skill.componentKey)
+    row.nativeElement.click()
+    expect(dialog.open).toHaveBeenCalledWith(
+      PluginMarketplaceSkillDetailDialogComponent,
+      expect.objectContaining({ data: expect.objectContaining({ component: skill }) })
+    )
+
+    dialog.open.mockClear()
+    row.query(By.css('button')).nativeElement.click()
+    expect(dialog.open).toHaveBeenCalledTimes(1)
+    expect(dialog.open).toHaveBeenCalledWith(
+      PluginResourcesComponent,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          initialComponents: [{ componentType: 'skill', componentKey: skill.componentKey }],
+          initialInstallMode: 'workspace'
+        })
+      })
+    )
+  })
+
+  it('keeps declared skill metadata and adds only missing skills from a partially documented bundle', async () => {
+    const declared: TPluginMarketplaceContribution = {
+      type: 'skill',
+      name: 'browser-research',
+      displayName: 'Browser Research',
+      description: 'Research websites'
+    }
+    const { component } = await createComponent(
+      createPlugin({ contributions: [declared, { type: 'assistant-template', name: 'writer' }] }),
+      [
+        ...defaultComponents,
+        { componentType: PLUGIN_COMPONENT_TYPE.SKILL, componentKey: 'writer', definitionHash: 'writer' }
+      ]
+    )
+
+    expect(component.contents()).toEqual([
+      declared,
+      { type: 'assistant-template', name: 'writer' },
+      expect.objectContaining({ type: 'skill', name: 'writer' })
+    ])
   })
 
   it('renders artifact namespace when provided by marketplace metadata', async () => {

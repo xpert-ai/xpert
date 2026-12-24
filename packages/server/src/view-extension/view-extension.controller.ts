@@ -59,6 +59,18 @@ type UploadedViewActionFile = {
 export class ViewExtensionRoutes {
 	constructor(private readonly service: ViewExtensionService) {}
 
+	@Get(':hostType/:hostId/slots/:slot/views/discovery')
+	@ResourceAction(ViewOperations.ListSlot)
+	async getSlotViewDiscovery(
+		@Param('hostType') hostType: string,
+		@Param('hostId') hostId: string,
+		@Param('slot') slot: string,
+		@Query('isDraft') isDraftQuery?: string | string[]
+	) {
+		const isDraft = parseQueryBoolean(isDraftQuery)
+		return this.service.listSlotViewDiscovery(hostType, hostId, slot, isDraft ? { isDraft: true } : undefined)
+	}
+
 	@Get(':hostType/:hostId/slots/:slot/views')
 	@ResourceAction(ViewOperations.ListSlot)
 	async getSlotViews(

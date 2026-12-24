@@ -222,7 +222,7 @@ describe('ChatKit-only conversation shell', () => {
     await settle(fixture)
     expect(viewExtensionApi.getSlotViews).toHaveBeenCalledTimes(2)
     expect(active()).toEqual(selection)
-    pending.next([{ ...embedded, visible: false }])
+    pending.next([])
     await settle(fixture)
     expect(active()).toBeNull()
   })

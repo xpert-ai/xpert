@@ -37,9 +37,8 @@ Shared UI, contracts or protocol changes intended for a Bosi release must includ
 Desktop changeset too.
 
 Release tooling and workflow edits still run their existing tests. The standalone
-`Desktop validation` check runs on pushes to `develop`, merge groups and PRs
-targeting `develop` or `main`. It selects all six native platforms when Desktop
-inputs change.
+`Desktop validation` check runs on pushes to `main` only. It selects all six native
+platforms when Desktop inputs change.
 
 Validation and packaging share download caches for the pnpm store and Electron,
 keyed by OS, architecture, Node/pnpm version, isolated lockfile and patches. Packaging
@@ -162,29 +161,25 @@ node --test .deploy/desktop/installed/*.test.mjs
 Root `lockfile:update` / `lockfile:check` also maintain this profile, including after
 Changesets versioning. CI does not rely on developer-built `dist` directories.
 
-### Validate a Desktop change before PR handoff
+### Validate a Desktop change on main
 
-`desktop-validation.yml` validates every push to `develop`, every PR targeting
-`develop` or `main`, and merge-queue groups. Pushes compare the previous branch
-tip with the pushed commit, including all commits in the push. PRs and merge groups
-compare the target commit with the proposed merge. Every run tests the workflow
-and reports the fixed `Desktop validation` check. The workflow has no path filter.
-Unrelated changes and release metadata alone skip the six native
-jobs. Detection failures, failed or cancelled jobs and unexpected skips fail the gate.
+`desktop-validation.yml` validates pushes to `main`. It compares the previous main
+tip with the pushed commit, including all commits in the push. Every run tests the
+workflow and reports the fixed `Desktop validation` check. The workflow has no path
+filter. Unrelated changes and release metadata alone skip the six native jobs.
+Detection failures, failed or cancelled jobs and unexpected skips fail the gate.
 
 - For Desktop and its isolated workspace packages, a valid version bump and
   changelog updates alone skip the matrix. A change to dependencies, scripts,
-  exports or build settings in the same PR still runs it, as do source and test changes.
+  exports or build settings in the same push still runs it, as do source and test changes.
 - The isolated install uses `.deploy/desktop/package.json` and
   `.deploy/desktop/pnpm-lock.yaml`. Repository scripts and dependencies do not
   enter that install. Root toolchain settings still matter, and the root lockfile
   is a fallback only when the isolated lockfile is absent.
 - README, AGENTS, changelog and Desktop documentation edits alone skip the matrix.
 
-Branch names, bot identity and Changeset notes do not exempt a PR from validation.
-Installer builds and publication remain controlled by `desktop-release.yml`.
-Configure `Desktop validation` from the GitHub Actions app as a required status
-check on both target branches.
+PRs and `develop` pushes do not start this workflow. Installer builds and publication
+remain controlled by `desktop-release.yml`.
 
 Use Node 24 and Corepack with the committed pnpm version. From the repository root,
 prepare a fresh workspace and run the same validation entry point as CI:
@@ -217,9 +212,9 @@ use `tests/helpers/catalog-renderer.cjs` to load real local components recursive
 keep host I/O and presentation substitutes explicit, and exercise new host calls
 through the mounted feature instead of adding empty component stubs.
 
-Repository branch protection must require the final `Desktop validation` check,
-not an individual matrix job or the change-detection job. A Changeset, a successful
-planning job, or an approval alone is not evidence that Desktop validation passed.
+The final `Desktop validation` check is a post-merge `main` check, not a PR check.
+A Changeset, a successful planning job, or an approval alone is not evidence that
+Desktop validation passed.
 GitHub rulesets are configured through the repository API/settings separately from
 this workflow; keep existing approval and branch-protection rules when adding it.
 

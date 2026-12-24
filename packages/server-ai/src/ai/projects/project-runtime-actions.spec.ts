@@ -41,7 +41,7 @@ describe('Assistant Project discovery actions', () => {
 
     it('distinguishes member view from creation and recomputes after revocation', async () => {
         const read = ['assistant.project.directory.read', 'project.detail.read', 'project.types.read']
-        await expect(discover()).resolves.toEqual([...read, 'project.create'])
+        await expect(discover()).resolves.toEqual([...read, 'project.create', 'project.create.manual'])
         jest.mocked(RequestContext.hasPermissions).mockImplementation((permissions) =>
             permissions.every((p) => p === AIPermissionsEnum.XPERT_PROJECT_VIEW)
         )
@@ -50,8 +50,19 @@ describe('Assistant Project discovery actions', () => {
         await expect(discover()).resolves.toEqual([])
     })
 
+    it('advertises only manual creation for Project grants with live create permission', async () => {
+        const grantSource = { kind: 'project' as const, projectId: 'project' }
+        const read = ['assistant.project.directory.read', 'project.detail.read']
+        await expect(discover({ grantSource })).resolves.toEqual([...read, 'project.create.manual'])
+        jest.mocked(RequestContext.hasPermissions).mockImplementation((permissions) =>
+            permissions.every((p) => p === AIPermissionsEnum.XPERT_PROJECT_VIEW)
+        )
+        await expect(discover({ grantSource })).resolves.toEqual(read)
+    })
+
     it('does not widen restricted grants, API keys, disabled features or mismatched scopes', async () => {
-        await expect(discover({ grantSource: { kind: 'project', projectId: 'project' } })).resolves.toEqual([
+        const conversation = { kind: 'conversation' as const, conversationId: 'thread', requesterXpertId: 'assistant' }
+        await expect(discover({ grantSource: conversation })).resolves.toEqual([
             'assistant.project.directory.read',
             'project.detail.read'
         ])

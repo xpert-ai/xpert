@@ -14,6 +14,8 @@ export default {
         item: {
             projectId: 'project-a',
             name: names.project,
+            isPublic: false,
+            status: 'active',
             userId: 'owner',
             canEdit: true,
             canManage: true,
@@ -136,6 +138,11 @@ export default {
                     if (state.failType || input.revision !== state.type.revision) throw Error('Revision conflict')
                     state.type.effectiveValues = input.values
                     state.type.revision++
+                    break
+                case 'visibility':
+                    if (!state.item.isOwner || state.item.status !== 'active')
+                        throw Error('Owner and active project required')
+                    state.item.isPublic = input.isPublic
                     break
                 case 'experts': {
                     const available = state.experts.filter(

@@ -1,4 +1,9 @@
-import { EVENT_INBOX_VIEW_KEY, parseOpenConversationAction, type OpenConversationAction } from '@xpert-ai/contracts'
+import {
+  WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND,
+  EVENT_INBOX_VIEW_KEY,
+  parseOpenConversationAction,
+  type OpenConversationAction
+} from '@xpert-ai/contracts'
 import { isAudioCaptureCommand } from '@xpert-ai/desktop-protocol'
 import type { ChatKitWorkbenchClientCommandRequest, WorkspaceConnectorConnectHandler } from '@xpert-ai/chatkit-types'
 import { parseProjectNavigation } from '../electron/project-navigation.mjs'
@@ -94,6 +99,8 @@ export function createWorkbenchHandler(
   onSession: (session: WorkbenchSession, sourceView?: DesktopWorkbenchTarget) => void,
   connection?: {
     assistantId: () => string | undefined
+    organizationId?: () => string | null | undefined
+    refreshProjects?: () => void
     projectId?: () => string | null | undefined
     connect: WorkspaceConnectorConnectHandler
     source?: () => WorkbenchNavigation | undefined
@@ -135,6 +142,34 @@ export function createWorkbenchHandler(
         if (connection?.assistantId() !== assistantId || connection?.projectId?.() !== projectId)
           return { success: false, code: 'stale_context' }
         return result
+      }
+      if (commandKey === WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND) {
+        const assistantId = connection?.assistantId()
+        const organizationId = connection?.organizationId?.()
+        const projectId = value(payload, 'projectId')
+        if (
+          !assistantId ||
+          !organizationId ||
+          !openWorkbench ||
+          request.resourceCard ||
+          request.hostType !== 'agent' ||
+          request.hostId !== assistantId ||
+          !request.viewKey ||
+          !projectId ||
+          !payload ||
+          typeof payload !== 'object' ||
+          Object.keys(payload).length !== 1
+        )
+          return { success: false, code: 'forbidden' }
+        connection?.refreshProjects?.()
+        const success = await openWorkbench({
+          target: 'workbench.view',
+          assistantId,
+          organizationId,
+          projectId,
+          viewKey: request.viewKey
+        })
+        return { success }
       }
       if (commandKey === 'project.create.open') {
         const assistantId = connection?.assistantId()

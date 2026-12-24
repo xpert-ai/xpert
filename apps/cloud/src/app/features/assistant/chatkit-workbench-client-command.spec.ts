@@ -41,6 +41,28 @@ function setup(views: XpertExtensionViewManifest[] = [manifest]) {
   }
 }
 describe('embedded ChatKit Workbench host bridge', () => {
+  it('accepts only a created project ID for navigation from a declared application view', async () => {
+    const commandKey = 'workbench.project.create_from_app'
+    const projectId = 'fc7454a1-2138-41e6-83b8-21b26a9389a8'
+    const openProject = jest.fn().mockResolvedValue(true)
+    const execute = jest.fn()
+    const run = createChatkitWorkbenchClientCommandHandler({
+      getScope: () => ({ assistantId: 'assistant', runtimeScope: {} }),
+      views: {
+        getSlotViews: () => of([{ ...manifest, clientCommands: [{ key: commandKey, label: { en_US: 'Create' } }] }])
+      },
+      commands: { execute },
+      openProject
+    })
+    await expect(run({ ...request, commandKey, payload: { projectId, name: 'forged' } })).resolves.toMatchObject({
+      success: false
+    })
+    await expect(run({ ...request, commandKey, payload: { projectId } })).resolves.toEqual({ success: true })
+    expect(openProject).toHaveBeenCalledTimes(1)
+    expect(openProject).toHaveBeenCalledWith({ projectId, view: { viewKey: manifest.key } })
+    expect(execute).not.toHaveBeenCalled()
+  })
+
   it('restricts activity reads to the verified built-in manifest and the original scope', async () => {
     const scope = { assistantId: 'assistant', runtimeScope: { projectId: 'original' } }
     const key = 'platform.activity-center__runs'

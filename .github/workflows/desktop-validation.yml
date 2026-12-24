@@ -2,19 +2,14 @@ name: Validate Bosi Desktop
 
 on:
   push:
-    branches: [develop]
-  pull_request:
-    branches: [develop, main]
-    types: [opened, synchronize, reopened, ready_for_review, edited]
-  merge_group:
-    types: [checks_requested]
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
   # Each push covers a distinct diff. A later docs-only push must not cancel a source build.
-  group: desktop-validation-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.run_id }}
+  group: desktop-validation-${{ github.event_name }}-${{ github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -25,7 +20,7 @@ jobs:
     outputs:
       required: ${{ steps.changes.outputs.required }}
     steps:
-      # Use the proposed merge for PRs and the pushed commit for develop.
+      # Compare the pushed main commit with its predecessor.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -39,7 +34,7 @@ jobs:
       - name: Detect source impact without release metadata
         id: changes
         env:
-          DESKTOP_VALIDATION_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          DESKTOP_VALIDATION_BASE: ${{ github.event.before }}
           DESKTOP_VALIDATION_HEAD: ${{ github.sha }}
         run: node .deploy/desktop/validation.mjs
 

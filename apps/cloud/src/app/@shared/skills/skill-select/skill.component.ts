@@ -99,8 +99,8 @@ export class XpertSkillSelectComponent implements ControlValueAccessor {
   })
   readonly usesDefaultSkills = computed(() => {
     const configuredSkillIds = this.configuredSkillIds()
-    if (this.skills() == null || !configuredSkillIds.length) {
-      return true
+    if (!configuredSkillIds.length) {
+      return this.skills() == null
     }
     return configuredSkillIds.every((id) => !this.availableSkillIdSet().has(id))
   })

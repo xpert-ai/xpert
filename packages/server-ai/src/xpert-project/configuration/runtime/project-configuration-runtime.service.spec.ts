@@ -53,6 +53,7 @@ async function fixture() {
             tenantId: 'tenant',
             organizationId: 'organization',
             name: 'Project',
+            isPublic: false,
             status: 'active'
         },
         role: 'owner'
@@ -76,6 +77,8 @@ async function fixture() {
         where: jest.fn().mockReturnThis(),
         getOne: jest.fn().mockResolvedValue({
             name: 'Demo private@example.test',
+            isPublic: true,
+            status: 'active',
             settings: 'private',
             xperts: [{ id: 'private', title: 'Assistant ghp_private', draft: 'private' }]
         })
@@ -127,6 +130,7 @@ async function fixture() {
             {
                 provide: XpertProjectService,
                 useValue: {
+                    update: jest.fn().mockResolvedValue(null),
                     getXperts: jest
                         .fn()
                         .mockResolvedValue({ items: [{ id: 'assistant', name: 'Assistant', graph: 'private' }] })
@@ -146,7 +150,8 @@ async function fixture() {
         builder,
         editors,
         automations,
-        connectors
+        connectors,
+        projects: module.get(XpertProjectService)
     }
 }
 beforeEach(() => {
@@ -193,6 +198,8 @@ it('binds the configuration summary to the View grant and projects only display 
             canEdit: false,
             canManage: false,
             isOwner: false,
+            isPublic: true,
+            status: 'active',
             instruction: '',
             userId: '',
             members: [
@@ -312,6 +319,12 @@ it('retains content write authorization behind the capability', async () => {
     expect(content.updateInstructions).toHaveBeenCalledWith('project', 'Changed')
     content.updateInstructions.mockRejectedValue(Error('editor required'))
     await expect(provider.updateInstructions(context, 'Changed')).rejects.toThrow('editor required')
+})
+
+it('updates public visibility through the owner-checked Project service', async () => {
+    const { provider, projects } = await fixture()
+    await provider.updateVisibility(context, { isPublic: true })
+    expect(projects.update).toHaveBeenCalledWith('project', { isPublic: true })
 })
 it('renders member and archived access as read only', async () => {
     const { provider, accessValue } = await fixture()

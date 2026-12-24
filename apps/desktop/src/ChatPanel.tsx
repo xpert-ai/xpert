@@ -273,6 +273,8 @@ export function ChatPanel({
             {
               assistantId: () => (disposed ? undefined : activeAssistant),
               projectId: () => activeProject,
+              organizationId: () => activeOrganization,
+              refreshProjects: () => creationRef.current.refresh?.(),
               createProject: (preset) => !disposed && !!creationRef.current.open?.(preset, activeOrganization ?? null),
               updateHistory: (visit, parameters) => {
                 if (!disposed) historyUpdateRef.current?.(visit, parameters)
@@ -433,6 +435,7 @@ export function ChatPanel({
       'chatkit.project.change',
       (event) => {
         if (!disposed) {
+          if (event.detail.projectId && activeProject !== event.detail.projectId) creationRef.current.refresh?.()
           activeProject = event.detail.projectId
           publishScope()
         }

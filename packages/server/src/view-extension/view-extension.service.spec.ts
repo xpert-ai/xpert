@@ -423,6 +423,29 @@ describe('ViewExtensionService file actions', () => {
 		expect(provider.getViewManifests).toHaveBeenCalledWith(expect.objectContaining({ capabilities: {} }), 'main')
 	})
 
+	it('projects authorized slot manifests to the ChatKit discovery shape', async () => {
+		const { service } = createService()
+		const view = {
+			type: 'remote_component' as const,
+			runtime: 'react' as const,
+			protocolVersion: 1 as const,
+			component: { isolation: 'iframe' as const, entry: 'review' },
+			dataSource: { mode: 'platform' as const }
+		}
+		const list = jest.spyOn(service, 'listSlotViews').mockResolvedValue([
+			{
+				key: 'provider__review',
+				view,
+				actions: [{ key: 'save' }]
+			} as any
+		])
+
+		await expect(service.listSlotViewDiscovery('agent', 'assistant-1', 'main', { isDraft: true })).resolves.toEqual(
+			[{ key: 'provider__review', view }]
+		)
+		expect(list).toHaveBeenCalledWith('agent', 'assistant-1', 'main', { isDraft: true })
+	})
+
 	it.each([AGENT_WORKBENCH_SLOT, ...LEGACY_AGENT_WORKBENCH_SLOTS])(
 		'normalizes %s discovery to the unified slot and keeps direct endpoints working',
 		async (slot) => {

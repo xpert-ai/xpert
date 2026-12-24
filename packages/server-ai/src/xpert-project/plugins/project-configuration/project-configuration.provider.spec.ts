@@ -35,6 +35,7 @@ async function fixture() {
         getOverview: jest.fn().mockResolvedValue({ projectId: 'project' }),
         get: jest.fn().mockResolvedValue(null),
         update: jest.fn().mockResolvedValue(null),
+        updateVisibility: jest.fn().mockResolvedValue(null),
         listAvailableAssistants: jest.fn().mockResolvedValue(null),
         addAssistant: jest.fn().mockResolvedValue(null),
         removeAssistant: jest.fn().mockResolvedValue(null),
@@ -123,9 +124,11 @@ it('assembles without host services, repositories or CQRS and resolves an indepe
     expect(await provider.getViewData(context)).toEqual({ item: { projectId: 'project' } })
     expect(api.getOverview).toHaveBeenCalledWith(expectedScope)
     await provider.executeViewAction(context, 'configuration', 'type', {})
+    await provider.executeViewAction(context, 'configuration', 'visibility', { input: { isPublic: true } })
     await provider.executeViewAction(context, 'configuration', 'automations', {})
     await provider.executeViewAction(context, 'configuration', 'connectors', {})
     expect(api.get).toHaveBeenCalledWith(expectedScope)
+    expect(api.updateVisibility).toHaveBeenCalledWith(expectedScope, { isPublic: true })
     expect(api.listAutomations).toHaveBeenCalledWith(expectedScope, { page: 1, search: '' })
     expect(api.listConnectors).toHaveBeenCalledWith(expectedScope)
     await module.close()

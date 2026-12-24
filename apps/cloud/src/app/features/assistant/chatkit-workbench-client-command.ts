@@ -1,5 +1,11 @@
 import type { ChatKitWorkbenchOptions, ChatKitWorkbenchClientCommandRequest } from '@xpert-ai/chatkit-types'
-import { AGENT_WORKBENCH_SLOT, parseResourceCardContent, type XpertViewRuntimeScopeInput } from '@xpert-ai/contracts'
+import { z } from 'zod'
+import {
+  AGENT_WORKBENCH_SLOT,
+  WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND,
+  parseResourceCardContent,
+  type XpertViewRuntimeScopeInput
+} from '@xpert-ai/contracts'
 import {
   ACTIVITY_VIEW_KEY,
   ANALYTICS_PROVIDER,
@@ -26,6 +32,7 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
   commands: Pick<ViewClientCommandRegistry, 'execute'>
   conversations?: Pick<ChatConversationService, 'getMessages'>
   activity?: Pick<ActivityCenterService, 'readPersonal' | 'link'>
+  openProject?: ReturnType<typeof createChatkitWorkbenchNavigation>['openProject']
   openView?: ReturnType<typeof createChatkitWorkbenchNavigation>['openView']
   settings?: {
     hostAction?: (
@@ -100,6 +107,13 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
       (!request.resourceCard && !manifest.clientCommands?.some((command) => command.key === request.commandKey))
     ) {
       return { success: false, code: 'forbidden' }
+    }
+    if (request.commandKey === WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND) {
+      const target = z.object({ projectId: z.string().uuid() }).strict().safeParse(payload)
+      if (!target.success || scope.runtimeScope.groupId || !options.openProject)
+        return { success: false, code: 'forbidden' }
+      const opened = await options.openProject({ projectId: target.data.projectId, view: { viewKey: manifest.key } })
+      return { success: opened !== false }
     }
     if (request.commandKey === 'activity_center_link') {
       const center = views.find(

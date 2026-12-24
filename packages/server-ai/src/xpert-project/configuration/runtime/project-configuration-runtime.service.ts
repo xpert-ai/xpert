@@ -103,6 +103,8 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         const item: ProjectConfigurationOverview = {
             projectId,
             name: project.name,
+            isPublic: project.isPublic,
+            status: project.status ?? 'active',
             userId: actor.userId,
             ...permissions,
             applicationManaged: project.projectTypeSnapshot?.binding.kind === 'entity',
@@ -165,6 +167,14 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
     ): ReturnType<ProjectConfigurationApi['update']> {
         const { projectId } = await this.resolve(scope, 'type-save')
         return this.editors.update(projectId, input)
+    }
+    @CapabilityMethod({ access: 'write' })
+    async updateVisibility(
+        scope: ProjectConfigurationScope,
+        input: Parameters<ProjectConfigurationApi['updateVisibility']>[1]
+    ): ReturnType<ProjectConfigurationApi['updateVisibility']> {
+        const { projectId } = await this.resolve(scope, 'visibility')
+        await this.projects.update(projectId, { isPublic: input.isPublic })
     }
     @CapabilityMethod({ access: 'read' })
     async listAvailableAssistants(
