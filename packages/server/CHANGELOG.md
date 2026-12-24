@@ -1,5 +1,17 @@
 # @xpert-ai/server-core
 
+## 3.44.4
+
+### Patch Changes
+
+- c58c23a: Add a lightweight ChatKit View discovery endpoint that returns only view keys and view definitions while preserving the complete manifest endpoint for callers that need it.
+- Updated dependencies [ce12b68]
+- Updated dependencies [e70ee1f]
+    - @xpert-ai/contracts@3.44.4
+    - @xpert-ai/plugin-sdk@3.44.4
+    - @xpert-ai/server-common@3.44.4
+    - @xpert-ai/server-config@3.44.4
+
 ## 3.44.3
 
 ### Patch Changes
