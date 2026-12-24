@@ -67,7 +67,7 @@ describe('XpertProjectController collaboration endpoints', () => {
         const activity = { record: jest.fn() }
         const controller = createController(service, {}, {}, {}, plans, activity)
         await expect(controller.create({ name: 'Project', xpertIds: ['root'] })).resolves.toBe(project)
-        expect(service.createProject).toHaveBeenCalledWith(expect.objectContaining({ xpertIds: ['root'] }))
+        expect(service.createProject).toHaveBeenCalledWith(expect.objectContaining({ xpertIds: ['root'] }), undefined)
         expect(service.addXpert).not.toHaveBeenCalled()
         expect(activity.record).toHaveBeenCalledWith(
             'project',

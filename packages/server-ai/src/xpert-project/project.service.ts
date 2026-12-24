@@ -98,18 +98,15 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
     }
 
     /** Create from the ordinary authenticated API without accepting persisted identity fields. */
-    async createProject(input: IXpertProjectCreateInput) {
-        const roots = await Promise.all(
-            [...new Set((input.xpertIds ?? []).map((id) => id?.trim()).filter(Boolean))].map((id) =>
-                this.resolveAccessibleCurrentXpert(id)
-            )
-        )
+    async createProject(input: IXpertProjectCreateInput, installationId?: string) {
+        const requested = new Set((input.xpertIds ?? []).map((id) => id?.trim()).filter(Boolean))
+        const roots = await Promise.all([...requested].map((id) => this.resolveAccessibleCurrentXpert(id)))
+        const ids = roots.map((root) => root.id)
+        const scope = installationId || ids.length > 1 ? ids : ids[0]
+        const type = input.projectType ?? GENERAL_PROJECT_TYPE
         return this.createWithInitialAssistants(
             {
-                ...(await this.projectTypes.forCreate(
-                    input.projectType ?? GENERAL_PROJECT_TYPE,
-                    roots.length === 1 ? roots[0].id : undefined
-                )),
+                ...(await this.projectTypes.forCreate(type, scope, installationId)),
                 name: input.name,
                 avatar: input.avatar,
                 description: input.description,

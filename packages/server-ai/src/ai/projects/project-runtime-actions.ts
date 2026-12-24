@@ -39,10 +39,11 @@ export async function allowedProjectActions(assistantId: string, feature: Pick<X
         return []
 
     const actions = [AssistantOperations.ReadProjectDirectory, 'project.detail.read']
-    // Project setup and creation require an interactive grant at Assistant scope.
-    if (!principal?.grantSource || principal.grantSource.kind === 'assistant') {
-        actions.push('project.types.read')
-        if (RequestContext.hasPermissions([AIPermissionsEnum.XPERT_PROJECT_CREATE])) actions.push('project.create')
+    const assistant = !principal?.grantSource || principal.grantSource.kind === 'assistant'
+    if (assistant) actions.push('project.types.read')
+    if (RequestContext.hasPermissions([AIPermissionsEnum.XPERT_PROJECT_CREATE])) {
+        if (assistant) actions.push('project.create')
+        if (assistant || principal?.grantSource?.kind === 'project') actions.push('project.create.manual')
     }
     return actions
 }
