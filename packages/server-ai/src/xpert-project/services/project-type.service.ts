@@ -157,7 +157,12 @@ export class XpertProjectTypeService {
             catalog = catalog.filter((type) => types.includes(`${type.applicationKey}:${type.projectTypeKey}`))
         }
         return {
-            items: catalog.map(({ pluginName, appName, scopeKey, setupDirectory, ...type }) => type),
+            items: catalog.map(({ pluginName, appName, scopeKey, setupDirectory, ...type }) => ({
+                ...type,
+                ...(pluginName && appName && type.binding.kind === 'project'
+                    ? { creation: 'application' as const }
+                    : {})
+            })),
             defaultProjectType
         }
     }

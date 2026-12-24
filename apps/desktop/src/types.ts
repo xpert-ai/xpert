@@ -344,6 +344,18 @@ export interface HostMethods extends UsageManagementMethods {
     }
     output: import('@xpert-ai/contracts').ProjectDirectoryItem
   }
+  chatProjectTypes: {
+    input: { organizationId: string; botId: string; assistantId: string }
+    output: import('@xpert-ai/contracts').XpertProjectTypeCatalog
+  }
+  createChatProject: {
+    input: HostMethods['chatProjectTypes']['input'] & {
+      name: string
+      projectType: import('@xpert-ai/contracts').XpertProjectTypeRef
+      kind: 'general' | 'application'
+    }
+    output: { id: string }
+  }
   previewApplicationProject: {
     input: { botId: string; assistantId: string; projectId?: string | null; viewKey: string }
     output:

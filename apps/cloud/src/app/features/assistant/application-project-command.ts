@@ -1,10 +1,12 @@
 import { Dialog } from '@angular/cdk/dialog'
-import { DestroyRef, inject } from '@angular/core'
+import { computed, DestroyRef, inject } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateService } from '@ngx-translate/core'
 import {
   AIPermissionsEnum,
+  GENERAL_PROJECT_TYPE,
   WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND,
+  type XpertProjectTypeRef,
   type WorkbenchAssistantProjectOpenRequest
 } from '@xpert-ai/contracts'
 import { firstValueFrom, map } from 'rxjs'
@@ -95,4 +97,67 @@ export function injectApplicationProjectCommand(host: {
     }
   })
   destroy.onDestroy(unregister)
+
+  // The trusted composer already collected the name. Views still go through the dialog above.
+  return computed(() => {
+    const id = host.assistant()
+    if (!id || !host.enabled()) return undefined
+    const organization = store.organizationId
+    const route = host.route()
+    const check = (requested: string) => {
+      if (
+        destroy.destroyed ||
+        !organization ||
+        organization !== store.organizationId ||
+        requested !== id ||
+        id !== host.assistant() ||
+        route !== host.route() ||
+        !host.enabled()
+      )
+        throw new Error('Project creation context changed')
+    }
+    return {
+      async listTypes({ assistantId }: { assistantId: string }) {
+        check(assistantId)
+        const catalog = await firstValueFrom(api.types(id))
+        check(assistantId)
+        return catalog
+      },
+      async create(request: {
+        assistantId: string
+        kind: 'general' | 'application'
+        projectType: XpertProjectTypeRef
+        name: string
+      }) {
+        check(request.assistantId)
+        const name = request.name.trim()
+        const { applicationKey, projectTypeKey } = request.projectType
+        const projectType = { applicationKey, projectTypeKey }
+        if (
+          !name ||
+          pending ||
+          !projectTypeKey ||
+          !applicationKey ||
+          (request.kind !== 'application' &&
+            (request.kind !== 'general' || applicationKey !== GENERAL_PROJECT_TYPE.applicationKey))
+        )
+          throw new Error('Invalid project creation request')
+        pending = true
+        try {
+          const project = await firstValueFrom(
+            request.kind === 'application'
+              ? api.createFromApplication({ xpertId: id, name, projectType })
+              : api.create({ name, projectType, xpertIds: [id] })
+          )
+          check(request.assistantId)
+          return { id: project.id }
+        } finally {
+          pending = false
+        }
+      }
+    }
+  })
 }
+
+type ChatProjectCreationSignal = ReturnType<typeof injectApplicationProjectCommand>
+export type ChatProjectCreation = NonNullable<ReturnType<ChatProjectCreationSignal>>

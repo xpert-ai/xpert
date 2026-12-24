@@ -173,6 +173,8 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
         invoke: async (method, id) => {
           sessionRequests.push([method, id])
           if (sessionFailure) throw sessionFailure
+          if (method === 'chatProjectTypes') return { items: [] }
+          if (method === 'createChatProject') return { id: 'project-b' }
           return { secret: `test-only-${id}` }
         }
       },
@@ -288,6 +290,21 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   )
   assert.equal(alert(), null, 'tool errors do not offer to reconnect')
   await React.act(() => element.dispatchEvent(new dom.window.Event('chatkit.ready')))
+  const hostCreation = current.composer.projects.hostCreation
+  const manual = {
+    assistantId: 'test-bot',
+    name: 'B',
+    kind: 'application',
+    projectType: { applicationKey: 'app', projectTypeKey: 'case' }
+  }
+  await hostCreation.listTypes({ assistantId: 'test-bot' })
+  assert.equal(sessionRequests.at(-1)[0], 'chatProjectTypes')
+  assert.equal((await hostCreation.create(manual)).id, 'project-b')
+  assert.deepEqual(JSON.parse(JSON.stringify(sessionRequests.at(-1))), [
+    'createChatProject',
+    { ...manual, organizationId: 'org', botId: 'test-bot' }
+  ])
+  await assert.rejects(hostCreation.create({ ...manual, assistantId: 'other' }), /context changed/)
   sessionRequests.length = 0
   assert.equal(workbenchConnection.assistantId(), 'test-bot')
   const connectionRequest = { assistantId: 'test-bot', bindingId: 'github' }
@@ -362,6 +379,7 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   appearanceDialog = undefined
   await React.act(() => navigate({ assistantId: 'navigated-assistant', threadId: 'next-thread' }))
   assert.equal(workbenchConnection.assistantId(), 'navigated-assistant')
+  await assert.rejects(hostCreation.create(manual), /context changed/)
   await workbenchConnection.connect({ assistantId: 'navigated-assistant', bindingId: 'github' })
   assert.equal(
     connectionRequests.at(-1).assistantId,
@@ -499,6 +517,7 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   assert.equal(received.at(-1).header.windowDrag, false)
   assert.equal(received.at(-1).layout.maxWidth, '100%')
   assert.equal(received.at(-1).composer.projects.locked, true)
+  assert.equal(received.at(-1).composer.projects.hostCreation, undefined)
   await React.act(() => received.at(-1).api.getClientSecret())
   assert.equal(sessionRequests.at(-1)[0], 'projectChatSession')
   assert.equal(sessionRequests.at(-1)[1].projectId, 'project-a')

@@ -466,6 +466,35 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
     expect(getRuntimeInput().projectId?.()).toBe('case-project-1')
     expect(getRuntimeInput().initialThread?.()).toBe('orchestrator-thread-2')
   })
+  it('creates from the composer inside a Project with the selected type and the current identity', async () => {
+    facade.projectId.set('project-a')
+    const fixture = TestBed.createComponent(BosiConversationDetailComponent)
+    await settle(fixture)
+    const host = getRuntimeInput().composer?.().projects?.hostCreation
+    if (!host) throw new Error('Missing manual creation')
+    const assistantId = 'assistant-1'
+    const projectType = { applicationKey: 'example:app', projectTypeKey: 'case' }
+    await host.listTypes({ assistantId })
+    expect(projectApi.types).toHaveBeenCalledWith(assistantId)
+    const request = { assistantId, name: ' B ', kind: 'application' as const, projectType }
+    await expect(host.create(request)).resolves.toEqual({ id: 'project-created' })
+    expect(projectApi.createFromApplication).toHaveBeenCalledWith({ xpertId: assistantId, name: 'B', projectType })
+    expect(projectApi.create).not.toHaveBeenCalled()
+    expect(facade.onChatProjectChange).not.toHaveBeenCalled()
+    await expect(host.create({ ...request, kind: 'general' })).rejects.toThrow()
+    await expect(host.create({ ...request, assistantId: 'other' })).rejects.toThrow()
+    const general = { applicationKey: 'platform', projectTypeKey: 'general' }
+    await host.create({ ...request, kind: 'general', projectType: general })
+    expect(projectApi.create).toHaveBeenCalledWith({ name: 'B', projectType: general, xpertIds: [assistantId] })
+    facade.projectId.set('another-project')
+    await expect(host.create(request)).rejects.toThrow()
+    projectPermissions.hasPermission.mockReturnValue(false)
+    projectPermissions.userRolePermissions$.next([])
+    await settle(fixture)
+    expect(getRuntimeInput().composer?.().projects?.hostCreation).toBeUndefined()
+    expect(projectApi.createFromApplication).toHaveBeenCalledTimes(1)
+  })
+
   describe('project creation from an App view', () => {
     const command = WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND
     const viewKey = 'example__inbox'

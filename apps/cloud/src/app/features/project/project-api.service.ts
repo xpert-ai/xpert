@@ -140,7 +140,7 @@ export class XpertProjectApiService {
     })
   }
 
-  createFromApplication(input: { xpertId: string; name: string }) {
+  createFromApplication(input: { xpertId: string; name: string; projectType?: XpertProjectTypeRef }) {
     return this.#http
       .post<IXpertProject>(`${API_XPERT_PROJECT}/from-application`, input)
       .pipe(tap(() => this.#projectsChanged.next()))

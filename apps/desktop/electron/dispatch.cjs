@@ -6,6 +6,8 @@ const methods = new Set([
   'saveProjectDirectoryPreferences',
   'createProject',
   'projectCreationTypes',
+  'chatProjectTypes',
+  'createChatProject',
   'projectSetupOptions',
   'previewProjectSetup',
   'createProjectWithSetup',

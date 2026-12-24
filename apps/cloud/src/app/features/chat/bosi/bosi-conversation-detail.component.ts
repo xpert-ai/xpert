@@ -135,7 +135,6 @@ export class BosiConversationDetailComponent implements OnDestroy {
   readonly #store = inject(Store)
 
   readonly #canCreateProject = injectProjectCreatePermission()
-
   readonly #responseActive = signal(false)
   readonly #unregisterHostBindings: (() => void)[]
   #assistantWorkbenchContextScopeKey: string | null = null
@@ -231,6 +230,13 @@ export class BosiConversationDetailComponent implements OnDestroy {
     selectProject: (id, view) => this.facade.onChatProjectChange?.(id, view)
   })
 
+  readonly #hostCreation = injectApplicationProjectCommand({
+    assistant: this.chatkitAssistantId,
+    enabled: () => this.#projectControlsEnabled() && this.#canCreateProject() && !this.chatkitGroup(),
+    route: this.#hostChatRouteKey,
+    open: this.#chatkitNavigation.openProject
+  })
+
   readonly control = injectHostedAssistantChatkitControl({
     identity: computed(() => (this.facade.viewState() === 'ready' ? this.facade.identity() : null)),
     assistantId: this.chatkitAssistantId,
@@ -243,6 +249,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
     composer: computed(() => ({
       projects: {
         enabled: this.#projectControlsEnabled(),
+        hostCreation: this.#hostCreation(),
         createEnabled: this.#projectControlsEnabled() && this.#canCreateProject(),
         selection: this.#workbenchConversationScope() ? undefined : this.facade.chatkitProjectSelection?.(),
         autoNewEnabled:
@@ -445,12 +452,6 @@ export class BosiConversationDetailComponent implements OnDestroy {
   constructor() {
     injectWorkbenchViewHost(this.facade, this.runtimeProjectId)
     injectWorkspaceConnectorClientCommand(this.chatkitAssistantId)
-    injectApplicationProjectCommand({
-      assistant: this.chatkitAssistantId,
-      enabled: () => this.#projectControlsEnabled() && this.#canCreateProject() && !this.chatkitGroup(),
-      route: this.#hostChatRouteKey,
-      open: this.#chatkitNavigation.openProject
-    })
     effect((onCleanup) => {
       const hostId = this.fixedViewHostId()
       const projectId = this.#workbenchViewUrlState.projectId()

@@ -48,6 +48,17 @@ const applicationCreateSchema = applicationPreviewSchema
     name: z.string().max(240).trim().min(1).max(120)
   })
   .strict()
+const chatScope = applicationPreviewSchema
+  .pick({ botId: true, assistantId: true })
+  .extend({ organizationId: z.string().uuid() })
+  .strict()
+const chatCreate = chatScope
+  .extend({
+    name: applicationCreateSchema.shape.name,
+    projectType,
+    kind: z.enum(['general', 'application'])
+  })
+  .strict()
 const label = z.record(z.string())
 const options = z.object({
   declared: z.boolean(),
@@ -107,6 +118,15 @@ function createProjectDirectoryMethods(ClientError) {
   }
   function current(service, generation) {
     if (generation !== service.generation) throw new ClientError('The workspace changed. Please retry.', 409)
+  }
+  function chatContext(service, schema, input) {
+    const generation = context(service, input)
+    const parsed = schema.safeParse(input)
+    if (!parsed.success) throw new ClientError('Invalid input.', 400)
+    const bot = service.bots?.find((item) => item.id === parsed.data.botId)
+    if (!bot || (bot.assistantId || bot.id) !== parsed.data.assistantId)
+      throw new ClientError('This account does not have access.', 403)
+    return { generation, data: parsed.data }
   }
   function project(input) {
     if (!uuid(input?.projectId)) throw new ClientError('Invalid input.', 400)
@@ -236,6 +256,37 @@ function createProjectDirectoryMethods(ClientError) {
         if (!uuid(result?.id) || typeof result.name !== 'string')
           throw new ClientError('Invalid project response.', 502)
         return directoryItem(result, this.config.locale)
+      } finally {
+        creating.delete(this)
+      }
+    },
+    async chatProjectTypes(input) {
+      const { generation, data } = chatContext(this, chatScope, input)
+      const catalog = await this.request('/api/xpert-project/types?xpertId=' + encodeURIComponent(data.assistantId), {
+        scope: 'organization'
+      })
+      current(this, generation)
+      if (!Array.isArray(catalog?.items)) throw new ClientError('Invalid catalog response.', 502)
+      return catalog
+    },
+    async createChatProject(input) {
+      const { generation, data } = chatContext(this, chatCreate, input)
+      const { assistantId, name, projectType, kind } = data
+      if (kind === 'general' && projectType.applicationKey !== GENERAL_PROJECT_TYPE.applicationKey)
+        throw new ClientError('Invalid input.', 400)
+      if (creating.has(this)) throw new ClientError('A project is already being created.', 409)
+      creating.add(this)
+      try {
+        const app = kind === 'application'
+        const result = await this.request(app ? '/api/xpert-project/from-application' : '/api/xpert-project', {
+          method: 'POST',
+          scope: 'organization',
+          includeServerMessage: true,
+          body: { name, projectType, ...(app ? { xpertId: assistantId } : { xpertIds: [assistantId] }) }
+        })
+        current(this, generation)
+        if (!uuid(result?.id)) throw new ClientError('Invalid project response.', 502)
+        return { id: result.id }
       } finally {
         creating.delete(this)
       }

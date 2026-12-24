@@ -16,7 +16,7 @@ import { invoke } from './host'
 import { getChatKitMessagePresentation, getChatKitTheme } from './theme'
 import type { OpenConversationAction } from '@xpert-ai/contracts'
 import type { DesktopWorkbenchTarget, WorkbenchRuntimeScope } from './workbench-entry'
-import type { Bot, ConnectionConfig } from './types'
+import type { Bot, ConnectionConfig, HostMethods } from './types'
 import { AssistantAppearanceDialog } from './avatar/AssistantAppearanceDialog'
 import { ApplicationProjectDialog, type ApplicationProjectTarget } from './projects/ApplicationProjectDialog'
 import { assistantAccentColor } from './avatar/color'
@@ -303,6 +303,43 @@ export function ChatPanel({
             (target) => openWorkbenchRef.current(target)
           )
     }
+    const locked = Boolean(projectContext || initialWorkbench?.source || (initialThread && initialVoice?.projectId))
+    const creationScope = (assistantId: string) => {
+      if (
+        disposed ||
+        groupId ||
+        locked ||
+        activeConversation ||
+        !activeOrganization ||
+        assistantId !== activeAssistant ||
+        assistantId !== (bot?.assistantId || botId)
+      )
+        throw new Error('Project creation context changed')
+      return { organizationId: activeOrganization, botId, assistantId }
+    }
+    const hostCreation = {
+      async listTypes({ assistantId }: { assistantId: string }) {
+        const scope = creationScope(assistantId)
+        const result = await invoke('chatProjectTypes', scope)
+        if (creationScope(assistantId).organizationId !== scope.organizationId)
+          throw new Error('Project creation context changed')
+        return result
+      },
+      async create(request: Omit<HostMethods['createChatProject']['input'], 'organizationId' | 'botId'>) {
+        const scope = creationScope(request.assistantId)
+        const project = activeProject
+        const thread = activeThread
+        const result = await invoke('createChatProject', { ...request, ...scope })
+        if (
+          creationScope(request.assistantId).organizationId !== scope.organizationId ||
+          project !== activeProject ||
+          thread !== activeThread
+        )
+          throw new Error('Project creation context changed')
+        creationRef.current.refresh?.()
+        return result
+      }
+    }
     const options: ChatKitOptions = {
       ...(!groupId
         ? {
@@ -417,7 +454,8 @@ export function ChatPanel({
       composer: {
         projects: {
           enabled: true,
-          locked: Boolean(projectContext || initialWorkbench?.source || (initialThread && initialVoice?.projectId)),
+          locked,
+          ...(!groupId && !locked ? { hostCreation } : {}),
           label: projectContext?.projectName
         },
         attachments: { enabled: true, maxCount: 5, maxSize: 50 * 1024 * 1024 },

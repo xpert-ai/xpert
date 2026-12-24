@@ -98,13 +98,23 @@ describe('XpertProjectController collaboration endpoints', () => {
                 { xpertId: 'invalid', name: 'Valid' },
                 { xpertId: id, name: '   ' },
                 { xpertId: id, name: 'a'.repeat(121) },
+                { xpertId: id, name: 'Valid', projectType: { ...projectType, xpertIds: ['foreign'] } },
                 { xpertId: id, name: 'Valid', xpertIds: ['foreign'] }
             ]) {
                 expect((await post(invalid)).status).toBe(400)
             }
             expect(types.applicationAssistants).not.toHaveBeenCalled()
             expect(projectApplication.create).not.toHaveBeenCalled()
+            for (const target of [
+                { ...projectType, applicationKey: 'other' },
+                { ...projectType, projectTypeKey: 'other' }
+            ]) {
+                expect((await post({ xpertId: id, name: 'Wrong', projectType: target })).status).toBe(409)
+            }
+            expect(projectApplication.create).not.toHaveBeenCalled()
+            expect((await post({ xpertId: id, name: '  Named project  ', projectType })).status).toBe(201)
             expect((await post({ xpertId: id, name: '  Named project  ' })).status).toBe(201)
+            expect(projectApplication.create).toHaveBeenCalledTimes(2)
             expect(types.applicationAssistants).toHaveBeenCalledWith(id)
             expect(projectApplication.create).toHaveBeenCalledWith({
                 name: 'Named project',

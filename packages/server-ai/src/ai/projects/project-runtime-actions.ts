@@ -43,6 +43,12 @@ export async function allowedProjectActions(assistantId: string, feature: Pick<X
     if (!principal?.grantSource || principal.grantSource.kind === 'assistant') {
         actions.push('project.types.read')
         if (RequestContext.hasPermissions([AIPermissionsEnum.XPERT_PROJECT_CREATE])) actions.push('project.create')
+    } else if (
+        principal.grantSource.kind === 'project' &&
+        RequestContext.hasPermissions([AIPermissionsEnum.XPERT_PROJECT_CREATE])
+    ) {
+        // UI handoff only. The Project credential still cannot read setup types or create a sibling.
+        actions.push('project.create.host')
     }
     return actions
 }

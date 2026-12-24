@@ -153,7 +153,14 @@ type MockChatKitRuntimeInput = {
   initialThread?: () => string | null
   startScreen?: () => CreateChatKitOptions['startScreen'] | null
   projectId?: () => string | null
-  composer?: () => { projects?: { enabled?: boolean; createEnabled?: boolean; autoNewEnabled?: boolean } }
+  composer?: () => {
+    projects?: {
+      enabled?: boolean
+      createEnabled?: boolean
+      autoNewEnabled?: boolean
+      hostCreation?: import('../../assistant/application-project-command').ChatProjectCreation
+    }
+  }
   layout?: CreateChatKitOptions['layout']
   taskSummary?: CreateChatKitOptions['taskSummary']
   workbench?: () => CreateChatKitOptions['workbench']
@@ -313,7 +320,13 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
     setViewState: jest.Mock
   }
   let hostEvents: ViewHostEventBus
-  let projectApi: { availableForXpert: jest.Mock; applicationAssistants: jest.Mock; create: jest.Mock }
+  let projectApi: {
+    availableForXpert: jest.Mock
+    applicationAssistants: jest.Mock
+    create: jest.Mock
+    createFromApplication: jest.Mock
+    types: jest.Mock
+  }
   type Permission = Pick<IRolePermission, 'permission' | 'enabled'>
   let projectPermissions: { userRolePermissions$: BehaviorSubject<Permission[]>; hasPermission: jest.Mock }
   beforeEach(async () => {
@@ -464,6 +477,7 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
     }
     groupWorkbenchApi = { getContext: jest.fn() }
     projectApi = {
+      types: jest.fn(() => of({ items: [] })),
       applicationAssistants: jest.fn(),
       createFromApplication: jest.fn(() => of({ id: 'project-created', name: 'Launch project' })),
       availableForXpert: jest.fn(() => of({ items: [], total: 0 })),

@@ -50,11 +50,17 @@ describe('Assistant Project discovery actions', () => {
         await expect(discover()).resolves.toEqual([])
     })
 
+    it('advertises only a host handoff for Project grants with live create permission', async () => {
+        const grantSource = { kind: 'project' as const, projectId: 'project' }
+        const read = ['assistant.project.directory.read', 'project.detail.read']
+        await expect(discover({ grantSource })).resolves.toEqual([...read, 'project.create.host'])
+        jest.mocked(RequestContext.hasPermissions).mockImplementation((permissions) =>
+            permissions.every((p) => p === AIPermissionsEnum.XPERT_PROJECT_VIEW)
+        )
+        await expect(discover({ grantSource })).resolves.toEqual(read)
+    })
+
     it('does not widen restricted grants, API keys, disabled features or mismatched scopes', async () => {
-        await expect(discover({ grantSource: { kind: 'project', projectId: 'project' } })).resolves.toEqual([
-            'assistant.project.directory.read',
-            'project.detail.read'
-        ])
         await expect(discover({ principalType: 'api_key' })).resolves.toEqual([])
         await expect(discover({ requestedOrganizationId: 'other' })).resolves.toEqual([])
         await expect(discover({ tenantId: 'other' })).resolves.toEqual([])

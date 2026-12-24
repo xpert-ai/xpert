@@ -113,6 +113,16 @@ describe('project creation from the installed application', () => {
         return { ...f, read, load, refs }
     }
 
+    it('marks App Project types for host creation without exposing installation details', async () => {
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
+        const { service } = suite()
+        const { items } = await service.list('main')
+        const app = items.find((item) => item.applicationKey === ref.applicationKey)
+        expect(app).toMatchObject({ ...ref, creation: 'application' })
+        expect(app).not.toHaveProperty('pluginName')
+        expect(items.find((item) => item.applicationKey === 'platform')).not.toHaveProperty('creation')
+    })
+
     it.each(['main', 'manage'])(
         'resolves the same complete suite from %s without leaking other resources',
         async (id) => {
@@ -362,6 +372,7 @@ describe('application Project types', () => {
         const { service } = fixture(undefined, title)
         const { items } = await service.list()
         expect(items.find((item) => item.projectTypeKey === ref.projectTypeKey)?.title).toEqual(title)
+        expect(items.find((item) => item.projectTypeKey === ref.projectTypeKey)).not.toHaveProperty('creation')
         expect((await service.classification(ref)).projectTypeSnapshot?.title).toEqual(title)
     })
     it.each([

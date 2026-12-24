@@ -36,6 +36,7 @@ import {
 import {
     ParseUUIDPipe,
     BadRequestException,
+    ConflictException,
     Body,
     Controller,
     Delete,
@@ -219,6 +220,13 @@ export class XpertProjectController extends XpertProjectPlanningController {
         input: CreateApplicationProjectInput
     ) {
         const { projectType, assistants } = await this.projectTypes.applicationAssistants(input.xpertId)
+        if (
+            input.projectType &&
+            (input.projectType.applicationKey !== projectType.applicationKey ||
+                input.projectType.projectTypeKey !== projectType.projectTypeKey)
+        ) {
+            throw new ConflictException(t('server-ai:Error.ProjectApplicationAssistantsUnavailable'))
+        }
         return this.projectApplication.create({
             name: input.name,
             projectType,

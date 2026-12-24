@@ -460,3 +460,27 @@ test('application project preview and creation verify the declaring view manifes
   assert.equal(created.id, projectId)
   assert.equal(created.name, 'App Suite Project')
 })
+
+test('composer creates a sibling with the signed-in bot and selected App or ordinary type', async () => {
+  const projectType = { applicationKey: 'example:app', projectTypeKey: 'hiring' }
+  const general = { applicationKey: 'platform', projectTypeKey: 'general' }
+  const { service, calls } = fixture((url) =>
+    url.includes('/types?') ? { items: [{ ...projectType, creation: 'application' }] } : { id: projectId }
+  )
+  const scope = { botId: 'bot', assistantId, organizationId }
+  const input = { ...scope, projectType, kind: 'application', name: '  B  ' }
+  service.bots = [{ id: 'bot', assistantId }]
+  await assert.rejects(service.chatProjectTypes({ ...scope, assistantId: projectId }), { status: 403 })
+  await assert.rejects(service.createChatProject({ ...input, organizationId: projectId }), { status: 409 })
+  await assert.rejects(service.createChatProject({ ...input, xpertIds: [projectId] }), { status: 400 })
+  await assert.rejects(service.createChatProject({ ...input, kind: 'general' }), { status: 400 })
+  assert.equal(calls.length, 0)
+  assert.equal((await service.chatProjectTypes(scope)).items[0].creation, 'application')
+  assert.ok(calls[0].url.endsWith('/api/xpert-project/types?xpertId=' + assistantId))
+  assert.deepEqual(await service.createChatProject(input), { id: projectId })
+  assert.ok(calls[1].url.endsWith('/api/xpert-project/from-application'))
+  assert.deepEqual(calls[1].body, { xpertId: assistantId, name: 'B', projectType })
+  await service.createChatProject({ ...input, kind: 'general', projectType: general })
+  assert.ok(calls[2].url.endsWith('/api/xpert-project'))
+  assert.deepEqual(calls[2].body, { xpertIds: [assistantId], name: 'B', projectType: general })
+})
