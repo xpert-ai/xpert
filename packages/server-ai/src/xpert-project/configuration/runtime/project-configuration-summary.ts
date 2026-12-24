@@ -23,7 +23,15 @@ export async function configurationSummary(
             'expert',
             'expert.tenantId = project.tenantId AND expert.organizationId = project.organizationId'
         )
-        .select(['project.id', 'project.name', 'expert.id', 'expert.name', 'expert.title'])
+        .select([
+            'project.id',
+            'project.name',
+            'project.isPublic',
+            'project.status',
+            'expert.id',
+            'expert.name',
+            'expert.title'
+        ])
         .where({ id: projectId, tenantId, organizationId, ownerId, isPublic: true, status: 'active' })
         .getOne()
     if (!project) throw new NotFoundException()
@@ -48,6 +56,8 @@ export async function configurationSummary(
     return {
         projectId,
         name: redactSensitiveText(project.name),
+        isPublic: project.isPublic,
+        status: project.status ?? 'active',
         userId: '',
         ...permissions,
         applicationManaged: false,

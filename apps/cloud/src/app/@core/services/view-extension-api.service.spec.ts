@@ -52,6 +52,16 @@ describe('ViewExtensionApiService', () => {
     request.flush([])
   })
 
+  it('requests the lightweight ChatKit slot view discovery projection', () => {
+    service.getSlotViewDiscovery('agent', 'assistant-1', 'agent.workbench').subscribe()
+
+    const request = httpMock.expectOne(
+      'http://localhost:3000/api/view-hosts/agent/assistant-1/slots/agent.workbench/views/discovery'
+    )
+    expect(request.request.method).toBe('GET')
+    request.flush([{ key: 'provider__view', view: { type: 'raw_json' } }])
+  })
+
   it('accepts the HttpOnly cookie returned when creating a view file session', () => {
     service.createViewFileAccessSession('assistant', 'assistant-1', 'cut-workbench').subscribe()
 

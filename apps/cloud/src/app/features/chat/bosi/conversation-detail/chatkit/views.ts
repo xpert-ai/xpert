@@ -63,13 +63,13 @@ export function injectChatkitWorkbenchViews(options: {
     published()
     permissions()
     const subscription = api
-      .getSlotViews('agent', hostId, AGENT_WORKBENCH_SLOT, { runtimeScope })
+      .getSlotViewDiscovery('agent', hostId, AGENT_WORKBENCH_SLOT, { runtimeScope })
       .pipe(catchError(() => of([])))
       .subscribe((manifests) => {
         if (current !== target()) return
         views.set(
           manifests
-            .filter((manifest) => manifest.visible !== false && canRenderViewInChatkit(manifest.view))
+            .filter((manifest) => canRenderViewInChatkit(manifest.view))
             .map((manifest) => ({ viewKey: manifest.key, view: manifest.view }))
         )
       })

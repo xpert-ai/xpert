@@ -93,6 +93,7 @@ export function projectHostAccess(operations: ReadonlyMap<string, ProjectAction>
 const configurationWrites = [
     'instructions',
     'skill-upload',
+    'visibility',
     'type-save',
     'expert-add',
     'expert-remove',

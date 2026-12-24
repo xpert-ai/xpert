@@ -31,7 +31,7 @@ import {
 	WORKBENCH_CONTENT_DRAFT_COMMAND,
 	type XpertViewLocalDraftBinding,
 	type RuntimeResourceView,
-	XpertExtensionViewManifest,
+	type XpertExtensionViewManifest,
 	XpertRemoteComponentEntry,
 	XpertResolvedViewHostContext,
 	XpertViewActionRequest,
@@ -146,6 +146,17 @@ export class ViewExtensionService {
 		return this.permissionService
 			.filterVisibleManifests(manifests, context, restriction)
 			.sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER))
+	}
+
+	/** Return only the fields ChatKit needs to discover iframe Views. */
+	async listSlotViewDiscovery(
+		hostType: string,
+		hostId: string,
+		slot: string,
+		options?: ViewHostResolutionOptions
+	): Promise<Array<Pick<XpertExtensionViewManifest, 'key' | 'view'>>> {
+		const manifests = await this.listSlotViews(hostType, hostId, slot, options)
+		return manifests.map(({ key, view }) => ({ key, view }))
 	}
 
 	/** Preview associations for selectable middleware without activating views or returning executable manifests. */

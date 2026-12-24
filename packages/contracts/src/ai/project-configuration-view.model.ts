@@ -4,6 +4,7 @@ export const PROJECT_CONFIGURATION_PROVIDER = 'platform.project-configuration'
 export const PROJECT_CONFIGURATION_VIEW = `${PROJECT_CONFIGURATION_PROVIDER}__configuration`
 export const projectConfigurationSectionSchema = z.enum([
   'type',
+  'access',
   'experts',
   'members',
   'skills',
@@ -16,6 +17,7 @@ export const PROJECT_CONFIGURATION_ACTION_HANDLERS = {
   type: 'editors',
   'type-save': 'editors',
   'type-form': 'editors',
+  visibility: 'editors',
   experts: 'editors',
   'expert-add': 'editors',
   'expert-remove': 'editors',
@@ -56,10 +58,22 @@ export const PROJECT_CONFIGURATION_ACTIONS = Object.keys(PROJECT_CONFIGURATION_A
   projectConfigurationActionSchema.parse(key)
 )
 
+export type ProjectConfigurationProjectStatus =
+  /** The Project accepts normal configuration and runtime work. */
+  | 'active'
+  /** The Project is retained for compatibility but should not receive new work. */
+  | 'deprecated'
+  /** The Project is closed for new work and public access cannot be enabled. */
+  | 'archived'
+
 /** Compact public projection; credentials and authoring Assistant graphs never enter the iframe. */
 export interface ProjectConfigurationOverview {
   projectId: string
   name: string
+  /** Current Project visibility. Only the owner can change this value. */
+  isPublic: boolean
+  /** Project lifecycle status used to determine whether public access can be enabled. */
+  status: ProjectConfigurationProjectStatus
   userId: string
   canEdit: boolean
   canManage: boolean

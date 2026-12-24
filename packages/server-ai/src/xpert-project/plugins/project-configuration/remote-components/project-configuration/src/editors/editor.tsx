@@ -7,6 +7,7 @@ import { MembersEditor } from './members'
 import { SkillsEditor } from './skills'
 import { ConnectorsEditor } from './connectors'
 import { AutomationsEditor } from './automations'
+import { AccessEditor } from './access'
 import { mutate, useEditor, Status, Confirm, type EditorProps } from './shared'
 import { configurationI18n } from '../i18n'
 function DeleteEditor({ overview, permissions, locale, onDeleted }: EditorProps) {
@@ -48,6 +49,7 @@ function DeleteEditor({ overview, permissions, locale, onDeleted }: EditorProps)
 }
 const panels = {
     type: TypeEditor,
+    access: AccessEditor,
     experts: ExpertsEditor,
     members: MembersEditor,
     skills: SkillsEditor,

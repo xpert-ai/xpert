@@ -74,6 +74,7 @@ export const editorsActionSchema = z.discriminatedUnion('action', [
     z.object({ action: z.literal('type'), input: z.object({}).strict() }).strict(),
     z.object({ action: z.literal('type-form'), input: projectConfigurationFormInputSchema }).strict(),
     z.object({ action: z.literal('type-save'), input: projectConfigurationUpdateSchema }).strict(),
+    z.object({ action: z.literal('visibility'), input: z.object({ isPublic: z.boolean() }).strict() }).strict(),
     z.object({ action: z.literal('experts'), input: pageSchema }).strict(),
     z.object({ action: z.literal('members'), input: pageSchema }).strict(),
     z.object({ action: z.literal('skill-catalog'), input: pageSchema }).strict(),

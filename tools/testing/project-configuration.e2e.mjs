@@ -81,6 +81,7 @@ test('one isolated configuration view edits all sections through public actions,
         const labels = {
           instructions: text('指令', 'Instructions'),
           type: text('类型配置', 'Type configuration'),
+          access: text('访问与发布', 'Access and publishing'),
           experts: text('专家', 'Experts'),
           members: text('成员', 'Members'),
           skills: text('技能', 'Skills'),
@@ -126,8 +127,18 @@ test('one isolated configuration view edits all sections through public actions,
         await expect(frame.getByRole('status')).toHaveText(text('已保存', 'Saved'))
         await page.reload()
         await expect(input).toHaveValue('Updated project instructions')
-        for (const section of ['type', 'experts', 'members', 'skills', 'connectors', 'automations', 'delete'])
+        for (const section of ['type', 'access', 'experts', 'members', 'skills', 'connectors', 'automations', 'delete'])
           await open(section)
+        await open('instructions')
+        await open('access')
+        const visibility = panel.getByRole('switch', {
+          name: text('允许公开 Assistant 会话访问', 'Allow public Assistant sessions'),
+          exact: true
+        })
+        await expect(visibility).not.toBeChecked()
+        await visibility.click()
+        await confirm()
+        await expect(visibility).toBeChecked()
         await open('instructions')
         if (scenario.name === 'light') {
           await open('type')

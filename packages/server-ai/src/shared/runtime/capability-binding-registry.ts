@@ -1,7 +1,8 @@
 import { resourcePermission } from './capability-method'
 import { boundOperations } from './view-middleware-lease'
 import type { PluginCallerChain, ResourceScope } from '@xpert-ai/server-core'
-import type { RuntimeCapabilityReader, RuntimePermission } from '@xpert-ai/plugin-sdk'
+import type { AgentMiddlewareRuntimeScope, RuntimeCapabilityReader, RuntimePermission } from '@xpert-ai/plugin-sdk'
+import type { XpertViewProjectAccess } from '@xpert-ai/contracts'
 
 export type { ResourceScope } from '@xpert-ai/server-core'
 
@@ -12,10 +13,21 @@ export interface CapabilityScope {
     readonly parent: RuntimeCapabilityReader
     readonly chain: PluginCallerChain
     readonly check: () => void
+    /** Host-only context for capabilities exposed by View middleware. */
+    readonly middleware?: MiddlewareCapabilityContext
+}
+
+export interface MiddlewareCapabilityContext {
+    readonly resolvedProvider: string
+    readonly requiredFeature: string
+    readonly scope: AgentMiddlewareRuntimeScope
+    readonly projectAccess: XpertViewProjectAccess | null | undefined
 }
 
 export interface CapabilityBinding {
     readonly namespace: string
+    /** Exact nested capabilities that may be assembled for View middleware callbacks. */
+    readonly middleware?: readonly string[]
     bind(scope: CapabilityScope): object | undefined
 }
 
@@ -25,14 +37,20 @@ export class CapabilityBindingRegistry {
 
     constructor(bindings: readonly CapabilityBinding[]) {
         const entries: CapabilityBinding[] = []
-        for (const { namespace, bind } of bindings) {
+        for (const { namespace, bind, middleware } of bindings) {
             if (
                 !/^platform(?:\.[a-z0-9_-]+)+$/.test(namespace) ||
                 entries.some((entry) => owns(entry.namespace, namespace) || owns(namespace, entry.namespace))
             ) {
                 throw new Error(`Invalid or overlapping capability namespace '${namespace}'`)
             }
-            entries.push(Object.freeze({ namespace, bind }))
+            entries.push(
+                Object.freeze({
+                    namespace,
+                    bind,
+                    ...(middleware ? { middleware: Object.freeze([...middleware]) } : {})
+                })
+            )
         }
         this.bindings = Object.freeze(entries)
         Object.freeze(this)
@@ -47,6 +65,16 @@ export class CapabilityBindingRegistry {
         if (!policy || !scope.resource) return policy?.bind(scope)
         const permission = resourcePermission(scope)
         return permission && policy.bind({ ...scope, permission })
+    }
+
+    bindMiddleware(scope: CapabilityScope) {
+        const policy = this.forId(scope.id)
+        if (!policy?.middleware?.includes(scope.id)) return undefined
+        return policy.bind(scope)
+    }
+
+    middlewareNamespaces() {
+        return this.bindings.flatMap((binding) => binding.middleware ?? [])
     }
 }
 

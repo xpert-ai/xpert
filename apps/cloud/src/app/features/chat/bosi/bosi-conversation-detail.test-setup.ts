@@ -11,7 +11,7 @@ import {
   type XpertExtensionViewManifest,
   type XpertViewQuery
 } from '@xpert-ai/contracts'
-import { BehaviorSubject, of } from 'rxjs'
+import { BehaviorSubject, map, of } from 'rxjs'
 import {
   AiThreadService,
   ArtifactService,
@@ -66,6 +66,7 @@ jest.mock('@xpert-ai/chatkit-angular', () => {
 
   @Component({
     standalone: true,
+    // eslint-disable-next-line @angular-eslint/component-selector
     selector: 'xpert-chatkit',
     template: ''
   })
@@ -109,10 +110,10 @@ jest.mock('../../assistant/assistant-chatkit.runtime', () => {
       signal({
         element: null,
         setOptions: jest.fn(),
-        setThreadId: jest.fn(async () => {}),
-        setComposerValue: jest.fn(async () => {}),
-        focusComposer: jest.fn(async () => {}),
-        sendUserMessage: jest.fn(async () => {})
+        setThreadId: jest.fn(() => Promise.resolve()),
+        setComposerValue: jest.fn(() => Promise.resolve()),
+        focusComposer: jest.fn(() => Promise.resolve()),
+        sendUserMessage: jest.fn(() => Promise.resolve())
       })
     )
   }
@@ -231,8 +232,10 @@ export const resourceDialogModule = jest.requireMock(
 
 jest.mock('@xpert-ai/headless-ui', () => {
   const { Component, Directive, Input } = jest.requireActual('@angular/core')
+  // eslint-disable-next-line @angular-eslint/directive-selector
   @Directive({ standalone: true, selector: 'button[z-button]' })
   class ZardButtonComponent {}
+  // eslint-disable-next-line @angular-eslint/component-selector
   @Component({ standalone: true, selector: 'z-icon', template: '' })
   class ZardIconComponent {
     @Input() zType?: string
@@ -290,6 +293,7 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
   }
   let viewExtensionApi: {
     getSlotViews: jest.Mock
+    getSlotViewDiscovery: jest.Mock
   }
   let groupWorkbenchApi: { getContext: jest.Mock }
   let skillTrialIntent: {
@@ -456,7 +460,12 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
       )
     }
     viewExtensionApi = {
-      getSlotViews: jest.fn(() => of([]))
+      getSlotViews: jest.fn(() => of([])),
+      getSlotViewDiscovery: jest.fn((...args: unknown[]) =>
+        viewExtensionApi
+          .getSlotViews(...args)
+          .pipe(map((manifests) => manifests.map(({ key, view }) => ({ key, view }))))
+      )
     }
     groupWorkbenchApi = { getContext: jest.fn() }
     projectApi = {

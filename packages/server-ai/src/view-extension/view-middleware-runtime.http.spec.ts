@@ -63,6 +63,7 @@ import { XpertService } from '../xpert/xpert.service'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 import { AgentViewHostDefinition } from './hosts/agent-view-host.definition'
 import { ViewMiddlewareRuntimeService } from './view-middleware-runtime.service'
+import { ViewCapabilityStrategyRegistry } from './view-capability-strategy.registry'
 
 const feature = 'sample.picker'
 const assistant = {
@@ -229,6 +230,7 @@ describe('plugin Workbench middleware runtime over HTTP', () => {
                 ViewExtensionPermissionService,
                 AgentViewHostDefinition,
                 ViewMiddlewareRuntimeService,
+                { provide: ViewCapabilityStrategyRegistry, useValue: { bind: jest.fn().mockResolvedValue([]) } },
                 RuntimeService,
                 ...pluginProviders,
                 { provide: ModelRuntimeService, useValue: { getDefaultChatModel: modelRead } },
