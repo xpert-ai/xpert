@@ -85,8 +85,7 @@ import { XpertProjectContentService } from './services/project-content.service'
 import { XpertProjectMembershipService } from './services/project-membership.service'
 import { XpertProjectInvitationService } from './services/project-invitation.service'
 import { XpertProjectWorkspaceFilesService } from './services/project-workspace-files.service'
-
-const applicationAssistantsQuery = z.object({ xpertId: z.string().uuid() }).strict()
+import { applicationAssistantsQuery, type ApplicationAssistantsQuery } from './application-assistants.schema'
 
 const PROJECT_WORKSPACE_FILE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 const PROJECT_SKILL_ARCHIVE_MAX_BYTES = 25 * 1024 * 1024
@@ -197,7 +196,7 @@ export class XpertProjectController extends XpertProjectPlanningController {
                 () => new BadRequestException(t('server-ai:Error.ProjectXpertSelectionRequired'))
             )
         )
-        query: z.output<typeof applicationAssistantsQuery>
+        query: ApplicationAssistantsQuery
     ) {
         return this.projectTypes.applicationAssistants(query.xpertId)
     }
