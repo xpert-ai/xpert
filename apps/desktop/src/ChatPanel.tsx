@@ -18,11 +18,7 @@ import type { OpenConversationAction } from '@xpert-ai/contracts'
 import type { DesktopWorkbenchTarget, WorkbenchRuntimeScope } from './workbench-entry'
 import type { Bot, ConnectionConfig, HostMethods } from './types'
 import { AssistantAppearanceDialog } from './avatar/AssistantAppearanceDialog'
-import {
-  ApplicationProjectDialog,
-  type ApplicationProjectTarget,
-  type ComposerTeamTarget
-} from './projects/ApplicationProjectDialog'
+import { ApplicationProjectDialog, type ApplicationProjectTarget } from './projects/ApplicationProjectDialog'
 import { assistantAccentColor } from './avatar/color'
 import type { DesktopLastSession } from './assistant-list-types'
 
@@ -103,7 +99,7 @@ export function ChatPanel({
   const [retry, setRetry] = useState(0)
   const reconnect = () => setRetry((value) => value + 1)
   const [customizeId, setCustomizeId] = useState<string | null>(null)
-  type ProjectDialog = { sessionKey: string; target: ApplicationProjectTarget | ComposerTeamTarget }
+  type ProjectDialog = { sessionKey: string; target: ApplicationProjectTarget }
   const [applicationProject, setApplicationProject] = useState<ProjectDialog | null>(null)
   const applicationProjectRef = useRef<ProjectDialog | null>(null)
   const updateApplicationProject = (next: ProjectDialog | null) => {
@@ -321,53 +317,47 @@ export function ChatPanel({
         throw new Error('Project creation context changed')
       return { organizationId: activeOrganization, botId, assistantId }
     }
+    function chatProjectContext(assistantId: string) {
+      const scope = creationScope(assistantId)
+      const project = activeProject
+      const thread = activeThread
+      const check = () => {
+        if (
+          creationScope(assistantId).organizationId !== scope.organizationId ||
+          project !== activeProject ||
+          thread !== activeThread ||
+          applicationProjectRef.current
+        )
+          throw new Error('Project creation context changed')
+      }
+      check()
+      return { scope, check }
+    }
+    type ChatCreation = Omit<HostMethods['createChatProject']['input'], 'organizationId' | 'botId'>
     const hostCreation = {
       async listTypes({ assistantId }: { assistantId: string }) {
-        const scope = creationScope(assistantId)
+        const { scope, check } = chatProjectContext(assistantId)
         const result = await invoke('chatProjectTypes', scope)
-        if (creationScope(assistantId).organizationId !== scope.organizationId)
-          throw new Error('Project creation context changed')
+        check()
         return result
       },
-      async create(request: Omit<HostMethods['createChatProject']['input'], 'organizationId' | 'botId' | 'xpertIds'>) {
-        const { assistantId, kind, projectType, name } = request
-        const scope = creationScope(assistantId)
-        const project = activeProject
-        const thread = activeThread
-        const check = () => {
-          if (
-            creationScope(assistantId).organizationId !== scope.organizationId ||
-            project !== activeProject ||
-            thread !== activeThread ||
-            applicationProjectRef.current
-          )
-            throw new Error('Project creation context changed')
-        }
+      async previewTeam({ assistantId, projectType }: Pick<ChatCreation, 'assistantId' | 'projectType'>) {
+        const { scope, check } = chatProjectContext(assistantId)
+        const team = await invoke('chatProjectTeam', scope)
         check()
+        if (
+          team.projectType.applicationKey !== projectType.applicationKey ||
+          team.projectType.projectTypeKey !== projectType.projectTypeKey ||
+          !team.assistants.some((item) => item.id === assistantId)
+        )
+          throw new Error('Project creation context changed')
+        return team
+      },
+      async create({ assistantId, kind, projectType, name, xpertIds }: ChatCreation) {
+        const { scope, check } = chatProjectContext(assistantId)
         if (creatingProject) throw new Error('A project is already being created.')
         creatingProject = true
         try {
-          let xpertIds: string[] | undefined
-          if (kind === 'application') {
-            const team = await invoke('chatProjectTeam', scope)
-            check()
-            if (
-              team.projectType.applicationKey !== projectType.applicationKey ||
-              team.projectType.projectTypeKey !== projectType.projectTypeKey
-            )
-              throw new Error('Project creation context changed')
-            xpertIds =
-              team.assistants.length === 1
-                ? [assistantId]
-                : await new Promise<string[] | undefined>((confirm) =>
-                    updateApplicationProject({
-                      sessionKey,
-                      target: { assistantId, organizationId: scope.organizationId, name, team, confirm }
-                    })
-                  )
-            if (!xpertIds) throw new DOMException('Cancelled', 'AbortError')
-            check()
-          }
           const result = await invoke('createChatProject', { ...scope, name, kind, projectType, xpertIds })
           check()
           creationRef.current.refresh?.()
@@ -582,8 +572,6 @@ export function ChatPanel({
     element.addEventListener('chatkit.response.end', read, { signal: listeners.signal })
     return () => {
       disposed = true
-      const target = applicationProjectRef.current?.target
-      if (target && 'confirm' in target) target.confirm()
       void window.xpertDesktop?.windowControl?.('stop').catch(() => {})
       listeners.abort()
       runtimeScopeRef.current?.(null)
@@ -677,21 +665,16 @@ export function ChatPanel({
           key={sessionKey}
           botId={botId}
           target={applicationProject.target}
-          onClose={(ids) => {
-            if ('confirm' in applicationProject.target) applicationProject.target.confirm(ids)
-            updateApplicationProject(null)
-          }}
+          onClose={() => updateApplicationProject(null)}
           onCreated={() => creationRef.current.refresh?.()}
           onOpen={(project) =>
-            'viewKey' in applicationProject.target
-              ? openWorkbenchRef.current({
-                  target: 'workbench.view',
-                  assistantId: applicationProject.target.assistantId,
-                  organizationId: applicationProject.target.organizationId,
-                  projectId: project.id,
-                  viewKey: applicationProject.target.viewKey
-                })
-              : Promise.resolve(false)
+            openWorkbenchRef.current({
+              target: 'workbench.view',
+              assistantId: applicationProject.target.assistantId,
+              organizationId: applicationProject.target.organizationId,
+              projectId: project.id,
+              viewKey: applicationProject.target.viewKey
+            })
           }
         />
       )}

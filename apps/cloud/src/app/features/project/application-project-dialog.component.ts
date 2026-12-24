@@ -51,19 +51,10 @@ export type ApplicationProjectSelection = { name: string; xpertIds: string[] }
         </button>
       </header>
       <div xpDialogBody>
-        @if (data.name) {
-          <p class="break-words text-sm font-medium">{{ data.name }}</p>
-        } @else {
-          <z-form-field appearance="fill" class="w-full">
-            <z-form-label [zRequired]="true">{{ 'XP.XProject.ProjectName' | translate }}</z-form-label>
-            <input
-              z-input
-              formControlName="name"
-              [placeholder]="'XP.XProject.ProjectName' | translate"
-              maxlength="120"
-            />
-          </z-form-field>
-        }
+        <z-form-field appearance="fill" class="w-full">
+          <z-form-label [zRequired]="true">{{ 'XP.XProject.ProjectName' | translate }}</z-form-label>
+          <input z-input formControlName="name" [placeholder]="'XP.XProject.ProjectName' | translate" maxlength="120" />
+        </z-form-field>
         @if (team().roles.length) {
           <fieldset class="mt-4 grid gap-2">
             <legend class="mb-2 text-sm font-medium">{{ 'XP.XProject.SelectByRole' | translate }}</legend>
@@ -126,7 +117,7 @@ export type ApplicationProjectSelection = { name: string; xpertIds: string[] }
 })
 export class ApplicationProjectDialogComponent {
   readonly dialog = inject<DialogRef<ApplicationProjectSelection>>(DialogRef)
-  readonly data = inject<ApplicationProjectTeam & { entry: string; name?: string }>(DIALOG_DATA)
+  readonly data = inject<ApplicationProjectTeam & { entry: string }>(DIALOG_DATA)
   readonly standalone = { standalone: true }
   readonly selected = signal<string[] | undefined>(undefined)
   readonly team = computed(() => projectTeam(this.data, this.data.entry, this.selected()))
@@ -146,7 +137,7 @@ export class ApplicationProjectDialogComponent {
     )
   }
 
-  readonly name = new FormControl(this.data.name ?? '', {
+  readonly name = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.pattern(/\S/), Validators.maxLength(120)]
   })

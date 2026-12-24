@@ -307,15 +307,16 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   }
   await hostCreation.listTypes({ assistantId: 'test-bot' })
   assert.equal(sessionRequests.at(-1)[0], 'chatProjectTypes')
-  let creating
-  await React.act(async () => {
-    creating = hostCreation.create(manual)
-  })
-  assert.equal(applicationProjectDialog.target.name, 'B')
-  await React.act(async () => {
-    applicationProjectDialog.onClose(['test-bot'])
-  })
-  assert.equal((await creating).id, 'project-b')
+  const preview = await hostCreation.previewTeam(manual)
+  assert.equal(preview.assistants.length, 2)
+  await assert.rejects(
+    hostCreation.previewTeam({ ...manual, projectType: { ...manual.projectType, projectTypeKey: 'other' } }),
+    /context changed/
+  )
+  const created = await hostCreation.create({ ...manual, xpertIds: ['test-bot'] })
+  assert.equal(created.id, 'project-b')
+  assert.equal(sessionRequests.filter(([method]) => method === 'createChatProject').length, 1)
+  assert.equal(applicationProjectDialog, undefined, 'the composer chooses the team without a second dialog')
   assert.deepEqual(JSON.parse(JSON.stringify(sessionRequests.at(-1))), [
     'createChatProject',
     { ...manual, organizationId: 'org', botId: 'test-bot', xpertIds: ['test-bot'] }

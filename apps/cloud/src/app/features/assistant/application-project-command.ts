@@ -42,9 +42,9 @@ export function injectApplicationProjectCommand(host: {
   const toastr = injectToastr()
   let pending = false
 
-  function selectTeam(data: ApplicationProjectPreview, entry: string, name?: string) {
+  function selectTeam(data: ApplicationProjectPreview, entry: string) {
     const ref = dialog.open<ApplicationProjectSelection>(ApplicationProjectDialogComponent, {
-      data: { ...data, entry, name },
+      data: { ...data, entry },
       backdropClass: 'backdrop-blur-xs-black',
       panelClass: 'xp-overlay-pane-dialog'
     })
@@ -108,7 +108,7 @@ export function injectApplicationProjectCommand(host: {
   })
   destroy.onDestroy(unregister)
 
-  // The trusted composer already collected the name and type. Only ask for the team.
+  // The composer owns the entire form. Only the Workbench command opens a host dialog.
   return computed(() => {
     const id = host.assistant()
     if (!id || !host.enabled()) return undefined
@@ -133,11 +133,24 @@ export function injectApplicationProjectCommand(host: {
         check(assistantId)
         return catalog
       },
+      async previewTeam(request: { assistantId: string; projectType: XpertProjectTypeRef }) {
+        check(request.assistantId)
+        const data = await firstValueFrom(api.applicationAssistants(id))
+        check(request.assistantId)
+        if (
+          data.projectType.applicationKey !== request.projectType.applicationKey ||
+          data.projectType.projectTypeKey !== request.projectType.projectTypeKey ||
+          !data.assistants.some((item) => item.id === id)
+        )
+          throw new Error(translate.instant('XP.XProject.ApplicationProjectChanged'))
+        return data
+      },
       async create(request: {
         assistantId: string
         kind: 'general' | 'application'
         projectType: XpertProjectTypeRef
         name: string
+        xpertIds?: string[]
       }) {
         check(request.assistantId)
         const name = request.name.trim()
@@ -147,6 +160,8 @@ export function injectApplicationProjectCommand(host: {
           !name ||
           pending ||
           !projectTypeKey ||
+          (request.xpertIds !== undefined &&
+            (request.kind !== 'application' || !Array.isArray(request.xpertIds) || !request.xpertIds.includes(id))) ||
           !applicationKey ||
           (request.kind !== 'application' &&
             (request.kind !== 'general' || applicationKey !== GENERAL_PROJECT_TYPE.applicationKey))
@@ -154,27 +169,10 @@ export function injectApplicationProjectCommand(host: {
           throw new Error('Invalid project creation request')
         pending = true
         try {
-          let xpertIds = [id]
-          if (request.kind === 'application') {
-            const data = await firstValueFrom(api.applicationAssistants(id))
-            check(request.assistantId)
-            if (
-              data.projectType.applicationKey !== applicationKey ||
-              data.projectType.projectTypeKey !== projectTypeKey ||
-              !data.assistants.some((item) => item.id === id)
-            )
-              throw new Error(translate.instant('XP.XProject.ApplicationProjectChanged'))
-            if (data.assistants.length > 1) {
-              const selection = await selectTeam(data, id, name)
-              if (!selection) throw new DOMException('Cancelled', 'AbortError')
-              check(request.assistantId)
-              xpertIds = selection.xpertIds
-            }
-          }
           const project = await firstValueFrom(
             request.kind === 'application'
-              ? api.createFromApplication({ xpertId: id, name, projectType, xpertIds })
-              : api.create({ name, projectType, xpertIds })
+              ? api.createFromApplication({ xpertId: id, name, projectType, xpertIds: request.xpertIds })
+              : api.create({ name, projectType, xpertIds: [id] })
           )
           check(request.assistantId)
           return { id: project.id }

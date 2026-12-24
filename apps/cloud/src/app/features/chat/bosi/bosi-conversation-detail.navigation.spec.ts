@@ -479,15 +479,15 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
     const request = { assistantId, name: ' B ', kind: 'application' as const, projectType }
     const assistants = [assistantId, 'reviewer'].map((id) => ({ id, name: id }))
     projectApi.applicationAssistants.mockReturnValue(of({ projectType, assistants }))
-    const open = jest.fn(() => ({ closed: of({ name: 'B', xpertIds: [assistantId] }), close: jest.fn() }))
+    const open = jest.fn()
     Object.assign(TestBed.inject(Dialog), { open })
-    await expect(host.create(request)).resolves.toEqual({ id: 'project-created' })
-    expect(open).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        data: { name: 'B', entry: assistantId, projectType, assistants }
-      })
-    )
+    await expect(host.previewTeam({ assistantId, projectType })).resolves.toEqual({ projectType, assistants })
+    await expect(
+      host.previewTeam({ assistantId, projectType: { ...projectType, projectTypeKey: 'other' } })
+    ).rejects.toThrow()
+    await expect(host.create({ ...request, xpertIds: [assistantId] })).resolves.toEqual({ id: 'project-created' })
+    expect(open).not.toHaveBeenCalled()
+    expect(projectApi.applicationAssistants).toHaveBeenCalledTimes(2)
     expect(projectApi.createFromApplication).toHaveBeenCalledWith({
       xpertId: assistantId,
       name: 'B',
@@ -496,8 +496,7 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
     })
     expect(projectApi.create).not.toHaveBeenCalled()
     expect(facade.onChatProjectChange).not.toHaveBeenCalled()
-    Object.assign(TestBed.inject(Dialog), { open: () => ({ closed: of(undefined), close: jest.fn() }) })
-    await expect(host.create(request)).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(host.create({ ...request, xpertIds: ['reviewer'] })).rejects.toThrow()
     expect(projectApi.createFromApplication).toHaveBeenCalledTimes(1)
     await expect(host.create({ ...request, kind: 'general' })).rejects.toThrow()
     await expect(host.create({ ...request, assistantId: 'other' })).rejects.toThrow()

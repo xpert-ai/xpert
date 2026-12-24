@@ -835,32 +835,6 @@ test('application project dialog trims names, retries opening without recreating
   assert.deepEqual(opened, ['created-id', 'created-id'])
   assert.equal(closed, 1)
 
-  // The composer supplies the name. The same picker returns ids without making a second host call.
-  let selectedIds
-  await React.act(async () =>
-    root.render(
-      React.createElement(ApplicationProjectDialog, {
-        key: 'composer',
-        botId: 'bot-1',
-        target: {
-          assistantId: target.assistantId,
-          organizationId: target.organizationId,
-          team: target.team,
-          name: 'Campus',
-          confirm: () => {}
-        },
-        onClose: (ids) => {
-          selectedIds = ids
-        }
-      })
-    )
-  )
-  assert.equal(document.querySelector('#application-project-name'), null)
-  assert.match(document.body.textContent, /Campus/)
-  await React.act(async () => submitButton().click())
-  assert.deepEqual(Array.from(selectedIds), [target.assistantId, 'second'])
-  assert.equal(calls.length, 1)
-
   // Remount and verify 5xx/uncertain error blocks duplicate submission.
   await render(2)
   createError = new HostError('Gateway timeout', 503)

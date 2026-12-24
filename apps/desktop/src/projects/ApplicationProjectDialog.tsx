@@ -14,11 +14,6 @@ export interface ApplicationProjectTarget {
   team: ApplicationProjectTeam & { projectType: XpertProjectTypeRef }
 }
 
-export type ComposerTeamTarget = Pick<ApplicationProjectTarget, 'assistantId' | 'organizationId' | 'team'> & {
-  name: string
-  confirm: (ids?: string[]) => void
-}
-
 export function ApplicationProjectDialog({
   botId,
   target,
@@ -27,12 +22,12 @@ export function ApplicationProjectDialog({
   onOpen
 }: {
   botId: string
-  target: ApplicationProjectTarget | ComposerTeamTarget
-  onClose: (ids?: string[]) => void
+  target: ApplicationProjectTarget
+  onClose: () => void
   onCreated?: () => void
   onOpen: (project: ProjectDirectoryItem) => Promise<boolean>
 }) {
-  const [name, setName] = useState('name' in target ? target.name : '')
+  const [name, setName] = useState('')
   const [selected, setSelected] = useState<string[]>()
   const team = projectTeam(target.team, target.assistantId, selected)
   const hasChoice = projectTeam(target.team, target.assistantId, []).ids.length < team.assistants.length
@@ -89,10 +84,6 @@ export function ApplicationProjectDialog({
             event.preventDefault()
             const trimmed = name.trim()
             if (submitting.current || uncertain || !trimmed || created) return
-            if ('confirm' in target) {
-              onClose(team.ids)
-              return
-            }
             submitting.current = true
             setSaving(true)
             setError('')
@@ -132,23 +123,19 @@ export function ApplicationProjectDialog({
             disabled={saving || uncertain || !!created}
             className="max-h-[60dvh] min-w-0 space-y-4 overflow-y-auto px-6 py-2"
           >
-            {'confirm' in target ? (
-              <p className="break-words text-sm font-medium">{name}</p>
-            ) : (
-              <div className="space-y-2">
-                <Label htmlFor="application-project-name">{t('Project name')}</Label>
-                <Input
-                  id="application-project-name"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder={t('Project name')}
-                  required
-                  maxLength={120}
-                  autoFocus
-                  disabled={saving || uncertain || !!created}
-                />
-              </div>
-            )}
+            <div className="space-y-2">
+              <Label htmlFor="application-project-name">{t('Project name')}</Label>
+              <Input
+                id="application-project-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={t('Project name')}
+                required
+                maxLength={120}
+                autoFocus
+                disabled={saving || uncertain || !!created}
+              />
+            </div>
             {team.roles.length > 0 && (
               <fieldset className="grid gap-2">
                 <legend className="mb-2 text-sm font-medium">{t('Select by role')}</legend>
