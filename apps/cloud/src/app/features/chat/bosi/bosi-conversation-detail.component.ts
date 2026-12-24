@@ -5,14 +5,12 @@ import type { LoadedChatkitConversation } from './conversation-detail/chatkit/co
 import { Dialog } from '@angular/cdk/dialog'
 import { CommonModule, DOCUMENT } from '@angular/common'
 import { Component, ElementRef, OnDestroy, computed, effect, inject, signal, untracked, viewChild } from '@angular/core'
-import { toSignal } from '@angular/core/rxjs-interop'
 import { Router } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { ChatKit, type ChatKitControl } from '@xpert-ai/chatkit-angular'
 import type { ProjectSelection, XpertViewRuntimeScopeInput } from '@xpert-ai/contracts'
-import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { ZardIconComponent } from '@xpert-ai/headless-ui'
-import { firstValueFrom, map } from 'rxjs'
+import { firstValueFrom } from 'rxjs'
 import {
   AiThreadService,
   ChatConversationService,
@@ -41,6 +39,10 @@ import {
   type WorkbenchAssistantConversationOpenRequest,
   type WorkbenchExtensionViewOpenRequest
 } from '../../assistant/workbench-navigation-open-client-command'
+import {
+  injectApplicationProjectCommand,
+  injectProjectCreatePermission
+} from '../../assistant/application-project-command'
 import { injectWorkspaceConnectorClientCommand } from '../../assistant/workspace-connector-client-command'
 import { XpertProjectApiService } from '../../project/project-api.service'
 import {
@@ -132,11 +134,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
   readonly #projectApi = inject(XpertProjectApiService)
   readonly #store = inject(Store)
 
-  // Existing Project membership grants collaboration, not permission to create another Project.
-  readonly #canCreateProject = toSignal(
-    this.#store.userRolePermissions$.pipe(map(() => this.#store.hasPermission(AIPermissionsEnum.XPERT_PROJECT_CREATE))),
-    { initialValue: false }
-  )
+  readonly #canCreateProject = injectProjectCreatePermission()
 
   readonly #responseActive = signal(false)
   readonly #unregisterHostBindings: (() => void)[]
@@ -447,6 +445,12 @@ export class BosiConversationDetailComponent implements OnDestroy {
   constructor() {
     injectWorkbenchViewHost(this.facade, this.runtimeProjectId)
     injectWorkspaceConnectorClientCommand(this.chatkitAssistantId)
+    injectApplicationProjectCommand({
+      assistant: this.chatkitAssistantId,
+      enabled: () => this.#projectControlsEnabled() && this.#canCreateProject() && !this.chatkitGroup(),
+      route: this.#hostChatRouteKey,
+      open: this.#chatkitNavigation.openProject
+    })
     effect((onCleanup) => {
       const hostId = this.fixedViewHostId()
       const projectId = this.#workbenchViewUrlState.projectId()

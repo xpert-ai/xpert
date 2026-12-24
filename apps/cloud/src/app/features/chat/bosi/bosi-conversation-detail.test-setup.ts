@@ -54,6 +54,10 @@ jest.mock('../../../@core', () => ({
   })
 }))
 
+jest.mock('../../project/application-project-dialog.component', () => ({
+  ApplicationProjectDialogComponent: class ApplicationProjectDialogComponent {}
+}))
+
 jest.mock('../../assistant/workbench-file-preview-dialog.component', () => ({
   openWorkbenchFilePreviewDialog: jest.fn(() => ({
     closed: new (jest.requireActual('rxjs').Subject)(),
@@ -309,7 +313,7 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
     setViewState: jest.Mock
   }
   let hostEvents: ViewHostEventBus
-  let projectApi: { availableForXpert: jest.Mock; create: jest.Mock }
+  let projectApi: { availableForXpert: jest.Mock; applicationAssistants: jest.Mock; create: jest.Mock }
   type Permission = Pick<IRolePermission, 'permission' | 'enabled'>
   let projectPermissions: { userRolePermissions$: BehaviorSubject<Permission[]>; hasPermission: jest.Mock }
   beforeEach(async () => {
@@ -460,6 +464,7 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
     }
     groupWorkbenchApi = { getContext: jest.fn() }
     projectApi = {
+      applicationAssistants: jest.fn(),
       availableForXpert: jest.fn(() => of({ items: [], total: 0 })),
       create: jest.fn(() => of({ id: 'project-created', name: 'Launch project' }))
     }
@@ -471,7 +476,12 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
         provideRouter([]),
         {
           provide: Store,
-          useValue: { ...projectPermissions, user$: of({ id: 'user-1' }), selectOrganizationId: () => of('org-1') }
+          useValue: {
+            ...projectPermissions,
+            organizationId: 'org-1',
+            user$: of({ id: 'user-1' }),
+            selectOrganizationId: () => of('org-1')
+          }
         },
         {
           provide: BosiFacade,

@@ -737,6 +737,7 @@
         "ProjectTypeInvalid": "Project type definition or identity is invalid.",
         "ProjectTypeDuplicate": "A Project type is declared more than once.",
         "AgentProjectContractConflict": "Project application cannot continue ({{code}}). Check plugin availability, pipeline configuration and execution state.",
+        "ProjectApplicationAssistantsUnavailable": "The project expert list is incomplete or unavailable. Check the application setup and published assistants.",
         "ProjectTypeUnavailable": "The Project application or type is unavailable.",
         "ProjectTypeConflict": "The Project belongs to a different application or type.",
         "ProjectApplicationWorkflowRequired": "Use the application business workflow to create or manage this Project.",

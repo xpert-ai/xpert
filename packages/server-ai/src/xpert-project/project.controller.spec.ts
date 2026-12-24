@@ -10,7 +10,13 @@ import { AIPermissionsEnum, SecretTokenBindingType, UserType } from '@xpert-ai/c
 import { CommandBus } from '@nestjs/cqrs'
 import { ForbiddenException } from '@nestjs/common'
 import { VolumeClient } from '../shared/volume'
-import { XPERT_PROJECT_PERMISSION } from './guards'
+import { Test } from '@nestjs/testing'
+import {
+    XPERT_PROJECT_PERMISSION,
+    XpertProjectAuthGuard,
+    XpertProjectFeatureGuard,
+    XpertProjectPermissionGuard
+} from './guards'
 import { XpertProjectController } from './project.controller'
 import { XpertProjectService } from './project.service'
 import {
@@ -25,6 +31,34 @@ import { XpertProjectMembershipService } from './services/project-membership.ser
 
 describe('XpertProjectController collaboration endpoints', () => {
     afterEach(() => jest.restoreAllMocks())
+
+    it('requires create permission and accepts only the entry assistant for an App project preview', async () => {
+        const types = { applicationAssistants: jest.fn().mockResolvedValue({ assistants: [] }) }
+        expect(
+            Reflect.getMetadata(XPERT_PROJECT_PERMISSION, XpertProjectController.prototype.applicationAssistants)
+        ).toBe(AIPermissionsEnum.XPERT_PROJECT_CREATE)
+        const module = Test.createTestingModule({
+            controllers: [XpertProjectController],
+            providers: [{ provide: XpertProjectTypeService, useValue: types }]
+        }).useMocker(() => ({}))
+        for (const guard of [XpertProjectAuthGuard, XpertProjectFeatureGuard, XpertProjectPermissionGuard]) {
+            module.overrideGuard(guard).useValue({ canActivate: () => true })
+        }
+        const app = (await module.compile()).createNestApplication({ logger: false })
+        try {
+            await app.listen(0, '127.0.0.1')
+            const url = (await app.getUrl()) + '/application-assistants'
+            const id = '11111111-1111-4111-8111-111111111111'
+            for (const query of ['', '?xpertId=invalid', '?xpertId=' + id + '&organizationId=other']) {
+                expect((await fetch(url + query)).status).toBe(400)
+            }
+            expect(types.applicationAssistants).not.toHaveBeenCalled()
+            expect((await fetch(url + '?xpertId=' + id)).status).toBe(200)
+            expect(types.applicationAssistants).toHaveBeenCalledWith(id)
+        } finally {
+            await app.close()
+        }
+    })
 
     it('requires Project management access to bind or remove Xperts', () => {
         expect(Reflect.getMetadata(XPERT_PROJECT_PERMISSION, XpertProjectController.prototype.updateXperts)).toBe(

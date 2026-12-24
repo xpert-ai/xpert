@@ -4,6 +4,7 @@ import { AIPermissionsEnum, type I18nText } from '@xpert-ai/contracts'
 // verify persisted business links; display snapshots never authorize app execution.
 import { projectApplicationDefinitions } from './project-type-metadata'
 import {
+    getPluginApplicationScopes,
     GENERAL_PROJECT_TYPE,
     projectTaskConfigurationSchema,
     SPACE_PROJECT_TYPE,
@@ -27,6 +28,10 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
 import { t } from 'i18next'
 import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
+import { assistantRows } from '../../assistant-appointment/assistant-appointment-policy'
+import { loadedApplications } from '../../plugin-resource/application/loaded-applications'
+import { installationBoundary } from '../../plugin-resource/application/application-scope'
+import { applicationAssistantWorkspace } from '../../plugin-resource/application/application-assistant-workspace'
 import { effectiveLoadedPlugins } from '../../plugin-resource/catalog/effective-loaded-plugins'
 import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertProject } from '../entities/project.entity'
@@ -238,6 +243,63 @@ export class XpertProjectTypeService {
                 ? [{ ...where, declaredScope: 'personal' as const, ownerUserId: RequestContext.currentUserId() }]
                 : [])
         ])
+    }
+
+    /** Preview the current organization's App suite. Project creation authorizes the submitted roots again. */
+    async applicationAssistants(xpertId: string) {
+        const tenantId = RequestContext.currentTenantId()
+        const organizationId = RequestContext.getOrganizationId()
+        const unavailable = () => new ConflictException(t('server-ai:Error.ProjectApplicationAssistantsUnavailable'))
+        if (!tenantId || !organizationId) throw unavailable()
+        const entry = await this.xperts.getAccessiblePublishedXpert(xpertId)
+        const ref = entry.options?.workspaceScope?.projectType
+        if (!ref || entry.tenantId !== tenantId || entry.organizationId !== organizationId) throw unavailable()
+        const { pluginName, appName, binding } = await this.resolve(ref)
+        if (!pluginName || !appName || binding.kind !== 'project') throw unavailable()
+        const [app] = loadedApplications(effectiveLoadedPlugins(this.plugins), 'organization', false, {
+            pluginName,
+            appName
+        })
+        if (!app || !getPluginApplicationScopes(app.application.config.scope).includes('organization'))
+            throw unavailable()
+        // A standalone entry belongs to the same installation but is not its primary xpertId.
+        const installation = await this.installations.findOneBy({
+            tenantId,
+            organizationId,
+            ...installationBoundary(organizationId),
+            pluginName,
+            appName,
+            status: 'ready'
+        })
+        if (!installation) throw unavailable()
+        const rows = assistantRows(app, installation)
+        const ids = new Set(rows.map((row) => row.xpertId))
+        if (!ids.has(xpertId) || ids.size !== rows.length) throw unavailable()
+        const assistants = await Promise.all(
+            rows.map(async ({ xpertId: id, templateKey }) => {
+                if (!id || !templateKey) throw unavailable()
+                const assistant = id === xpertId ? entry : await this.xperts.getAccessiblePublishedXpert(id)
+                const source = assistant.options?.templateSource
+                const type = assistant.options?.workspaceScope?.projectType
+                if (
+                    assistant.id !== id ||
+                    assistant.tenantId !== tenantId ||
+                    assistant.organizationId !== organizationId ||
+                    !assistant.workspaceId ||
+                    assistant.workspaceId !== applicationAssistantWorkspace(installation, id) ||
+                    !assistant.latest ||
+                    assistant.active === false ||
+                    !assistant.publishAt ||
+                    source?.pluginName !== pluginName ||
+                    source.templateKey !== templateKey ||
+                    type?.applicationKey !== ref.applicationKey ||
+                    type.projectTypeKey !== ref.projectTypeKey
+                )
+                    throw unavailable()
+                return { id, name: assistant.title || assistant.name }
+            })
+        )
+        return { projectType: { applicationKey: ref.applicationKey, projectTypeKey: ref.projectTypeKey }, assistants }
     }
 
     /** Allow ordinary creation only for direct Project types; entity types require their business workflow. */

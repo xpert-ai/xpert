@@ -8,7 +8,8 @@ import {
   WORKBENCH_ASSISTANT_PROJECT_TARGET,
   WORKBENCH_NAVIGATION_OPEN_COMMAND
 } from '@xpert-ai/contracts'
-import { of } from 'rxjs'
+import { Dialog } from '@angular/cdk/dialog'
+import { of, Subject, throwError } from 'rxjs'
 import { ViewClientCommandRegistry } from '../../../@shared/view-extension/view-client-command-registry.service'
 import { injectWorkspaceConnectorClientCommand } from '../../assistant/workspace-connector-client-command'
 import { BosiConversationDetailComponent } from './bosi-conversation-detail.component'
@@ -464,6 +465,109 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
     expect(getRuntimeInput().projectId?.()).toBe('case-project-1')
     expect(getRuntimeInput().initialThread?.()).toBe('orchestrator-thread-2')
   })
+  describe('project creation from an App view', () => {
+    const command = 'workbench.project.create_from_app'
+    const viewKey = 'example__inbox'
+    const manifest = buildFixedViewManifest(viewKey, {
+      clientCommands: [{ key: command }],
+      view: {
+        type: 'remote_component',
+        runtime: 'react',
+        protocolVersion: 1,
+        component: { isolation: 'iframe', entry: 'test-view' },
+        dataSource: { mode: 'platform' }
+      }
+    })
+    const preview = {
+      projectType: { applicationKey: 'example:app', projectTypeKey: 'case' },
+      assistants: ['primary', 'assistant-1', 'audit'].map((id) => ({ id, name: id }))
+    }
+    async function start() {
+      const closed = new Subject<string | undefined>()
+      const open = jest.fn(() => ({ closed, close: () => closed.next(undefined) }))
+      Object.assign(TestBed.inject(Dialog), { open })
+      viewExtensionApi.getSlotViews.mockReturnValue(of([manifest]))
+      projectApi.applicationAssistants.mockReturnValue(of(preview))
+      const fixture = TestBed.createComponent(BosiConversationDetailComponent)
+      await settle(fixture)
+      const invoke = () =>
+        getRuntimeInput()
+          .workbench?.()
+          ?.onClientCommand?.({
+            commandKey: command,
+            hostId: 'assistant-1',
+            hostType: 'agent',
+            viewKey,
+            payload: { name: 'untrusted', xpertIds: ['foreign'] }
+          })
+      return { open, closed, fixture, invoke }
+    }
+
+    it('requires confirmation and creates once with every installed expert before opening the same view', async () => {
+      const { open, closed, fixture, invoke } = await start()
+      await expect(invoke()).resolves.toMatchObject({ success: true })
+      await expect(invoke()).resolves.toMatchObject({ success: false })
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(open).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ data: expect.anything() }))
+      expect(projectApi.create).not.toHaveBeenCalled()
+      closed.next('New project')
+      await settle(fixture)
+      expect(projectApi.applicationAssistants).toHaveBeenCalledWith('assistant-1')
+      expect(projectApi.create).toHaveBeenCalledTimes(1)
+      expect(projectApi.create).toHaveBeenCalledWith({
+        name: 'New project',
+        projectType: preview.projectType,
+        xpertIds: ['primary', 'assistant-1', 'audit']
+      })
+      expect(facade.onChatProjectChange).toHaveBeenCalledWith('project-created', expect.objectContaining({ viewKey }))
+    })
+
+    it('rejects requests from a view without a declared creation command before reading the App', async () => {
+      const { open, invoke } = await start()
+      viewExtensionApi.getSlotViews.mockReturnValue(of([{ ...manifest, clientCommands: [] }]))
+      await expect(invoke()).resolves.toMatchObject({ success: false, code: 'forbidden' })
+      expect(projectApi.applicationAssistants).not.toHaveBeenCalled()
+      expect(open).not.toHaveBeenCalled()
+    })
+
+    it('does not resubmit a failed creation or navigate to another project', async () => {
+      const { closed, invoke, fixture } = await start()
+      projectApi.create.mockReturnValue(throwError(() => new Error('offline')))
+      await invoke()
+      closed.next('New project')
+      await settle(fixture)
+      expect(projectApi.create).toHaveBeenCalledTimes(1)
+      expect(facade.onChatProjectChange).not.toHaveBeenCalled()
+    })
+
+    it.each(['cancel', 'changed suite', 'changed route', 'denied', 'revoked', 'failed recheck'])(
+      'does not create on %s',
+      async (scenario) => {
+        if (scenario === 'denied') projectPermissions.hasPermission.mockReturnValue(false)
+        const { open, closed, invoke, fixture } = await start()
+        await invoke()
+        if (scenario === 'changed suite') {
+          projectApi.applicationAssistants.mockReturnValue(
+            of({ ...preview, assistants: preview.assistants.slice(0, 2) })
+          )
+        }
+        if (scenario === 'changed route') facade.projectId.set('another-project')
+        if (scenario === 'revoked') {
+          projectPermissions.hasPermission.mockReturnValue(false)
+          projectPermissions.userRolePermissions$.next([])
+        }
+        if (scenario === 'failed recheck') {
+          projectApi.applicationAssistants.mockReturnValue(throwError(() => new Error('unavailable')))
+        }
+        if (scenario === 'denied') expect(open).not.toHaveBeenCalled()
+        closed.next(scenario === 'cancel' ? undefined : 'Name')
+        await settle(fixture)
+        expect(projectApi.create).not.toHaveBeenCalled()
+        expect(facade.onChatProjectChange).not.toHaveBeenCalled()
+      }
+    )
+  })
+
   it('switches the embedded Workbench to the requested Assistant Project', async () => {
     const fixture = TestBed.createComponent(BosiConversationDetailComponent)
     await settle(fixture)

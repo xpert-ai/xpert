@@ -86,6 +86,8 @@ import { XpertProjectMembershipService } from './services/project-membership.ser
 import { XpertProjectInvitationService } from './services/project-invitation.service'
 import { XpertProjectWorkspaceFilesService } from './services/project-workspace-files.service'
 
+const applicationAssistantsQuery = z.object({ xpertId: z.string().uuid() }).strict()
+
 const PROJECT_WORKSPACE_FILE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 const PROJECT_SKILL_ARCHIVE_MAX_BYTES = 25 * 1024 * 1024
 
@@ -184,6 +186,20 @@ export class XpertProjectController extends XpertProjectPlanningController {
     @Post()
     async create(@Body() entity: CreateProjectInput): Promise<XpertProject> {
         return this.projectApplication.create(entity)
+    }
+
+    @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_CREATE)
+    @Get('application-assistants')
+    applicationAssistants(
+        @Query(
+            new ZodValidationPipe(
+                applicationAssistantsQuery,
+                () => new BadRequestException(t('server-ai:Error.ProjectXpertSelectionRequired'))
+            )
+        )
+        query: z.output<typeof applicationAssistantsQuery>
+    ) {
+        return this.projectTypes.applicationAssistants(query.xpertId)
     }
 
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)

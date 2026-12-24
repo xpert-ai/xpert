@@ -42,6 +42,11 @@ import type {
 import { API_XPERT_PROJECT } from '@cloud/app/@core/constants/app.constants'
 import { Subject, tap, map } from 'rxjs'
 
+export interface ApplicationProjectPreview {
+  projectType: XpertProjectTypeRef
+  assistants: { id: string; name: string }[]
+}
+
 export interface ProjectCycleSummary {
   total: number
   completed: number
@@ -126,6 +131,12 @@ export class XpertProjectApiService {
     }
     return this.#http.get<IPagination<IXpertProject>>(`${API_XPERT_PROJECT}/my`, {
       params: query
+    })
+  }
+
+  applicationAssistants(xpertId: string) {
+    return this.#http.get<ApplicationProjectPreview>(`${API_XPERT_PROJECT}/application-assistants`, {
+      params: { xpertId }
     })
   }
 

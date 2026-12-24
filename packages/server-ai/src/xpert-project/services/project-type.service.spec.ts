@@ -57,18 +57,112 @@ function fixture(queryBus?: QueryBus, title: I18nText = definition.projectTypes[
         }
     ] as LoadedPluginRecord[]
     const installations = Object.assign({} as Repository<PluginApplicationInstallation>, {
-        findOneBy: jest.fn(async () => null)
+        findOneBy: jest.fn().mockResolvedValue(null)
     })
     const access = Object.assign({} as XpertProjectAccessService, {
         assertCanRead: jest.fn(),
         assertCanUseXpert: jest.fn()
     })
     const xperts = Object.assign({} as PublishedXpertAccessService, {
-        getAccessiblePublishedXpert: jest.fn(async () => xpert)
+        getAccessiblePublishedXpert: jest.fn().mockResolvedValue(xpert)
     })
     const service = new XpertProjectTypeService(registry, installations, access, xperts, plugins, queryBus)
     return { service, registry, provider, plugins, access, xperts, installations }
 }
+
+describe('project creation from the installed application', () => {
+    afterEach(() => jest.restoreAllMocks())
+
+    function suite() {
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
+        const f = fixture()
+        const pluginName = '@example/automotive'
+        const roles = ['manage', 'report']
+        const app = {
+            ...definition,
+            projectTypes: [{ key: 'case', title: 'Case', binding: { kind: 'project' } }],
+            appConfig: {
+                scope: 'organization',
+                workspace: { name: 'Example', mode: 'dedicated' },
+                assistantTemplateKey: 'main',
+                assistantSuite: {
+                    version: '1',
+                    coordinatorAgentKey: 'main',
+                    roles: [],
+                    standaloneAssistants: roles.map((key) => ({ key, templateKey: key, primaryAgentKey: key }))
+                }
+            }
+        }
+        Object.assign(f.plugins[0].instance.meta, { targetAppMeta: { xpert: { marketplace: { contents: [app] } } } })
+        const refs = { 'role:manage': 'manage', 'role:report': 'report', 'role:obsolete': 'extra' }
+        const installation = { xpertId: 'main', workspaceId: 'workspace', resourceRefs: refs }
+        f.installations.findOneBy.mockResolvedValue(installation)
+        const load = (id: string) => ({
+            id,
+            name: id,
+            tenantId: 'tenant',
+            organizationId: 'org',
+            workspaceId: 'workspace',
+            publishAt: new Date(),
+            latest: true,
+            options: { workspaceScope: { projectType: ref }, templateSource: { pluginName, templateKey: id } }
+        })
+        const read = f.xperts.getAccessiblePublishedXpert
+        read.mockImplementation(async (id: string) => load(id))
+        return { ...f, read, load, refs }
+    }
+
+    it.each(['main', 'manage'])(
+        'resolves the same complete suite from %s without leaking other resources',
+        async (id) => {
+            const { service, installations, read } = suite()
+            await expect(service.applicationAssistants(id)).resolves.toEqual({
+                projectType: ref,
+                assistants: ['main', 'manage', 'report'].map((id) => ({ id, name: id }))
+            })
+            expect(installations.findOneBy).toHaveBeenCalledWith({
+                tenantId: 'tenant',
+                organizationId: 'org',
+                declaredScope: 'organization',
+                scopeKey: 'org',
+                pluginName: '@example/automotive',
+                appName: 'cases',
+                status: 'ready'
+            })
+            expect(read).toHaveBeenCalledTimes(3)
+        }
+    )
+
+    it('rejects foreign entries, absent installations, missing and duplicate bindings', async () => {
+        const { service, installations, refs } = suite()
+        await expect(service.applicationAssistants('extra')).rejects.toMatchObject({ status: 409 })
+        installations.findOneBy.mockResolvedValueOnce(null)
+        await expect(service.applicationAssistants('main')).rejects.toMatchObject({ status: 409 })
+        for (const id of ['', 'main']) {
+            refs['role:report'] = id
+            await expect(service.applicationAssistants('main')).rejects.toMatchObject({ status: 409 })
+        }
+    })
+
+    it('rejects revoked access, unpublished, substituted and foreign assistants without partial results', async () => {
+        const { service, read, load } = suite()
+        const denied = new Error('denied')
+        read.mockImplementation(async (id: string) => {
+            if (id === 'report') throw denied
+            return load(id)
+        })
+        await expect(service.applicationAssistants('main')).rejects.toBe(denied)
+        for (const changes of [
+            { publishAt: null },
+            { organizationId: 'another' },
+            { options: load('other').options }
+        ]) {
+            read.mockImplementation(async (id: string) => ({ ...load(id), ...(id === 'report' ? changes : {}) }))
+            await expect(service.applicationAssistants('main')).rejects.toMatchObject({ status: 409 })
+        }
+    })
+})
 
 describe('application Project types', () => {
     it.each(['create', 'ensure', 'conversation'] as const)(
