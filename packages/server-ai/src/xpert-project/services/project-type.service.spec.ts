@@ -113,10 +113,12 @@ describe('project creation from the installed application', () => {
         return { ...f, read, load, refs, app, installation }
     }
 
-    it('marks App Project types for host creation without exposing installation details', async () => {
+    it('offers team selection only for the entry type without exposing installation details', async () => {
         jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
-        const { service } = suite()
+        const { service, app: application } = suite()
+        application.projectTypes.push({ key: 'other', title: 'Other', binding: { kind: 'project' } })
         const { items } = await service.list('main')
+        expect(items.find((item) => item.projectTypeKey === 'other')).not.toHaveProperty('creation')
         const app = items.find((item) => item.applicationKey === ref.applicationKey)
         expect(app).toMatchObject({ ...ref, creation: 'application' })
         expect(app).not.toHaveProperty('pluginName')

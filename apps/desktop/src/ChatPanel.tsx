@@ -18,7 +18,6 @@ import type { OpenConversationAction } from '@xpert-ai/contracts'
 import type { DesktopWorkbenchTarget, WorkbenchRuntimeScope } from './workbench-entry'
 import type { Bot, ConnectionConfig } from './types'
 import { AssistantAppearanceDialog } from './avatar/AssistantAppearanceDialog'
-import { createHostProjectHandler } from '../../../libs/utils/chat-project-creation'
 import { assistantAccentColor } from './avatar/color'
 import type { DesktopLastSession } from './assistant-list-types'
 
@@ -274,6 +273,8 @@ export function ChatPanel({
             {
               assistantId: () => (disposed ? undefined : activeAssistant),
               projectId: () => activeProject,
+              organizationId: () => activeOrganization,
+              refreshProjects: () => creationRef.current.refresh?.(),
               createProject: (preset) => !disposed && !!creationRef.current.open?.(preset, activeOrganization ?? null),
               updateHistory: (visit, parameters) => {
                 if (!disposed) historyUpdateRef.current?.(visit, parameters)
@@ -287,57 +288,6 @@ export function ChatPanel({
             (target) => openWorkbenchRef.current(target)
           )
     }
-    const locked = Boolean(projectContext || initialWorkbench?.source || (initialThread && initialVoice?.projectId))
-    const hostCreation = createHostProjectHandler((assistantId, fromView) => {
-      const organizationId = activeOrganization
-      const projectId = activeProject ?? null
-      const thread = activeThread
-      if (!organizationId) throw new Error('Project creation context changed')
-      const scope = { organizationId, botId, assistantId }
-      const current = () =>
-        !disposed &&
-        !groupId &&
-        activeAssistant === assistantId &&
-        activeOrganization === organizationId &&
-        (activeProject ?? null) === projectId &&
-        activeThread === thread &&
-        (fromView || (!locked && !activeConversation && assistantId === (bot?.assistantId || botId)))
-      return {
-        current,
-        types: () => invoke('chatProjectTypes', scope),
-        async preview(view) {
-          if (!view) return invoke('chatProjectTeam', scope)
-          if (view.projectId !== projectId) return { success: false, code: 'context_changed' }
-          const preview = await invoke('previewApplicationProject', {
-            botId,
-            assistantId,
-            projectId,
-            viewKey: view.viewKey
-          })
-          if (!preview.ok) return preview.result
-          if (preview.organizationId !== organizationId) return { success: false, code: 'context_changed' }
-          return preview.team
-        },
-        async create({ name, projectType, kind, xpertIds, view }) {
-          const input = { ...scope, name, projectType }
-          if (view && (!xpertIds || view.projectId !== projectId)) throw new Error('Project creation context changed')
-          const project =
-            view && xpertIds
-              ? await invoke('createApplicationProject', { ...input, projectId, viewKey: view.viewKey, xpertIds })
-              : await invoke('createChatProject', { ...input, kind, xpertIds })
-          if (current()) creationRef.current.refresh?.()
-          return project
-        },
-        open: (view, id) =>
-          openWorkbenchRef.current({
-            target: 'workbench.view',
-            assistantId,
-            organizationId,
-            projectId: id,
-            viewKey: view.viewKey
-          })
-      }
-    })
     const options: ChatKitOptions = {
       ...(!groupId
         ? {
@@ -452,8 +402,7 @@ export function ChatPanel({
       composer: {
         projects: {
           enabled: true,
-          locked,
-          ...(!groupId ? { hostCreation } : {}),
+          locked: Boolean(projectContext || initialWorkbench?.source || (initialThread && initialVoice?.projectId)),
           label: projectContext?.projectName
         },
         attachments: { enabled: true, maxCount: 5, maxSize: 50 * 1024 * 1024 },
@@ -486,6 +435,7 @@ export function ChatPanel({
       'chatkit.project.change',
       (event) => {
         if (!disposed) {
+          if (event.detail.projectId && activeProject !== event.detail.projectId) creationRef.current.refresh?.()
           activeProject = event.detail.projectId
           publishScope()
         }

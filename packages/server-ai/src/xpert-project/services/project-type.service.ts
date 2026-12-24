@@ -169,7 +169,11 @@ export class XpertProjectTypeService {
         return {
             items: catalog.map(({ pluginName, appName, scopeKey, setupDirectory, ...type }) => ({
                 ...type,
-                ...(pluginName && appName && type.binding.kind === 'project'
+                ...(pluginName &&
+                appName &&
+                type.binding.kind === 'project' &&
+                type.applicationKey === defaultProjectType?.applicationKey &&
+                type.projectTypeKey === defaultProjectType.projectTypeKey
                     ? { creation: 'application' as const }
                     : {})
             })),

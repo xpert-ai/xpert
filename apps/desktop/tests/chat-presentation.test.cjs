@@ -108,7 +108,6 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   let computerOpens = 0
   let appearanceDialog
   let appearanceSaves = 0
-  const openedWorkbenches = []
   let navigate
   let workbenchConnection
   const connectionRequests = []
@@ -140,7 +139,6 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
           return null
         }
       },
-      '../../../libs/utils/chat-project-creation': loadRenderer('../../../libs/utils/chat-project-creation.ts', {}),
       '../electron/connection/urls.mjs': { apiRootUrl: (url) => url },
       './files/DeliveredFile': { useDeliveredFile: () => ({ open() {}, dialog: null }) },
       './projects/ProjectCreationContext': loadRenderer('projects/ProjectCreationContext.ts', { react: React }),
@@ -167,26 +165,6 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
         invoke: async (method, id) => {
           sessionRequests.push([method, id])
           if (sessionFailure) throw sessionFailure
-          if (method === 'previewApplicationProject')
-            return {
-              ok: true,
-              organizationId: 'org',
-              team: {
-                projectType: { applicationKey: 'app', projectTypeKey: 'case' },
-                assistants: [{ id: id.assistantId, name: 'Entry' }]
-              }
-            }
-          if (method === 'createApplicationProject') return { id: 'created-project', name: 'Suite' }
-          if (method === 'chatProjectTypes') return { items: [] }
-          if (method === 'chatProjectTeam')
-            return {
-              projectType: { applicationKey: 'app', projectTypeKey: 'case' },
-              assistants: [
-                { id: 'test-bot', name: 'Entry' },
-                { id: 'reviewer', name: 'Reviewer' }
-              ]
-            }
-          if (method === 'createChatProject') return { id: 'project-b' }
           return { secret: `test-only-${id}` }
         }
       },
@@ -233,10 +211,6 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
         organizationId: 'org',
         onRuntimeScope: (scope) => runtimeScopes.push(scope),
         onConversationRead: (...args) => reads.push(args),
-        onOpenWorkbench: async (target) => {
-          openedWorkbenches.push(JSON.parse(JSON.stringify(target)))
-          return true
-        },
         onSessionChange: (session) => sessions.push(JSON.parse(JSON.stringify(session))),
         onAppearanceSaved: async () => appearanceSaves++
       })
@@ -302,29 +276,6 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   )
   assert.equal(alert(), null, 'tool errors do not offer to reconnect')
   await React.act(() => element.dispatchEvent(new dom.window.Event('chatkit.ready')))
-  const hostCreation = current.composer.projects.hostCreation
-  const manual = {
-    assistantId: 'test-bot',
-    name: 'B',
-    kind: 'application',
-    projectType: { applicationKey: 'app', projectTypeKey: 'case' }
-  }
-  await hostCreation({ action: 'types', assistantId: 'test-bot' })
-  assert.equal(sessionRequests.at(-1)[0], 'chatProjectTypes')
-  const preview = await hostCreation({ action: 'preview', ...manual })
-  assert.equal(preview.assistants.length, 2)
-  await assert.rejects(
-    hostCreation({ action: 'preview', ...manual, projectType: { ...manual.projectType, projectTypeKey: 'other' } }),
-    /context changed/
-  )
-  const created = await hostCreation({ action: 'create', ...manual, xpertIds: ['test-bot'] })
-  assert.equal(created.id, 'project-b')
-  assert.equal(sessionRequests.filter(([method]) => method === 'createChatProject').length, 1)
-  assert.deepEqual(JSON.parse(JSON.stringify(sessionRequests.at(-1))), [
-    'createChatProject',
-    { ...manual, organizationId: 'org', botId: 'test-bot', xpertIds: ['test-bot'] }
-  ])
-  await assert.rejects(hostCreation({ action: 'create', ...manual, assistantId: 'other' }), /context changed/)
   sessionRequests.length = 0
   assert.equal(workbenchConnection.assistantId(), 'test-bot')
   const connectionRequest = { assistantId: 'test-bot', bindingId: 'github' }
@@ -399,7 +350,6 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   appearanceDialog = undefined
   await React.act(() => navigate({ assistantId: 'navigated-assistant', threadId: 'next-thread' }))
   assert.equal(workbenchConnection.assistantId(), 'navigated-assistant')
-  await assert.rejects(hostCreation({ action: 'create', ...manual }), /context changed/)
   await workbenchConnection.connect({ assistantId: 'navigated-assistant', bindingId: 'github' })
   assert.equal(
     connectionRequests.at(-1).assistantId,
@@ -420,6 +370,7 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   assert.equal(appearanceDialog, undefined, 'old assistant events are ignored after workbench navigation')
   await React.act(() => customize('navigated-assistant'))
   assert.equal(appearanceDialog.botId, 'navigated-assistant')
+
   const previousSessionKey = received.at(-1).sessionKey
   const previousVoice = voiceBindings.at(-1)
   const oldConnection = workbenchConnection
@@ -430,7 +381,6 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   }
   await React.act(render)
   assert.equal(oldConnection.assistantId(), undefined, 'disposed view commands cannot authorize another Assistant')
-  await assert.rejects(hostCreation({ action: 'types', assistantId: 'test-bot' }), /context changed/)
   assert.equal(document.querySelector('xpertai-chatkit'), element, 'Assistant switching preserves the iframe host')
   assert.equal(received.at(-1).api.xpertId, 'second-bot')
   assert.equal(received.at(-1).theme.color.accent.primary, '#16a34a')
@@ -502,32 +452,6 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   assert.equal(received.at(-1).header.windowDrag, false)
   assert.equal(received.at(-1).layout.maxWidth, '100%')
   assert.equal(received.at(-1).composer.projects.locked, true)
-  const lockedCreation = received.at(-1).composer.projects.hostCreation
-  await assert.rejects(lockedCreation({ action: 'types', assistantId: 'second-bot' }), /context changed/)
-  const fromView = { assistantId: 'second-bot', view: { viewKey: 'sample.app__board', projectId: 'project-a' } }
-  const team = await lockedCreation({ action: 'prepareView', ...fromView })
-  assert.equal(team.assistants[0].id, 'second-bot')
-  const create = {
-    action: 'create',
-    ...fromView,
-    name: ' Suite ',
-    kind: 'application',
-    projectType: team.projectType,
-    xpertIds: ['second-bot']
-  }
-  const project = await lockedCreation(create)
-  assert.equal(project.id, 'created-project')
-  await assert.rejects(lockedCreation(create), /Invalid project/)
-  assert.equal((await lockedCreation({ action: 'open', ...fromView, id: 'other' })).code, 'forbidden')
-  assert.equal((await lockedCreation({ action: 'open', ...fromView, id: project.id })).opened, true)
-  assert.equal(sessionRequests.filter(([method]) => method === 'createApplicationProject').length, 1)
-  assert.deepEqual(openedWorkbenches.at(-1), {
-    target: 'workbench.view',
-    assistantId: 'second-bot',
-    organizationId: 'org',
-    projectId: project.id,
-    viewKey: 'sample.app__board'
-  })
   await React.act(() => received.at(-1).api.getClientSecret())
   assert.equal(sessionRequests.at(-1)[0], 'projectChatSession')
   assert.equal(sessionRequests.at(-1)[1].projectId, 'project-a')

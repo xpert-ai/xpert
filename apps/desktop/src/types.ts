@@ -344,51 +344,6 @@ export interface HostMethods extends UsageManagementMethods {
     }
     output: import('@xpert-ai/contracts').ProjectDirectoryItem
   }
-  chatProjectTypes: {
-    input: { organizationId: string; botId: string; assistantId: string }
-    output: import('@xpert-ai/contracts').XpertProjectTypeCatalog
-  }
-  chatProjectTeam: {
-    input: HostMethods['chatProjectTypes']['input']
-    output: import('../../../libs/utils/chat-project-creation').ApplicationProjectTeam & {
-      projectType: import('@xpert-ai/contracts').XpertProjectTypeRef
-    }
-  }
-  createChatProject: {
-    input: HostMethods['chatProjectTypes']['input'] & {
-      name: string
-      projectType: import('@xpert-ai/contracts').XpertProjectTypeRef
-      kind: 'general' | 'application'
-      xpertIds?: string[]
-    }
-    output: { id: string }
-  }
-  previewApplicationProject: {
-    input: { botId: string; assistantId: string; projectId?: string | null; viewKey: string }
-    output:
-      | { ok: true; organizationId: string; team: HostMethods['chatProjectTeam']['output'] }
-      | {
-          ok: false
-          result: {
-            success: false
-            code: 'busy' | 'context_changed' | 'forbidden' | 'unavailable'
-            message?: string
-          }
-        }
-  }
-  createApplicationProject: {
-    input: {
-      organizationId: string
-      botId: string
-      assistantId: string
-      projectId?: string | null
-      viewKey: string
-      name: string
-      projectType: import('@xpert-ai/contracts').XpertProjectTypeRef
-      xpertIds: string[]
-    }
-    output: import('@xpert-ai/contracts').ProjectDirectoryItem
-  }
   projectPage: {
     input: import('./projects/project-types').ProjectScope
     output: import('./projects/project-types').ProjectPageData

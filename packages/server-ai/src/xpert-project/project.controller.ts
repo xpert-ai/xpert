@@ -36,7 +36,6 @@ import {
 import {
     ParseUUIDPipe,
     BadRequestException,
-    ConflictException,
     Body,
     Controller,
     Delete,
@@ -86,12 +85,6 @@ import { XpertProjectContentService } from './services/project-content.service'
 import { XpertProjectMembershipService } from './services/project-membership.service'
 import { XpertProjectInvitationService } from './services/project-invitation.service'
 import { XpertProjectWorkspaceFilesService } from './services/project-workspace-files.service'
-import {
-    applicationAssistantsQuery,
-    createApplicationProjectSchema,
-    type ApplicationAssistantsQuery,
-    type CreateApplicationProjectInput
-} from './application-assistants.schema'
 
 const PROJECT_WORKSPACE_FILE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 const PROJECT_SKILL_ARCHIVE_MAX_BYTES = 25 * 1024 * 1024
@@ -191,53 +184,6 @@ export class XpertProjectController extends XpertProjectPlanningController {
     @Post()
     async create(@Body() entity: CreateProjectInput): Promise<XpertProject> {
         return this.projectApplication.create(entity)
-    }
-
-    @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_CREATE)
-    @Get('application-assistants')
-    applicationAssistants(
-        @Query(
-            new ZodValidationPipe(
-                applicationAssistantsQuery,
-                () => new BadRequestException(t('server-ai:Error.ProjectXpertSelectionRequired'))
-            )
-        )
-        query: ApplicationAssistantsQuery
-    ) {
-        return this.projectTypes.applicationAssistants(query.xpertId, 'preview')
-    }
-
-    @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_CREATE)
-    @HttpCode(HttpStatus.CREATED)
-    @Post('from-application')
-    async createFromApplication(
-        @Body(
-            new ZodValidationPipe(
-                createApplicationProjectSchema,
-                () => new BadRequestException(t('server-ai:Error.ProjectXpertSelectionRequired'))
-            )
-        )
-        input: CreateApplicationProjectInput
-    ) {
-        const { projectType, assistants, installationId } = await this.projectTypes.applicationAssistants(
-            input.xpertId,
-            input.xpertIds
-        )
-        if (
-            input.projectType &&
-            (input.projectType.applicationKey !== projectType.applicationKey ||
-                input.projectType.projectTypeKey !== projectType.projectTypeKey)
-        ) {
-            throw new ConflictException(t('server-ai:Error.ProjectApplicationAssistantsUnavailable'))
-        }
-        return this.projectApplication.create(
-            {
-                name: input.name,
-                projectType,
-                xpertIds: assistants.map((assistant) => assistant.id)
-            },
-            installationId
-        )
     }
 
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)

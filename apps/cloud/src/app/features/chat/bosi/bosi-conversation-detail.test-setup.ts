@@ -149,14 +149,7 @@ type MockChatKitRuntimeInput = {
   initialThread?: () => string | null
   startScreen?: () => CreateChatKitOptions['startScreen'] | null
   projectId?: () => string | null
-  composer?: () => {
-    projects?: {
-      enabled?: boolean
-      createEnabled?: boolean
-      autoNewEnabled?: boolean
-      hostCreation?: import('../../assistant/application-project-command').ChatProjectCreation
-    }
-  }
+  composer?: () => { projects?: { enabled?: boolean; createEnabled?: boolean; autoNewEnabled?: boolean } }
   layout?: CreateChatKitOptions['layout']
   taskSummary?: CreateChatKitOptions['taskSummary']
   workbench?: () => CreateChatKitOptions['workbench']
@@ -316,13 +309,7 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
     setViewState: jest.Mock
   }
   let hostEvents: ViewHostEventBus
-  let projectApi: {
-    availableForXpert: jest.Mock
-    applicationAssistants: jest.Mock
-    create: jest.Mock
-    createFromApplication: jest.Mock
-    types: jest.Mock
-  }
+  let projectApi: { availableForXpert: jest.Mock; create: jest.Mock }
   type Permission = Pick<IRolePermission, 'permission' | 'enabled'>
   let projectPermissions: { userRolePermissions$: BehaviorSubject<Permission[]>; hasPermission: jest.Mock }
   beforeEach(async () => {
@@ -473,9 +460,6 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
     }
     groupWorkbenchApi = { getContext: jest.fn() }
     projectApi = {
-      types: jest.fn(() => of({ items: [] })),
-      applicationAssistants: jest.fn(),
-      createFromApplication: jest.fn(() => of({ id: 'project-created', name: 'Launch project' })),
       availableForXpert: jest.fn(() => of({ items: [], total: 0 })),
       create: jest.fn(() => of({ id: 'project-created', name: 'Launch project' }))
     }
@@ -487,12 +471,7 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
         provideRouter([]),
         {
           provide: Store,
-          useValue: {
-            ...projectPermissions,
-            organizationId: 'org-1',
-            user$: of({ id: 'user-1' }),
-            selectOrganizationId: () => of('org-1')
-          }
+          useValue: { ...projectPermissions, user$: of({ id: 'user-1' }), selectOrganizationId: () => of('org-1') }
         },
         {
           provide: BosiFacade,

@@ -6,4 +6,4 @@
 '@xpert-ai/desktop': patch
 ---
 
-Handle manual project creation for both ChatKit's project selector and application views on Web and Desktop. The matching ChatKit UI renders a single dialog. The signed-in host checks the source, previews the team, creates the project and reopens the originating view without repeating the write.
+Expose manual project creation and installed application teams through authenticated AI project routes. Keep the dialog in ChatKit and use the existing Web and Desktop Workbench command only to reopen the originating view after creation.
