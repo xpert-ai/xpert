@@ -358,6 +358,7 @@ test('application project preview and creation verify the declaring view manifes
   const viewKey = 'sample.app__board'
   let declared = false
   let assistantsStatus = 200
+  const projectType = { applicationKey: 'example:app', projectTypeKey: 'case' }
   let assistants = [{ id: assistantId, name: 'Entry Expert' }]
   let finishCreate
   let notifyCreateStarted
@@ -386,7 +387,7 @@ test('application project preview and creation verify the declaring view manifes
         ])
       if (url.includes('/api/xpert-project/application-assistants'))
         return Response.json(
-          assistantsStatus === 200 ? { assistants } : { message: 'Project permission is required' },
+          assistantsStatus === 200 ? { assistants, projectType } : { message: 'Project permission is required' },
           { status: assistantsStatus }
         )
       if (url.endsWith('/api/xpert-project/from-application')) {
@@ -420,6 +421,7 @@ test('application project preview and creation verify the declaring view manifes
   declared = true
   assert.deepEqual(await service.previewApplicationProject(previewInput), {
     ok: true,
+    team: { assistants, projectType },
     organizationId
   })
   const viewCall = calls.find((call) => call.url.includes('/slots/agent.workbench/views'))
@@ -439,9 +441,15 @@ test('application project preview and creation verify the declaring view manifes
   })
   assistants = [{ id: assistantId, name: 'Entry Expert' }]
 
-  const createInput = { ...previewInput, organizationId, name: '  App Suite Project  ' }
+  const createInput = {
+    ...previewInput,
+    organizationId,
+    projectType,
+    xpertIds: [assistantId],
+    name: '  App Suite Project  '
+  }
   await assert.rejects(service.createApplicationProject({ ...createInput, name: '   ' }), { status: 400 })
-  await assert.rejects(service.createApplicationProject({ ...createInput, xpertIds: [assistantId] }), { status: 400 })
+  await assert.rejects(service.createApplicationProject({ ...createInput, xpertIds: [] }), { status: 400 })
 
   const pending = service.createApplicationProject(createInput)
   assert.deepEqual(await service.previewApplicationProject(previewInput), {
@@ -452,7 +460,12 @@ test('application project preview and creation verify the declaring view manifes
   await createStarted
   const postCall = calls.find((call) => call.url.endsWith('/api/xpert-project/from-application'))
   assert.equal(postCall.method, 'POST')
-  assert.deepEqual(postCall.body, { xpertId: assistantId, name: 'App Suite Project' })
+  assert.deepEqual(postCall.body, {
+    xpertId: assistantId,
+    projectType,
+    xpertIds: [assistantId],
+    name: 'App Suite Project'
+  })
   assert.equal(postCall.headers['organization-id'], organizationId)
   assert.equal(postCall.headers['x-scope-level'], 'organization')
   finishCreate({ status: 201, body: { id: projectId, name: 'App Suite Project' } })
@@ -465,7 +478,11 @@ test('composer creates a sibling with the signed-in bot and selected App or ordi
   const projectType = { applicationKey: 'example:app', projectTypeKey: 'hiring' }
   const general = { applicationKey: 'platform', projectTypeKey: 'general' }
   const { service, calls } = fixture((url) =>
-    url.includes('/types?') ? { items: [{ ...projectType, creation: 'application' }] } : { id: projectId }
+    url.includes('/types?')
+      ? { items: [{ ...projectType, creation: 'application' }] }
+      : url.includes('/application-assistants?')
+        ? { projectType, assistants: [{ id: assistantId, name: 'Entry' }] }
+        : { id: projectId }
   )
   const scope = { botId: 'bot', assistantId, organizationId }
   const input = { ...scope, projectType, kind: 'application', name: '  B  ' }
@@ -483,4 +500,8 @@ test('composer creates a sibling with the signed-in bot and selected App or ordi
   await service.createChatProject({ ...input, kind: 'general', projectType: general })
   assert.ok(calls[2].url.endsWith('/api/xpert-project'))
   assert.deepEqual(calls[2].body, { xpertIds: [assistantId], name: 'B', projectType: general })
+  assert.deepEqual((await service.chatProjectTeam(scope)).assistants, [{ id: assistantId, name: 'Entry' }])
+  await service.createChatProject({ ...input, xpertIds: [assistantId] })
+  assert.deepEqual(calls[4].body, { xpertId: assistantId, projectType, name: 'B', xpertIds: [assistantId] })
+  await assert.rejects(service.createChatProject({ ...input, xpertIds: [projectId] }), { status: 400 })
 })

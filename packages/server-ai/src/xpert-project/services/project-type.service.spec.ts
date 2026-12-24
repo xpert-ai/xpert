@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common'
+import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { DiscoveryService, Reflector } from '@nestjs/core'
 import { QueryBus } from '@nestjs/cqrs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -73,10 +73,10 @@ function fixture(queryBus?: QueryBus, title: I18nText = definition.projectTypes[
 describe('project creation from the installed application', () => {
     afterEach(() => jest.restoreAllMocks())
 
-    function suite() {
+    function suite(queryBus?: QueryBus) {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
-        const f = fixture()
+        const f = fixture(queryBus)
         const pluginName = '@example/automotive'
         const roles = ['manage', 'report']
         const app = {
@@ -110,7 +110,7 @@ describe('project creation from the installed application', () => {
         })
         const read = f.xperts.getAccessiblePublishedXpert
         read.mockImplementation(async (id: string) => load(id))
-        return { ...f, read, load, refs }
+        return { ...f, read, load, refs, app, installation }
     }
 
     it('marks App Project types for host creation without exposing installation details', async () => {
@@ -143,6 +143,84 @@ describe('project creation from the installed application', () => {
             expect(read).toHaveBeenCalledTimes(3)
         }
     )
+
+    it('offers only accessible appointees of this installation, including empty roles and unappointed assistants', async () => {
+        const queryBus = Object.assign({} as QueryBus, {
+            execute: jest.fn(async (query) =>
+                query instanceof ListAgentPluginProjectTypesQuery
+                    ? []
+                    : [
+                          { installationId: 'here', roleKey: 'recruit', xpertId: 'manage' },
+                          { installationId: 'here', roleKey: 'recruit', xpertId: 'manage' },
+                          { installationId: 'elsewhere', roleKey: 'recruit', xpertId: 'main' },
+                          { installationId: 'here', roleKey: 'audit', xpertId: 'report' }
+                      ]
+            )
+        })
+        const { service, app, installation, read, load } = suite(queryBus)
+        Object.assign(installation, { id: 'here' })
+        Object.assign(app, {
+            appRoles: [
+                { key: 'recruit', title: 'Recruit' },
+                { key: 'audit', title: 'Audit' }
+            ]
+        })
+        read.mockImplementation(async (id: string) => {
+            if (id === 'report') throw new ForbiddenException()
+            return load(id)
+        })
+        await expect(service.applicationAssistants('manage', 'preview')).resolves.toEqual({
+            projectType: ref,
+            assistants: ['main', 'manage'].map((id) => ({ id, name: id, requires: [] })),
+            roles: [
+                { key: 'recruit', title: 'Recruit', xpertIds: ['manage'] },
+                { key: 'audit', title: 'Audit', xpertIds: [] }
+            ]
+        })
+        await expect(service.applicationAssistants('manage', ['manage', 'report'])).rejects.toMatchObject({
+            status: 403
+        })
+        await expect(service.applicationAssistants('manage', ['manage', 'manage'])).resolves.toMatchObject({
+            installationId: 'here',
+            assistants: [{ id: 'manage', name: 'manage' }]
+        })
+        await expect(service.forCreate(ref, ['manage'], 'here')).resolves.toMatchObject({
+            applicationInstallationId: 'here'
+        })
+        await expect(service.forCreate(ref, ['manage'], 'old')).rejects.toMatchObject({ status: 409 })
+        for (const selection of [[], ['main'], ['manage', 'foreign']]) {
+            await expect(service.applicationAssistants('manage', selection)).rejects.toMatchObject({ status: 409 })
+        }
+    })
+
+    it('previews only dependencies visible within this installation and surfaces unexpected errors', async () => {
+        const { service, read, load } = suite()
+        const edges = ['manage', 'report', 'outside']
+        read.mockImplementation(async (id: string) => {
+            if (id === 'report') throw new NotFoundException()
+            if (id !== 'main') return load(id)
+            return {
+                ...load(id),
+                graph: {
+                    nodes: edges.map((key) => ({ type: 'xpert', key })),
+                    connections: edges.map((to) => ({ type: 'xpert', from: 'agent/output', to: to + '/input' }))
+                }
+            }
+        })
+        await expect(service.applicationAssistants('main', 'preview')).resolves.toEqual({
+            projectType: ref,
+            roles: [],
+            assistants: [
+                { id: 'main', name: 'main', requires: ['manage'] },
+                { id: 'manage', name: 'manage', requires: [] }
+            ]
+        })
+        read.mockImplementation(async (id: string) => {
+            if (id === 'report') throw new Error('unavailable storage')
+            return load(id)
+        })
+        await expect(service.applicationAssistants('main', 'preview')).rejects.toThrow('unavailable storage')
+    })
 
     it('rejects foreign entries, absent installations, missing and duplicate bindings', async () => {
         const { service, installations, refs } = suite()
@@ -210,10 +288,12 @@ describe('project creation from the installed application', () => {
             workspaceId: id.startsWith('p-') ? 'personal-workspace' : 'workspace'
         }))
         await expect(service.applicationAssistants('p-manage')).resolves.toEqual({
+            installationId: 'personal-install',
             projectType: ref,
             assistants: ['p-main', 'p-manage', 'p-report'].map((id) => ({ id, name: id }))
         })
         await expect(service.applicationAssistants('manage')).resolves.toEqual({
+            installationId: 'org-install',
             projectType: ref,
             assistants: ['main', 'manage', 'report'].map((id) => ({ id, name: id }))
         })

@@ -7,6 +7,7 @@ const methods = new Set([
   'createProject',
   'projectCreationTypes',
   'chatProjectTypes',
+  'chatProjectTeam',
   'createChatProject',
   'projectSetupOptions',
   'previewProjectSetup',

@@ -204,7 +204,7 @@ export class XpertProjectController extends XpertProjectPlanningController {
         )
         query: ApplicationAssistantsQuery
     ) {
-        return this.projectTypes.applicationAssistants(query.xpertId)
+        return this.projectTypes.applicationAssistants(query.xpertId, 'preview')
     }
 
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_CREATE)
@@ -219,7 +219,10 @@ export class XpertProjectController extends XpertProjectPlanningController {
         )
         input: CreateApplicationProjectInput
     ) {
-        const { projectType, assistants } = await this.projectTypes.applicationAssistants(input.xpertId)
+        const { projectType, assistants, installationId } = await this.projectTypes.applicationAssistants(
+            input.xpertId,
+            input.xpertIds
+        )
         if (
             input.projectType &&
             (input.projectType.applicationKey !== projectType.applicationKey ||
@@ -227,11 +230,14 @@ export class XpertProjectController extends XpertProjectPlanningController {
         ) {
             throw new ConflictException(t('server-ai:Error.ProjectApplicationAssistantsUnavailable'))
         }
-        return this.projectApplication.create({
-            name: input.name,
-            projectType,
-            xpertIds: assistants.map((assistant) => assistant.id)
-        })
+        return this.projectApplication.create(
+            {
+                name: input.name,
+                projectType,
+                xpertIds: assistants.map((assistant) => assistant.id)
+            },
+            installationId
+        )
     }
 
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)

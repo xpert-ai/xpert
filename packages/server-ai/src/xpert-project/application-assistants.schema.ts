@@ -8,6 +8,7 @@ export type ApplicationAssistantsQuery = z.output<typeof applicationAssistantsQu
 export const createApplicationProjectSchema = z
     .object({
         xpertId: z.string().uuid(),
+        xpertIds: z.array(z.string().uuid()).nonempty().optional(),
         // The composer selects a type. Existing Workbench views are bound to the entry Assistant.
         projectType: projectSetupNewPreviewInputSchema.shape.projectType.optional(),
         name: z.string().max(240).trim().min(1).max(120)

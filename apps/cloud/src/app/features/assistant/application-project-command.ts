@@ -12,8 +12,11 @@ import {
 import { firstValueFrom, map } from 'rxjs'
 import { getErrorMessage, injectToastr, Store } from '../../@core'
 import { ViewClientCommandRegistry } from '../../@shared/view-extension/view-client-command-registry.service'
-import { ApplicationProjectDialogComponent } from '../project/application-project-dialog.component'
-import { XpertProjectApiService } from '../project/project-api.service'
+import {
+  ApplicationProjectDialogComponent,
+  type ApplicationProjectSelection
+} from '../project/application-project-dialog.component'
+import { XpertProjectApiService, type ApplicationProjectPreview } from '../project/project-api.service'
 
 export function injectProjectCreatePermission() {
   const store = inject(Store)
@@ -39,6 +42,16 @@ export function injectApplicationProjectCommand(host: {
   const toastr = injectToastr()
   let pending = false
 
+  function selectTeam(data: ApplicationProjectPreview, entry: string, name?: string) {
+    const ref = dialog.open<ApplicationProjectSelection>(ApplicationProjectDialogComponent, {
+      data: { ...data, entry, name },
+      backdropClass: 'backdrop-blur-xs-black',
+      panelClass: 'xp-overlay-pane-dialog'
+    })
+    const cleanup = destroy.onDestroy(() => ref.close())
+    return firstValueFrom(ref.closed).finally(cleanup)
+  }
+
   const unregister = registry.register(WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND, async (_, context) => {
     const id = host.assistant()
     const route = host.route()
@@ -60,20 +73,18 @@ export function injectApplicationProjectCommand(host: {
         pending = false
         return { success: false, code: 'context_changed' }
       }
-      const ref = dialog.open<string>(ApplicationProjectDialogComponent, {
-        backdropClass: 'backdrop-blur-xs-black',
-        panelClass: 'xp-overlay-pane-dialog'
-      })
-      const cleanup = destroy.onDestroy(() => ref.close())
+      const confirmation = selectTeam(data, id)
       const finish = async () => {
         try {
-          const name = await firstValueFrom(ref.closed)
-          if (!name || destroy.destroyed) return
+          const selection = await confirmation
+          if (!selection || destroy.destroyed) return
           if (!current()) {
             toastr.error(translate.instant('XP.XProject.ApplicationProjectChanged'))
             return
           }
-          const project = await firstValueFrom(api.createFromApplication({ xpertId: id, name }))
+          const project = await firstValueFrom(
+            api.createFromApplication({ xpertId: id, projectType: data.projectType, ...selection })
+          )
           if (!current()) return
           const opened = await host
             .open({ projectId: project.id, view: { viewKey: context.viewKey } })
@@ -84,7 +95,6 @@ export function injectApplicationProjectCommand(host: {
           if (!destroy.destroyed)
             toastr.error(getErrorMessage(error) || translate.instant('XP.XProject.ApplicationProjectCreateFailed'))
         } finally {
-          cleanup()
           pending = false
         }
       }
@@ -98,7 +108,7 @@ export function injectApplicationProjectCommand(host: {
   })
   destroy.onDestroy(unregister)
 
-  // The trusted composer already collected the name. Views still go through the dialog above.
+  // The trusted composer already collected the name and type. Only ask for the team.
   return computed(() => {
     const id = host.assistant()
     if (!id || !host.enabled()) return undefined
@@ -144,10 +154,27 @@ export function injectApplicationProjectCommand(host: {
           throw new Error('Invalid project creation request')
         pending = true
         try {
+          let xpertIds = [id]
+          if (request.kind === 'application') {
+            const data = await firstValueFrom(api.applicationAssistants(id))
+            check(request.assistantId)
+            if (
+              data.projectType.applicationKey !== applicationKey ||
+              data.projectType.projectTypeKey !== projectTypeKey ||
+              !data.assistants.some((item) => item.id === id)
+            )
+              throw new Error(translate.instant('XP.XProject.ApplicationProjectChanged'))
+            if (data.assistants.length > 1) {
+              const selection = await selectTeam(data, id, name)
+              if (!selection) throw new DOMException('Cancelled', 'AbortError')
+              check(request.assistantId)
+              xpertIds = selection.xpertIds
+            }
+          }
           const project = await firstValueFrom(
             request.kind === 'application'
-              ? api.createFromApplication({ xpertId: id, name, projectType })
-              : api.create({ name, projectType, xpertIds: [id] })
+              ? api.createFromApplication({ xpertId: id, name, projectType, xpertIds })
+              : api.create({ name, projectType, xpertIds })
           )
           check(request.assistantId)
           return { id: project.id }

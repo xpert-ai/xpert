@@ -477,10 +477,28 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
     await host.listTypes({ assistantId })
     expect(projectApi.types).toHaveBeenCalledWith(assistantId)
     const request = { assistantId, name: ' B ', kind: 'application' as const, projectType }
+    const assistants = [assistantId, 'reviewer'].map((id) => ({ id, name: id }))
+    projectApi.applicationAssistants.mockReturnValue(of({ projectType, assistants }))
+    const open = jest.fn(() => ({ closed: of({ name: 'B', xpertIds: [assistantId] }), close: jest.fn() }))
+    Object.assign(TestBed.inject(Dialog), { open })
     await expect(host.create(request)).resolves.toEqual({ id: 'project-created' })
-    expect(projectApi.createFromApplication).toHaveBeenCalledWith({ xpertId: assistantId, name: 'B', projectType })
+    expect(open).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: { name: 'B', entry: assistantId, projectType, assistants }
+      })
+    )
+    expect(projectApi.createFromApplication).toHaveBeenCalledWith({
+      xpertId: assistantId,
+      name: 'B',
+      projectType,
+      xpertIds: [assistantId]
+    })
     expect(projectApi.create).not.toHaveBeenCalled()
     expect(facade.onChatProjectChange).not.toHaveBeenCalled()
+    Object.assign(TestBed.inject(Dialog), { open: () => ({ closed: of(undefined), close: jest.fn() }) })
+    await expect(host.create(request)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(projectApi.createFromApplication).toHaveBeenCalledTimes(1)
     await expect(host.create({ ...request, kind: 'general' })).rejects.toThrow()
     await expect(host.create({ ...request, assistantId: 'other' })).rejects.toThrow()
     const general = { applicationKey: 'platform', projectTypeKey: 'general' }
@@ -513,7 +531,7 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
       assistants: ['primary', 'assistant-1', 'audit'].map((id) => ({ id, name: id }))
     }
     async function start() {
-      const closed = new Subject<string | undefined>()
+      const closed = new Subject<{ name: string; xpertIds: string[] } | undefined>()
       const open = jest.fn(() => ({ closed, close: () => closed.next(undefined) }))
       Object.assign(TestBed.inject(Dialog), { open })
       viewExtensionApi.getSlotViews.mockReturnValue(of([manifest]))
@@ -533,20 +551,25 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
       return { open, closed, fixture, invoke }
     }
 
-    it('requires confirmation and creates once with every installed expert before opening the same view', async () => {
+    it('requires confirmation and creates once with the confirmed experts before opening the same view', async () => {
       const { open, closed, fixture, invoke } = await start()
       await expect(invoke()).resolves.toMatchObject({ success: true })
       await expect(invoke()).resolves.toMatchObject({ success: false })
       expect(open).toHaveBeenCalledTimes(1)
-      expect(open).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ data: expect.anything() }))
+      expect(open).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ data: { ...preview, entry: 'assistant-1' } })
+      )
       expect(projectApi.createFromApplication).not.toHaveBeenCalled()
-      closed.next('New project')
+      closed.next({ name: 'New project', xpertIds: ['assistant-1', 'audit'] })
       await settle(fixture)
       expect(projectApi.applicationAssistants).toHaveBeenCalledTimes(1)
       expect(projectApi.applicationAssistants).toHaveBeenCalledWith('assistant-1')
       expect(projectApi.createFromApplication).toHaveBeenCalledTimes(1)
       expect(projectApi.createFromApplication).toHaveBeenCalledWith({
         xpertId: 'assistant-1',
+        projectType: preview.projectType,
+        xpertIds: ['assistant-1', 'audit'],
         name: 'New project'
       })
       expect(projectApi.create).not.toHaveBeenCalled()
@@ -565,7 +588,7 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
       const { closed, invoke, fixture } = await start()
       projectApi.createFromApplication.mockReturnValue(throwError(() => new Error('offline')))
       await invoke()
-      closed.next('New project')
+      closed.next({ name: 'New project', xpertIds: ['assistant-1', 'audit'] })
       await settle(fixture)
       expect(projectApi.createFromApplication).toHaveBeenCalledTimes(1)
       expect(facade.onChatProjectChange).not.toHaveBeenCalled()
@@ -581,7 +604,7 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
         projectPermissions.userRolePermissions$.next([])
       }
       if (scenario === 'denied') expect(open).not.toHaveBeenCalled()
-      closed.next(scenario === 'cancel' ? undefined : 'Name')
+      closed.next(scenario === 'cancel' ? undefined : { name: 'Name', xpertIds: ['assistant-1'] })
       await settle(fixture)
       expect(projectApi.createFromApplication).not.toHaveBeenCalled()
       expect(facade.onChatProjectChange).not.toHaveBeenCalled()

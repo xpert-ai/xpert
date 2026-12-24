@@ -54,7 +54,7 @@ describe('XpertProjectController collaboration endpoints', () => {
             }
             expect(types.applicationAssistants).not.toHaveBeenCalled()
             expect((await fetch(url + '?xpertId=' + id)).status).toBe(200)
-            expect(types.applicationAssistants).toHaveBeenCalledWith(id)
+            expect(types.applicationAssistants).toHaveBeenCalledWith(id, 'preview')
         } finally {
             await app.close()
         }
@@ -66,6 +66,7 @@ describe('XpertProjectController collaboration endpoints', () => {
         const types = {
             applicationAssistants: jest.fn().mockResolvedValue({
                 projectType,
+                installationId: 'installed',
                 assistants: ['primary', id, 'audit'].map((item) => ({ id: item, name: item }))
             })
         }
@@ -115,12 +116,27 @@ describe('XpertProjectController collaboration endpoints', () => {
             expect((await post({ xpertId: id, name: '  Named project  ', projectType })).status).toBe(201)
             expect((await post({ xpertId: id, name: '  Named project  ' })).status).toBe(201)
             expect(projectApplication.create).toHaveBeenCalledTimes(2)
-            expect(types.applicationAssistants).toHaveBeenCalledWith(id)
-            expect(projectApplication.create).toHaveBeenCalledWith({
-                name: 'Named project',
+            expect(types.applicationAssistants).toHaveBeenCalledWith(id, undefined)
+            expect(projectApplication.create).toHaveBeenCalledWith(
+                {
+                    name: 'Named project',
+                    projectType,
+                    xpertIds: ['primary', id, 'audit']
+                },
+                'installed'
+            )
+            expect((await post({ xpertId: id, name: 'Subset', xpertIds: [] })).status).toBe(400)
+            types.applicationAssistants.mockResolvedValueOnce({
                 projectType,
-                xpertIds: ['primary', id, 'audit']
+                installationId: 'installed',
+                assistants: [{ id, name: 'Entry' }]
             })
+            expect((await post({ xpertId: id, name: 'Subset', xpertIds: [id] })).status).toBe(201)
+            expect(types.applicationAssistants).toHaveBeenLastCalledWith(id, [id])
+            expect(projectApplication.create).toHaveBeenLastCalledWith(
+                { name: 'Subset', projectType, xpertIds: [id] },
+                'installed'
+            )
         } finally {
             await app.close()
         }
@@ -167,7 +183,7 @@ describe('XpertProjectController collaboration endpoints', () => {
         const activity = { record: jest.fn() }
         const controller = createController(service, {}, {}, {}, plans, activity)
         await expect(controller.create({ name: 'Project', xpertIds: ['root'] })).resolves.toBe(project)
-        expect(service.createProject).toHaveBeenCalledWith(expect.objectContaining({ xpertIds: ['root'] }))
+        expect(service.createProject).toHaveBeenCalledWith(expect.objectContaining({ xpertIds: ['root'] }), undefined)
         expect(service.addXpert).not.toHaveBeenCalled()
         expect(activity.record).toHaveBeenCalledWith(
             'project',

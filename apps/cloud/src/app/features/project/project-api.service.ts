@@ -1,3 +1,4 @@
+import type { ApplicationProjectTeam } from '../../../../../../libs/utils/application-project-team'
 import { projectPipelinePortfolioSchema, type ProjectPipelinePortfolioInput } from '@xpert-ai/contracts'
 import type {
   XpertProjectListFilter,
@@ -42,9 +43,8 @@ import type {
 import { API_XPERT_PROJECT } from '@cloud/app/@core/constants/app.constants'
 import { Subject, tap, map } from 'rxjs'
 
-export interface ApplicationProjectPreview {
+export interface ApplicationProjectPreview extends ApplicationProjectTeam {
   projectType: XpertProjectTypeRef
-  assistants: { id: string; name: string }[]
 }
 
 export interface ProjectCycleSummary {
@@ -140,7 +140,12 @@ export class XpertProjectApiService {
     })
   }
 
-  createFromApplication(input: { xpertId: string; name: string; projectType?: XpertProjectTypeRef }) {
+  createFromApplication(input: {
+    xpertId: string
+    name: string
+    projectType?: XpertProjectTypeRef
+    xpertIds?: string[]
+  }) {
     return this.#http
       .post<IXpertProject>(`${API_XPERT_PROJECT}/from-application`, input)
       .pipe(tap(() => this.#projectsChanged.next()))

@@ -750,7 +750,18 @@ test('application project dialog trims names, retries opening without recreating
     assistantId: '22222222-2222-4222-8222-222222222222',
     projectId: '11111111-1111-4111-8111-111111111111',
     organizationId: '33333333-3333-4333-8333-333333333333',
-    viewKey: 'sample.app__board'
+    viewKey: 'sample.app__board',
+    team: {
+      projectType: { applicationKey: 'example:app', projectTypeKey: 'case' },
+      assistants: [
+        { id: '22222222-2222-4222-8222-222222222222', name: 'Entry' },
+        { id: 'second', name: 'Reviewer' }
+      ],
+      roles: [
+        { key: 'review', title: 'Review', xpertIds: ['second'] },
+        { key: 'audit', title: 'Audit', xpertIds: [] }
+      ]
+    }
   }
   const render = (key) =>
     React.act(async () =>
@@ -770,6 +781,11 @@ test('application project dialog trims names, retries opening without recreating
     )
 
   await render(1)
+  const boxes = document.querySelectorAll('[role="checkbox"]')
+  assert.equal(boxes[1].disabled, true)
+  assert.equal(boxes[2].disabled, true)
+  await React.act(async () => boxes[0].click())
+  assert.equal(boxes[3].getAttribute('aria-checked'), 'false')
   const setInput = async (value) => {
     const input = document.querySelector('#application-project-name')
     const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set
@@ -795,7 +811,16 @@ test('application project dialog trims names, retries opening without recreating
   assert.equal(calls.length, 1)
   assert.deepEqual(calls[0], {
     method: 'createApplicationProject',
-    input: { ...target, botId: 'bot-1', name: 'Suite Alpha' }
+    input: {
+      assistantId: target.assistantId,
+      projectId: target.projectId,
+      organizationId: target.organizationId,
+      viewKey: target.viewKey,
+      projectType: target.team.projectType,
+      xpertIds: [target.assistantId],
+      botId: 'bot-1',
+      name: 'Suite Alpha'
+    }
   })
   assert.equal(createdCount, 1)
   assert.equal(closed, 0)
@@ -809,6 +834,32 @@ test('application project dialog trims names, retries opening without recreating
   assert.equal(calls.length, 1, 'retrying navigation never creates a second project')
   assert.deepEqual(opened, ['created-id', 'created-id'])
   assert.equal(closed, 1)
+
+  // The composer supplies the name. The same picker returns ids without making a second host call.
+  let selectedIds
+  await React.act(async () =>
+    root.render(
+      React.createElement(ApplicationProjectDialog, {
+        key: 'composer',
+        botId: 'bot-1',
+        target: {
+          assistantId: target.assistantId,
+          organizationId: target.organizationId,
+          team: target.team,
+          name: 'Campus',
+          confirm: () => {}
+        },
+        onClose: (ids) => {
+          selectedIds = ids
+        }
+      })
+    )
+  )
+  assert.equal(document.querySelector('#application-project-name'), null)
+  assert.match(document.body.textContent, /Campus/)
+  await React.act(async () => submitButton().click())
+  assert.deepEqual(Array.from(selectedIds), [target.assistantId, 'second'])
+  assert.equal(calls.length, 1)
 
   // Remount and verify 5xx/uncertain error blocks duplicate submission.
   await render(2)

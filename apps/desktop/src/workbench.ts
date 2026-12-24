@@ -105,12 +105,9 @@ export function createWorkbenchHandler(
     projectEntry?: () => { projectId: string; assistantId: string; organizationId: string } | undefined
     sourceAssistantId?: () => string | undefined
     createProject?: (preset: import('./projects/project-setup').ProjectPreset) => boolean
-    createApplicationProject?: (target: {
-      assistantId: string
-      projectId: string | null
-      organizationId: string
-      viewKey: string
-    }) => boolean
+    createApplicationProject?: (
+      target: import('./projects/ApplicationProjectDialog').ApplicationProjectTarget
+    ) => boolean
     isApplicationProjectOpen?: () => boolean
     updateHistory?: (visit: string, parameters: NonNullable<DesktopWorkbenchTarget['parameters']>) => void
   },
@@ -178,6 +175,7 @@ export function createWorkbenchHandler(
             assistantId,
             projectId,
             organizationId: preview.organizationId,
+            team: preview.team,
             viewKey: request.viewKey
           })
             ? { success: true, status: 'opened' }

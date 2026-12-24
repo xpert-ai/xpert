@@ -1,5 +1,5 @@
 import type { ProjectPluginRead } from '../../agent-plugin/catalog/project-plugin-read'
-import { AIPermissionsEnum, type I18nText } from '@xpert-ai/contracts'
+import { AIPermissionsEnum, resolveI18nText, type I18nText } from '@xpert-ai/contracts'
 // Invariants: classification is immutable during reconciliation. Plugin providers
 // verify persisted business links; display snapshots never authorize app execution.
 import { projectApplicationDefinitions } from './project-type-metadata'
@@ -23,11 +23,21 @@ import {
     type IProjectTypeProvider
 } from '@xpert-ai/plugin-sdk'
 import { LOADED_PLUGINS, LoadedPluginRecord, normalizePluginName } from '@xpert-ai/server-core'
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common'
+import {
+    BadRequestException,
+    ConflictException,
+    ForbiddenException,
+    Inject,
+    Injectable,
+    NotFoundException,
+    Optional
+} from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
 import { t } from 'i18next'
 import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
+import { ListAssistantAppointmentsQuery, type EffectiveAppointment } from '../../assistant-appointment/queries/index'
+import { projectExternalAssistantIds } from './project-initial-assistants'
 import { assistantRows } from '../../assistant-appointment/assistant-appointment-policy'
 import { loadedApplications } from '../../plugin-resource/application/loaded-applications'
 import { installationBoundary } from '../../plugin-resource/application/application-scope'
@@ -294,7 +304,7 @@ export class XpertProjectTypeService {
     }
 
     /** Preview the caller's organization or personal App suite. Project creation authorizes the submitted roots again. */
-    async applicationAssistants(xpertId: string) {
+    async applicationAssistants(xpertId: string, selection?: 'preview' | readonly string[]) {
         const tenantId = RequestContext.currentTenantId()
         const organizationId = RequestContext.getOrganizationId()
         const userId = RequestContext.currentUserId()
@@ -310,61 +320,98 @@ export class XpertProjectTypeService {
             appName
         })
         if (!app) throw unavailable()
-        const scopes = getPluginApplicationScopes(app.application.config.scope)
-        const base = { tenantId, organizationId, pluginName, appName, status: 'ready' as const }
-        const boundaries = [
-            ...(scopes.includes('organization') ? [{ ...base, ...installationBoundary(organizationId) }] : []),
-            ...(scopes.includes('personal') && userId
-                ? [{ ...base, ...installationBoundary(organizationId, userId) }]
-                : [])
-        ]
-        if (!boundaries.length) throw unavailable()
-        // A standalone entry belongs to the same installation but is not its primary xpertId.
-        const matched = (await Promise.all(boundaries.map((where) => this.installations.findOneBy(where)))).filter(
-            (candidate): candidate is PluginApplicationInstallation => {
-                if (!candidate) return false
-                if (candidate.declaredScope === 'personal' && (!userId || candidate.ownerUserId !== userId))
-                    return false
-                const rows = assistantRows(app, candidate)
-                const ids = new Set(rows.map((row) => row.xpertId))
-                return ids.has(xpertId) && ids.size === rows.length
-            }
-        )
-        if (matched.length !== 1) throw unavailable()
-        const [installation] = matched
+        // An entry can be a standalone member. Use the same suite lookup for one or many roots.
+        const installation = await this.installationFor(ref, [xpertId])
+        if (!installation) throw unavailable()
         const rows = assistantRows(app, installation)
-        const assistants = await Promise.all(
-            rows.map(async ({ xpertId: id, templateKey }) => {
-                if (!id || !templateKey) throw unavailable()
-                const assistant = id === xpertId ? entry : await this.xperts.getAccessiblePublishedXpert(id)
-                const source = assistant.options?.templateSource
-                const type = assistant.options?.workspaceScope?.projectType
-                if (
-                    assistant.id !== id ||
-                    assistant.tenantId !== tenantId ||
-                    assistant.organizationId !== organizationId ||
-                    !assistant.workspaceId ||
-                    assistant.workspaceId !== applicationAssistantWorkspace(installation, id) ||
-                    !assistant.latest ||
-                    assistant.active === false ||
-                    !assistant.publishAt ||
-                    source?.pluginName !== pluginName ||
-                    source.templateKey !== templateKey ||
-                    type?.applicationKey !== ref.applicationKey ||
-                    type.projectTypeKey !== ref.projectTypeKey
-                )
-                    throw unavailable()
-                return { id, name: assistant.title || assistant.name }
-            })
+        const requested = selection && selection !== 'preview' ? new Set(selection) : undefined
+        if (requested && !requested.has(xpertId)) throw unavailable()
+        const candidates = await Promise.all(
+            rows
+                .filter(({ xpertId: id }) => !requested || requested.has(id))
+                .map(async ({ xpertId: id, templateKey }) => {
+                    const optional = selection === 'preview' && id !== xpertId
+                    if (!id || !templateKey) {
+                        if (optional) return null
+                        throw unavailable()
+                    }
+                    let assistant: IXpert
+                    try {
+                        assistant = id === xpertId ? entry : await this.xperts.getAccessiblePublishedXpert(id)
+                    } catch (error) {
+                        if (optional && (error instanceof ForbiddenException || error instanceof NotFoundException))
+                            return null
+                        throw error
+                    }
+                    const source = assistant.options?.templateSource
+                    const type = assistant.options?.workspaceScope?.projectType
+                    if (
+                        assistant.id !== id ||
+                        assistant.tenantId !== tenantId ||
+                        assistant.organizationId !== organizationId ||
+                        !assistant.workspaceId ||
+                        assistant.workspaceId !== applicationAssistantWorkspace(installation, id) ||
+                        !assistant.latest ||
+                        assistant.active === false ||
+                        !assistant.publishAt ||
+                        source?.pluginName !== pluginName ||
+                        source.templateKey !== templateKey ||
+                        type?.applicationKey !== ref.applicationKey ||
+                        type.projectTypeKey !== ref.projectTypeKey
+                    ) {
+                        if (optional) return null
+                        throw unavailable()
+                    }
+                    return assistant
+                })
         )
-        return { projectType: { applicationKey: ref.applicationKey, projectTypeKey: ref.projectTypeKey }, assistants }
+        const available = candidates.filter((item): item is IXpert => item !== null)
+        if (requested && available.length !== requested.size) throw unavailable()
+        const projectType = { applicationKey: ref.applicationKey, projectTypeKey: ref.projectTypeKey }
+        const assistants = available.map(({ id, title, name }) => ({ id, name: title || name }))
+        if (selection !== 'preview') return { projectType, assistants, installationId: installation.id }
+
+        // Only expose appointments and graph edges between personally visible candidates.
+        const ids = new Set(available.map((item) => item.id))
+        const definitions = app.appRoles ?? []
+        const appointments =
+            definitions.length && this.queryBus
+                ? await this.queryBus.execute<ListAssistantAppointmentsQuery, EffectiveAppointment[]>(
+                      new ListAssistantAppointmentsQuery({ tenantId, organizationId, pluginName, appName })
+                  )
+                : []
+        const roles = definitions.map(({ key, title }) => ({
+            key,
+            title: resolveI18nText(title, RequestContext.getLanguageCode()) || key,
+            xpertIds: [
+                ...new Set(
+                    appointments
+                        .filter(
+                            (item) =>
+                                item.installationId === installation.id && item.roleKey === key && ids.has(item.xpertId)
+                        )
+                        .map((item) => item.xpertId)
+                )
+            ]
+        }))
+        return {
+            projectType,
+            roles,
+            assistants: assistants.map((item, index) => ({
+                ...item,
+                requires: projectExternalAssistantIds(available[index]).filter((id) => ids.has(id))
+            }))
+        }
     }
 
     /** Allow ordinary creation only for direct Project types; entity types require their business workflow. */
-    async forCreate(ref = GENERAL_PROJECT_TYPE, xpertId?: string | readonly string[]) {
+    async forCreate(ref = GENERAL_PROJECT_TYPE, xpertId?: string | readonly string[], expectedInstallationId?: string) {
         if ((await this.resolve(ref)).binding.kind !== 'project')
             throw new BadRequestException(t('server-ai:Error.ProjectApplicationWorkflowRequired'))
-        return this.classification(ref, xpertId)
+        const classification = await this.classification(ref, xpertId)
+        if (expectedInstallationId && classification.applicationInstallationId !== expectedInstallationId)
+            throw new ConflictException(t('server-ai:Error.ProjectApplicationAssistantsUnavailable'))
+        return classification
     }
 
     /**

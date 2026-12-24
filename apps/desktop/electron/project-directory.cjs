@@ -42,8 +42,29 @@ const applicationPreviewSchema = z
     viewKey: viewKeySchema
   })
   .strict()
+const applicationTeamSchema = z.object({
+  projectType,
+  assistants: z.array(
+    z.object({
+      id: z.string().uuid(),
+      name: z.string(),
+      requires: z.array(z.string().uuid()).optional()
+    })
+  ),
+  roles: z
+    .array(
+      z.object({
+        key: z.string(),
+        title: z.string(),
+        xpertIds: z.array(z.string().uuid())
+      })
+    )
+    .optional()
+})
 const applicationCreateSchema = applicationPreviewSchema
   .extend({
+    projectType,
+    xpertIds: z.array(z.string().uuid()).nonempty(),
     organizationId: z.string().uuid(),
     name: z.string().max(240).trim().min(1).max(120)
   })
@@ -56,6 +77,7 @@ const chatCreate = chatScope
   .extend({
     name: applicationCreateSchema.shape.name,
     projectType,
+    xpertIds: applicationCreateSchema.shape.xpertIds.optional(),
     kind: z.enum(['general', 'application'])
   })
   .strict()
@@ -158,6 +180,15 @@ function createProjectDirectoryMethods(ClientError) {
         view.clientCommands.some((command) => command?.key === WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND)
     )
     if (!allowed) throw new ClientError('This account does not have access.', 403)
+  }
+  async function readTeam(service, assistantId, generation) {
+    const preview = await service.request(
+      '/api/xpert-project/application-assistants?xpertId=' + encodeURIComponent(assistantId),
+      { scope: 'organization', includeServerMessage: true }
+    )
+    current(service, generation)
+    const team = applicationTeamSchema.safeParse(preview)
+    return team.success && team.data.assistants.some((item) => item.id === assistantId) ? team.data : null
   }
   function setupRequest(path, schema, response, writing = false) {
     return async function (input) {
@@ -269,9 +300,17 @@ function createProjectDirectoryMethods(ClientError) {
       if (!Array.isArray(catalog?.items)) throw new ClientError('Invalid catalog response.', 502)
       return catalog
     },
+    async chatProjectTeam(input) {
+      const { generation, data } = chatContext(this, chatScope, input)
+      const team = await readTeam(this, data.assistantId, generation)
+      if (!team) throw new ClientError('Invalid service response. Check the API URL.', 502)
+      return team
+    },
     async createChatProject(input) {
       const { generation, data } = chatContext(this, chatCreate, input)
-      const { assistantId, name, projectType, kind } = data
+      const { assistantId, name, projectType, kind, xpertIds } = data
+      if (xpertIds && (kind !== 'application' || !xpertIds.includes(assistantId)))
+        throw new ClientError('Invalid input.', 400)
       if (kind === 'general' && projectType.applicationKey !== GENERAL_PROJECT_TYPE.applicationKey)
         throw new ClientError('Invalid input.', 400)
       if (creating.has(this)) throw new ClientError('A project is already being created.', 409)
@@ -282,7 +321,7 @@ function createProjectDirectoryMethods(ClientError) {
           method: 'POST',
           scope: 'organization',
           includeServerMessage: true,
-          body: { name, projectType, ...(app ? { xpertId: assistantId } : { xpertIds: [assistantId] }) }
+          body: { name, projectType, ...(app ? { xpertId: assistantId, xpertIds } : { xpertIds: [assistantId] }) }
         })
         current(this, generation)
         if (!uuid(result?.id)) throw new ClientError('Invalid project response.', 502)
@@ -301,22 +340,11 @@ function createProjectDirectoryMethods(ClientError) {
       const organizationId = this.profile.organizationId
       try {
         await verifyApplicationView(this, parsed.data, generation)
-        const preview = await this.request(
-          `/api/xpert-project/application-assistants?xpertId=${encodeURIComponent(parsed.data.assistantId)}`,
-          {
-            scope: 'organization',
-            includeServerMessage: true
-          }
-        )
-        current(this, generation)
+        const team = await readTeam(this, parsed.data.assistantId, generation)
         if (this.profile?.organizationId !== organizationId)
           return { ok: false, result: { success: false, code: 'context_changed' } }
-        if (
-          !Array.isArray(preview?.assistants) ||
-          !preview.assistants.some((item) => item?.id === parsed.data.assistantId)
-        )
-          return { ok: false, result: { success: false, code: 'unavailable' } }
-        return { ok: true, organizationId }
+        if (!team) return { ok: false, result: { success: false, code: 'unavailable' } }
+        return { ok: true, organizationId, team }
       } catch (error) {
         if (generation !== this.generation || this.profile?.organizationId !== organizationId)
           return { ok: false, result: { success: false, code: 'context_changed' } }
@@ -335,7 +363,8 @@ function createProjectDirectoryMethods(ClientError) {
     async createApplicationProject(input) {
       const generation = context(this, input)
       const parsed = applicationCreateSchema.safeParse(input)
-      if (!parsed.success) throw new ClientError('Invalid input.', 400)
+      if (!parsed.success || !parsed.data.xpertIds.includes(parsed.data.assistantId))
+        throw new ClientError('Invalid input.', 400)
       if (creating.has(this)) throw new ClientError('A project is already being created.', 409)
       creating.add(this)
       try {
@@ -344,7 +373,12 @@ function createProjectDirectoryMethods(ClientError) {
           method: 'POST',
           scope: 'organization',
           includeServerMessage: true,
-          body: { xpertId: parsed.data.assistantId, name: parsed.data.name }
+          body: {
+            xpertId: parsed.data.assistantId,
+            name: parsed.data.name,
+            projectType: parsed.data.projectType,
+            xpertIds: parsed.data.xpertIds
+          }
         })
         current(this, generation)
         if (!uuid(result?.id) || typeof result.name !== 'string')

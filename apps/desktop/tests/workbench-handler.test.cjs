@@ -762,6 +762,10 @@ test('application project command verifies the active assistant manifest, ignore
   const organizationId = '33333333-3333-4333-8333-333333333333'
   const viewKey = 'sample.app__board'
   let declared = true
+  const team = {
+    projectType: { applicationKey: 'example:app', projectTypeKey: 'case' },
+    assistants: [{ id: assistantId, name: 'Suite Assistant' }]
+  }
   let activeAssistant = assistantId
   let activeProject = currentProjectId
   let dialogOpen = false
@@ -791,7 +795,7 @@ test('application project command verifies the active assistant manifest, ignore
             releasePreview = resolve
           })
         }
-        return Response.json({ assistants: [{ id: assistantId, name: 'Suite Assistant' }] })
+        return Response.json(team)
       }
       throw new Error(`Unexpected URL: ${url}`)
     }
@@ -847,6 +851,6 @@ test('application project command verifies the active assistant manifest, ignore
   gated = false
   activeProject = currentProjectId
   assert.deepEqual(plain(await handle(request)), { success: true, status: 'opened' })
-  assert.deepEqual(plain(opened), [{ assistantId, projectId: currentProjectId, organizationId, viewKey }])
+  assert.deepEqual(plain(opened), [{ assistantId, projectId: currentProjectId, organizationId, viewKey, team }])
   assert.deepEqual(plain(await handle(request)), { success: false, code: 'busy' })
 })

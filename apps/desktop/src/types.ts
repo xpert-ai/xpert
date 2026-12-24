@@ -348,18 +348,25 @@ export interface HostMethods extends UsageManagementMethods {
     input: { organizationId: string; botId: string; assistantId: string }
     output: import('@xpert-ai/contracts').XpertProjectTypeCatalog
   }
+  chatProjectTeam: {
+    input: HostMethods['chatProjectTypes']['input']
+    output: import('../../../libs/utils/application-project-team').ApplicationProjectTeam & {
+      projectType: import('@xpert-ai/contracts').XpertProjectTypeRef
+    }
+  }
   createChatProject: {
     input: HostMethods['chatProjectTypes']['input'] & {
       name: string
       projectType: import('@xpert-ai/contracts').XpertProjectTypeRef
       kind: 'general' | 'application'
+      xpertIds?: string[]
     }
     output: { id: string }
   }
   previewApplicationProject: {
     input: { botId: string; assistantId: string; projectId?: string | null; viewKey: string }
     output:
-      | { ok: true; organizationId: string }
+      | { ok: true; organizationId: string; team: HostMethods['chatProjectTeam']['output'] }
       | {
           ok: false
           result: {
@@ -377,6 +384,8 @@ export interface HostMethods extends UsageManagementMethods {
       projectId?: string | null
       viewKey: string
       name: string
+      projectType: import('@xpert-ai/contracts').XpertProjectTypeRef
+      xpertIds: string[]
     }
     output: import('@xpert-ai/contracts').ProjectDirectoryItem
   }

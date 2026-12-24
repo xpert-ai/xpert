@@ -174,6 +174,14 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
           sessionRequests.push([method, id])
           if (sessionFailure) throw sessionFailure
           if (method === 'chatProjectTypes') return { items: [] }
+          if (method === 'chatProjectTeam')
+            return {
+              projectType: { applicationKey: 'app', projectTypeKey: 'case' },
+              assistants: [
+                { id: 'test-bot', name: 'Entry' },
+                { id: 'reviewer', name: 'Reviewer' }
+              ]
+            }
           if (method === 'createChatProject') return { id: 'project-b' }
           return { secret: `test-only-${id}` }
         }
@@ -299,10 +307,18 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   }
   await hostCreation.listTypes({ assistantId: 'test-bot' })
   assert.equal(sessionRequests.at(-1)[0], 'chatProjectTypes')
-  assert.equal((await hostCreation.create(manual)).id, 'project-b')
+  let creating
+  await React.act(async () => {
+    creating = hostCreation.create(manual)
+  })
+  assert.equal(applicationProjectDialog.target.name, 'B')
+  await React.act(async () => {
+    applicationProjectDialog.onClose(['test-bot'])
+  })
+  assert.equal((await creating).id, 'project-b')
   assert.deepEqual(JSON.parse(JSON.stringify(sessionRequests.at(-1))), [
     'createChatProject',
-    { ...manual, organizationId: 'org', botId: 'test-bot' }
+    { ...manual, organizationId: 'org', botId: 'test-bot', xpertIds: ['test-bot'] }
   ])
   await assert.rejects(hostCreation.create({ ...manual, assistantId: 'other' }), /context changed/)
   sessionRequests.length = 0
