@@ -54,10 +54,12 @@ test('image publishers queue per image across normal and recovery runs', () => {
   }
 })
 
-test('the required Desktop gate retains six-platform coverage and runs on both PR targets', () => {
+test('the required Desktop gate retains six-platform coverage and runs only on main pushes', () => {
   const { on, jobs } = workflow('desktop-validation')
-  assert.deepEqual(on.pull_request.branches, ['develop', 'main'])
-  assert.equal(on.pull_request.paths, undefined)
+  assert.deepEqual(on.push.branches, ['main'])
+  assert.equal(on.push.paths, undefined)
+  assert.equal(on.pull_request, undefined)
+  assert.equal(on.merge_group, undefined)
   assert.equal(jobs.gate.name, 'Desktop validation')
   assert.equal(jobs.gate.if, '${{ always() }}')
   assert.equal(jobs.validate.strategy.matrix.include.length, 6)

@@ -31,12 +31,10 @@ function fixture(t) {
   return { cwd, write, commit, git, base: commit() }
 }
 
-test('both PR targets always produce a named check, with merge-queue support and no path filter', () => {
-  assert.deepEqual(workflow.on.pull_request, {
-    branches: ['develop', 'main'],
-    types: ['opened', 'synchronize', 'reopened', 'ready_for_review', 'edited']
-  })
-  assert.deepEqual(workflow.on.merge_group, { types: ['checks_requested'] })
+test('main pushes produce a named check without PR or develop runs', () => {
+  assert.deepEqual(workflow.on.push, { branches: ['main'] })
+  assert.equal(workflow.on.merge_group, undefined)
+  assert.equal(workflow.on.pull_request, undefined)
   assert.equal(workflow.on.pull_request_target, undefined)
   assert.deepEqual(workflow.permissions, { contents: 'read' })
   assert.equal(workflow.jobs.gate.name, 'Desktop validation')
@@ -46,19 +44,16 @@ test('both PR targets always produce a named check, with merge-queue support and
   assert.equal(workflow.jobs.validate.strategy['fail-fast'], false)
   for (const job of [workflow.jobs.changes, workflow.jobs.validate]) {
     const checkout = job.steps.find((step) => step.uses === 'actions/checkout@v4')
-    assert.equal(checkout.with?.ref, undefined, 'Use the proposed merge commit, not the unmerged PR head')
+    assert.equal(checkout.with?.ref, undefined, 'Use the pushed commit checked out by Actions')
   }
 })
 
-test('develop pushes compare the complete pushed range and cannot cancel earlier push checks', (t) => {
-  assert.deepEqual(workflow.on.push, { branches: ['develop'] })
+test('main pushes compare the complete pushed range and cannot cancel earlier push checks', (t) => {
+  assert.deepEqual(workflow.on.push, { branches: ['main'] })
   const steps = workflow.jobs.changes.steps
   assert.equal(steps.find((step) => step.uses === 'actions/checkout@v4').with['fetch-depth'], 0)
   const { env } = steps.find((step) => step.id === 'changes')
-  assert.equal(
-    env.DESKTOP_VALIDATION_BASE,
-    '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}'
-  )
+  assert.equal(env.DESKTOP_VALIDATION_BASE, '${{ github.event.before }}')
   assert.equal(env.DESKTOP_VALIDATION_HEAD, '${{ github.sha }}')
   assert.match(workflow.concurrency.group, /github\.run_id/)
 
@@ -244,7 +239,7 @@ test('complete Git diffs detect Desktop changes beyond API file limits and renam
   assert.equal(validationRequired({ ...f, base: beforeDeletion, head: f.commit() }), true)
 })
 
-test('unrelated PRs resolve to a successful no-change gate, while unavailable history never bypasses it', (t) => {
+test('unrelated diffs resolve to a successful no-change gate, while unavailable history never bypasses it', (t) => {
   const f = fixture(t)
   f.write('docs/example.md')
   assert.equal(validationRequired({ ...f, head: f.commit() }), false)
