@@ -40,6 +40,23 @@ export class ViewExtensionApiService {
     )
   }
 
+  getSlotViewDiscovery(
+    hostType: string,
+    hostId: string,
+    slot: string,
+    options: { isDraft?: boolean; runtimeScope?: XpertViewRuntimeScopeInput } = {}
+  ) {
+    let params = new HttpParams()
+    if (options.isDraft) {
+      params = params.set('isDraft', 'true')
+    }
+
+    return this.httpClient.get<Pick<XpertExtensionViewManifest, 'key' | 'view'>[]>(
+      `${this.routes.getHostUrl(hostType, hostId, options.runtimeScope)}/slots/${encodeURIComponent(slot)}/views/discovery`,
+      { params, headers: createRuntimeScopeHeaders(options.runtimeScope) }
+    )
+  }
+
   getViewData(
     hostType: string,
     hostId: string,
