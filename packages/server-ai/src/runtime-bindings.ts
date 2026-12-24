@@ -18,6 +18,7 @@ import {
     KnowledgebaseProvisioningRuntimeCapability,
     KnowledgeGraphRuntimeCapability,
     EvolutionRuntimeCapability,
+    ExecutionReviewRuntimeCapability,
     EvolutionBaselineRuntimeCapability,
     EvolutionChangeRuntimeCapability,
     ContentResourcesRuntimeCapability,
@@ -38,6 +39,7 @@ import { checkMiddlewareCaller } from './shared/runtime/view-middleware-lease'
 import { CapabilityBindingRegistry } from './shared/runtime/capability-binding-registry'
 import { createProjectCapabilityBindings } from './xpert-project/services/project-capability-bindings'
 import { CodingToolCatalogBinding } from './model-execution/coding-tool-catalog.binding'
+import { executionReviewView } from './agent-evolution/execution-review/execution-review-runtime.binding'
 
 // Assemble trusted host policies at bootstrap. Importing runtime utilities must not initialize domain APIs.
 export function hostCapabilityBindings(catalog = new CodingToolCatalogBinding()): CapabilityBindingRegistry {
@@ -61,6 +63,7 @@ export function hostCapabilityBindings(catalog = new CodingToolCatalogBinding())
             [EvolutionRuntimeCapability],
             [EvolutionBaselineRuntimeCapability],
             [EvolutionChangeRuntimeCapability],
+            [ExecutionReviewRuntimeCapability, executionReviewView],
             [ContentResourcesRuntimeCapability, contentResourcesView],
             [ContentReferencesRuntimeCapability],
             [ContentEditorsRuntimeCapability, contentEditorsView],

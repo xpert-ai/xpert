@@ -28,6 +28,8 @@ import { ConnectorProviderService } from './connector-provider.service'
 import { RuntimeCapabilityModule } from '../shared/runtime/runtime-capability.module'
 import { ConnectorIntegrationController } from './integrations/connector-integration.controller'
 import { ConnectorIntegrationService } from './integrations/connector-integration.service'
+import { ConnectorActionsViewStrategy } from './connector-actions-view.strategy'
+import { ConnectorCredentialViewStrategy } from './connector-credential-view.strategy'
 
 @Module({
     imports: [
@@ -64,7 +66,9 @@ import { ConnectorIntegrationService } from './integrations/connector-integratio
         ConnectorProviderService,
         ConnectorStrategyRegistry,
         ConnectorIntegrationService,
-        ResolveTemplateConnectorsHandler
+        ResolveTemplateConnectorsHandler,
+        ConnectorActionsViewStrategy,
+        ConnectorCredentialViewStrategy
     ],
     exports: [
         WorkspaceMcpCredentials,

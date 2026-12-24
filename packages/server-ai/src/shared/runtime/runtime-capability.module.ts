@@ -29,6 +29,12 @@ import { RuntimeCapabilityProviderExplorer } from './runtime-capability-provider
         },
         { provide: VIEW_RUNTIME_FACTORY, useClass: ScopedViewRuntimeFactory }
     ],
-    exports: [CodingToolCatalogBinding, XPERT_RUNTIME_CAPABILITIES_TOKEN, VIEW_RUNTIME_FACTORY]
+    exports: [
+        CodingToolCatalogBinding,
+        CapabilityBindingRegistry,
+        RUNTIME_ROOT,
+        XPERT_RUNTIME_CAPABILITIES_TOKEN,
+        VIEW_RUNTIME_FACTORY
+    ]
 })
 export class RuntimeCapabilityModule {}
