@@ -35,7 +35,7 @@ export class ProjectApplicationService {
         @Inject(VOLUME_CLIENT) private readonly volumeClient: VolumeClient,
         private readonly conversationMoves: ConversationProjectMoveService
     ) {}
-    async create(entity: CreateProjectInput) {
+    async create(entity: CreateProjectInput, installationId?: string) {
         if ('moveFromConversationId' in entity) {
             const { projectId } = await this.conversationMoves.confirm({
                 requestId: entity.requestId,
@@ -49,16 +49,19 @@ export class ProjectApplicationService {
         const { xpertIds, toolsetIds, knowledgebaseIds, memberIds, ...projectInput } = entity
         void toolsetIds
         void knowledgebaseIds
-        const project = await this.service.createProject({
-            ...projectInput,
-            xpertIds,
-            status: projectInput.status ?? 'active',
-            settings: {
-                instruction: projectInput.settings?.instruction ?? '',
-                mode: projectInput.settings?.mode,
-                managementMode: projectInput.settings?.managementMode ?? 'simple'
-            }
-        })
+        const project = await this.service.createProject(
+            {
+                ...projectInput,
+                xpertIds,
+                status: projectInput.status ?? 'active',
+                settings: {
+                    instruction: projectInput.settings?.instruction ?? '',
+                    mode: projectInput.settings?.mode,
+                    managementMode: projectInput.settings?.managementMode ?? 'simple'
+                }
+            },
+            installationId
+        )
 
         const initialMemberIds = [
             ...new Set(

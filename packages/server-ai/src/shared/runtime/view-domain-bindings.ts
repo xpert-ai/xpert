@@ -29,6 +29,8 @@ type ViewSource = { source?: object; guarded?: object }
 export interface ViewBinding {
     entry?: boolean
     required?: boolean
+    /** Allow this exact capability to be assembled by View middleware callbacks. */
+    middleware?: boolean
     /** Some SDKs expose write methods on a readable API but reject calls to them. */
     retainDeniedWrites?: boolean
     /** Domain-specific argument binding runs inside the same lease as ordinary calls. */
@@ -49,7 +51,14 @@ export function viewDomainBindings(entries: [RuntimeCapabilityKey<unknown>, View
     }
     return ids
         .filter((id) => !ids.some((parent) => id.startsWith(parent + '.')))
-        .map((namespace) => ({ namespace, bind }))
+        .map((namespace) => {
+            const middleware = ids.filter((id) => owns(namespace, id) && domains.get(id)?.middleware)
+            return { namespace, ...(middleware.length ? { middleware } : {}), bind }
+        })
+}
+
+function owns(namespace: string, id: string) {
+    return id === namespace || id.startsWith(namespace + '.')
 }
 
 export function bindView(scope: CapabilityScope, domain: ViewBinding) {

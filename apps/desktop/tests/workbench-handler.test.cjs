@@ -754,3 +754,40 @@ test('host actions handle local effects without returning their contents to the 
   data = { token: fake }
   assert.deepEqual(await call(), { success: false, code: 'failed' })
 })
+
+test('application creation opens only the returned project in the active Assistant and organization', async () => {
+  const targets = []
+  const handler = createHandler(
+    {},
+    undefined,
+    undefined,
+    {
+      assistantId: () => 'active',
+      organizationId: () => 'organization'
+    },
+    undefined,
+    async (target) => {
+      targets.push(target)
+      return true
+    }
+  )
+  const request = {
+    hostType: 'agent',
+    hostId: 'active',
+    viewKey: 'sample',
+    commandKey: 'workbench.project.create_from_app',
+    payload: { projectId: 'new' }
+  }
+  assert.equal((await handler({ ...request, hostId: 'other' })).success, false)
+  assert.equal((await handler({ ...request, payload: { ...request.payload, name: 'forged' } })).success, false)
+  assert.equal((await handler(request)).success, true)
+  assert.deepEqual(JSON.parse(JSON.stringify(targets)), [
+    {
+      target: 'workbench.view',
+      assistantId: 'active',
+      projectId: 'new',
+      organizationId: 'organization',
+      viewKey: 'sample'
+    }
+  ])
+})

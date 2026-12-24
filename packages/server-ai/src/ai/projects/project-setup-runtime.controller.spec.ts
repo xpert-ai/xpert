@@ -6,6 +6,8 @@ import { ForbiddenException } from '@nestjs/common'
 import { AIPermissionsEnum, SecretTokenBindingType, UserType, type IApiPrincipal } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { InteractiveProjectAuthGuard } from './interactive-project-auth.guard'
+import { InteractiveProjectAccess } from './interactive-project-access'
+import { ManualProjectService } from './manual-project.service'
 import { ProjectSetupRuntimeController } from './project-setup-runtime.controller'
 import { XpertProjectFeatureGuard, XpertProjectPermissionGuard } from '../../xpert-project/guards'
 import { XpertProjectTypeService } from '../../xpert-project/services/project-type.service'
@@ -42,6 +44,8 @@ describe('AI project setup entry', () => {
         const module = await Test.createTestingModule({
             controllers: [ProjectSetupRuntimeController],
             providers: [
+                InteractiveProjectAccess,
+                { provide: ManualProjectService, useValue: {} },
                 { provide: CommandBus, useValue: commands },
                 { provide: XpertProjectFeatureGuard, useValue: feature },
                 { provide: XpertProjectPermissionGuard, useValue: permissions },
@@ -92,6 +96,17 @@ describe('AI project setup entry', () => {
         await expect(controller.existing(projectId, input)).rejects.toThrow(ForbiddenException)
         expect(commands.execute).toHaveBeenCalledTimes(1)
         expect(setup.preview).not.toHaveBeenCalled()
+    })
+    it('binds manual creation to the exact Assistant and requires a new user identity for Project grants', async () => {
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
+            ...principal,
+            grantSource: { kind: 'project', projectId }
+        })
+        await expect(controller.listTypes(randomUUID(), 'creation')).rejects.toThrow(ForbiddenException)
+        expect(commands.execute).not.toHaveBeenCalled()
+        await expect(controller.listTypes(entryXpertId, 'creation')).rejects.toThrow(ForbiddenException)
+        expect(commands.execute).toHaveBeenCalledTimes(1)
+        expect(permissions.assertPermission).not.toHaveBeenCalled()
     })
     it('checks current creation permission before forwarding an interactive login', async () => {
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)

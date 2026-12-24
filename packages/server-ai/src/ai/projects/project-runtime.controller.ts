@@ -28,8 +28,14 @@ import {
     type ProjectDirectoryQuery
 } from '../../xpert-project/services/project-application.service'
 import { XpertProjectTypeService } from '../../xpert-project/services/project-type.service'
+import { creationScope, manualProjectSchema } from './manual-project.schema'
+import { ManualProjectService } from './manual-project.service'
+import { InteractiveProjectAccess } from './interactive-project-access'
 import { InteractiveProjectAuthGuard, InteractiveProjectPermissionGuard } from './interactive-project-auth.guard'
 
+const invalidCreation = () => new BadRequestException(t('server-ai:Error.ProjectXpertSelectionRequired'))
+const manualBody = new ZodValidationPipe(manualProjectSchema, invalidCreation)
+const scopeQuery = z.union([creationScope, z.object({}).strict()])
 const invalid = () => new BadRequestException(t('server-ai:Error.ProjectPipelineConfigurationInvalid'))
 
 /** Keep project-directory and file operations on their original principal, including public directory reads. */
@@ -40,6 +46,8 @@ const invalid = () => new BadRequestException(t('server-ai:Error.ProjectPipeline
 @Controller('projects')
 export class ProjectRuntimeController {
     constructor(
+        private readonly access: InteractiveProjectAccess,
+        private readonly manual: ManualProjectService,
         private readonly projectApplication: ProjectApplicationService,
         private readonly types: XpertProjectTypeService
     ) {}
@@ -54,7 +62,21 @@ export class ProjectRuntimeController {
 
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_CREATE)
     @Post()
-    create(@Body() input: CreateProjectInput) {
+    async create(
+        @Body() input: CreateProjectInput,
+        @Query(new ZodValidationPipe(scopeQuery, invalidCreation)) scope: z.output<typeof scopeQuery>
+    ) {
+        if ('entryXpertId' in scope) {
+            const { entryXpertId: xpertId, viewKey } = scope
+            const body = await manualBody.transform(input)
+            return this.access.forward(
+                AIPermissionsEnum.XPERT_PROJECT_CREATE,
+                xpertId,
+                { manualCreation: true },
+                (_, source) => this.manual.create(body, { xpertId, viewKey }, source)
+            )
+        }
+
         const principal = RequestContext.currentApiPrincipal()
         if (principal?.grantSource && principal.grantSource.kind !== 'assistant') throw new ForbiddenException()
         return this.projectApplication.create(input)

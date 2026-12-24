@@ -737,6 +737,7 @@
         "ProjectTypeInvalid": "项目类型定义或标识无效。",
         "ProjectTypeDuplicate": "项目类型重复声明。",
         "AgentProjectContractConflict": "项目应用无法继续运行（{{code}}）。请检查插件可用性、流水线配置和执行状态。",
+        "ProjectApplicationAssistantsUnavailable": "应用的项目专家名单不完整或不可用，请检查应用初始化和专家发布状态。",
         "ProjectTypeUnavailable": "项目所属应用或类型当前不可用。",
         "ProjectTypeConflict": "项目所属应用或类型不匹配，不能自动改写。",
         "ProjectApplicationWorkflowRequired": "请通过所属应用的业务流程创建或管理此项目。",

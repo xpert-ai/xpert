@@ -34,6 +34,7 @@ import {
 import { AgentEvolutionController } from './controllers'
 import { AGENT_EVOLUTION_ENTITIES } from './entities'
 import { AGENT_EVOLUTION_CONFORMANCE_PROVIDERS } from './providers'
+import { ExecutionReviewRuntimeProvider } from './execution-review/execution-review-runtime.provider'
 
 @Module({
     imports: [
@@ -52,6 +53,7 @@ import { AGENT_EVOLUTION_CONFORMANCE_PROVIDERS } from './providers'
         ...CommandHandlers,
         ...QueryHandlers,
         ExecutionReviewService,
+        ExecutionReviewRuntimeProvider,
         EvolutionBaselineService,
         LearningDirectoryService,
         CheckedProposalService,

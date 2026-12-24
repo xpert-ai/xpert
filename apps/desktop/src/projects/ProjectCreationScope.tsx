@@ -19,6 +19,7 @@ export function ProjectCreationScope({
     <ProjectCreationContext.Provider
       value={{
         revision,
+        refresh: () => setRevision((n) => n + 1),
         open: (next, organization) => {
           if (!organizationId || organization !== organizationId || preset) return false
           setPreset(next)

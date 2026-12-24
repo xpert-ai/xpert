@@ -285,6 +285,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
       onClientCommand: createChatkitWorkbenchClientCommandHandler({
         conversations: this.#conversationService,
         openView: this.#chatkitNavigation.openView,
+        openProject: this.#chatkitNavigation.openProject,
         getScope: () => ({
           organizationId: this.#store.organizationId,
           assistantId: this.chatkitAssistantId(),

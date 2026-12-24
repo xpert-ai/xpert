@@ -29,6 +29,8 @@ The host validates and snapshots permissions before registration. Bundled and ex
 
 Legacy plugins that omit `permissions` or only declare existing system permissions temporarily retain the business APIs allowed for the callback. Views cannot directly obtain general tokens, raw factories, model clients or identity delegation.
 
+For shared connector actions, declare `platform.view.middleware-runtime` with `resolve` and explicitly request `listActions` or `invoke` on `platform.connector.actions`. The resolved middleware runtime exposes only the current Assistant’s enabled connector grants. Data queries can list actions. Only a named View action can invoke them. The View cannot switch Assistants with `forAssistant` or use a retained method after the callback returns.
+
 In a View, look up business APIs on the injected registry during the callback. Agent middleware receives its own APIs through `context.runtime.capabilities`. Pass the required APIs to the services used by tools and hooks. Never retry a missing grant with worker authority. Independent queue consumers must validate the job identity and resource before binding their own scope.
 
 ## Read projects in a view

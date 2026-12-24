@@ -29,6 +29,8 @@ const permissions = [
 
 历史插件省略 `permissions` 或仅声明原有系统权限时，暂时保留当前回调允许的业务 API。View 始终无法直接获取通用令牌、原始工厂、模型客户端或身份委托。
 
+要使用共享连接器，请声明 `platform.view.middleware-runtime` 的 `resolve`，并按需显式声明 `platform.connector.actions` 的 `listActions` 或 `invoke`。解析后的中间件运行时只允许使用当前助手已启用的连接器授权。数据查询可以列出动作，只有带操作标识的 View 动作可以调用 `invoke`。View 不能通过 `forAssistant` 切换助手，也不能在回调结束后继续使用已取得的方法。
+
 View 在回调中通过注入的注册表读取业务 API。Agent 中间件从 `context.runtime.capabilities` 取得当前作用域的能力，并显式传给工具和钩子使用的服务。缺少授权时禁止改用后台身份。独立队列任务应在校验任务身份和资源后显式绑定后台作用域。
 
 ## 为 View 接入项目读取
