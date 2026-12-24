@@ -1,6 +1,6 @@
 {
   "name": "@xpert-ai/desktop-protocol",
-  "version": "0.5.17",
+  "version": "0.5.18",
   "license": "AGPL-3.0",
   "publishConfig": {
     "access": "public"

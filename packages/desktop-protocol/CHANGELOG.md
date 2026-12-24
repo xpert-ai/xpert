@@ -1,5 +1,13 @@
 # @xpert-ai/desktop-protocol
 
+## 0.5.18
+
+### Patch Changes
+
+- Updated dependencies [ce12b68]
+- Updated dependencies [e70ee1f]
+  - @xpert-ai/contracts@3.44.4
+
 ## 0.5.17
 
 ### Patch Changes

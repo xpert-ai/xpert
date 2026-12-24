@@ -1,5 +1,15 @@
 # @xpert-ai/xpert-api
 
+## 3.44.4
+
+### Patch Changes
+
+- ce12b68: Expose manual project creation and installed application teams through authenticated AI project routes. Keep the dialog in ChatKit and use the existing Web and Desktop Workbench command only to reopen the originating view after creation.
+- e70ee1f: Upgrade the ChatKit packages to 0.35.0 for Workbench view starters, clearer
+  project-view access failures, backend error details and active-run controls.
+- c58c23a: Add a lightweight ChatKit View discovery endpoint that returns only view keys and view definitions while preserving the complete manifest endpoint for callers that need it.
+- 60ee9d3: Restore shared connector actions for Views that explicitly declare them. The host limits access to the current Assistant's enabled connectors and allows invocation only during a named View action.
+
 ## 3.44.3
 
 ### Patch Changes

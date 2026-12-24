@@ -1,5 +1,16 @@
 # @xpert-ai/plugin-draft
 
+## 12.1.11
+
+### Patch Changes
+
+- e70ee1f: Upgrade the ChatKit packages to 0.35.0 for Workbench view starters, clearer
+  project-view access failures, backend error details and active-run controls.
+- Updated dependencies [ce12b68]
+- Updated dependencies [e70ee1f]
+  - @xpert-ai/contracts@3.44.4
+  - @xpert-ai/plugin-sdk@3.44.4
+
 ## 12.1.10
 
 ### Patch Changes
