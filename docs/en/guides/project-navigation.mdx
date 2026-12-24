@@ -40,13 +40,13 @@ If the creation response is lost or uncertain, close the dialog and refresh the 
 
 Bosi uses a native React project shell. Its task, library, and configuration areas embed shared Workbench Views in iframes. Web uses its own project shell with those same Views.
 
-| Area          | What it provides                                                                                                                                       |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Overview      | Tasks, project experts, project conversations, and automations, plus progress and recent activity                                                      |
-| Tasks         | A hierarchical task list with grouping options, Gantt, status board, pipelines, details, and execution records                                         |
-| Conversations | Project conversation search and access to existing conversations                                                                                       |
-| Library       | Browse files, create pages, and edit documents in [Spaces](/en/guides/spaces) when available to the project.                                           |
-| Configuration | The existing configuration View for instructions, project type settings, experts, members, skills, connectors, and automations, subject to permissions |
+| Area          | What it provides                                                                                                                                                              |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview      | Tasks, project experts, project conversations, and automations, plus progress and recent activity                                                                             |
+| Tasks         | A hierarchical task list with grouping options, Gantt, status board, pipelines, details, and execution records                                                                |
+| Conversations | Project conversation search and access to existing conversations                                                                                                              |
+| Library       | Browse files, create pages, and edit documents in [Spaces](/en/guides/spaces) when available to the project.                                                                  |
+| Configuration | The existing configuration View for instructions, project type settings, access and publishing, experts, members, skills, connectors, and automations, subject to permissions |
 
 Both overviews use four statistic cards, arranged in four columns on wide screens and fewer columns on smaller screens. **Project conversations** uses the server's conversation total. Web displays loading or failure separately from a zero count and links the card to the project's conversations.
 
@@ -69,6 +69,8 @@ The selection is stored in `settings.defaultAssistantId` and is available throug
 ## State and permissions
 
 Project visibility and Assistant execution are separate permissions. Seeing a project does not grant workspace authoring access or permission to run every linked expert. The server checks project membership, the expert binding, and published Assistant runtime access when opening a conversation.
+
+The Project Owner can enable or disable public access under **Configuration → Access and publishing**. Enabling public access requires an active Project. Public Projects appear in the selector of eligible public Assistant sessions. Disabling public access removes the Project from that selector without changing its member permissions.
 
 In Bosi, returning from a project conversation refreshes overview data. Visited Workbench tabs remain mounted so that tab switches can retain their current view and file editor state. Before leaving a document with unsaved edits, Bosi waits for the editor to confirm that it has saved the changes. Hidden project View frames cannot initiate bridge operations. Switching organization or account invalidates the previous context and prevents old responses from replacing current content.
 

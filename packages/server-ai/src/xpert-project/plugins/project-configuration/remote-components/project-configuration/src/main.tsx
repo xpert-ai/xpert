@@ -28,7 +28,17 @@ const response = z.object({
         .nonempty()
         .optional()
 })
-const pages = ['instructions', 'type', 'experts', 'members', 'skills', 'connectors', 'automations', 'delete'] as const
+const pages = [
+    'instructions',
+    'type',
+    'access',
+    'experts',
+    'members',
+    'skills',
+    'connectors',
+    'automations',
+    'delete'
+] as const
 type Page = ProjectConfigurationSection | 'instructions'
 
 function ProjectPage({
@@ -307,6 +317,7 @@ function ProjectPage({
 const tabLabels = {
     instructions: 'tabInstructions',
     type: 'type',
+    access: 'tabAccess',
     experts: 'tabExperts',
     members: 'tabMembers',
     skills: 'tabSkills',

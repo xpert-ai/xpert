@@ -13,6 +13,8 @@ export class ConfigurationEditorsService {
                 return api.form(scope, command.input)
             case 'type-save':
                 return api.update(scope, command.input)
+            case 'visibility':
+                return api.updateVisibility(scope, command.input)
             case 'experts':
                 return api.listAvailableAssistants(scope, command.input)
             case 'expert-add':
