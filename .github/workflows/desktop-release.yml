@@ -1,4 +1,4 @@
-# Desktop validation handles open PRs. Only a merged main revision may reach signing.
+# Desktop validation runs after a main push. Only a merged main revision may reach signing.
 name: Build Bosi Desktop apps
 
 on:
