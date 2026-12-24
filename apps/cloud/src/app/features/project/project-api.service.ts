@@ -140,6 +140,12 @@ export class XpertProjectApiService {
     })
   }
 
+  createFromApplication(input: { xpertId: string; name: string }) {
+    return this.#http
+      .post<IXpertProject>(`${API_XPERT_PROJECT}/from-application`, input)
+      .pipe(tap(() => this.#projectsChanged.next()))
+  }
+
   types(xpertId?: string) {
     return this.#http.get<XpertProjectTypeCatalog>(`${API_XPERT_PROJECT}/types`, {
       params: xpertId ? { xpertId } : {}

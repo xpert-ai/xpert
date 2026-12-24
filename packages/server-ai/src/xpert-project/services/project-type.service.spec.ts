@@ -162,6 +162,63 @@ describe('project creation from the installed application', () => {
             await expect(service.applicationAssistants('main')).rejects.toMatchObject({ status: 409 })
         }
     })
+
+    it('isolates personal and organization installations and stamps multi-assistant provenance', async () => {
+        const { service, installations, plugins, read, load } = suite()
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('human')
+        const contents = (
+            plugins[0].instance?.meta?.targetAppMeta as {
+                xpert: { marketplace: { contents: { appConfig: { scope: unknown } }[] } }
+            }
+        ).xpert.marketplace.contents
+        contents[0].appConfig.scope = ['organization', 'personal']
+        const orgInstallation = {
+            id: 'org-install',
+            declaredScope: 'organization',
+            xpertId: 'main',
+            workspaceId: 'workspace',
+            resourceRefs: { 'role:manage': 'manage', 'role:report': 'report' }
+        }
+        const personalInstallation = {
+            id: 'personal-install',
+            declaredScope: 'personal',
+            ownerUserId: 'human',
+            xpertId: 'p-main',
+            workspaceId: 'personal-workspace',
+            resourceRefs: { 'role:manage': 'p-manage', 'role:report': 'p-report' }
+        }
+        installations.findOneBy.mockImplementation(async (where: unknown) => {
+            if (where && typeof where === 'object' && 'declaredScope' in where) {
+                return where.declaredScope === 'personal' ? personalInstallation : orgInstallation
+            }
+            return null
+        })
+        read.mockImplementation(async (id: string) => ({
+            ...load(id.startsWith('p-') ? id.slice(2) : id),
+            id,
+            name: id,
+            workspaceId: id.startsWith('p-') ? 'personal-workspace' : 'workspace'
+        }))
+        await expect(service.applicationAssistants('p-manage')).resolves.toEqual({
+            projectType: ref,
+            assistants: ['p-main', 'p-manage', 'p-report'].map((id) => ({ id, name: id }))
+        })
+        await expect(service.applicationAssistants('manage')).resolves.toEqual({
+            projectType: ref,
+            assistants: ['main', 'manage', 'report'].map((id) => ({ id, name: id }))
+        })
+        await expect(service.forCreate(ref, ['p-main', 'p-manage', 'p-report'])).resolves.toMatchObject({
+            applicationInstallationId: 'personal-install'
+        })
+        await expect(service.forCreate(ref, ['main', 'manage', 'report'])).resolves.toMatchObject({
+            applicationInstallationId: 'org-install'
+        })
+        await expect(service.forCreate(ref, ['main', 'p-manage'])).resolves.toMatchObject({
+            applicationInstallationId: null
+        })
+        personalInstallation.ownerUserId = 'someone-else'
+        await expect(service.applicationAssistants('p-main')).rejects.toMatchObject({ status: 409 })
+    })
 })
 
 describe('application Project types', () => {

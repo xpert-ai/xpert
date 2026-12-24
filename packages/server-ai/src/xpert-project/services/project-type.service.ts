@@ -214,7 +214,10 @@ export class XpertProjectTypeService {
     }
 
     /** Capture validated type metadata and optional installation provenance for a new Project. */
-    async classification(ref: XpertProjectTypeRef, xpertId?: string): Promise<XpertProjectClassification> {
+    async classification(
+        ref: XpertProjectTypeRef,
+        xpertId?: string | readonly string[]
+    ): Promise<XpertProjectClassification> {
         const type = await this.resolve(ref)
         const installation = await this.installationFor(type, xpertId)
         return {
@@ -226,29 +229,70 @@ export class XpertProjectTypeService {
     }
 
     /** Match the actual App Assistant and installation scope, never another user's personal App. */
-    async installationFor(ref: XpertProjectTypeRef, xpertId?: string) {
+    async installationFor(ref: XpertProjectTypeRef, xpertId?: string | readonly string[]) {
         const type = await this.resolve(ref)
         if (!type.pluginName || !type.appName) return null
+        if (Array.isArray(xpertId)) {
+            if (!xpertId.length) return null
+            const tenantId = RequestContext.currentTenantId()
+            const organizationId = RequestContext.getOrganizationId()
+            const userId = RequestContext.currentUserId()
+            const [app] = organizationId
+                ? loadedApplications(effectiveLoadedPlugins(this.plugins), undefined, false, {
+                      pluginName: type.pluginName,
+                      appName: type.appName
+                  })
+                : []
+            if (!tenantId || !organizationId || !app) return null
+            const scopes = getPluginApplicationScopes(app.application.config.scope)
+            const base = {
+                tenantId,
+                organizationId,
+                pluginName: type.pluginName,
+                appName: type.appName,
+                status: 'ready' as const
+            }
+            const boundaries = [
+                ...(scopes.includes('organization') ? [{ ...base, ...installationBoundary(organizationId) }] : []),
+                ...(scopes.includes('personal') && userId
+                    ? [{ ...base, ...installationBoundary(organizationId, userId) }]
+                    : [])
+            ]
+            if (!boundaries.length) return null
+            const matched = (await Promise.all(boundaries.map((where) => this.installations.findOneBy(where)))).filter(
+                (candidate): candidate is PluginApplicationInstallation => {
+                    if (!candidate) return false
+                    if (candidate.declaredScope === 'personal' && (!userId || candidate.ownerUserId !== userId))
+                        return false
+                    const rows = assistantRows(app, candidate)
+                    const ids = new Set(rows.map((row) => row.xpertId))
+                    return ids.size === rows.length && xpertId.every((id) => ids.has(id))
+                }
+            )
+            return matched.length === 1 ? matched[0] : null
+        }
+        const singleId = typeof xpertId === 'string' ? xpertId : undefined
         const where = {
             tenantId: RequestContext.currentTenantId(),
             organizationId: RequestContext.getOrganizationId() ?? IsNull(),
             pluginName: type.pluginName,
             appName: type.appName,
             status: 'ready' as const,
-            ...(xpertId ? { xpertId } : {})
+            ...(singleId ? { xpertId: singleId } : {})
         }
         return this.installations.findOneBy([
             { ...where, declaredScope: 'organization' },
-            ...(xpertId && RequestContext.currentUserId()
+            ...(singleId && RequestContext.currentUserId()
                 ? [{ ...where, declaredScope: 'personal' as const, ownerUserId: RequestContext.currentUserId() }]
                 : [])
         ])
     }
 
-    /** Preview the current organization's App suite. Project creation authorizes the submitted roots again. */
+    /** Preview the caller's organization or personal App suite. Project creation authorizes the submitted roots again. */
     async applicationAssistants(xpertId: string) {
         const tenantId = RequestContext.currentTenantId()
         const organizationId = RequestContext.getOrganizationId()
+        const userId = RequestContext.currentUserId()
         const unavailable = () => new ConflictException(t('server-ai:Error.ProjectApplicationAssistantsUnavailable'))
         if (!tenantId || !organizationId) throw unavailable()
         const entry = await this.xperts.getAccessiblePublishedXpert(xpertId)
@@ -256,25 +300,34 @@ export class XpertProjectTypeService {
         if (!ref || entry.tenantId !== tenantId || entry.organizationId !== organizationId) throw unavailable()
         const { pluginName, appName, binding } = await this.resolve(ref)
         if (!pluginName || !appName || binding.kind !== 'project') throw unavailable()
-        const [app] = loadedApplications(effectiveLoadedPlugins(this.plugins), 'organization', false, {
+        const [app] = loadedApplications(effectiveLoadedPlugins(this.plugins), undefined, false, {
             pluginName,
             appName
         })
-        if (!app || !getPluginApplicationScopes(app.application.config.scope).includes('organization'))
-            throw unavailable()
+        if (!app) throw unavailable()
+        const scopes = getPluginApplicationScopes(app.application.config.scope)
+        const base = { tenantId, organizationId, pluginName, appName, status: 'ready' as const }
+        const boundaries = [
+            ...(scopes.includes('organization') ? [{ ...base, ...installationBoundary(organizationId) }] : []),
+            ...(scopes.includes('personal') && userId
+                ? [{ ...base, ...installationBoundary(organizationId, userId) }]
+                : [])
+        ]
+        if (!boundaries.length) throw unavailable()
         // A standalone entry belongs to the same installation but is not its primary xpertId.
-        const installation = await this.installations.findOneBy({
-            tenantId,
-            organizationId,
-            ...installationBoundary(organizationId),
-            pluginName,
-            appName,
-            status: 'ready'
-        })
-        if (!installation) throw unavailable()
+        const matched = (await Promise.all(boundaries.map((where) => this.installations.findOneBy(where)))).filter(
+            (candidate): candidate is PluginApplicationInstallation => {
+                if (!candidate) return false
+                if (candidate.declaredScope === 'personal' && (!userId || candidate.ownerUserId !== userId))
+                    return false
+                const rows = assistantRows(app, candidate)
+                const ids = new Set(rows.map((row) => row.xpertId))
+                return ids.has(xpertId) && ids.size === rows.length
+            }
+        )
+        if (matched.length !== 1) throw unavailable()
+        const [installation] = matched
         const rows = assistantRows(app, installation)
-        const ids = new Set(rows.map((row) => row.xpertId))
-        if (!ids.has(xpertId) || ids.size !== rows.length) throw unavailable()
         const assistants = await Promise.all(
             rows.map(async ({ xpertId: id, templateKey }) => {
                 if (!id || !templateKey) throw unavailable()
@@ -303,7 +356,7 @@ export class XpertProjectTypeService {
     }
 
     /** Allow ordinary creation only for direct Project types; entity types require their business workflow. */
-    async forCreate(ref = GENERAL_PROJECT_TYPE, xpertId?: string) {
+    async forCreate(ref = GENERAL_PROJECT_TYPE, xpertId?: string | readonly string[]) {
         if ((await this.resolve(ref)).binding.kind !== 'project')
             throw new BadRequestException(t('server-ai:Error.ProjectApplicationWorkflowRequired'))
         return this.classification(ref, xpertId)

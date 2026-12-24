@@ -60,6 +60,62 @@ describe('XpertProjectController collaboration endpoints', () => {
         }
     })
 
+    it('creates an App project atomically from a validated entry assistant and trimmed name', async () => {
+        const id = '11111111-1111-4111-8111-111111111111'
+        const projectType = { applicationKey: 'example:app', projectTypeKey: 'case' }
+        const types = {
+            applicationAssistants: jest.fn().mockResolvedValue({
+                projectType,
+                assistants: ['primary', id, 'audit'].map((item) => ({ id: item, name: item }))
+            })
+        }
+        const projectApplication = { create: jest.fn().mockResolvedValue({ id: 'project-created', name: 'Named' }) }
+        expect(
+            Reflect.getMetadata(XPERT_PROJECT_PERMISSION, XpertProjectController.prototype.createFromApplication)
+        ).toBe(AIPermissionsEnum.XPERT_PROJECT_CREATE)
+        const module = Test.createTestingModule({
+            controllers: [XpertProjectController],
+            providers: [
+                { provide: XpertProjectTypeService, useValue: types },
+                { provide: ProjectApplicationService, useValue: projectApplication }
+            ]
+        }).useMocker(() => ({}))
+        for (const guard of [XpertProjectAuthGuard, XpertProjectFeatureGuard, XpertProjectPermissionGuard]) {
+            module.overrideGuard(guard).useValue({ canActivate: () => true })
+        }
+        const app = (await module.compile()).createNestApplication({ logger: false })
+        try {
+            await app.listen(0, '127.0.0.1')
+            const url = (await app.getUrl()) + '/from-application'
+            const post = (body: unknown) =>
+                fetch(url, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify(body)
+                })
+            for (const invalid of [
+                {},
+                { xpertId: 'invalid', name: 'Valid' },
+                { xpertId: id, name: '   ' },
+                { xpertId: id, name: 'a'.repeat(121) },
+                { xpertId: id, name: 'Valid', xpertIds: ['foreign'] }
+            ]) {
+                expect((await post(invalid)).status).toBe(400)
+            }
+            expect(types.applicationAssistants).not.toHaveBeenCalled()
+            expect(projectApplication.create).not.toHaveBeenCalled()
+            expect((await post({ xpertId: id, name: '  Named project  ' })).status).toBe(201)
+            expect(types.applicationAssistants).toHaveBeenCalledWith(id)
+            expect(projectApplication.create).toHaveBeenCalledWith({
+                name: 'Named project',
+                projectType,
+                xpertIds: ['primary', id, 'audit']
+            })
+        } finally {
+            await app.close()
+        }
+    })
+
     it('requires Project management access to bind or remove Xperts', () => {
         expect(Reflect.getMetadata(XPERT_PROJECT_PERMISSION, XpertProjectController.prototype.updateXperts)).toBe(
             AIPermissionsEnum.XPERT_PROJECT_MANAGE

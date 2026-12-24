@@ -107,7 +107,9 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   })
   let computerOpens = 0
   let appearanceDialog
+  let applicationProjectDialog
   let appearanceSaves = 0
+  const openedWorkbenches = []
   let navigate
   let workbenchConnection
   const connectionRequests = []
@@ -136,6 +138,12 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
       './avatar/AssistantAppearanceDialog': {
         AssistantAppearanceDialog: (props) => {
           appearanceDialog = props
+          return null
+        }
+      },
+      './projects/ApplicationProjectDialog': {
+        ApplicationProjectDialog: (props) => {
+          applicationProjectDialog = props
           return null
         }
       },
@@ -211,6 +219,10 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
         organizationId: 'org',
         onRuntimeScope: (scope) => runtimeScopes.push(scope),
         onConversationRead: (...args) => reads.push(args),
+        onOpenWorkbench: async (target) => {
+          openedWorkbenches.push(JSON.parse(JSON.stringify(target)))
+          return true
+        },
         onSessionChange: (session) => sessions.push(JSON.parse(JSON.stringify(session))),
         onAppearanceSaved: async () => appearanceSaves++
       })
@@ -370,6 +382,39 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   assert.equal(appearanceDialog, undefined, 'old assistant events are ignored after workbench navigation')
   await React.act(() => customize('navigated-assistant'))
   assert.equal(appearanceDialog.botId, 'navigated-assistant')
+  assert.equal(workbenchConnection.isApplicationProjectOpen(), false)
+  await React.act(() => {
+    assert.equal(
+      workbenchConnection.createApplicationProject({
+        assistantId: 'navigated-assistant',
+        projectId: null,
+        organizationId: 'org',
+        viewKey: 'sample.app__board'
+      }),
+      true
+    )
+  })
+  assert.equal(workbenchConnection.isApplicationProjectOpen(), true)
+  assert.equal(
+    workbenchConnection.createApplicationProject({
+      assistantId: 'navigated-assistant',
+      projectId: null,
+      organizationId: 'org',
+      viewKey: 'sample.app__board'
+    }),
+    false
+  )
+  assert.equal(await applicationProjectDialog.onOpen({ id: 'created-project', name: 'Suite' }), true)
+  assert.deepEqual(openedWorkbenches, [
+    {
+      target: 'workbench.view',
+      assistantId: 'navigated-assistant',
+      organizationId: 'org',
+      projectId: 'created-project',
+      viewKey: 'sample.app__board'
+    }
+  ])
+  applicationProjectDialog = undefined
 
   const previousSessionKey = received.at(-1).sessionKey
   const previousVoice = voiceBindings.at(-1)
@@ -381,6 +426,8 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   }
   await React.act(render)
   assert.equal(oldConnection.assistantId(), undefined, 'disposed view commands cannot authorize another Assistant')
+  assert.equal(oldConnection.isApplicationProjectOpen(), false)
+  assert.equal(applicationProjectDialog, undefined, 'switching sessions closes any open application project dialog')
   assert.equal(document.querySelector('xpertai-chatkit'), element, 'Assistant switching preserves the iframe host')
   assert.equal(received.at(-1).api.xpertId, 'second-bot')
   assert.equal(received.at(-1).theme.color.accent.primary, '#16a34a')

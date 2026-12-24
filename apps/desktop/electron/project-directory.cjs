@@ -1,7 +1,8 @@
-const { localizedText } = require('./i18n/index.mjs')
+const { localizedText, translate } = require('./i18n/index.mjs')
 const { z } = require('zod/v3')
 const {
   GENERAL_PROJECT_TYPE,
+  WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND,
   projectSetupNewPreviewInputSchema,
   projectSetupCreateInputSchema,
   projectSetupPreviewSchema,
@@ -28,6 +29,25 @@ const createSchema = z
 const details = createSchema.pick({ description: true, managementMode: true }).shape
 const setupPreview = projectSetupNewPreviewInputSchema.extend(details)
 const setupCreate = projectSetupCreateInputSchema.extend(details)
+const viewKeySchema = z
+  .string()
+  .min(1)
+  .max(256)
+  .refine((value) => !['.', '..'].includes(value) && !/[/?#\\]/.test(value))
+const applicationPreviewSchema = z
+  .object({
+    botId: z.string().min(1).max(256),
+    assistantId: z.string().uuid(),
+    projectId: z.string().uuid().nullish(),
+    viewKey: viewKeySchema
+  })
+  .strict()
+const applicationCreateSchema = applicationPreviewSchema
+  .extend({
+    organizationId: z.string().uuid(),
+    name: z.string().max(240).trim().min(1).max(120)
+  })
+  .strict()
 const label = z.record(z.string())
 const options = z.object({
   declared: z.boolean(),
@@ -91,6 +111,33 @@ function createProjectDirectoryMethods(ClientError) {
   function project(input) {
     if (!uuid(input?.projectId)) throw new ClientError('Invalid input.', 400)
     return encodeURIComponent(input.projectId)
+  }
+  async function verifyApplicationView(service, { botId, assistantId, projectId, viewKey }, generation) {
+    const bot = service.bots?.find((item) => item.id === botId)
+    if (!bot || (bot.assistantId || bot.id) !== assistantId) {
+      if (!projectId) throw new ClientError('This account does not have access.', 403)
+      await service.projectExpert({ organizationId: service.profile.organizationId, projectId, assistantId })
+    }
+    current(service, generation)
+    const views = await service.request(
+      `/api/view-hosts/agent/${encodeURIComponent(assistantId)}/slots/agent.workbench/views`,
+      {
+        scope: 'organization',
+        ...(projectId ? { viewProjectId: projectId } : {})
+      }
+    )
+    current(service, generation)
+    if (!Array.isArray(views)) throw new ClientError('Invalid service response. Check the API URL.', 502)
+    const allowed = views.some(
+      (view) =>
+        view?.key === viewKey &&
+        view.hostType === 'agent' &&
+        view.slot === 'agent.workbench' &&
+        view.visible !== false &&
+        Array.isArray(view.clientCommands) &&
+        view.clientCommands.some((command) => command?.key === WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND)
+    )
+    if (!allowed) throw new ClientError('This account does not have access.', 403)
   }
   function setupRequest(path, schema, response, writing = false) {
     return async function (input) {
@@ -184,6 +231,69 @@ function createProjectDirectoryMethods(ClientError) {
             status: 'active',
             settings: { managementMode }
           }
+        })
+        current(this, generation)
+        if (!uuid(result?.id) || typeof result.name !== 'string')
+          throw new ClientError('Invalid project response.', 502)
+        return directoryItem(result, this.config.locale)
+      } finally {
+        creating.delete(this)
+      }
+    },
+    async previewApplicationProject(input) {
+      if (!this.credentials || !this.profile?.organizationId)
+        return { ok: false, result: { success: false, code: 'forbidden' } }
+      const parsed = applicationPreviewSchema.safeParse(input)
+      if (!parsed.success) return { ok: false, result: { success: false, code: 'forbidden' } }
+      if (creating.has(this)) return { ok: false, result: { success: false, code: 'busy' } }
+      const generation = this.generation
+      const organizationId = this.profile.organizationId
+      try {
+        await verifyApplicationView(this, parsed.data, generation)
+        const preview = await this.request(
+          `/api/xpert-project/application-assistants?xpertId=${encodeURIComponent(parsed.data.assistantId)}`,
+          {
+            scope: 'organization',
+            includeServerMessage: true
+          }
+        )
+        current(this, generation)
+        if (this.profile?.organizationId !== organizationId)
+          return { ok: false, result: { success: false, code: 'context_changed' } }
+        if (
+          !Array.isArray(preview?.assistants) ||
+          !preview.assistants.some((item) => item?.id === parsed.data.assistantId)
+        )
+          return { ok: false, result: { success: false, code: 'unavailable' } }
+        return { ok: true, organizationId }
+      } catch (error) {
+        if (generation !== this.generation || this.profile?.organizationId !== organizationId)
+          return { ok: false, result: { success: false, code: 'context_changed' } }
+        if (error instanceof ClientError && error.status === 403)
+          return { ok: false, result: { success: false, code: 'forbidden' } }
+        return {
+          ok: false,
+          result: {
+            success: false,
+            code: 'unavailable',
+            ...(error instanceof ClientError ? { message: translate(this.config.locale, error.key, error.params) } : {})
+          }
+        }
+      }
+    },
+    async createApplicationProject(input) {
+      const generation = context(this, input)
+      const parsed = applicationCreateSchema.safeParse(input)
+      if (!parsed.success) throw new ClientError('Invalid input.', 400)
+      if (creating.has(this)) throw new ClientError('A project is already being created.', 409)
+      creating.add(this)
+      try {
+        await verifyApplicationView(this, parsed.data, generation)
+        const result = await this.request('/api/xpert-project/from-application', {
+          method: 'POST',
+          scope: 'organization',
+          includeServerMessage: true,
+          body: { xpertId: parsed.data.assistantId, name: parsed.data.name }
         })
         current(this, generation)
         if (!uuid(result?.id) || typeof result.name !== 'string')

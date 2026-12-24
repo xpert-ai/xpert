@@ -1,4 +1,9 @@
-import { EVENT_INBOX_VIEW_KEY, parseOpenConversationAction, type OpenConversationAction } from '@xpert-ai/contracts'
+import {
+  EVENT_INBOX_VIEW_KEY,
+  WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND,
+  parseOpenConversationAction,
+  type OpenConversationAction
+} from '@xpert-ai/contracts'
 import { isAudioCaptureCommand } from '@xpert-ai/desktop-protocol'
 import type { ChatKitWorkbenchClientCommandRequest, WorkspaceConnectorConnectHandler } from '@xpert-ai/chatkit-types'
 import { parseProjectNavigation } from '../electron/project-navigation.mjs'
@@ -100,6 +105,13 @@ export function createWorkbenchHandler(
     projectEntry?: () => { projectId: string; assistantId: string; organizationId: string } | undefined
     sourceAssistantId?: () => string | undefined
     createProject?: (preset: import('./projects/project-setup').ProjectPreset) => boolean
+    createApplicationProject?: (target: {
+      assistantId: string
+      projectId: string | null
+      organizationId: string
+      viewKey: string
+    }) => boolean
+    isApplicationProjectOpen?: () => boolean
     updateHistory?: (visit: string, parameters: NonNullable<DesktopWorkbenchTarget['parameters']>) => void
   },
   openConversation?: (action: OpenConversationAction) => void,
@@ -109,6 +121,7 @@ export function createWorkbenchHandler(
   let lastSessionScope: string | undefined
   let activeAssistantId: string | undefined
   let connecting: { assistantId: string; provider: string; result: Promise<unknown> } | undefined
+  let openingApplicationProject = false
   return async (request: ChatKitWorkbenchClientCommandRequest) => {
     const { commandKey, payload } = request
     try {
@@ -135,6 +148,43 @@ export function createWorkbenchHandler(
         if (connection?.assistantId() !== assistantId || connection?.projectId?.() !== projectId)
           return { success: false, code: 'stale_context' }
         return result
+      }
+      if (commandKey === WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND) {
+        const assistantId = connection?.assistantId()
+        const projectId = connection?.projectId?.() ?? null
+        if (
+          !assistantId ||
+          request.hostType !== 'agent' ||
+          request.hostId !== assistantId ||
+          request.resourceCard ||
+          !request.viewKey ||
+          !connection?.createApplicationProject
+        )
+          return { success: false, code: 'forbidden' }
+        if (openingApplicationProject || connection.isApplicationProjectOpen?.())
+          return { success: false, code: 'busy' }
+        openingApplicationProject = true
+        try {
+          const preview = await invoke('previewApplicationProject', {
+            botId,
+            assistantId,
+            projectId,
+            viewKey: request.viewKey
+          })
+          if (connection.assistantId() !== assistantId || (connection.projectId?.() ?? null) !== projectId)
+            return { success: false, code: 'context_changed' }
+          if (!preview.ok) return preview.result
+          return connection.createApplicationProject({
+            assistantId,
+            projectId,
+            organizationId: preview.organizationId,
+            viewKey: request.viewKey
+          })
+            ? { success: true, status: 'opened' }
+            : { success: false, code: 'busy' }
+        } finally {
+          openingApplicationProject = false
+        }
       }
       if (commandKey === 'project.create.open') {
         const assistantId = connection?.assistantId()
@@ -347,7 +397,9 @@ export function createWorkbenchHandler(
             ? connectionErrorCode(error)
             : error instanceof HostError && error.status === 403
               ? 'forbidden'
-              : 'navigation_failed',
+              : commandKey === WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND
+                ? 'unavailable'
+                : 'navigation_failed',
         message: error instanceof Error ? error.message : undefined
       }
     }

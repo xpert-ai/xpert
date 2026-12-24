@@ -6,7 +6,8 @@ import {
   KNOWLEDGEBASE_OPEN_CITATION_EFFECT,
   WORKBENCH_ASSISTANT_CONVERSATION_TARGET,
   WORKBENCH_ASSISTANT_PROJECT_TARGET,
-  WORKBENCH_NAVIGATION_OPEN_COMMAND
+  WORKBENCH_NAVIGATION_OPEN_COMMAND,
+  WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND
 } from '@xpert-ai/contracts'
 import { Dialog } from '@angular/cdk/dialog'
 import { of, Subject, throwError } from 'rxjs'
@@ -466,7 +467,7 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
     expect(getRuntimeInput().initialThread?.()).toBe('orchestrator-thread-2')
   })
   describe('project creation from an App view', () => {
-    const command = 'workbench.project.create_from_app'
+    const command = WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND
     const viewKey = 'example__inbox'
     const manifest = buildFixedViewManifest(viewKey, {
       clientCommands: [{ key: command }],
@@ -509,16 +510,17 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
       await expect(invoke()).resolves.toMatchObject({ success: false })
       expect(open).toHaveBeenCalledTimes(1)
       expect(open).toHaveBeenCalledWith(expect.anything(), expect.not.objectContaining({ data: expect.anything() }))
-      expect(projectApi.create).not.toHaveBeenCalled()
+      expect(projectApi.createFromApplication).not.toHaveBeenCalled()
       closed.next('New project')
       await settle(fixture)
+      expect(projectApi.applicationAssistants).toHaveBeenCalledTimes(1)
       expect(projectApi.applicationAssistants).toHaveBeenCalledWith('assistant-1')
-      expect(projectApi.create).toHaveBeenCalledTimes(1)
-      expect(projectApi.create).toHaveBeenCalledWith({
-        name: 'New project',
-        projectType: preview.projectType,
-        xpertIds: ['primary', 'assistant-1', 'audit']
+      expect(projectApi.createFromApplication).toHaveBeenCalledTimes(1)
+      expect(projectApi.createFromApplication).toHaveBeenCalledWith({
+        xpertId: 'assistant-1',
+        name: 'New project'
       })
+      expect(projectApi.create).not.toHaveBeenCalled()
       expect(facade.onChatProjectChange).toHaveBeenCalledWith('project-created', expect.objectContaining({ viewKey }))
     })
 
@@ -532,40 +534,29 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
 
     it('does not resubmit a failed creation or navigate to another project', async () => {
       const { closed, invoke, fixture } = await start()
-      projectApi.create.mockReturnValue(throwError(() => new Error('offline')))
+      projectApi.createFromApplication.mockReturnValue(throwError(() => new Error('offline')))
       await invoke()
       closed.next('New project')
       await settle(fixture)
-      expect(projectApi.create).toHaveBeenCalledTimes(1)
+      expect(projectApi.createFromApplication).toHaveBeenCalledTimes(1)
       expect(facade.onChatProjectChange).not.toHaveBeenCalled()
     })
 
-    it.each(['cancel', 'changed suite', 'changed route', 'denied', 'revoked', 'failed recheck'])(
-      'does not create on %s',
-      async (scenario) => {
-        if (scenario === 'denied') projectPermissions.hasPermission.mockReturnValue(false)
-        const { open, closed, invoke, fixture } = await start()
-        await invoke()
-        if (scenario === 'changed suite') {
-          projectApi.applicationAssistants.mockReturnValue(
-            of({ ...preview, assistants: preview.assistants.slice(0, 2) })
-          )
-        }
-        if (scenario === 'changed route') facade.projectId.set('another-project')
-        if (scenario === 'revoked') {
-          projectPermissions.hasPermission.mockReturnValue(false)
-          projectPermissions.userRolePermissions$.next([])
-        }
-        if (scenario === 'failed recheck') {
-          projectApi.applicationAssistants.mockReturnValue(throwError(() => new Error('unavailable')))
-        }
-        if (scenario === 'denied') expect(open).not.toHaveBeenCalled()
-        closed.next(scenario === 'cancel' ? undefined : 'Name')
-        await settle(fixture)
-        expect(projectApi.create).not.toHaveBeenCalled()
-        expect(facade.onChatProjectChange).not.toHaveBeenCalled()
+    it.each(['cancel', 'changed route', 'denied', 'revoked'])('does not create on %s', async (scenario) => {
+      if (scenario === 'denied') projectPermissions.hasPermission.mockReturnValue(false)
+      const { open, closed, invoke, fixture } = await start()
+      await invoke()
+      if (scenario === 'changed route') facade.projectId.set('another-project')
+      if (scenario === 'revoked') {
+        projectPermissions.hasPermission.mockReturnValue(false)
+        projectPermissions.userRolePermissions$.next([])
       }
-    )
+      if (scenario === 'denied') expect(open).not.toHaveBeenCalled()
+      closed.next(scenario === 'cancel' ? undefined : 'Name')
+      await settle(fixture)
+      expect(projectApi.createFromApplication).not.toHaveBeenCalled()
+      expect(facade.onChatProjectChange).not.toHaveBeenCalled()
+    })
   })
 
   it('switches the embedded Workbench to the requested Assistant Project', async () => {

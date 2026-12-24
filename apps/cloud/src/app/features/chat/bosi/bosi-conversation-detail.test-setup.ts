@@ -465,6 +465,7 @@ export function configureConversationDetailTests(providers: Provider[] = []) {
     groupWorkbenchApi = { getContext: jest.fn() }
     projectApi = {
       applicationAssistants: jest.fn(),
+      createFromApplication: jest.fn(() => of({ id: 'project-created', name: 'Launch project' })),
       availableForXpert: jest.fn(() => of({ items: [], total: 0 })),
       create: jest.fn(() => of({ id: 'project-created', name: 'Launch project' }))
     }

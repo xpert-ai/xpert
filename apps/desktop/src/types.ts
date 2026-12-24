@@ -344,6 +344,30 @@ export interface HostMethods extends UsageManagementMethods {
     }
     output: import('@xpert-ai/contracts').ProjectDirectoryItem
   }
+  previewApplicationProject: {
+    input: { botId: string; assistantId: string; projectId?: string | null; viewKey: string }
+    output:
+      | { ok: true; organizationId: string }
+      | {
+          ok: false
+          result: {
+            success: false
+            code: 'busy' | 'context_changed' | 'forbidden' | 'unavailable'
+            message?: string
+          }
+        }
+  }
+  createApplicationProject: {
+    input: {
+      organizationId: string
+      botId: string
+      assistantId: string
+      projectId?: string | null
+      viewKey: string
+      name: string
+    }
+    output: import('@xpert-ai/contracts').ProjectDirectoryItem
+  }
   projectPage: {
     input: import('./projects/project-types').ProjectScope
     output: import('./projects/project-types').ProjectPageData

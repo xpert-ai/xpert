@@ -2,12 +2,16 @@ import { Dialog } from '@angular/cdk/dialog'
 import { DestroyRef, inject } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateService } from '@ngx-translate/core'
-import { AIPermissionsEnum, type WorkbenchAssistantProjectOpenRequest } from '@xpert-ai/contracts'
+import {
+  AIPermissionsEnum,
+  WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND,
+  type WorkbenchAssistantProjectOpenRequest
+} from '@xpert-ai/contracts'
 import { firstValueFrom, map } from 'rxjs'
 import { getErrorMessage, injectToastr, Store } from '../../@core'
 import { ViewClientCommandRegistry } from '../../@shared/view-extension/view-client-command-registry.service'
 import { ApplicationProjectDialogComponent } from '../project/application-project-dialog.component'
-import { type ApplicationProjectPreview, XpertProjectApiService } from '../project/project-api.service'
+import { XpertProjectApiService } from '../project/project-api.service'
 
 export function injectProjectCreatePermission() {
   const store = inject(Store)
@@ -15,16 +19,6 @@ export function injectProjectCreatePermission() {
   return toSignal(
     store.userRolePermissions$.pipe(map(() => store.hasPermission(AIPermissionsEnum.XPERT_PROJECT_CREATE))),
     { initialValue: false }
-  )
-}
-
-function sameApplicationAssistants(preview: ApplicationProjectPreview, fresh: ApplicationProjectPreview) {
-  const ids = new Set(fresh.assistants.map((assistant) => assistant.id))
-  return (
-    fresh.projectType.applicationKey === preview.projectType.applicationKey &&
-    fresh.projectType.projectTypeKey === preview.projectType.projectTypeKey &&
-    ids.size === preview.assistants.length &&
-    preview.assistants.every((assistant) => ids.has(assistant.id))
   )
 }
 
@@ -43,7 +37,7 @@ export function injectApplicationProjectCommand(host: {
   const toastr = injectToastr()
   let pending = false
 
-  const unregister = registry.register('workbench.project.create_from_app', async (_, context) => {
+  const unregister = registry.register(WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND, async (_, context) => {
     const id = host.assistant()
     const route = host.route()
     const organization = store.organizationId
@@ -73,14 +67,11 @@ export function injectApplicationProjectCommand(host: {
         try {
           const name = await firstValueFrom(ref.closed)
           if (!name || destroy.destroyed) return
-          const fresh = current() ? await firstValueFrom(api.applicationAssistants(id)) : null
-          if (destroy.destroyed) return
-          if (!fresh || !current() || !sameApplicationAssistants(data, fresh)) {
+          if (!current()) {
             toastr.error(translate.instant('XP.XProject.ApplicationProjectChanged'))
             return
           }
-          const xpertIds = data.assistants.map((assistant) => assistant.id)
-          const project = await firstValueFrom(api.create({ name, projectType: data.projectType, xpertIds }))
+          const project = await firstValueFrom(api.createFromApplication({ xpertId: id, name }))
           if (!current()) return
           const opened = await host
             .open({ projectId: project.id, view: { viewKey: context.viewKey } })

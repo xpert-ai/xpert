@@ -1,4 +1,8 @@
-import { WORKBENCH_FILE_OPEN_COMMAND, type WorkbenchOpenFile } from '../index'
+import {
+  WORKBENCH_FILE_OPEN_COMMAND,
+  WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND,
+  type WorkbenchOpenFile
+} from '../index'
 
 describe('Workbench file open contract', () => {
   it('publishes the stable command key and evidence payload shape', () => {
@@ -19,6 +23,7 @@ describe('Workbench file open contract', () => {
     } satisfies WorkbenchOpenFile
 
     expect(WORKBENCH_FILE_OPEN_COMMAND).toBe('workbench.file.open')
+    expect(WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND).toBe('workbench.project.create_from_app')
     expect(file.evidence.locator.recognitionRotation).toBe(90)
   })
 })

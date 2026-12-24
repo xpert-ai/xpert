@@ -12,6 +12,8 @@ export const ASSISTANT_CONTEXT_SET_COMMAND = 'assistant.context.set'
 
 export const WORKBENCH_FILE_OPEN_COMMAND = 'workbench.file.open'
 export const WORKBENCH_NAVIGATION_OPEN_COMMAND = 'workbench.navigation.open'
+/** Requests host-owned Project creation with all installed Assistants of the current application. */
+export const WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND = 'workbench.project.create_from_app'
 
 export const WORKBENCH_AGENT_EVOLUTION_TARGET = 'agent-evolution.target'
 export const WORKBENCH_AGENT_EVOLUTION_CHANGE_TARGET = 'agent-evolution.change'

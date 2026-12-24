@@ -9,6 +9,8 @@ const methods = new Set([
   'projectSetupOptions',
   'previewProjectSetup',
   'createProjectWithSetup',
+  'previewApplicationProject',
+  'createApplicationProject',
   'projectExpert',
   'projectChatSession',
   'projectViewManifest',

@@ -18,6 +18,7 @@ import type { OpenConversationAction } from '@xpert-ai/contracts'
 import type { DesktopWorkbenchTarget, WorkbenchRuntimeScope } from './workbench-entry'
 import type { Bot, ConnectionConfig } from './types'
 import { AssistantAppearanceDialog } from './avatar/AssistantAppearanceDialog'
+import { ApplicationProjectDialog, type ApplicationProjectTarget } from './projects/ApplicationProjectDialog'
 import { assistantAccentColor } from './avatar/color'
 import type { DesktopLastSession } from './assistant-list-types'
 
@@ -98,6 +99,15 @@ export function ChatPanel({
   const [retry, setRetry] = useState(0)
   const reconnect = () => setRetry((value) => value + 1)
   const [customizeId, setCustomizeId] = useState<string | null>(null)
+  const [applicationProject, setApplicationProject] = useState<{
+    sessionKey: string
+    target: ApplicationProjectTarget
+  } | null>(null)
+  const applicationProjectRef = useRef<{ sessionKey: string; target: ApplicationProjectTarget } | null>(null)
+  const updateApplicationProject = (next: { sessionKey: string; target: ApplicationProjectTarget } | null) => {
+    applicationProjectRef.current = next
+    setApplicationProject(next)
+  }
   const delivery = useDeliveredFile(sessionKey)
   const deliveryRef = useRef(delivery.open)
   deliveryRef.current = delivery.open
@@ -204,6 +214,7 @@ export function ChatPanel({
     setShellAssistantId(activeAssistant)
     setThreadId(activeThread)
     setCustomizeId(null)
+    updateApplicationProject(null)
     setSessionError('')
     const header = {
       enabled: true,
@@ -274,6 +285,12 @@ export function ChatPanel({
               assistantId: () => (disposed ? undefined : activeAssistant),
               projectId: () => activeProject,
               createProject: (preset) => !disposed && !!creationRef.current.open?.(preset, activeOrganization ?? null),
+              isApplicationProjectOpen: () => !disposed && applicationProjectRef.current?.sessionKey === sessionKey,
+              createApplicationProject: (target) => {
+                if (disposed || applicationProjectRef.current?.sessionKey === sessionKey) return false
+                updateApplicationProject({ sessionKey, target })
+                return true
+              },
               updateHistory: (visit, parameters) => {
                 if (!disposed) historyUpdateRef.current?.(visit, parameters)
               },
@@ -576,6 +593,24 @@ export function ChatPanel({
             await onAppearanceSaved()
             if (optionsRef.current) instance.current?.setOptions(optionsRef.current)
           }}
+        />
+      )}
+      {applicationProject?.sessionKey === sessionKey && (
+        <ApplicationProjectDialog
+          key={sessionKey}
+          botId={botId}
+          target={applicationProject.target}
+          onClose={() => updateApplicationProject(null)}
+          onCreated={() => creationRef.current.refresh?.()}
+          onOpen={(project) =>
+            openWorkbenchRef.current({
+              target: 'workbench.view',
+              assistantId: applicationProject.target.assistantId,
+              organizationId: applicationProject.target.organizationId,
+              projectId: project.id,
+              viewKey: applicationProject.target.viewKey
+            })
+          }
         />
       )}
       {frameReady && sessionError && (

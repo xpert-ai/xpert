@@ -108,7 +108,7 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
             {
                 ...(await this.projectTypes.forCreate(
                     input.projectType ?? GENERAL_PROJECT_TYPE,
-                    roots.length === 1 ? roots[0].id : undefined
+                    roots.length === 1 ? roots[0].id : roots.length > 1 ? roots.map((root) => root.id) : undefined
                 )),
                 name: input.name,
                 avatar: input.avatar,
