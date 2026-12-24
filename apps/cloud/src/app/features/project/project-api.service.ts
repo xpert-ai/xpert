@@ -1,4 +1,4 @@
-import type { ApplicationProjectTeam } from '../../../../../../libs/utils/application-project-team'
+import type { ApplicationProjectTeam } from '../../../../../../libs/utils/chat-project-creation'
 import { projectPipelinePortfolioSchema, type ProjectPipelinePortfolioInput } from '@xpert-ai/contracts'
 import type {
   XpertProjectListFilter,

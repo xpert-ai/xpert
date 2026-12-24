@@ -16,9 +16,9 @@ import { invoke } from './host'
 import { getChatKitMessagePresentation, getChatKitTheme } from './theme'
 import type { OpenConversationAction } from '@xpert-ai/contracts'
 import type { DesktopWorkbenchTarget, WorkbenchRuntimeScope } from './workbench-entry'
-import type { Bot, ConnectionConfig, HostMethods } from './types'
+import type { Bot, ConnectionConfig } from './types'
 import { AssistantAppearanceDialog } from './avatar/AssistantAppearanceDialog'
-import { ApplicationProjectDialog, type ApplicationProjectTarget } from './projects/ApplicationProjectDialog'
+import { createHostProjectHandler } from '../../../libs/utils/chat-project-creation'
 import { assistantAccentColor } from './avatar/color'
 import type { DesktopLastSession } from './assistant-list-types'
 
@@ -99,13 +99,6 @@ export function ChatPanel({
   const [retry, setRetry] = useState(0)
   const reconnect = () => setRetry((value) => value + 1)
   const [customizeId, setCustomizeId] = useState<string | null>(null)
-  type ProjectDialog = { sessionKey: string; target: ApplicationProjectTarget }
-  const [applicationProject, setApplicationProject] = useState<ProjectDialog | null>(null)
-  const applicationProjectRef = useRef<ProjectDialog | null>(null)
-  const updateApplicationProject = (next: ProjectDialog | null) => {
-    applicationProjectRef.current = next
-    setApplicationProject(next)
-  }
   const delivery = useDeliveredFile(sessionKey)
   const deliveryRef = useRef(delivery.open)
   deliveryRef.current = delivery.open
@@ -212,7 +205,6 @@ export function ChatPanel({
     setShellAssistantId(activeAssistant)
     setThreadId(activeThread)
     setCustomizeId(null)
-    updateApplicationProject(null)
     setSessionError('')
     const header = {
       enabled: true,
@@ -220,7 +212,6 @@ export function ChatPanel({
       title: { text: name },
       character: { enabled: true, customizable: true, computers }
     }
-    let creatingProject = false
     const workbench: NonNullable<ChatKitOptions['workbench']> = {
       ...(initialWorkbench && !groupId && initialWorkbench.assistantId === activeAssistant
         ? {
@@ -284,13 +275,6 @@ export function ChatPanel({
               assistantId: () => (disposed ? undefined : activeAssistant),
               projectId: () => activeProject,
               createProject: (preset) => !disposed && !!creationRef.current.open?.(preset, activeOrganization ?? null),
-              isApplicationProjectOpen: () => !disposed && applicationProjectRef.current?.sessionKey === sessionKey,
-              createApplicationProject: (target) => {
-                if (disposed || creatingProject || applicationProjectRef.current?.sessionKey === sessionKey)
-                  return false
-                updateApplicationProject({ sessionKey, target })
-                return true
-              },
               updateHistory: (visit, parameters) => {
                 if (!disposed) historyUpdateRef.current?.(visit, parameters)
               },
@@ -304,69 +288,56 @@ export function ChatPanel({
           )
     }
     const locked = Boolean(projectContext || initialWorkbench?.source || (initialThread && initialVoice?.projectId))
-    const creationScope = (assistantId: string) => {
-      if (
-        disposed ||
-        groupId ||
-        locked ||
-        activeConversation ||
-        !activeOrganization ||
-        assistantId !== activeAssistant ||
-        assistantId !== (bot?.assistantId || botId)
-      )
-        throw new Error('Project creation context changed')
-      return { organizationId: activeOrganization, botId, assistantId }
-    }
-    function chatProjectContext(assistantId: string) {
-      const scope = creationScope(assistantId)
-      const project = activeProject
+    const hostCreation = createHostProjectHandler((assistantId, fromView) => {
+      const organizationId = activeOrganization
+      const projectId = activeProject ?? null
       const thread = activeThread
-      const check = () => {
-        if (
-          creationScope(assistantId).organizationId !== scope.organizationId ||
-          project !== activeProject ||
-          thread !== activeThread ||
-          applicationProjectRef.current
-        )
-          throw new Error('Project creation context changed')
+      if (!organizationId) throw new Error('Project creation context changed')
+      const scope = { organizationId, botId, assistantId }
+      const current = () =>
+        !disposed &&
+        !groupId &&
+        activeAssistant === assistantId &&
+        activeOrganization === organizationId &&
+        (activeProject ?? null) === projectId &&
+        activeThread === thread &&
+        (fromView || (!locked && !activeConversation && assistantId === (bot?.assistantId || botId)))
+      return {
+        current,
+        types: () => invoke('chatProjectTypes', scope),
+        async preview(view) {
+          if (!view) return invoke('chatProjectTeam', scope)
+          if (view.projectId !== projectId) return { success: false, code: 'context_changed' }
+          const preview = await invoke('previewApplicationProject', {
+            botId,
+            assistantId,
+            projectId,
+            viewKey: view.viewKey
+          })
+          if (!preview.ok) return preview.result
+          if (preview.organizationId !== organizationId) return { success: false, code: 'context_changed' }
+          return preview.team
+        },
+        async create({ name, projectType, kind, xpertIds, view }) {
+          const input = { ...scope, name, projectType }
+          if (view && (!xpertIds || view.projectId !== projectId)) throw new Error('Project creation context changed')
+          const project =
+            view && xpertIds
+              ? await invoke('createApplicationProject', { ...input, projectId, viewKey: view.viewKey, xpertIds })
+              : await invoke('createChatProject', { ...input, kind, xpertIds })
+          if (current()) creationRef.current.refresh?.()
+          return project
+        },
+        open: (view, id) =>
+          openWorkbenchRef.current({
+            target: 'workbench.view',
+            assistantId,
+            organizationId,
+            projectId: id,
+            viewKey: view.viewKey
+          })
       }
-      check()
-      return { scope, check }
-    }
-    type ChatCreation = Omit<HostMethods['createChatProject']['input'], 'organizationId' | 'botId'>
-    const hostCreation = {
-      async listTypes({ assistantId }: { assistantId: string }) {
-        const { scope, check } = chatProjectContext(assistantId)
-        const result = await invoke('chatProjectTypes', scope)
-        check()
-        return result
-      },
-      async previewTeam({ assistantId, projectType }: Pick<ChatCreation, 'assistantId' | 'projectType'>) {
-        const { scope, check } = chatProjectContext(assistantId)
-        const team = await invoke('chatProjectTeam', scope)
-        check()
-        if (
-          team.projectType.applicationKey !== projectType.applicationKey ||
-          team.projectType.projectTypeKey !== projectType.projectTypeKey ||
-          !team.assistants.some((item) => item.id === assistantId)
-        )
-          throw new Error('Project creation context changed')
-        return team
-      },
-      async create({ assistantId, kind, projectType, name, xpertIds }: ChatCreation) {
-        const { scope, check } = chatProjectContext(assistantId)
-        if (creatingProject) throw new Error('A project is already being created.')
-        creatingProject = true
-        try {
-          const result = await invoke('createChatProject', { ...scope, name, kind, projectType, xpertIds })
-          check()
-          creationRef.current.refresh?.()
-          return result
-        } finally {
-          creatingProject = false
-        }
-      }
-    }
+    })
     const options: ChatKitOptions = {
       ...(!groupId
         ? {
@@ -482,7 +453,7 @@ export function ChatPanel({
         projects: {
           enabled: true,
           locked,
-          ...(!groupId && !locked ? { hostCreation } : {}),
+          ...(!groupId ? { hostCreation } : {}),
           label: projectContext?.projectName
         },
         attachments: { enabled: true, maxCount: 5, maxSize: 50 * 1024 * 1024 },
@@ -658,24 +629,6 @@ export function ChatPanel({
             await onAppearanceSaved()
             if (optionsRef.current) instance.current?.setOptions(optionsRef.current)
           }}
-        />
-      )}
-      {applicationProject?.sessionKey === sessionKey && (
-        <ApplicationProjectDialog
-          key={sessionKey}
-          botId={botId}
-          target={applicationProject.target}
-          onClose={() => updateApplicationProject(null)}
-          onCreated={() => creationRef.current.refresh?.()}
-          onOpen={(project) =>
-            openWorkbenchRef.current({
-              target: 'workbench.view',
-              assistantId: applicationProject.target.assistantId,
-              organizationId: applicationProject.target.organizationId,
-              projectId: project.id,
-              viewKey: applicationProject.target.viewKey
-            })
-          }
         />
       )}
       {frameReady && sessionError && (

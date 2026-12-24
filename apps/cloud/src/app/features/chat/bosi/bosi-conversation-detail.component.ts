@@ -39,10 +39,7 @@ import {
   type WorkbenchAssistantConversationOpenRequest,
   type WorkbenchExtensionViewOpenRequest
 } from '../../assistant/workbench-navigation-open-client-command'
-import {
-  injectApplicationProjectCommand,
-  injectProjectCreatePermission
-} from '../../assistant/application-project-command'
+import { injectHostCreation, injectProjectCreatePermission } from '../../assistant/application-project-command'
 import { injectWorkspaceConnectorClientCommand } from '../../assistant/workspace-connector-client-command'
 import { XpertProjectApiService } from '../../project/project-api.service'
 import {
@@ -230,10 +227,11 @@ export class BosiConversationDetailComponent implements OnDestroy {
     selectProject: (id, view) => this.facade.onChatProjectChange?.(id, view)
   })
 
-  readonly #hostCreation = injectApplicationProjectCommand({
+  readonly #hostCreation = injectHostCreation({
     assistant: this.chatkitAssistantId,
     enabled: () => this.#projectControlsEnabled() && this.#canCreateProject() && !this.chatkitGroup(),
     route: this.#hostChatRouteKey,
+    scope: () => this.viewRuntimeScope(),
     open: this.#chatkitNavigation.openProject
   })
 

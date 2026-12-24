@@ -474,18 +474,18 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
     if (!host) throw new Error('Missing manual creation')
     const assistantId = 'assistant-1'
     const projectType = { applicationKey: 'example:app', projectTypeKey: 'case' }
-    await host.listTypes({ assistantId })
+    await host({ action: 'types', assistantId })
     expect(projectApi.types).toHaveBeenCalledWith(assistantId)
-    const request = { assistantId, name: ' B ', kind: 'application' as const, projectType }
+    const request = { action: 'create' as const, assistantId, name: ' B ', kind: 'application' as const, projectType }
     const assistants = [assistantId, 'reviewer'].map((id) => ({ id, name: id }))
     projectApi.applicationAssistants.mockReturnValue(of({ projectType, assistants }))
     const open = jest.fn()
     Object.assign(TestBed.inject(Dialog), { open })
-    await expect(host.previewTeam({ assistantId, projectType })).resolves.toEqual({ projectType, assistants })
+    await expect(host({ action: 'preview', assistantId, projectType })).resolves.toEqual({ projectType, assistants })
     await expect(
-      host.previewTeam({ assistantId, projectType: { ...projectType, projectTypeKey: 'other' } })
+      host({ action: 'preview', assistantId, projectType: { ...projectType, projectTypeKey: 'other' } })
     ).rejects.toThrow()
-    await expect(host.create({ ...request, xpertIds: [assistantId] })).resolves.toEqual({ id: 'project-created' })
+    await expect(host({ ...request, xpertIds: [assistantId] })).resolves.toEqual({ id: 'project-created' })
     expect(open).not.toHaveBeenCalled()
     expect(projectApi.applicationAssistants).toHaveBeenCalledTimes(2)
     expect(projectApi.createFromApplication).toHaveBeenCalledWith({
@@ -496,15 +496,15 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
     })
     expect(projectApi.create).not.toHaveBeenCalled()
     expect(facade.onChatProjectChange).not.toHaveBeenCalled()
-    await expect(host.create({ ...request, xpertIds: ['reviewer'] })).rejects.toThrow()
+    await expect(host({ ...request, xpertIds: ['reviewer'] })).rejects.toThrow()
     expect(projectApi.createFromApplication).toHaveBeenCalledTimes(1)
-    await expect(host.create({ ...request, kind: 'general' })).rejects.toThrow()
-    await expect(host.create({ ...request, assistantId: 'other' })).rejects.toThrow()
+    await expect(host({ ...request, kind: 'general' })).resolves.toMatchObject({ success: false })
+    await expect(host({ ...request, assistantId: 'other' })).rejects.toThrow()
     const general = { applicationKey: 'platform', projectTypeKey: 'general' }
-    await host.create({ ...request, kind: 'general', projectType: general })
+    await host({ ...request, kind: 'general', projectType: general })
     expect(projectApi.create).toHaveBeenCalledWith({ name: 'B', projectType: general, xpertIds: [assistantId] })
     facade.projectId.set('another-project')
-    await expect(host.create(request)).rejects.toThrow()
+    await expect(host(request)).rejects.toThrow()
     projectPermissions.hasPermission.mockReturnValue(false)
     projectPermissions.userRolePermissions$.next([])
     await settle(fixture)
@@ -530,40 +530,37 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
       assistants: ['primary', 'assistant-1', 'audit'].map((id) => ({ id, name: id }))
     }
     async function start() {
-      const closed = new Subject<{ name: string; xpertIds: string[] } | undefined>()
-      const open = jest.fn(() => ({ closed, close: () => closed.next(undefined) }))
+      facade.projectId.set('project-a')
+      const open = jest.fn()
       Object.assign(TestBed.inject(Dialog), { open })
       viewExtensionApi.getSlotViews.mockReturnValue(of([manifest]))
       projectApi.applicationAssistants.mockReturnValue(of(preview))
       const fixture = TestBed.createComponent(BosiConversationDetailComponent)
       await settle(fixture)
-      const invoke = () =>
-        getRuntimeInput()
-          .workbench?.()
-          ?.onClientCommand?.({
-            commandKey: command,
-            hostId: 'assistant-1',
-            hostType: 'agent',
-            viewKey,
-            payload: { name: 'untrusted', xpertIds: ['foreign'] }
-          })
-      return { open, closed, fixture, invoke }
+      const host = getRuntimeInput().composer?.().projects?.hostCreation
+      if (!host) throw new Error('Host is unavailable')
+      const origin = { assistantId: 'assistant-1', view: { viewKey, projectId: 'project-a' } }
+      const prepare = () => host({ action: 'prepareView', ...origin })
+      const create = () =>
+        host({
+          action: 'create',
+          ...origin,
+          kind: 'application',
+          name: ' New project ',
+          projectType: preview.projectType,
+          xpertIds: ['assistant-1', 'audit']
+        })
+      const navigate = (id: string) => host({ action: 'open', ...origin, id })
+      return { open, fixture, prepare, create, navigate }
     }
 
-    it('requires confirmation and creates once with the confirmed experts before opening the same view', async () => {
-      const { open, closed, fixture, invoke } = await start()
-      await expect(invoke()).resolves.toMatchObject({ success: true })
-      await expect(invoke()).resolves.toMatchObject({ success: false })
-      expect(open).toHaveBeenCalledTimes(1)
-      expect(open).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ data: { ...preview, entry: 'assistant-1' } })
-      )
+    it('returns the verified team to ChatKit, then creates once and only reopens that project', async () => {
+      const { open, prepare, create, navigate } = await start()
+      expect(await prepare()).toEqual(preview)
+      expect(open).not.toHaveBeenCalled()
       expect(projectApi.createFromApplication).not.toHaveBeenCalled()
-      closed.next({ name: 'New project', xpertIds: ['assistant-1', 'audit'] })
-      await settle(fixture)
-      expect(projectApi.applicationAssistants).toHaveBeenCalledTimes(1)
-      expect(projectApi.applicationAssistants).toHaveBeenCalledWith('assistant-1')
+      expect(await create()).toEqual({ id: 'project-created' })
+      await expect(create()).rejects.toThrow()
       expect(projectApi.createFromApplication).toHaveBeenCalledTimes(1)
       expect(projectApi.createFromApplication).toHaveBeenCalledWith({
         xpertId: 'assistant-1',
@@ -571,42 +568,79 @@ describe('BosiConversationDetailComponent navigation.spec.ts', () => {
         xpertIds: ['assistant-1', 'audit'],
         name: 'New project'
       })
-      expect(projectApi.create).not.toHaveBeenCalled()
+      await expect(navigate('other')).resolves.toMatchObject({ success: false })
+      expect(facade.onChatProjectChange).not.toHaveBeenCalled()
+      await navigate('project-created')
       expect(facade.onChatProjectChange).toHaveBeenCalledWith('project-created', expect.objectContaining({ viewKey }))
     })
-
-    it('rejects requests from a view without a declared creation command before reading the App', async () => {
-      const { open, invoke } = await start()
-      viewExtensionApi.getSlotViews.mockReturnValue(of([{ ...manifest, clientCommands: [] }]))
-      await expect(invoke()).resolves.toMatchObject({ success: false, code: 'forbidden' })
-      expect(projectApi.applicationAssistants).not.toHaveBeenCalled()
-      expect(open).not.toHaveBeenCalled()
+    it('serializes View previews before requesting a selection', async () => {
+      const { prepare } = await start()
+      const first = prepare()
+      expect(await prepare()).toEqual({ success: false, code: 'busy' })
+      expect(await first).toEqual(preview)
+      expect(projectApi.applicationAssistants).toHaveBeenCalledTimes(1)
     })
-
-    it('does not resubmit a failed creation or navigate to another project', async () => {
-      const { closed, invoke, fixture } = await start()
+    it('rejects a view missing its declaration and rechecks on submit', async () => {
+      const { prepare, create } = await start()
+      viewExtensionApi.getSlotViews.mockReturnValue(of([{ ...manifest, clientCommands: [] }]))
+      expect(await prepare()).toMatchObject({ success: false, code: 'forbidden' })
+      expect(projectApi.applicationAssistants).not.toHaveBeenCalled()
+      viewExtensionApi.getSlotViews.mockReturnValue(of([manifest]))
+      await prepare()
+      viewExtensionApi.getSlotViews.mockReturnValue(of([]))
+      expect(await create()).toMatchObject({ success: false, code: 'forbidden' })
+      expect(projectApi.createFromApplication).not.toHaveBeenCalled()
+    })
+    it('does not replay after losing the response', async () => {
+      const { prepare, create } = await start()
+      await prepare()
       projectApi.createFromApplication.mockReturnValue(throwError(() => new Error('offline')))
-      await invoke()
-      closed.next({ name: 'New project', xpertIds: ['assistant-1', 'audit'] })
-      await settle(fixture)
+      expect(await create()).toEqual({ success: false, code: 'unknown' })
+      expect(await create()).toMatchObject({ success: false })
       expect(projectApi.createFromApplication).toHaveBeenCalledTimes(1)
       expect(facade.onChatProjectChange).not.toHaveBeenCalled()
     })
-
-    it.each(['cancel', 'changed route', 'denied', 'revoked'])('does not create on %s', async (scenario) => {
-      if (scenario === 'denied') projectPermissions.hasPermission.mockReturnValue(false)
-      const { open, closed, invoke, fixture } = await start()
-      await invoke()
+    it('treats a creation response without an ID as unknown and blocks replay', async () => {
+      const { prepare, create } = await start()
+      await prepare()
+      projectApi.createFromApplication.mockReturnValue(of({}))
+      expect(await create()).toEqual({ success: false, code: 'unknown' })
+      expect(await create()).toMatchObject({ success: false })
+      expect(projectApi.createFromApplication).toHaveBeenCalledTimes(1)
+      expect(facade.onChatProjectChange).not.toHaveBeenCalled()
+    })
+    it('shares the pending guard between both sources', async () => {
+      const { prepare, create } = await start()
+      await prepare()
+      const result = new Subject<{ id: string }>()
+      projectApi.createFromApplication.mockReturnValue(result)
+      const pending = create()
+      const host = getRuntimeInput().composer?.().projects?.hostCreation
+      expect(
+        await host?.({
+          action: 'create',
+          assistantId: 'assistant-1',
+          kind: 'general',
+          projectType: { applicationKey: 'platform', projectTypeKey: 'general' },
+          name: 'test'
+        })
+      ).toMatchObject({ code: 'busy' })
+      expect(projectApi.create).not.toHaveBeenCalled()
+      await Promise.resolve()
+      result.next({ id: 'project-created' })
+      await expect(pending).resolves.toEqual({ id: 'project-created' })
+    })
+    it.each(['changed route', 'revoked'])('does not create on %s', async (scenario) => {
+      const { prepare, create, fixture } = await start()
+      await prepare()
       if (scenario === 'changed route') facade.projectId.set('another-project')
-      if (scenario === 'revoked') {
+      else {
         projectPermissions.hasPermission.mockReturnValue(false)
         projectPermissions.userRolePermissions$.next([])
       }
-      if (scenario === 'denied') expect(open).not.toHaveBeenCalled()
-      closed.next(scenario === 'cancel' ? undefined : { name: 'Name', xpertIds: ['assistant-1'] })
       await settle(fixture)
+      await expect(create()).rejects.toThrow()
       expect(projectApi.createFromApplication).not.toHaveBeenCalled()
-      expect(facade.onChatProjectChange).not.toHaveBeenCalled()
     })
   })
 

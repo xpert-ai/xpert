@@ -350,7 +350,7 @@ export interface HostMethods extends UsageManagementMethods {
   }
   chatProjectTeam: {
     input: HostMethods['chatProjectTypes']['input']
-    output: import('../../../libs/utils/application-project-team').ApplicationProjectTeam & {
+    output: import('../../../libs/utils/chat-project-creation').ApplicationProjectTeam & {
       projectType: import('@xpert-ai/contracts').XpertProjectTypeRef
     }
   }

@@ -1,22 +1,17 @@
-import { Dialog } from '@angular/cdk/dialog'
 import { computed, DestroyRef, inject } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { TranslateService } from '@ngx-translate/core'
 import {
+  AGENT_WORKBENCH_SLOT,
   AIPermissionsEnum,
   GENERAL_PROJECT_TYPE,
   WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND,
-  type XpertProjectTypeRef,
-  type WorkbenchAssistantProjectOpenRequest
+  type WorkbenchAssistantProjectOpenRequest,
+  type XpertViewRuntimeScopeInput
 } from '@xpert-ai/contracts'
 import { firstValueFrom, map } from 'rxjs'
-import { getErrorMessage, injectToastr, Store } from '../../@core'
-import { ViewClientCommandRegistry } from '../../@shared/view-extension/view-client-command-registry.service'
-import {
-  ApplicationProjectDialogComponent,
-  type ApplicationProjectSelection
-} from '../project/application-project-dialog.component'
-import { XpertProjectApiService, type ApplicationProjectPreview } from '../project/project-api.service'
+import { Store, ViewExtensionApiService } from '../../@core'
+import { createHostProjectHandler } from '../../../../../../libs/utils/chat-project-creation'
+import { XpertProjectApiService } from '../project/project-api.service'
 
 export function injectProjectCreatePermission() {
   const store = inject(Store)
@@ -27,162 +22,66 @@ export function injectProjectCreatePermission() {
   )
 }
 
-export function injectApplicationProjectCommand(host: {
+export function injectHostCreation(host: {
   assistant: () => string | null
   enabled: () => boolean
   route: () => string
+  scope: () => XpertViewRuntimeScopeInput
   open: (request: WorkbenchAssistantProjectOpenRequest) => Promise<boolean | void>
 }) {
-  const registry = inject(ViewClientCommandRegistry)
   const api = inject(XpertProjectApiService)
-  const dialog = inject(Dialog)
+  const views = inject(ViewExtensionApiService)
   const store = inject(Store)
   const destroy = inject(DestroyRef)
-  const translate = inject(TranslateService)
-  const toastr = injectToastr()
-  let pending = false
-
-  function selectTeam(data: ApplicationProjectPreview, entry: string) {
-    const ref = dialog.open<ApplicationProjectSelection>(ApplicationProjectDialogComponent, {
-      data: { ...data, entry },
-      backdropClass: 'backdrop-blur-xs-black',
-      panelClass: 'xp-overlay-pane-dialog'
-    })
-    const cleanup = destroy.onDestroy(() => ref.close())
-    return firstValueFrom(ref.closed).finally(cleanup)
-  }
-
-  const unregister = registry.register(WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND, async (_, context) => {
-    const id = host.assistant()
-    const route = host.route()
-    const organization = store.organizationId
-    const current = () =>
-      !destroy.destroyed &&
-      host.enabled() &&
-      host.assistant() === id &&
-      host.route() === route &&
-      store.organizationId === organization
-    if (!id || !organization || context.hostType !== 'agent' || context.hostId !== id || !current()) {
-      return { success: false, code: 'forbidden' }
-    }
-    if (pending) return { success: false, code: 'busy' }
-    pending = true
-    try {
-      const data = await firstValueFrom(api.applicationAssistants(id))
-      if (!current() || !data.assistants.some((item) => item.id === id)) {
-        pending = false
-        return { success: false, code: 'context_changed' }
-      }
-      const confirmation = selectTeam(data, id)
-      const finish = async () => {
-        try {
-          const selection = await confirmation
-          if (!selection || destroy.destroyed) return
-          if (!current()) {
-            toastr.error(translate.instant('XP.XProject.ApplicationProjectChanged'))
-            return
-          }
-          const project = await firstValueFrom(
-            api.createFromApplication({ xpertId: id, projectType: data.projectType, ...selection })
-          )
-          if (!current()) return
-          const opened = await host
-            .open({ projectId: project.id, view: { viewKey: context.viewKey } })
-            .catch(() => false)
-          if (opened === false && !destroy.destroyed)
-            toastr.error(translate.instant('XP.XProject.ApplicationProjectOpenFailed'))
-        } catch (error) {
-          if (!destroy.destroyed)
-            toastr.error(getErrorMessage(error) || translate.instant('XP.XProject.ApplicationProjectCreateFailed'))
-        } finally {
-          pending = false
-        }
-      }
-      // Acknowledge opening immediately. Human input may outlive the remote request.
-      void finish()
-      return { success: true, status: 'opened' }
-    } catch (error) {
-      pending = false
-      return { success: false, code: 'unavailable', message: getErrorMessage(error) }
-    }
-  })
-  destroy.onDestroy(unregister)
-
-  // The composer owns the entire form. Only the Workbench command opens a host dialog.
   return computed(() => {
     const id = host.assistant()
     if (!id || !host.enabled()) return undefined
     const organization = store.organizationId
     const route = host.route()
-    const check = (requested: string) => {
-      if (
-        destroy.destroyed ||
-        !organization ||
-        organization !== store.organizationId ||
-        requested !== id ||
-        id !== host.assistant() ||
-        route !== host.route() ||
-        !host.enabled()
+    const current = () =>
+      !destroy.destroyed &&
+      !!organization &&
+      store.organizationId === organization &&
+      host.assistant() === id &&
+      host.route() === route &&
+      host.enabled()
+    async function allowed(view: { viewKey: string; projectId: string | null }) {
+      const runtimeScope = host.scope()
+      if ((runtimeScope.projectId ?? null) !== view.projectId || !id || !current()) return false
+      const manifests = await firstValueFrom(views.getSlotViews('agent', id, AGENT_WORKBENCH_SLOT, { runtimeScope }))
+      return (
+        current() &&
+        manifests.some(
+          (item) =>
+            item.key === view.viewKey &&
+            item.visible !== false &&
+            item.clientCommands?.some((command) => command.key === WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND)
+        )
       )
-        throw new Error('Project creation context changed')
     }
-    return {
-      async listTypes({ assistantId }: { assistantId: string }) {
-        check(assistantId)
-        const catalog = await firstValueFrom(api.types(id))
-        check(assistantId)
-        return catalog
+    return createHostProjectHandler((assistantId) => ({
+      current: () => id === assistantId && current(),
+      types: () => firstValueFrom(api.types(id)),
+      async preview(view) {
+        if (view && !(await allowed(view))) return { success: false, code: 'forbidden' }
+        return firstValueFrom(api.applicationAssistants(id))
       },
-      async previewTeam(request: { assistantId: string; projectType: XpertProjectTypeRef }) {
-        check(request.assistantId)
-        const data = await firstValueFrom(api.applicationAssistants(id))
-        check(request.assistantId)
-        if (
-          data.projectType.applicationKey !== request.projectType.applicationKey ||
-          data.projectType.projectTypeKey !== request.projectType.projectTypeKey ||
-          !data.assistants.some((item) => item.id === id)
+      async create({ name, projectType, kind, xpertIds, view }) {
+        if (view && !(await allowed(view))) return { success: false, code: 'forbidden' }
+        if (kind === 'general' && projectType.applicationKey !== GENERAL_PROJECT_TYPE.applicationKey)
+          return { success: false, code: 'forbidden' }
+        const project = await firstValueFrom(
+          kind === 'application'
+            ? api.createFromApplication({ xpertId: id, name, projectType, xpertIds })
+            : api.create({ name, projectType, xpertIds: [id] })
         )
-          throw new Error(translate.instant('XP.XProject.ApplicationProjectChanged'))
-        return data
+        if (!project.id?.trim()) throw new Error('Missing created project ID')
+        return { id: project.id }
       },
-      async create(request: {
-        assistantId: string
-        kind: 'general' | 'application'
-        projectType: XpertProjectTypeRef
-        name: string
-        xpertIds?: string[]
-      }) {
-        check(request.assistantId)
-        const name = request.name.trim()
-        const { applicationKey, projectTypeKey } = request.projectType
-        const projectType = { applicationKey, projectTypeKey }
-        if (
-          !name ||
-          pending ||
-          !projectTypeKey ||
-          (request.xpertIds !== undefined &&
-            (request.kind !== 'application' || !Array.isArray(request.xpertIds) || !request.xpertIds.includes(id))) ||
-          !applicationKey ||
-          (request.kind !== 'application' &&
-            (request.kind !== 'general' || applicationKey !== GENERAL_PROJECT_TYPE.applicationKey))
-        )
-          throw new Error('Invalid project creation request')
-        pending = true
-        try {
-          const project = await firstValueFrom(
-            request.kind === 'application'
-              ? api.createFromApplication({ xpertId: id, name, projectType, xpertIds: request.xpertIds })
-              : api.create({ name, projectType, xpertIds: [id] })
-          )
-          check(request.assistantId)
-          return { id: project.id }
-        } finally {
-          pending = false
-        }
-      }
-    }
+      open: (view, projectId) => host.open({ projectId, view: { viewKey: view.viewKey } })
+    }))
   })
 }
 
-type ChatProjectCreationSignal = ReturnType<typeof injectApplicationProjectCommand>
+type ChatProjectCreationSignal = ReturnType<typeof injectHostCreation>
 export type ChatProjectCreation = NonNullable<ReturnType<ChatProjectCreationSignal>>

@@ -54,10 +54,6 @@ jest.mock('../../../@core', () => ({
   })
 }))
 
-jest.mock('../../project/application-project-dialog.component', () => ({
-  ApplicationProjectDialogComponent: class ApplicationProjectDialogComponent {}
-}))
-
 jest.mock('../../assistant/workbench-file-preview-dialog.component', () => ({
   openWorkbenchFilePreviewDialog: jest.fn(() => ({
     closed: new (jest.requireActual('rxjs').Subject)(),

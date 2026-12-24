@@ -6,6 +6,4 @@
 '@xpert-ai/desktop': patch
 ---
 
-Create a named project from an application view with a team selected by role or individual assistant on Web and Desktop, then reopen the original view.
-
-Allow compatible ChatKit composers to request a new project from inside another project through the signed-in Web or Desktop host. Preview the installed team in the composer and submit the chosen assistants without opening another dialog. Keep ordinary project creation separate.
+Handle manual project creation for both ChatKit's project selector and application views on Web and Desktop. The matching ChatKit UI renders a single dialog. The signed-in host checks the source, previews the team, creates the project and reopens the originating view without repeating the write.
