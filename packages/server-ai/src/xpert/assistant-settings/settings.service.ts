@@ -26,7 +26,8 @@ import {
     type IXpert,
     type XpertResolvedViewHostContext,
     type XpertViewQuery,
-    deriveXpertMarketplaceTechnicalProfile
+    deriveXpertMarketplaceTechnicalProfile,
+    type TXpertCommandProfile
 } from '@xpert-ai/contracts'
 import { RequestContext, type XpertViewFileActionFile } from '@xpert-ai/plugin-sdk'
 import {
@@ -70,6 +71,8 @@ import { parseXpertPublishMarketplaceInput } from '../shared/marketplace-profile
 import { invalid, SettingsGraphService } from './graph.service'
 import { save, revision, preferences, connection, toolsInput } from './settings.schema'
 import { EnvironmentService } from '../../environment'
+import { PromptWorkflowService } from '../../prompt-workflow/prompt-workflow.service'
+import { SkillPackageService } from '../../skill-package/skill-package.service'
 
 const code = AssistantCode.CLAWXPERT
 const scope = AssistantBindingScope.USER
@@ -93,6 +96,36 @@ const publicationInput = z
     })
     .strict()
 const publicationVersionAction = z.object({ versionId: z.string().uuid() }).strict()
+const commandProfileEntryInput = z
+    .object({
+        id: z.string().optional(),
+        source: z.enum(['xpert', 'workspace_prompt_workflow', 'skill']),
+        enabled: z.boolean().optional(),
+        order: z.number().finite().optional(),
+        priority: z.enum(['normal', 'preferred']).optional(),
+        workflowId: z.string().optional(),
+        skillCommandName: z.string().optional(),
+        snapshot: z.unknown().optional(),
+        name: z.string().optional(),
+        label: z.string().optional(),
+        description: z.string().optional(),
+        icon: z.unknown().optional(),
+        category: z.string().optional(),
+        aliases: z.array(z.string()).optional(),
+        argsHint: z.string().optional(),
+        template: z.string().optional(),
+        actionType: z.enum(['insert_text', 'insert_invocation', 'submit_prompt']).optional(),
+        runtimeCapabilities: z.unknown().optional(),
+        availability: z.record(z.unknown()).optional()
+    })
+    .passthrough()
+const commandProfileInput = z
+    .object({
+        version: z.literal(1),
+        enabled: z.boolean().optional(),
+        commands: z.array(commandProfileEntryInput).optional()
+    })
+    .strict()
 
 function modelDisplay({ provider, connectionName, features, contextWindow }: ModelSelectionMetadata) {
     return {
@@ -119,6 +152,8 @@ export class AssistantSettingsService {
         private readonly repositories: SkillRepositoryService,
         private readonly integrations: IntegrationService,
         private readonly environments: EnvironmentService,
+        private readonly promptWorkflows: PromptWorkflowService,
+        private readonly skillPackages: SkillPackageService,
         private readonly queries: QueryBus,
         private readonly commands: CommandBus,
         private readonly templateUpgrades: TemplateUpgradeService
@@ -319,6 +354,8 @@ export class AssistantSettingsService {
                 const targetTemplateId = z.string().trim().min(1).max(500).optional().parse(params.targetTemplateId)
                 return this.templateUpgrades.preview(id, this.language(), targetTemplateId)
             }
+            case 'commands':
+                return this.commandData(row)
             case 'personalization': {
                 const binding = await this.binding(id)
                 if (!binding) throw new ForbiddenException()
@@ -365,6 +402,56 @@ export class AssistantSettingsService {
                 }
             default:
                 invalid()
+        }
+    }
+
+    private async commandData(row: Awaited<ReturnType<AssistantSettingsService['load']>>) {
+        const sourceProfile = row.draft?.team?.commandProfile ?? row.commandProfile
+        const profile = sourceProfile ?? { version: 1 as const, commands: [] }
+        const workspaceId = row.workspaceId
+        if (!workspaceId) {
+            return {
+                profile,
+                runtime: { hasProfile: profile.enabled === true },
+                workflows: [],
+                skills: []
+            }
+        }
+
+        const [workflowResult, skillResult, runtime] = await Promise.all([
+            this.promptWorkflows.getAllByWorkspace(
+                workspaceId,
+                { where: {}, skip: 0, withDeleted: false, order: { name: 'ASC' }, take: 50 },
+                false,
+                RequestContext.currentUser()
+            ),
+            this.skillPackages.getAllByWorkspace(
+                workspaceId,
+                { where: {}, skip: 0, withDeleted: false, order: { updatedAt: 'DESC' }, take: 50 },
+                false,
+                RequestContext.currentUser()
+            ),
+            this.promptWorkflows.resolveRuntimeCommandProfile({
+                ...row,
+                commandProfile: sourceProfile
+            })
+        ])
+
+        return {
+            profile,
+            runtime: { hasProfile: runtime.hasProfile },
+            workflows: workflowResult.items
+                .filter(
+                    (workflow) =>
+                        !workflow.archivedAt &&
+                        (!workflow.associatedXpertIds?.length || workflow.associatedXpertIds.includes(row.id))
+                )
+                .map(({ id, name, label, description, template }) => ({ id, name, label, description, template })),
+            skills: skillResult.items.map(({ id, name, metadata }) => ({
+                id,
+                name,
+                commands: Array.isArray(metadata?.commands) ? metadata.commands : []
+            }))
         }
     }
 
@@ -420,6 +507,14 @@ export class AssistantSettingsService {
     async action(ctx: XpertResolvedViewHostContext, key: string, input: unknown) {
         const row = await this.load(ctx)
         const id = row.id
+        if (key === 'commands') {
+            const profile = commandProfileInput.parse(input) as TXpertCommandProfile
+            const validated = await this.promptWorkflows.validateCommandProfile(row.workspaceId, profile)
+            await this.xperts.updateDraft(id, {
+                team: { commandProfile: validated }
+            })
+            return { saved: true as const }
+        }
         if (key === 'templateSetupUpdate') {
             return this.commands.execute(new AssistantTemplateSetupCommand(id, templateSetupUpdateSchema.parse(input)))
         }

@@ -55,9 +55,11 @@ const settingsKey = 'platform.assistant-settings__settings'
 const targetRequest = z
   .object({
     id: z.string().uuid(),
-    resource: z.enum(['settings', 'orchestration', 'dsl', 'revision', 'models', 'rules', 'publication']).optional(),
+    resource: z
+      .enum(['settings', 'orchestration', 'dsl', 'revision', 'models', 'rules', 'publication', 'commands'])
+      .optional(),
     parameters: z.record(z.string(), z.unknown()).optional(),
-    action: z.enum(['save', 'editDsl', 'publish', 'resume', 'setLatest', 'deleteVersion']).optional(),
+    action: z.enum(['save', 'editDsl', 'publish', 'resume', 'setLatest', 'deleteVersion', 'commands']).optional(),
     input: z.record(z.string(), z.unknown()).optional()
   })
   .strict()

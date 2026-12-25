@@ -58,7 +58,8 @@ import {
     RefreshCw,
     Box,
     Search,
-    Save
+    Save,
+    Terminal
 } from '@/icons/hugeicons'
 import {
     action,
@@ -84,6 +85,7 @@ import { Graph } from './graph'
 import { Triggers } from './triggers'
 import { TemplateSetup } from './template-setup'
 import { Publication } from './publication'
+import { Commands } from './commands'
 import { useCloseGuard } from './close'
 
 const icons = {
@@ -105,6 +107,7 @@ const icons = {
     subagents: Hierarchy,
     orchestration: Network,
     skills: Lightbulb,
+    commands: Terminal,
     middleware: Puzzle,
     assistant: Bot,
     personalization: Sparkles,
@@ -146,6 +149,7 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
     const [yaml, showYaml] = useState(false)
     const [stale, setStale] = useState(false)
     const isCanvas = section === 'orchestration'
+    const isCommands = section === 'commands'
     const isManagement = !target && managementPages.includes(section)
     const isSharing = !target && section === 'sharing'
     const [callingAgent, setCallingAgent] = useState('')
@@ -746,6 +750,7 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
                                 />
                             )}
                             {section === 'template' && <TemplateSetup />}
+                            {section === 'commands' && <Commands onDirty={shared.dirty} />}
                         </div>
                     </div>
                 </div>
@@ -783,7 +788,7 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
                     )}
                 </div>
             )}
-            {!isSharing && !isManagement && (
+            {!isSharing && !isManagement && !isCommands && (
                 <footer
                     className={
                         isCanvas

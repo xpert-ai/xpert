@@ -4,7 +4,9 @@ import type { ViewGrants } from '@xpert-ai/server-core'
 import {
     ListAssistantAppointmentsQuery,
     ListManagedAppRolesQuery,
-    type EffectiveAppointment
+    ListStandaloneAssistantViewGrantsQuery,
+    type EffectiveAppointment,
+    type EffectiveStandaloneAssistantViewGrant
 } from '../../assistant-appointment/queries/index'
 
 /** Only a unique active appointment may open a declared View, including when there are no other appointments. */
@@ -25,7 +27,7 @@ export async function agentViewGrants(
             if (view.viewKey.startsWith(providerKey + '__')) grants.set(view.viewKey, null)
         }
     }
-    if (!grants.size || hostType !== 'agent' || !organizationId) return grants
+    if (hostType !== 'agent' || !organizationId) return grants
     const appointments = await bus.execute<ListAssistantAppointmentsQuery, EffectiveAppointment[]>(
         new ListAssistantAppointmentsQuery({ ...scope, xpertId: hostId })
     )
@@ -43,6 +45,28 @@ export async function agentViewGrants(
                 viewKey,
                 matched.has(viewKey) ? null : { appName: term.appName, roleKey: term.roleKey, pages, landingPage }
             )
+            matched.add(viewKey)
+        }
+    }
+
+    const standalone = await bus.execute<
+        ListStandaloneAssistantViewGrantsQuery,
+        EffectiveStandaloneAssistantViewGrant[]
+    >(new ListStandaloneAssistantViewGrantsQuery({ ...scope, xpertId: hostId }))
+    for (const grant of standalone) {
+        if (grant.pluginName !== pluginName || grant.xpertId !== hostId) continue
+        const { landing, views } = grant.access
+        for (const { viewKey, pages } of views) {
+            // A standalone Assistant may be the only source of a View key. Seed
+            // the map from its direct grant before applying the same ambiguity
+            // handling used for managed appointments.
+            if (!viewKey.startsWith(providerKey + '__') || !pages.length || matched.has(viewKey)) continue
+            if (!grants.has(viewKey)) grants.set(viewKey, null)
+            const landingPage =
+                landing?.viewKey === viewKey && pages.some((p) => p.pageKey === landing.pageKey)
+                    ? landing.pageKey
+                    : undefined
+            grants.set(viewKey, { appName: grant.appName, roleKey: grant.roleKey, pages, landingPage })
             matched.add(viewKey)
         }
     }

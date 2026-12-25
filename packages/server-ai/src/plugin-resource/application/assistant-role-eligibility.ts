@@ -61,13 +61,14 @@ export function eligibleAppRoles(
             const names = strategy.getToolNames?.(normalizeMiddlewareOptions(config.options)) ?? []
             tools.set(provider, new Set(names.filter((name) => isMiddlewareToolEnabled(config.tools?.[name]))))
         }
-        return roles.filter(
+        const eligible = roles.filter(
             (role) =>
                 role.requiredFeatures.every((feature) => features.has(feature)) &&
                 role.access.tools.every((tool) =>
                     tools.get(normalizeMiddlewareProvider(tool.provider))?.has(tool.toolName)
                 )
         )
+        return eligible
     } catch {
         // An invalid graph or unusable provider must not prevent an administrator from removing the assignment.
         return []

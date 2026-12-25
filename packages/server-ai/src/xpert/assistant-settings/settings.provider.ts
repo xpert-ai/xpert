@@ -53,7 +53,8 @@ const actions = [
     'templateSync',
     'templateUpgradeApply',
     'templateUpgradeResume',
-    'templateUpgradeRollback'
+    'templateUpgradeRollback',
+    'commands'
 ]
 
 @ViewExtensionProvider(SETTINGS_PROVIDER)

@@ -11,11 +11,11 @@ import {
 } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
 import { LOADED_PLUGINS, normalizePluginName, type LoadedPluginRecord } from '@xpert-ai/server-core'
-import {
-    type EffectiveAppointment,
-    type ListAssistantAppointmentsQuery,
-    type ListManagedAppRolesQuery
-} from './queries/index'
+import type {
+    AssistantAppointmentScope,
+    AssistantApplicationScope,
+    EffectiveAppointment
+} from './assistant-appointment.types'
 import { In, IsNull, Not, Repository, type EntityManager } from 'typeorm'
 import { Xpert } from '../xpert/xpert.entity'
 import { XpertTemplateService } from '../xpert-template/xpert-template.service'
@@ -38,7 +38,7 @@ import { installationBoundary } from '../plugin-resource/application/application
 import { serviceApplicationScopeAllows } from '../shared/service-operation'
 import { eligibleAppRoles } from '../plugin-resource/application/assistant-role-eligibility'
 
-type Scope = ListManagedAppRolesQuery['scope']
+type Scope = AssistantApplicationScope
 type Application = PluginApplicationInstallation
 
 function termScope(row: Application) {
@@ -66,7 +66,7 @@ export class AssistantAppointmentService {
         private readonly templates: XpertTemplateService
     ) {}
 
-    private contributions(scope: Scope) {
+    applicationsForScope(scope: Scope) {
         if (
             scope.tenantId !== RequestContext.currentTenantId() ||
             (scope.organizationId ?? '') !== (RequestContext.getOrganizationId() ?? '') ||
@@ -86,15 +86,10 @@ export class AssistantAppointmentService {
     }
 
     managed(scope: Scope): readonly XpertAppRoleDefinition[] {
-        return this.contributions(scope).flatMap((app) => app.appRoles)
+        return this.applicationsForScope(scope).flatMap((app) => app.appRoles)
     }
 
-    async list(scope: ListAssistantAppointmentsQuery['scope']): Promise<EffectiveAppointment[]> {
-        if (!scope.tenantId || !scope.organizationId || (!scope.xpertId && !scope.appName)) return []
-        const apps = this.contributions(scope).filter(
-            (item) => !scope.appName || item.application.appName === scope.appName
-        )
-        if (!apps.length) return []
+    async readyInstallationsForScope(scope: Scope, apps: readonly ResolvedApplication[]): Promise<Application[]> {
         const userId = RequestContext.currentUserId()
         const where = apps.flatMap(({ application, personalProjectRoles }) => {
             const base = {
@@ -116,7 +111,24 @@ export class AssistantAppointmentService {
             ]
         })
         if (!where.length) return []
-        const rows = await this.installations.findBy(where)
+        return this.installations.findBy(where)
+    }
+
+    async resolvePublishedRoles(
+        resolved: ResolvedApplication,
+        row: Application,
+        onlyId?: string
+    ): Promise<Eligibility> {
+        return this.published(this.installations.manager, resolved, row, onlyId)
+    }
+
+    async list(scope: AssistantAppointmentScope): Promise<EffectiveAppointment[]> {
+        if (!scope.tenantId || !scope.organizationId || (!scope.xpertId && !scope.appName)) return []
+        const apps = this.applicationsForScope(scope).filter(
+            (item) => !scope.appName || item.application.appName === scope.appName
+        )
+        if (!apps.length) return []
+        const rows = await this.readyInstallationsForScope(scope, apps)
         const result: EffectiveAppointment[] = []
         for (const row of rows) {
             const active = await this.installations.manager.findBy(AssistantAppointment, {

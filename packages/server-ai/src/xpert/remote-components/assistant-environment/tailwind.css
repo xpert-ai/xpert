@@ -1,0 +1,27 @@
+@import '@xpert-ai/shadcn-ui/styles.css';
+@source "./src/**/*.{ts,tsx}";
+
+html,
+body,
+#root {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+}
+
+:root.dark {
+    --xui-color-background: initial;
+    --xui-color-foreground: initial;
+    --xui-color-card: initial;
+    --xui-color-card-foreground: initial;
+    --xui-color-muted: initial;
+    --xui-color-muted-foreground: initial;
+    --xui-color-secondary: initial;
+    --xui-color-secondary-foreground: initial;
+    --xui-color-accent: initial;
+    --xui-color-accent-foreground: initial;
+    --xui-color-popover: initial;
+    --xui-color-popover-foreground: initial;
+    --xui-color-border: initial;
+    --xui-color-input: initial;
+}

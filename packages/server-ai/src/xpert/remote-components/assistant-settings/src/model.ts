@@ -9,7 +9,16 @@ export const navigation = [
     },
     {
         label: 'navAgent',
-        sections: ['capabilities', 'externalExperts', 'subagents', 'orchestration', 'skills', 'middleware', 'assistant']
+        sections: [
+            'capabilities',
+            'externalExperts',
+            'subagents',
+            'orchestration',
+            'skills',
+            'commands',
+            'middleware',
+            'assistant'
+        ]
     },
     { label: 'navPublish', sections: ['sharing', 'web', 'api', 'publication'] },
     { label: 'navAccount', sections: ['personalization', 'statistics', 'advanced'] }
