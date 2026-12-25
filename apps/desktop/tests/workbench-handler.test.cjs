@@ -755,6 +755,37 @@ test('host actions handle local effects without returning their contents to the 
   assert.deepEqual(await call(), { success: false, code: 'failed' })
 })
 
+test('Assistant settings can close the active Workbench through the trusted host', async () => {
+  const { service } = fixture()
+  let closed = 0
+  const handle = createHandler(service, () => {}, undefined, {
+    assistantId: () => 'assistant-A',
+    closeWorkbench: async () => {
+      closed++
+      return true
+    },
+    connect: async () => undefined
+  })
+  const result = await handle({
+    commandKey: 'assistant_settings_close',
+    hostType: 'agent',
+    hostId: 'assistant-A',
+    viewKey: 'platform.assistant-settings__settings',
+    payload: {}
+  })
+  assert.equal(result.success, true)
+  assert.equal(closed, 1)
+  const denied = await handle({
+    commandKey: 'assistant_settings_close',
+    hostType: 'agent',
+    hostId: 'other-assistant',
+    viewKey: 'platform.assistant-settings__settings',
+    payload: {}
+  })
+  assert.equal(denied.success, false)
+  assert.equal(denied.code, 'forbidden')
+})
+
 test('application creation opens only the returned project in the active Assistant and organization', async () => {
   const targets = []
   const handler = createHandler(

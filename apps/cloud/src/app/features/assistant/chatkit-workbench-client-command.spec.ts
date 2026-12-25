@@ -269,7 +269,7 @@ describe('built-in Assistant settings host commands', () => {
   const key = 'platform.assistant-settings__settings'
   const commandKey = 'assistant_settings_published'
   function settingsBridge(provider = 'platform.assistant-settings') {
-    const settings = { published: jest.fn(), open: jest.fn() }
+    const settings = { published: jest.fn(), open: jest.fn(), close: jest.fn().mockResolvedValue(true) }
     const run = createChatkitWorkbenchClientCommandHandler({
       getScope: () => ({ assistantId: 'assistant', runtimeScope: {} }),
       views: {
@@ -279,7 +279,11 @@ describe('built-in Assistant settings host commands', () => {
               ...manifest,
               key,
               source: { provider },
-              clientCommands: [{ key: commandKey }, { key: 'assistant_settings_open' }]
+              clientCommands: [
+                { key: commandKey },
+                { key: 'assistant_settings_open' },
+                { key: 'assistant_settings_close' }
+              ]
             }
           ])
       },
@@ -320,6 +324,13 @@ describe('built-in Assistant settings host commands', () => {
       payload: { target: 'orchestration', id: 'expert' }
     })
     expect(settings.open).toHaveBeenCalledWith(['/chat/assistant-settings', 'expert'])
+  })
+  it('closes the current settings view through the trusted host', async () => {
+    const { run, settings } = settingsBridge()
+    await expect(
+      run({ ...request, viewKey: key, commandKey: 'assistant_settings_close', payload: {} })
+    ).resolves.toEqual({ success: true })
+    expect(settings.close).toHaveBeenCalledTimes(1)
   })
 })
 

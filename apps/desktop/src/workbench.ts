@@ -106,6 +106,7 @@ export function createWorkbenchHandler(
     source?: () => WorkbenchNavigation | undefined
     projectEntry?: () => { projectId: string; assistantId: string; organizationId: string } | undefined
     sourceAssistantId?: () => string | undefined
+    closeWorkbench?: () => Promise<boolean>
     createProject?: (preset: import('./projects/project-setup').ProjectPreset) => boolean
     updateHistory?: (visit: string, parameters: NonNullable<DesktopWorkbenchTarget['parameters']>) => void
   },
@@ -142,6 +143,20 @@ export function createWorkbenchHandler(
         if (connection?.assistantId() !== assistantId || connection?.projectId?.() !== projectId)
           return { success: false, code: 'stale_context' }
         return result
+      }
+      if (commandKey === 'assistant_settings_close') {
+        const assistantId = connection?.assistantId()
+        if (
+          !assistantId ||
+          request.hostType !== 'agent' ||
+          request.hostId !== assistantId ||
+          request.viewKey !== 'platform.assistant-settings__settings' ||
+          request.resourceCard ||
+          !connection?.closeWorkbench
+        ) {
+          return { success: false, code: 'forbidden' }
+        }
+        return { success: await connection.closeWorkbench() }
       }
       if (commandKey === WORKBENCH_PROJECT_CREATE_FROM_APP_COMMAND) {
         const assistantId = connection?.assistantId()

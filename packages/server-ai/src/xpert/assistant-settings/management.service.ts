@@ -11,7 +11,13 @@ import { stringify } from 'yaml'
 import { z } from 'zod'
 import { parseCapabilityTemplateDraft } from '../../xpert-template/capabilities/template-draft'
 import { XpertPrincipalService } from '../assistant-principal/index'
-import { XpertExportCommand, XpertImportCommand } from '../commands'
+import {
+    XpertArchiveCommand,
+    XpertDeleteCommand,
+    XpertExportCommand,
+    XpertImportCommand,
+    XpertRestoreArchivedCommand
+} from '../commands'
 import { XpertDraftDslDTO } from '../dto'
 import { checkDraftRevision, draftRevision } from '../shared/draft-revision'
 import { XpertService } from '../xpert.service'
@@ -40,6 +46,9 @@ export const managementRequest = z.discriminatedUnion('op', [
         })
         .strict(),
     z.object({ op: z.literal('export'), draft: z.boolean() }).strict(),
+    z.object({ op: z.literal('archive') }).strict(),
+    z.object({ op: z.literal('restore') }).strict(),
+    z.object({ op: z.literal('delete'), confirmation: z.string().trim().min(1).max(200) }).strict(),
     z
         .object({
             op: z.literal('import'),
@@ -86,7 +95,7 @@ export class AssistantSettingsManagementService {
     }
 
     private async readStatus(ctx: XpertResolvedViewHostContext, section: z.infer<typeof managementStatus>['section']) {
-        const row = await this.access.loadAuthorizedAssistant(ctx, [])
+        const row = await this.access.loadAuthorizedAssistant(ctx, [], { allowArchived: true })
         const published = !!row.publishAt
         const ding = row.app?.channels?.dingtalk
         const organizationId = row.organizationId
@@ -95,7 +104,8 @@ export class AssistantSettingsManagementService {
             published,
             slug: row.slug,
             name: row.name,
-            title: row.title || row.name
+            title: row.title || row.name,
+            archived: row.active === false
         }
         if (section === 'web')
             return {
@@ -118,7 +128,8 @@ export class AssistantSettingsManagementService {
     // never authorizes this action, even for an editor with a valid, assistant-bound client secret.
     async execute(ctx: XpertResolvedViewHostContext, input: ManagementRequest) {
         if (RequestContext.currentApiPrincipal()) throw new ForbiddenException()
-        const row = await this.access.loadAuthorizedAssistant(ctx, [])
+        const lifecycle = input.op === 'archive' || input.op === 'restore' || input.op === 'delete'
+        const row = await this.access.loadAuthorizedAssistant(ctx, [], { allowArchived: lifecycle })
         const { id, organizationId } = row
         const published = !!row.publishAt
         if (input.op === 'keys' || input.op === 'issue' || input.op === 'revoke' || input.op === 'copyKey') {
@@ -173,6 +184,20 @@ export class AssistantSettingsManagementService {
                 content: stringify(instanceToPlain(dto)),
                 filename: slug + (input.draft ? '-draft' : '') + '.yaml'
             }
+        }
+        if (input.op === 'archive') {
+            if (row.active === false) throw new ConflictException()
+            return this.commands.execute(new XpertArchiveCommand(id))
+        }
+        if (input.op === 'restore') {
+            if (row.active !== false) return { restored: true as const }
+            return this.commands.execute(new XpertRestoreArchivedCommand(id))
+        }
+        if (input.op === 'delete') {
+            const name = row.title || row.name
+            if (input.confirmation !== name) throw new BadRequestException()
+            await this.commands.execute(new XpertDeleteCommand(id))
+            return { deleted: true as const }
         }
         checkDraftRevision(row, input.revision)
         if (row.options?.pendingPublication) throw new ConflictException()

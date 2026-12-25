@@ -1,4 +1,5 @@
 import { AssistantDslService } from '../assistant-creation/dsl.service'
+import { randomUUID } from 'node:crypto'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { Xpert } from '../xpert.entity'
 import { Test } from '@nestjs/testing'
@@ -35,6 +36,7 @@ import { AssistantSettingsAccessPolicy } from './settings-access.policy'
 import { SETTINGS_PROVIDER } from './settings.constants'
 import { XpertPublishCommand } from '../commands/index'
 import { capabilityTemplateId } from '../../xpert-template/capabilities/template-capability-reference'
+import { EnvironmentService } from '../../environment'
 
 // Only the injection token is used here. The fixture supplies the middleware catalog.
 jest.mock('../../xpert-agent/xpert-agent.service', () => ({
@@ -84,13 +86,26 @@ async function setup() {
         workspaceId: 'workspace',
         updatedAt: new Date(),
         draft: structuredClone(draft),
-        graph: null
+        graph: null,
+        version: null,
+        latest: false,
+        environmentId: null,
+        businessAreaId: null,
+        releaseNotes: ''
     }
     const sharing = { get: jest.fn(), candidates: jest.fn(), saveSelection: jest.fn() }
     const xperts = {
         findOneByIdWithinTenant: jest.fn().mockResolvedValue(row),
+        findOne: jest.fn().mockResolvedValue(row),
         assertCanAuthorById: jest.fn().mockResolvedValue(undefined),
-        saveSettingsDraft: jest.fn().mockResolvedValue('saved')
+        saveSettingsDraft: jest.fn().mockResolvedValue('saved'),
+        allVersions: jest.fn().mockResolvedValue([]),
+        setAsLatest: jest.fn(),
+        repository: {
+            manager: {
+                getRepository: jest.fn().mockReturnValue({ find: jest.fn().mockResolvedValue([]) })
+            }
+        }
     }
     const bindings = {
         getBinding: jest
@@ -102,6 +117,7 @@ async function setup() {
     const triggers = { list: jest.fn().mockReturnValue([]) }
     const connectors = { providerOptions: jest.fn(), selectOptions: jest.fn() }
     const integrations = { availableForUsage: jest.fn() }
+    const environments = { findAll: jest.fn().mockResolvedValue({ items: [] }) }
     const commands = { execute: jest.fn() }
     const views = { listSlotViews: jest.fn() }
     const queries = { execute: jest.fn() }
@@ -116,6 +132,7 @@ async function setup() {
             { provide: WorkflowTriggerRegistry, useValue: triggers },
             { provide: ConnectorService, useValue: connectors },
             { provide: IntegrationService, useValue: integrations },
+            { provide: EnvironmentService, useValue: environments },
             { provide: XpertAgentService, useValue: { getMiddlewareStrategies: () => [] } },
             { provide: ViewExtensionService, useValue: views },
             { provide: XpertService, useValue: xperts },
@@ -452,7 +469,8 @@ describe('Assistant settings Workbench', () => {
     ])('rejects a stale settings target after a change to %j', async (change) => {
         const { row, settings, xperts } = await setup()
         Object.assign(row, change)
-        await expect(settings.data(ctx, {})).rejects.toThrow(ForbiddenException)
+        if (change.active === false) await expect(settings.data(ctx, {})).resolves.toMatchObject({ archived: true })
+        else await expect(settings.data(ctx, {})).rejects.toThrow(ForbiddenException)
         await expect(settings.action(ctx, 'save', {})).rejects.toThrow(ForbiddenException)
         expect(xperts.saveSettingsDraft).not.toHaveBeenCalled()
     })
@@ -609,6 +627,60 @@ describe('Assistant settings Workbench', () => {
             settings.action(ctx, 'save', { revision, changes: { runtime: { recursionLimit: 50 } } })
         ).rejects.toMatchObject({ status: 409 })
         expect(commands.execute).toHaveBeenCalledTimes(1)
+    })
+    it('accepts the complete publication form and forwards its release metadata', async () => {
+        const { settings, revision, commands } = await setup()
+        commands.execute.mockResolvedValue({ version: '2' })
+        await expect(
+            settings.action(ctx, 'publish', {
+                revision,
+                newVersion: true,
+                releaseNotes: 'A complete release note',
+                environmentId: null,
+                businessAreaId: null,
+                marketplace: {
+                    summary: 'Finance workflows',
+                    businessCategories: ['finance'],
+                    capabilityTags: ['workflow', 'finance']
+                }
+            })
+        ).resolves.toEqual({ published: true, version: '2' })
+        expect(commands.execute.mock.calls[0][0]).toMatchObject({
+            newVersion: true,
+            environmentId: null,
+            notes: 'A complete release note',
+            businessAreaId: null,
+            expectedRevision: revision,
+            marketplace: {
+                summary: 'Finance workflows',
+                businessCategories: ['finance'],
+                capabilityTags: ['workflow', 'finance']
+            }
+        })
+    })
+    it('protects version actions to the current assistant family', async () => {
+        const { settings, commands, xperts, row } = await setup()
+        const versionId = randomUUID()
+        xperts.findOne.mockResolvedValue({ ...row, id: versionId, latest: false })
+        await expect(settings.action(ctx, 'setLatest', { versionId })).resolves.toEqual({ latest: versionId })
+        expect(xperts.setAsLatest).toHaveBeenCalledWith(versionId)
+
+        xperts.findOne.mockResolvedValue({ ...row, id: versionId, latest: true })
+        await expect(settings.action(ctx, 'deleteVersion', { versionId })).rejects.toMatchObject({
+            status: 403
+        })
+        expect(commands.execute).not.toHaveBeenCalled()
+    })
+    it('returns publication metadata and an explicit Business Area failure state', async () => {
+        const { settings, xperts, row } = await setup()
+        const businessAreas = { find: jest.fn().mockRejectedValue(new Error('temporarily unavailable')) }
+        xperts.repository.manager.getRepository.mockReturnValue(businessAreas)
+        await expect(settings.data(ctx, { parameters: { resource: 'publication' } })).resolves.toMatchObject({
+            version: null,
+            latest: false,
+            businessAreaLoadFailed: true,
+            businessAreas: []
+        })
     })
     it('keeps personal preferences and immediate QR permissions outside the shared draft', async () => {
         const { settings, bindings, xperts, connections } = await setup()

@@ -299,7 +299,16 @@ export class BosiConversationDetailComponent implements OnDestroy {
         views: this.#viewExtensionApi,
         commands: this.#clientCommands,
         activity: this.chatkitGroup() || this.#workbenchConversationScope() ? undefined : this.#activity,
-        settings: this.#settingsCommands
+        settings: {
+          ...this.#settingsCommands,
+          close: async () => {
+            await this.#chatkitNavigation.onNavigationChange({
+              projectId: this.chatkitProjectId(),
+              view: null
+            })
+            return true
+          }
+        }
       }),
       sideChat: {
         enabled: true

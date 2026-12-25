@@ -11,7 +11,7 @@ export const navigation = [
         label: 'navAgent',
         sections: ['capabilities', 'externalExperts', 'subagents', 'orchestration', 'skills', 'middleware', 'assistant']
     },
-    { label: 'navPublish', sections: ['sharing', 'web', 'api'] },
+    { label: 'navPublish', sections: ['sharing', 'web', 'api', 'publication'] },
     { label: 'navAccount', sections: ['personalization', 'statistics', 'advanced'] }
 ] as const
 export const pages = navigation.map((group) => group.sections).flat()
@@ -78,6 +78,7 @@ export const snapshot = z.object({
     pending: enabled,
     bound: enabled,
     canConnect: enabled,
+    archived: enabled,
     values
 })
 export type Snapshot = z.output<typeof snapshot>

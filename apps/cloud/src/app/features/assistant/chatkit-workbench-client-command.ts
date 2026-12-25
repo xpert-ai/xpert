@@ -45,6 +45,7 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
     target?: (payload: unknown) => Promise<unknown>
     published: (assistantId: string) => void
     open: (route: string[]) => void
+    close?: () => Promise<boolean> | boolean
   }
 }): NonNullable<ChatKitWorkbenchOptions['onClientCommand']> {
   return async (
@@ -212,7 +213,11 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
         return { success: false, code: 'forbidden' }
       return options.settings.target(payload)
     }
-    if (request.commandKey === 'assistant_settings_published' || request.commandKey === 'assistant_settings_open') {
+    if (
+      request.commandKey === 'assistant_settings_published' ||
+      request.commandKey === 'assistant_settings_open' ||
+      request.commandKey === 'assistant_settings_close'
+    ) {
       if (
         manifest.source.provider !== 'platform.assistant-settings' ||
         scope.runtimeScope.projectId ||
@@ -222,6 +227,10 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
       if (request.commandKey === 'assistant_settings_published') {
         options.settings.published(scope.assistantId)
         return { success: true }
+      }
+      if (request.commandKey === 'assistant_settings_close') {
+        if (!options.settings.close) return { success: false, code: 'unsupported' }
+        return { success: await options.settings.close() }
       }
       if (!payload || typeof payload !== 'object' || !('target' in payload)) return { success: false, code: 'invalid' }
       if (payload.target === 'integration') options.settings.open(['/settings/integration/create'])

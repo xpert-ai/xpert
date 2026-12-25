@@ -851,6 +851,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                         onConversationRead={onConversationRead}
                         onOpenConversation={openConversation}
                         onOpenWorkbench={openWorkbench}
+                        onCloseWorkbench={() => (bot ? selectBot(bot.id) : Promise.resolve(false))}
                         organizationId={state.profile.organizationId}
                         preferencesKey={state.profile.user.id}
                         onRuntimeScope={(scope) => {
