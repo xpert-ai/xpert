@@ -154,7 +154,7 @@ flowchart LR
 
 通用项目资料库复用现有内容契约，不新增 SDK RuntimeCapability 或数据库表。平台、Spaces 和 Markdown 插件需配套部署；仅升级插件不能为旧平台补上 Project 路由和内容 slot。
 
-1. 构建并部署包含 Project 内容宿主和 [NestJS 宿主依赖支持](/zh-Hans/guides/plugin#宿主提供的-nestjs-peer-依赖)的 API 与 Cloud。仅提供 SDK/ORM peer 的旧加载器需要先升级。
+1. 构建并部署包含 Project 内容宿主和 [NestJS 宿主依赖支持](/zh-Hans/guides/business-plugins/plugin-lifecycle/plugin#宿主提供的-nestjs-peer-依赖)的 API 与 Cloud。仅提供 SDK/ORM peer 的旧加载器需要先升级。
 2. 安装 Spaces、Markdown 及其运行依赖，按回执重启 API，再加载新的 View 资产。使用真实安装目录检查依赖闭包，不用源码工作区依赖掩盖缺包。
 3. 使用当前部署的 schema 生命周期初始化实体；已有 Project/Space 不更改类型、不迁移文件或资源 ID。历史独立空间不在此升级范围。
 4. 按需启用项目知识库，并按[检索管线](/zh-Hans/guides/knowledgebase/retrieval-pipeline)部署关键词索引。没有启用索引时，不创建知识库或自动抓取运行文件。

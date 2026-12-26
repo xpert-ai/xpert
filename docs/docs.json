@@ -101,9 +101,6 @@
               {
                 "group": "Guides",
                 "pages": [
-                  "en/guides/plugin",
-                  "en/guides/plugin-installation-publication",
-                  "en/guides/caller-scoped-runtime",
                   "en/guides/model-provider-management",
                   "en/guides/assistant-capabilities",
                   "en/guides/assistant-profile",
@@ -121,9 +118,6 @@
                   "en/guides/assistant-template-authoring",
                   "en/guides/project-navigation",
                   "en/guides/project-application-types",
-                  "en/guides/agent-plugin-project-types",
-                  "en/guides/agent-plugin-project-inputs",
-                  "en/guides/coding-project-delivery",
                   "en/guides/spaces",
                   "en/guides/spaces-markdown",
                   "en/guides/spaces-document-sources",
@@ -156,26 +150,10 @@
                   "en/guides/file-understanding-architecture",
                   "en/guides/minio-file-storage",
                   "en/guides/rustfs-file-storage",
-                  "en/guides/agent-middleware",
-                  "en/guides/mcp-publication",
-                  "en/guides/workspace-mcp",
-                  "en/guides/mcp-app-tools",
-                  "en/guides/workspace-skill-creator",
-                  "en/guides/chatkit-slash-commands",
-                  "en/guides/conversation-context-input",
-                  "en/guides/business-plugin-message-components",
-                  "en/guides/widgets-middleware",
-                  "en/guides/chatkit-message-widgets",
-                  "en/guides/blocking-widget-interaction",
-                  "en/guides/resource-card-actions",
                   "en/guides/conversation-project-bootstrap",
                   "en/guides/conversation-project-move",
-                  "en/guides/runtime-user-input",
                   "en/guides/follow-up-architecture",
                   "en/guides/handoff",
-                  "en/guides/icon-schema",
-                  "en/guides/ui-token-guidance",
-                  "en/guides/release",
                   "en/guides/message-assembly-v2"
                 ]
               },
@@ -198,6 +176,54 @@
               {
                 "group": "Development and troubleshooting",
                 "pages": ["en/guides/codex-browser-proxy-troubleshooting"]
+              }
+            ]
+          },
+          {
+            "tab": "Business Plugins",
+            "groups": [
+              {
+                "group": "Plugin lifecycle",
+                "pages": [
+                  "en/guides/business-plugins/plugin-lifecycle/plugin",
+                  "en/guides/business-plugins/plugin-lifecycle/plugin-installation-publication",
+                  "en/guides/business-plugins/plugin-lifecycle/caller-scoped-runtime",
+                  "en/guides/business-plugins/plugin-lifecycle/release"
+                ]
+              },
+              {
+                "group": "Agent plugin runtime",
+                "pages": [
+                  "en/guides/business-plugins/agent-runtime/agent-middleware",
+                  "en/guides/business-plugins/agent-runtime/application-toolsets",
+                  "en/guides/business-plugins/agent-runtime/agent-plugin-project-types",
+                  "en/guides/business-plugins/agent-runtime/agent-plugin-project-inputs",
+                  "en/guides/business-plugins/agent-runtime/coding-project-delivery",
+                  "en/guides/business-plugins/agent-runtime/workspace-skill-creator"
+                ]
+              },
+              {
+                "group": "Message components",
+                "pages": [
+                  "en/guides/business-plugins/message-components/business-plugin-message-components",
+                  "en/guides/business-plugins/message-components/conversation-context-input",
+                  "en/guides/business-plugins/message-components/widgets-middleware",
+                  "en/guides/business-plugins/message-components/chatkit-message-widgets",
+                  "en/guides/business-plugins/message-components/blocking-widget-interaction",
+                  "en/guides/business-plugins/message-components/resource-card-actions",
+                  "en/guides/business-plugins/message-components/runtime-user-input"
+                ]
+              },
+              {
+                "group": "MCP and ChatKit integrations",
+                "pages": [
+                  "en/guides/business-plugins/mcp-chatkit/mcp-publication",
+                  "en/guides/business-plugins/mcp-chatkit/workspace-mcp",
+                  "en/guides/business-plugins/mcp-chatkit/mcp-app-tools",
+                  "en/guides/business-plugins/mcp-chatkit/chatkit-slash-commands",
+                  "en/guides/business-plugins/mcp-chatkit/icon-schema",
+                  "en/guides/business-plugins/mcp-chatkit/ui-token-guidance"
+                ]
               }
             ]
           },
@@ -309,9 +335,6 @@
               {
                 "group": "指南",
                 "pages": [
-                  "zh-Hans/guides/plugin",
-                  "zh-Hans/guides/plugin-installation-publication",
-                  "zh-Hans/guides/caller-scoped-runtime",
                   "zh-Hans/guides/model-provider-management",
                   "zh-Hans/guides/assistant-capabilities",
                   "zh-Hans/guides/assistant-profile",
@@ -329,9 +352,6 @@
                   "zh-Hans/guides/assistant-template-authoring",
                   "zh-Hans/guides/project-navigation",
                   "zh-Hans/guides/project-application-types",
-                  "zh-Hans/guides/agent-plugin-project-types",
-                  "zh-Hans/guides/agent-plugin-project-inputs",
-                  "zh-Hans/guides/coding-project-delivery",
                   "zh-Hans/guides/spaces",
                   "zh-Hans/guides/spaces-markdown",
                   "zh-Hans/guides/spaces-document-sources",
@@ -364,32 +384,13 @@
                   "zh-Hans/guides/file-understanding-architecture",
                   "zh-Hans/guides/minio-file-storage",
                   "zh-Hans/guides/rustfs-file-storage",
-                  "zh-Hans/guides/chatkit-third-party-integration",
                   "zh-Hans/guides/assistant-architecture",
                   "zh-Hans/guides/bosi-skill-selection",
-                  "zh-Hans/guides/agent-middleware",
-                  "zh-Hans/guides/mcp-publication",
-                  "zh-Hans/guides/workspace-mcp",
-                  "zh-Hans/guides/mcp-app-tools",
-                  "zh-Hans/guides/workspace-skill-creator",
-                  "zh-Hans/guides/view-extension-runtime-features",
-                  "zh-Hans/guides/datax-metric-management-plugin",
                   "zh-Hans/guides/xpert-prometheus-metrics",
-                  "zh-Hans/guides/chatkit-slash-commands",
-                  "zh-Hans/guides/conversation-context-input",
-                  "zh-Hans/guides/business-plugin-message-components",
-                  "zh-Hans/guides/widgets-middleware",
-                  "zh-Hans/guides/chatkit-message-widgets",
-                  "zh-Hans/guides/blocking-widget-interaction",
-                  "zh-Hans/guides/resource-card-actions",
                   "zh-Hans/guides/conversation-project-bootstrap",
                   "zh-Hans/guides/conversation-project-move",
-                  "zh-Hans/guides/runtime-user-input",
                   "zh-Hans/guides/conversation-goal-architecture",
                   "zh-Hans/guides/handoff",
-                  "zh-Hans/guides/icon-schema",
-                  "zh-Hans/guides/ui-token-guidance",
-                  "zh-Hans/guides/release",
                   "zh-Hans/guides/message-assembly-v2",
                   "zh-Hans/guides/follow-up-architecture",
                   "zh-Hans/guides/permission",
@@ -417,6 +418,58 @@
               {
                 "group": "开发与排障",
                 "pages": ["zh-Hans/guides/codex-browser-proxy-troubleshooting"]
+              }
+            ]
+          },
+          {
+            "tab": "业务插件",
+            "groups": [
+              {
+                "group": "插件生命周期",
+                "pages": [
+                  "zh-Hans/guides/business-plugins/plugin-lifecycle/plugin",
+                  "zh-Hans/guides/business-plugins/plugin-lifecycle/plugin-installation-publication",
+                  "zh-Hans/guides/business-plugins/plugin-lifecycle/plugin-rollout-recovery",
+                  "zh-Hans/guides/business-plugins/plugin-lifecycle/caller-scoped-runtime",
+                  "zh-Hans/guides/business-plugins/plugin-lifecycle/release"
+                ]
+              },
+              {
+                "group": "插件运行时扩展",
+                "pages": [
+                  "zh-Hans/guides/business-plugins/agent-runtime/agent-middleware",
+                  "zh-Hans/guides/business-plugins/agent-runtime/application-toolsets",
+                  "zh-Hans/guides/business-plugins/agent-runtime/agent-plugin-project-types",
+                  "zh-Hans/guides/business-plugins/agent-runtime/agent-plugin-project-inputs",
+                  "zh-Hans/guides/business-plugins/agent-runtime/coding-project-delivery",
+                  "zh-Hans/guides/business-plugins/agent-runtime/workspace-skill-creator",
+                  "zh-Hans/guides/business-plugins/agent-runtime/view-extension-runtime-features",
+                  "zh-Hans/guides/business-plugins/agent-runtime/datax-metric-management-plugin"
+                ]
+              },
+              {
+                "group": "消息组件",
+                "pages": [
+                  "zh-Hans/guides/business-plugins/message-components/business-plugin-message-components",
+                  "zh-Hans/guides/business-plugins/message-components/conversation-context-input",
+                  "zh-Hans/guides/business-plugins/message-components/widgets-middleware",
+                  "zh-Hans/guides/business-plugins/message-components/chatkit-message-widgets",
+                  "zh-Hans/guides/business-plugins/message-components/blocking-widget-interaction",
+                  "zh-Hans/guides/business-plugins/message-components/resource-card-actions",
+                  "zh-Hans/guides/business-plugins/message-components/runtime-user-input"
+                ]
+              },
+              {
+                "group": "MCP 与 ChatKit 集成",
+                "pages": [
+                  "zh-Hans/guides/business-plugins/mcp-chatkit/mcp-publication",
+                  "zh-Hans/guides/business-plugins/mcp-chatkit/workspace-mcp",
+                  "zh-Hans/guides/business-plugins/mcp-chatkit/mcp-app-tools",
+                  "zh-Hans/guides/business-plugins/mcp-chatkit/chatkit-third-party-integration",
+                  "zh-Hans/guides/business-plugins/mcp-chatkit/chatkit-slash-commands",
+                  "zh-Hans/guides/business-plugins/mcp-chatkit/icon-schema",
+                  "zh-Hans/guides/business-plugins/mcp-chatkit/ui-token-guidance"
+                ]
               }
             ]
           },

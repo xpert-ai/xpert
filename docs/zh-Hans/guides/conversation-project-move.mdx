@@ -74,7 +74,7 @@ sequenceDiagram
 
 `ProjectMiddleware` 调用注入的 `ProjectSelectionService`。服务将申请绑定到已保存的用户消息、来源助手回复、执行与线程；模型传入的 conversation ID 不能授权移动。服务在同一事务内保存回执与 Widget 引用，再发出卡片。选择请求成功后，中间件返回确认提示并结束当前轮。通用 `request_user_input` 工具仍只负责澄清。
 
-项目的消息 provider 根据当前业务状态恢复卡片，动作 provider 通过[通用 A2UI 服务端动作机制](/zh-Hans/guides/chatkit-message-widgets)处理 `project.move.confirm` 和 `project.move.cancel`。ChatKit 通过 SDK 直接提交。Angular 不生成卡片、不转发业务动作，只在已保存的项目归属改变后同步路由。
+项目的消息 provider 根据当前业务状态恢复卡片，动作 provider 通过[通用 A2UI 服务端动作机制](/zh-Hans/guides/business-plugins/message-components/chatkit-message-widgets)处理 `project.move.confirm` 和 `project.move.cancel`。ChatKit 通过 SDK 直接提交。Angular 不生成卡片、不转发业务动作，只在已保存的项目归属改变后同步路由。
 
 确认时锁定会话及其分支，校验回执和目标权限，将会话绑定与回执的绑定状态一同提交。提交后，运行时用回执中稳定的 execution ID 启动新执行。`ConversationContinuation` 携带原用户消息 ID 和服务端确认文本，复用原用户消息，因此历史中不会多出一条重复请求。
 

@@ -152,7 +152,7 @@ Central plugin dictionaries use the shared Remote View i18n layer for language s
 
 Universal project libraries reuse existing content contracts without a new SDK runtime capability or database table. Deploy matching platform, Spaces, and Markdown implementations; a plugin update cannot supply Project routes and slots to an older platform.
 
-1. Build and deploy the API and Cloud with the Project content host and [host-provided NestJS peers](/en/guides/plugin#host-nestjs-peers). Older loaders that only supply SDK/ORM peers must be upgraded first.
+1. Build and deploy the API and Cloud with the Project content host and [host-provided NestJS peers](/en/guides/business-plugins/plugin-lifecycle/plugin#host-nestjs-peers). Older loaders that only supply SDK/ORM peers must be upgraded first.
 2. Install Spaces, Markdown, and runtime dependencies, restart as indicated by installation receipts, and load new View assets. Verify dependency closure from an actual installation, without relying on source-workspace dependencies.
 3. Initialize entities through the platform schema lifecycle. Existing Project/Space types, file locations, and resource IDs remain unchanged. Historical standalone Space migration is outside this upgrade.
 4. Enable indexing only when needed and deploy keyword indexes described in the [retrieval pipeline](/en/guides/knowledgebase/retrieval-pipeline). Opening the library does not create a knowledge base or ingest all runtime files.
