@@ -1,5 +1,16 @@
 # @xpert-ai/plugin-draft
 
+## 12.1.12
+
+### Patch Changes
+
+- f1f8c7a: Upgrade the ChatKit UI and types packages to 0.35.1 and refresh the isolated
+  application locks for the latest ChatKit release.
+- Updated dependencies [f1f8c7a]
+- Updated dependencies [b1ccfee]
+  - @xpert-ai/contracts@3.44.5
+  - @xpert-ai/plugin-sdk@3.44.5
+
 ## 12.1.11
 
 ### Patch Changes
