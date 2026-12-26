@@ -1,5 +1,5 @@
 @if (featureContextHydrated()) {
-  <xp-explore-navigation [section]="section()">
+  <xp-explore-navigation [section]="section()" [showTabs]="true" [marketplaceEnabled]="agentMarketplaceEnabled()">
     <ng-container exploreTools>
       <z-search-input
         class="min-w-0 flex-1 @xl/explore:max-w-80 @4xl/explore:max-w-sm"

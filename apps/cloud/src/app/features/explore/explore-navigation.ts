@@ -21,7 +21,7 @@ export const exploreLinks = {
     icon: 'huge-apps',
     label: 'XP.Explore.AgentSquare.All',
     search: 'XP.Explore.Directory.Search',
-    params: {}
+    params: { tab: 'all' }
   },
   experts: {
     id: 'experts',
@@ -67,8 +67,9 @@ export const exploreLinks = {
 
 export function exploreSection(tab: string | null, catalog: string | null, enabled: boolean): ExploreSection {
   const current = normalizeExploreTab(tab, enabled)
+  if (current === 'all') return 'all'
   if (current !== 'agent-square') return current
-  return catalog || tab === 'agents' || tab === 'agent-square' ? normalizeAgentSquareCatalog(catalog) : 'all'
+  return catalog || tab === 'agents' || tab === 'agent-square' ? normalizeAgentSquareCatalog(catalog) : 'experts'
 }
 
 export function normalizeAgentSquareCatalog(value: string | null | undefined): AgentSquareCatalog {

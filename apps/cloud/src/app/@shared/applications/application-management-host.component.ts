@@ -43,10 +43,10 @@ const advancedTarget = z.union([
     @if (manifest(); as view) {
       <xp-remote-component-renderer
         class="relative min-h-0 flex-1"
-        [hostType]="mode()"
+        [hostType]="hostType()"
         [hostId]="hostId()"
         [manifest]="view"
-        [fillAvailableHeight]="true"
+        [fillAvailableHeight]="mode() !== 'discover'"
         [isolatedOrigin]="true"
         [query]="query()"
         #frame
@@ -72,8 +72,9 @@ const advancedTarget = z.union([
   `
 })
 export class ApplicationManagementHostComponent {
-  readonly mode = input.required<'organization' | 'system' | 'single'>()
+  readonly mode = input.required<'organization' | 'discover' | 'system' | 'single'>()
   readonly hostId = input.required<string>()
+  readonly search = input('')
   readonly selectionId = input<string>()
   readonly application = input<PluginApplicationSetupInput>()
   readonly team = input(false)
@@ -101,6 +102,7 @@ export class ApplicationManagementHostComponent {
     const tool = this.tool()
     return {
       selectionId: this.selectionId(),
+      ...(this.mode() === 'discover' ? { search: this.search() } : {}),
       parameters: {
         detailRevision: this.revision(),
         integrationSettings: true,
@@ -112,6 +114,7 @@ export class ApplicationManagementHostComponent {
       }
     }
   })
+  readonly hostType = computed(() => (this.mode() === 'discover' ? 'organization' : this.mode()))
   reload() {
     this.retry.update((n) => n + 1)
   }

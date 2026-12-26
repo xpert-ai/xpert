@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core'
+import { RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { exploreLinks, type ExploreSection } from './explore-navigation'
 
 @Component({
   selector: 'xp-explore-navigation',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [RouterLink, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'block @container/explore min-h-0 min-w-0 flex-1 overflow-auto bg-background text-foreground'
@@ -22,6 +23,31 @@ import { exploreLinks, type ExploreSection } from './explore-navigation'
           <ng-content select="[exploreTools]" />
         </div>
       </header>
+      @if (showTabs()) {
+        <nav
+          role="tablist"
+          class="mb-4 flex min-w-0 gap-1 overflow-x-auto border-b border-border/70"
+          [attr.aria-label]="'XP.Explore.NavigationLabel' | translate"
+        >
+          @for (link of tabs(); track link.id) {
+            <a
+              role="tab"
+              [routerLink]="['/explore']"
+              [queryParams]="link.params"
+              [attr.aria-selected]="section() === link.id"
+              [attr.aria-current]="section() === link.id ? 'page' : null"
+              class="shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors hover:text-foreground"
+              [class.border-primary]="section() === link.id"
+              [class.border-transparent]="section() !== link.id"
+              [class.text-foreground]="section() === link.id"
+              [class.text-muted-foreground]="section() !== link.id"
+              [class.ml-auto]="link.id === 'all'"
+            >
+              {{ link.label | translate }}
+            </a>
+          }
+        </nav>
+      }
       <div class="relative">
         <ng-content />
       </div>
@@ -30,6 +56,21 @@ import { exploreLinks, type ExploreSection } from './explore-navigation'
 })
 export class ExploreNavigationComponent {
   readonly section = input.required<ExploreSection>()
+  readonly showTabs = input(false)
+  readonly marketplaceEnabled = input(false)
+  readonly tabs = computed(() => {
+    if (!this.showTabs()) return []
+    return this.marketplaceEnabled()
+      ? [
+          exploreLinks.experts,
+          exploreLinks.applications,
+          exploreLinks.connectors,
+          exploreLinks.skills,
+          exploreLinks.templates,
+          exploreLinks.all
+        ]
+      : [exploreLinks.skills, exploreLinks.connectors]
+  })
   readonly title = computed(() =>
     this.section() === 'all' ? 'XP.Explore.Directory.Title' : exploreLinks[this.section()].label
   )

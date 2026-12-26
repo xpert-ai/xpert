@@ -16,35 +16,46 @@ export class ApplicationViewApi extends ViewExtensionApiService {
   private base(id: string, mode: string) {
     if (mode === 'system') return API_PREFIX + '/system/setup/apps/view'
     if (mode === 'single') return API_PREFIX + '/plugin-applications/view'
-    if (mode !== 'organization') throw new Error('Unsupported application host')
-    return `${API_PREFIX}/organization/application-views/${encodeURIComponent(id)}/setup`
+    if (mode === 'organization' || mode === 'discover') {
+      return `${API_PREFIX}/organization/application-views/${encodeURIComponent(id)}/${mode === 'discover' ? 'discover' : 'setup'}`
+    }
+    throw new Error('Unsupported application host')
+  }
+
+  private routeMode(hostType: string, viewKey?: string) {
+    return hostType === 'organization' && viewKey?.endsWith('__discover') ? 'discover' : hostType
   }
 
   manifest(id: string, mode = 'organization') {
     return this.#http.get<XpertExtensionViewManifest>(this.base(id, mode) + '/manifest')
   }
 
-  override getRemoteComponentEntry(mode: string, id: string) {
-    return this.#http.get<{ html: string }>(this.base(id, mode) + '/entry').pipe(map((entry) => entry.html))
+  override getRemoteComponentEntry(hostType: string, id: string, viewKey?: string) {
+    return this.#http
+      .get<{ html: string }>(this.base(id, this.routeMode(hostType, viewKey)) + '/entry')
+      .pipe(map((entry) => entry.html))
   }
 
-  override getViewData(mode: string, id: string) {
-    return this.#http.get<XpertViewDataResult>(this.base(id, mode) + '/data')
+  override getViewData(hostType: string, id: string, viewKey?: string) {
+    return this.#http.get<XpertViewDataResult>(this.base(id, this.routeMode(hostType, viewKey)) + '/data')
   }
 
   override executeAction(
-    mode: string,
+    hostType: string,
     id: string,
-    _key: string,
+    viewKey: string,
     actionKey: string,
     body: { input?: Record<string, unknown> | null }
   ) {
     return this.#http
-      .post<XpertViewActionResult>(this.base(id, mode) + '/action', { actionKey, input: body.input ?? {} })
+      .post<XpertViewActionResult>(this.base(id, this.routeMode(hostType, viewKey)) + '/action', {
+        actionKey,
+        input: body.input ?? {}
+      })
       .pipe(
         tap(({ success, data }) => {
           if (
-            mode === 'system' &&
+            hostType === 'system' &&
             actionKey === 'ensure-plugin' &&
             success &&
             typeof body.input?.pluginName === 'string' &&
