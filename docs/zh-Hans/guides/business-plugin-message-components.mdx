@@ -1,0 +1,117 @@
+---
+title: '业务插件在消息中展示自定义组件'
+description: '集中说明业务插件如何选择消息内 UI 路径、发布组件、处理生命周期和落实权限边界。'
+---
+
+业务插件可以在对话消息中展示交互组件，但不同入口的生命周期和权限边界不同。先按交互复杂度和业务责任选择路径，再决定是否需要等待原工具继续执行。
+
+## 先选择展示路径
+
+| 需求                           | 正式入口                                                  | 组件由谁控制                             | 适合场景                                 |
+| ------------------------------ | --------------------------------------------------------- | ---------------------------------------- | ---------------------------------------- |
+| 在原消息中展示可恢复的业务卡片 | [Message Widget](/zh-Hans/guides/chatkit-message-widgets) | 业务插件的 `MessageWidgetProvider`       | 搜索、分页、选择账簿、审核、变更业务状态 |
+| 展示已发布业务资源并提供动作   | [ResourceCard](/zh-Hans/guides/resource-card-actions)     | 资源提供者和 ResourceCard Action Gateway | 打开、刷新、复核、确认一条资源           |
+| 展示完整 HTML/JavaScript 应用  | [MCP App](/zh-Hans/guides/mcp-app-tools)                  | MCP App 本身和宿主桥接                   | 地图、可编辑表格、画布、复杂第三方界面   |
+
+相关能力有不同职责：
+
+- [WidgetsMiddleware](/zh-Hans/guides/widgets-middleware) 适合模型生成的建议、对比和参数调整，不是业务插件直接恢复业务卡片的主要入口。
+- [阻塞式 A2UI](/zh-Hans/guides/blocking-widget-interaction) 是 Message Widget 的等待变体。它让未完成的业务工具暂停，用户确认后再恢复同一次调用。
+- [运行中用户输入](/zh-Hans/guides/runtime-user-input) 适合补充少量字段，不会形成可由插件恢复的业务卡片。
+- Remote View、工作台和宿主本地授权窗口属于宿主界面，不应当伪装成消息内业务组件。
+
+若只需要由服务端筛选权限、支持检索和分页的选择器，优先使用 Message Widget。需要独立 HTML/JavaScript 运行时、复杂本地交互或现成应用代码时，再选择 MCP App。资源已经存在且主要操作是打开、刷新或复核时，使用 ResourceCard。
+
+## Message Widget 的生命周期
+
+Message Widget 的关键点是保存**业务引用**，而不是把一份客户端卡片 JSON 当成权限凭证。
+
+1. **注册提供者。** 插件在自己的 Nest 模块中注册 `MessageWidgetProvider` 和需要的 `WidgetActionProvider`。名称使用插件命名空间，避免与其他插件冲突。
+2. **发布引用。** 业务执行过程中从 `ConversationRuntimeCapability` 取得运行时能力，调用 `publishWidget`。平台将提供者和 `widgetId` 绑定到当前助手消息。
+3. **持久化绑定。** 平台保存线程、消息、提供者和 Widget 标识的引用。动态字段和候选项仍由插件根据当前业务状态生成。
+4. **恢复并渲染。** 实时消息、历史读取、刷新和重连时，平台调用提供者的 `resolve`。提供者重新校验权限并返回当前 Widget，ChatKit 在原消息位置渲染它。
+5. **提交动作。** Widget 的按钮在所属 surface 的 `serverActions` 中声明动作名称。ChatKit 将表单值提交到统一入口，动作提供者处理业务变更。
+6. **刷新或继续。** Handler 返回 `{ refresh: 'widget' }` 只刷新这张卡片，返回 `{ refresh: 'thread' }` 刷新线程。工具尚未完成且需要用户选择时，使用 Blocking Widget 恢复原工具调用。
+7. **卸载或撤权。** 提供者不可用或查看者失去权限时，卡片应隐藏或返回不可访问状态。不能从旧消息或客户端字段推断仍然有权访问。
+
+同一助手回复可以包含文本、Widget、文本。Widget 由引用恢复，因此刷新页面不需要重新运行模型，也不应把完整业务状态硬编码到通用平台。
+
+## 最小 Message Widget 示例
+
+下面的示例只展示接入边界。`DashboardService`、权限查询和动作幂等性都属于业务插件自己的实现。
+
+```ts
+import { Module } from '@nestjs/common'
+import {
+  ConversationRuntimeCapability,
+  MessageWidgetProvider,
+  WidgetActionProvider,
+  type IMessageWidgetProvider,
+  type IWidgetActionProvider,
+  type MessageWidgetReference,
+  type RuntimeCapabilityRegistry,
+  type WidgetActionContext
+} from '@xpert-ai/plugin-sdk'
+
+const providerName = '@example/dashboard:review'
+
+@MessageWidgetProvider(providerName)
+class ReviewWidgets implements IMessageWidgetProvider {
+  constructor(private readonly dashboards: DashboardService) {}
+
+  issue(capabilities: RuntimeCapabilityRegistry, widgetId: string) {
+    return capabilities.require(ConversationRuntimeCapability).publishWidget(this, {
+      provider: providerName,
+      widgetId
+    })
+  }
+
+  resolve(references: readonly MessageWidgetReference[]) {
+    return this.dashboards.reviewWidgetsForCurrentViewer(references)
+  }
+}
+
+@WidgetActionProvider(providerName)
+class ReviewActions implements IWidgetActionProvider {
+  constructor(private readonly dashboards: DashboardService) {}
+
+  readonly actions = {
+    publish: {
+      execute: async (context: WidgetActionContext) => {
+        await this.dashboards.publishFromWidget(context)
+        return { refresh: 'widget' as const }
+      }
+    }
+  }
+}
+
+@Module({ providers: [DashboardService, ReviewWidgets, ReviewActions] })
+export class DashboardPluginModule {}
+```
+
+提供者返回的 `TMessageContentWidget` 中，按钮动作名称必须和所在 surface 的 `serverActions` 一致。客户端可编辑的字段只代表用户提交的输入，不代表授权结果。
+
+## 权限边界
+
+权限必须在服务端每次恢复和每次动作时重新检查。以下边界不能交给 ChatKit 或浏览器保证：
+
+- **会话边界。** 核对当前查看者是否有权访问线程、助手消息和 Widget 引用。不能只凭 `threadId`、`messageId` 或客户端传来的 `widgetId` 授权。
+- **提供者可见性。** `resolve` 按组织、租户、项目和业务对象权限筛选卡片和字段。受限会话必须显式允许提供者展示，并继续按查看者过滤选项。
+- **动作来源。** 统一入口只分发当前 surface 显式声明的 `serverActions`。Handler 仍要核对消息来源、Widget 实例、业务记录、目标资源权限和当前状态。
+- **表单值。** 用户提交的值是不可信输入。必须做类型、范围、状态和对象权限校验，并对重复提交保持幂等。
+- **业务结果。** 浏览器收到动作已提交不等于业务已成功。插件应保存经校验的决定，返回实际回执，并在需要时刷新 Widget 或线程。
+- **凭据和授权。** 登录、连接器和敏感凭据使用宿主专用授权流程。普通卡片按钮不能赋予额外权限。
+- **样式和内容。** Widget 内容由插件提供，但不能通过卡片声明绕过宿主的组件目录、动作白名单或样式安全策略。
+
+## 验收清单
+
+上线前至少验证以下场景：
+
+- 首次发布、刷新页面、重连和历史读取都能恢复同一 Widget。
+- 搜索、分页、改选、确认和取消只影响预期的卡片或线程。
+- 撤销对象权限、切换租户、打开受限会话后，卡片和动作均不能越权。
+- 直接篡改 `widgetId`、动作名、表单值和资源 ID 时，服务端拒绝请求。
+- 同一动作重复提交不会产生重复写入，未知结果时先查询状态再重试。
+- 窄屏、明暗主题和 Widget 卸载后，消息列表仍能安全降级。
+
+需要具体字段和完整注册示例时，继续阅读[对话中收集业务上下文](/zh-Hans/guides/conversation-context-input)、[A2UI 消息卡片与服务端动作](/zh-Hans/guides/chatkit-message-widgets)、[阻塞式 A2UI](/zh-Hans/guides/blocking-widget-interaction)、[ResourceCard 动作](/zh-Hans/guides/resource-card-actions)和[MCP App](/zh-Hans/guides/mcp-app-tools)。
