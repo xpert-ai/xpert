@@ -19,6 +19,7 @@ import { draftRevision } from '../shared/draft-revision'
 import { AssistantSettingsManagementService, managementRequest } from './management.service'
 import { AssistantSettingsViewProvider } from './settings.provider'
 import { AssistantSettingsAccessPolicy } from './settings-access.policy'
+import { XpertArchiveCommand, XpertDeleteCommand, XpertRestoreArchivedCommand } from '../commands'
 
 describe('signed-in assistant settings management', () => {
     const tenantId = randomUUID(),
@@ -116,6 +117,44 @@ describe('signed-in assistant settings management', () => {
             enabled: false
         })
         expect(assistants.assertCanAuthorById).toHaveBeenCalledWith(id)
+    })
+    it('reports the assistant lifecycle state and dispatches archive', async () => {
+        expect(await service.status(ctx, 'advanced').then((result) => result.data)).toMatchObject({ archived: false })
+        commands.execute.mockResolvedValueOnce({ archived: true, triggerCleanupComplete: true })
+        await expect(service.execute(ctx, { op: 'archive' })).resolves.toEqual({
+            archived: true,
+            triggerCleanupComplete: true
+        })
+        expect(commands.execute).toHaveBeenCalledWith(new XpertArchiveCommand(id))
+    })
+    it('allows restoring an archived Assistant and rejects a second archive', async () => {
+        assistants.findOneByIdWithinTenant.mockResolvedValueOnce({ ...row, active: false })
+        commands.execute.mockResolvedValueOnce({ restored: true })
+        await expect(service.execute(ctx, { op: 'restore' })).resolves.toEqual({ restored: true })
+        expect(commands.execute).toHaveBeenCalledWith(new XpertRestoreArchivedCommand(id))
+
+        assistants.findOneByIdWithinTenant.mockResolvedValueOnce({ ...row, active: false })
+        await expect(service.execute(ctx, { op: 'archive' })).rejects.toBeInstanceOf(ConflictException)
+    })
+    it('requires the exact assistant name before dispatching permanent deletion', async () => {
+        await expect(service.execute(ctx, { op: 'delete', confirmation: 'wrong' })).rejects.toBeInstanceOf(
+            BadRequestException
+        )
+        expect(commands.execute).not.toHaveBeenCalled()
+        assistants.findOneByIdWithinTenant.mockResolvedValueOnce({ ...row, title: 'Original assistant' })
+        commands.execute.mockResolvedValueOnce({ affected: 1 })
+        await expect(service.execute(ctx, { op: 'delete', confirmation: 'Original assistant' })).resolves.toEqual({
+            deleted: true
+        })
+        expect(commands.execute).toHaveBeenCalledWith(new XpertDeleteCommand(id))
+    })
+    it('keeps permanent deletion available for an archived Assistant', async () => {
+        assistants.findOneByIdWithinTenant.mockResolvedValueOnce({ ...row, active: false, title: 'Archived assistant' })
+        commands.execute.mockResolvedValueOnce({ affected: 1 })
+        await expect(service.execute(ctx, { op: 'delete', confirmation: 'Archived assistant' })).resolves.toEqual({
+            deleted: true
+        })
+        expect(commands.execute).toHaveBeenCalledWith(new XpertDeleteCommand(id))
     })
     it('refuses foreign scopes, non-human identities and revoked authoring', async () => {
         assistants.findOneByIdWithinTenant.mockResolvedValueOnce({ ...row, organizationId: 'other' })

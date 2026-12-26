@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { ChatPanel } from '../ChatPanel'
 import { NativeProjectPage } from './NativeProjectPage'
 import type { OpenConversationAction } from '@xpert-ai/contracts'
-import type { WorkbenchNavigation } from '../workbench-entry'
+import type { WorkbenchNavigation, WorkbenchOpenOptions } from '../workbench-entry'
 import type { AppState, ProjectPosition } from '../types'
 import type { useProjectNavigation } from './useProjectNavigation'
 
@@ -23,7 +23,11 @@ export function ProjectWorkspace({
   navigation: Navigation
   state: AppState
   dark: boolean
-  onOpenWorkbench: (target: WorkbenchNavigation) => Promise<boolean>
+  onOpenWorkbench: (
+    target: WorkbenchNavigation,
+    conversation?: OpenConversationAction,
+    options?: WorkbenchOpenOptions
+  ) => Promise<boolean>
   onOpenConversation: (action: OpenConversationAction) => void
 }) {
   const project = navigation.current!.project
@@ -50,6 +54,7 @@ export function ProjectWorkspace({
           busy={navigation.busy}
           onExpert={(id) => void navigation.expert(id)}
           onConversation={(id, executionId) => void navigation.expert('', id, executionId)}
+          onOpenWorkbench={onOpenWorkbench}
           renderAssistantChat={(bot) => (
             <ChatPanel
               key={`${project.id}:${bot.id}`}

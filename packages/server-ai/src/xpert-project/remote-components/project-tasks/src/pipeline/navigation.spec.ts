@@ -54,6 +54,16 @@ it('sends only the Project identity and a typed destination and requires host ac
     await expect(openProjectWorkspace(projectId, 'pipelines', 'Unavailable')).rejects.toThrow('Unavailable')
 })
 
+it('opens a project-owned application without requiring a pipeline instance', async () => {
+    const application = { target: 'project.application', projectId }
+    call.mockResolvedValue({ success: true, data: application })
+    await openProjectWorkspace(projectId, 'application', 'Unavailable')
+    expect(call).toHaveBeenLastCalledWith('invokeClientCommand', {
+        commandKey: 'workbench.navigation.open',
+        payload: application
+    })
+})
+
 it('rejects a URL or non-Project value before invoking the host', async () => {
     call.mockClear()
     await expect(openProjectWorkspace('https://example.com', 'application', 'Unavailable')).rejects.toThrow()
@@ -77,7 +87,7 @@ it('sends a validated node identity without client-chosen view parameters', asyn
 it('never forwards an unacknowledged, foreign or external application destination', async () => {
     for (const data of [
         { ...target, projectId: '00000000-0000-4000-8000-000000000001' },
-        { target: 'project.application', projectId },
+        { target: 'project.application', projectId, pipelineInstanceId: projectId },
         { ...target, viewKey: '' }
     ]) {
         call.mockClear()

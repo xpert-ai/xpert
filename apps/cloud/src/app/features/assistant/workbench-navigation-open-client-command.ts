@@ -42,8 +42,14 @@ type WorkbenchNavigationOpenCommandOptions = {
     view?: WorkbenchExtensionViewOpenRequest
   ) => Promise<unknown> | unknown
   /** Host-owned navigation for selecting an Assistant Project workspace. */
-  openAssistantProject?: (request: WorkbenchAssistantProjectOpenRequest) => Promise<unknown> | unknown
-  openWorkbenchView?: (request: WorkbenchExtensionViewOpenRequest) => Promise<unknown> | unknown
+  openAssistantProject?: (
+    request: WorkbenchAssistantProjectOpenRequest,
+    context?: { assistantId?: string }
+  ) => Promise<unknown> | unknown
+  openWorkbenchView?: (
+    request: WorkbenchExtensionViewOpenRequest,
+    context?: { assistantId?: string; projectId?: string }
+  ) => Promise<unknown> | unknown
 }
 
 export function registerWorkbenchNavigationOpenCommand(
@@ -173,11 +179,24 @@ export function registerWorkbenchNavigationOpenCommand(
 
       const selectionId = getString(payload, 'selectionId')
       const parameters = getScalarParameters(payload, 'parameters')
-      const opened = await options.openWorkbenchView({
+      const request = {
         viewKey: resourceId,
         ...(selectionId ? { selectionId } : {}),
         ...(parameters ? { parameters } : {})
-      })
+      }
+      // Project task navigation carries the server-resolved Assistant and Project
+      // alongside the View. Preserve those identities for a project host so it can
+      // perform the normal Workbench entry authorization before routing. Existing
+      // Assistant hosts keep the one-argument callback for compatibility.
+      const assistantId = getString(payload, 'xpertId')
+      const projectId = getString(payload, 'projectId')
+      const opened =
+        assistantId || projectId
+          ? await options.openWorkbenchView(request, {
+              ...(assistantId ? { assistantId } : {}),
+              ...(projectId ? { projectId } : {})
+            })
+          : await options.openWorkbenchView(request)
       if (opened === false) return { success: false, code: 'navigation_cancelled' }
 
       return {
@@ -257,7 +276,11 @@ export function registerWorkbenchNavigationOpenCommand(
       const view = viewKey
         ? { viewKey, ...(selectionId ? { selectionId } : {}), ...(parameters ? { parameters } : {}) }
         : undefined
-      const opened = await options.openAssistantProject({ projectId: resourceId, ...(view ? { view } : {}) })
+      const assistantId = getString(payload, 'xpertId')
+      const request = { projectId: resourceId, ...(view ? { view } : {}) }
+      const opened = assistantId
+        ? await options.openAssistantProject(request, { assistantId })
+        : await options.openAssistantProject(request)
       if (opened === false)
         return { success: false, code: 'navigation_cancelled', message: 'Project navigation was cancelled.' }
       return {

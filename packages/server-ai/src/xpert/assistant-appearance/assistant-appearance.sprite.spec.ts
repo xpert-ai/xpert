@@ -83,13 +83,14 @@ describe('Public Assistant appearance HTTP contract', () => {
     it.each([
         { emoji: { id: 'robot', set: 'apple' }, useNotoColor: true },
         { url: '/avatar.png', appearance: { version: 1, kind: 'image' } },
+        { url: 'data:image/png;base64,AA==' },
         { appearance: { version: 1, kind: 'character', id: 'custom-future-character', color: '#ffcc66' } },
         {
             appearance: { version: 1, kind: 'character', id: 'my-character', color: '#ffcc66', config: characterConfig }
         },
         { appearance: { version: 1, kind: 'pet', id: 'unlisted-future-pet' } },
         { appearance: { version: 1, kind: 'pet', id: 'my-pet', asset: { type: 'animated-image', url: '/pet.gif' } } }
-    ])('accepts legacy and extensible avatar settings: %p', async (avatar) => {
+    ])('accepts supported and extensible avatar settings: %p', async (avatar) => {
         expect((await saveAvatar(avatar)).status).toBe(201)
         expect(service.save).toHaveBeenCalledWith(assistantId, expect.objectContaining({ avatar }))
     })

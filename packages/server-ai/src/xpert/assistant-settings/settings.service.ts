@@ -23,11 +23,22 @@ import {
     templateUpgradeActionSchema,
     templateUpgradeInputSchema,
     type ModelSelectionMetadata,
+    type IXpert,
     type XpertResolvedViewHostContext,
-    type XpertViewQuery
+    type XpertViewQuery,
+    deriveXpertMarketplaceTechnicalProfile,
+    type TXpertCommandProfile
 } from '@xpert-ai/contracts'
 import { RequestContext, type XpertViewFileActionFile } from '@xpert-ai/plugin-sdk'
-import { FileStorage, IntegrationService, StorageFileService, Tag, ViewExtensionService } from '@xpert-ai/server-core'
+import {
+    BusinessArea,
+    FileStorage,
+    IntegrationService,
+    StorageFileService,
+    Tag,
+    ViewExtensionService
+} from '@xpert-ai/server-core'
+import { toggleFeatures } from '@xpert-ai/server-config'
 import { t } from 'i18next'
 import { IsNull } from 'typeorm'
 import sharp from 'sharp'
@@ -41,7 +52,7 @@ import { modelSelectionMetadata } from '../../copilot-model/model-selection-meta
 import type { CopilotWithProviderDto } from '../../copilot/dto'
 import { AssistantConfigurationService } from '../configuration/assistant-configuration.service'
 import { XpertTriggerConnectionService } from '../trigger-connection/index'
-import { XpertPublishCommand, XpertSyncTemplateCommand } from '../commands/index'
+import { XpertDeleteCommand, XpertPublishCommand, XpertSyncTemplateCommand } from '../commands/index'
 import { XpertService } from '../xpert.service'
 import { AssistantTemplateSetupCommand } from '../template-setup/template-setup.command'
 import {
@@ -56,8 +67,12 @@ import { SETTINGS_PROVIDER } from './settings.constants'
 import { editableDraft, projectSettings, publicIcon } from './projection'
 import { applyXpertSettingsChanges } from './apply-settings'
 import { checkDraftRevision, draftRevision } from '../shared/draft-revision'
+import { parseXpertPublishMarketplaceInput } from '../shared/marketplace-profile.parser'
 import { invalid, SettingsGraphService } from './graph.service'
 import { save, revision, preferences, connection, toolsInput } from './settings.schema'
+import { EnvironmentService } from '../../environment'
+import { PromptWorkflowService } from '../../prompt-workflow/prompt-workflow.service'
+import { SkillPackageService } from '../../skill-package/skill-package.service'
 
 const code = AssistantCode.CLAWXPERT
 const scope = AssistantBindingScope.USER
@@ -66,6 +81,51 @@ const selected = z
     .array(z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/))
     .max(32)
     .optional()
+
+const publicationInput = z
+    .object({
+        revision,
+        // Keep the host publish action backwards compatible while the Settings page
+        // supplies the complete release form. The page still enforces the required
+        // ten-character note before invoking this action.
+        newVersion: z.boolean().optional(),
+        releaseNotes: z.string().trim().min(10).max(32000).optional(),
+        environmentId: z.string().uuid().nullable().optional(),
+        businessAreaId: z.string().uuid().nullable().optional(),
+        marketplace: z.unknown().optional()
+    })
+    .strict()
+const publicationVersionAction = z.object({ versionId: z.string().uuid() }).strict()
+const commandProfileEntryInput = z
+    .object({
+        id: z.string().optional(),
+        source: z.enum(['xpert', 'workspace_prompt_workflow', 'skill']),
+        enabled: z.boolean().optional(),
+        order: z.number().finite().optional(),
+        priority: z.enum(['normal', 'preferred']).optional(),
+        workflowId: z.string().optional(),
+        skillCommandName: z.string().optional(),
+        snapshot: z.unknown().optional(),
+        name: z.string().optional(),
+        label: z.string().optional(),
+        description: z.string().optional(),
+        icon: z.unknown().optional(),
+        category: z.string().optional(),
+        aliases: z.array(z.string()).optional(),
+        argsHint: z.string().optional(),
+        template: z.string().optional(),
+        actionType: z.enum(['insert_text', 'insert_invocation', 'submit_prompt']).optional(),
+        runtimeCapabilities: z.unknown().optional(),
+        availability: z.record(z.unknown()).optional()
+    })
+    .passthrough()
+const commandProfileInput = z
+    .object({
+        version: z.literal(1),
+        enabled: z.boolean().optional(),
+        commands: z.array(commandProfileEntryInput).optional()
+    })
+    .strict()
 
 function modelDisplay({ provider, connectionName, features, contextWindow }: ModelSelectionMetadata) {
     return {
@@ -91,13 +151,20 @@ export class AssistantSettingsService {
         private readonly connectors: ConnectorService,
         private readonly repositories: SkillRepositoryService,
         private readonly integrations: IntegrationService,
+        private readonly environments: EnvironmentService,
+        private readonly promptWorkflows: PromptWorkflowService,
+        private readonly skillPackages: SkillPackageService,
         private readonly queries: QueryBus,
         private readonly commands: CommandBus,
         private readonly templateUpgrades: TemplateUpgradeService
     ) {}
 
-    private load(ctx: XpertResolvedViewHostContext) {
-        return this.access.loadAuthorizedAssistant(ctx, ['agent', 'agent.copilotModel', 'copilotModel', 'tags'])
+    private load(ctx: XpertResolvedViewHostContext, options: { allowArchived?: boolean } = {}) {
+        return this.access.loadAuthorizedAssistant(
+            ctx,
+            ['agent', 'agent.copilotModel', 'copilotModel', 'tags'],
+            options
+        )
     }
 
     private async binding(id: string) {
@@ -156,7 +223,7 @@ export class AssistantSettingsService {
     }
 
     async data(ctx: XpertResolvedViewHostContext, query: XpertViewQuery) {
-        const row = await this.load(ctx)
+        const row = await this.load(ctx, { allowArchived: true })
         const id = row.id
         const params = query.parameters ?? {}
         const draft = editableDraft(row)
@@ -287,6 +354,8 @@ export class AssistantSettingsService {
                 const targetTemplateId = z.string().trim().min(1).max(500).optional().parse(params.targetTemplateId)
                 return this.templateUpgrades.preview(id, this.language(), targetTemplateId)
             }
+            case 'commands':
+                return this.commandData(row)
             case 'personalization': {
                 const binding = await this.binding(id)
                 if (!binding) throw new ForbiddenException()
@@ -315,6 +384,8 @@ export class AssistantSettingsService {
                     boundAt: binding?.createdAt
                 }
             }
+            case 'publication':
+                return this.publication(row)
             case undefined:
             case 'settings':
                 return {
@@ -324,6 +395,7 @@ export class AssistantSettingsService {
                     revision: draftRevision(row),
                     hasDraft: !!row.draft,
                     pending: !!row.options?.pendingPublication,
+                    archived: row.active === false,
                     bound: !!(await this.binding(id)),
                     canConnect: RequestContext.hasPermission(PermissionsEnum.INTEGRATION_EDIT),
                     values: projectSettings(draft)
@@ -333,9 +405,116 @@ export class AssistantSettingsService {
         }
     }
 
+    private async commandData(row: Awaited<ReturnType<AssistantSettingsService['load']>>) {
+        const sourceProfile = row.draft?.team?.commandProfile ?? row.commandProfile
+        const profile = sourceProfile ?? { version: 1 as const, commands: [] }
+        const workspaceId = row.workspaceId
+        if (!workspaceId) {
+            return {
+                profile,
+                runtime: { hasProfile: profile.enabled === true },
+                workflows: [],
+                skills: []
+            }
+        }
+
+        const [workflowResult, skillResult, runtime] = await Promise.all([
+            this.promptWorkflows.getAllByWorkspace(
+                workspaceId,
+                { where: {}, skip: 0, withDeleted: false, order: { name: 'ASC' }, take: 50 },
+                false,
+                RequestContext.currentUser()
+            ),
+            this.skillPackages.getAllByWorkspace(
+                workspaceId,
+                { where: {}, skip: 0, withDeleted: false, order: { updatedAt: 'DESC' }, take: 50 },
+                false,
+                RequestContext.currentUser()
+            ),
+            this.promptWorkflows.resolveRuntimeCommandProfile({
+                ...row,
+                commandProfile: sourceProfile
+            })
+        ])
+
+        return {
+            profile,
+            runtime: { hasProfile: runtime.hasProfile },
+            workflows: workflowResult.items
+                .filter(
+                    (workflow) =>
+                        !workflow.archivedAt &&
+                        (!workflow.associatedXpertIds?.length || workflow.associatedXpertIds.includes(row.id))
+                )
+                .map(({ id, name, label, description, template }) => ({ id, name, label, description, template })),
+            skills: skillResult.items.map(({ id, name, metadata }) => ({
+                id,
+                name,
+                commands: Array.isArray(metadata?.commands) ? metadata.commands : []
+            }))
+        }
+    }
+
+    private async publication(row: Awaited<ReturnType<AssistantSettingsService['load']>>) {
+        let areas: BusinessArea[] = []
+        let businessAreaLoadFailed = false
+        try {
+            areas = await this.xperts.repository.manager.getRepository(BusinessArea).find({
+                where: {
+                    tenantId: row.tenantId,
+                    organizationId: row.organizationId ?? IsNull()
+                },
+                order: { name: 'ASC' },
+                take: 500
+            })
+        } catch {
+            businessAreaLoadFailed = true
+        }
+        const environments = row.workspaceId
+            ? await this.environments.findAll({
+                  where: [
+                      { workspaceId: row.workspaceId, isArchived: false },
+                      { workspaceId: row.workspaceId, isArchived: IsNull() }
+                  ],
+                  order: { name: 'ASC' },
+                  take: 500
+              })
+            : { items: [] }
+        return {
+            revision: draftRevision(row),
+            version: row.version ?? null,
+            latest: row.latest === true,
+            hasDraft: !!row.draft,
+            pending: !!row.options?.pendingPublication,
+            archived: row.active === false,
+            environmentId: row.environmentId ?? null,
+            businessAreaId: row.businessAreaId ?? null,
+            releaseNotes: row.releaseNotes ?? '',
+            marketplace: row.marketplace ?? null,
+            marketplaceEnabled: toggleFeatures.FEATURE_XPERT_MARKETPLACE === true,
+            technical: deriveXpertMarketplaceTechnicalProfile(editableDraft(row)),
+            environments: environments.items.flatMap((environment) =>
+                environment.id ? [{ id: environment.id, name: environment.name }] : []
+            ),
+            businessAreaLoadFailed,
+            businessAreas: areas.flatMap((area) =>
+                area.id ? [{ id: area.id, name: area.name, parentId: area.parentId ?? null }] : []
+            ),
+            versions: await this.xperts.allVersions(row.id)
+        }
+    }
+
     async action(ctx: XpertResolvedViewHostContext, key: string, input: unknown) {
         const row = await this.load(ctx)
         const id = row.id
+        if (key === 'commands') {
+            const profile = commandProfileInput.parse(input) as TXpertCommandProfile
+            const validated = await this.promptWorkflows.validateCommandProfile(row.workspaceId, profile)
+            await this.xperts.updateDraft(id, {
+                team: { commandProfile: validated }
+            })
+            return { saved: true as const }
+        }
         if (key === 'templateSetupUpdate') {
             return this.commands.execute(new AssistantTemplateSetupCommand(id, templateSetupUpdateSchema.parse(input)))
         }
@@ -402,12 +581,32 @@ export class AssistantSettingsService {
             const body = toolsInput.parse(input)
             return this.graph.tools(id, body.provider, body.options)
         }
-        if (key === 'publish' || key === 'resume') {
+        if (key === 'publish') {
+            const body = publicationInput.parse(input)
+            checkDraftRevision(row, body.revision)
+            if (!row.draft || row.options?.pendingPublication) invalid()
+            const marketplace = parseXpertPublishMarketplaceInput(body.marketplace)
+            const result = await this.commands.execute<XpertPublishCommand, IXpert>(
+                new XpertPublishCommand(
+                    id,
+                    body.newVersion ?? false,
+                    body.environmentId,
+                    body.releaseNotes ?? t('server-ai:AssistantSettingsReleaseNotes'),
+                    marketplace,
+                    body.businessAreaId,
+                    false,
+                    undefined,
+                    undefined,
+                    body.revision
+                )
+            )
+            return { published: true as const, version: result?.version ?? null }
+        }
+        if (key === 'resume') {
             const body = z.object({ revision }).strict().parse(input)
             checkDraftRevision(row, body.revision)
-            if (key === 'resume' ? !row.options?.pendingPublication : !row.draft || !!row.options?.pendingPublication)
-                invalid()
-            await this.commands.execute(
+            if (!row.options?.pendingPublication) invalid()
+            const result = await this.commands.execute<XpertPublishCommand, IXpert>(
                 new XpertPublishCommand(
                     id,
                     false,
@@ -415,13 +614,44 @@ export class AssistantSettingsService {
                     t('server-ai:AssistantSettingsReleaseNotes'),
                     undefined,
                     undefined,
-                    key === 'resume',
-                    key === 'resume' ? row.version : undefined,
+                    true,
+                    row.version,
                     undefined,
                     body.revision
                 )
             )
-            return { published: true }
+            return { published: true as const, version: result?.version ?? null }
+        }
+        if (key === 'setLatest') {
+            const body = publicationVersionAction.parse(input)
+            const target = await this.xperts.findOne(body.versionId)
+            if (
+                target.tenantId !== row.tenantId ||
+                target.organizationId !== row.organizationId ||
+                target.workspaceId !== row.workspaceId ||
+                target.type !== row.type ||
+                target.slug !== row.slug ||
+                target.active === false
+            )
+                throw new ForbiddenException()
+            await this.xperts.assertCanAuthorById(target.id)
+            await this.xperts.setAsLatest(target.id)
+            return { latest: target.id }
+        }
+        if (key === 'deleteVersion') {
+            const body = publicationVersionAction.parse(input)
+            const target = await this.xperts.findOne(body.versionId)
+            if (
+                target.tenantId !== row.tenantId ||
+                target.organizationId !== row.organizationId ||
+                target.workspaceId !== row.workspaceId ||
+                target.type !== row.type ||
+                target.slug !== row.slug ||
+                target.latest
+            )
+                throw new ForbiddenException()
+            await this.commands.execute(new XpertDeleteCommand(target.id))
+            return { deleted: true as const, current: target.id === row.id }
         }
         if (key !== 'save' || row.options?.pendingPublication) invalid()
         const body = save.parse(input)

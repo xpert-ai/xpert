@@ -38,6 +38,7 @@ export function ChatPanel({
   onConversationRead,
   onOpenConversation,
   onOpenWorkbench,
+  onCloseWorkbench,
   organizationId,
   preferencesKey,
   onRuntimeScope,
@@ -69,6 +70,7 @@ export function ChatPanel({
   onConversationRead: (botId: string, threadId: string | null) => void
   onOpenConversation: (action: OpenConversationAction) => void
   onOpenWorkbench: (target: import('./workbench-entry').WorkbenchNavigation) => Promise<boolean>
+  onCloseWorkbench?: () => Promise<boolean>
   onHistoryUpdate?: (visit: string, parameters: NonNullable<DesktopWorkbenchTarget['parameters']>) => void
   authority?: DesktopWorkbenchTarget
   onNavigateSession?: (
@@ -282,6 +284,7 @@ export function ChatPanel({
               source: () => workbenchTargetRef.current?.source,
               projectEntry: () => (projectContext ? { ...projectContext, assistantId: activeAssistant } : undefined),
               sourceAssistantId: () => workbenchTargetRef.current?.assistantId,
+              ...(onCloseWorkbench ? { closeWorkbench: () => onCloseWorkbench() } : {}),
               connect: (request) => connectRef.current(request)
             },
             (action) => openConversationRef.current(action),

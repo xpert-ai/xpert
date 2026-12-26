@@ -45,7 +45,7 @@ Assistant、Integration 和 Client 在签发时准备技术账号。轮换密钥
 
 ## Client Secret、插件和异步执行
 
-使用 API Key 签发的 Client Secret 通过密钥 ID 引用原凭据。每次认证会检查原密钥的有效期、撤销状态和账号，沿用原范围。会话的业务用户在签发时确定。其他类型的 Client Secret 按各自的授权来源校验。详见 [ChatKit 第三方接入](/zh-Hans/guides/chatkit-third-party-integration)。
+使用 API Key 签发的 Client Secret 通过密钥 ID 引用原凭据。每次认证会检查原密钥的有效期、撤销状态和账号，沿用原范围。会话的业务用户在签发时确定。其他类型的 Client Secret 按各自的授权来源校验。详见 [ChatKit 第三方接入](/zh-Hans/guides/business-plugins/mcp-chatkit/chatkit-third-party-integration)。
 
 插件从 `RequestContext.currentApiPrincipal()?.resourceScope` 读取资源边界。内部 Agent 派发、Webhook 和独立短期凭据可能只有执行身份和范围，没有 `apiKey`。出站 Actor Token 保留真实密钥 ID，移除 `api_key_type` 和 `api_key_entity_id`。受管队列仅保存恢复身份和范围所需的元数据，不传递密钥值。
 

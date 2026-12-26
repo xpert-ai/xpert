@@ -20,6 +20,7 @@ import { parseProjectApp } from '../../agent-plugin/projects/project-app-parser'
 import { ListAgentPluginProjectTypesQuery } from '../../agent-plugin/projects/queries/index'
 import { ListAgentPluginProjectTypesHandler } from '../../agent-plugin/projects/queries/handlers/list-project-types.handler'
 import { AgentPluginInstallationsService } from '../../agent-plugin/installations/agent-plugin-installations.service'
+import { ProjectPipelineBindingEntity, ProjectPipelineDefinitionEntity } from '../pipeline/persistence/pipeline.entity'
 
 const ref = { applicationKey: '@example/automotive:cases', projectTypeKey: 'case' }
 const desired = { name: 'Automotive Case', status: 'active' as const }
@@ -59,6 +60,12 @@ function fixture(queryBus?: QueryBus, title: I18nText = definition.projectTypes[
     const installations = Object.assign({} as Repository<PluginApplicationInstallation>, {
         findOneBy: jest.fn().mockResolvedValue(null)
     })
+    const pipelineBindings = Object.assign({} as Repository<ProjectPipelineBindingEntity>, {
+        findOneBy: jest.fn().mockResolvedValue(null)
+    })
+    const pipelineDefinitions = Object.assign({} as Repository<ProjectPipelineDefinitionEntity>, {
+        findOneBy: jest.fn().mockResolvedValue(null)
+    })
     const access = Object.assign({} as XpertProjectAccessService, {
         assertCanRead: jest.fn(),
         assertCanUseXpert: jest.fn()
@@ -66,8 +73,27 @@ function fixture(queryBus?: QueryBus, title: I18nText = definition.projectTypes[
     const xperts = Object.assign({} as PublishedXpertAccessService, {
         getAccessiblePublishedXpert: jest.fn().mockResolvedValue(xpert)
     })
-    const service = new XpertProjectTypeService(registry, installations, access, xperts, plugins, queryBus)
-    return { service, registry, provider, plugins, access, xperts, installations }
+    const service = new XpertProjectTypeService(
+        registry,
+        installations,
+        access,
+        xperts,
+        plugins,
+        queryBus,
+        pipelineBindings,
+        pipelineDefinitions
+    )
+    return {
+        service,
+        registry,
+        provider,
+        plugins,
+        access,
+        xperts,
+        installations,
+        pipelineBindings,
+        pipelineDefinitions
+    }
 }
 
 describe('project creation from the installed application', () => {
@@ -863,6 +889,66 @@ describe('application Project types', () => {
         expect(access.assertCanUseXpert).toHaveBeenCalledWith('project', 'assistant')
         access.assertCanRead.mockRejectedValue(new Error('Forbidden'))
         await expect(service.entry(ref, { projectId: 'project', xpertId: 'assistant' })).rejects.toThrow('Forbidden')
+    })
+    it('resolves a declared launch Assistant and view from the saved Project pipeline binding', async () => {
+        const f = fixture()
+        const application = f.plugins[0].instance?.meta?.targetAppMeta as {
+            xpert: { marketplace: { contents: object[] } }
+        }
+        const app = application.xpert.marketplace.contents[0] as {
+            appConfig?: { assistantSuite?: { standaloneAssistants?: { key: string }[] } }
+            projectTypes?: object[]
+            projectPipelines?: unknown
+        }
+        app.projectTypes = [{ key: 'case', title: 'Case', binding: { kind: 'project' } }]
+        app.appConfig = { assistantSuite: { standaloneAssistants: [{ key: 'solo' }] } }
+        Object.assign(app, {
+            projectPipelines: {
+                scenarios: [
+                    {
+                        sopKey: 'case.close@1',
+                        title: { en_US: 'Close' },
+                        launchAssistant: { memberKey: 'solo', viewKey: 'finance__finance-workbench' },
+                        targets: [{ contributionKey: 'finance', templateRef: 'case.close@1.0.0' }]
+                    }
+                ],
+                entrypoints: [{ assistant: { memberKey: 'solo' }, projectTypeKey: 'case', sopKeys: ['case.close@1'] }]
+            }
+        })
+        await expect(f.service.resolve(ref)).resolves.toMatchObject({
+            binding: { kind: 'project' },
+            setupDirectory: { scenarios: [{ launchAssistant: { viewKey: 'finance__finance-workbench' } }] }
+        })
+        const installation = {
+            id: 'installation',
+            tenantId: 'tenant',
+            organizationId: 'org',
+            status: 'ready',
+            resourceRefs: { 'role:solo': 'solo' }
+        }
+        f.access.assertCanRead.mockResolvedValue({
+            project: { ...ref, id: 'project', applicationInstallationId: installation.id },
+            role: 'member'
+        })
+        f.installations.findOneBy.mockResolvedValue(installation)
+        f.pipelineBindings.findOneBy.mockResolvedValue({
+            definitionId: 'definition',
+            configuration: { templateRef: 'case.close@1.0.0' }
+        })
+        f.pipelineDefinitions.findOneBy.mockResolvedValue({ templateKey: 'case.close', version: '1.0.0' })
+        f.xperts.getAccessiblePublishedXpert.mockResolvedValue({
+            id: 'solo',
+            slug: 'solo-assistant',
+            organizationId: 'org'
+        })
+        await expect(f.service.entryForProject('project')).resolves.toEqual({
+            kind: 'assistant',
+            xpertId: 'solo',
+            slug: 'solo-assistant',
+            projectId: 'project',
+            viewKey: 'finance__finance-workbench'
+        })
+        expect(f.access.assertCanUseXpert).toHaveBeenCalledWith('project', 'solo')
     })
     it('only reads explicit typed contributions from the xpert target', () => {
         expect(projectApplicationDefinitions({ 'data-xpert': { marketplace: { contents: [definition] } } })).toEqual([])

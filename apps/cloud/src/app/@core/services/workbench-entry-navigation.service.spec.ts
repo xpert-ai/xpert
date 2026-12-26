@@ -112,11 +112,11 @@ describe('notification workbench navigation', () => {
     })
     const service = TestBed.inject(WorkbenchEntryNavigation)
     post.mockReturnValue(of({ organizationId: id, projectId: id, assistant: { id, name: 'Audit' }, view }))
-    expect(await service.open(input)).toBe(true)
+    expect(await service.open(input, { layout: 'maximized' })).toBe(true)
     expect(setViewState).toHaveBeenCalledWith(
       view.viewKey,
       { selectionId: view.selectionId, parameters: view.parameters },
-      expect.objectContaining({ menu: true })
+      expect.objectContaining({ menu: true, layout: 'maximized' })
     )
     expect(await service.open(input)).toBe(false)
     post.mockReturnValueOnce(throwError(() => new Error('revoked')))
@@ -124,8 +124,15 @@ describe('notification workbench navigation', () => {
     expect(setViewState).toHaveBeenCalledTimes(2)
     expect(navigate).not.toHaveBeenCalled()
     store.organizationId = null
-    expect(await service.open(input)).toBe(true)
-    expect(navigate).toHaveBeenCalledWith(['/chat/x', id, 'p', id, 'c'], expect.anything())
+    expect(await service.open(input, { layout: 'maximized' })).toBe(true)
+    expect(navigate).toHaveBeenCalledWith(['/chat/x', id, 'p', id, 'c'], {
+      queryParams: {
+        view: view.viewKey,
+        viewLayout: 'maximized',
+        viewSelection: view.selectionId,
+        viewParameters: JSON.stringify(view.parameters)
+      }
+    })
     expect(setViewState).toHaveBeenCalledTimes(2)
   })
   it('retains Project scope for generic business Views and rejects unavailable View responses', async () => {

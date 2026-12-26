@@ -43,6 +43,8 @@ const actions = [
     'save',
     'publish',
     'resume',
+    'setLatest',
+    'deleteVersion',
     'preferences',
     'connection',
     'tools',
@@ -51,7 +53,8 @@ const actions = [
     'templateSync',
     'templateUpgradeApply',
     'templateUpgradeResume',
-    'templateUpgradeRollback'
+    'templateUpgradeRollback',
+    'commands'
 ]
 
 @ViewExtensionProvider(SETTINGS_PROVIDER)
@@ -99,6 +102,7 @@ export class AssistantSettingsViewProvider implements IXpertViewExtensionProvide
                     { key: 'workbench.content.status' },
                     { key: 'assistant_settings_published' },
                     { key: 'assistant_settings_open' },
+                    { key: 'assistant_settings_close' },
                     { key: 'assistant_settings_target' },
                     { key: 'workbench.host.action' }
                 ]

@@ -18,11 +18,17 @@ const workspace = z.object({
             .object({
                 target: z.literal('project.application'),
                 projectId: z.string().uuid(),
-                pipelineInstanceId: z.string().uuid(),
-                pipelineRoundId: z.string().uuid(),
-                pipelineNodeId: z.string().uuid()
+                pipelineInstanceId: z.string().uuid().optional(),
+                pipelineRoundId: z.string().uuid().optional(),
+                pipelineNodeId: z.string().uuid().optional()
             })
             .strict()
+            .superRefine((value, ctx) => {
+                const focus = [value.pipelineInstanceId, value.pipelineRoundId, value.pipelineNodeId]
+                if (focus.some(Boolean) && focus.some((item) => !item)) {
+                    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Pipeline focus must be complete' })
+                }
+            })
     ])
 })
 

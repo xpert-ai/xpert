@@ -1,0 +1,141 @@
+---
+title: '智能体中间件'
+---
+
+Agent Middleware 用于在不改动核心编排逻辑的前提下，为智能体生命周期注入横切能力。
+
+## 核心模型
+
+- `IAgentMiddlewareStrategy`：每个 provider 的策略接口。
+- `createMiddleware`：创建具体中间件实例。
+- 元数据：名称、国际化文案、图标、配置 Schema。
+- 工作流接线：将 middleware 节点连接到 Agent，并按顺序执行。
+
+## 生命周期钩子
+
+| 钩子            | 触发时机             | 常见用途                 |
+| --------------- | -------------------- | ------------------------ |
+| `beforeAgent`   | Agent 启动前，仅一次 | 初始化状态、注入系统提示 |
+| `beforeModel`   | 每次模型调用前       | 上下文整理、动态注入工具 |
+| `afterModel`    | 模型返回后           | 日志记录、参数修正       |
+| `afterAgent`    | Agent 完成后         | 结果落库、资源清理       |
+| `wrapModelCall` | 包裹模型调用         | 重试、缓存、防护策略     |
+| `wrapToolCall`  | 包裹工具调用         | 鉴权、限流、后处理       |
+
+## ChatKit 工具调用详情与字段白名单
+
+普通工具默认在 Bosi 和 ChatKit 对话中展示调用输入、返回值和错误。要指定参与者可见的字段，在服务端工具的注册选项中设置 `metadata.publicToolPresentation`。`@XpertTool` 装饰器和 LangChain 的 `tool()` 都支持这个位置。`tool` 必须与注册的 `name` 完全一致。
+
+以售后工具 `order_aftercare_finalize` 为例，在已有的 `@XpertTool({ ... })` 中加入 `metadata: { publicToolPresentation: aftercarePresentation }`。下面的白名单只展示输入中的证据编号、成功结果中的状态和阶段，以及一条给用户看的错误提示。
+
+```ts
+import type { PublicToolPresentation } from '@xpert-ai/contracts'
+import { z } from 'zod/v3'
+
+const visibleInput = z.object({ evidenceIds: z.array(z.string()) })
+const visibleResult = z.object({ status: z.literal('business_accepted'), step: z.literal('aftercare') })
+
+const aftercarePresentation = {
+  tool: 'order_aftercare_finalize',
+  input(args) {
+    const parsed = visibleInput.safeParse(args)
+    return parsed.success ? parsed.data : undefined
+  },
+  output(content) {
+    const value = typeof content === 'string' ? JSON.parse(content) : content
+    const parsed = visibleResult.safeParse(value)
+    return parsed.success ? parsed.data : undefined
+  },
+  error: () => '售后判断提交失败。'
+} satisfies PublicToolPresentation
+```
+
+例如，输入包含 `assessment` 和 `evidenceIds` 时，展开工具行只会看到 `{"evidenceIds":["INS-1201"]}`。工具仍收到完整输入，模型仍收到完整结果。装饰器工具返回的普通业务对象会被序列化为 JSON 字符串，因此示例先解析 `content`，再挑选输出字段。
+
+| 配置                                        | 对话中的表现                                                                                     |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 省略 `publicToolPresentation`               | 普通工具按默认规则展示详情，常见凭据字段会脱敏。                                                 |
+| 只声明部分回调                              | 只展示已声明阶段的返回值。`input` 和 `output` 返回可公开的 JSON 值，`error` 返回可公开的字符串。 |
+| 只写 `{ tool: 'order_aftercare_finalize' }` | 保留工具调用行，隐藏全部输入、输出和错误详情。                                                   |
+
+回调在服务端同步执行。回调返回 `undefined`、抛错或生成超限预览时，该阶段的详情会省略。更新并加载工具后，新调用的实时消息与历史回看都使用生成时的展示值。已保存的旧消息保留原记录。
+
+## 交互工具与调用标题
+
+当一个工具通过 `op` 承担多种查询时，可在 `metadata.toolDisplay` 中设置 `ToolDisplayDeclaration`。`tool` 与注册名保持一致，`title(publicInput)` 根据参与者可见的操作标识返回本地化标题。若使用输入白名单，应保留可公开的操作标识。字段不可见或无法识别时，返回 `undefined`。避免用记录名称、用户原文和内部标识构造标题。
+
+Finance 将同一工具的 `overview` 和 `receivables` 分别展示为「查询经营概览」和「查询客户欠款」。等待选择期间沿用原工具调用标识。标题只影响展示，不会增加一次模型调用。
+
+根据任务选择[普通提问](/zh-Hans/guides/business-plugins/message-components/runtime-user-input)、[模型生成的交互卡](/zh-Hans/guides/business-plugins/message-components/widgets-middleware)或[业务工具内等待](/zh-Hans/guides/business-plugins/message-components/blocking-widget-interaction)。选择结果进入历史后，可在 `wrapModelCall` 提供经过校验的定位信息，让模型自行填写参数。完整比较见[对话中收集业务上下文](/zh-Hans/guides/business-plugins/message-components/conversation-context-input)。
+
+## MCP App 视图工具
+
+需要让 Assistant 操作当前聊天中已打开的 MCP App 时，可配置 `McpAppToolsMiddleware`（“当前应用视图工具”）。它暴露 `mcp_app_tools_list` 和 `mcp_app_tool_call`，复用 `ClientToolMiddleware` 的客户端执行与恢复机制，由 ChatKit 定位视图、取得审批并调用 iframe 内的工具。
+
+用途、启用条件、与 WebMCP 的区别及完整前后端时序见 [MCP App 视图工具](./mcp-app-tools)。
+
+## 平台知识库能力
+
+Agent middleware 可以通过 runtime capability 使用平台知识库，而不是直接依赖知识库 controller。通用能力包括：
+
+- `list`：列出当前 workspace 可用知识库。
+- `search`：按 query、知识库 ID、`k`、分数阈值、metadata filter 和可选 retrieval 设置检索 chunk。
+- `writeChunk`：向知识库写入由 Agent 或业务插件管理的文本 chunk。
+- `deleteChunks`：按 `writeKey` 或 `writeKeyPrefix` 删除由 Agent 或业务插件写入的 chunk。
+
+`writeChunk` 会把内容写入一个系统托管文档下的 chunk。业务 metadata 存在 chunk metadata 上，因此 `search` 的 metadata filter 会同时匹配文档 metadata 和 chunk metadata；命中后再用 `documentId` 或 `chunkId` 限定向量检索范围。这样业务插件可以安全使用类似 `{ documentType: 'bom-product-profile' }` 的 filter，而不要求系统托管文档本身带同样 metadata。
+
+检索模式建议：
+
+- 不传 `retrieval` 时，使用知识库自身保存的检索设置，例如 `vector`、`graph` 或 `hybrid`。
+- 业务插件只在确实需要覆盖知识库默认行为时传 `retrieval.mode`。
+- `graph` / `hybrid` 依赖 GraphRAG 状态。调用方需要在 trace 或 warning 中记录实际模式、fallback 和图谱状态，避免把知识库原始召回分误认为业务最终分。
+
+写入和删除建议：
+
+- 为每类业务数据设计稳定 `writeKey` 前缀，例如 `domain:indexVersion:entityId:`。
+- 重复索引同一业务实体前，先用 `deleteChunks({ writeKeyPrefix })` 清理旧 chunk，再写入新 chunk。
+- 删除业务实体时同步清理对应前缀的知识库 chunk，避免已删除业务数据继续被召回。
+
+## Workspace 文件 Runtime Capability
+
+Agent middleware 需要读取 sandbox 工具产物时，应使用 `platform.workspace.files` runtime capability，而不是在插件里直接 `fs.readFile('/workspace/...')`。
+
+```ts
+import { createHash } from 'node:crypto'
+import { WorkspaceFilesRuntimeCapability } from '@xpert-ai/plugin-sdk'
+
+const workspaceFiles = context.runtime.capabilities.require(WorkspaceFilesRuntimeCapability)
+const file = await workspaceFiles.readRuntimeBuffer({ path: '/workspace/report.docx' })
+const sha256 = createHash('sha256').update(file.buffer).digest('hex')
+
+await outboundQueue.enqueueFile(integration, {
+  type: 'file',
+  uuid,
+  contactId,
+  filePath: file.filePath,
+  fileRef: file.reference,
+  fileName: file.name,
+  mimeType: file.mimeType,
+  size: file.size ?? file.buffer.length,
+  sha256
+})
+```
+
+能力规则：
+
+- `readRuntimeBuffer()` 接受 `/workspace/a.docx`、`a.docx`、`./a.docx` 或平台 portable reference。
+- 当前 Agent runtime 会自动绑定 `tenantId`、`userId`、`projectId` / `xpertId` 和 workspace root。
+- 返回的 `file.reference` 是可持久化引用，适合放入队列、回调或异步任务；队列中只保存 `reference`、`size`、`sha256` 等校验信息。
+- `writeRuntimeBuffer()` 用于把插件生成的 bytes 写回当前 workspace，并返回同样可持久化的 reference。
+
+这样业务 middleware 只处理业务文件，不需要知道 Volume 根目录、Docker bind mount 或 `/workspace` 到 `/sandbox` 的映射。
+
+应用内部状态使用同一能力的 `appData({ pluginName, requireUserIsolation: true })` API，将插件命名空间绑定到已授权 Assistant Volume，并获得原子写入与共享文件系统锁。普通文件 API 不能访问 `.apps`。作用域、并发、持久存储配置和 Meetings 示例见 [Assistant 应用数据](./volume-workspace-architecture#assistant-应用数据)。
+
+## 最佳实践
+
+- 保持 hook 幂等，避免重型阻塞逻辑。
+- 用 `stateSchema` 明确持久化状态结构。
+- 在 wrapper 中优先调用传入 `handler`，再叠加自定义逻辑。
+- 将日志、审计、缓存、限流拆分为独立中间件，按顺序组合。

@@ -27,7 +27,10 @@ const scenario = z
     sopKey,
     title: label,
     launchAssistant: z
-      .union([z.object({ primary: z.literal(true) }).strict(), z.object({ memberKey: key }).strict()])
+      .union([
+        z.object({ primary: z.literal(true), viewKey: key.optional() }).strict(),
+        z.object({ memberKey: key, viewKey: key.optional() }).strict()
+      ])
       .optional(),
     targets: z.array(target).max(32)
   })

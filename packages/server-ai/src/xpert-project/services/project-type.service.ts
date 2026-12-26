@@ -50,6 +50,7 @@ import { parseResourceCard } from '@xpert-ai/contracts'
 import { pipelineEntryFocus } from '../pipeline/queries/pipeline-entry-focus'
 import { QueryBus } from '@nestjs/cqrs'
 import { ListAgentPluginProjectTypesQuery, type InstalledProjectType } from '../../agent-plugin/projects/queries/index'
+import { ProjectPipelineBindingEntity, ProjectPipelineDefinitionEntity } from '../pipeline/persistence/pipeline.entity'
 
 type EntryFocus = { projectId?: string; xpertId?: string; pipelineNodeId?: string }
 type OtherAssistant = { kind: 'other-assistant' }
@@ -75,7 +76,13 @@ export class XpertProjectTypeService {
         private readonly access: XpertProjectAccessService,
         private readonly xperts: PublishedXpertAccessService,
         @Optional() @Inject(LOADED_PLUGINS) private readonly plugins: LoadedPluginRecord[] = [],
-        @Optional() private readonly queryBus?: QueryBus
+        @Optional() private readonly queryBus?: QueryBus,
+        @Optional()
+        @InjectRepository(ProjectPipelineBindingEntity)
+        private readonly pipelineBindings?: Repository<ProjectPipelineBindingEntity>,
+        @Optional()
+        @InjectRepository(ProjectPipelineDefinitionEntity)
+        private readonly pipelineDefinitions?: Repository<ProjectPipelineDefinitionEntity>
     ) {}
 
     /** Resolve types from effective loaded plugins, retaining provenance for provider validation. */
@@ -586,6 +593,13 @@ export class XpertProjectTypeService {
         if (type.binding.kind === 'project') {
             if (input.pipelineNodeId)
                 throw new NotFoundException(t('server-ai:Error.ProjectApplicationEntryUnavailable'))
+            if (project) {
+                const launch = await this.launchAssistantEntry(type, project)
+                if (launch) {
+                    if (hostId && hostId !== launch.xpertId) return { kind: 'other-assistant' }
+                    return launch
+                }
+            }
             return { kind: 'project', projectId: input.projectId, projectType: ref }
         }
         const classification = project ?? (await this.classification(ref))
@@ -640,6 +654,58 @@ export class XpertProjectTypeService {
             viewKey: selection.viewKey,
             selectionId: selection.selectionId,
             ...(selection.parameters ? { parameters: selection.parameters } : {})
+        }
+    }
+
+    /** Resolve an application's declared business entry from its saved pipeline binding. */
+    private async launchAssistantEntry(
+        type: RegisteredType,
+        project: XpertProject
+    ): Promise<Extract<XpertProjectEntry, { kind: 'assistant' }> | undefined> {
+        const directory = type.setupDirectory
+        if (
+            !directory ||
+            !project.applicationInstallationId ||
+            !this.pipelineBindings ||
+            !this.pipelineDefinitions ||
+            type.binding.kind !== 'project'
+        )
+            return
+        const scope = {
+            projectId: project.id,
+            tenantId: RequestContext.currentTenantId(),
+            organizationId: RequestContext.getOrganizationId() ?? IsNull()
+        }
+        const binding = await this.pipelineBindings.findOneBy(scope)
+        if (!binding) return
+        const definition = await this.pipelineDefinitions.findOneBy({ ...scope, id: binding.definitionId })
+        if (!definition) return
+        if (`${definition.templateKey}@${definition.version}` !== binding.configuration.templateRef) return
+        const matches = directory.scenarios.filter((scenario) =>
+            scenario.targets.some((target) => target.templateRef === binding.configuration.templateRef)
+        )
+        if (matches.length !== 1) return
+        const launcher = matches[0].launchAssistant
+        if (!launcher?.viewKey) return
+        const installation = await this.installations.findOneBy({
+            id: project.applicationInstallationId,
+            tenantId: scope.tenantId,
+            organizationId: RequestContext.getOrganizationId() ?? IsNull(),
+            status: 'ready'
+        })
+        if (!installation) return
+        const xpertId =
+            'primary' in launcher ? installation.xpertId : installation.resourceRefs?.['role:' + launcher.memberKey]
+        if (!xpertId) return
+        const assistant = await this.xperts.getAccessiblePublishedXpert(xpertId)
+        if ((assistant.organizationId ?? null) !== (RequestContext.getOrganizationId() ?? null)) return
+        await this.access.assertCanUseXpert(project.id, assistant.id)
+        return {
+            kind: 'assistant',
+            xpertId: assistant.id,
+            slug: assistant.slug,
+            projectId: project.id,
+            viewKey: launcher.viewKey
         }
     }
 }

@@ -29,6 +29,8 @@ import { PublishedAgentContextHandler } from './published-agent/published-agent-
 import { GetAccessiblePublishedXpertHandler } from './published-agent/get-accessible-published-xpert.query'
 import { AssistantSharingModule } from './sharing/sharing.module'
 import { AssistantSettingsManagementService } from './assistant-settings/management.service'
+import { AssistantEnvironmentViewProvider } from './assistant-environment/environment-view.provider'
+import { AssistantEnvironmentViewService } from './assistant-environment/environment-view.service'
 import { AssistantSharingController } from './sharing/sharing.controller'
 import { TemplateAuthoring } from './template-lifecycle/template-authoring'
 import { XpertPublicationPersistence } from './publication/publication-persistence'
@@ -211,6 +213,8 @@ import { ViewCapabilityStrategyRegistry } from '../view-extension/view-capabilit
         ReceiptProvider,
         AssistantSettingsAccessPolicy,
         AssistantSettingsViewProvider,
+        AssistantEnvironmentViewProvider,
+        AssistantEnvironmentViewService,
         AssistantSettingsManagementService,
         AssistantSettingsService,
         SettingsGraphService,

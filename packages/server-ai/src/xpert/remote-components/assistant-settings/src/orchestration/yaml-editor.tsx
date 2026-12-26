@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button } from '@xpert-ai/shadcn-ui'
+import { Button, Textarea } from '@xpert-ai/shadcn-ui'
 import { z } from 'zod'
 import { load, action } from '../model'
 import { useText } from '../i18n'
@@ -87,7 +87,7 @@ export function YamlEditor({
             </div>
             <div className="flex min-h-0 flex-1 gap-3">
                 {comparison !== undefined && (
-                    <textarea
+                    <Textarea
                         aria-label={t('savedVersion')}
                         className="min-w-0 flex-1 resize-none rounded-xl bg-muted p-4 font-mono text-xs leading-5"
                         readOnly
@@ -95,7 +95,7 @@ export function YamlEditor({
                         wrap="off"
                     />
                 )}
-                <textarea
+                <Textarea
                     aria-label={t('yamlSource')}
                     spellCheck={false}
                     wrap="off"

@@ -1,0 +1,82 @@
+---
+title: 'Collect business context in chat'
+description: 'Choose how a plugin gathers missing inputs, waits for a decision and reuses a verified scope in follow-up questions.'
+---
+
+“Show me the November operating summary” identifies an operation and a period. The Assistant may still need a ledger. Before choosing a UI, ask **can the current tool finish without this decision, and who can verify the answer?** These questions determine where execution should wait and which record to trust.
+
+## Choose by user intent
+
+| User need                                                                            | Entry point                                                                                                         | What the user action does                                                                    |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Ask about a record already selected in a workbench                                   | Quote to chat                                                                                                       | Adds a reference to the draft. The model receives it when the user sends it                  |
+| Change only the month or metric in the same private chat                             | Verified receipts in visible message history                                                                        | The model supplies the new arguments without asking for the same scope again                 |
+| Fill in a goal, date, budget or a few other fields                                   | [Runtime user input](/en/guides/business-plugins/message-components/runtime-user-input)                             | An answer near the composer resumes the run with a clarification result                      |
+| Adjust a suggestion or choose among generated options                                | [Generated A2UI](/en/guides/business-plugins/message-components/widgets-middleware) with `agentActions`             | Sends new user input to the thread. It can queue during an active run                        |
+| Search, page through results, change business state or select a project in a message | [Server-backed widget](/en/guides/business-plugins/message-components/chatkit-message-widgets) with `serverActions` | A handler processes the action. The domain service or wait mechanism determines continuation |
+| Open a host dialog such as a sign-in window                                          | An existing host A2UI `onAction` callback                                                                           | The host opens the UI and the server checks the outcome. A click alone sends no model input  |
+| Complete a business tool that still needs an authorized object                       | [Blocking A2UI](/en/guides/business-plugins/message-components/blocking-widget-interaction)                         | An inline card waits for confirmation or cancellation and resumes the same tool call         |
+| Interact with a canvas, editable grid, map or existing HTML application              | [MCP App](/en/guides/business-plugins/mcp-chatkit/mcp-app-tools)                                                    | The App can update context, send a message or continue after a completed tool                |
+| Ask the Assistant to read a live selection inside an open App                        | [MCP App view tools](/en/guides/business-plugins/mcp-chatkit/mcp-app-tools)                                         | After user confirmation the view returns its current result to the Agent                     |
+| Refresh, open or request a review of an already published resource                   | [ResourceCard actions](/en/guides/business-plugins/message-components/resource-card-actions)                        | Validates the original card, resource and revision                                           |
+
+**A2UI describes the interface. Action declarations route clicks. The wait mechanism determines where execution resumes.** A single ledger picker combines A2UI, `serverActions` and `BlockingWidgetMiddleware`. Only the last of these suspends an unfinished business tool. Avoid declaring one button in both `agentActions` and `serverActions`. For example, workspace MCP uses `mcp.access.login` for the host sign-in UI. Custom names require a host implementation. A card declaration alone cannot add a capability.
+
+## Start with what the user already knows
+
+### A record is open in the workbench
+
+Finance can restore a ledger and period from host-managed `viewState`. Opening a tab or changing pages does not send that choice to the model.
+
+When the user selects **Quote to chat**, the Finance View action `quote` verifies the record and produces a reference. The view checks that the selection is still current, then invokes `assistant.composer.append_references` to append it to the draft. The user can inspect and send it. The tool resolves it again under the current identity. Other plugins can use the same host command with their own domain references. Keep business defaults out of ChatKit.
+
+### The user already confirmed a scope in this private thread
+
+Give the model the **actual read receipt**. The initial call may contain only a suggested month, and the picker may change it. Earlier arguments, candidate lists and comparison columns cannot establish what the user finally queried.
+
+| Conversation                                | Model input and tool result                                                                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| “Show the November 2026 operating summary.” | The model calls `overview`. If the ledger is ambiguous, the call pauses. Confirming ledger A for November returns the effective scope and amounts |
+| “Now check October.”                        | The model keeps the same `book` and passes `period: "2026-10"`. The new receipt identifies October                                                |
+| “How much does each customer owe?”          | The model switches to `receivables` for ledger A in October, even though the first picker showed November                                         |
+| “Switch companies.”                         | Ask for a selection if the new company is ambiguous. The old scope cannot identify the new target                                                 |
+
+Finance records a picker decision in `userSelection` and the actual ledger, period and revision of each successful read in `followUp`. Both are plugin fields. The platform needs no ledger-specific state.
+
+1. In `wrapModelCall`, inspect only messages visible to this model in this thread. Match the role’s tool name, call ID and successful receipt. Do not infer trusted references from pasted text.
+2. If the previous turn has one unambiguous scope, supply only the locators immediately before the current question in the model input. Leave the original question and persisted messages intact. Subsequent model calls in the same turn can use the actual result of that turn.
+3. Let the model interpret explicitly changed fields, choose a tool, correct its arguments or ask a question. The backend checks identity, appointment, object access and period on every read. Check the revision when a specific snapshot is required.
+4. Never infer an uncertain choice from an old summary in a group, event, pipeline, new thread or truncated history, or after cancellation, failure or conflicting results. Report revoked access without silently switching companies.
+
+## Decide where to wait
+
+| User action                         | Before the click                                                                    | After the click                                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Pick a suggested plan               | A reply has offered options                                                         | `agentActions` creates new input. The model can reconsider the plan                                       |
+| Supply a missing object for a query | The tool has yielded a pending marker                                               | `widget_interaction` wakes the original tool. It reads the decision on the server and produces its result |
+| Edit a plan in a full application   | The entry tool succeeded and the run reached its configured `tool_after` checkpoint | The App submits a message and execution continues after the tool without replaying it                     |
+
+The project picker illustrates a domain-owned continuation. The project service validates the decision, changes the conversation’s project and schedules continuation. Its thread-wide change warrants a thread refresh. Declaring `serverActions` or returning `refresh: 'thread'` alone does not schedule a run. See [Move a conversation into a project](/en/guides/conversation-project-move).
+
+### When an MCP App fits
+
+Use an MCP App for custom HTML and JavaScript. A user can select stores on a map or drag shifts in a schedule before asking for an analysis. An App may update context with `ui/update-model-context` and send an explicit request with `ui/message`. Updating context by itself will not wake the model. For an Agent to read a live selection, the open view can expose a callable tool.
+
+Distinguish **an App sending input to the host** from **an Agent invoking a view tool**. Only the latter needs `McpAppToolsMiddleware`. When the entry tool is configured to pause after completion, check for a matching `tool_after` continuation from the host. The [MCP App guide](/en/guides/business-plugins/mcp-chatkit/mcp-app-tools) covers these conditions.
+
+A server-backed A2UI card is usually sufficient for a searchable, permission-filtered picker. For an existing application, complex local interactions or portable UI, weigh the benefits of an MCP App against packaging, sandboxing, bridge and view lifecycle costs.
+
+## Check input, authorization and evidence separately
+
+- **Input.** Selecting a ledger identifies the object. Validate form values, widget actions, App messages and model arguments. Collect credentials through a dedicated authorization flow.
+- **Authorization.** Payments and posting need appropriate permissions and approvals. Clarification, a button click or an App selection grants no such rights. MCP server elicitation also has its own limits, described in the [MCP App guide](/en/guides/business-plugins/mcp-chatkit/mcp-app-tools).
+- **Evidence.** Store a verified decision on the server. Return the actual scope and outcome from the business tool. A browser acknowledgment cannot establish business success. Read status before retrying any write with an unknown outcome.
+
+## Acceptance checks
+
+Use two synthetic records with the same display name and different owners. Compare the original message, execution trace, model-generated arguments and business receipt.
+
+- Select, edit, cancel and reload. Check for unintended user turns or duplicate execution.
+- Change the month and then only the metric. Verify both the tool arguments and actual result use the right object and most recent period.
+- Supply a different reference, start a new chat, revoke access and change a revision. Check that history cannot broaden access.
+- Test narrow layouts and different themes. For Apps also test a closed view, denied calls and a client without App support.

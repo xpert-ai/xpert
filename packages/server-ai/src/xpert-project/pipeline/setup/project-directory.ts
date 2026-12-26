@@ -3,10 +3,15 @@ import {
     projectPipelineKeySchema as key,
     projectPipelineLocaleMapSchema,
     projectPipelineRefSchema as ref,
-    type ProjectPipelineEntryAssistant
+    type ProjectPipelineEntryAssistant,
+    type ProjectPipelineLaunchAssistant
 } from '@xpert-ai/contracts'
 
 const entry = z.union([z.object({ primary: z.literal(true) }).strict(), z.object({ memberKey: key }).strict()])
+const launchEntry = z.union([
+    z.object({ primary: z.literal(true), viewKey: key.optional() }).strict(),
+    z.object({ memberKey: key, viewKey: key.optional() }).strict()
+])
 const sop = ref.refine((value) => /@[1-9][0-9]*$/.test(value))
 const directory = z
     .object({
@@ -16,7 +21,7 @@ const directory = z
                     .object({
                         sopKey: sop,
                         title: projectPipelineLocaleMapSchema(200),
-                        launchAssistant: entry.optional(),
+                        launchAssistant: launchEntry.optional(),
                         targets: z
                             .array(z.object({ contributionKey: key, templateRef: ref }).strict())
                             .min(1)
@@ -41,6 +46,10 @@ function assistant(item: z.output<typeof entry>): ProjectPipelineEntryAssistant 
     if ('memberKey' in item) return { memberKey: item.memberKey }
     throw new Error('Invalid projectPipelines assistant')
 }
+function launchAssistantValue(item: z.output<typeof launchEntry>): ProjectPipelineLaunchAssistant {
+    const ref = assistant(item)
+    return 'viewKey' in item && item.viewKey ? { ...ref, viewKey: item.viewKey } : ref
+}
 function identity(item: z.output<typeof entry>) {
     const ref = assistant(item)
     return 'primary' in ref ? 'primary' : 'role:' + ref.memberKey
@@ -58,7 +67,7 @@ export function projectDirectory(value: unknown, config: unknown, types: string[
                     path: ['projectPipelines', ...path],
                     message: 'Invalid or duplicate project setup reference'
                 })
-            const valid = (item: z.output<typeof entry>) =>
+            const valid = (item: z.output<typeof launchEntry>) =>
                 'primary' in item || ('memberKey' in item && keys.filter((key) => key === item.memberKey).length === 1)
             const names = new Set<string>()
             for (const [i, item] of scenarios.entries()) {
@@ -105,7 +114,7 @@ export function projectDirectory(value: unknown, config: unknown, types: string[
             sopKey,
             title: { ...title, en_US: title.en_US },
             targets: targets.map(({ contributionKey, templateRef }) => ({ contributionKey, templateRef })),
-            ...(launchAssistant ? { launchAssistant: assistant(launchAssistant) } : {})
+            ...(launchAssistant ? { launchAssistant: launchAssistantValue(launchAssistant) } : {})
         })),
         entrypoints: result.entrypoints.map(({ assistant: entry, projectTypeKey, sopKeys }) => ({
             assistant: assistant(entry),

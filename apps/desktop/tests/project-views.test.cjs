@@ -279,7 +279,51 @@ test('task View navigation stays within its project, resolves conversations and 
     status: 403
   })
   await assert.rejects(navigate({ target: 'assistant.project', projectId, viewKey: 'unregistered' }), { status: 403 })
+  const application = await navigate({ target: 'project.application', projectId })
+  assert.equal(application.target, 'external')
+  assert.equal(new URL(application.url).pathname, `/project/${projectId}/application`)
+  assert.equal(new URL(application.url).searchParams.get('organizationId'), organizationId)
+  await assert.rejects(navigate({ target: 'project.application', projectId, pipelineInstanceId: conversationId }), {
+    status: 400
+  })
   await assert.rejects(navigate({ target: 'url', url: 'https://untrusted.example' }), { status: 400 })
+})
+
+test('project task navigation hands an Assistant View to the top-level Workbench', async (t) => {
+  const { service } = fixture()
+  const { sessionId } = await service.openProjectView({ ...scope, viewKey: tasks })
+  t.after(() => service.closeProjectView(sessionId))
+  service.resolveWorkbenchEntry = async (target) => ({
+    ...target,
+    source: target,
+    bot: { id: target.assistantId, assistantId: target.assistantId, name: 'Finance', description: '' }
+  })
+  const viewKey = 'finance__finance-workbench'
+  const selectionId = conversationId
+  const result = await service.projectViewCommand({
+    sessionId,
+    commandKey: 'workbench.navigation.open',
+    payload: {
+      target: 'assistant.project',
+      projectId,
+      xpertId: organizationId,
+      viewKey,
+      selectionId,
+      parameters: { month: '2026-01' }
+    }
+  })
+  assert.deepEqual(result, {
+    target: 'workbench',
+    navigation: {
+      target: 'workbench.view',
+      assistantId: organizationId,
+      organizationId,
+      projectId,
+      viewKey,
+      selectionId,
+      parameters: { month: '2026-01' }
+    }
+  })
 })
 
 test('shared Files entry permits only local previews and accepts empty file uploads', async (t) => {

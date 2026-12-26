@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing'
 import { Dialog } from '@angular/cdk/dialog'
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router'
 import { BehaviorSubject, of, Subject } from 'rxjs'
-import { ChatConversationService, Store, XpertProjectService } from '@cloud/app/@core'
+import { ChatConversationService, Store, WorkbenchEntryNavigation, XpertProjectService } from '@cloud/app/@core'
 import { WORKBENCH_NAVIGATION_OPEN_COMMAND, type XpertExtensionViewManifest } from '@xpert-ai/contracts'
 import { ViewClientCommandRegistry } from '@cloud/app/@shared/view-extension/view-client-command-registry.service'
 import { XpertProjectTaskManagementComponent } from './project-task-management.component'
@@ -107,6 +107,61 @@ it('opens only a selected execution View in the current Project and never routes
     )
   }
   expect(open).toHaveBeenCalledTimes(1)
+  component.ngOnDestroy()
+})
+
+it('opens a server-resolved Project Workbench View through the authorized Assistant entry', async () => {
+  const navigate = jest.fn(),
+    open = jest.fn(async () => true),
+    paramMap = convertToParamMap({ id: 'project' }),
+    assistantId = '45123b96-3d55-4321-91d3-9123acb31380'
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: Store, useValue: { user$: of({ id: 'user' }) } },
+      { provide: Router, useValue: { navigate } },
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          queryParamMap: of(convertToParamMap({})),
+          snapshot: { paramMap, queryParamMap: convertToParamMap({}) },
+          paramMap: of(paramMap)
+        }
+      },
+      { provide: Dialog, useValue: {} },
+      { provide: ChatConversationService, useValue: {} },
+      { provide: XpertProjectService, useValue: {} },
+      { provide: WorkbenchEntryNavigation, useValue: { open } }
+    ]
+  })
+  const component = TestBed.runInInjectionContext(() => new XpertProjectTaskManagementComponent())
+  const registry = TestBed.inject(ViewClientCommandRegistry)
+  const context = {
+    hostType: 'project',
+    hostId: 'project',
+    viewKey: 'tasks',
+    manifest: {} as XpertExtensionViewManifest
+  }
+  const viewKey = 'finance__finance-workbench'
+  const target = {
+    target: 'assistant.project',
+    projectId: 'project',
+    xpertId: assistantId,
+    viewKey
+  }
+  await expect(registry.execute(WORKBENCH_NAVIGATION_OPEN_COMMAND, target, context)).resolves.toMatchObject({
+    success: true
+  })
+  expect(open).toHaveBeenCalledWith(
+    {
+      target: 'workbench.view',
+      assistantId,
+      organizationId: null,
+      projectId: 'project',
+      viewKey
+    },
+    { layout: 'maximized' }
+  )
+  expect(navigate).not.toHaveBeenCalled()
   component.ngOnDestroy()
 })
 

@@ -1,0 +1,82 @@
+---
+title: 'Caller-scoped runtime capabilities'
+description: 'Read projects from plugin views within the authority of the current user and application.'
+---
+
+A user can work on software delivery and bids in the same organization. The LoopFactory operations dashboard lists only projects the user can read whose types belong to LoopFactory. Access to a bid in the platform project list does not grant the dashboard access to it.
+
+## How the host determines access
+
+| Identity      | Trusted source                                                                                | When the host checks it                                                   |
+| ------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `actor`       | Tenant, organization and user from the authenticated view request                             | Bound on entry and checked on project access                              |
+| `caller`      | Provider, plugin name, version, installation scope and load generation recorded by the loader | Associated on entry and checked again when a protected capability is used |
+| `application` | The selected view's role grant or installation context                                        | Resolved per view. Inference requires exactly one application             |
+
+Project reads require membership or an effective Assistant binding and match both the application key and the project type key. Separate applications can use the same type key. A project ID, filter or Assistant ID can only narrow the results. Nested calls retain all enclosing restrictions. Generic extensions without registered project types can check a single known project under their existing authority. They cannot enumerate the directory.
+
+## Declare a View's capability requirements
+
+List the business methods your Views need in the plugin's `permissions`. All Views in the same plugin share one declaration. This example requests access to the project list.
+
+```ts
+const permissions = [
+  { type: 'runtime', capability: ProjectAccessRuntimeCapability.id, operations: ['listReadable'] }
+] satisfies Permissions
+```
+
+The host validates and snapshots permissions before registration. Bundled and external plugins follow the same rules. For middleware, request both the resolver's `resolve` method and the business methods you call. Callback type, identity and resource permissions still limit access. Once you declare a `runtime` permission, unlisted methods are unavailable. An empty `permissions` array or operation list grants nothing. Invalid runtime entries prevent registration.
+
+Legacy plugins that omit `permissions` or only declare existing system permissions temporarily retain the business APIs allowed for the callback. Views cannot directly obtain general tokens, raw factories, model clients or identity delegation.
+
+For shared connector actions, declare `platform.view.middleware-runtime` with `resolve` and explicitly request `listActions` or `invoke` on `platform.connector.actions`. The resolved middleware runtime exposes only the current Assistant’s enabled connector grants. Data queries can list actions. Only a named View action can invoke them. The View cannot switch Assistants with `forAssistant` or use a retained method after the callback returns.
+
+In a View, look up business APIs on the injected registry during the callback. Agent middleware receives its own APIs through `context.runtime.capabilities`. Pass the required APIs to the services used by tools and hooks. Never retry a missing grant with worker authority. Independent queue consumers must validate the job identity and resource before binding their own scope.
+
+## Read projects in a view
+
+The host supplies `runtime` as the optional fourth argument to `IXpertViewExtensionProvider.getViewData`. Pass `tenantId`, `organizationId` and `userId` from the callback context as `actor` to the following function. Return only the project fields the client needs. Keep capabilities on the server within the current invocation.
+
+```ts
+import {
+  ProjectAccessRuntimeCapability,
+  type ProjectAccessActor,
+  type XpertViewProviderRuntime
+} from '@xpert-ai/plugin-sdk'
+
+async function listProjects(actor: ProjectAccessActor, runtime?: XpertViewProviderRuntime) {
+  if (!runtime) throw new Error('scoped_runtime_required')
+  const access = runtime.capabilities.require(ProjectAccessRuntimeCapability)
+  const projects = await access.listReadable({ actor })
+  return projects.map(({ projectId, name }) => ({ projectId, name }))
+}
+```
+
+`XpertViewProviderRuntime.capabilities` is a `RuntimeCapabilityReader` with `has`, `get` and `require`. It has no registration method. The host determines which operations are available. Views can read the pipeline catalog, validate configurations and inspect analytics and runs. Saving a configuration, refreshing a run or synchronizing state requires a separately authorized path.
+
+Do not retain the reader, resolved API, method references or earlier project lists on a singleton. The grant expires on return, error, unload or replacement. Clear stale data and selections when access is denied. Never retry the same read against a global registry.
+
+## Use middleware in a remote View
+
+A workbench that opens a project picker can load its entry before a project or conversation is selected. In the server-side `getRemoteComponentEntry` callback, obtain `ViewMiddlewareRuntimeCapability` from the injected registry and call `resolve({ context, provider, requiredFeature })` with the context supplied by the host. The host rechecks access to the published Assistant, the connected middleware and its declared feature. Selecting a project also requires project access. Return only the content needed to render the iframe.
+
+The host preserves the plugin caller chain while binding scoped APIs. The host injects domain services through NestJS to bind operations without reading factories from the plugin registry. Plugins use the bound operations on the resolved `context.runtime.capabilities`. Views and middleware cannot inherit `.factory` entries through fallback lookups. Test each new scoped capability with no project, an authorized project and denied access. Include checks after the callback returns.
+
+Inside a plugin View callback, the host rejects attempts to create a scope through `XPERT_AGENT_MIDDLEWARE_RUNTIME_TOKEN`. Use the resolver above even when the project ID matches the current project. Ordinary Agent and background calls keep their existing entry point.
+
+Resolve a fresh runtime for each callback, including nested callbacks and retries by the same user. Returning, throwing or unloading the plugin invalidates the reader, detached methods and operations they return. Await asynchronous work within the callback. The host rejects late results after expiry. Already committed business changes remain in effect.
+
+## Read the coding tool catalog in a View
+
+An account View can use the optional `listCatalog()` on its scoped `CliModelProfilesCapability`. The host returns tools in tenant policy order with the tool ID, policy version, display name and any bundled icon. Unknown brands display the tool ID. The View cannot retrieve the underlying adapter through `get`.
+
+`profileKnown` indicates a recognized profile. `nativeLoginSupported` and `backgroundSupported` indicate protocol compatibility for the policy version. Check login authorization, installed version, account status and runtime availability separately. If the catalog is unavailable, report that limitation. An icon alone cannot establish login support.
+
+## Compatibility and troubleshooting
+
+- Deploy the host before upgrading plugins that require the fourth parameter. Existing three-argument views continue to work. During supported callbacks, legacy dependency injection applies project checks using the active invocation. The `ProjectAccessApi` contract and client request format are unchanged.
+- LoopFactory reports `loopfactory_scoped_runtime_required` when the required scope is missing. Check the loaded host version and compile against matching SDK declarations.
+- For an empty list, check the organization, project membership, application and type keys, Assistant binding and appointment. A readable project may still need a saved pipeline configuration before an SOP can start.
+- Caller scoping applies only to view callbacks. Agent tools and background workers keep their existing authorization rules. Native plugins share the host process. Install only trusted plugins.
+
+See [plugin installation and updates](/en/guides/business-plugins/plugin-lifecycle/plugin-installation-publication).

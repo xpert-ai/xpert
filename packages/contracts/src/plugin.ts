@@ -262,6 +262,11 @@ export type ProjectPipelineEntryAssistant =
   /** A declared suite member identified by its portable member key. */
   | { memberKey: string }
 
+/** Optional view destination for a scenario's business entry. */
+export type ProjectPipelineLaunchAssistant = ProjectPipelineEntryAssistant & {
+  readonly viewKey?: string
+}
+
 /** An exact configuration within one trusted contribution. */
 export interface ProjectPipelineScenarioTarget {
   readonly contributionKey: string
@@ -273,7 +278,7 @@ export interface ProjectPipelineScenario {
   readonly sopKey: string
   readonly title: I18nObject
   /** Optional business entry, independent of the project creator and executor slots. */
-  readonly launchAssistant?: ProjectPipelineEntryAssistant
+  readonly launchAssistant?: ProjectPipelineLaunchAssistant
   readonly targets: readonly ProjectPipelineScenarioTarget[]
 }
 
