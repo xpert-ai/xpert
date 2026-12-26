@@ -332,6 +332,14 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 'navigation'
             )
             if (entry.kind === 'node-navigation') return { success: true, data: entry.target }
+            if (entry.kind === 'project')
+                return {
+                    success: true,
+                    data: {
+                        target: 'project.application' as const,
+                        projectId
+                    }
+                }
             if (entry.kind !== 'assistant' || (context.hostType === 'agent' && entry.xpertId !== context.hostId))
                 throw Error(t('server-ai:Error.ProjectApplicationEntryUnavailable'))
             return {

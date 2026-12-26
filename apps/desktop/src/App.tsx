@@ -12,7 +12,12 @@ import { t, useLocale, setLocale, localizeValidation, clearValidation } from './
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { Bot as BotIcon } from '@/icons/hugeicons'
-import type { DesktopWorkbenchTarget, WorkbenchNavigation, WorkbenchRuntimeScope } from './workbench-entry'
+import type {
+  DesktopWorkbenchTarget,
+  WorkbenchNavigation,
+  WorkbenchOpenOptions,
+  WorkbenchRuntimeScope
+} from './workbench-entry'
 import { sharingTarget } from './workbench-entry'
 import { PersonalEventInbox } from './profile/PersonalEventInbox'
 import { ChatPanel } from './ChatPanel'
@@ -583,7 +588,11 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     activeAssistantId && (bot?.assistantId || bot?.id) !== activeAssistantId
       ? (bots.find((item) => (item.assistantId || item.id) === activeAssistantId)?.id ?? null)
       : (bot?.id ?? null)
-  const openWorkbench = async (target: WorkbenchNavigation, conversation?: OpenConversationAction) => {
+  const openWorkbench = async (
+    target: WorkbenchNavigation,
+    conversation?: OpenConversationAction,
+    options?: WorkbenchOpenOptions
+  ) => {
     if (!(await projectNavigation.leave())) return false
     const revision = ++navigationVersion.current
     const entry = await invoke('resolveWorkbenchEntry', target)
@@ -599,7 +608,13 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
         ? bots.find((item) => (item.assistantId || item.id) === entry.assistantId)
         : undefined
     const owner = (reuse && bot) || listed || entry.bot
-    const view = { ...entry, requestId: String(revision) }
+    // Project pipeline entries open the business Workbench as a fresh surface.
+    // Keep this host-only option out of resolveWorkbenchEntry and the IPC schema.
+    const view = {
+      ...entry,
+      ...(options?.layout === 'maximized' ? { restoreLayout: false } : {}),
+      requestId: String(revision)
+    }
     const previous = currentPosition()
     const session = conversation
       ? {

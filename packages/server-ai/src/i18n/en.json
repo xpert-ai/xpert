@@ -587,6 +587,7 @@
         "ProjectPipelineStartRecovery": "Inspect the pipeline state and reported cause before retrying. For the same launch, keep bindingId, context and any requestId unchanged; a new requestId starts a separate run.",
         "ProjectPipelineNotFound": "Project pipeline was not found.",
         "ProjectPipelineConfigurationInvalid": "Invalid project pipeline configuration.",
+        "ProjectPipelineLegacyConfigurationUnsupported": "This project uses a legacy pipeline configuration that is no longer supported. Migrate and configure the pipeline again, or deprecate this project and create a new one.",
         "ProjectPipelineSnapshotInvalid": "Pipeline run {{runId}} has an invalid configuration snapshot. Executor information is unavailable; configure a new run using the current contract.",
         "ProjectPipelineProjectTypeMismatch": "This pipeline template is not available for the current project type.",
         "ProjectPipelineAnalyticsWindowInvalid": "Choose a valid time window of up to 93 days.",

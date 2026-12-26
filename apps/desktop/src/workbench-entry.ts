@@ -10,6 +10,8 @@ export interface ProjectNavigation {
   pipelineNodeId?: string
 }
 export type WorkbenchNavigation = ProjectNavigation | AssistantWorkbenchTarget
+/** Internal host options. These values are never sent through the IPC target parser. */
+export type WorkbenchOpenOptions = { layout?: 'maximized' }
 export type DesktopWorkbenchTarget = WorkbenchExtensionViewOpenRequest & {
   assistantId: string
   projectId: string | null

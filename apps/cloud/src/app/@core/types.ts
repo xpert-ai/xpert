@@ -1,8 +1,46 @@
 import { HttpErrorResponse } from '@angular/common/http'
 import { IUser } from '@xpert-ai/contracts'
+import type { IChatConversation, XpertViewQuery } from '@xpert-ai/contracts'
+import type { Signal } from '@angular/core'
 import { enUS, zhCN } from 'date-fns/locale'
 import ShortUniqueId from 'short-unique-id'
 export * from '@xpert-ai/contracts'
+
+/** Layout options shared by Workbench navigation hosts and entry services. */
+export type WorkbenchViewLayout = 'split' | 'maximized'
+
+/** Minimal URL state contract required by the core Workbench navigation service. */
+export type WorkbenchViewUrlState = {
+  setViewState(
+    viewKey: string | null,
+    query: XpertViewQuery | null,
+    options?: {
+      replaceUrl?: boolean
+      projectId?: string
+      closed?: boolean
+      layout?: WorkbenchViewLayout
+      menu?: boolean
+    }
+  ): Promise<boolean>
+}
+
+/** Host contract kept in @core so services do not import feature-local types. */
+export type WorkbenchViewHost = {
+  active: () => boolean
+  assistantId: () => string | null
+  projectId: () => string | null | undefined
+  url: WorkbenchViewUrlState
+}
+
+/** Narrow facade contract used by the core host registration helper. */
+export type WorkbenchNavigationFacade = {
+  assistantId: Signal<string | null>
+  threadId: Signal<string | null>
+  viewState: Signal<'organization-required' | 'wizard' | 'ready' | 'error'>
+  activeConversation: Signal<IChatConversation | null>
+  group?: Signal<{ id: string } | null>
+  projectId?: Signal<string | null>
+}
 
 const suuidGenerator = new ShortUniqueId({ length: 10 })
 export const suuid = (...args: Parameters<(typeof suuidGenerator)['randomUUID']>) => suuidGenerator.randomUUID(...args)

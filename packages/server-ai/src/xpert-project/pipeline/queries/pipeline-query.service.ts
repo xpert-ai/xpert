@@ -15,7 +15,7 @@ import { observePipelineNodes, observeOperationWaits } from './pipeline-node-obs
 import { attributePipelineExecutions } from './pipeline-execution-attribution'
 import { pipelineExecutionOwners } from './pipeline-execution-owners'
 import { pipelineDispatchEnabled } from '../runtime/pipeline-dispatch-policy'
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { ILike, In, MoreThan, Repository } from 'typeorm'
 import { z } from 'zod/v3'
@@ -65,6 +65,46 @@ import { providerActionAttentions } from './pipeline-provider-attentions'
 import { pipelineCommandCapability } from '../runtime/pipeline-command-authority'
 
 const CapabilityMethod = capabilityMethodFor(ProjectPipelinesRuntimeCapability)
+
+function isObject(value: unknown): value is object {
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+type ExecutorBindingSnapshot = {
+    kind?: unknown
+    selectionKey?: unknown
+    appointmentId?: unknown
+}
+
+function isExecutorBindingSnapshot(value: unknown): value is ExecutorBindingSnapshot {
+    return isObject(value)
+}
+
+/**
+ * Historical runs are immutable.  A snapshot written by the pre-appointment
+ * executor contract cannot be upgraded while reading a graph: doing so would
+ * silently change the identity of the executor that produced the run.
+ */
+function isLegacyExecutorBindingSnapshot(snapshot: unknown): boolean {
+    if (!isObject(snapshot) || !('executorBindings' in snapshot) || !isObject(snapshot.executorBindings)) return false
+    return Object.values(snapshot.executorBindings).some((executor) => {
+        if (!isExecutorBindingSnapshot(executor) || executor.kind !== 'assistant') return false
+        return (
+            executor.selectionKey === 'configure-coordinator' ||
+            !Object.prototype.hasOwnProperty.call(executor, 'selectionKey') ||
+            !Object.prototype.hasOwnProperty.call(executor, 'appointmentId')
+        )
+    })
+}
+
+function parsePipelineBindingSnapshot(snapshot: unknown, runId: string) {
+    const parsed = projectPipelineBindingSchema.safeParse(snapshot)
+    if (parsed.success) return parsed.data
+    const key = isLegacyExecutorBindingSnapshot(snapshot)
+        ? 'ProjectPipelineLegacyConfigurationUnsupported'
+        : 'ProjectPipelineSnapshotInvalid'
+    throw new ConflictException(t(`server-ai:Error.${key}`, { runId }))
+}
 
 @Injectable()
 @RuntimeCapabilityProvider(ProjectPipelinesRuntimeCapability)
@@ -339,7 +379,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
                 instance,
                 historical,
                 runId: run.id,
-                binding: run.bindingSnapshot ? projectPipelineBindingSchema.parse(run.bindingSnapshot) : null,
+                binding: run.bindingSnapshot ? parsePipelineBindingSnapshot(run.bindingSnapshot, run.id) : null,
                 definition: projectPipelineDefinitionSchema.parse(definition.definition),
                 round,
                 runState: budgetDenials.length && run.state === 'active' ? 'waiting' : run.state,

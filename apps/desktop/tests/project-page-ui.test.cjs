@@ -248,6 +248,80 @@ test('project tabs mount the authorized task/configuration/library iframes and p
   await announce({ type: 'executeAction', instanceId: 'obsolete', requestId: 'stale' })
   assert.equal(app.calls.filter((call) => call.method === 'projectViewRequest').length, 1)
 })
+test('project pipeline Workbench navigation requests a maximized host layout', async (t) => {
+  const viewKey = 'finance__finance-workbench'
+  const assistantId = '45123b96-3d55-4321-91d3-9123acb31380'
+  const manifest = {
+    key: 'platform.project-tasks__timeline',
+    title: { en_US: 'Tasks' },
+    view: { type: 'remote_component' },
+    clientCommands: [{ key: 'workbench.navigation.open' }]
+  }
+  const opened = []
+  const app = await mount(
+    t,
+    (method, input) => {
+      if (method === 'projectPage') return { ...facts, defaultAssistantId: assistantId }
+      if (method === 'projectViewManifest') return manifest
+      if (method === 'openProjectView') return { sessionId: 'tasks', entryUrl: 'http://localhost/tasks', manifest }
+      if (method === 'projectViewCommand') {
+        assert.equal(input.commandKey, 'workbench.navigation.open')
+        return {
+          target: 'workbench',
+          navigation: {
+            target: 'workbench.view',
+            assistantId,
+            organizationId: scope.organizationId,
+            projectId: scope.projectId,
+            viewKey
+          }
+        }
+      }
+      throw Error(method)
+    },
+    {
+      onOpenWorkbench: (...args) => {
+        opened.push(args)
+        return Promise.resolve(true)
+      }
+    }
+  )
+  await app.click('Tasks')
+  const frame = app.dom.window.document.querySelector('iframe')
+  assert.ok(frame)
+  const sent = []
+  frame.contentWindow.postMessage = (message) => sent.push(message)
+  await React.act(async () => {
+    app.dom.window.dispatchEvent(
+      new app.dom.window.MessageEvent('message', {
+        source: frame.contentWindow,
+        data: { channel: 'xpertai.remote_component', protocolVersion: 1, type: 'ready' }
+      })
+    )
+  })
+  const init = sent.find((message) => message.type === 'init')
+  assert.ok(init)
+  await React.act(async () => {
+    app.dom.window.dispatchEvent(
+      new app.dom.window.MessageEvent('message', {
+        source: frame.contentWindow,
+        data: {
+          channel: 'xpertai.remote_component',
+          protocolVersion: 1,
+          type: 'invokeClientCommand',
+          instanceId: init.instanceId,
+          requestId: 'open',
+          commandKey: 'workbench.navigation.open',
+          payload: { target: 'assistant.project', projectId: scope.projectId, xpertId: assistantId, viewKey }
+        }
+      })
+    )
+  })
+  assert.equal(opened.length, 1)
+  assert.equal(opened[0][0].viewKey, viewKey)
+  assert.equal(opened[0][1], undefined)
+  assert.equal(opened[0][2]?.layout, 'maximized')
+})
 test('library has a retryable empty state and never promotes an on-demand editor to the home view', async (t) => {
   const app = await mount(t, (method) => {
     if (method === 'projectPage') return facts
