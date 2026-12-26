@@ -251,3 +251,9 @@ Component standards: `docs/en/guides/ui-token-guidance.mdx` and `docs/zh-Hans/gu
 - A single release may deploy the plugin at tenant scope and then update the organization's Assistant or workspace at organization scope. Construct headers separately for each scope; do not reuse headers from the wrong scope.
 - Retain verified organization-to-workspace mappings during the current task rather than guessing them again on every call. Store machine-specific scope identifiers only in protected local run receipts, never in source code, reusable templates, AGENTS.md or chat output.
 - Record release acceptance separately for authentication, organization and workspace access, plugin registration, actual plugin loading, Assistant publication and business execution results. A successful plugin refresh or loaded template does not mean the installed Assistant has been updated and published.
+
+## Legacy data policy
+
+- Do not add compatibility normalization, fallback branches, or silent coercion for Legacy data in contracts or runtime logic.
+- When Legacy data is encountered, reject it clearly and tell the user to migrate it to the current schema or retire/discard the obsolete record.
+- Keep the current contract strict; do not preserve Legacy behavior just to make old records pass validation.

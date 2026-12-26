@@ -302,7 +302,11 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
                 issues.length
                     ? issues
                     : error instanceof z.ZodError
-                      ? error.issues.map(({ code, path }) => ({ code, path }))
+                      ? error.issues.map(({ code, path, message }) => ({
+                            code: code === 'custom' && /^[A-Z_]+$/.test(message) ? message : code,
+                            path,
+                            message
+                        }))
                       : [{ code, path: [] }]
             )
         }

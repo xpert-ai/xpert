@@ -84,6 +84,25 @@ describe('Project Pipeline public configuration', () => {
     expect(example(name).schemaVersion).toBe(1)
   })
 
+  it('rejects the legacy coding-project coordinator selector for migration or retirement', () => {
+    const config = managed()
+    config.binding.executorBindings!['correctness'] = {
+      ...config.binding.executorBindings!['correctness'],
+      selectionKey: 'configure-coordinator'
+    } as never
+    delete (config.binding.executorBindings!['correctness'] as { appointmentId?: string | null }).appointmentId
+
+    const result = projectPipelineConfigurationSchema.safeParse(config)
+    expect(result.success).toBe(false)
+    expect(result.success ? [] : result.error.issues).toContainEqual(
+      expect.objectContaining({
+        code: 'custom',
+        message: 'LEGACY_EXECUTOR_BINDING_UNSUPPORTED_MIGRATE_OR_DEPRECATE',
+        path: ['binding', 'executorBindings', 'correctness']
+      })
+    )
+  })
+
   it('accepts localized Pipeline titles, layout labels, node labels and gate outcomes', () => {
     const config = managed()
     config.template.title = { en_US: 'Code review', zh_Hans: '代码审查' }
