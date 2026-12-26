@@ -1,5 +1,13 @@
 # @xpert-ai/plugin-sdk
 
+## 3.44.5
+
+### Patch Changes
+
+- Updated dependencies [f1f8c7a]
+- Updated dependencies [b1ccfee]
+  - @xpert-ai/contracts@3.44.5
+
 ## 3.44.4
 
 ### Patch Changes

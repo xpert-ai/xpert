@@ -1,5 +1,17 @@
 # @xpert-ai/desktop
 
+## 0.7.5
+
+### Patch Changes
+
+- f1f8c7a: Upgrade the ChatKit UI and types packages to 0.35.1 and refresh the isolated
+  application locks for the latest ChatKit release.
+- b1ccfee: Open project pipeline business entries in the Assistant Workbench with the resolved View and maximized layout across Cloud and Desktop. Reject legacy pipeline snapshots with an explicit migration message.
+- Updated dependencies [f1f8c7a]
+- Updated dependencies [b1ccfee]
+  - @xpert-ai/contracts@3.44.5
+  - @xpert-ai/desktop-protocol@0.5.19
+
 ## 0.7.4
 
 ### Patch Changes
