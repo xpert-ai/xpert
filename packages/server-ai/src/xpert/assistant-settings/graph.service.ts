@@ -33,8 +33,20 @@ import { type GraphChange, fields } from './settings.schema'
 import { simpleDelegation } from './orchestration/agent-operations'
 import { publicAgentAvatar, publicIcon, publicModel } from './projection'
 
-export function invalid(): never {
-    throw new BadRequestException(t('server-ai:AssistantSettingsInvalid'))
+export type AssistantSettingsErrorPath = Array<string | number>
+
+/** A safe, user-facing validation failure for the assistant settings view. */
+export class AssistantSettingsInvalidException extends BadRequestException {
+    constructor(
+        readonly settingsPath?: AssistantSettingsErrorPath,
+        readonly settingsReason?: string
+    ) {
+        super(t('server-ai:AssistantSettingsInvalid'))
+    }
+}
+
+export function invalid(path?: AssistantSettingsErrorPath, reason?: string): never {
+    throw new AssistantSettingsInvalidException(path, reason)
 }
 
 type Field = {
@@ -80,7 +92,12 @@ export function visibleOptions(schema: JsonSchemaObjectType | undefined, stored:
 }
 
 // A form can only replace visible leaves. Retired fields and secret values stay server-side.
-function mergeNestedOptions(field: Field, stored: unknown, patch: unknown): z.output<typeof fields> {
+function mergeNestedOptions(
+    field: Field,
+    stored: unknown,
+    patch: unknown,
+    errorPath?: AssistantSettingsErrorPath
+): z.output<typeof fields> {
     const before = fields.parse(stored ?? {})
     const visible = selectFields(field, before)
     const after = fields.parse(patch)
@@ -89,10 +106,10 @@ function mergeNestedOptions(field: Field, stored: unknown, patch: unknown): z.ou
         if (isEqual(visible[key], value)) continue
         const nested = field.properties?.[key]
         if (nested?.properties && value !== null) {
-            updated[key] = mergeNestedOptions(nested, before[key], value)
+            updated[key] = mergeNestedOptions(nested, before[key], value, errorPath)
         } else {
             // Array indexes cannot identify which hidden credentials belong to a reordered item.
-            if (!isEqual(visible[key], before[key])) invalid()
+            if (!isEqual(visible[key], before[key])) invalid(errorPath)
             updated[key] = value
         }
     }
@@ -102,16 +119,17 @@ function mergeNestedOptions(field: Field, stored: unknown, patch: unknown): z.ou
 export function mergeOptions(
     schema: JsonSchemaObjectType | undefined,
     stored: unknown,
-    patch: z.output<typeof fields>
+    patch: z.output<typeof fields>,
+    errorPath?: AssistantSettingsErrorPath
 ) {
     const field = fieldSchema.parse(schema ?? {})
-    if (!isEqual(selectFields(field, patch), patch)) invalid()
-    const updated = mergeNestedOptions(field, stored, patch)
+    if (!isEqual(selectFields(field, patch), patch)) invalid(errorPath)
+    const updated = mergeNestedOptions(field, stored, patch, errorPath)
     if (
         schema &&
         !new Ajv({ strict: false, validateSchema: false, formats: { password: true } }).compile(schema)(updated)
     )
-        invalid()
+        invalid(errorPath)
     return updated
 }
 
@@ -260,10 +278,10 @@ export class SettingsGraphService {
 
     async tools(id: string, provider: string, options: z.output<typeof fields>) {
         const info = this.providers().find((p) => p.name === provider)
-        if (!info) invalid()
+        if (!info) invalid(['middleware', 'provider'], 'middlewareProviderUnavailable')
         const result = await this.agents.getMiddlewareTools(provider, {
             xpertId: id,
-            options: mergeOptions(info.schema, {}, options)
+            options: mergeOptions(info.schema, {}, options, ['middleware', 'options'])
         })
         return {
             tools: result.tools.map(({ name, title }) => ({ name, title })),
@@ -272,117 +290,141 @@ export class SettingsGraphService {
     }
 
     async apply(draft: TXpertTeamDraft, change: GraphChange): Promise<TXpertTeamDraft> {
-        switch (change.kind) {
-            case 'orchestration':
-                return applyOrchestration(draft, change.operations)
-            case 'attach': {
-                const expert = await this.xperts.getTeam(change.expertId, {
-                    relations: ['agent', 'copilotModel'],
-                    order: {},
-                    where: {},
-                    withDeleted: false
-                })
-                if (
-                    !draft.team.workspaceId ||
-                    expert.workspaceId !== draft.team.workspaceId ||
-                    expert.active === false ||
-                    !expert.latest ||
-                    !expert.publishAt ||
-                    !expert.version ||
-                    expert.organizationId !== RequestContext.getOrganizationId()
-                )
-                    invalid()
-                const { draft: otherDraft, ...published } = expert
-                return attachExternalExpert(draft, published, change.parentKey)
-            }
-            case 'detach':
-                return detachExternalExpert(draft, change.key)
-            case 'subagent': {
-                if (change.key && !delegationAgents(draft).some((a) => a.key === change.key)) invalid()
-                const v = change.value
-                return updateSubAgent(draft, change.key ?? letterStartSUID('Agent_'), {
-                    title: v.title,
-                    description: v.description,
-                    prompt: v.prompt,
-                    disableMessageHistory: v.disableMessageHistory,
-                    required: v.required,
-                    parentKey: v.parentKey,
-                    defaultModelRole: v.defaultModelRole,
-                    copilotModel: v.copilotModel
-                })
-            }
-            case 'remove':
-                return removeMiddleware(draft, change.agentKey, change.key)
-            case 'order': {
-                const attached = assignedMiddlewares(draft, change.agentKey)
-                if (change.order.length !== attached.length || !attached.every((n) => change.order.includes(n.key)))
-                    invalid()
-                return withMiddlewareOrder(draft, change.agentKey, change.order)
-            }
-            case 'middleware': {
-                const info = this.providers().find((p) => p.name === change.provider)
-                const existing = assignedMiddlewares(draft, change.agentKey).find((n) => n.key === change.key)
-                if (!info || (change.key && !existing)) invalid()
-                const options = mergeOptions(info.schema, existing?.entity.options, change.options)
-                return saveMiddleware(draft, change.agentKey, change.key ?? genXpertMiddlewareKey(), {
-                    provider: change.provider,
-                    title: change.title,
-                    required: change.required,
-                    options,
-                    tools: {
-                        ...existing?.entity.tools,
-                        ...Object.fromEntries(Object.entries(change.tools).map(([key, enabled]) => [key, { enabled }]))
+        const section =
+            change.kind === 'orchestration'
+                ? 'orchestration'
+                : change.kind === 'attach' || change.kind === 'detach'
+                  ? 'externalExperts'
+                  : change.kind === 'subagent'
+                    ? 'subagents'
+                    : change.kind === 'middleware' || change.kind === 'remove' || change.kind === 'order'
+                      ? 'middleware'
+                      : 'assistant'
+        try {
+            switch (change.kind) {
+                case 'orchestration':
+                    return applyOrchestration(draft, change.operations)
+                case 'attach': {
+                    const expert = await this.xperts.getTeam(change.expertId, {
+                        relations: ['agent', 'copilotModel'],
+                        order: {},
+                        where: {},
+                        withDeleted: false
+                    })
+                    if (
+                        !draft.team.workspaceId ||
+                        expert.workspaceId !== draft.team.workspaceId ||
+                        expert.active === false ||
+                        !expert.latest ||
+                        !expert.publishAt ||
+                        !expert.version ||
+                        expert.organizationId !== RequestContext.getOrganizationId()
+                    )
+                        invalid()
+                    const { draft: otherDraft, ...published } = expert
+                    return attachExternalExpert(draft, published, change.parentKey)
+                }
+                case 'detach':
+                    return detachExternalExpert(draft, change.key)
+                case 'subagent': {
+                    if (change.key && !delegationAgents(draft).some((a) => a.key === change.key)) invalid()
+                    const v = change.value
+                    return updateSubAgent(draft, change.key ?? letterStartSUID('Agent_'), {
+                        title: v.title,
+                        description: v.description,
+                        prompt: v.prompt,
+                        disableMessageHistory: v.disableMessageHistory,
+                        required: v.required,
+                        parentKey: v.parentKey,
+                        defaultModelRole: v.defaultModelRole,
+                        copilotModel: v.copilotModel
+                    })
+                }
+                case 'remove':
+                    return removeMiddleware(draft, change.agentKey, change.key)
+                case 'order': {
+                    const attached = assignedMiddlewares(draft, change.agentKey)
+                    if (change.order.length !== attached.length || !attached.every((n) => change.order.includes(n.key)))
+                        invalid()
+                    return withMiddlewareOrder(draft, change.agentKey, change.order)
+                }
+                case 'middleware': {
+                    const info = this.providers().find((p) => p.name === change.provider)
+                    const existing = assignedMiddlewares(draft, change.agentKey).find((n) => n.key === change.key)
+                    if (!info || (change.key && !existing)) invalid()
+                    const options = mergeOptions(info.schema, existing?.entity.options, change.options, [
+                        'middleware',
+                        'options'
+                    ])
+                    return saveMiddleware(draft, change.agentKey, change.key ?? genXpertMiddlewareKey(), {
+                        provider: change.provider,
+                        title: change.title,
+                        required: change.required,
+                        options,
+                        tools: {
+                            ...existing?.entity.tools,
+                            ...Object.fromEntries(
+                                Object.entries(change.tools).map(([key, enabled]) => [key, { enabled }])
+                            )
+                        }
+                    })
+                }
+                case 'trigger':
+                case 'remove-trigger': {
+                    const strategy = this.triggers().find((s) => s.meta.name === change.provider)
+                    if (!strategy || strategy.meta.quickConnect) invalid()
+                    const existing = connectionTrigger(draft, change.provider)
+                    const key = existing?.key ?? letterStartSUID('Trigger_')
+                    if (change.kind === 'remove-trigger')
+                        return {
+                            ...draft,
+                            nodes: draft.nodes.filter((n) => n.key !== key),
+                            connections: draft.connections.filter((e) => e.from !== key && e.to !== key)
+                        }
+                    const { additionalInstructions, enabled: ignored, ...patch } = change.config
+                    const {
+                        additionalInstructions: previous,
+                        enabled: previousEnabled,
+                        ...stored
+                    } = triggerConfig(draft, change.provider) ?? {}
+                    const config: IWFNTrigger['config'] = {
+                        ...mergeOptions(strategy.meta.configSchema, stored, patch, ['assistant', 'config']),
+                        enabled: change.enabled,
+                        additionalInstructions:
+                            typeof additionalInstructions === 'string' ? additionalInstructions : previous
                     }
-                })
-            }
-            case 'trigger':
-            case 'remove-trigger': {
-                const strategy = this.triggers().find((s) => s.meta.name === change.provider)
-                if (!strategy || strategy.meta.quickConnect) invalid()
-                const existing = connectionTrigger(draft, change.provider)
-                const key = existing?.key ?? letterStartSUID('Trigger_')
-                if (change.kind === 'remove-trigger')
+                    if (change.enabled) {
+                        const errors = await strategy.validate({
+                            xpertId: draft.team.id,
+                            scope: {
+                                tenantId: RequestContext.currentTenantId(),
+                                userId: RequestContext.currentUserId(),
+                                organizationId: RequestContext.getOrganizationId(),
+                                workspaceId: draft.team.workspaceId
+                            },
+                            config
+                        })
+                        if (errors?.some((e) => e.level !== 'warning')) invalid()
+                    }
+                    const patched = patchConnectionGraph(draft, change.provider, key, draft.team.agent.key, config)
                     return {
                         ...draft,
-                        nodes: draft.nodes.filter((n) => n.key !== key),
-                        connections: draft.connections.filter((e) => e.from !== key && e.to !== key)
+                        ...patched,
+                        nodes: patched.nodes.map((n) =>
+                            n.type === 'workflow' && n.entity.type === WorkflowNodeTypeEnum.TRIGGER && n.key === key
+                                ? { ...n, entity: { ...n.entity, title: change.title } }
+                                : n
+                        )
                     }
-                const { additionalInstructions, enabled: ignored, ...patch } = change.config
-                const {
-                    additionalInstructions: previous,
-                    enabled: previousEnabled,
-                    ...stored
-                } = triggerConfig(draft, change.provider) ?? {}
-                const config: IWFNTrigger['config'] = {
-                    ...mergeOptions(strategy.meta.configSchema, stored, patch),
-                    enabled: change.enabled,
-                    additionalInstructions:
-                        typeof additionalInstructions === 'string' ? additionalInstructions : previous
-                }
-                if (change.enabled) {
-                    const errors = await strategy.validate({
-                        xpertId: draft.team.id,
-                        scope: {
-                            tenantId: RequestContext.currentTenantId(),
-                            userId: RequestContext.currentUserId(),
-                            organizationId: RequestContext.getOrganizationId(),
-                            workspaceId: draft.team.workspaceId
-                        },
-                        config
-                    })
-                    if (errors?.some((e) => e.level !== 'warning')) invalid()
-                }
-                const patched = patchConnectionGraph(draft, change.provider, key, draft.team.agent.key, config)
-                return {
-                    ...draft,
-                    ...patched,
-                    nodes: patched.nodes.map((n) =>
-                        n.type === 'workflow' && n.entity.type === WorkflowNodeTypeEnum.TRIGGER && n.key === key
-                            ? { ...n, entity: { ...n.entity, title: change.title } }
-                            : n
-                    )
                 }
             }
+        } catch (error) {
+            if (error instanceof AssistantSettingsInvalidException) {
+                if (!error.settingsPath?.length) invalid([section])
+                throw error
+            }
+            if (error instanceof BadRequestException) invalid([section])
+            throw error
         }
     }
 }

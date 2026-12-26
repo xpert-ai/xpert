@@ -1,7 +1,7 @@
 import {
     DEFAULT_XPERT_AGENT_RECURSION_LIMIT,
     XpertWorkbenchInitialLayoutEnum,
-    toXpertOpenerPrompt,
+    toXpertOpenerAction,
     normalizeMiddlewareNodes,
     type IconDefinition,
     type TAvatar,
@@ -71,10 +71,17 @@ export function projectSettings(draft: TXpertTeamDraft) {
             opener: {
                 enabled: !!f?.opener?.enabled,
                 message: f?.opener?.message ?? '',
-                questions: (f?.opener?.questions ?? []).map((q) => ({
-                    label: typeof q === 'string' ? '' : (q.label ?? ''),
-                    prompt: toXpertOpenerPrompt(q).prompt
-                }))
+                questions: (f?.opener?.questions ?? []).map((q) => {
+                    const action = toXpertOpenerAction(q)
+                    if ('url' in action)
+                        return {
+                            label: action.label ?? '',
+                            url: action.url,
+                            ...(action.prompt ? { prompt: action.prompt } : {})
+                        }
+                    if ('viewKey' in action) return { label: action.label ?? '', viewKey: action.viewKey }
+                    return { label: action.label ?? '', prompt: action.prompt }
+                })
             },
             frequentQuestions: !!f?.frequentQuestions?.enabled,
             suggestion: { enabled: !!f?.suggestion?.enabled, prompt: f?.suggestion?.prompt ?? '' },

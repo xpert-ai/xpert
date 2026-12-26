@@ -8,6 +8,10 @@ import { CopilotPromptEditorComponent } from '@cloud/app/@shared/copilot'
 import { SettingsFeatureComponent } from './settings-feature.component'
 import { XpertSettingsEditor } from './xpert-settings.editor'
 
+/**
+ * @deprecated This Angular settings panel is legacy. Implement new Assistant settings in the React Workbench View
+ * provided by AssistantSettingsViewProvider instead.
+ */
 @Component({
   selector: 'xp-settings-conversation',
   standalone: true,

@@ -90,7 +90,9 @@ async function setup() {
     const xperts = {
         findOneByIdWithinTenant: jest.fn().mockResolvedValue(row),
         assertCanAuthorById: jest.fn().mockResolvedValue(undefined),
-        saveSettingsDraft: jest.fn().mockResolvedValue('saved')
+        validateTagAssociations: jest.fn().mockResolvedValue(undefined),
+        saveSettingsDraft: jest.fn().mockResolvedValue('saved'),
+        repository: { manager: { getRepository: () => ({ find: jest.fn().mockResolvedValue([]) }) } }
     }
     const bindings = {
         getBinding: jest
@@ -277,6 +279,45 @@ describe('Assistant settings Workbench', () => {
         expect(sharing.candidates).not.toHaveBeenCalled()
         expect(sharing.saveSelection).not.toHaveBeenCalled()
     })
+    it('returns the invalid settings path for a malformed nested field', async () => {
+        const { provider, revision } = await setup()
+        await expect(
+            provider.executeViewAction(ctx, 'settings', 'save', {
+                input: {
+                    revision,
+                    changes: {
+                        general: { title: 'Assistant', description: '', avatar: { url: 42 }, tags: [] }
+                    }
+                }
+            })
+        ).resolves.toMatchObject({
+            success: false,
+            failure: {
+                kind: 'business',
+                code: 'invalid',
+                path: ['changes', 'general', 'avatar', 'url'],
+                reason: 'avatarUrlInvalid'
+            }
+        })
+    })
+    it('accepts a data URL avatar while saving other general settings', async () => {
+        const { provider, row, xperts } = await setup()
+        const avatarUrl = 'data:image/png;base64,bGVnYWN5LWF2YXRhcg=='
+        row.draft.team.avatar = { url: avatarUrl }
+        const revision = draftRevision(row)
+
+        await expect(
+            provider.executeViewAction(ctx, 'settings', 'save', {
+                input: {
+                    revision,
+                    changes: {
+                        general: { title: 'Renamed assistant', description: '', avatar: { url: avatarUrl }, tags: [] }
+                    }
+                }
+            })
+        ).resolves.toEqual({ success: true, data: { revision: 'saved' } })
+        expect(xperts.saveSettingsDraft).toHaveBeenCalled()
+    })
     it('distinguishes denied sharing from transient failures and rechecks authoring before saving', async () => {
         const { provider, sharing, xperts } = await setup()
         const read = () => provider.getViewData(ctx, 'settings', { parameters: { resource: 'sharing' } })
@@ -414,6 +455,7 @@ describe('Assistant settings Workbench', () => {
             { key: 'review', source, title: 'Review', icon, workbench: { menu } },
             { key: 'files', source, title: 'Files', icon: { ...icon, style: { height: 30 } } },
             { key: 'plain', source, title: 'Plain' },
+            { key: 'hidden', source, title: 'Hidden', visible: false },
             { key: 'settings', source: { provider: SETTINGS_PROVIDER } }
         ])
         await expect(settings.data(ctx, { parameters: { resource: 'views' } })).resolves.toEqual([

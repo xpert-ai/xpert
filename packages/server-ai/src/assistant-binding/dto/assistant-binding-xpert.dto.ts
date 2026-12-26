@@ -1,4 +1,4 @@
-import { toXpertOpenerPrompt, type IXpert } from '@xpert-ai/contracts'
+import { toXpertOpenerAction, type IXpert } from '@xpert-ai/contracts'
 import { Exclude, Expose } from 'class-transformer'
 
 /** Public catalog metadata only; authoring graphs and workspace membership never belong in this response. */
@@ -48,9 +48,7 @@ export class AssistantBindingXpertDTO {
                       opener: opener && {
                           enabled: opener.enabled,
                           message: opener.message,
-                          questions: opener.questions?.map((question) =>
-                              typeof question === 'string' ? question : toXpertOpenerPrompt(question)
-                          )
+                          questions: opener.questions?.map(toXpertOpenerAction)
                       },
                       frequentQuestions: frequentQuestions && { enabled: frequentQuestions.enabled }
                   }

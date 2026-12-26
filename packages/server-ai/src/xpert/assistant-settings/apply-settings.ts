@@ -14,6 +14,20 @@ function delta<T extends object>(before: T, after: T): Partial<T> {
     return change
 }
 
+function normalizeOpenerQuestion(question: { label: string; prompt?: string; url?: string; viewKey?: string }) {
+    const label = question.label.trim()
+    if (question.url !== undefined) {
+        return {
+            label,
+            url: question.url.trim(),
+            ...(question.prompt?.trim() ? { prompt: question.prompt.trim() } : {})
+        }
+    }
+    if (question.viewKey !== undefined) return { label, viewKey: question.viewKey.trim() }
+    const prompt = question.prompt?.trim() ?? ''
+    return label ? { label, prompt } : prompt
+}
+
 const featureDefaults: TXpertFeatures = {
     opener: { enabled: false, message: '', questions: [] },
     suggestion: { enabled: false, prompt: '' },
@@ -77,9 +91,7 @@ export function applyXpertSettingsChanges(
                     ...team.features.opener,
                     ...change,
                     questions: change.questions
-                        ? change.questions.map(({ label, prompt }) =>
-                              label.trim() ? { label: label.trim(), prompt } : prompt
-                          )
+                        ? change.questions.map(normalizeOpenerQuestion)
                         : team.features.opener.questions
                 }
             }

@@ -28,7 +28,12 @@ export interface XpertSettingsLoaderData {
   retry: () => void
 }
 
-/** Keep this shell eager so neither API requests nor the editor chunk delay opening the dialog. */
+/**
+ * @deprecated This Angular settings loader belongs to the legacy XpertSettings dialog. New settings should be
+ * implemented in the React Workbench View provided by AssistantSettingsViewProvider.
+ *
+ * Keep this shell eager so neither API requests nor the editor chunk delay opening the dialog.
+ */
 @Component({
   selector: 'xp-xpert-settings-loader',
   standalone: true,

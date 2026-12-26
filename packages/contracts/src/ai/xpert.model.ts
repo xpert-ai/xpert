@@ -49,13 +49,31 @@ export type TXpertTitleFeature = {
   instruction?: string
 }
 
-/** A short display label can accompany the complete message sent by a starter. */
-export type TXpertOpenerQuestion = string | { label: string; prompt: string }
+/** A starter that sends its prompt to the assistant. */
+export type TXpertOpenerPrompt = { label: string; prompt: string }
+
+/** A starter that opens a URL in the Workbench browser. */
+export type TXpertOpenerUrl = { label: string; url: string; prompt?: string }
+
+/** A starter that opens an available Workbench view. */
+export type TXpertOpenerView = { label: string; viewKey: string }
+
+/** A conversation starter, including legacy text and action starters. */
+export type TXpertOpenerQuestion = string | TXpertOpenerPrompt | TXpertOpenerUrl | TXpertOpenerView
+
+/** Preserve the configured starter action while normalizing legacy text values. */
+export function toXpertOpenerAction(
+  question: TXpertOpenerQuestion
+): TXpertOpenerPrompt | TXpertOpenerUrl | TXpertOpenerView {
+  return typeof question === 'string' ? { label: question, prompt: question } : question
+}
 
 export function toXpertOpenerPrompt(question: TXpertOpenerQuestion): { label: string; prompt: string } {
-  return typeof question === 'string'
-    ? { label: question, prompt: question }
-    : { label: question.label, prompt: question.prompt }
+  const action = toXpertOpenerAction(question)
+  return {
+    label: action.label,
+    prompt: 'prompt' in action ? (action.prompt ?? '') : ''
+  }
 }
 
 export type TXpertFeatures = {

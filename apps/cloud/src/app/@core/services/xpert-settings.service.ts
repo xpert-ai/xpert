@@ -23,6 +23,10 @@ import { ToastrService } from './toastr.service'
 import { AssistantBindingService } from './assistant-binding.service'
 import { Store } from '../state'
 
+/**
+ * @deprecated This service opens the legacy Angular XpertSettings dialog. New Assistant settings belong in the React
+ * Workbench View provided by AssistantSettingsViewProvider.
+ */
 @Injectable({ providedIn: 'root' })
 export class XpertSettingsService {
   private readonly bindings = inject(AssistantBindingService)

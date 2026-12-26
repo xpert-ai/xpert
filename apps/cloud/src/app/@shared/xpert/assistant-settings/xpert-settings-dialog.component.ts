@@ -41,6 +41,10 @@ import { SettingsSubagentsComponent } from './settings-subagents.component'
 import { SettingsStatisticsComponent } from './settings-statistics.component'
 import { SettingsMiddlewareComponent } from './settings-middleware.component'
 
+/**
+ * @deprecated This Angular Assistant settings dialog is legacy. Implement new Assistant settings in the React
+ * Workbench View provided by AssistantSettingsViewProvider instead.
+ */
 @Component({
   selector: 'xp-xpert-settings-dialog',
   standalone: true,

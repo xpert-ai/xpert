@@ -35,7 +35,26 @@ const primary = z
         )
         return new Set(ids).size === ids.length
     })
-const question = z.object({ label: z.string().max(256), prompt: text.refine((value) => !!value.trim()) }).strict()
+const question = z.union([
+    z.object({ label: z.string().max(256), prompt: text.refine((value) => !!value.trim()) }).strict(),
+    z
+        .object({
+            label: z.string().max(256),
+            url: z
+                .string()
+                .trim()
+                .min(1)
+                .max(2048)
+                .refine((value) =>
+                    /^(?:https?:\/\/|localhost(?::\d+)?(?:[/?#]|$)|127(?:\.\d+){3}(?::\d+)?(?:[/?#]|$)|\[::1\](?::\d+)?(?:[/?#]|$))/i.test(
+                        value
+                    )
+                ),
+            prompt: text.optional()
+        })
+        .strict(),
+    z.object({ label: z.string().max(256), viewKey: key }).strict()
+])
 const enabled = z.boolean()
 export const revision = z.string().regex(/^[a-f0-9]{64}$/)
 const capabilities = z
