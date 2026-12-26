@@ -5,6 +5,11 @@ const resourceUrl = z
     .string()
     .max(4096)
     .refine((url) => /^(https?:\/\/|\/(?!\/))/.test(url))
+const imageDataUrl = z
+    .string()
+    .max(8 * 1024 * 1024)
+    .refine((url) => /^data:image\/(?:png|jpe?g|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+=*$/i.test(url))
+const avatarUrl = z.union([resourceUrl, imageDataUrl])
 const characterConfig = z
     .object({
         shape: z.enum([
@@ -63,11 +68,7 @@ export const assistantAppearanceInputSchema = z
         name: z.string().trim().min(1).max(100),
         avatar: z
             .object({
-                url: z
-                    .string()
-                    .max(4096)
-                    .refine((url) => /^(https?:\/\/|\/(?!\/))/.test(url))
-                    .optional(),
+                url: avatarUrl.optional(),
                 background: z
                     .string()
                     .max(100)
