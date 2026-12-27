@@ -57,7 +57,7 @@ export function SkillCatalogPanel({
     const hasMore = items.length < total
 
     return (
-        <div className="w-full min-w-0 bg-muted/20 px-6 py-5 text-foreground">
+        <div className="w-full min-w-0 bg-muted/20 py-5 text-foreground">
             {error ? (
                 <div role="alert" className="mb-3 flex items-center gap-2 text-sm text-destructive">
                     <span className="min-w-0 break-words">{error}</span>
@@ -77,10 +77,7 @@ export function SkillCatalogPanel({
                 </div>
             ) : hasMatches ? (
                 <>
-                    <div
-                        className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4"
-                        aria-busy={loading}
-                    >
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3" aria-busy={loading}>
                         {items.map((item) => (
                             <article
                                 key={item.id}

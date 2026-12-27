@@ -226,7 +226,7 @@ function App() {
     }, [allItems, locale, page?.sources])
     if (!ready) return null
     return (
-        <main className="flex min-w-0 w-full flex-col bg-muted/20 px-6 py-5 text-foreground">
+        <main className="flex min-w-0 w-full flex-col bg-muted/20 py-5 text-foreground">
             <TemplateCatalogPanel
                 items={sourceItems}
                 search={search}

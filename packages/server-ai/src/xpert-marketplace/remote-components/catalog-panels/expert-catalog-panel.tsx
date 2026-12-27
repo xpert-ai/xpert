@@ -141,7 +141,7 @@ export function ExpertCatalogPanel({
     const hasFilters = Boolean(search.trim() || category !== 'all' || businessAreaId)
 
     return (
-        <div className="min-w-0 w-full bg-muted/20 px-6 py-5">
+        <div className="min-w-0 w-full bg-muted/20 py-5">
             <div
                 role="group"
                 aria-label={labels.marketplaceCategories}
@@ -208,10 +208,7 @@ export function ExpertCatalogPanel({
                     {labels.loading}
                 </div>
             ) : filtered.length ? (
-                <div
-                    className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4"
-                    aria-busy={loading}
-                >
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3" aria-busy={loading}>
                     {filtered.map((item) => {
                         const usable = canUse(item)
                         return (

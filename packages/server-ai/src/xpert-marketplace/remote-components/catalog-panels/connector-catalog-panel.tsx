@@ -88,7 +88,7 @@ export function ConnectorCatalogPanel({
     }, [items, search])
 
     return (
-        <div className="w-full min-w-0 bg-background px-6 py-5 text-foreground">
+        <div className="w-full min-w-0 bg-background py-5 text-foreground">
             {(onRetry || onCustom) && (
                 <div className="mb-4 flex min-w-0 items-center justify-end gap-2">
                     {onRetry && (
@@ -125,10 +125,7 @@ export function ConnectorCatalogPanel({
                     {labels.loading}
                 </div>
             ) : filtered.length ? (
-                <div
-                    className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4"
-                    aria-busy={loading}
-                >
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3" aria-busy={loading}>
                     {filtered.map((item) => (
                         <article
                             key={item.provider}

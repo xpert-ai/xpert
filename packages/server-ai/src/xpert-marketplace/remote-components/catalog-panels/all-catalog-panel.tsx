@@ -109,7 +109,7 @@ export function AllCatalogPanel({
     }, [items, search])
 
     return (
-        <div className="w-full min-w-0 bg-background px-6 py-5 text-foreground">
+        <div className="w-full min-w-0 bg-background py-5 text-foreground">
             <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm text-muted-foreground" role="status">
                     {total > items.length ? labels.showing(items.length) : labels.count(total)}

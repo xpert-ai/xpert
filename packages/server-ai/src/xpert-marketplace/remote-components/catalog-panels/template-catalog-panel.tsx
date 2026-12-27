@@ -72,9 +72,7 @@ export function TemplateCatalogPanel({
     const hasMore = items.length < total
     return (
         <div
-            className={
-                embedded ? 'w-full min-w-0 text-foreground' : 'w-full min-w-0 bg-muted/20 px-6 py-5 text-foreground'
-            }
+            className={embedded ? 'w-full min-w-0 text-foreground' : 'w-full min-w-0 bg-muted/20 py-5 text-foreground'}
         >
             {sources.length > 0 && (
                 <div className="mb-4 flex min-w-0 flex-wrap gap-2" role="group" aria-label={labels.all}>
@@ -158,10 +156,7 @@ export function TemplateCatalogPanel({
                 </div>
             ) : hasMatches ? (
                 <>
-                    <div
-                        className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4"
-                        aria-busy={loading}
-                    >
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3" aria-busy={loading}>
                         {items.map((item) => (
                             <TemplateCatalogCard key={item.id} item={item} labels={labels} onUse={onUse} />
                         ))}

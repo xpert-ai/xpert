@@ -110,11 +110,14 @@ export function RemoteProfileView({
   callbacks.current = { onBusy, onClose, onOpenConversation, onProjectNavigation, onViewState }
   const visible = useRef(active)
   visible.current = active
+  const pendingInit = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    if (active) pendingInit.current?.()
+  }, [active])
   const [session, setSession] = useState<ProfileViewSession>()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [ready, setReady] = useState(false)
-  const pendingInit = useRef<(() => void) | null>(null)
   const [retry, setRetry] = useState(0)
   const instanceId = useRef(crypto.randomUUID())
   const viewState = useRef(initialViewState)
@@ -123,6 +126,7 @@ export function RemoteProfileView({
     let opened: ProfileViewSession | undefined
     setError('')
     setSession(undefined)
+    pendingInit.current = null
     setReady(false)
     instanceId.current = crypto.randomUUID()
     const open =
@@ -245,8 +249,10 @@ export function RemoteProfileView({
             initialized = true
             init()
           }
-          // Library plugins issue their initial reads on init. Hidden frames cannot make those requests.
-          if (library && !visible.current) pendingInit.current = start
+          // Hidden tabs keep their iframe mounted, but their initial reads must wait until
+          // the tab is visible. This preserves the component instance without sending a
+          // request that the host intentionally rejects while the tab is inactive.
+          if (!visible.current) pendingInit.current = start
           else start()
         }
         return
