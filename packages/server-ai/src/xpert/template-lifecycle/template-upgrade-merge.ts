@@ -54,7 +54,11 @@ export function mergeTemplateUpgrade(
         ]
         draft.team.features = {
             ...draft.team.features,
-            sandbox: { ...draft.team.features?.sandbox, enabled: incoming.runtime.sandbox }
+            sandbox: {
+                ...draft.team.features?.sandbox,
+                enabled: incoming.runtime.sandbox,
+                ...(incoming.runtime.sandboxProvider ? { provider: incoming.runtime.sandboxProvider } : {})
+            }
         }
     }
     if (input.choices.definition === 'replace') {

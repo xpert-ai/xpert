@@ -57,6 +57,40 @@ describe('portable template projection and merge', () => {
     it('keeps declared instructions, runtime, dependencies and policy round-trip', () => {
         expect(portableTemplate(portableDraft(content())).content).toEqual(content())
     })
+    it('resolves localized team and agent text before validating the portable schema', () => {
+        const draft = portableDraft(content())
+        Object.assign(draft.team, {
+            title: { en_US: 'Office', zh_Hans: '办公助手' },
+            description: { en_US: 'Office support', zh_Hans: '办公支持' }
+        })
+        const agent = draft.nodes.find((node) => node.type === 'agent')
+        if (!agent || agent.type !== 'agent') throw new Error('Agent node required')
+        Object.assign(agent.entity, {
+            title: { en_US: 'Office', zh_Hans: '办公助手' },
+            description: { en_US: 'Office support', zh_Hans: '办公支持' }
+        })
+
+        const projected = project(draft, resolve, 'zh-Hans').content
+        expect(projected.presentation).toMatchObject({ title: '办公助手', description: '办公支持' })
+        expect(projected.instructions.agents[0]).toMatchObject({ title: '办公助手', description: '办公支持' })
+    })
+    it('preserves the declared sandbox provider through projection and runtime replacement', () => {
+        const draft = portableDraft(content())
+        draft.team.features = { ...draft.team.features, sandbox: { enabled: true, provider: 'nsjail' } }
+
+        const projected = project(draft, resolve).content
+        expect(projected.runtime.sandboxProvider).toBe('nsjail')
+        expect(portableDraft(projected).team.features?.sandbox).toEqual({ enabled: true, provider: 'nsjail' })
+
+        const incoming = content()
+        incoming.runtime.sandboxProvider = 'nsjail'
+        const merged = mergeTemplateUpgrade(draft, incoming, {
+            revision: 'r',
+            sourceHash: 's',
+            choices: { runtime: 'replace' }
+        })
+        expect(merged.team.features?.sandbox).toEqual(expect.objectContaining({ enabled: true, provider: 'nsjail' }))
+    })
     describe.each([
         { provider: SKILL_ENGINEERING_MIDDLEWARE_NAME, tool: 'skill_engineering_author' },
         { provider: SKILL_FEEDBACK_MIDDLEWARE_NAME, tool: 'skill_feedback_submit' }

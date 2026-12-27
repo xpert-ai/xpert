@@ -9,6 +9,7 @@ import {
     assistantOperationPolicySchema,
     IWFNMiddleware,
     isMiddlewareToolEnabled,
+    resolveI18nText,
     TXpertTeamDraft,
     TXpertTeamNode,
     WorkflowNodeTypeEnum,
@@ -18,7 +19,6 @@ import {
     assistantTemplateMetadataSchema,
     parseAssistantTemplateMetadata
 } from '../definition/assistant-template.schema'
-
 const text = z.string().max(32000)
 const key = z.string().min(1).max(160)
 const agentSchema = z.object({ key, name: text, title: text, description: text, prompt: text }).strict()
@@ -42,6 +42,7 @@ export const portableTemplateSchema = z
         runtime: z
             .object({
                 sandbox: z.boolean(),
+                sandboxProvider: key.optional(),
                 middleware: z.array(middlewareSchema).max(100),
                 connections: z.array(edge).max(300)
             })
@@ -60,7 +61,7 @@ export const fingerprint = (value: object | string) =>
         .update(typeof value === 'string' ? value : JSON.stringify(value))
         .digest('hex')
 
-export function portableTemplate(draft: TXpertTeamDraft, resolve: MiddlewareTemplateResolver) {
+export function portableTemplate(draft: TXpertTeamDraft, resolve: MiddlewareTemplateResolver, language = 'en-US') {
     const blocked: string[] = []
     const middleware: PortableTemplate['runtime']['middleware'] = []
     const agents: PortableTemplate['instructions']['agents'] = []
@@ -71,8 +72,8 @@ export function portableTemplate(draft: TXpertTeamDraft, resolve: MiddlewareTemp
             agents.push({
                 key: node.key,
                 name: agent.name ?? '',
-                title: agent.title ?? '',
-                description: agent.description ?? '',
+                title: resolveI18nText(agent.title, language) ?? '',
+                description: resolveI18nText(agent.description, language) ?? '',
                 prompt: agent.prompt ?? ''
             })
             if (agent.parameters?.length || agent.outputVariables?.length || agent.promptTemplates?.length)
@@ -102,13 +103,14 @@ export function portableTemplate(draft: TXpertTeamDraft, resolve: MiddlewareTemp
     const keys = new Set([...agents, ...middleware].map((node) => node.key))
     const content = portableTemplateSchema.parse({
         presentation: {
-            title: draft.team.title ?? draft.team.name ?? '',
-            description: draft.team.description ?? '',
+            title: resolveI18nText(draft.team.title, language) ?? draft.team.name ?? '',
+            description: resolveI18nText(draft.team.description, language) ?? '',
             starters: draft.team.starters ?? []
         },
         instructions: { primary: draft.team.agent?.key, agents },
         runtime: {
             sandbox: draft.team.features?.sandbox?.enabled === true,
+            sandboxProvider: draft.team.features?.sandbox?.provider,
             middleware,
             connections: draft.connections
                 .filter(
@@ -174,7 +176,10 @@ export function portableDraft(content: PortableTemplate): TXpertTeamDraft {
             ...content.presentation,
             agent: { key: content.instructions.primary },
             features: {
-                sandbox: { enabled: content.runtime.sandbox },
+                sandbox: {
+                    enabled: content.runtime.sandbox,
+                    ...(content.runtime.sandboxProvider ? { provider: content.runtime.sandboxProvider } : {})
+                },
                 opener: { enabled: true, message: '', questions: content.presentation.starters },
                 suggestion: { enabled: false, prompt: '' },
                 textToSpeech: { enabled: false },
