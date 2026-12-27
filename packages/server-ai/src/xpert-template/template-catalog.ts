@@ -19,6 +19,7 @@ export function paginateTemplateCatalog(
             (!query.assistantsOnly || (!template.application && ['agent', 'copilot'].includes(template.type))) &&
             (!query.category || template.category === query.category) &&
             (!query.pluginName || template.pluginName === query.pluginName) &&
+            (!query.source || (template.source ?? 'builtin') === query.source) &&
             (!search ||
                 [template.title, template.name, template.description, template.pluginDisplayName].some((value) =>
                     value?.toLowerCase().includes(search)
@@ -53,7 +54,10 @@ export function paginateTemplateCatalog(
         total: matches.length,
         offset,
         limit,
-        categories: [...new Set(templates.map((template) => template.category).filter(Boolean))].sort()
+        categories: [...new Set(templates.map((template) => template.category).filter(Boolean))].sort(),
+        sources: [...new Set(templates.map((template) => template.source ?? 'builtin'))].sort(
+            (left, right) => templateSourceRank(left) - templateSourceRank(right) || left.localeCompare(right)
+        )
     }
 }
 

@@ -13,12 +13,24 @@ import { z } from 'zod/v3'
 import { invalidApplicationInitializeRequest } from '../../plugin-resource/application-toolsets/application-initialize.schema'
 import { OrganizationOnboardingScopeService } from '../organization/organization-onboarding-scope.service'
 import { applicationSlot, publicKey, viewMode, viewRequest } from './application-view.schema'
+import { EXPERT_CATALOG_SLOT } from '../../xpert-marketplace/xpert-marketplace-view.provider'
+import { ALL_CATALOG_SLOT } from '../../xpert-marketplace/all-catalog-view.provider'
+import { CONNECTOR_CATALOG_SLOT } from '../../xpert-marketplace/connector-catalog-view.provider'
+import { SKILL_CATALOG_SLOT } from '../../xpert-marketplace/skill-catalog-view.provider'
+import { TEMPLATE_CATALOG_SLOT } from '../../xpert-marketplace/template-catalog-view.provider'
 
 @Injectable()
 @ViewHostDefinition('organization')
 export class OrganizationViewHost implements ViewHostDefinitionContract {
     readonly hostType = 'organization'
-    readonly slots: XpertViewSlot[] = [{ key: applicationSlot, mode: 'sections' }]
+    readonly slots: XpertViewSlot[] = [
+        { key: applicationSlot, mode: 'sections' },
+        { key: EXPERT_CATALOG_SLOT, mode: 'sections' },
+        { key: ALL_CATALOG_SLOT, mode: 'sections' },
+        { key: CONNECTOR_CATALOG_SLOT, mode: 'sections' },
+        { key: SKILL_CATALOG_SLOT, mode: 'sections' },
+        { key: TEMPLATE_CATALOG_SLOT, mode: 'sections' }
+    ]
     constructor(private readonly scope: OrganizationOnboardingScopeService) {}
     resolve(id: string) {
         return id && id === RequestContext.getOrganizationId() ? {} : null

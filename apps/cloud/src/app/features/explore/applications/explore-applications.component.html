@@ -1,7 +1,10 @@
 @if (useRemoteDirectory()) {
-  <div class="min-h-[32rem] min-w-0">
-    <xp-application-management-host mode="discover" [hostId]="organizationId()!" [search]="search()" />
-  </div>
+  <xp-application-management-host
+    mode="discover"
+    [active]="active()"
+    [hostId]="organizationId()!"
+    [search]="search()"
+  />
 } @else {
   @let view = directory();
   @let selectedCategory = category();

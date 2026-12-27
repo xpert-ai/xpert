@@ -28,6 +28,7 @@ export function RemoteProfileView({
   onProjectNavigation,
   manifest,
   application,
+  organizationView,
   active,
   onBusy,
   onOpenConversation,
@@ -43,7 +44,7 @@ export function RemoteProfileView({
   content?: ContentHost
   onProjectNavigation?: (target: ProjectViewNavigation) => void
 } & (
-  | ({ manifest: XpertExtensionViewManifest; application?: never } & (
+  | ({ manifest: XpertExtensionViewManifest; application?: never; organizationView?: never } & (
       | { scope: 'personal-inbox'; botId?: never; project?: never }
       | { scope?: never; botId: string; project?: never }
       | { scope: 'project'; project: ProjectScope; botId?: never }
@@ -53,6 +54,7 @@ export function RemoteProfileView({
       botId?: never
       project?: never
       manifest?: never
+      organizationView?: never
       application: {
         organizationId: string
         mode: 'setup' | 'discover'
@@ -60,17 +62,48 @@ export function RemoteProfileView({
         revision?: number
         detailRevision?: number
         toolChoice?: { toolKey: string; toolId: string; toolOwner: string }
-        onCommand: (key: string, payload: unknown, sessionId: string) => Promise<void>
+        onCommand: (key: string, payload: unknown, sessionId: string) => Promise<unknown>
+      }
+    }
+  | {
+      scope: 'organization'
+      botId?: never
+      project?: never
+      manifest?: never
+      application?: never
+      organizationView: {
+        organizationId: string
+        slot: string
+        viewKey: string
+        search?: string
+        parameters?: Record<string, unknown>
+        revision?: number
+        onCommand: (key: string, payload: unknown, sessionId: string) => Promise<unknown>
       }
     }
 )) {
-  const viewKey = scope === 'applications' ? 'platform.application-management__' + application.mode : manifest.key
+  const viewKey =
+    scope === 'applications'
+      ? 'platform.application-management__' + application.mode
+      : scope === 'organization'
+        ? organizationView.viewKey
+        : manifest.key
   const app = useRef(application)
   app.current = application
+  const organization = useRef(organizationView)
+  organization.current = organizationView
   const sync = useRef<() => void>(null)
   useEffect(() => {
     sync.current?.()
-  }, [application?.search, application?.revision, application?.detailRevision, application?.toolChoice])
+  }, [
+    application?.search,
+    application?.revision,
+    application?.detailRevision,
+    application?.toolChoice,
+    organizationView?.search,
+    organizationView?.revision,
+    organizationView?.parameters
+  ])
   const locale = useLocale()
   const frame = useRef<HTMLIFrameElement>(null)
   const callbacks = useRef({ onBusy, onClose, onOpenConversation, onProjectNavigation, onViewState })
@@ -95,16 +128,24 @@ export function RemoteProfileView({
     const open =
       scope === 'applications'
         ? invoke('openApplicationView', { organizationId: application.organizationId, mode: application.mode })
-        : scope === 'project'
-          ? invoke('openProjectView', { ...project, viewKey, ...(content ? { content: true } : {}) })
-          : invoke('openProfileView', scope ? { scope, viewKey } : { botId: botId!, viewKey })
+        : scope === 'organization'
+          ? invoke('openOrganizationView', {
+              organizationId: organizationView.organizationId,
+              slot: organizationView.slot,
+              viewKey: organizationView.viewKey
+            })
+          : scope === 'project'
+            ? invoke('openProjectView', { ...project, viewKey, ...(content ? { content: true } : {}) })
+            : invoke('openProfileView', scope ? { scope, viewKey } : { botId: botId!, viewKey })
     const close = (id: string) =>
       invoke(
         scope === 'applications'
           ? 'closeApplicationView'
-          : scope === 'project'
-            ? 'closeProjectView'
-            : 'closeProfileView',
+          : scope === 'organization'
+            ? 'closeOrganizationView'
+            : scope === 'project'
+              ? 'closeProjectView'
+              : 'closeProfileView',
         id
       )
     open.then(
@@ -122,7 +163,19 @@ export function RemoteProfileView({
       callbacks.current.onBusy(viewKey, false)
       if (opened) void close(opened.sessionId).catch(() => undefined)
     }
-  }, [botId, scope, project?.projectId, project?.organizationId, application?.organizationId, viewKey, content, retry])
+  }, [
+    botId,
+    scope,
+    project?.projectId,
+    project?.organizationId,
+    application?.organizationId,
+    organizationView?.organizationId,
+    organizationView?.slot,
+    organizationView?.viewKey,
+    viewKey,
+    content,
+    retry
+  ])
   useEffect(() => {
     if (!session?.entryUrl) return
     let disposed = false
@@ -156,7 +209,15 @@ export function RemoteProfileView({
                 ...app.current.toolChoice
               }
             }
-          : (query ?? {}),
+          : organization.current
+            ? {
+                search: organization.current.search ?? '',
+                parameters: {
+                  ...organization.current.parameters,
+                  revision: organization.current.revision ?? 0
+                }
+              }
+            : (query ?? {}),
         viewState: viewState.current,
         visible: visible.current,
         runtimeScope: library ? { projectId: project?.projectId } : null,
@@ -233,9 +294,11 @@ export function RemoteProfileView({
           result = await invoke(
             scope === 'applications'
               ? 'applicationViewRequest'
-              : scope === 'project'
-                ? 'projectViewRequest'
-                : 'profileViewRequest',
+              : scope === 'organization'
+                ? 'organizationViewRequest'
+                : scope === 'project'
+                  ? 'projectViewRequest'
+                  : 'profileViewRequest',
             {
               sessionId: session.sessionId,
               operation: 'data',
@@ -245,12 +308,19 @@ export function RemoteProfileView({
         } else if (message.type === 'requestParameterOptions') {
           if (scope === 'applications') throw new Error(t('This profile operation is not available.'))
           response = 'parameterOptions'
-          result = await invoke(scope === 'project' ? 'projectViewRequest' : 'profileViewRequest', {
-            sessionId: session.sessionId,
-            operation: 'options',
-            parameterKey: message.parameterKey,
-            query: message.query
-          })
+          result = await invoke(
+            scope === 'organization'
+              ? 'organizationViewRequest'
+              : scope === 'project'
+                ? 'projectViewRequest'
+                : 'profileViewRequest',
+            {
+              sessionId: session.sessionId,
+              operation: 'options',
+              parameterKey: message.parameterKey,
+              query: message.query
+            }
+          )
         } else if (message.type === 'requestFileAccess' && library) {
           response = 'fileAccessResult'
           result = await invoke('projectViewRequest', {
@@ -275,9 +345,11 @@ export function RemoteProfileView({
           result = await invoke(
             scope === 'applications'
               ? 'applicationViewRequest'
-              : scope === 'project'
-                ? 'projectViewRequest'
-                : 'profileViewRequest',
+              : scope === 'organization'
+                ? 'organizationViewRequest'
+                : scope === 'project'
+                  ? 'projectViewRequest'
+                  : 'profileViewRequest',
             {
               sessionId: session.sessionId,
               operation: 'action',
@@ -297,6 +369,11 @@ export function RemoteProfileView({
               busy()
             } else await app.current.onCommand(message.commandKey!, message.payload, session.sessionId)
             send(response, { requestId: message.requestId, result: { success: true } })
+            return
+          }
+          if (scope === 'organization' && organization.current) {
+            result = await organization.current.onCommand(message.commandKey!, message.payload, session.sessionId)
+            send(response, { requestId: message.requestId, result: result ?? { success: true } })
             return
           }
           if (library) {

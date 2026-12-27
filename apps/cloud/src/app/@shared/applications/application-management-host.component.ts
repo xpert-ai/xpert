@@ -49,6 +49,7 @@ const advancedTarget = z.union([
         [fillAvailableHeight]="mode() !== 'discover'"
         [isolatedOrigin]="true"
         [query]="query()"
+        [active]="active()"
         #frame
       />
       @if (mode() === 'single' && frame.error()) {
@@ -74,6 +75,7 @@ const advancedTarget = z.union([
 export class ApplicationManagementHostComponent {
   readonly mode = input.required<'organization' | 'discover' | 'system' | 'single'>()
   readonly hostId = input.required<string>()
+  readonly active = input(true)
   readonly search = input('')
   readonly selectionId = input<string>()
   readonly application = input<PluginApplicationSetupInput>()

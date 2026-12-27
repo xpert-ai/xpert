@@ -66,9 +66,10 @@ import {
   ],
   providers: [MarketplacePluginActivation],
   templateUrl: './explore-applications.component.html',
-  host: { class: 'block min-w-0 pt-3 @4xl/explore:pt-6' }
+  host: { class: 'block min-h-0 min-w-0 w-full' }
 })
 export class ExploreApplicationsComponent {
+  readonly active = input(true)
   readonly search = input('')
   readonly installationScope = input<string | null>(null)
   readonly management = computed<ManagementScope | null>(() => {

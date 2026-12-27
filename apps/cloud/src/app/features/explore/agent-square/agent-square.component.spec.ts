@@ -51,6 +51,7 @@ jest.mock('@xpert-ai/headless-ui', () => ({
   },
   ZardMenuImports: [],
   ZardCardImports: [],
+  ZardTableImports: [],
   ZardButtonComponent: class ZardButtonComponent {},
   ZardIconComponent: class ZardIconComponent {}
 }))
@@ -75,6 +76,33 @@ jest.mock('./access-request-dialog.component', () => ({
 jest.mock('./review-requests-dialog.component', () => ({
   AgentSquareReviewRequestsDialogComponent: class AgentSquareReviewRequestsDialogComponent {}
 }))
+
+jest.mock('./expert-catalog-host.component', () => {
+  const { Component } = jest.requireActual('@angular/core')
+
+  @Component({ standalone: true, selector: 'xp-expert-catalog-host', template: '' })
+  class ExpertCatalogHostComponent {}
+
+  return { ExpertCatalogHostComponent }
+})
+
+jest.mock('./template-catalog-host.component', () => {
+  const { Component } = jest.requireActual('@angular/core')
+
+  @Component({ standalone: true, selector: 'xp-template-catalog-host', template: '' })
+  class TemplateCatalogHostComponent {}
+
+  return { TemplateCatalogHostComponent }
+})
+
+jest.mock('../all-catalog-host.component', () => {
+  const { Component } = jest.requireActual('@angular/core')
+
+  @Component({ standalone: true, selector: 'xp-all-catalog-host', template: '' })
+  class AllCatalogHostComponent {}
+
+  return { AllCatalogHostComponent }
+})
 
 import {
   IXpertMarketplaceItem,
@@ -173,10 +201,20 @@ describe('ExploreAgentSquareComponent', () => {
   let templateService: { getSummaries: jest.Mock }
   let dialog: { open: jest.Mock }
   let router: { navigate: jest.Mock }
-  let scope: { key: WritableSignal<string>; isTenant: WritableSignal<boolean>; choose: jest.Mock }
+  let scope: {
+    key: WritableSignal<string>
+    isTenant: WritableSignal<boolean>
+    activeScope: jest.Mock
+    choose: jest.Mock
+  }
 
   beforeEach(async () => {
-    scope = { key: signal('user:tenant:org-1'), isTenant: signal(false), choose: jest.fn().mockResolvedValue(true) }
+    scope = {
+      key: signal('user:tenant:org-1'),
+      isTenant: signal(false),
+      activeScope: jest.fn(() => ({ level: 'tenant', organizationId: null })),
+      choose: jest.fn().mockResolvedValue(true)
+    }
     marketplaceService = {
       findMarketplace: jest.fn(() => of(EMPTY_RESPONSE)),
       findMarketplaceCards: jest.fn(() => of(EMPTY_RESPONSE)),

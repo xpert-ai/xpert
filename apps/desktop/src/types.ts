@@ -395,6 +395,12 @@ export interface HostMethods extends UsageManagementMethods {
   openApplicationView: { input: { organizationId: string; mode: 'setup' | 'discover' }; output: ProfileViewSession }
   closeApplicationView: { input: string; output: { closed: boolean } }
   applicationViewRequest: { input: ProfileViewRequest; output: unknown }
+  openOrganizationView: {
+    input: { organizationId: string; slot: string; viewKey: string }
+    output: ProfileViewSession
+  }
+  closeOrganizationView: { input: string; output: { closed: boolean } }
+  organizationViewRequest: { input: ProfileViewRequest; output: unknown }
   openProfileView: {
     input: { botId: string; viewKey: string } | { scope: 'personal-inbox'; viewKey: string }
     output: ProfileViewSession

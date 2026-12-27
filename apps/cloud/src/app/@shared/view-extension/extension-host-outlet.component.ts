@@ -14,7 +14,7 @@ import { ErrorStateComponent } from '../common/error-state/error-state.component
   selector: 'xp-extension-host-outlet',
   imports: [ZardIconComponent, CommonModule, TranslateModule, XpI18nPipe, ViewRendererComponent, ErrorStateComponent],
   host: {
-    class: 'block min-w-0',
+    class: 'block min-h-0 min-w-0 w-full',
     '[class.h-full]': 'fillAvailableHeight()'
   },
   template: `
