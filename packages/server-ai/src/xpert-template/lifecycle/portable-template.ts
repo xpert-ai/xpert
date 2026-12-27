@@ -76,8 +76,8 @@ export function portableTemplate(draft: TXpertTeamDraft, resolve: MiddlewareTemp
                 description: resolveI18nText(agent.description, language) ?? '',
                 prompt: agent.prompt ?? ''
             })
-            if (agent.parameters?.length || agent.outputVariables?.length || agent.promptTemplates?.length)
-                blocked.push(`${node.key}: agent parameters / output variables / prompt templates`)
+            // Portable templates intentionally omit instance-only agent parameters and output bindings.
+            // Upgrade merging clears those legacy fields when the incoming template replaces instructions.
         } else if (node.type === 'workflow' && node.entity.type === WorkflowNodeTypeEnum.MIDDLEWARE) {
             const config = node.entity as IWFNMiddleware
             try {

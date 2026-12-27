@@ -24,11 +24,22 @@ export function mergeTemplateUpgrade(
             ...importedAgents.map((node) => {
                 const key = keyFor(node.key)
                 const old = current.nodes.find((item) => item.type === 'agent' && item.key === key)
+                const mergedEntity = {
+                    ...(old?.type === 'agent' ? old.entity : {}),
+                    ...node.entity,
+                    key
+                }
+                const {
+                    parameters: _parameters,
+                    outputVariables: _outputVariables,
+                    promptTemplates: _promptTemplates,
+                    ...portableEntity
+                } = mergedEntity
                 return {
                     ...node,
                     key,
                     position: old?.position ?? node.position,
-                    entity: { ...(old?.type === 'agent' ? old.entity : {}), ...node.entity, key }
+                    entity: portableEntity
                 }
             })
         ]

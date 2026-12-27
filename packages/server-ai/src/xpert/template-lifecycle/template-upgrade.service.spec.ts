@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing'
 import { CommandBus } from '@nestjs/cqrs'
 import { DataSource } from 'typeorm'
 import { NotFoundException } from '@nestjs/common'
-import { LanguagesEnum, TXpertTeamDraft, TemplateUpgradeInput } from '@xpert-ai/contracts'
+import { LanguagesEnum, TXpertTeamDraft, TemplateUpgradeInput, XpertParameterTypeEnum } from '@xpert-ai/contracts'
 import { TemplateUpgradeService } from './template-upgrade.service'
 import { TemplateUpgradeEntity } from './template-upgrade.entity'
 import { TemplateAuthoring } from './template-authoring'
@@ -137,6 +137,27 @@ describe('template upgrade durable workflow', () => {
         expect((await service.resume('assistant', operation.id)).state).toBe('published')
         expect((await service.rollback('assistant', operation.id)).state).toBe('rolled-back')
         expect(draft.nodes[0].entity).toMatchObject({ prompt: 'Original', updatedAt: new Date('2026-10-14') })
+    })
+    it('drops legacy agent parameter bindings when replacing instructions', async () => {
+        const primary = draft.nodes.find((node) => node.type === 'agent')
+        if (primary?.type !== 'agent') throw new Error('Missing primary agent')
+        primary.entity.parameters = [{ type: XpertParameterTypeEnum.STRING, name: 'legacyRunId' }]
+        primary.entity.outputVariables = [
+            {
+                type: XpertParameterTypeEnum.STRING,
+                name: 'legacyOutput',
+                variableSelector: 'legacy.output',
+                operation: 'overwrite'
+            }
+        ]
+        primary.entity.promptTemplates = [{ id: 'legacyPrompt', role: 'human', text: 'legacy' }]
+
+        const operation = await service.apply('assistant', LanguagesEnum.English, await input())
+        expect(operation.state).toBe('draft')
+        const upgraded = draft.nodes.find((node) => node.type === 'agent')
+        expect(upgraded?.type === 'agent' ? upgraded.entity : null).not.toHaveProperty('parameters')
+        expect(upgraded?.type === 'agent' ? upgraded.entity : null).not.toHaveProperty('outputVariables')
+        expect(upgraded?.type === 'agent' ? upgraded.entity : null).not.toHaveProperty('promptTemplates')
     })
     it('persists a publishing failure and resumes exactly the saved operation', async () => {
         const operation = await service.apply('assistant', LanguagesEnum.English, await input())
