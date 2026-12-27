@@ -39,6 +39,7 @@ import {
     getManualCompressionHistory,
     getFinishReason
 } from './context-compression.history'
+import { contextCompressionTemplatePolicy } from './context-compression-template-policy'
 
 export {
     DEFAULT_COMPRESSION_TOKEN_THRESHOLD,
@@ -53,7 +54,7 @@ export {
 } from './context-compression.shared'
 
 @Injectable()
-@AgentMiddlewareStrategy(CONTEXT_COMPRESSION_MIDDLEWARE_NAME)
+@AgentMiddlewareStrategy(CONTEXT_COMPRESSION_MIDDLEWARE_NAME, { template: contextCompressionTemplatePolicy })
 export class ContextCompressionMiddleware implements IAgentMiddlewareStrategy {
     readonly meta: TAgentMiddlewareMeta = {
         name: CONTEXT_COMPRESSION_MIDDLEWARE_NAME,
@@ -95,6 +96,8 @@ export class ContextCompressionMiddleware implements IAgentMiddlewareStrategy {
                 threshold: {
                     type: 'number',
                     default: DEFAULT_COMPRESSION_TOKEN_THRESHOLD,
+                    minimum: 0,
+                    maximum: 1,
                     title: {
                         en_US: 'Compression Threshold',
                         zh_Hans: '压缩阈值'
@@ -107,6 +110,8 @@ export class ContextCompressionMiddleware implements IAgentMiddlewareStrategy {
                 preserveFraction: {
                     type: 'number',
                     default: COMPRESSION_PRESERVE_THRESHOLD,
+                    minimum: 0,
+                    maximum: 1,
                     title: {
                         en_US: 'Preserve Fraction',
                         zh_Hans: '保留比例'
@@ -131,6 +136,8 @@ export class ContextCompressionMiddleware implements IAgentMiddlewareStrategy {
                 protectedUserTurns: {
                     type: 'number',
                     default: PROTECTED_USER_TURNS,
+                    minimum: 0,
+                    multipleOf: 1,
                     title: {
                         en_US: 'Protected User Turns',
                         zh_Hans: '保护的用户回合数'
