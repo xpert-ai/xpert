@@ -1,7 +1,20 @@
 import type { TWorkflowGraphNode } from '../../shared/agent/workflow'
 import { withRunWriter } from '../thread-run-writer'
-import { currentTaskControl, currentTaskExecution, TaskControlStore, withTaskControl } from '@xpert-ai/server-core'
-import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import { revokeOwner } from './process-owner.fixture'
+import {
+    currentTaskControl,
+    currentTaskExecution,
+    runWithExecutionIdentity,
+    TaskControlStore,
+    withTaskControl
+} from '@xpert-ai/server-core'
+import { CommandBus, CqrsModule, QueryBus } from '@nestjs/cqrs'
+import { executionIdentityFixture } from '../../shared/testing/execution-identity.fixture'
+import { WorkflowJSONStringifyNodeStrategy } from '../../xpert-agent/plugins/json-stringify/strategy'
+import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
+import { XpertAgentExecutionService } from '../../xpert-agent-execution/agent-execution.service'
+import { XpertAgentExecutionUpsertHandler } from '../../xpert-agent-execution/commands/handlers/upsert.handler'
+import { XpertAgentExecutionOneQuery } from '../../xpert-agent-execution/queries/get-one.query'
 import { I18nService } from 'nestjs-i18n'
 import { of, Subscriber } from 'rxjs'
 import { CreateWNIteratingHandler } from '../../xpert-agent/workflow/handlers/create-wn-iterating.handler'
@@ -21,6 +34,8 @@ import { ExecutionControl } from '../../execution-control/execution-control.enti
 import {
     channelName,
     WorkflowNodeTypeEnum,
+    XpertAgentExecutionStatusEnum as Status,
+    type IWFNJSONStringify,
     type IWFNIterating,
     type TXpertGraph,
     type TXpertTeamNode
@@ -28,10 +43,12 @@ import {
 import { randomUUID } from 'node:crypto'
 import { DataSource } from 'typeorm'
 import { ThreadRunControlService } from '../thread-run-control.service'
+import { ChatConversationThread } from '../conversation-thread.entity'
 import { CopilotCheckpoint } from '../../copilot-checkpoint/copilot-checkpoint.entity'
 
 interface GraphFixture {
     database: DataSource
+    service: XpertAgentExecutionService
     first: ThreadRunControlService
     second: ThreadRunControlService
     threadId: string
@@ -140,6 +157,223 @@ export function graphControlCases(current: () => GraphFixture) {
             })
         }
     )
+
+    producerTest('persists the first JSONStringify node of an attached agent and admits its next tool', async () => {
+        const { database, executionId, scope, threadId, service } = current()
+        const store = new ExecutionControlStore(database, new TaskControlStore(database))
+        const executions = database.getRepository(XpertAgentExecution)
+        const child = randomUUID()
+        await executions.save({ ...scope, id: child, threadId, parentId: executionId, status: Status.RUNNING })
+        const module = await Test.createTestingModule({
+            imports: [CqrsModule.forRoot()],
+            providers: [
+                WorkflowJSONStringifyNodeStrategy,
+                XpertAgentExecutionUpsertHandler,
+                { provide: XpertAgentExecutionService, useValue: service }
+            ]
+        }).compile()
+        await module.init()
+        const actor = executionIdentityFixture({ ...scope, userId: randomUUID() })
+        const read = jest.spyOn(module.get(QueryBus), 'execute').mockImplementation(async (query) => {
+            if (query instanceof XpertAgentExecutionOneQuery) return service.findOne(query.id)
+            throw new Error('Unexpected query')
+        })
+        try {
+            const entity: IWFNJSONStringify = {
+                id: 'json',
+                key: 'json',
+                type: WorkflowNodeTypeEnum.JSON_STRINGIFY,
+                inputVariable: 'rules'
+            }
+            const node: TXpertTeamNode<'workflow'> = { key: 'json', type: 'workflow', position: { x: 0, y: 0 }, entity }
+            const { graph }: TWorkflowGraphNode['workflowNode'] = module.get(WorkflowJSONStringifyNodeStrategy).create({
+                graph: { nodes: [node], connections: [] },
+                node,
+                xpertId: 'assistant',
+                isDraft: false,
+                environment: { name: 'test', variables: [] }
+            })
+            await store.runAttached(child, executionId, async () => {
+                const result = await runWithExecutionIdentity(actor, () =>
+                    graph.invoke({ rules: [1] }, { configurable: { thread_id: threadId, executionId: child } })
+                )
+                const output = result[channelName('json')].output
+                expect(await service.findAllByParentId(child)).toMatchObject([
+                    { status: Status.SUCCESS, outputs: { output: '[\n  1\n]' } }
+                ])
+                const tool = new DynamicTool({
+                    name: 'read_rules',
+                    description: 'Read rules',
+                    func: async (input) => input
+                })
+                await expect(
+                    tool.invoke(output, {
+                        callbacks: [executionToolReceipts(store, executionId)],
+                        metadata: { executionId: child }
+                    })
+                ).resolves.toBe('[\n  1\n]')
+            })
+        } finally {
+            read.mockRestore()
+            await module.close()
+        }
+    })
+
+    producerTest('checks nested attached nodes against the root without consuming its pending input', async () => {
+        const { database, first, executionId, threadId } = current()
+        const store = new ExecutionControlStore(database, new TaskControlStore(database))
+        const child = randomUUID()
+        const nested = randomUUID()
+        await store.attach(child, executionId, 'attached')
+        await store.attach(nested, child, 'attached')
+        expect(await first.shouldPause(threadId, nested, 'json')).toBe(false)
+        await first.stageInput(threadId, executionId, ['json'])
+        await first.requestPause(threadId, executionId)
+        expect(await first.shouldPause(threadId, nested, 'json')).toBe(true)
+        expect(await first.shouldPause(threadId, executionId, 'json')).toBe(false)
+        expect(await first.shouldPause(threadId, executionId, 'json')).toBe(true)
+    })
+
+    producerTest(
+        'only accepts workflow traces of a controlled parent in the same scope with the original writer',
+        async () => {
+            const { database, executionId, scope, threadId, service } = current()
+            const store = new ExecutionControlStore(database, new TaskControlStore(database))
+            const independent = randomUUID()
+            await store.attach(independent, executionId, 'detached')
+            const otherThread = randomUUID()
+            await database.getRepository(ChatConversationThread).save({
+                ...scope,
+                threadId: otherThread,
+                conversationId: randomUUID(),
+                status: 'busy',
+                runControl: { state: 'running', executionId: randomUUID() }
+            })
+            const executions = database.getRepository(XpertAgentExecution)
+            const write = async (override: Partial<XpertAgentExecution>) => {
+                const node = await executions.save({
+                    ...scope,
+                    threadId,
+                    category: 'workflow',
+                    parentId: executionId,
+                    status: Status.RUNNING,
+                    ...override
+                })
+                return service.update(node.id, { status: Status.SUCCESS })
+            }
+            await expect(write({})).resolves.toMatchObject({ status: Status.SUCCESS })
+            // Iteration traces can have a generated ID with no conversation Thread.
+            await expect(write({ threadId: randomUUID() })).resolves.toMatchObject({ status: Status.SUCCESS })
+            for (const invalid of [
+                { parentId: independent },
+                { parentId: randomUUID() },
+                { threadId: otherThread },
+                { organizationId: randomUUID() },
+                { tenantId: randomUUID() },
+                { category: 'agent' as const }
+            ])
+                await expect(write(invalid)).rejects.toThrow('Execution ownership ended')
+            await expect(withRunWriter(undefined, () => write({}))).rejects.toThrow('Execution ownership ended')
+        }
+    )
+
+    const attachedNode = async () => {
+        const { database, executionId, threadId, scope, service } = current()
+        const store = new ExecutionControlStore(database, new TaskControlStore(database))
+        const root = await store.tasks.execution(executionId)
+        const invocation = await store.tasks.register({
+            ...scope,
+            kind: 'invocation',
+            resourceId: randomUUID(),
+            policy: 'attached',
+            parent: { version: 2, targetId: root.id }
+        })
+        const child = randomUUID()
+        await withTaskControl({ version: 2, targetId: invocation.id }, () =>
+            store.attach(child, executionId, 'attached')
+        )
+        const executions = database.getRepository(XpertAgentExecution)
+        const node = await executions.save({
+            ...scope,
+            threadId,
+            category: 'workflow',
+            parentId: child,
+            status: Status.RUNNING
+        })
+        return {
+            store,
+            child,
+            invocation,
+            complete: () => service.update(node.id, { status: Status.SUCCESS }),
+            persisted: () => executions.findOneByOrFail({ id: node.id })
+        }
+    }
+
+    for (const cause of ['child terminated', 'child replaced', 'invocation terminated', 'owner revoked'] as const) {
+        producerTest(`rejects node admission and completion (${cause})`, async () => {
+            const { database, first, executionId, threadId } = current()
+            const { store, child, invocation, complete, persisted } = await attachedNode()
+            if (cause === 'child terminated') await store.terminate([child])
+            if (cause === 'child replaced') await database.transaction((m) => store.tasks.bind(child, randomUUID(), m))
+            if (cause === 'invocation terminated') await store.tasks.change(invocation.id, 'terminated')
+            if (cause === 'owner revoked')
+                await revokeOwner(database, first.captureWriter(threadId, executionId).binding.ownerId)
+
+            await expect(first.shouldPause(threadId, child, 'json')).rejects.toThrow('Execution ownership ended')
+            await expect(complete()).rejects.toThrow('Execution ownership ended')
+            await expect(persisted()).resolves.toMatchObject({ status: Status.RUNNING })
+            if (cause !== 'owner revoked') expect(await first.shouldPause(threadId, executionId)).toBe(false)
+        })
+    }
+
+    for (const change of ['execution termination', 'task replacement'] as const) {
+        producerTest(`rechecks node ownership after concurrent ${change}`, async () => {
+            const { database } = current()
+            const { store, child, complete, persisted } = await attachedNode()
+            let outcome: Promise<unknown>
+            await database.transaction(async (manager) => {
+                if (change === 'execution termination') await store.intent(manager, child, 'terminated', false)
+                else await store.tasks.bind(child, randomUUID(), manager)
+                const [{ pid }] = await manager.query('SELECT pg_backend_pid() AS pid')
+                let settled = false
+                outcome = complete()
+                    .catch((error: unknown) => error)
+                    .finally(() => {
+                        settled = true
+                    })
+                // Commit only after the writer waits on this transaction or has already escaped the guard.
+                while (!settled) {
+                    const waiters = await database.query(
+                        'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+                        [pid]
+                    )
+                    if (waiters.length) break
+                }
+            })
+            expect(await outcome).toMatchObject({ name: 'ExecutionCancelledError', executionId: child })
+            await expect(persisted()).resolves.toMatchObject({ status: Status.RUNNING })
+        })
+    }
+
+    producerTest('checks node ownership without loading the root tool receipt history', async () => {
+        const { database, first, threadId } = current()
+        const { child, complete } = await attachedNode()
+        const controls: ExecutionControl[] = []
+        const observer = {
+            afterLoad(entity: object) {
+                if (entity instanceof ExecutionControl) controls.push(entity)
+            }
+        }
+        database.subscribers.push(observer)
+        try {
+            expect(await first.shouldPause(threadId, child, 'json')).toBe(false)
+            await expect(complete()).resolves.toMatchObject({ status: Status.SUCCESS })
+            expect(controls.length).toBeGreaterThan(0)
+            expect(controls.every((control) => control.work === undefined)).toBe(true)
+        } finally {
+            database.subscribers.splice(database.subscribers.indexOf(observer), 1)
+        }
+    })
 
     producerTest('keeps independent/shared roots and siblings alive when controlling an attached subtree', async () => {
         const { database, executionId } = current()

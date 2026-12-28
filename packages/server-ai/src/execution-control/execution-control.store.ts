@@ -13,12 +13,94 @@ import { ExecutionTaskControl, TaskControlStore, currentTaskControl, withTaskCon
 
 export type ExecutionControlScope = { tenantId?: string; organizationId?: string | null; threadId: string }
 
+const ownershipColumns = {
+    executionId: true,
+    rootExecutionId: true,
+    ownership: true,
+    ancestors: true,
+    desired: true,
+    graphEnded: true
+} as const
+
 @Injectable()
 export class ExecutionControlStore {
     constructor(
         private readonly database: DataSource,
         readonly tasks: TaskControlStore
     ) {}
+
+    /** The caller holds the Thread claim. Lock execution and task roots in the same order as intent(). */
+    async assertAttachedThread(
+        manager: EntityManager,
+        scope: ExecutionControlScope,
+        executionId: string,
+        rootExecutionId: string
+    ) {
+        if (!scope.tenantId || !scope.threadId) this.reject(executionId)
+        const where = {
+            tenantId: scope.tenantId,
+            organizationId: scope.organizationId ?? IsNull(),
+            threadId: scope.threadId,
+            rootExecutionId
+        }
+        const root = await manager.findOne(ExecutionControl, {
+            where: { ...where, executionId: rootExecutionId },
+            select: ownershipColumns,
+            lock: { mode: 'pessimistic_read' }
+        })
+        if (!root) this.reject(executionId)
+        const target =
+            executionId === rootExecutionId
+                ? root
+                : await manager.findOne(ExecutionControl, {
+                      where: { ...where, executionId },
+                      select: ownershipColumns
+                  })
+        if (!target) this.reject(executionId)
+        validateExecutionOwnership(target)
+        const parents = target.ancestors.slice(1, -1)
+        const ancestors = parents.length
+            ? await manager.find(ExecutionControl, {
+                  where: { ...where, executionId: In(parents) },
+                  select: ownershipColumns
+              })
+            : []
+        const members = new Map([root, ...ancestors, target].map((record) => [record.executionId, record]))
+        for (const [index, id] of target.ancestors.entries()) {
+            const member = members.get(id)
+            if (!member) this.reject(executionId)
+            if (member !== target) validateExecutionOwnership(member)
+            if (
+                member.ownership.policy !== 'attached' ||
+                member.ownership.parentExecutionId !== target.ancestors[index - 1] ||
+                member.desired === 'terminated' ||
+                member.graphEnded
+            )
+                this.reject(executionId)
+        }
+
+        // A task can be rebound or stopped through its invocation without changing execution_control.
+        const found = await this.tasks.execution(executionId, manager)
+        if (!found) this.reject(executionId)
+        const taskRoot = await manager.findOne(ExecutionTaskControl, {
+            where: { id: found.rootId },
+            select: { id: true },
+            lock: { mode: 'pessimistic_read' }
+        })
+        if (!taskRoot) this.reject(executionId)
+        const task = await this.tasks.read(found.id, manager)
+        if (
+            !task ||
+            task.rootId !== taskRoot.id ||
+            task.currentExecutionId !== executionId ||
+            task.policy !== 'attached' ||
+            task.threadId !== scope.threadId ||
+            task.tenantId !== scope.tenantId ||
+            task.organizationId !== (scope.organizationId ?? null) ||
+            (await this.tasks.desired(task.id, manager)) === 'terminated'
+        )
+            this.reject(executionId)
+    }
 
     async root(manager: EntityManager, scope: ExecutionControlScope, executionId: string) {
         // The shared base permits tenant-less entities; execution control always requires a tenant.
@@ -535,33 +617,39 @@ export class ExecutionControlStore {
     }
 }
 
-export function validateExecutionControl(record: ExecutionControl) {
-    const parsed = z
-        .object({
-            ownership: z.object({
-                policy: z.enum(['attached', 'detached', 'shared']),
-                parentExecutionId: z.string().min(1).optional(),
-                rootExecutionId: z.string().min(1)
-            }),
-            ancestors: z.array(z.string().min(1)).nonempty(),
-            work: z.array(
-                z.object({
-                    id: z.string().min(1),
-                    executionId: z.string().min(1),
-                    settled: z.boolean(),
-                    startedAt: z.string().datetime().optional(),
-                    settledAt: z.string().datetime().optional(),
-                    resolution: z.enum(['callback', 'owner_lost']).optional()
-                })
-            )
-        })
-        .safeParse(record)
+const executionOwnershipSchema = z.object({
+    ownership: z.object({
+        policy: z.enum(['attached', 'detached', 'shared']),
+        parentExecutionId: z.string().min(1).optional(),
+        rootExecutionId: z.string().min(1)
+    }),
+    ancestors: z.array(z.string().min(1)).nonempty()
+})
+
+const workSchema = z.array(
+    z.object({
+        id: z.string().min(1),
+        executionId: z.string().min(1),
+        settled: z.boolean(),
+        startedAt: z.string().datetime().optional(),
+        settledAt: z.string().datetime().optional(),
+        resolution: z.enum(['callback', 'owner_lost']).optional()
+    })
+)
+
+function validateExecutionOwnership(record: Pick<ExecutionControl, keyof typeof ownershipColumns>) {
     if (
-        !parsed.success ||
+        !executionOwnershipSchema.safeParse(record).success ||
         record.ownership.rootExecutionId !== record.rootExecutionId ||
         record.ancestors[0] !== record.rootExecutionId ||
         record.ancestors[record.ancestors.length - 1] !== record.executionId ||
         new Set(record.ancestors).size !== record.ancestors.length
     )
+        throw new ExecutionCancelledError(record.executionId, 'Execution ownership ended')
+}
+
+export function validateExecutionControl(record: ExecutionControl) {
+    validateExecutionOwnership(record)
+    if (!workSchema.safeParse(record.work).success)
         throw new ExecutionCancelledError(record.executionId, 'Execution ownership ended')
 }

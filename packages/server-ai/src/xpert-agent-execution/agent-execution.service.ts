@@ -6,7 +6,8 @@ import { DeepPartial, FindManyOptions, In, IsNull, Repository } from 'typeorm'
 import { XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
 import { XpertAgentExecution } from './agent-execution.entity'
 import { accumulateActualExecutionUsage, type TExecutionUsageRecord } from './types'
-import { guardProducerWrite } from '../chat-conversation/thread-run-writer'
+import { currentRunWriter, guardProducerWrite } from '../chat-conversation/thread-run-writer'
+import { ExecutionControlStore } from '../execution-control/execution-control.store'
 import { executionCompletedAt } from './execution-timing'
 
 import { postedPointsByExecutionSql } from '../membership/posted-model-points'
@@ -15,7 +16,8 @@ import { postedPointsByExecutionSql } from '../membership/posted-model-points'
 export class XpertAgentExecutionService extends TenantOrganizationAwareCrudService<XpertAgentExecution> {
     constructor(
         @InjectRepository(XpertAgentExecution)
-        repository: Repository<XpertAgentExecution>
+        repository: Repository<XpertAgentExecution>,
+        private readonly controls: ExecutionControlStore
     ) {
         super(repository)
     }
@@ -31,9 +33,28 @@ export class XpertAgentExecutionService extends TenantOrganizationAwareCrudServi
         const scope = await super.findOne(id)
         // Serialize lifecycle and metadata saves so an older read cannot erase a concurrent end.
         return this.repository.manager.transaction(async (manager) => {
-            if (scope.threadId) await guardProducerWrite(manager, id, undefined, scope.threadId)
+            const { tenantId, organizationId, threadId, category, parentId } = scope
+            const writer = currentRunWriter()
+            const trace = category === 'workflow' && !!parentId && !!threadId && writer?.threadId === threadId
+            if (threadId) {
+                // A workflow trace keeps its own ID and inherits its persisted parent's Thread claim.
+                const producer = trace ? writer.binding.executionId : id
+                await guardProducerWrite(manager, producer, writer, threadId)
+                if (trace)
+                    await this.controls.assertAttachedThread(
+                        manager,
+                        { tenantId, organizationId, threadId },
+                        parentId,
+                        producer
+                    )
+            }
             const current = await manager.findOne(XpertAgentExecution, {
-                where: { id, tenantId: scope.tenantId, organizationId: scope.organizationId ?? IsNull() },
+                where: {
+                    id,
+                    tenantId,
+                    organizationId: organizationId ?? IsNull(),
+                    ...(trace ? { category, parentId, threadId } : {})
+                },
                 lock: { mode: 'pessimistic_write' }
             })
             if (!current) throw new NotFoundException()
