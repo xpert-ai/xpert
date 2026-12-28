@@ -29,6 +29,7 @@ const expectedActions: Record<string, string> = {
     deleteThread: 'conversation.manageOwn',
     setModelPreference: 'assistant.model.preference',
     getSlotViews: 'view.slot.list',
+    getSlotViewDiscovery: 'view.slot.list',
     getViewManifest: 'view.manifest.read',
     getRemoteComponentEntry: 'view.entry.read',
     getViewData: 'view.data.read',
@@ -82,6 +83,7 @@ describe('public routes preserve the explicitly approved audience', () => {
             controller: ViewExtensionController,
             methods: [
                 'getSlotViews',
+                'getSlotViewDiscovery',
                 'getViewData',
                 'getLocalDraftBinding',
                 'getViewManifest',

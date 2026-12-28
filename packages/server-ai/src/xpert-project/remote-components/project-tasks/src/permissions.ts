@@ -9,6 +9,9 @@ export const viewPermissions = createViewPermissions({
     'pipeline.catalog': () => hasViewAction('pipeline-catalog'),
     'pipeline.refresh': () => hasViewAction('pipeline-refresh'),
     'pipeline.evidence': () => hasViewAction('pipeline-evidence'),
+    'pipeline.handoff': () => hasViewAction('pipeline-handoff'),
+    'pipeline.handoff.accept': () => hasViewAction('pipeline-handoff-accept'),
+    'pipeline.handoff.execute': () => hasViewAction('pipeline-handoff-execute'),
     'pipeline.operations': () => hasViewAction('pipeline-operation-actions'),
     'pipeline.providers': () => hasViewAction('pipeline-provider-actions')
 })

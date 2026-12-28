@@ -1,0 +1,96 @@
+@import '@xpert-ai/shadcn-ui/styles.css';
+@source "./src/**/*.{ts,tsx}";
+
+@theme inline {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-border: var(--border);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-accent: var(--accent);
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+}
+
+html,
+body,
+#root {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+}
+
+.workspace-management-workbench {
+    --workspace-list-width: 19rem;
+    --workspace-review-width: 17rem;
+}
+
+.workspace-management-grid {
+    grid-template-columns:
+        minmax(15rem, var(--workspace-list-width))
+        0.5rem
+        minmax(0, 1fr)
+        0.5rem
+        minmax(14rem, var(--workspace-review-width));
+}
+
+.workspace-management-resize-handle {
+    min-height: 1rem;
+}
+
+@media (max-width: 1279px) {
+    .workspace-management-grid {
+        grid-template-columns:
+            minmax(14rem, var(--workspace-list-width))
+            0.5rem
+            minmax(0, 1fr)
+            0.5rem
+            minmax(13rem, var(--workspace-review-width));
+    }
+}
+
+@media (max-width: 1023px) {
+    .workspace-management-grid {
+        grid-template-columns:
+            minmax(14rem, min(var(--workspace-list-width), 40vw))
+            0.5rem
+            minmax(0, 1fr);
+    }
+
+    .workspace-management-review,
+    .workspace-management-resize-handle-right {
+        display: none;
+    }
+
+    .workspace-management-list {
+        border-right: 1px solid var(--border);
+    }
+}
+
+@media (max-width: 767px) {
+    .workspace-management-grid {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(13rem, 0.8fr) minmax(0, 1.2fr);
+    }
+
+    .workspace-management-list {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .workspace-management-resize-handle-left {
+        display: none;
+    }
+}

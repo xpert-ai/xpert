@@ -9,7 +9,7 @@ import {
 import { intentTarget } from './policy'
 import { reviewFeature, reviewMiddleware, reviewViewKey } from './review-access'
 import { getIntentReviewData, submitIntentReview } from './review-data'
-import { IntentReviewMiddleware, IntentReviewView } from './review-view'
+import { IntentReviewMiddleware, IntentReviewView } from '../../views/intent-review/view.provider'
 
 const host: XpertResolvedViewHostContext = {
   tenantId: 'tenant',

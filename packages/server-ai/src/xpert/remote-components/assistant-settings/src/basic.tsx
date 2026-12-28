@@ -9,16 +9,59 @@ import {
     Popover,
     PopoverContent,
     PopoverTrigger,
-    Badge
+    Badge,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
 } from '@xpert-ai/shadcn-ui'
-import { KeyRound, Lock, Upload, Plus, AudioLines, Mic, MessageSquare, Sparkles } from '@/icons/hugeicons'
-import { move, tags, type Patch, type Snapshot, type Values } from './model'
+import {
+    KeyRound,
+    Lock,
+    Upload,
+    Plus,
+    AudioLines,
+    Mic,
+    MessageSquare,
+    Sparkles,
+    LayoutDashboard
+} from '@/icons/hugeicons'
+import { move, tags, workbenchViews, type Patch, type Snapshot, type Values } from './model'
 import { Checks, Field, Group, Pending, Sort, Text, Toggle, useData } from './ui'
 import { Appearance } from './appearance'
 import { Files, Memory } from './preferences'
 import { useText } from './i18n'
 import { Models, ModelPicker } from './models'
-import { AgentAvatar, avatarEmoji } from './identity'
+import { AgentAvatar, avatarEmoji, ProviderAvatar } from './identity'
+
+type StarterQuestion = Values['conversation']['opener']['questions'][number]
+type StarterKind = 'prompt' | 'url' | 'view'
+
+function starterKind(question: StarterQuestion): StarterKind {
+    if ('url' in question) return 'url'
+    if ('viewKey' in question) return 'view'
+    return 'prompt'
+}
+
+function starterValue(question: StarterQuestion): string {
+    const kind = starterKind(question)
+    if (kind === 'url') return question.url
+    if (kind === 'view') return question.viewKey
+    return 'prompt' in question ? question.prompt : ''
+}
+
+function updateStarter(
+    question: StarterQuestion,
+    kind: StarterKind,
+    value: string,
+    label = question.label
+): StarterQuestion {
+    if (kind === 'url')
+        return { label, url: value, ...('prompt' in question && question.prompt ? { prompt: question.prompt } : {}) }
+    if (kind === 'view') return { label, viewKey: value }
+    return { label, prompt: value }
+}
 
 export function AssistantIdentity({ general, name }: { general: Values['general']; name: string }) {
     const { avatar, title } = general
@@ -248,8 +291,9 @@ export function Basic({
     patch: Patch
     upload: (file: File) => void
 }) {
-    const { t } = useText()
+    const { t, local } = useText()
     const { models, conversation: c, files: f, memory: m, speech: s } = v
+    const availableViews = useData('views', workbenchViews, {}, section === 'conversation')
     const questions = c.opener.questions
     const opener = (value: Partial<typeof c.opener>) =>
         patch('conversation', { ...c, opener: { ...c.opener, ...value } })
@@ -285,7 +329,7 @@ export function Basic({
                         {questions.map((q, i) => (
                             <div
                                 key={i}
-                                className="grid min-w-0 grid-cols-1 items-end gap-3 rounded-xl bg-muted/45 p-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] [&_input]:bg-background"
+                                className="grid min-w-0 grid-cols-1 items-end gap-3 rounded-xl bg-muted/45 p-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)_auto] [&_input]:bg-background"
                             >
                                 <Text
                                     title={t('optionalLabel')}
@@ -294,13 +338,117 @@ export function Basic({
                                         opener({ questions: questions.map((p, j) => (i === j ? { ...q, label } : p)) })
                                     }
                                 />
-                                <Text
-                                    title={t('prompt')}
-                                    value={q.prompt}
-                                    set={(prompt) =>
-                                        opener({ questions: questions.map((p, j) => (i === j ? { ...q, prompt } : p)) })
-                                    }
-                                />
+                                <Field title={t('starterType')}>
+                                    <Select
+                                        value={starterKind(q)}
+                                        onValueChange={(kind) => {
+                                            if (!['prompt', 'url', 'view'].includes(kind)) return
+                                            const next = updateStarter(q, kind as StarterKind, starterValue(q))
+                                            opener({ questions: questions.map((p, j) => (i === j ? next : p)) })
+                                        }}
+                                    >
+                                        <SelectTrigger aria-label={t('starterType')} className="h-9 bg-background">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent position="popper" align="start">
+                                            <SelectItem value="prompt">{t('starterTypePrompt')}</SelectItem>
+                                            <SelectItem value="url">{t('starterTypeUrl')}</SelectItem>
+                                            <SelectItem value="view">{t('starterTypeView')}</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </Field>
+                                {starterKind(q) === 'view' ? (
+                                    <Field title={t('starterViewKey')}>
+                                        <Select
+                                            value={q.viewKey}
+                                            onValueChange={(value) => {
+                                                const next = updateStarter(q, 'view', value)
+                                                opener({ questions: questions.map((p, j) => (i === j ? next : p)) })
+                                            }}
+                                        >
+                                            <SelectTrigger
+                                                aria-label={t('starterViewKey')}
+                                                className="h-9 w-full min-w-0 bg-background"
+                                            >
+                                                <SelectValue
+                                                    placeholder={
+                                                        availableViews.loading
+                                                            ? t('loadingViews')
+                                                            : t('selectWorkbenchView')
+                                                    }
+                                                >
+                                                    {availableViews.data?.find((view) => view.key === q.viewKey) ? (
+                                                        <span className="flex min-w-0 items-center gap-2">
+                                                            <ProviderAvatar
+                                                                icon={
+                                                                    availableViews.data.find(
+                                                                        (view) => view.key === q.viewKey
+                                                                    )?.icon
+                                                                }
+                                                                fallback={LayoutDashboard}
+                                                                compact
+                                                            />
+                                                            <span className="truncate">
+                                                                {local(
+                                                                    availableViews.data.find(
+                                                                        (view) => view.key === q.viewKey
+                                                                    )?.title,
+                                                                    q.viewKey
+                                                                )}
+                                                            </span>
+                                                        </span>
+                                                    ) : q.viewKey ? (
+                                                        <span className="truncate text-muted-foreground">
+                                                            {t('viewUnavailable')}
+                                                        </span>
+                                                    ) : undefined}
+                                                </SelectValue>
+                                            </SelectTrigger>
+                                            <SelectContent
+                                                position="popper"
+                                                align="start"
+                                                className="w-(--radix-select-trigger-width) min-w-0 max-w-(--radix-select-content-available-width)"
+                                            >
+                                                {q.viewKey &&
+                                                availableViews.data &&
+                                                !availableViews.data.some((view) => view.key === q.viewKey) ? (
+                                                    <SelectItem value={q.viewKey} disabled>
+                                                        {t('viewUnavailable')}
+                                                    </SelectItem>
+                                                ) : null}
+                                                {availableViews.data?.length ? (
+                                                    availableViews.data.map((view) => (
+                                                        <SelectItem key={view.key} value={view.key}>
+                                                            <span className="flex min-w-0 items-center gap-2">
+                                                                <ProviderAvatar
+                                                                    icon={view.icon}
+                                                                    fallback={LayoutDashboard}
+                                                                    compact
+                                                                />
+                                                                <span className="min-w-0 truncate">
+                                                                    {local(view.title, view.key)}
+                                                                </span>
+                                                            </span>
+                                                        </SelectItem>
+                                                    ))
+                                                ) : (
+                                                    <SelectItem value="__no-workbench-view__" disabled>
+                                                        {availableViews.error ? t('loadFailed') : t('noWorkbenchViews')}
+                                                    </SelectItem>
+                                                )}
+                                            </SelectContent>
+                                        </Select>
+                                    </Field>
+                                ) : (
+                                    <Text
+                                        title={starterKind(q) === 'url' ? t('starterUrl') : t('prompt')}
+                                        value={starterValue(q)}
+                                        set={(value) => {
+                                            const next = updateStarter(q, starterKind(q), value)
+                                            opener({ questions: questions.map((p, j) => (i === j ? next : p)) })
+                                        }}
+                                    />
+                                )}
                                 <Sort
                                     i={i}
                                     n={questions.length}

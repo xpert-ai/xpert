@@ -1,4 +1,11 @@
-import { projectSetupApplyInputSchema, projectSetupPreviewInputSchema } from '@xpert-ai/contracts'
+import {
+    projectSetupApplyInputSchema,
+    projectSetupPreviewInputSchema,
+    sopHandoffEnvelopeSchema,
+    sopHandoffEventSchema,
+    sopHandoffExecutionReceiptSchema
+} from '@xpert-ai/contracts'
+import type { ProjectPipelineGraph } from '@xpert-ai/contracts'
 import { ProjectPipelineSetupService } from '../pipeline/setup/project-setup.service'
 import { timeline, TASKS_VIEW_PROVIDER } from './project-views'
 import { resolveTaskViewQuery, useCompactPipelineGraph } from '../services/project-task-read-access'
@@ -24,7 +31,11 @@ import type {
     XpertViewActionRequest,
     XpertViewQuery
 } from '@xpert-ai/contracts'
-import { ViewExtensionProvider, type IXpertViewExtensionProvider } from '@xpert-ai/plugin-sdk'
+import {
+    ViewExtensionProvider,
+    type IXpertViewExtensionProvider,
+    type ProjectPipelineOperationContext
+} from '@xpert-ai/plugin-sdk'
 import { ProjectTaskGraphService } from '../services/project-task-graph.service'
 import { ProjectTaskRuntimeReadService } from '../runtime/project-task-runtime-read.service'
 import { ProjectTaskDecisionService } from '../runtime/project-task-decision.service'
@@ -48,6 +59,9 @@ import { ProjectPipelineAnalyticsService } from '../pipeline/queries/pipeline-an
 import { ProjectPipelineCommandsService } from '../pipeline/runtime/pipeline-commands.service'
 import { ProjectPipelineEvidenceAccessService } from '../pipeline/runtime/pipeline-evidence-access.service'
 import { ProjectPipelineWorkspaceService } from '../pipeline/queries/pipeline-workspace.service'
+import { ProjectPipelineSopHandoffStore } from '../pipeline/sop-handoff/sop-handoff.store'
+import { ProjectPipelineSopHandoffDispatchAdapter } from '../pipeline/sop-handoff/sop-handoff.adapters'
+import { pipelineProjectionConflict } from '../pipeline/projection/pipeline-projection.errors'
 import { CommandBus } from '@nestjs/cqrs'
 import { ConfigureProjectPipelineParticipantCommand, ResolveProjectTaskExecutionCommand } from '../commands/index'
 import { projectTaskLabels } from './project-tasks.i18n'
@@ -67,6 +81,8 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         private readonly pipelineAnalytics: ProjectPipelineAnalyticsService,
         private readonly operationActions: ProjectPipelineOperationActionsService,
         private readonly workspaces: ProjectPipelineWorkspaceService,
+        private readonly handoffs: ProjectPipelineSopHandoffStore,
+        private readonly handoffDispatch: ProjectPipelineSopHandoffDispatchAdapter,
         private readonly commands: CommandBus,
         private readonly setup?: ProjectPipelineSetupService,
         private readonly files?: PipelineTaskFilesService
@@ -176,7 +192,10 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                         'pipeline-operation-actions',
                         'pipeline-provider-actions',
                         'pipeline-provider-node-details',
-                        'pipeline-provider-action'
+                        'pipeline-provider-action',
+                        'pipeline-handoff',
+                        'pipeline-handoff-accept',
+                        'pipeline-handoff-execute'
                     ].map((key) => ({
                         key,
                         requiredHostAccess: projectHostAccess(taskOperations, key),
@@ -379,6 +398,72 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                     nodeInstanceId: input.nodeInstanceId
                 })
             }
+        }
+        if (actionKey === 'pipeline-handoff') {
+            const input = z
+                .object({
+                    instanceId: z.string().uuid(),
+                    roundId: z.string().uuid(),
+                    nodeInstanceId: z.string().uuid()
+                })
+                .strict()
+                .parse(request.input)
+            const result = await this.handoffs.readForNode(this.context(context), {
+                instanceId: input.instanceId!,
+                roundId: input.roundId!,
+                nodeInstanceId: input.nodeInstanceId!
+            })
+            return {
+                success: true,
+                data: result
+                    ? {
+                          envelope: sopHandoffEnvelopeSchema.parse(result.envelope),
+                          receipt: result.receipt ? sopHandoffExecutionReceiptSchema.parse(result.receipt) : null,
+                          events: result.events.map((event) => sopHandoffEventSchema.parse(event))
+                      }
+                    : null
+            }
+        }
+        if (actionKey === 'pipeline-handoff-accept' || actionKey === 'pipeline-handoff-execute') {
+            const input = z
+                .object({
+                    instanceId: z.string().uuid(),
+                    roundId: z.string().uuid(),
+                    nodeInstanceId: z.string().uuid()
+                })
+                .strict()
+                .parse(request.input)
+            const handoffInput = {
+                instanceId: input.instanceId!,
+                roundId: input.roundId!,
+                nodeInstanceId: input.nodeInstanceId!
+            }
+            const taskContext = this.context(context)
+            const graph = await this.pipelines.graph(taskContext, handoffInput.instanceId, {
+                roundId: handoffInput.roundId
+            })
+            const node = graph.nodes.find((item) => item.id === handoffInput.nodeInstanceId)
+            if (!node || graph.roundId !== handoffInput.roundId)
+                throw new NotFoundException(t('server-ai:Error.ProjectPipelineNotFound'))
+
+            const current = await this.handoffs.readForNode(taskContext, handoffInput)
+            if (!current) throw pipelineProjectionConflict('HANDOFF_NOT_FOUND')
+            const operationId = current.envelope.handoffId
+            const operationContext = this.handoffOperationContext(
+                taskContext,
+                graph,
+                handoffInput.nodeInstanceId,
+                current.envelope,
+                operationId
+            )
+            if (actionKey === 'pipeline-handoff-accept') {
+                await this.handoffDispatch.accept(operationContext, current.envelope)
+            } else {
+                await this.handoffDispatch.execute(operationContext, current.envelope)
+            }
+
+            const result = await this.handoffs.readForNode(taskContext, handoffInput)
+            return { success: true, data: result ? handoffProjection(result) : null, refresh: true }
         }
         if (actionKey === 'pipeline-provider-action')
             return {
@@ -665,5 +750,41 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
     }
     async getRemoteComponentEntry() {
         return projectRemoteEntry('project-tasks', 'Project tasks')
+    }
+
+    private handoffOperationContext(
+        context: ReturnType<ProjectTasksViewProvider['context']>,
+        graph: ProjectPipelineGraph,
+        nodeInstanceId: string,
+        envelope: ReturnType<typeof sopHandoffEnvelopeSchema.parse>,
+        operationId: string
+    ): ProjectPipelineOperationContext {
+        return {
+            projectId: context.projectId,
+            actor: context.actor,
+            work: {
+                instanceId: graph.instance.id,
+                runId: graph.runId,
+                roundId: graph.roundId,
+                nodeInstanceId,
+                operationId,
+                inputDigest: graph.round.inputDigest,
+                generation: graph.round.generation
+            },
+            idempotencyKey: envelope.idempotencyKey,
+            inputs: {},
+            context: {},
+            parameters: { handoff: envelope },
+            subjects: []
+        }
+    }
+}
+
+function handoffProjection(result: Awaited<ReturnType<ProjectPipelineSopHandoffStore['readForNode']>>) {
+    if (!result) return null
+    return {
+        envelope: sopHandoffEnvelopeSchema.parse(result.envelope),
+        receipt: result.receipt ? sopHandoffExecutionReceiptSchema.parse(result.receipt) : null,
+        events: result.events.map((event) => sopHandoffEventSchema.parse(event))
     }
 }

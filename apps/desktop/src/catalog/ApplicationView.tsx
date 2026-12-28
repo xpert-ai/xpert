@@ -23,6 +23,7 @@ type Props = ApplicationHost & {
   onCount?: (value: number) => void
   onFinish?: () => void
   onBusy?: (busy: boolean) => void
+  active?: boolean
 }
 function target(value: unknown, setup: boolean): ApplicationInput {
   if (
@@ -191,7 +192,7 @@ export function ApplicationView(props: Props) {
           toolChoice,
           onCommand
         }}
-        active={!advanced && !connector}
+        active={(props.active ?? true) && !advanced && !connector}
         onBusy={(_, busy) => {
           if (!busy) setToolChoice(undefined)
           props.onBusy?.(busy)

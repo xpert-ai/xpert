@@ -7,13 +7,13 @@ import {
   executionObservationConversationSchema,
   type ExecutionObservationConversation
 } from '@xpert-ai/contracts'
-import { ConversationRows } from '../remote-components/timeline/src/conversation-rows'
-import { request } from '../remote-components/timeline/src/bridge'
-import { createReadQueue } from '../remote-components/timeline/src/read-queue'
-import { makeViewport } from '../remote-components/timeline/src/timeline-layout'
-import { I18nContext, i18n } from '../remote-components/timeline/src/i18n'
+import { ConversationRows } from './views/timeline/remote-components/timeline/src/conversation-rows'
+import { request } from './views/timeline/remote-components/timeline/src/bridge'
+import { createReadQueue } from './views/timeline/remote-components/timeline/src/read-queue'
+import { makeViewport } from './views/timeline/remote-components/timeline/src/timeline-layout'
+import { I18nContext, i18n } from './views/timeline/remote-components/timeline/src/i18n'
 
-jest.mock('../remote-components/timeline/src/bridge', () => ({ request: jest.fn() }))
+jest.mock('./views/timeline/remote-components/timeline/src/bridge', () => ({ request: jest.fn() }))
 jest.mock(
   '@xpert-ai/shadcn-ui',
   () => {

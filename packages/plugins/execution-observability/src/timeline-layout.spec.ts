@@ -6,7 +6,7 @@ import {
   packExecutions,
   plotWidth,
   TIME_SCALES
-} from '../remote-components/timeline/src/timeline-layout'
+} from './views/timeline/remote-components/timeline/src/timeline-layout'
 
 describe('timeline time density and execution lanes', () => {
   const from = Date.parse('2026-10-20T00:00:00Z'),

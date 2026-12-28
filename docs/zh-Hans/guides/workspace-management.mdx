@@ -1,0 +1,193 @@
+---
+title: 'Workspace Management Assistant 能力'
+description: '使用 Assistant 能力和统一 Workbench 管理工作区中的 Skills、Toolsets/MCP、Xperts、Databases、Env、Knowledgebases 和 Connectors。'
+---
+
+Workspace Management 让配置了对应能力的 Assistant 通过有界工具查看和管理工作区资源，同时提供一个统一的 Workspace Workbench 供用户进行可视化操作。旧 Workspace UI 继续保留，两套入口共用相同的领域服务、权限检查和 revision。
+
+## 开启 Assistant 能力
+
+在 Assistant Settings 的 **Capabilities** 页面开启以下能力。
+
+```text
+workspace-agentic-management
+```
+
+开启后，Assistant draft 会连接七个 workspace management middleware。
+
+| 资源                          | Middleware                                     |
+| ----------------------------- | ---------------------------------------------- |
+| Skills                        | `platform.workspace-skills-management`         |
+| Toolsets / MCP                | `platform.workspace-toolsets-management`       |
+| Xperts                        | `platform.workspace-xperts-management`         |
+| Databases                     | `platform.workspace-databases-management`      |
+| Env                           | `platform.workspace-environments-management`   |
+| Knowledgebases                | `platform.workspace-knowledgebases-management` |
+| Connectors / Plugin Resources | `platform.workspace-connectors-management`     |
+
+能力开关沿用现有的草稿、revision 和发布流程。关闭能力时，只处理由该能力创建的节点和连接。发现 Studio 中存在手工配置冲突时会返回冲突并保留手工配置。
+
+该能力要求模型支持工具调用。Assistant 的运行权限不能替代 Workspace 的 authoring 权限。每次调用都会重新检查当前租户、组织、Workspace、用户、Assistant 和资源 ACL。
+
+## 打开统一 Workbench
+
+在支持 Agent Workbench 的对话中打开 Workbench，选择 **Workspace management**。统一 View 的服务端入口位于 `xpert-workspace` 模块，Remote Component 使用 `workspace-management-workbench` view key。
+
+Workbench 会根据当前 Assistant 已启用的资源 feature 显示 tabs。完整能力包含以下七个 tabs。
+
+```text
+Skills
+Toolsets / MCP
+Xperts
+Databases
+Env
+Knowledgebases
+Connectors
+```
+
+页面提供 Workspace / Project target 选择器。目标 Workspace 未确定时，先从当前账号具备 authoring 权限的 targets 中选择，再加载资源目录。
+
+## 七个资源 tabs
+
+### Skills
+
+Skills tab 支持以下操作。
+
+- 查看工作区技能目录，支持搜索、分页和安装状态
+- 查看技能详情、来源、版本、文件索引和 revision
+- 读取通过路径校验的技能文件
+- 生成安装预览，查看新增内容、变化内容和 expected revision
+- 在确认和 revision 校验通过后执行受控安装或刷新
+
+文件读取拒绝工作区外路径和路径逃逸。文件内容以只读形式呈现，安装预览不会被标记为已经安装。
+
+### Toolsets / MCP
+
+Toolsets / MCP tab 支持以下操作。
+
+- 查看工具集目录、来源、类别、版本和状态
+- 查看有界工具摘要和本地 revision
+- 按需读取 MCP 的 tools、resources、prompts 和 apps 摘要
+- 预览 MCP 与 Assistant 的绑定关系和变化摘要
+- 在 expected revision 和明确确认通过后应用绑定
+
+OAuth、setup、插件安装和升级继续使用现有 MCP discovery 流程。Workbench 只展示授权状态和现有流程入口。
+
+### Xperts
+
+Xperts tab 支持以下操作。
+
+- 查看当前 Workspace 中具备 authoring 权限的 Assistant
+- 查看安全的草稿摘要、能力数量、graph 计数和 draft revision
+- 预览 published graph 与 editable draft 的有界差异
+- 在确认和 expected revision 校验通过后更新 primary agent prompt 草稿
+
+Prompt 更新只保存草稿，不自动发布 Assistant。页面和工具不会返回完整 prompt、完整 graph、credentials、tokens 或 model options。冲突时保留当前输入，要求刷新后重新确认。
+
+### Databases
+
+Databases tab 提供只读的数据库目录和元数据检查。
+
+- 查看数据库目录、搜索结果和分页结果
+- 查看 Schema、表和列数量等有界元数据
+- 按 Schema 搜索并分页查看表元数据
+- 执行连接健康检查，查看健康状态、检查时间和延迟
+
+结果不包含连接串、密码、options、SQL rows 或原始 adapter error。建表、改表、迁移、任意 SQL 和数据写入继续由现有数据库流程负责。
+
+### Env
+
+Env tab 支持以下操作。
+
+- 查看活动环境、默认标记和变量数量
+- 查看默认环境和安全变量状态
+- 查看变量名称、类型、归属和掩码状态
+- 在确认和 revision 校验通过后切换默认环境
+- 更新允许写入的非敏感 Workspace default 变量
+
+环境变量值不会进入模型上下文、View payload 或审计日志。Secret 和 private 变量只展示安全状态，不提供旧值读取。Workspace Env 资源管理与 Assistant Settings 中的 `environmentId` 运行绑定属于不同职责。
+
+### Knowledgebases
+
+Knowledgebases tab 支持以下操作。
+
+- 查看知识库目录和状态摘要
+- 查看文档处理状态，支持搜索、分页和状态筛选
+- 查看 embedding、graph 和整体索引状态
+- 在确认后启动已有文档的处理任务
+
+文档导入、删除、批量操作、索引重建、原始文件读取和内容检索写入继续使用知识库现有流程。
+
+### Connectors / Plugin Resources
+
+Connectors tab 支持以下操作。
+
+- 查看连接器目录、版本、安装状态和健康摘要
+- 查看连接器安全详情和 revision
+- 执行连接器健康检查
+- 查看 Plugin Resources 的安装状态、版本和 stale definition 状态
+
+OAuth、凭据修改、安装、升级、启停和 repair 不通过该能力执行。资源不存在时显示 `not_found` 状态和刷新入口，不将缺失详情误显示为空数据。
+
+## Workbench 页面行为
+
+### 统一布局
+
+Workbench 使用统一的目录、详情和审阅结构。
+
+- 左侧资源目录和右侧审阅栏可以拖拽调整宽度
+- 目录支持搜索、筛选、分页和键盘选择
+- 详情按照资源显示 Overview、Tools、Files、Schema、Health 或 Diff
+- 审阅栏显示 Workspace、revision、绑定预览和操作回执
+- 组件使用 shadcn UI 和宿主 theme vars
+- 语义 icon、文字和 Badge 一起表达状态，不依赖颜色单独传达含义
+
+### 加载、空数据和错误
+
+每个 tab 都有独立的 loading、empty 和 error 状态。
+
+- Loading 使用目录行和详情分区对应的 Skeleton
+- Empty 说明没有 Workspace、没有匹配项或当前资源没有数据，并提供下一步
+- Error 区分权限拒绝、资源不存在、外部服务不可用和请求失败，并提供 Retry
+- 某个详情子请求失败时，已经成功的其他分区仍然保留
+- 快速切换资源时，旧响应不会覆盖当前选择
+
+状态 badge 统一表达 Ready、Running、Pending、Archived、Unavailable、Conflict 和 Unknown outcome 等状态，并配合语义 icon。
+
+## 安全和变更确认
+
+### 作用域
+
+工具和 View 都从受信 host context 解析 tenant、organization、Workspace、用户和 Assistant。客户端提供的 Workspace、organization 或身份字段不能覆盖宿主上下文。
+
+### Revision
+
+- 目录、详情和预览返回当前 revision
+- 可能产生副作用的操作要求 expected revision
+- 需要人工确认的操作要求 `confirmed: true`
+- revision 冲突不会覆盖服务端最新数据
+- 提交后响应丢失或外部状态未知时返回 `unknown_outcome`
+- `unknown_outcome` 需要先核对状态，系统不会自动重放
+
+### 不通过该能力执行的操作
+
+以下操作仍由独立流程负责。
+
+- 读取明文凭据、token、密码或环境变量值
+- 任意文件系统路径访问
+- 任意 SQL、数据写入、建表、改表和迁移
+- OAuth 和连接器授权修改
+- 插件安装、升级、启停和 repair
+- 知识库导入、删除、批量处理和索引重建
+- 未确认的 Assistant 发布
+- 跨组织或跨 Workspace 操作
+
+## 与旧 Workspace UI 的关系
+
+旧 Workspace UI、REST API 和 Studio 编排继续提供完整管理能力。统一 Workbench 和 Assistant 能力增加新的入口，不删除旧路由，也不伪造尚未覆盖的操作。
+
+旧 UI 先修改资源时，新工具通过 expected revision 返回冲突。新工具保存草稿后，旧 UI 读取同一份 draft revision。需要高风险操作时，Workbench 提供现有流程入口或导航回链。
+
+## 实现边界
+
+统一能力和 Workbench 复用各资源的 service、schema、middleware 和 View Provider。当前实现没有修改 `plugin-sdk`、`contracts`、旧 Workspace UI、`wrapModelCall` 或 `wrapToolCall`。

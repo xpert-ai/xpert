@@ -48,6 +48,24 @@ describe('capability-owned configuration', () => {
         connected.connections.push({ key: 'custom', type: 'workflow', from: 'Other', to: connected.nodes[1].key })
         expect(() => removeCapabilityState(connected)).toThrow()
     })
+    it('allows capability reads after Studio reorders middleware while preserving current agent options', async () => {
+        const { draft } = await fixture()
+        const state = draft.team.options?.assistantCapabilities
+        if (!state?.nodes.length) throw new Error('Expected a capability node')
+        const ownedKey = state.nodes[0].key
+        const agent = primaryAgent(draft).entity
+        agent.options = {
+            ...agent.options,
+            parallelToolCalls: true,
+            middlewares: { ...agent.options?.middlewares, order: ['Studio_Middleware', ownedKey] }
+        }
+
+        expect(() => removeCapabilityState(draft)).toThrow()
+        const restored = removeCapabilityState(draft, { allowAgentOptionsDrift: true })
+        expect(primaryAgent(restored).entity.options?.parallelToolCalls).toBe(true)
+        expect(primaryAgent(restored).entity.options?.middlewares?.order).toEqual(['Studio_Middleware'])
+        expect(restored.nodes.map((node) => node.key)).not.toContain(ownedKey)
+    })
     it('keeps generated instructions once when the user clears or rewrites their prompt', async () => {
         const { draft } = await fixture()
         const generated = draft.team.options.assistantCapabilities.instructions.trimStart()

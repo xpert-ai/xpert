@@ -1,5 +1,5 @@
-import { pointerAnchoredScroll, plotWidth } from '../remote-components/timeline/src/timeline-layout'
-import { createWheelZoomGesture } from '../remote-components/timeline/src/wheel-zoom'
+import { pointerAnchoredScroll, plotWidth } from './views/timeline/remote-components/timeline/src/timeline-layout'
+import { createWheelZoomGesture } from './views/timeline/remote-components/timeline/src/wheel-zoom'
 
 describe('timeline wheel zoom', () => {
   it('keeps an off-center pointer on the same timestamp through zoom in and out', () => {

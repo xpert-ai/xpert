@@ -29,7 +29,7 @@
           },
           {
             "glob": "app.*",
-            "input": "packages/plugins/draft/remote-components/intent-review",
+            "input": "packages/plugins/draft/src/views/intent-review/remote-components/intent-review",
             "output": "remote-components/intent-review"
           }
         ],
@@ -73,12 +73,12 @@
     "generate-remote-components": {
       "dependsOn": [{ "target": "build", "projects": ["plugin-sdk"] }],
       "outputs": [
-        "{projectRoot}/remote-components/intent-review/app.js",
-        "{projectRoot}/remote-components/intent-review/app.css"
+        "{projectRoot}/src/views/intent-review/remote-components/intent-review/app.js",
+        "{projectRoot}/src/views/intent-review/remote-components/intent-review/app.css"
       ],
       "executor": "nx:run-commands",
       "options": {
-        "command": "node packages/plugins/draft/remote-components/intent-review/build.mjs"
+        "command": "node packages/plugins/draft/src/views/intent-review/remote-components/intent-review/build.mjs"
       }
     }
   }

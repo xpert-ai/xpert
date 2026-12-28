@@ -16,241 +16,272 @@
     </button>
   }
 </ng-template>
-@if (directory()) {
-  <xp-explore-directory
-    [groups]="groups()"
-    [workspace]="workspace()"
-    [search]="search()"
-    [loading]="workspacePending() || loadingExperts() || loadingApplications() || loadingMoreTemplates()"
-    [failed]="!!(expertLoadError() || applicationLoadError() || templateLoadError())"
-    [moreExperts]="experts().length < (expertTotal() ?? 0)"
-    (nextExperts)="loadExperts(undefined, true)"
-    (retryCatalog)="retryDirectory()"
-  >
-    <ng-container [ngTemplateOutlet]="review" />
-  </xp-explore-directory>
-} @else {
-  @let templatesView = catalog() === 'templates';
-  @let expertView = catalog() === 'experts';
-  @let filters = templatesView ? activeTemplateFilterCount() : activeExpertFilterCount();
-  @let total =
-    expertView ? (expertTotal() ?? 0) : templatesView ? filteredTemplates().length : filteredApplications().length;
-  <ng-template #actions>
-    <ng-container [ngTemplateOutlet]="review" />
-    @if (filters) {
-      <button
-        z-button
-        zType="ghost"
-        type="button"
-        class="cursor-pointer font-normal text-muted-foreground"
-        (click)="templatesView ? resetTemplateFilters() : resetExpertFilters()"
-      >
-        {{ 'XP.Explore.AgentSquare.ResetFilters' | translate }}
-      </button>
-    }
-  </ng-template>
-  <ng-template #tools>
-    <div
-      class="flex min-w-0 flex-wrap items-center gap-2 @xl/explore:justify-end"
-      [class]="
-        expertView
-          ? '@max-sm/explore:[&>button]:px-1'
-          : '@max-xl/explore:w-full @max-xl/explore:[&>button]:flex-auto @max-xl/explore:[&>button]:px-2'
-      "
+@if (remoteExpertsAvailable()) {
+  <div [hidden]="!useRemoteAll()" [attr.inert]="useRemoteAll() ? null : ''">
+    <xp-all-catalog-host
+      [active]="active() && useRemoteAll()"
+      [organizationId]="effectiveOrganizationId()!"
+      [workspace]="workspace()"
+      [search]="search()"
+    />
+  </div>
+}
+@if (remoteExpertsAvailable()) {
+  <div [hidden]="!useRemoteExperts()" [attr.inert]="useRemoteExperts() ? null : ''">
+    <xp-expert-catalog-host
+      [active]="active() && useRemoteExperts()"
+      [hostId]="effectiveOrganizationId()!"
+      [search]="search()"
+    />
+  </div>
+}
+@if (remoteExpertsAvailable()) {
+  <div [hidden]="!useRemoteTemplates()" [attr.inert]="useRemoteTemplates() ? null : ''">
+    <xp-template-catalog-host
+      [active]="active() && useRemoteTemplates()"
+      [organizationId]="effectiveOrganizationId()!"
+      [workspace]="workspace()"
+      [search]="search()"
+    />
+  </div>
+}
+@if (!useRemoteAll() && !useRemoteExperts() && !useRemoteTemplates()) {
+  @if (directory()) {
+    <xp-explore-directory
+      [groups]="groups()"
+      [workspace]="workspace()"
+      [search]="search()"
+      [loading]="workspacePending() || loadingExperts() || loadingApplications() || loadingMoreTemplates()"
+      [failed]="!!(expertLoadError() || applicationLoadError() || templateLoadError())"
+      [moreExperts]="experts().length < (expertTotal() ?? 0)"
+      (nextExperts)="loadExperts(undefined, true)"
+      (retryCatalog)="retryDirectory()"
     >
-      @if (templatesView && templateSourceGroups().length) {
-        <button
-          z-button
-          zType="outline"
-          zSize="lg"
-          type="button"
-          z-menu
-          zPlacement="bottomRight"
-          [zMenuTriggerFor]="sourceMenu"
-          class="max-w-full cursor-pointer text-sm font-normal"
-        >
-          <span class="truncate">{{
-            'XP.Explore.AgentSquare.TemplateSource.' + (selectedTemplateSources()[0] || 'Label') | translate
-          }}</span>
-          <z-icon zType="huge-chevron-down" zSize="sm" />
-        </button>
-      }
-      <button
-        z-button
-        zType="outline"
-        zSize="lg"
-        type="button"
-        z-menu
-        zPlacement="bottomRight"
-        [zMenuTriggerFor]="filterMenu"
-        class="max-w-full cursor-pointer text-sm font-normal @xl/explore:max-w-56"
-        [class.text-primary]="expertView && !!currentFilter()"
-      >
-        <z-icon class="@max-xl/explore:hidden" zType="huge-filter" />
-        <span class="truncate">{{
-          currentFilter() ||
-            ((templatesView ? 'XP.Explore.Directory.AllCategories' : 'XP.Explore.Directory.AllScenes') | translate)
-        }}</span>
-        <z-icon zType="huge-chevron-down" zSize="sm" />
-      </button>
-      @if (expertView) {
-        @let capability = selectedCapability();
-        <button
-          z-button
-          zType="outline"
-          zSize="lg"
-          type="button"
-          z-menu
-          zPlacement="bottomRight"
-          [zMenuTriggerFor]="capabilityMenu"
-          class="max-w-full cursor-pointer text-sm font-normal"
-          [class.text-primary]="!!capability"
-        >
-          <z-icon class="@max-xl/explore:hidden" zType="huge-layers" />
-          <span class="truncate">{{
-            (capability ? technicalLabelKey(capability) : 'XP.Explore.ExpertDirectory.AllCapabilities') | translate
-          }}</span>
-          <z-icon zType="huge-chevron-down" zSize="sm" />
-        </button>
-      }
-      <button
-        z-button
-        zType="outline"
-        zSize="lg"
-        type="button"
-        z-menu
-        zPlacement="bottomRight"
-        [zMenuTriggerFor]="sortMenu"
-        class="max-w-full cursor-pointer text-sm font-normal"
-      >
-        @if (expertView) {
-          <z-icon class="@max-xl/explore:hidden" zType="huge-sort" />
-        }
-        {{
-          (expertSort() === 'match' ? 'XP.Explore.Directory.Sort' : 'XP.Explore.AgentSquare.Sort.updated') | translate
-        }}
-        <z-icon zType="huge-chevron-down" zSize="sm" />
-      </button>
-    </div>
-  </ng-template>
-  @if (expertView) {
-    <xp-expert-directory
-      [rows]="catalogLoading() ? [] : groups()[0]"
-      [total]="expertTotal()"
-      [recommend]="showRecommendations()"
-      [updated]="expertSort() === 'updated'"
-      [filtered]="!!search().trim() || !!filters"
-      [loading]="catalogLoading()"
-    >
-      <ng-container ngProjectAs="[expertActions]" [ngTemplateOutlet]="actions" />
-      <ng-container [ngTemplateOutlet]="tools" />
-    </xp-expert-directory>
+      <ng-container [ngTemplateOutlet]="review" />
+    </xp-explore-directory>
   } @else {
-    <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 @max-xl/explore:basis-full">
-        <span class="mr-auto text-sm text-muted-foreground tabular-nums" role="status">
-          {{ 'XP.Explore.Directory.Count' | translate: { count: total } }}
-        </span>
-        <ng-container [ngTemplateOutlet]="actions" />
-      </div>
-      <ng-container [ngTemplateOutlet]="tools" />
-    </header>
-  }
-
-  @if (catalogError(); as error) {
-    <div
-      role="alert"
-      class="my-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4 text-sm"
-    >
-      <div class="min-w-0">
-        {{ 'XP.Explore.AgentSquare.LoadFailed' | translate }}
-        <details class="mt-1 text-xs text-muted-foreground">
-          <summary class="cursor-pointer">{{ 'XP.Explore.Scope.ErrorDetails' | translate }}</summary>
-          <p class="mt-2 break-words">{{ error }}</p>
-        </details>
-      </div>
-      <button
-        z-button
-        zType="outline"
-        type="button"
-        (click)="expertView ? loadExperts() : templatesView ? loadTemplates() : loadApplications()"
-      >
-        {{ 'XP.Explore.AgentSquare.TryAgain' | translate }}
-      </button>
-    </div>
-  }
-  @if (catalogLoading()) {
-    <div class="flex min-h-40 items-center justify-center" role="status">
-      <z-icon zType="huge-loader" class="animate-spin" />
-    </div>
-  } @else if (catalogRows().length) {
-    @if (templatesView) {
-      <xp-template-directory [rows]="visibleTemplates()" />
-    } @else if (!expertView) {
-      <xp-explore-resource-list [rows]="catalogRows()" />
-    }
-    @if (total > catalogRows().length) {
-      <div class="mt-4 flex justify-center">
+    @let templatesView = catalog() === 'templates';
+    @let expertView = catalog() === 'experts';
+    @let filters = templatesView ? activeTemplateFilterCount() : activeExpertFilterCount();
+    @let total =
+      expertView ? (expertTotal() ?? 0) : templatesView ? filteredTemplates().length : filteredApplications().length;
+    <ng-template #actions>
+      <ng-container [ngTemplateOutlet]="review" />
+      @if (filters) {
         <button
           z-button
           zType="ghost"
           type="button"
-          class="cursor-pointer text-muted-foreground"
-          [class]="templatesView ? 'font-normal' : ''"
-          [zDisabled]="expertView && loadingMoreExperts()"
-          [zLoading]="expertView && loadingMoreExperts()"
-          (click)="expertView ? loadExperts(undefined, true) : visibleTemplateCount.set(visibleTemplateCount() + 24)"
+          class="cursor-pointer font-normal text-muted-foreground"
+          (click)="templatesView ? resetTemplateFilters() : resetExpertFilters()"
         >
-          {{ 'XP.Explore.Directory.More' | translate }} <z-icon zType="huge-chevron-down" zSize="sm" />
+          {{ 'XP.Explore.AgentSquare.ResetFilters' | translate }}
+        </button>
+      }
+    </ng-template>
+    <ng-template #tools>
+      <div
+        class="flex min-w-0 flex-wrap items-center gap-2 @xl/explore:justify-end"
+        [class]="
+          expertView
+            ? '@max-sm/explore:[&>button]:px-1'
+            : '@max-xl/explore:w-full @max-xl/explore:[&>button]:flex-auto @max-xl/explore:[&>button]:px-2'
+        "
+      >
+        @if (templatesView && templateSourceGroups().length) {
+          <button
+            z-button
+            zType="outline"
+            zSize="lg"
+            type="button"
+            z-menu
+            zPlacement="bottomRight"
+            [zMenuTriggerFor]="sourceMenu"
+            class="max-w-full cursor-pointer text-sm font-normal"
+          >
+            <span class="truncate">{{
+              'XP.Explore.AgentSquare.TemplateSource.' + (selectedTemplateSources()[0] || 'Label') | translate
+            }}</span>
+            <z-icon zType="huge-chevron-down" zSize="sm" />
+          </button>
+        }
+        <button
+          z-button
+          zType="outline"
+          zSize="lg"
+          type="button"
+          z-menu
+          zPlacement="bottomRight"
+          [zMenuTriggerFor]="filterMenu"
+          class="max-w-full cursor-pointer text-sm font-normal @xl/explore:max-w-56"
+          [class.text-primary]="expertView && !!currentFilter()"
+        >
+          <z-icon class="@max-xl/explore:hidden" zType="huge-filter" />
+          <span class="truncate">{{
+            currentFilter() ||
+              ((templatesView ? 'XP.Explore.Directory.AllCategories' : 'XP.Explore.Directory.AllScenes') | translate)
+          }}</span>
+          <z-icon zType="huge-chevron-down" zSize="sm" />
+        </button>
+        @if (expertView) {
+          @let capability = selectedCapability();
+          <button
+            z-button
+            zType="outline"
+            zSize="lg"
+            type="button"
+            z-menu
+            zPlacement="bottomRight"
+            [zMenuTriggerFor]="capabilityMenu"
+            class="max-w-full cursor-pointer text-sm font-normal"
+            [class.text-primary]="!!capability"
+          >
+            <z-icon class="@max-xl/explore:hidden" zType="huge-layers" />
+            <span class="truncate">{{
+              (capability ? technicalLabelKey(capability) : 'XP.Explore.ExpertDirectory.AllCapabilities') | translate
+            }}</span>
+            <z-icon zType="huge-chevron-down" zSize="sm" />
+          </button>
+        }
+        <button
+          z-button
+          zType="outline"
+          zSize="lg"
+          type="button"
+          z-menu
+          zPlacement="bottomRight"
+          [zMenuTriggerFor]="sortMenu"
+          class="max-w-full cursor-pointer text-sm font-normal"
+        >
+          @if (expertView) {
+            <z-icon class="@max-xl/explore:hidden" zType="huge-sort" />
+          }
+          {{
+            (expertSort() === 'match' ? 'XP.Explore.Directory.Sort' : 'XP.Explore.AgentSquare.Sort.updated') | translate
+          }}
+          <z-icon zType="huge-chevron-down" zSize="sm" />
         </button>
       </div>
+    </ng-template>
+    @if (expertView) {
+      <xp-expert-directory
+        [rows]="catalogLoading() ? [] : groups()[0]"
+        [total]="expertTotal()"
+        [recommend]="showRecommendations()"
+        [updated]="expertSort() === 'updated'"
+        [filtered]="!!search().trim() || !!filters"
+        [loading]="catalogLoading()"
+      >
+        <ng-container ngProjectAs="[expertActions]" [ngTemplateOutlet]="actions" />
+        <ng-container [ngTemplateOutlet]="tools" />
+      </xp-expert-directory>
+    } @else {
+      <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 @max-xl/explore:basis-full">
+          <span class="mr-auto text-sm text-muted-foreground tabular-nums" role="status">
+            {{ 'XP.Explore.Directory.Count' | translate: { count: total } }}
+          </span>
+          <ng-container [ngTemplateOutlet]="actions" />
+        </div>
+        <ng-container [ngTemplateOutlet]="tools" />
+      </header>
     }
-  } @else if (!catalogError()) {
-    <div
-      class="flex min-h-56 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"
-      role="status"
-    >
-      @let noMatches = expertView && (!!search().trim() || !!filters);
-      @if (noMatches) {
-        {{ 'XP.Explore.Directory.NoMatches' | translate }}
+
+    @if (catalogError(); as error) {
+      <div
+        role="alert"
+        class="my-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4 text-sm"
+      >
+        <div class="min-w-0">
+          {{ 'XP.Explore.AgentSquare.LoadFailed' | translate }}
+          <details class="mt-1 text-xs text-muted-foreground">
+            <summary class="cursor-pointer">{{ 'XP.Explore.Scope.ErrorDetails' | translate }}</summary>
+            <p class="mt-2 break-words">{{ error }}</p>
+          </details>
+        </div>
         <button
           z-button
           zType="outline"
           type="button"
-          class="cursor-pointer font-normal"
-          (click)="resetExpertFilters(); clearSearch.emit()"
+          (click)="expertView ? loadExperts() : templatesView ? loadTemplates() : loadApplications()"
         >
-          {{ 'XP.Explore.AppDirectory.Reset' | translate }}
+          {{ 'XP.Explore.AgentSquare.TryAgain' | translate }}
         </button>
-      } @else if (expertView && scope.isTenant()) {
-        <strong class="text-base font-medium text-foreground">{{ 'XP.Explore.Scope.EmptyTitle' | translate }}</strong>
-        {{ 'XP.Explore.Scope.EmptyHint' | translate }}
-      } @else {
-        {{
-          (expertView
-            ? 'XP.Explore.AgentSquare.EmptyTitle'
-            : templatesView
-              ? 'XP.Explore.AgentSquare.EmptyTemplates'
-              : 'XP.Explore.AgentSquare.EmptyApplications'
-          ) | translate
-        }}
+      </div>
+    }
+    @if (catalogLoading()) {
+      <div class="flex min-h-40 items-center justify-center" role="status">
+        <z-icon zType="huge-loader" class="animate-spin" />
+      </div>
+    } @else if (catalogRows().length) {
+      @if (templatesView) {
+        <xp-template-directory [rows]="visibleTemplates()" />
+      } @else if (!expertView) {
+        <xp-explore-resource-list [rows]="catalogRows()" />
       }
-      @if (expertView && !noMatches) {
-        <div class="flex flex-wrap justify-center gap-2">
-          <button z-button zType="outline" type="button" (click)="scope.choose(true)">
-            {{ 'XP.Explore.Scope.BrowseOrganization' | translate }}
-          </button>
-          <button z-button zType="ghost" type="button" (click)="setCatalog('templates')">
-            {{ 'XP.Explore.Scope.BrowseTemplates' | translate }}
+      @if (total > catalogRows().length) {
+        <div class="mt-4 flex justify-center">
+          <button
+            z-button
+            zType="ghost"
+            type="button"
+            class="cursor-pointer text-muted-foreground"
+            [class]="templatesView ? 'font-normal' : ''"
+            [zDisabled]="expertView && loadingMoreExperts()"
+            [zLoading]="expertView && loadingMoreExperts()"
+            (click)="expertView ? loadExperts(undefined, true) : visibleTemplateCount.set(visibleTemplateCount() + 24)"
+          >
+            {{ 'XP.Explore.Directory.More' | translate }} <z-icon zType="huge-chevron-down" zSize="sm" />
           </button>
         </div>
       }
-    </div>
-  }
-  @if (templatesView && !loadingTemplates() && loadingMoreTemplates()) {
-    <div role="status" class="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-      <z-icon zType="huge-loader" class="animate-spin" /> {{ 'XP.Common.Loading' | translate }}
-    </div>
+    } @else if (!catalogError()) {
+      <div
+        class="flex min-h-56 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"
+        role="status"
+      >
+        @let noMatches = expertView && (!!search().trim() || !!filters);
+        @if (noMatches) {
+          {{ 'XP.Explore.Directory.NoMatches' | translate }}
+          <button
+            z-button
+            zType="outline"
+            type="button"
+            class="cursor-pointer font-normal"
+            (click)="resetExpertFilters(); clearSearch.emit()"
+          >
+            {{ 'XP.Explore.AppDirectory.Reset' | translate }}
+          </button>
+        } @else if (expertView && scope.isTenant()) {
+          <strong class="text-base font-medium text-foreground">{{ 'XP.Explore.Scope.EmptyTitle' | translate }}</strong>
+          {{ 'XP.Explore.Scope.EmptyHint' | translate }}
+        } @else {
+          {{
+            (expertView
+              ? 'XP.Explore.AgentSquare.EmptyTitle'
+              : templatesView
+                ? 'XP.Explore.AgentSquare.EmptyTemplates'
+                : 'XP.Explore.AgentSquare.EmptyApplications'
+            ) | translate
+          }}
+        }
+        @if (expertView && !noMatches) {
+          <div class="flex flex-wrap justify-center gap-2">
+            <button z-button zType="outline" type="button" (click)="scope.choose(true)">
+              {{ 'XP.Explore.Scope.BrowseOrganization' | translate }}
+            </button>
+            <button z-button zType="ghost" type="button" (click)="setCatalog('templates')">
+              {{ 'XP.Explore.Scope.BrowseTemplates' | translate }}
+            </button>
+          </div>
+        }
+      </div>
+    }
+    @if (templatesView && !loadingTemplates() && loadingMoreTemplates()) {
+      <div role="status" class="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+        <z-icon zType="huge-loader" class="animate-spin" /> {{ 'XP.Common.Loading' | translate }}
+      </div>
+    }
   }
 }
 

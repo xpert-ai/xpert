@@ -53,7 +53,7 @@ export class AssistantConfigurationService {
         private readonly capabilities: AssistantCapabilityService
     ) {}
 
-    private async load(id: string, language: LanguagesEnum) {
+    private async load(id: string, language: LanguagesEnum, settings: { allowAgentOptionsDrift?: boolean } = {}) {
         const xpert = await this.xperts.findOne(id, { relations: ['agent', 'agent.copilotModel', 'copilotModel'] })
         if (
             !RequestContext.getOrganizationId() ||
@@ -86,12 +86,14 @@ export class AssistantConfigurationService {
         }
         const selected = draft.team.options?.assistantCapabilities?.selected ?? []
         const realtimeVoice = draft.team.features?.realtimeVoice
-        const base = removeCapabilityState(draft)
+        const base = removeCapabilityState(draft, settings)
         return { xpert, workspace, revision, base, selected, realtimeVoice, creation: creationNode(draft)?.options }
     }
 
     async get(id: string, language: LanguagesEnum, selection?: string[]): Promise<AssistantConfiguration> {
-        const { xpert, workspace, revision, base, selected, realtimeVoice } = await this.load(id, language)
+        const { xpert, workspace, revision, base, selected, realtimeVoice } = await this.load(id, language, {
+            allowAgentOptionsDrift: true
+        })
         const capabilities = selection ?? selected
         const template = this.capabilities.configurationTemplate(base)
         const composed = await this.capabilities.compose(template, language, capabilities, (key) =>
@@ -183,7 +185,9 @@ export class AssistantConfigurationService {
         language: LanguagesEnum,
         selection?: string[]
     ): Promise<AssistantCapabilityConfiguration> {
-        const { xpert, revision, base, selected, realtimeVoice } = await this.load(id, language)
+        const { xpert, revision, base, selected, realtimeVoice } = await this.load(id, language, {
+            allowAgentOptionsDrift: true
+        })
         const template = this.capabilities.configurationTemplate(base)
         // Editing capabilities must not require replacing a model when no capability needs one.
         template.requiresModelSelection = false

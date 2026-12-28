@@ -199,6 +199,23 @@ export function request(type: string, body: object = {}): Promise<unknown> {
   })
 }
 
+/** Report the remote document height so hosts can let the view size itself. */
+export function resize(height: number, viewportBound = false): void {
+  if (!scope || !Number.isFinite(height)) return
+  window.parent.postMessage(
+    {
+      channel,
+      protocolVersion: 1,
+      instanceId: scope.instanceId,
+      scopeRevision: scope.revision,
+      type: 'resize',
+      height: Math.max(0, Math.ceil(height)),
+      viewportBound
+    },
+    '*'
+  )
+}
+
 /** Bind a request before asynchronous preparation, so a context switch cannot redirect it. */
 export function scopedRequest(): typeof request {
   const captured = scope

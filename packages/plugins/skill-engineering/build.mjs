@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { buildRemoteReactComponent } from '../../../tools/remote-components/build-remote-react.mjs'
 const root = dirname(fileURLToPath(import.meta.url))
-for (const entry of ['remote-components/workbench']) {
+for (const entry of ['src/views/workbench/remote-components/workbench']) {
   const component = resolve(root, entry),
     generated = await mkdtemp(resolve(tmpdir(), 'skill-view-build-'))
   try {

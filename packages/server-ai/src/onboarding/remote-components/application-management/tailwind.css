@@ -9,6 +9,17 @@ body,
     height: 100%;
     overflow: hidden;
 }
+
+body {
+    background: transparent;
+}
+
+html[data-application-management-mode='discover'],
+html[data-application-management-mode='discover'] body,
+html[data-application-management-mode='discover'] #root {
+    height: auto;
+    overflow: visible;
+}
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

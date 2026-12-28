@@ -1,4 +1,4 @@
-import { IntentReviewMiddleware, IntentReviewView } from './review-view'
+import { IntentReviewMiddleware, IntentReviewView } from '../../views/intent-review/view.provider'
 import { Module } from '@nestjs/common'
 import { CustomerIntentFeedback } from './feedback'
 import { CustomerIntentNode } from './node'

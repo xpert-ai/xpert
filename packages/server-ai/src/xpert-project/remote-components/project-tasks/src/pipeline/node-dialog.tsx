@@ -42,6 +42,7 @@ import { PipelineLifecycle } from './lifecycle'
 import { ProviderActions } from './provider-actions'
 import { PipelineEvidence } from './evidence'
 import { PipelineNodeEntry } from './node-entry'
+import { HandoffStatusCard } from './handoff-status'
 
 export function PipelineNodeDialog({
     graph,
@@ -132,6 +133,7 @@ export function PipelineNodeDialog({
                                     reload={reload}
                                 />
                             )}
+                            <HandoffStatusCard graph={graph} node={node} t={t} />
                             {!!approvalSteps?.length && (
                                 <ApprovalResult steps={approvalSteps} t={t} openNode={openNode} />
                             )}

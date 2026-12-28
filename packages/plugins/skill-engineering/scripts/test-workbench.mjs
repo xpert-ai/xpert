@@ -59,7 +59,7 @@ async function open({ locale = 'zh-Hans', mode = 'light', width = 1200, feedback
       instanceId: 'skill-workbench-test',
       isolatedOrigin: true,
       component: {
-        root: resolve(root, 'packages/plugins/skill-engineering/remote-components/workbench'),
+        root: resolve(root, 'packages/plugins/skill-engineering/src/views/workbench/remote-components/workbench'),
         runtime: 'react'
       },
       hostContext: init,

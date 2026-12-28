@@ -49,6 +49,9 @@ import { createAgentTemplateWizardData } from '../agents/agent-template-wizard'
 import { AgentSquareAccessRequestDialogComponent } from './access-request-dialog.component'
 import { AgentSquareReviewRequestsDialogComponent } from './review-requests-dialog.component'
 import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
+import { ExpertCatalogHostComponent } from './expert-catalog-host.component'
+import { TemplateCatalogHostComponent } from './template-catalog-host.component'
+import { AllCatalogHostComponent } from '../all-catalog-host.component'
 
 type ExpertSort = 'match' | 'updated'
 type CatalogSort = 'comprehensive' | 'name'
@@ -70,6 +73,9 @@ const TEMPLATE_SOURCES: TemplateSource[] = ['agent-plugin', 'plugin', 'builtin',
     ExpertDirectoryComponent,
     TemplateDirectoryComponent,
     ExploreResourceListComponent,
+    ExpertCatalogHostComponent,
+    TemplateCatalogHostComponent,
+    AllCatalogHostComponent,
     ...ZardMenuImports,
     ZardButtonComponent,
     ZardIconComponent
@@ -80,6 +86,7 @@ const TEMPLATE_SOURCES: TemplateSource[] = ['agent-plugin', 'plugin', 'builtin',
 export class ExploreAgentSquareComponent {
   readonly scope = inject(ApplicationScopeService)
   readonly directory = input(false)
+  readonly active = input(true)
   readonly workspacePending = input(false)
   readonly groups = computed(() => {
     this.language()
@@ -88,6 +95,7 @@ export class ExploreAgentSquareComponent {
   readonly search = input('')
   readonly clearSearch = output<void>()
   readonly workspace = input<IXpertWorkspace | null>(null)
+  readonly organizationId = input<string | null>(null)
 
   readonly #marketplaceService = inject(XpertMarketplaceService)
   readonly #applicationService = inject(PluginApplicationService)
@@ -124,6 +132,13 @@ export class ExploreAgentSquareComponent {
   readonly applicationScopeOptions = APPLICATION_SCOPES
   readonly templateSourceOptions = TEMPLATE_SOURCES
   readonly templateTypeOptions = [XpertTypeEnum.Agent, XpertTypeEnum.Copilot]
+
+  readonly effectiveOrganizationId = computed(() => {
+    const organizationId = this.organizationId()
+    if (organizationId) return organizationId
+    const activeScope = this.scope.activeScope()
+    return activeScope.level === 'organization' ? activeScope.organizationId : null
+  })
 
   readonly selectedBusinessCategories = linkedSignal({
     source: this.catalog,
@@ -180,6 +195,14 @@ export class ExploreAgentSquareComponent {
       this.selectedTemplateSources().length +
       this.selectedTemplateTypes().length
   )
+  readonly useRemoteExperts = computed(
+    () => !this.directory() && this.catalog() === 'experts' && !!this.effectiveOrganizationId()
+  )
+  readonly useRemoteAll = computed(() => this.directory() && !!this.effectiveOrganizationId())
+  readonly useRemoteTemplates = computed(
+    () => !this.directory() && this.catalog() === 'templates' && !!this.effectiveOrganizationId()
+  )
+  readonly remoteExpertsAvailable = computed(() => !!this.effectiveOrganizationId())
 
   readonly visibleTemplates = computed(() => this.groups()[2].slice(0, this.visibleTemplateCount()))
   readonly catalogRows = computed(() => {
@@ -388,6 +411,7 @@ export class ExploreAgentSquareComponent {
       }
       const query = catalog === 'experts' || catalog === 'all' ? this.currentExpertQuery() : null
       untracked(() => {
+        if (this.useRemoteExperts()) return
         if (scopeChanged && !query) void this.loadReviewCount()
         if (catalog === 'all') {
           void this.loadApplications(true)

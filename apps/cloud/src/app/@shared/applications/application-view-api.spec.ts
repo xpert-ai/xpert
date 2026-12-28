@@ -40,6 +40,35 @@ describe('Application view transport', () => {
     http.expectOne(base + 'data').flush({ items: [], summary: { progress: { revision: 1 } } })
     expect(await data).toMatchObject({ summary: { progress: { revision: 1 } } })
   })
+  it('routes discover views and their iframe requests to the discover controller', async () => {
+    const discoverBase = API_PREFIX + '/organization/application-views/our-org/discover/'
+    const manifest = firstValueFrom(api.manifest('our-org', 'discover'))
+    http.expectOne(discoverBase + 'manifest').flush({ key: 'platform.application-management__discover' })
+    expect((await manifest).key).toBe('platform.application-management__discover')
+
+    const entry = firstValueFrom(
+      api.getRemoteComponentEntry('organization', 'our-org', 'platform.application-management__discover')
+    )
+    http.expectOne(discoverBase + 'entry').flush({ html: '<main>discover</main>' })
+    expect(await entry).toBe('<main>discover</main>')
+
+    const data = firstValueFrom(api.getViewData('organization', 'our-org', 'platform.application-management__discover'))
+    http.expectOne(discoverBase + 'data').flush({ items: [] })
+    expect(await data).toEqual({ items: [] })
+
+    const action = firstValueFrom(
+      api.executeAction('organization', 'our-org', 'platform.application-management__discover', 'overview', {
+        input: { pluginName: 'pkg', appName: 'demo', installationScope: 'organization' }
+      })
+    )
+    const post = http.expectOne({ url: discoverBase + 'action', method: 'POST' })
+    expect(post.request.body).toEqual({
+      actionKey: 'overview',
+      input: { pluginName: 'pkg', appName: 'demo', installationScope: 'organization' }
+    })
+    post.flush({ success: true })
+    expect(await action).toEqual({ success: true })
+  })
   it.each([
     ['system', '/system/setup/apps/view'],
     ['single', '/plugin-applications/view']

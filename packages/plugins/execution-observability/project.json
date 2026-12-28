@@ -7,15 +7,17 @@
     "generate-remote-components": {
       "executor": "nx:run-commands",
       "outputs": [
-        "{projectRoot}/remote-components/timeline/app.js",
-        "{projectRoot}/remote-components/timeline/app.css"
+        "{projectRoot}/src/views/timeline/remote-components/timeline/app.js",
+        "{projectRoot}/src/views/timeline/remote-components/timeline/app.css"
       ],
-      "options": { "command": "node packages/plugins/execution-observability/remote-components/timeline/build.mjs" }
+      "options": {
+        "command": "node packages/plugins/execution-observability/src/views/timeline/remote-components/timeline/build.mjs"
+      }
     },
     "check-remote-components": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node packages/plugins/execution-observability/remote-components/timeline/build.mjs --check"
+        "command": "node packages/plugins/execution-observability/src/views/timeline/remote-components/timeline/build.mjs --check"
       }
     },
     "build": {
@@ -34,7 +36,7 @@
           { "glob": "README.md", "input": "packages/plugins/execution-observability", "output": "." },
           {
             "glob": "app.*",
-            "input": "packages/plugins/execution-observability/remote-components/timeline",
+            "input": "packages/plugins/execution-observability/src/views/timeline/remote-components/timeline",
             "output": "remote-components/timeline"
           },
           { "glob": "**/*", "input": "packages/plugins/execution-observability/docs", "output": "docs" },

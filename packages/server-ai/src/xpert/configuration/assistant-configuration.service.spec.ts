@@ -51,6 +51,17 @@ import {
     DesktopShellCapabilityProvider,
     SandboxToolsCapabilityProvider
 } from '../../xpert-template/capabilities/builtin-capabilities'
+import {
+    WORKSPACE_AGENTIC_MANAGEMENT_CAPABILITY,
+    WorkspaceAgenticManagementCapabilityProvider
+} from '../../xpert-template/capabilities/workspace-agentic-management.capability'
+import { WORKSPACE_SKILLS_MANAGEMENT_MIDDLEWARE } from '../../skill-package/plugins/workspace-skills-management/constants'
+import { WORKSPACE_TOOLSETS_MANAGEMENT_MIDDLEWARE } from '../../xpert-toolset/plugins/workspace-toolsets-management/constants'
+import { WORKSPACE_XPERTS_MANAGEMENT_MIDDLEWARE } from '../../xpert/plugins/workspace-xperts-management/constants'
+import { WORKSPACE_DATABASES_MANAGEMENT_MIDDLEWARE } from '../../xpert-table/plugins/workspace-databases-management/constants'
+import { WORKSPACE_ENVIRONMENTS_MANAGEMENT_MIDDLEWARE } from '../../environment/plugins/workspace-environments-management/constants'
+import { WORKSPACE_KNOWLEDGEBASES_MANAGEMENT_MIDDLEWARE } from '../../knowledgebase/plugins/workspace-knowledgebases-management/constants'
+import { WORKSPACE_CONNECTORS_MANAGEMENT_MIDDLEWARE } from '../../connector/plugins/workspace-connectors-management/constants'
 import { PlanModeCapabilityProvider } from '../../xpert-middleware/plan-mode/plan-mode.capability'
 import { PLAN_MODE_MIDDLEWARE } from '../../xpert-middleware/plan-mode/constants'
 import { RequestUserInputCapabilityProvider } from '../../xpert-middleware/request-user-input/request-user-input.capability'
@@ -524,6 +535,108 @@ describe('Dialog capability draft composition', () => {
         expect(xperts.publish).not.toHaveBeenCalled()
     })
 
+    it('toggles the workspace agentic management capability as one draft-safe switch', async () => {
+        const { service, entity } = fixture([new WorkspaceAgenticManagementCapabilityProvider()])
+        primaryAgent(entity.draft).entity.prompt = 'Workspace instructions'
+
+        const initial = await service.getCapabilities('expert', language)
+        expect(initial.options).toContainEqual(
+            expect.objectContaining({
+                key: WORKSPACE_AGENTIC_MANAGEMENT_CAPABILITY,
+                required: false,
+                available: true
+            })
+        )
+
+        entity.draft = await service.previewCapabilities('expert', language, {
+            revision: initial.revision,
+            capabilities: [WORKSPACE_AGENTIC_MANAGEMENT_CAPABILITY]
+        })
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_SKILLS_MANAGEMENT_MIDDLEWARE)).toBe(true)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_TOOLSETS_MANAGEMENT_MIDDLEWARE)).toBe(true)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_XPERTS_MANAGEMENT_MIDDLEWARE)).toBe(true)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_DATABASES_MANAGEMENT_MIDDLEWARE)).toBe(true)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_ENVIRONMENTS_MANAGEMENT_MIDDLEWARE)).toBe(true)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_KNOWLEDGEBASES_MANAGEMENT_MIDDLEWARE)).toBe(true)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_CONNECTORS_MANAGEMENT_MIDDLEWARE)).toBe(true)
+        expect(entity.draft.team.options?.assistantCapabilities?.selected).toEqual([
+            WORKSPACE_AGENTIC_MANAGEMENT_CAPABILITY
+        ])
+
+        const enabled = await service.getCapabilities('expert', language)
+        entity.draft = await service.previewCapabilities('expert', language, {
+            revision: enabled.revision,
+            capabilities: []
+        })
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_SKILLS_MANAGEMENT_MIDDLEWARE)).toBe(false)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_TOOLSETS_MANAGEMENT_MIDDLEWARE)).toBe(false)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_XPERTS_MANAGEMENT_MIDDLEWARE)).toBe(false)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_DATABASES_MANAGEMENT_MIDDLEWARE)).toBe(false)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_ENVIRONMENTS_MANAGEMENT_MIDDLEWARE)).toBe(false)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_KNOWLEDGEBASES_MANAGEMENT_MIDDLEWARE)).toBe(false)
+        expect(hasAssistantMiddleware(entity.draft, WORKSPACE_CONNECTORS_MANAGEMENT_MIDDLEWARE)).toBe(false)
+        expect(entity.draft.team.options?.assistantCapabilities?.selected).toEqual([])
+        expect(primaryAgent(entity.draft).entity.prompt).toBe('Workspace instructions')
+    })
+
+    it('protects manually connected Skills, Toolsets, Xperts, Databases, Environments, Knowledgebases, and Connectors middleware from capability removal', async () => {
+        const { service, entity } = fixture([new WorkspaceAgenticManagementCapabilityProvider()])
+        applyAssistantMiddleware(entity.draft, {
+            provider: WORKSPACE_SKILLS_MANAGEMENT_MIDDLEWARE,
+            key: 'Studio_WorkspaceSkills',
+            title: 'Workspace skills',
+            instructions: ''
+        })
+        applyAssistantMiddleware(entity.draft, {
+            provider: WORKSPACE_TOOLSETS_MANAGEMENT_MIDDLEWARE,
+            key: 'Studio_WorkspaceToolsets',
+            title: 'Workspace toolsets',
+            instructions: ''
+        })
+        applyAssistantMiddleware(entity.draft, {
+            provider: WORKSPACE_XPERTS_MANAGEMENT_MIDDLEWARE,
+            key: 'Studio_WorkspaceXperts',
+            title: 'Workspace assistants',
+            instructions: ''
+        })
+        applyAssistantMiddleware(entity.draft, {
+            provider: WORKSPACE_DATABASES_MANAGEMENT_MIDDLEWARE,
+            key: 'Studio_WorkspaceDatabases',
+            title: 'Workspace databases',
+            instructions: ''
+        })
+        applyAssistantMiddleware(entity.draft, {
+            provider: WORKSPACE_ENVIRONMENTS_MANAGEMENT_MIDDLEWARE,
+            key: 'Studio_WorkspaceEnvironments',
+            title: 'Workspace environments',
+            instructions: ''
+        })
+        applyAssistantMiddleware(entity.draft, {
+            provider: WORKSPACE_KNOWLEDGEBASES_MANAGEMENT_MIDDLEWARE,
+            key: 'Studio_WorkspaceKnowledgebases',
+            title: 'Workspace knowledgebases',
+            instructions: ''
+        })
+        applyAssistantMiddleware(entity.draft, {
+            provider: WORKSPACE_CONNECTORS_MANAGEMENT_MIDDLEWARE,
+            key: 'Studio_WorkspaceConnectors',
+            title: 'Workspace connectors',
+            instructions: ''
+        })
+
+        const setup = await service.getCapabilities('expert', language)
+        expect(setup.options).toContainEqual(
+            expect.objectContaining({ key: WORKSPACE_AGENTIC_MANAGEMENT_CAPABILITY, required: true })
+        )
+        const before = structuredClone(entity.draft)
+        const result = await service.previewCapabilities('expert', language, {
+            revision: setup.revision,
+            capabilities: []
+        })
+        expect(result.nodes).toEqual(before.nodes)
+        expect(result.connections).toEqual(before.connections)
+    })
+
     it('lists an unavailable sandbox without trying to provision it, and rejects enabling it', async () => {
         const sandbox = { listProviders: jest.fn(async () => []), getDefaultProviderType: jest.fn() }
         const { service, xperts } = fixture([new SandboxToolsCapabilityProvider(sandbox as unknown as SandboxService)])
@@ -591,6 +704,32 @@ describe('Dialog capability draft composition', () => {
         })
         primaryAgent(entity.draft).entity.prompt += '\nStudio edits'
         await expect(service.getCapabilities('expert', language)).rejects.toThrow('AssistantCapabilityConflict')
+    })
+    it('loads capability settings after Studio middleware order drift while keeping preview writes strict', async () => {
+        const { service, entity } = fixture([new DesktopShellCapabilityProvider()])
+        const initial = await service.getCapabilities('expert', language)
+        entity.draft = await service.previewCapabilities('expert', language, {
+            revision: initial.revision,
+            capabilities: ['desktop-shell']
+        })
+        const state = entity.draft.team.options?.assistantCapabilities
+        if (!state?.nodes.length) throw new Error('Expected a capability node')
+        const ownedKey = state.nodes[0].key
+        const agent = primaryAgent(entity.draft).entity
+        agent.options = {
+            ...agent.options,
+            parallelToolCalls: true,
+            middlewares: { ...agent.options?.middlewares, order: ['Studio_Middleware', ownedKey] }
+        }
+
+        const loaded = await service.getCapabilities('expert', language)
+        expect(loaded.selected).toEqual(['desktop-shell'])
+        await expect(
+            service.previewCapabilities('expert', language, {
+                revision: loaded.revision,
+                capabilities: []
+            })
+        ).rejects.toThrow('AssistantCapabilityConflict')
     })
 })
 

@@ -6,7 +6,7 @@ import { SkillEngineeringMiddleware, SkillFeedbackMiddleware } from './middlewar
 import { SkillEngineeringPipelineContribution } from './pipeline'
 import { NAMESPACE, FEATURE, FEEDBACK_FEATURE, ICON } from './constants'
 import { label } from './locales'
-import { SkillEngineeringViewProvider, SkillFeedbackViewProvider } from './view.provider'
+import { SkillEngineeringViewProvider, SkillFeedbackViewProvider } from './views/workbench/view.provider'
 import { leadTemplate } from './template'
 import { dailyTemplate } from './daily-template'
 import { skillEngineeringApplication } from './application'

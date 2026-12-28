@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { Xpert } from '../xpert.entity'
 import { Test } from '@nestjs/testing'
-import { ForbiddenException } from '@nestjs/common'
+import { ConflictException, ForbiddenException } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import {
     AGENT_WORKBENCH_SLOT,
@@ -25,6 +25,7 @@ import { save } from './settings.schema'
 import { AssistantSettingsViewProvider } from './settings.provider'
 import { AssistantSharingService } from '../sharing/sharing.service'
 import { AssistantSettingsService } from './settings.service'
+import { AssistantConfigurationService } from '../configuration/assistant-configuration.service'
 import { SettingsGraphService, mergeOptions, visibleOptions } from './graph.service'
 import { ConnectorService } from '../../connector/connector.service'
 import { XpertAgentService } from '../../xpert-agent/xpert-agent.service'
@@ -98,6 +99,8 @@ async function setup() {
         findOneByIdWithinTenant: jest.fn().mockResolvedValue(row),
         findOne: jest.fn().mockResolvedValue(row),
         assertCanAuthorById: jest.fn().mockResolvedValue(undefined),
+        validateTagAssociations: jest.fn().mockResolvedValue(undefined),
+        getSandboxProviders: jest.fn().mockResolvedValue([]),
         saveSettingsDraft: jest.fn().mockResolvedValue('saved'),
         allVersions: jest.fn().mockResolvedValue([]),
         setAsLatest: jest.fn(),
@@ -121,6 +124,7 @@ async function setup() {
     const commands = { execute: jest.fn() }
     const views = { listSlotViews: jest.fn() }
     const queries = { execute: jest.fn() }
+    const configuration = { getCapabilities: jest.fn() }
     const module = await Test.createTestingModule({
         providers: [
             AssistantSettingsAccessPolicy,
@@ -129,6 +133,7 @@ async function setup() {
             AssistantSettingsService,
             AssistantDslService,
             SettingsGraphService,
+            { provide: AssistantConfigurationService, useValue: configuration },
             { provide: WorkflowTriggerRegistry, useValue: triggers },
             { provide: ConnectorService, useValue: connectors },
             { provide: IntegrationService, useValue: integrations },
@@ -157,6 +162,7 @@ async function setup() {
         connectors,
         integrations,
         commands,
+        configuration,
         row,
         revision: draftRevision(row)
     }
@@ -324,6 +330,26 @@ describe('Assistant settings Workbench', () => {
         expect(provider.getViewManifests(projectContext, AGENT_WORKBENCH_SLOT)).toHaveLength(1)
         await expect(settings.data(projectContext, { parameters: { resource: 'assistant' } })).resolves.toBeDefined()
     })
+    it('renders capability conflicts as a read-only view result without weakening the configuration guard', async () => {
+        const { provider, configuration, row } = await setup()
+        jest.spyOn(configuration, 'getCapabilities').mockRejectedValueOnce(
+            new ConflictException('capability state changed in Studio')
+        )
+
+        const result = await provider.getViewData(ctx, 'settings', { parameters: { resource: 'capabilities' } })
+
+        expect(result).toMatchObject({
+            item: {
+                conflict: { code: 'assistant_capability_conflict', message: expect.any(String) },
+                options: [],
+                canInstall: false,
+                modelAvailable: null,
+                revision: draftRevision(row)
+            }
+        })
+        expect(result.item.reason).toEqual(result.item.conflict.message)
+        expect(configuration.getCapabilities).toHaveBeenCalledWith('assistant', expect.anything(), undefined)
+    })
     it('projects localized model display metadata from the authorized catalog and preserves parameter lookup', async () => {
         const { settings, queries } = await setup()
         jest.spyOn(RequestContext, 'getLanguageCode').mockReturnValue(LanguagesEnum.English)
@@ -431,6 +457,7 @@ describe('Assistant settings Workbench', () => {
             { key: 'review', source, title: 'Review', icon, workbench: { menu } },
             { key: 'files', source, title: 'Files', icon: { ...icon, style: { height: 30 } } },
             { key: 'plain', source, title: 'Plain' },
+            { key: 'hidden', source, title: 'Hidden', visible: false },
             { key: 'settings', source: { provider: SETTINGS_PROVIDER } }
         ])
         await expect(settings.data(ctx, { parameters: { resource: 'views' } })).resolves.toEqual([

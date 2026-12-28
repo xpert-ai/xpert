@@ -28,6 +28,7 @@ describe('group Views use the original protocol with main Assistant scope', () =
     const conversations = { findOneBy: jest.fn() }
     const views = {
         listSlotViews: jest.fn(),
+        listSlotViewDiscovery: jest.fn(),
         getViewData: jest.fn(),
         getViewManifest: jest.fn(),
         getRemoteComponentEntry: jest.fn(),
@@ -103,6 +104,7 @@ describe('group Views use the original protocol with main Assistant scope', () =
         conversations.findOneBy.mockResolvedValue({ id: 'runtime', threadId: 'thread', projectId: 'project' })
         projects.assertCanReadXpert.mockResolvedValue({})
         views.listSlotViews.mockResolvedValue([{ key: 'tasks' }])
+        views.listSlotViewDiscovery.mockResolvedValue([{ key: 'tasks', view: { type: 'raw_json' } }])
         views.getViewData.mockResolvedValue({ items: [] })
         views.getViewManifest.mockResolvedValue({ key: 'tasks' })
         views.getRemoteComponentEntry.mockResolvedValue({ html: '<main>Tasks</main>' })
@@ -184,6 +186,7 @@ describe('group Views use the original protocol with main Assistant scope', () =
         expect(GroupViewsController.prototype.getSlotViews).toBe(ViewExtensionRoutes.prototype.getSlotViews)
         for (const route of [
             'slots/agent.workbench.fixed/views',
+            'slots/agent.workbench.fixed/views/discovery',
             'views/tasks/manifest',
             'views/tasks/data',
             'views/tasks/remote-component/entry'

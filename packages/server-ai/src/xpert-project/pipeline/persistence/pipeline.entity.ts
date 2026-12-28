@@ -21,6 +21,12 @@ import type {
     ProjectPipelineNativeModelBudget,
     ProjectPipelineModelBudgetIncreaseRecord
 } from '@xpert-ai/contracts'
+import type {
+    SopHandoffEnvelope,
+    SopHandoffEvent,
+    SopHandoffExecutionReceipt,
+    SopHandoffStatus
+} from '@xpert-ai/contracts'
 import type { ProjectPipelineOperationContext } from '@xpert-ai/plugin-sdk'
 import type { PipelineAssistantIntent } from '../runtime/pipeline-assistant-intent.schema'
 import { XpertProjectBaseEntity } from '../../entities/project.base'
@@ -263,6 +269,22 @@ export class ProjectPipelineProviderActionEntity extends ProjectPipelineBaseEnti
     @Column({ type: 'boolean', default: false }) projectionPending: boolean
 }
 
+/** Platform-owned handoff envelope and receipt. Domain facts remain in the target Plugin. */
+@Entity('xpert_project_pipeline_sop_handoff')
+@Index(['projectId', 'idempotencyKey'], { unique: true })
+export class ProjectPipelineSopHandoffEntity extends ProjectPipelineBaseEntity {
+    @Column({ type: 'uuid' }) instanceId: string
+    @Column({ type: 'uuid' }) runId: string
+    @Column({ type: 'uuid' }) roundId: string
+    @Column({ type: 'uuid' }) nodeInstanceId: string
+    @Column({ type: 'varchar' }) idempotencyKey: string
+    @Column({ type: 'varchar' }) status: SopHandoffStatus
+    @Column({ type: 'int', default: 0 }) sequence: number
+    @Column({ type: 'jsonb' }) envelope: SopHandoffEnvelope
+    @Column({ type: 'jsonb', nullable: true }) receipt: SopHandoffExecutionReceipt | null
+    @Column({ type: 'jsonb', default: '[]' }) events: SopHandoffEvent[]
+}
+
 /** Never expire or release a reservation merely because its worker or model callback disappeared. */
 @Entity('xpert_project_pipeline_model_reservation')
 @Index(['operationId', 'requestId'], { unique: true })
@@ -329,6 +351,7 @@ export const ProjectPipelineEntities = [
     ProjectPipelineDecisionEntity,
     ProjectPipelineAttentionEntity,
     ProjectPipelineProviderActionEntity,
+    ProjectPipelineSopHandoffEntity,
     ProjectPipelineModelReservationEntity,
     ProjectPipelineNativeGrantEntity
 ]

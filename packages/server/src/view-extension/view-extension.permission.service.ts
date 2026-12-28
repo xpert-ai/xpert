@@ -46,7 +46,8 @@ export class ViewExtensionPermissionService {
 					return [
 						{ ...manifest, actions: this.filterVisibleActions(manifest.actions, context, manifest.key) }
 					]
-				const { key, title, hostType, slot, source, view, dataSource } = manifest
+				const { key, title, description, icon, order, hostType, slot, source, view, dataSource, workbench } =
+					manifest
 				const binding = restriction.views.find((item) => item.slot === slot && item.viewKey === key)
 				if (!binding || (binding.plugin && manifest.access?.publicVisitor !== 'allow')) return []
 				if (
@@ -72,9 +73,15 @@ export class ViewExtensionPermissionService {
 					{
 						key,
 						title,
+						description,
+						icon,
+						order,
 						hostType,
 						slot,
 						source: { provider: source.provider },
+						// Workbench metadata is presentation-only. Keep it for public tabs while
+						// continuing to omit member commands, file access and mutable actions.
+						workbench,
 						view: view.type === 'remote_component' ? { ...view, actions: [] } : view,
 						dataSource: {
 							mode: 'platform',

@@ -133,7 +133,7 @@ postgres('execution costs and token statistics', () => {
         )
         await db.query(`INSERT INTO chat_conversation VALUES ($1,'tenant','org','chat','2026-01-05')`, [conversation])
         await db.query(`INSERT INTO chat_message VALUES ($1,$2,'ai'),($1,$2,'ai')`, [conversation, root])
-        const service = new XpertAgentExecutionService(db.getRepository(XpertAgentExecution))
+        const service = new XpertAgentExecutionService(db.getRepository(XpertAgentExecution), undefined)
         const details = {
             promptTokens: 8,
             completionTokens: 2,

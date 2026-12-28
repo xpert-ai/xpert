@@ -8,7 +8,8 @@ import { of } from 'rxjs'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ChatExecutionAdmissionService } from './chat-execution-admission.service'
 import { Global, Module } from '@nestjs/common'
-import { Test } from '@nestjs/testing'
+import { Test, TestingModule } from '@nestjs/testing'
+import { getRepositoryToken } from '@nestjs/typeorm'
 import { REDIS_CLIENT } from '@xpert-ai/server-core'
 import { ExecutionControlModule } from '../execution-control/execution-control.module'
 import { XpertAgentExecutionService } from '../xpert-agent-execution/agent-execution.service'
@@ -40,6 +41,8 @@ const scopeColumns = { id: { ...uuid, primary: true }, tenantId: uuid, organizat
 integration('durable pause control / PostgreSQL', () => {
     const schema = `pause_${randomUUID().replace(/-/g, '')}`
     let database: DataSource
+    let controlModule: TestingModule
+    let service: XpertAgentExecutionService
     let first: ThreadRunControlService
     let second: ThreadRunControlService
     const scope = { tenantId: randomUUID(), organizationId: randomUUID() }
@@ -113,6 +116,10 @@ integration('durable pause control / PostgreSQL', () => {
                     tableName: 'xpert_agent_execution',
                     columns: {
                         ...scopeColumns,
+                        id: { ...uuid, primary: true, generated: 'uuid' },
+                        category: { ...text, default: 'agent' },
+                        parentId: { ...uuid, nullable: true },
+                        outputs: { type: 'json', nullable: true },
                         threadId: nullableText,
                         metadata: { type: 'jsonb', nullable: true },
                         checkpointId: nullableText,
@@ -148,8 +155,26 @@ integration('durable pause control / PostgreSQL', () => {
         await database.synchronize()
         await installOwnerTables(database)
         await seedExecutionControlScope(database, scope)
+        @Global()
+        @Module({ providers: [{ provide: DataSource, useValue: database }], exports: [DataSource] })
+        class TestDatabaseModule {}
+        controlModule = await Test.createTestingModule({
+            imports: [TestDatabaseModule, ExecutionControlModule],
+            providers: [
+                XpertAgentExecutionService,
+                {
+                    provide: getRepositoryToken(XpertAgentExecution),
+                    useValue: database.getRepository(XpertAgentExecution)
+                }
+            ]
+        })
+            .overrideProvider(REDIS_CLIENT)
+            .useValue({ publish: jest.fn() })
+            .compile()
+        service = controlModule.get(XpertAgentExecutionService)
     })
     afterAll(async () => {
+        await controlModule?.close()
         if (database?.isInitialized) {
             await database.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)
             await database.destroy()
@@ -429,7 +454,7 @@ integration('durable pause control / PostgreSQL', () => {
             ).toBe(selected ? 'interrupted' : 'busy')
         }
     )
-    graphControlCases(() => ({ database, first, second, threadId, executionId, scope }))
+    graphControlCases(() => ({ database, first, second, threadId, executionId, scope, service }))
 
     it('does not revive an old pause through a delayed finalizer, rollback or execution ID', async () => {
         await first.recordGraph(
@@ -538,22 +563,14 @@ integration('durable pause control / PostgreSQL', () => {
             true
         )
     })
-    it('wires the shared control store through the real Nest module', async () => {
-        @Global()
-        @Module({ providers: [{ provide: DataSource, useValue: database }], exports: [DataSource] })
-        class TestDatabaseModule {}
-        const module = await Test.createTestingModule({ imports: [TestDatabaseModule, ExecutionControlModule] })
-            .overrideProvider(REDIS_CLIENT)
-            .useValue({ publish: jest.fn() })
-            .compile()
-        expect(module.get(ExecutionControlStore)).toBeInstanceOf(ExecutionControlStore)
-        expect(module.get(ExecutionCancelService)).toBeInstanceOf(ExecutionCancelService)
-        await module.close()
+    it('wires the shared control store through the real Nest module', () => {
+        expect(controlModule.get(ExecutionControlStore)).toBeInstanceOf(ExecutionControlStore)
+        expect(controlModule.get(ExecutionCancelService)).toBeInstanceOf(ExecutionCancelService)
+        expect(service).toBeInstanceOf(XpertAgentExecutionService)
     })
 
     it('preserves a completed business result when cancellation arrives late', async () => {
         const executions = database.getRepository(XpertAgentExecution)
-        const service = new XpertAgentExecutionService(executions)
         await executions.update(executionId, { status: XpertAgentExecutionStatusEnum.SUCCESS })
         await service.interruptRunning([executionId], threadId, 'Canceled by user')
         expect((await executions.findOneByOrFail({ id: executionId })).status).toBe(

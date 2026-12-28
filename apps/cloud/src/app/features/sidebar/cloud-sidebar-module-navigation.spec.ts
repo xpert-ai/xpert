@@ -55,21 +55,21 @@ describe('Explore sidebar destinations', () => {
   it('retains directory searches, keeping the target workspace only on the connector link', () => {
     const items = links('/explore?tab=connectors&search=docs&workspaceId=work')
     expect(items.map((item) => item.id)).toEqual([
-      'all',
       'experts',
       'applications',
-      'templates',
+      'connectors',
       'skills',
-      'connectors'
+      'templates',
+      'all'
     ])
     expect(items.every((item) => item.path === '/explore')).toBe(true)
     expect(items.map((item) => item.queryParams)).toEqual([
-      { search: 'docs' },
       { tab: 'agent-square', search: 'docs' },
       { catalog: 'applications', search: 'docs' },
-      { catalog: 'templates', search: 'docs' },
+      { tab: 'connectors', search: 'docs', workspaceId: 'work' },
       { tab: 'skills', search: 'docs' },
-      { tab: 'connectors', search: 'docs', workspaceId: 'work' }
+      { catalog: 'templates', search: 'docs' },
+      { tab: 'all', search: 'docs' }
     ])
   })
 
@@ -82,12 +82,13 @@ describe('Explore sidebar destinations', () => {
   })
 
   it.each([
-    ['/explore?search=test', 'all'],
+    ['/explore?search=test', 'experts'],
     ['/explore?tab=agents', 'experts'],
     ['/explore?catalog=apps', 'applications'],
     ['/explore/apps/id', 'applications'],
     ['/explore?catalog=template', 'templates'],
     ['/explore/templates/id', 'templates'],
+    ['/explore?tab=all', 'all'],
     ['/xpert/w?section=skills', 'skills'],
     ['/xpert/w/abc/bosi-connectors', 'connectors']
   ])('highlights exactly one owner for %s', (url, id) => {

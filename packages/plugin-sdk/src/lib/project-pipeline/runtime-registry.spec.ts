@@ -4,6 +4,11 @@ import { DiscoveryModule } from '@nestjs/core'
 import { StrategyBus } from '../core/strategy-bus'
 import { PLUGIN_METADATA_KEY, ORGANIZATION_METADATA_KEY, getTenantGlobalScopeKey } from '../types'
 import { ProjectPipelineRuntimeAdapterProvider, ProjectPipelineRuntimeAdapterRegistry } from './runtime-registry'
+import type {
+  ProjectPipelineHandoffCreateAdapter,
+  ProjectPipelineHandoffDispatchAdapter,
+  ProjectPipelineHandoffReceiptAdapter
+} from './adapters'
 
 @ProjectPipelineRuntimeAdapterProvider('policy', 'neutral.route@1')
 class NeutralPolicy {
@@ -108,6 +113,63 @@ describe('pipeline runtime adapter registry', () => {
           execute: async () => ({ status: 'unknown', receiptKey: 'r' })
         } as never,
         { kind: 'builtin', scopeKey: 'org' }
+      )
+    ).toThrow('CONTRACT_INVALID')
+    await module.close()
+  })
+  it('registers the three handoff lifecycle adapters without invoking them', async () => {
+    const { module, registry } = await fixture()
+    const create: ProjectPipelineHandoffCreateAdapter & { kind: 'handoff_create'; ref: string } = {
+      kind: 'handoff_create',
+      ref: 'platform.handoff-create@1',
+      create: jest.fn()
+    }
+    const dispatch: ProjectPipelineHandoffDispatchAdapter & { kind: 'handoff_dispatch'; ref: string } = {
+      kind: 'handoff_dispatch',
+      ref: 'platform.handoff-dispatch@1',
+      dispatch: jest.fn(),
+      inspect: jest.fn()
+    }
+    const receipt: ProjectPipelineHandoffReceiptAdapter & { kind: 'handoff_receipt'; ref: string } = {
+      kind: 'handoff_receipt',
+      ref: 'platform.handoff-receipt@1',
+      record: jest.fn()
+    }
+    registry.register('handoff_create:platform.handoff-create@1', create, {
+      kind: 'builtin',
+      scopeKey: 'builtin:global'
+    })
+    registry.register('handoff_dispatch:platform.handoff-dispatch@1', dispatch, {
+      kind: 'builtin',
+      scopeKey: 'builtin:global'
+    })
+    registry.register('handoff_receipt:platform.handoff-receipt@1', receipt, {
+      kind: 'builtin',
+      scopeKey: 'builtin:global'
+    })
+    const actor = { tenantId: 'tenant-a', organizationId: 'org-a', userId: 'u' }
+    expect(registry.resolve('handoff_create', create.ref, actor)).toBe(create)
+    expect(registry.resolve('handoff_dispatch', dispatch.ref, actor)).toBe(dispatch)
+    expect(registry.resolve('handoff_receipt', receipt.ref, actor)).toBe(receipt)
+    expect(create.create).not.toHaveBeenCalled()
+    expect(dispatch.dispatch).not.toHaveBeenCalled()
+    expect(receipt.record).not.toHaveBeenCalled()
+    await module.close()
+  })
+  it('rejects incomplete handoff lifecycle adapters', async () => {
+    const { module, registry } = await fixture()
+    expect(() =>
+      registry.register(
+        'handoff_dispatch:platform.handoff-dispatch@1',
+        { kind: 'handoff_dispatch', ref: 'platform.handoff-dispatch@1', dispatch: async () => ({}) } as never,
+        { kind: 'builtin', scopeKey: 'builtin' }
+      )
+    ).toThrow('CONTRACT_INVALID')
+    expect(() =>
+      registry.register(
+        'handoff_receipt:platform.handoff-receipt@1',
+        { kind: 'handoff_receipt', ref: 'platform.handoff-receipt@1' } as never,
+        { kind: 'builtin', scopeKey: 'builtin' }
       )
     ).toThrow('CONTRACT_INVALID')
     await module.close()

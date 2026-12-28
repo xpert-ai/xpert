@@ -118,6 +118,8 @@ import { WorkspaceFilesRuntimeModule } from '../shared/runtime/workspace-files-r
 import { XpertTriggerConnectionController, XpertTriggerConnectionService } from './trigger-connection/index'
 import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime/application-runtime.module'
 import { ViewCapabilityStrategyRegistry } from '../view-extension/view-capability-strategy.registry'
+import { WorkspaceXpertsManagementMiddleware } from './plugins/workspace-xperts-management'
+import { WorkspaceXpertsManagementService } from './workspace-xperts-management.service'
 
 @Module({
     imports: [
@@ -156,7 +158,7 @@ import { ViewCapabilityStrategyRegistry } from '../view-extension/view-capabilit
         forwardRef(() => EnvironmentModule),
         forwardRef(() => AssistantBindingModule),
         XpertTemplateModule,
-        SkillPackageModule,
+        forwardRef(() => SkillPackageModule),
         PromptWorkflowModule,
         ModelAccessModule,
         WorkspaceFilesRuntimeModule,
@@ -229,6 +231,8 @@ import { ViewCapabilityStrategyRegistry } from '../view-extension/view-capabilit
         StudioMemoryHostDefinition,
         ViewMiddlewareRuntimeService,
         ViewCapabilityStrategyRegistry,
+        WorkspaceXpertsManagementMiddleware,
+        WorkspaceXpertsManagementService,
         XpertProfileIdentityService,
         XpertProfileIndicatorsService,
         XpertPrincipalService,
@@ -249,6 +253,7 @@ import { ViewCapabilityStrategyRegistry } from '../view-extension/view-capabilit
     ],
     exports: [
         AssistantSharingModule,
+        WorkspaceXpertsManagementService,
         XpertWorkspaceFilesService,
         AssistantFilesService,
         XpertService,

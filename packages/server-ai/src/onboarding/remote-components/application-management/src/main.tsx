@@ -9,9 +9,37 @@ import {
 import { EmbeddedDetail, DiscoverDetail } from './detail-views'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState, useRef, useCallback } from 'react'
-import { connect } from '@xpert-ai/plugin-sdk/remote-component'
-import { applyRemoteComponentTheme, Button, Input, Tabs, TabsList, TabsTrigger } from '@xpert-ai/shadcn-ui'
-import { ArrowRight, RefreshCw, Search, Users, CircleDot, Settings2 } from '@/icons/hugeicons'
+import { connect, resize } from '@xpert-ai/plugin-sdk/remote-component'
+import {
+    applyRemoteComponentTheme,
+    Button,
+    Input,
+    Select,
+    SelectContent,
+    SelectGroup,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    Tabs,
+    TabsList,
+    TabsTrigger
+} from '@xpert-ai/shadcn-ui'
+import {
+    ArrowRight,
+    CircleCheck,
+    CircleDot,
+    CircleX,
+    Clock,
+    Layers,
+    LoaderCircle,
+    Package,
+    PackagePlus,
+    RefreshCw,
+    Search,
+    Settings2,
+    TriangleAlert,
+    Users
+} from '@/icons/hugeicons'
 import { labels } from './i18n'
 import { Logo, Done, Feedback, Members } from './shared'
 import { catalog, api, action, command, signalHost, type CardItem, type Catalog, isConflict } from './gateway'
@@ -37,6 +65,42 @@ type ViewProps = {
     detailRevision: number
     selectionId?: string
 }
+
+type StatusFilter = ApplicationState | 'all'
+
+function StatusIcon({ value }: { value: StatusFilter }) {
+    const className =
+        value === 'ready'
+            ? 'text-success'
+            : value === 'failed'
+              ? 'text-destructive'
+              : value === 'degraded' || value === 'configuring' || value === 'initializing'
+                ? 'text-warning'
+                : value === 'installable'
+                  ? 'text-primary'
+                  : 'text-muted-foreground'
+
+    switch (value) {
+        case 'installable':
+            return <PackagePlus className={className} aria-hidden="true" />
+        case 'not_installed':
+            return <Package className={className} aria-hidden="true" />
+        case 'configuring':
+            return <Clock className={className} aria-hidden="true" />
+        case 'initializing':
+            return <LoaderCircle className={className} aria-hidden="true" />
+        case 'ready':
+            return <CircleCheck className={className} aria-hidden="true" />
+        case 'degraded':
+            return <TriangleAlert className={className} aria-hidden="true" />
+        case 'failed':
+            return <CircleX className={className} aria-hidden="true" />
+        case 'all':
+        default:
+            return <Layers className={className} aria-hidden="true" />
+    }
+}
+
 function Directory({
     setup,
     system,
@@ -156,8 +220,38 @@ function Directory({
     }
     const locked = loading || working || !!error
     const categories = categoryKeys.filter((key) => list.some((item) => matches(item, key)))
+    const discover = !setup
+
+    useEffect(() => {
+        if (!discover) return
+        const root = document.getElementById('root')
+        if (!root) return
+        const reportHeight = () => resize(root.scrollHeight)
+        reportHeight()
+        const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reportHeight)
+        observer?.observe(root)
+        const timer = window.setTimeout(reportHeight, 60)
+        return () => {
+            observer?.disconnect()
+            window.clearTimeout(timer)
+        }
+    }, [
+        discover,
+        loading,
+        error,
+        result,
+        filtered.length,
+        selected,
+        row,
+        configuring,
+        detailVersion,
+        status,
+        filter,
+        search
+    ])
+
     return (
-        <main className="flex h-full min-w-0 flex-col bg-background text-sm">
+        <main className={discover ? 'flex min-w-0 flex-col text-sm' : 'flex h-full min-w-0 flex-col text-sm'}>
             {setup && !system && (
                 <header className="shrink-0 border-b">
                     <div className="mx-auto flex max-w-6xl items-center gap-3 px-5 py-4 sm:px-8">
@@ -197,7 +291,7 @@ function Directory({
                     }}
                 />
             )}
-            <section hidden={!!selected} className="min-h-0 flex-1 overflow-auto">
+            <section hidden={!!selected} className={discover ? 'min-w-0' : 'min-h-0 flex-1 overflow-auto'}>
                 <div
                     className={setup ? 'mx-auto max-w-6xl space-y-5 px-5 py-6 sm:px-8 sm:py-9' : 'space-y-4 px-5 py-4'}
                 >
@@ -249,27 +343,36 @@ function Directory({
                                     {t(key)}
                                 </Button>
                             ))}
-                            <select
-                                className="ml-auto rounded-md border bg-background px-2 py-1.5 text-sm"
-                                aria-label={t('allStates')}
-                                value={status ?? ''}
-                                onChange={(event) => {
-                                    const value = event.currentTarget.value
-                                    filterStatus(list.find((item) => item.status?.status === value)?.status?.status)
-                                }}
+                            <Select
+                                value={status ?? 'all'}
+                                onValueChange={(value) =>
+                                    filterStatus(directoryStates.find((state) => state === value))
+                                }
                             >
-                                <option value="">{t('allStates')}</option>
-                                {directoryStates
-                                    .filter(
-                                        (value) =>
-                                            value === status || list.some((item) => item.status?.status === value)
-                                    )
-                                    .map((value) => (
-                                        <option key={value} value={value}>
-                                            {t(value === 'failed' ? 'statusFailed' : value)}
-                                        </option>
-                                    ))}
-                            </select>
+                                <SelectTrigger className="ml-auto" size="sm" aria-label={t('allStates')}>
+                                    <SelectValue placeholder={t('allStates')} />
+                                </SelectTrigger>
+                                <SelectContent position="popper">
+                                    <SelectGroup>
+                                        <SelectItem value="all">
+                                            <StatusIcon value="all" />
+                                            {t('allStates')}
+                                        </SelectItem>
+                                        {directoryStates
+                                            .filter(
+                                                (value) =>
+                                                    value === status ||
+                                                    list.some((item) => item.status?.status === value)
+                                            )
+                                            .map((value) => (
+                                                <SelectItem key={value} value={value}>
+                                                    <StatusIcon value={value} />
+                                                    {t(value === 'failed' ? 'statusFailed' : value)}
+                                                </SelectItem>
+                                            ))}
+                                    </SelectGroup>
+                                </SelectContent>
+                            </Select>
                         </div>
                     )}
                     <Feedback
@@ -502,6 +605,8 @@ function App() {
             connect(
                 ({ locale, theme, initialQuery, viewKey }, changed) => {
                     applyRemoteComponentTheme(locale, theme)
+                    document.documentElement.dataset.applicationManagementMode =
+                        viewKey === 'platform.application-management__discover' ? 'discover' : 'managed'
                     if (changed) change((n) => n + 1)
                     const params = initialQuery?.parameters
                     const single =

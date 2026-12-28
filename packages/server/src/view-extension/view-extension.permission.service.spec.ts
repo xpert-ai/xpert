@@ -51,6 +51,63 @@ describe('ViewExtensionPermissionService Project access', () => {
 
 		expect(service.filterVisibleActions(actions, context).map(({ key }) => key)).toEqual(['read', 'edit'])
 	})
+
+	it('keeps public View presentation metadata while removing member capabilities', () => {
+		const service = new ViewExtensionPermissionService()
+		const context = bindHostPermissions(hostContext(), { levels: ['read'] })
+		const icon = { type: 'svg' as const, alt: 'Library', value: '<svg></svg>' }
+		const read = {
+			key: 'resource-directory',
+			label: { en_US: 'Browse resources' },
+			actionType: 'invoke' as const,
+			access: { publicVisitor: 'allow' as const },
+			requiredHostAccess: 'read' as const
+		}
+		const manifest: XpertExtensionViewManifest = {
+			key: 'library',
+			title: { en_US: 'Library' },
+			description: { en_US: 'Public library' },
+			icon,
+			order: 34,
+			hostType: 'agent',
+			slot: 'agent.workbench',
+			source: { provider: 'test' },
+			access: { publicVisitor: 'allow' },
+			workbench: { fixed: true, openMode: 'auto', menu: { enabled: true, label: { en_US: 'Library' }, icon } },
+			view: {
+				type: 'remote_component',
+				runtime: 'react',
+				protocolVersion: 1,
+				component: { isolation: 'iframe', entry: 'library' },
+				dataSource: { mode: 'platform' }
+			},
+			dataSource: { mode: 'platform', cache: { enabled: true } },
+			actions: [read],
+			clientCommands: [{ key: 'member.command' }],
+			fileAccess: { purposes: ['download'] }
+		}
+		const [visible] = service.filterVisibleManifests([manifest], context, {
+			mode: 'restricted',
+			views: [
+				{
+					slot: 'agent.workbench',
+					viewKey: 'library',
+					plugin: { systemPlugin: 'test', actions: new Map([['resource-directory', undefined]]) },
+					readActions: ['resource-directory']
+				}
+			],
+			withRead: async (_key, invoke) => invoke()
+		})
+		expect(visible).toMatchObject({
+			icon,
+			order: 34,
+			workbench: manifest.workbench,
+			actions: [{ key: 'resource-directory' }]
+		})
+		expect(visible.description).toEqual(manifest.description)
+		expect(visible.clientCommands).toBeUndefined()
+		expect(visible.fileAccess).toBeUndefined()
+	})
 })
 
 const actions: XpertViewActionDefinition[] = [

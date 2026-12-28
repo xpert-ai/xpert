@@ -8,7 +8,7 @@ import { ConnectorService } from '../../connector/connector.service'
 import { projectOrchestration } from './orchestration/graph-projection'
 import { SkillRepositoryService } from '../../skill-repository/skill-repository.service'
 import { randomUUID } from 'node:crypto'
-import { ForbiddenException, Injectable } from '@nestjs/common'
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import {
     AGENT_WORKBENCH_SLOT,
@@ -81,6 +81,14 @@ const selected = z
     .array(z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/))
     .max(32)
     .optional()
+
+const capabilityConflictCode = 'assistant_capability_conflict'
+const capabilityConflictFallback =
+    'This capability configuration was changed in Studio. Review it there or reload before editing; no workflow changes were removed.'
+
+function isCapabilityConflict(error: unknown) {
+    return error instanceof ConflictException
+}
 
 const publicationInput = z
     .object({
@@ -241,7 +249,7 @@ export class AssistantSettingsService {
                 const target = (await this.models(modelType)).find(
                     (m) => m.copilotId === params.copilotId && m.model === params.model
                 )
-                if (!target) invalid()
+                if (!target) invalid(['models'], 'modelUnavailable')
                 return (
                     (await this.queries.execute(
                         new ModelParameterRulesQuery(target.providerKey, modelType, target.model)
@@ -255,14 +263,14 @@ export class AssistantSettingsService {
                     await this.repositories.findAllInOrganizationOrTenant({ order: { updatedAt: 'DESC' } })
                 ).items.map(({ id, name }) => ({ value: id, label: name }))
             case 'connectorProviders':
-                if (!row.workspaceId) invalid()
+                if (!row.workspaceId) invalid(['assistant', 'workspace'], 'workspaceUnavailable')
                 return (await this.connectors.providerOptions(row.workspaceId)).map(({ value, label, icon }) => ({
                     value,
                     label,
                     icon: publicIcon(icon)
                 }))
             case 'connectors': {
-                if (!row.workspaceId) invalid()
+                if (!row.workspaceId) invalid(['assistant', 'workspace'], 'workspaceUnavailable')
                 const list = await this.connectors.selectOptions(
                     row.workspaceId,
                     z.string().max(200).nullish().parse(params.provider)
@@ -288,40 +296,67 @@ export class AssistantSettingsService {
                 ).map(({ value, label, avatar, icon }) => ({ value, label, avatarUrl: avatar, icon: publicIcon(icon) }))
             case 'views':
                 return (await this.views.listSlotViews('agent', id, AGENT_WORKBENCH_SLOT, { isDraft: true }))
-                    .filter((m) => m.source.provider !== SETTINGS_PROVIDER)
+                    .filter((m) => m.visible !== false && m.source.provider !== SETTINGS_PROVIDER)
                     .map(({ key, title, icon, workbench }) => {
                         const glyph = workbench?.menu?.icon ?? icon
                         return {
                             key,
                             title: workbench?.menu?.label ?? title,
-                            icon: glyph ? { type: glyph.type, value: glyph.value } : undefined
+                            icon: glyph
+                                ? {
+                                      type: glyph.type,
+                                      value: glyph.value,
+                                      ...(glyph.color ? { color: glyph.color } : {})
+                                  }
+                                : undefined
                         }
                     })
             case 'capabilities': {
                 const selection = selected.parse(params.selected)
-                const [info, providers] = await Promise.all([
-                    this.configuration.getCapabilities(id, RequestContext.getLanguageCode(), selection),
-                    this.xperts.getSandboxProviders()
-                ])
-                const { options, selected: enabled, realtimeVoice, setup, revision, modelAvailable } = info
-                return {
-                    options,
-                    selected: enabled,
-                    creation: policy.parse(creationNode(draft)?.options ?? {}),
-                    realtimeVoice,
-                    revision,
-                    modelAvailable,
-                    canInstall: setup.canInstall,
-                    reason: setup.reason,
-                    realtimeModels: (setup.realtimeModels ?? []).map((model) => ({
-                        id: model.id,
-                        label: model.label,
-                        voices: model.voices,
-                        defaultVoice: model.defaultVoice,
-                        display: modelDisplay(model)
-                    })),
-                    sandboxProvider: draft.team.features?.sandbox?.provider,
-                    providers: providers.map((p) => p.type)
+                try {
+                    const [info, providers] = await Promise.all([
+                        this.configuration.getCapabilities(id, RequestContext.getLanguageCode(), selection),
+                        this.xperts.getSandboxProviders()
+                    ])
+                    const { options, selected: enabled, realtimeVoice, setup, revision, modelAvailable } = info
+                    return {
+                        options,
+                        selected: enabled,
+                        creation: policy.parse(creationNode(draft)?.options ?? {}),
+                        realtimeVoice,
+                        revision,
+                        modelAvailable,
+                        canInstall: setup.canInstall,
+                        reason: setup.reason,
+                        realtimeModels: (setup.realtimeModels ?? []).map((model) => ({
+                            id: model.id,
+                            label: model.label,
+                            voices: model.voices,
+                            defaultVoice: model.defaultVoice,
+                            display: modelDisplay(model)
+                        })),
+                        sandboxProvider: draft.team.features?.sandbox?.provider,
+                        providers: providers.map((p) => p.type)
+                    }
+                } catch (error) {
+                    // Capability state is fail-closed in the configuration service. A Studio edit must never be
+                    // silently removed, while the settings view can still render a read-only explanation.
+                    if (!isCapabilityConflict(error)) throw error
+                    const message = t('server-ai:Error.AssistantCapabilityConflict') || capabilityConflictFallback
+                    return {
+                        conflict: { code: capabilityConflictCode, message },
+                        options: [],
+                        selected: selection ?? draft.team.options?.assistantCapabilities?.selected ?? [],
+                        creation: policy.parse(creationNode(draft)?.options ?? {}),
+                        realtimeVoice: undefined,
+                        revision: draftRevision(row),
+                        modelAvailable: null,
+                        canInstall: false,
+                        reason: message,
+                        realtimeModels: [],
+                        sandboxProvider: draft.team.features?.sandbox?.provider,
+                        providers: []
+                    }
                 }
             }
             case 'skills':
@@ -401,7 +436,7 @@ export class AssistantSettingsService {
                     values: projectSettings(draft)
                 }
             default:
-                invalid()
+                invalid(['advanced'], 'unsupportedAction')
         }
     }
 
@@ -605,7 +640,7 @@ export class AssistantSettingsService {
         if (key === 'resume') {
             const body = z.object({ revision }).strict().parse(input)
             checkDraftRevision(row, body.revision)
-            if (!row.options?.pendingPublication) invalid()
+            if (!row.options?.pendingPublication) invalid(['sharing'], 'publicationUnavailable')
             const result = await this.commands.execute<XpertPublishCommand, IXpert>(
                 new XpertPublishCommand(
                     id,
@@ -653,7 +688,7 @@ export class AssistantSettingsService {
             await this.commands.execute(new XpertDeleteCommand(target.id))
             return { deleted: true as const, current: target.id === row.id }
         }
-        if (key !== 'save' || row.options?.pendingPublication) invalid()
+        if (key !== 'save' || row.options?.pendingPublication) invalid(['advanced'], 'draftUnavailable')
         const body = save.parse(input)
         checkDraftRevision(row, body.revision)
         const { capabilities, ...changes } = body.changes
@@ -666,12 +701,12 @@ export class AssistantSettingsService {
                     (k) => !info.options.some((o) => o.key === k && (o.available || o.required))
                 )
             )
-                invalid()
+                invalid(['capabilities', 'capabilities'], 'capabilityUnavailable')
             if (
                 capabilities.sandboxProvider &&
                 !(await this.xperts.getSandboxProviders()).some((p) => p.type === capabilities.sandboxProvider)
             )
-                invalid()
+                invalid(['capabilities', 'sandboxProvider'], 'sandboxProviderUnavailable')
             const enabled = (key: string) =>
                 info.options.some(
                     (item) => item.key === key && (item.required || capabilities.capabilities.includes(key))
@@ -683,23 +718,29 @@ export class AssistantSettingsService {
                     (m) => m.id === voice?.modelId && m.voices.some((v) => v.id === voice.voice)
                 )
             )
-                invalid()
-            const composition = await this.configuration.previewCapabilities(
-                id,
-                language,
-                {
-                    revision: body.revision,
-                    capabilities: capabilities.capabilities,
-                    sandboxProvider: enabled('sandbox-tools') ? (capabilities.sandboxProvider ?? '') : undefined,
-                    realtimeVoice: voice ? { modelId: voice.modelId, voice: voice.voice } : undefined
-                },
-                changes.models?.defaultModelRole
-                    ? (await loadRoleSnapshots(this.queries, new Set([changes.models.defaultModelRole])))[
-                          changes.models.defaultModelRole
-                      ]
-                    : changes.models?.primary
-            )
-            if (enabled(CREATION) && capabilities.creation) configure(composition, capabilities.creation)
+                invalid(['capabilities', 'realtimeVoice'], 'realtimeVoiceUnavailable')
+            let composition
+            try {
+                composition = await this.configuration.previewCapabilities(
+                    id,
+                    language,
+                    {
+                        revision: body.revision,
+                        capabilities: capabilities.capabilities,
+                        sandboxProvider: enabled('sandbox-tools') ? (capabilities.sandboxProvider ?? '') : undefined,
+                        realtimeVoice: voice ? { modelId: voice.modelId, voice: voice.voice } : undefined
+                    },
+                    changes.models?.defaultModelRole
+                        ? (await loadRoleSnapshots(this.queries, new Set([changes.models.defaultModelRole])))[
+                              changes.models.defaultModelRole
+                          ]
+                        : changes.models?.primary
+                )
+                if (enabled(CREATION) && capabilities.creation) configure(composition, capabilities.creation)
+            } catch (error) {
+                if (error instanceof BadRequestException) invalid(['capabilities'], 'capabilityConfigurationInvalid')
+                throw error
+            }
             draft = {
                 ...draft,
                 nodes: composition.nodes,
@@ -710,8 +751,15 @@ export class AssistantSettingsService {
         const before = projectSettings(draft)
         if (changes.general) {
             const tags = [...(await this.tags()), ...before.general.tags]
-            changes.general.tags = changes.general.tags.map((tag) => tags.find((t) => t.id === tag.id) ?? invalid())
-            await this.xperts.validateTagAssociations({ ...row, tags: changes.general.tags })
+            changes.general.tags = changes.general.tags.map(
+                (tag) => tags.find((t) => t.id === tag.id) ?? invalid(['general', 'tags'], 'tagUnavailable')
+            )
+            try {
+                await this.xperts.validateTagAssociations({ ...row, tags: changes.general.tags })
+            } catch (error) {
+                if (error instanceof BadRequestException) invalid(['general', 'tags'], 'tagAssociationUnavailable')
+                throw error
+            }
         }
         const after = { ...before, ...changes }
         for (const section of Object.keys(changes) as Array<keyof typeof changes>)
@@ -724,10 +772,11 @@ export class AssistantSettingsService {
 
     async avatar(ctx: XpertResolvedViewHostContext, file: XpertViewFileActionFile) {
         await this.load(ctx)
-        if (!file.buffer.length || file.buffer.length > 5 * 1024 * 1024) invalid()
+        if (!file.buffer.length || file.buffer.length > 5 * 1024 * 1024)
+            invalid(['general', 'avatar'], 'avatarTooLarge')
         const image = sharp(file.buffer, { limitInputPixels: 16000000 })
-        const metadata = await image.metadata().catch(() => invalid())
-        if (!['jpeg', 'png', 'webp', 'gif'].includes(metadata.format)) invalid()
+        const metadata = await image.metadata().catch(() => invalid(['general', 'avatar'], 'avatarInvalid'))
+        if (!['jpeg', 'png', 'webp', 'gif'].includes(metadata.format)) invalid(['general', 'avatar'], 'avatarInvalid')
         const bytes = await image
             .rotate()
             .resize(512, 512, { fit: 'inside', withoutEnlargement: true })

@@ -69,12 +69,14 @@ import {
     navigation,
     response,
     sectionOf,
+    SettingsActionError,
     snapshot,
-    validate,
+    validationIssue,
     type Section,
     type Snapshot,
     type Patch,
-    type Changes
+    type Changes,
+    type SettingsValidationIssue
 } from './model'
 import { Locale, matchesSection, useText } from './i18n'
 import { AssistantIdentity, Basic } from './basic'
@@ -173,6 +175,31 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
     const dirty = hasChanges || !!editing
     useCloseGuard(dirty || busy, resource)
     const title = (key: Section) => t(`section.${key}`)
+    const validationMessage = (reason: string) => t(`validation.${reason}` as Parameters<typeof t>[0])
+    const fieldLabel = (field?: string) => {
+        if (!field) return ''
+        const value = t(`field.${field}` as Parameters<typeof t>[0])
+        return typeof value === 'string' && value ? value : ''
+    }
+    const invalidMessage = (error?: SettingsActionError) => {
+        const failedSection = error?.path?.find(
+            (part): part is Section => typeof part === 'string' && !!sectionOf(part)
+        )
+        const failedField = [...(error?.path ?? [])]
+            .reverse()
+            .map((part) => (typeof part === 'string' && part !== 'changes' ? fieldLabel(part) : ''))
+            .find(Boolean)
+        const reason = error?.reason
+            ? validationMessage(error.reason)
+            : error?.message && error.message !== error.code
+              ? error.message
+              : t('invalidSettings')
+        const activeSection = sectionOf(section)
+        const sectionWithError = failedSection ?? activeSection
+        const field = failedField
+        const detail = field ? `${field}：${reason}` : reason
+        return sectionWithError ? `${title(sectionWithError)} · ${detail}` : detail
+    }
     function navigate(key: Section, agent = '') {
         setMenuOpen(false)
         if ((editing && editing !== key) || (canvas && key !== 'orchestration')) {
@@ -184,10 +211,10 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
             return
         }
         // Resolve earlier invalid fields before entering a canvas with its own undo history.
-        const invalid = key === 'orchestration' && validate(changes)
+        const invalid = key === 'orchestration' && validationIssue(changes)
         if (invalid) {
-            fail(title(invalid) + ' · ' + t('invalidSection'))
-            select(invalid)
+            fail(title(invalid.section) + ' · ' + validationMessage(invalid.reason))
+            select(invalid.section)
             return
         }
         if (key === 'personalization' && !base?.bound) key = 'general'
@@ -223,7 +250,7 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
         try {
             await operation()
         } catch (e) {
-            const code = e instanceof Error ? e.message : ''
+            const code = e instanceof SettingsActionError ? e.code : e instanceof Error ? e.message : ''
             if (code === 'invalid-import' || code === 'invalid-duplicate') {
                 fail(t(code === 'invalid-import' ? 'mg.importError' : 'mg.duplicateError'))
                 return
@@ -232,7 +259,9 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
                 code === 'conflict'
                     ? t('draftConflict')
                     : code === 'invalid'
-                      ? t(section === 'orchestration' ? 'flow.rejected' : 'invalidSettings')
+                      ? e instanceof SettingsActionError
+                          ? invalidMessage(e)
+                          : t(section === 'orchestration' ? 'flow.rejected' : 'invalidSettings')
                       : code === 'check-publication'
                         ? t('checkPublication')
                         : t('unknownOutcome')
@@ -301,10 +330,10 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
     }
     async function save(graph: object | undefined = canvas) {
         if (!base) return
-        const invalid = validate(changes)
+        const invalid = validationIssue(changes)
         if (invalid) {
-            if (!editing) select(invalid)
-            fail(title(invalid) + ' · ' + t('invalidSection'))
+            if (!editing) select(invalid.section)
+            fail(title(invalid.section) + ' · ' + validationMessage(invalid.reason))
             return
         }
         const result = z

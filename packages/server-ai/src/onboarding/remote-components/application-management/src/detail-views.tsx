@@ -109,7 +109,7 @@ export function DiscoverDetail({
         }
     }, [pluginName, appName, scope, revision, version])
     return (
-        <section className="min-h-0 flex-1 space-y-4 overflow-auto p-5">
+        <section className="min-w-0 space-y-4 p-5">
             <Button ref={button} size="sm" variant="ghost" onClick={back}>
                 ← {labels.t('backToApps')}
             </Button>

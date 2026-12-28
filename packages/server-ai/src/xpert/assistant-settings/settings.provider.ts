@@ -23,6 +23,7 @@ import { AssistantSettingsService } from './settings.service'
 import { ASSISTANT_AUTHORING_FEATURE } from '../../view-extension/hosts/agent-view-features'
 import { AssistantSettingsAccessPolicy } from './settings-access.policy'
 import { SETTINGS_PROVIDER } from './settings.constants'
+import { AssistantSettingsInvalidException } from './graph.service'
 
 const title = { en_US: 'Assistant settings', zh_Hans: '专家设置' }
 const icon = { type: 'svg' as const, value: builtinIcon('settings') }
@@ -56,6 +57,47 @@ const actions = [
     'templateUpgradeRollback',
     'commands'
 ]
+
+function failureDetails(error: unknown) {
+    if (error instanceof AssistantSettingsInvalidException) {
+        return {
+            ...(error.settingsPath?.length ? { path: error.settingsPath } : {}),
+            ...(error.settingsReason ? { reason: error.settingsReason } : {})
+        }
+    }
+    if (error instanceof ZodError) {
+        const issue = error.issues[0]
+        const path = issue?.path
+        const avatarIndex = path?.findIndex((part) => part === 'avatar') ?? -1
+        const avatarField = avatarIndex >= 0 ? path?.[avatarIndex + 1] : undefined
+        const reason =
+            avatarField === 'url'
+                ? issue?.code === 'too_big'
+                    ? 'avatarUrlTooLong'
+                    : 'avatarUrlInvalid'
+                : avatarField === 'background'
+                  ? 'avatarBackgroundInvalid'
+                  : avatarField === 'emoji'
+                    ? 'avatarEmojiInvalid'
+                    : avatarField === 'appearance'
+                      ? 'avatarAppearanceInvalid'
+                      : avatarIndex >= 0
+                        ? 'avatarInvalid'
+                        : 'invalidField'
+        return path?.length ? { path, reason } : { reason }
+    }
+    if (error instanceof BadRequestException) {
+        const response = error.getResponse()
+        const message =
+            typeof response === 'string'
+                ? response
+                : response && typeof response === 'object' && 'message' in response
+                  ? response.message
+                  : undefined
+        return typeof message === 'string' && message.trim() ? { message } : {}
+    }
+    return {}
+}
 
 @ViewExtensionProvider(SETTINGS_PROVIDER)
 export class AssistantSettingsViewProvider implements IXpertViewExtensionProvider {
@@ -185,7 +227,7 @@ export class AssistantSettingsViewProvider implements IXpertViewExtensionProvide
                         ? 'invalid'
                         : null
             if (!code) throw error
-            return { success: false, failure: { kind: 'business' as const, code } }
+            return { success: false, failure: { kind: 'business' as const, code, ...failureDetails(error) } }
         }
     }
     async executeViewFileAction(

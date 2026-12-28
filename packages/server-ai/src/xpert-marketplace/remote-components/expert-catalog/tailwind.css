@@ -1,0 +1,16 @@
+@import '@xpert-ai/shadcn-ui/styles.css';
+@source "./src/**/*.{ts,tsx}";
+@source "../catalog-panels/**/*.{ts,tsx}";
+html,
+body {
+    margin: 0;
+}
+
+#root {
+    min-width: 0;
+}
+
+body {
+    overflow: visible;
+    background: transparent;
+}

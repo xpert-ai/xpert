@@ -41,10 +41,15 @@ describe('execution audit timestamps / TypeORM update SQL', () => {
             findOne: jest.fn(async () => Object.assign(new XpertAgentExecution(), persisted)),
             save: jest.fn(async (entity: XpertAgentExecution) => entity)
         }
-        const service = new XpertAgentExecutionService({
-            findOne: manager.findOne,
-            manager: { transaction: (action: (manager: EntityManager) => Promise<unknown>) => action(manager as never) }
-        } as never)
+        const service = new XpertAgentExecutionService(
+            {
+                findOne: manager.findOne,
+                manager: {
+                    transaction: (action: (manager: EntityManager) => Promise<unknown>) => action(manager as never)
+                }
+            } as never,
+            undefined
+        )
 
         await service.update(persisted.id, {
             title: 'Current title',

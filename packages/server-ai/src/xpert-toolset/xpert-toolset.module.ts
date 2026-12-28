@@ -58,6 +58,9 @@ import {
 import { McpConsumerCapabilitiesController, McpConsumerCapabilitiesService } from '../mcp-consumer'
 import { McpClientConnectionService } from '../mcp-consumer/runtime/mcp-client-connection.service'
 import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runtime.service'
+import { WorkspaceToolsetsManagementMiddleware } from './plugins/workspace-toolsets-management'
+import { WorkspaceToolsetsManagementService } from './workspace-toolsets-management.service'
+import { XpertModule } from '../xpert/xpert.module'
 
 @Module({
     imports: [
@@ -87,7 +90,8 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
         forwardRef(() => CopilotModule),
         ChatMessageModule,
         forwardRef(() => XpertWorkspaceModule),
-        forwardRef(() => XpertAgentModule)
+        forwardRef(() => XpertAgentModule),
+        forwardRef(() => XpertModule)
     ],
     controllers: [
         McpDiscoveryController,
@@ -123,6 +127,8 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
         RestClientTransport,
         McpClientConnectionService,
         McpSubscriptionService,
+        WorkspaceToolsetsManagementMiddleware,
+        WorkspaceToolsetsManagementService,
         ToolRuntimeService,
         ToolsetRegistry,
         XpertToolProviderCoordinator,
@@ -136,7 +142,8 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
         ToolsetRegistry,
         McpConsumerOAuthService,
         McpConsumerCapabilitiesService,
-        McpSubscriptionService
+        McpSubscriptionService,
+        WorkspaceToolsetsManagementService
     ]
 })
 export class XpertToolsetModule {}

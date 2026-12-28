@@ -11,6 +11,8 @@ type ProjectAction =
   | 'conversation.read'
   | 'assistant.use'
   | 'view.interact'
+export const projectContentSlot = 'project.content'
+
 const viewSlots = new Map<ProjectAction, string>([
   ['task.read', 'task.management'],
   ['file.read', 'project.files'],
@@ -25,9 +27,6 @@ const pages = new Map<string, ProjectAction>([
   ['pipelines', 'project.content.read'],
   ['tasks', 'conversation.read']
 ])
-
-// The content page hosts any authorized provider in this slot. Each manifest is checked separately.
-export const projectContentSlot = 'project.content'
 
 // Route admission precedes the overview. Only a granted View may mount after the project loads.
 @Injectable({ providedIn: 'root' })
@@ -54,11 +53,11 @@ export class ProjectAccessContext {
     return path === '' || (!!action && this.can(action, member))
   }
 
-  contentViews(manifests: XpertExtensionViewManifest[]) {
+  contentViews(manifests: XpertExtensionViewManifest[], slot = projectContentSlot) {
     const grants = this.session?.views()
     if (!grants) return manifests
     return manifests.flatMap((manifest) => {
-      const grant = grants.find((view) => view.slot === projectContentSlot && view.viewKey === manifest.key)
+      const grant = grants.find((view) => view.slot === slot && view.viewKey === manifest.key)
       if (!grant || manifest.slot !== grant.slot) return []
       return [{ ...manifest, actions: manifest.actions?.filter((action) => grant.readActions.includes(action.key)) }]
     })

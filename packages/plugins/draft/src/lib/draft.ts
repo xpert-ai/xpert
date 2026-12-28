@@ -1,4 +1,4 @@
-import { IntentReviewMiddleware, IntentReviewView } from './customer-intent/review-view'
+import { IntentReviewMiddleware, IntentReviewView } from '../views/intent-review/view.provider'
 import { reviewMiddleware } from './customer-intent/review-access'
 import { XpertServerPlugin, IOnPluginBootstrap, IOnPluginDestroy } from '@xpert-ai/plugin-sdk'
 import { ConfigModule } from '@nestjs/config'

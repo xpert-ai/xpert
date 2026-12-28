@@ -63,7 +63,10 @@ describe('GetAgentExecutionRunSummaryHandler', () => {
                 ? persisted
                 : null
         })
-        const service = new XpertAgentExecutionService({ findOne } as unknown as Repository<XpertAgentExecution>)
+        const service = new XpertAgentExecutionService(
+            { findOne } as unknown as Repository<XpertAgentExecution>,
+            undefined
+        )
         handler = new GetAgentExecutionRunSummaryHandler(service)
     })
 
@@ -120,7 +123,10 @@ describe('GetAgentExecutionRunSummaryHandler', () => {
                 ...QueryHandlers.filter((candidate) => candidate === GetAgentExecutionRunSummaryHandler),
                 {
                     provide: XpertAgentExecutionService,
-                    useValue: new XpertAgentExecutionService({ findOne } as unknown as Repository<XpertAgentExecution>)
+                    useValue: new XpertAgentExecutionService(
+                        { findOne } as unknown as Repository<XpertAgentExecution>,
+                        undefined
+                    )
                 }
             ]
         }).compile()

@@ -43,6 +43,14 @@ export const model = z.object({
 export type Model = z.infer<typeof model>
 const tag = z.object({ id: z.string(), name: text })
 export const tags = z.array(tag)
+const workbenchViewIcon = z
+    .object({
+        type: z.enum(['image', 'svg', 'emoji']),
+        value: z.string().trim().min(1),
+        color: z.string().nullish()
+    })
+    .nullish()
+    .catch(undefined)
 export const avatar = z
     .object({
         url: z.string().nullish(),
@@ -51,11 +59,17 @@ export const avatar = z
     })
     .passthrough()
 const enabled = z.boolean()
+const openerQuestion = z.union([
+    z.object({ label: text, prompt: text }).strict(),
+    z.object({ label: text, url: text, prompt: text.optional() }).strict(),
+    z.object({ label: text, viewKey: text }).strict()
+])
+export const workbenchViews = z.array(z.object({ key: z.string(), title: label, icon: workbenchViewIcon }))
 const values = z.object({
     general: z.object({ title: text, description: text, tags, avatar: avatar.nullable() }),
     models: z.object({ defaultModelRole: llmRole.optional(), primary: model.nullable(), allowed: z.array(model) }),
     conversation: z.object({
-        opener: z.object({ enabled, message: text, questions: z.array(z.object({ label: text, prompt: text })) }),
+        opener: z.object({ enabled, message: text, questions: z.array(openerQuestion) }),
         frequentQuestions: enabled,
         suggestion: z.object({ enabled, prompt: text }),
         title: z.object({ enabled, instruction: text })
@@ -102,8 +116,17 @@ export type Changes = Partial<Values> & { capabilities?: Selection }
 export type Patch = <K extends keyof Values>(key: K, value: Values[K]) => void
 export const response = z.object({
     success: z.boolean(),
-    failure: z.object({ code: z.string() }).optional(),
-    data: z.unknown()
+    failure: z
+        .object({
+            code: z.string(),
+            message: z.string().optional(),
+            path: z.array(z.union([z.string(), z.number()])).optional(),
+            reason: z.string().optional()
+        })
+        .optional(),
+    // Business failures may omit a result payload. Keep the failure metadata
+    // available to the renderer instead of rejecting the whole response.
+    data: z.unknown().optional()
 })
 // One target per isolated renderer. A new selection remounts Settings and invalidates the old request scope.
 let target: string | undefined
@@ -138,43 +161,132 @@ export async function action(key: string, input: object) {
               })
             : await request('executeAction', { actionKey: key, input })
     )
-    if (!result.success) throw Error(result.failure?.code ?? 'failed')
+    if (!result.success) {
+        const error = new SettingsActionError(
+            result.failure?.code ?? 'failed',
+            result.failure?.message,
+            result.failure?.reason
+        )
+        error.path = result.failure?.path
+        throw error
+    }
     return result.data
 }
+
+export class SettingsActionError extends Error {
+    readonly code: string
+    path?: Array<string | number>
+    reason?: string
+
+    constructor(code: string, message?: string, reason?: string) {
+        super(message || code)
+        this.name = 'SettingsActionError'
+        this.code = code
+        this.reason = reason
+    }
+}
+
 export function identity(m?: Model | null) {
     return m?.referencedId ?? (m?.copilotId && m.model ? m.copilotId + '/' + m.model : '')
 }
-export function validate(changes: Changes): Section | undefined {
-    const { models, conversation, memory, files, runtime, speech } = changes
-    if (models) {
-        if (!!models.primary === !!models.defaultModelRole) return 'models'
-        const ids = (models.primary ? [models.primary, ...models.allowed] : models.allowed).map(identity)
-        if (ids.some((id) => !id) || new Set(ids).size !== ids.length) return 'models'
+
+export type SettingsValidationIssue = {
+    section: Section
+    reason:
+        | 'titleTooLong'
+        | 'descriptionTooLong'
+        | 'tooManyTags'
+        | 'primaryRequired'
+        | 'primaryAndRole'
+        | 'modelRequired'
+        | 'modelType'
+        | 'duplicateModels'
+        | 'openerPromptRequired'
+        | 'openerUrlInvalid'
+        | 'tooManyStarters'
+        | 'summaryRange'
+        | 'fileRange'
+        | 'fileTypes'
+        | 'runtimeRange'
+        | 'speechModelRequired'
+        | 'speechModelType'
+        | 'realtimeVoiceRequired'
+}
+
+export function validationIssue(changes: Changes): SettingsValidationIssue | undefined {
+    const { general, models, conversation, memory, files, runtime, speech } = changes
+    if (general) {
+        if (general.title.length > 256) return { section: 'general', reason: 'titleTooLong' }
+        if (general.description.length > 32000) return { section: 'general', reason: 'descriptionTooLong' }
+        if (general.tags.length > 128) return { section: 'general', reason: 'tooManyTags' }
     }
-    if (conversation?.opener.questions.some((q) => !q.prompt.trim())) return 'conversation'
+    if (models) {
+        if (!!models.primary === !!models.defaultModelRole)
+            return { section: 'models', reason: models.primary ? 'primaryAndRole' : 'primaryRequired' }
+        const ids = (models.primary ? [models.primary, ...models.allowed] : models.allowed).map(identity)
+        if (ids.some((id) => !id)) return { section: 'models', reason: 'modelRequired' }
+        if (models.primary?.modelType && models.primary.modelType !== 'llm')
+            return { section: 'models', reason: 'modelType' }
+        if (models.allowed.some((model) => model.modelType && model.modelType !== 'llm'))
+            return { section: 'models', reason: 'modelType' }
+        if (new Set(ids).size !== ids.length) return { section: 'models', reason: 'duplicateModels' }
+    }
+    if (conversation) {
+        if (conversation.opener.questions.length > 10) return { section: 'conversation', reason: 'tooManyStarters' }
+        for (const question of conversation.opener.questions) {
+            if ('url' in question) {
+                if (!question.url.trim()) return { section: 'conversation', reason: 'openerPromptRequired' }
+                if (
+                    !/^(?:https?:\/\/|localhost(?::\d+)?(?:[/?#]|$)|127(?:\.\d+){3}(?::\d+)?(?:[/?#]|$)|\[::1\](?::\d+)?(?:[/?#]|$))/i.test(
+                        question.url.trim()
+                    )
+                )
+                    return { section: 'conversation', reason: 'openerUrlInvalid' }
+            } else if ('viewKey' in question) {
+                if (!question.viewKey.trim()) return { section: 'conversation', reason: 'openerPromptRequired' }
+            } else if (!question.prompt.trim()) return { section: 'conversation', reason: 'openerPromptRequired' }
+        }
+    }
     const s = memory?.summary
     if (
-        s?.enabled &&
-        (s.maxMessages - s.retainMessages < 4 ||
-            s.retainMessages < 0 ||
+        s &&
+        (!Number.isInteger(s.maxMessages) ||
+            !Number.isInteger(s.retainMessages) ||
+            s.maxMessages < 4 ||
             s.maxMessages > 200 ||
-            !Number.isInteger(s.maxMessages) ||
-            !Number.isInteger(s.retainMessages))
+            s.retainMessages < 0 ||
+            s.retainMessages > 200 ||
+            (s.enabled && s.maxMessages - s.retainMessages < 4))
     )
-        return 'memory'
-    if (files && (!Number.isInteger(files.maxNum) || files.maxNum < 1 || files.maxNum > 10)) return 'files'
+        return { section: 'memory', reason: 'summaryRange' }
+    if (files && (!Number.isInteger(files.maxNum) || files.maxNum < 1 || files.maxNum > 10))
+        return { section: 'files', reason: 'fileRange' }
+    if (files && files.fileTypes.length > 5) return { section: 'files', reason: 'fileTypes' }
     if (
         runtime &&
         (!Number.isInteger(runtime.recursionLimit) || runtime.recursionLimit < 10 || runtime.recursionLimit > 10000)
     )
-        return 'capabilities'
+        return { section: 'capabilities', reason: 'runtimeRange' }
     if (
         speech &&
         ((speech.ttsEnabled && !identity(speech.ttsModel)) || (speech.sttEnabled && !identity(speech.sttModel)))
     )
-        return 'speech'
-    if (changes.capabilities?.capabilities.includes('realtime-voice') && !changes.capabilities.realtimeVoice?.voice)
-        return 'speech'
+        return { section: 'speech', reason: 'speechModelRequired' }
+    if (
+        speech &&
+        ((speech.ttsModel?.modelType && speech.ttsModel.modelType !== 'tts') ||
+            (speech.sttModel?.modelType && speech.sttModel.modelType !== 'speech2text'))
+    )
+        return { section: 'speech', reason: 'speechModelType' }
+    if (
+        changes.capabilities?.capabilities.includes('realtime-voice') &&
+        (!changes.capabilities.realtimeVoice?.modelId || !changes.capabilities.realtimeVoice.voice)
+    )
+        return { section: 'speech', reason: 'realtimeVoiceRequired' }
+}
+
+export function validate(changes: Changes): Section | undefined {
+    return validationIssue(changes)?.section
 }
 export function move<T>(items: T[], from: number, to: number) {
     const next = [...items]

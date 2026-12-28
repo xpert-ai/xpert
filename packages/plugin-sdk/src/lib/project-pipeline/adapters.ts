@@ -18,6 +18,9 @@ import type {
   ProjectPipelineResourceClaim,
   ProjectPipelineResourceReservation,
   ProjectPipelineRuntimeInput,
+  SopHandoffEnvelope,
+  SopHandoffExecutionReceipt,
+  SopHandoffEvent,
   XpertProjectViewSelection,
   ConversationResourceCard
 } from '@xpert-ai/contracts'
@@ -108,6 +111,52 @@ export interface ProjectPipelineNodeHandler {
   /** An unknown effect is inspected with the same idempotency key; it is not automatically replayed. */
   inspect(context: ProjectPipelineOperationContext, receiptKey?: string): Promise<ProjectPipelineOperationReceipt>
   cancel?(context: ProjectPipelineOperationContext, receiptKey: string): Promise<ProjectPipelineOperationReceipt>
+}
+
+/** Persists a newly requested handoff within the exact Pipeline work scope. */
+export interface ProjectPipelineHandoffCreateAdapter {
+  create(context: ProjectPipelineOperationContext, envelope: SopHandoffEnvelope): Promise<SopHandoffEnvelope>
+}
+
+/** Delivers a handoff and observes the same idempotent target work when the result is uncertain. */
+export interface ProjectPipelineHandoffDispatchAdapter {
+  dispatch(context: ProjectPipelineOperationContext, envelope: SopHandoffEnvelope): Promise<SopHandoffExecutionReceipt>
+  inspect(
+    context: ProjectPipelineOperationContext,
+    envelope: SopHandoffEnvelope,
+    receiptId?: string
+  ): Promise<SopHandoffExecutionReceipt | null>
+  cancel?(context: ProjectPipelineOperationContext, envelope: SopHandoffEnvelope): Promise<SopHandoffExecutionReceipt>
+}
+
+/** Records a target receipt and advances the platform-owned handoff lifecycle. */
+export interface ProjectPipelineHandoffReceiptAdapter {
+  record(
+    context: ProjectPipelineOperationContext,
+    envelope: SopHandoffEnvelope,
+    receipt: SopHandoffExecutionReceipt
+  ): Promise<SopHandoffEnvelope>
+}
+
+/** Host-owned storage boundary for the envelope, receipt and append-only lifecycle events. */
+export interface ProjectPipelineHandoffPersistencePort {
+  create(
+    context: ProjectPipelineOperationContext,
+    envelope: SopHandoffEnvelope
+  ): Promise<{ envelope: SopHandoffEnvelope; created: boolean }>
+  read(
+    context: ProjectPipelineOperationContext,
+    handoffId: string
+  ): Promise<{
+    envelope: SopHandoffEnvelope
+    receipt: SopHandoffExecutionReceipt | null
+    events: SopHandoffEvent[]
+  } | null>
+  record(
+    context: ProjectPipelineOperationContext,
+    envelope: SopHandoffEnvelope,
+    receipt: SopHandoffExecutionReceipt
+  ): Promise<{ envelope: SopHandoffEnvelope; events: SopHandoffEvent[] }>
 }
 
 /** The host binds the authorized published Assistant, Project and stable runtime IDs. */

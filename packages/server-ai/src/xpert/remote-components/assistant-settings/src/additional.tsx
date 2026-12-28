@@ -27,7 +27,8 @@ const config = z.object({
         voice.extend({ display: display.optional(), voices: z.array(voice), defaultVoice: z.string() })
     ),
     providers: z.array(z.string()),
-    sandboxProvider: z.string().nullish()
+    sandboxProvider: z.string().nullish(),
+    conflict: z.object({ code: z.string(), message: z.string() }).nullish()
 })
 export type CapabilityConfig = z.output<typeof config>
 
@@ -61,6 +62,23 @@ export function Capabilities({
     }, [state.data])
     const data = state.data ?? last
     if (!data) return <Pending state={state} />
+    if (data.conflict) {
+        return (
+            <div role="alert" className="grid gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
+                <div className="grid gap-1">
+                    <p className="font-medium text-destructive">{t('capabilityConflict')}</p>
+                    <p className="text-sm leading-relaxed text-muted-foreground">{data.conflict.message}</p>
+                    <p className="text-sm leading-relaxed text-muted-foreground">{t('capabilityConflictHint')}</p>
+                </div>
+                <div>
+                    <Button variant="outline" onClick={state.retry}>
+                        <RotateCcw />
+                        {t('retry')}
+                    </Button>
+                </div>
+            </div>
+        )
+    }
     if (revision !== data.revision) return <p role="alert">{t('capabilitiesChanged')}</p>
     const value = selection ?? {
         capabilities: data.selected,

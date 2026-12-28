@@ -58,7 +58,7 @@ import {
 @Component({
   standalone: true,
   selector: 'xp-remote-component-renderer',
-  host: { '[class.relative]': 'retained' },
+  host: { class: 'block min-w-0 w-full', '[class.relative]': 'retained' },
   imports: [CommonModule, SafePipe, TranslateModule, ErrorStateComponent],
   template: `
     @if (error()) {

@@ -8,6 +8,8 @@ import { XpertTable } from './xpert-table.entity'
 import { XpertTableService } from './xpert-table.service'
 import { XpertWorkspaceModule } from '../xpert-workspace'
 import { QueryHandlers } from './queries/handlers'
+import { WorkspaceDatabasesManagementMiddleware } from './plugins/workspace-databases-management'
+import { WorkspaceDatabasesManagementService } from './workspace-databases-management.service'
 
 @Module({
     imports: [
@@ -18,6 +20,14 @@ import { QueryHandlers } from './queries/handlers'
         forwardRef(() => XpertWorkspaceModule)
     ],
     controllers: [XpertTableController],
-    providers: [XpertTableService, ...Validators, ...Strategies, ...QueryHandlers]
+    providers: [
+        XpertTableService,
+        WorkspaceDatabasesManagementService,
+        WorkspaceDatabasesManagementMiddleware,
+        ...Validators,
+        ...Strategies,
+        ...QueryHandlers
+    ],
+    exports: [WorkspaceDatabasesManagementService]
 })
 export class XpertTableModule {}

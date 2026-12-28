@@ -337,13 +337,6 @@ function getRunCreateContext(context: unknown): Record<string, unknown> | undefi
     return context
 }
 
-function getContextProjectId(context?: Record<string, unknown>): string | undefined {
-    const direct = typeof context?.projectId === 'string' ? context.projectId : undefined
-    const env = isRecord(context?.env) ? context.env : undefined
-    const nested = typeof env?.projectId === 'string' ? env.projectId : undefined
-    return (direct ?? nested)?.trim() || undefined
-}
-
 export function validateRunCreateInput(
     input: LegacyTChatRequest | TChatRequestV2 | unknown,
     conversation: IChatConversation
@@ -439,15 +432,12 @@ export class RunCreateStreamHandler implements ICommandHandler<RunCreateStreamCo
         }
         let runtimeContext = getRunCreateContext(runCreate.context)
         if (chatRequest.action === 'send') {
-            const selection = resolveSendProjectSelection(
-                chatRequest,
-                conversation,
-                xpert,
-                getContextProjectId(runtimeContext)
-            )
+            const selection = resolveSendProjectSelection(chatRequest, conversation, xpert)
             chatRequest.projectId = selection.projectId
             chatRequest.projectSelection = selection.selection
-            if (selection.selection) runtimeContext = clearContextProject(runtimeContext)
+            // Project scope comes from the request selection or persisted conversation only.
+            // Never forward legacy host project fields into Agent execution context.
+            runtimeContext = clearContextProject(runtimeContext)
         }
 
         let referencedExecutionId =
