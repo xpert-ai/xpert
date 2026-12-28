@@ -27,7 +27,7 @@ function fixture(patch: Partial<XpertAgentExecution> = {}) {
         preceding = next.catch(() => undefined)
         return next
     })
-    const service = new XpertAgentExecutionService({ ...repository, manager: { transaction } } as never)
+    const service = new XpertAgentExecutionService({ ...repository, manager: { transaction } } as never, undefined)
     return { record, repository, service }
 }
 

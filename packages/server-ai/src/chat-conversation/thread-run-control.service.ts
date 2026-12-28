@@ -93,9 +93,10 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
         manager: EntityManager,
         thread: ChatConversationThread,
         executionId: string,
-        writer?: RunWriter
+        writer?: RunWriter,
+        ownerExecutionId = executionId
     ) {
-        if (!(await acceptsRunWriter(manager, thread.metadata, executionId, writer)))
+        if (!(await acceptsRunWriter(manager, thread.metadata, ownerExecutionId, writer)))
             throw new ExecutionCancelledError(executionId, 'Execution ownership ended')
     }
 
@@ -496,25 +497,33 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
     }
 
     async shouldPause(threadId: string, executionId: string, nodeKey?: string, writer?: RunWriter): Promise<boolean> {
-        const task = await this.controls.tasks.execution(executionId)
-        const desired = task ? await this.controls.tasks.desired(task.id) : 'running'
-        if (desired === 'terminated' || (task && task.currentExecutionId !== executionId))
-            throw new ExecutionCancelledError(executionId, 'Execution ownership ended')
         const proof = writer ?? currentRunWriter()
         if (!proof || proof.threadId !== threadId)
+            throw new ExecutionCancelledError(executionId, 'Execution ownership ended')
+        const rootId = proof.binding.executionId
+        const attached = executionId !== rootId
+        const task = attached ? null : await this.controls.tasks.execution(executionId)
+        const desired = task ? await this.controls.tasks.desired(task.id) : 'running'
+        if (desired === 'terminated' || (task && task.currentExecutionId !== executionId))
             throw new ExecutionCancelledError(executionId, 'Execution ownership ended')
         await proof.reconfirm()
         const thread = await this.dataSource.transaction(async (manager) => {
             const current = await manager.findOneOrFail(ChatConversationThread, {
                 where: { threadId },
-                select: { runControl: true, metadata: true, status: true, error: true },
+                select: { threadId: true, tenantId: true, organizationId: true, runControl: true, metadata: true },
                 lock: { mode: 'pessimistic_read' }
             })
-            await this.checkWriter(manager, current, executionId, proof)
+            await this.checkWriter(manager, current, executionId, proof, rootId)
+            if (
+                current.runControl?.executionId !== rootId ||
+                !['running', 'pausing'].includes(current.runControl.state)
+            )
+                throw new ExecutionCancelledError(executionId, 'Execution ownership ended')
+            if (attached) await this.controls.assertAttachedThread(manager, current, executionId, rootId)
             return current
         })
-        if (thread.runControl?.executionId !== executionId || !['running', 'pausing'].includes(thread.runControl.state))
-            throw new ExecutionCancelledError(executionId, 'Execution ownership ended')
+        // Only the root graph may consume its saved input nodes or transition the Thread.
+        if (attached) return thread.runControl.state === 'pausing'
         if (desired === 'paused' && !task.drainOnPause && thread.runControl.state === 'running') {
             await this.requestPause(threadId, executionId, true, proof)
             return true

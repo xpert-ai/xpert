@@ -22,7 +22,7 @@ describe('XpertAgentExecutionService', () => {
                 transaction: jest.fn(async (callback) => callback(manager))
             }
         }
-        const service = new XpertAgentExecutionService(repository as never)
+        const service = new XpertAgentExecutionService(repository as never, undefined)
         const details = {
             promptTokens: 10,
             completionTokens: 2,
@@ -76,7 +76,7 @@ describe('XpertAgentExecutionService', () => {
                 transaction: jest.fn(async (callback) => callback(manager))
             }
         }
-        const service = new XpertAgentExecutionService(repository as never)
+        const service = new XpertAgentExecutionService(repository as never, undefined)
 
         await service.recordUsage('execution-1', { type: 'estimated', tokens: 12 })
 
@@ -106,11 +106,14 @@ it('preserves committed recovery references when a stale finalizer saves status 
         findOne: jest.fn().mockResolvedValue(current),
         save: jest.fn(async (value: XpertAgentExecution) => value)
     }
-    const service = new XpertAgentExecutionService({
-        manager: {
-            transaction: async (work: (value: typeof manager) => Promise<unknown>) => work(manager)
-        }
-    } as unknown as Repository<XpertAgentExecution>)
+    const service = new XpertAgentExecutionService(
+        {
+            manager: {
+                transaction: async (work: (value: typeof manager) => Promise<unknown>) => work(manager)
+            }
+        } as unknown as Repository<XpertAgentExecution>,
+        undefined
+    )
     try {
         await service.update('run', {
             status: XpertAgentExecutionStatusEnum.ERROR,
@@ -148,7 +151,10 @@ it.each([{}, { tokens: 2, usageSummary: { lastInputTokens: 1, costs: [] } }])(
         })
         const lookup = jest.spyOn(TenantOrganizationAwareCrudService.prototype, 'findOne').mockResolvedValue(current)
         const manager = { findOne: jest.fn().mockResolvedValue(current), save: jest.fn(async (value) => value) }
-        const service = new XpertAgentExecutionService({ manager: { transaction: (work) => work(manager) } } as never)
+        const service = new XpertAgentExecutionService(
+            { manager: { transaction: (work) => work(manager) } } as never,
+            undefined
+        )
         try {
             const result = await service.update('run', {
                 status: XpertAgentExecutionStatusEnum.SUCCESS,
