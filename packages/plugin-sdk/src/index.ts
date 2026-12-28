@@ -46,3 +46,4 @@ export * from './lib/execution-control'
 export * from './lib/agent-event'
 
 export * from './lib/notification'
+export * from './lib/sop-handoff'

@@ -3,7 +3,7 @@ title: 'Proposal: Platform SOP Handoff'
 description: 'A generic, typed and auditable collaboration primitive for moving work between roles, Apps and Project Pipeline steps.'
 ---
 
-**Status: proposed, not implemented.** This document defines a platform-level abstraction. It does not change current Plugin, Project Pipeline or approval behavior.
+**Status: proposed platform design.** The first contract and Plugin SDK registration slice is implemented. Durable delivery, persistence and business execution remain future work.
 
 ## Design conclusion
 
@@ -58,6 +58,31 @@ type SopHandoffEnvelope = {
 ```
 
 The contract is intentionally independent of ERP, finance, procurement or any other domain. Domain-specific contracts extend it with typed references and schemas.
+
+## First implementation slice
+
+The initial platform slice provides:
+
+- Shared envelope, descriptor, approval, receipt and event schemas in `@xpert-ai/contracts`.
+- Pure lifecycle transition and approval helpers with explicit terminal states.
+- `SopHandoffProvider` and `SopHandoffProviderRegistry` in `@xpert-ai/plugin-sdk`.
+- Descriptor validation, capability matching, scoped resolution, fallback and plugin removal.
+- Contract tests for malformed input, lifecycle rules, approval separation, receipts, events and registration conflicts.
+
+This slice discovers and validates capabilities. It does not persist handoffs, dispatch work, grant authorization or execute a business side effect.
+
+## Local acceptance
+
+Run the following checks from the Xpert repository root.
+
+```bash
+corepack pnpm exec nx test contracts --runInBand
+corepack pnpm exec nx test plugin-sdk --runInBand
+corepack pnpm exec nx build contracts
+corepack pnpm exec nx build plugin-sdk
+```
+
+The SDK acceptance case should register a provider with `@SopHandoffProvider`, resolve its descriptor in the effective organization scope, verify the built-in fallback, reject a capability mismatch and remove the plugin scope. Provider methods must remain uncalled during discovery and resolution.
 
 ## Lifecycle
 

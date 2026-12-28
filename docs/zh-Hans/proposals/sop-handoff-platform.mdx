@@ -3,7 +3,7 @@ title: '平台 SOP Handoff 架构提案'
 description: '面向岗位、App 和 Project Pipeline 的通用、类型化、可审计协作原语。'
 ---
 
-**状态：待评审设计提案。** 本文定义平台级抽象，不代表当前 Plugin、Project Pipeline 或审批行为已经改变。
+**状态：平台级设计提案。** 首批契约和 Plugin SDK 注册能力已经实现。持久化投递、业务执行和副作用仍属于后续工作。
 
 ## 设计结论
 
@@ -58,6 +58,31 @@ type SopHandoffEnvelope = {
 ```
 
 该契约不依赖 ERP、财务、采购或其他领域。领域可以在其上扩展业务引用和输入输出 Schema。
+
+## 首批实现范围
+
+当前平台切片提供：
+
+- `@xpert-ai/contracts` 中的 Envelope、Descriptor、审批、回执和事件 Schema。
+- 带显式终态的生命周期转换和审批辅助函数。
+- `@xpert-ai/plugin-sdk` 中的 `SopHandoffProvider` 和 `SopHandoffProviderRegistry`。
+- Descriptor 校验、能力引用匹配、作用域解析、回退和插件移除。
+- 覆盖非法输入、生命周期规则、审批分离、回执、事件和注册冲突的契约测试。
+
+该切片负责发现和校验能力，不负责持久化 Handoff、投递任务、授予权限或执行业务副作用。
+
+## 本地验收
+
+在 Xpert 仓库根目录运行：
+
+```bash
+corepack pnpm exec nx test contracts --runInBand
+corepack pnpm exec nx test plugin-sdk --runInBand
+corepack pnpm exec nx build contracts
+corepack pnpm exec nx build plugin-sdk
+```
+
+SDK 验收用例应使用 `@SopHandoffProvider` 注册 Provider，在有效组织作用域解析 Descriptor，验证内置回退，拒绝能力引用不匹配，并移除插件作用域。发现和解析过程中不应调用 Provider 的业务方法。
 
 ## 生命周期
 
