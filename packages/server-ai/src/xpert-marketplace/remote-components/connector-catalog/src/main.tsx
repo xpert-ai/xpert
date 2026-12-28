@@ -144,7 +144,7 @@ function App() {
     const items = useMemo(() => (page?.items ?? []).map((item) => toItem(item, locale)), [page, locale])
     if (!ready) return null
     return (
-        <main className="flex min-w-0 w-full flex-col bg-background text-foreground">
+        <main className="flex min-w-0 w-full flex-col text-foreground">
             <ConnectorCatalogPanel
                 items={items}
                 search={search}

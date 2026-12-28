@@ -1,5 +1,6 @@
 @import '@xpert-ai/shadcn-ui/styles.css';
 @source "./src/**/*.{ts,tsx}";
+@source "../catalog-panels/**/*.{ts,tsx}";
 html,
 body {
     margin: 0;
@@ -11,4 +12,5 @@ body {
 
 body {
     overflow: visible;
+    background: transparent;
 }

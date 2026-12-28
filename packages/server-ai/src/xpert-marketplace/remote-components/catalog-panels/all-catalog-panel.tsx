@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Cable, FileText, Layers, LoaderCircle, Plug, Search, UserRound } from '@/icons/hugeicons'
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@xpert-ai/shadcn-ui'
 
@@ -71,11 +71,40 @@ function actionLabel(item: AllCatalogItem, labels: AllCatalogLabels) {
 }
 
 function avatarText(item: AllCatalogItem) {
-    return item.avatarEmoji || item.title.slice(0, 1).toUpperCase() || '?'
+    const emoji = emojiFromUnified(item.avatarEmoji)
+    return emoji || item.title.slice(0, 1).toUpperCase() || '?'
+}
+
+function emojiFromUnified(unified?: string | null) {
+    if (!unified) return null
+    const codePoints = unified
+        .split('-')
+        .map((value) => Number.parseInt(value, 16))
+        .filter((value) => Number.isFinite(value))
+    if (
+        !codePoints.length ||
+        codePoints.length > 16 ||
+        codePoints.some(
+            (point) => !Number.isInteger(point) || point < 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)
+        )
+    ) {
+        return null
+    }
+    return String.fromCodePoint(...codePoints)
 }
 
 function CatalogIcon({ item }: { item: AllCatalogItem }) {
-    if (item.avatarUrl) return <img src={item.avatarUrl} alt="" className="size-full object-cover" />
+    const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null)
+    if (item.avatarUrl && item.avatarUrl !== failedAvatarUrl) {
+        return (
+            <img
+                src={item.avatarUrl}
+                alt=""
+                className="size-full object-cover"
+                onError={() => setFailedAvatarUrl(item.avatarUrl ?? null)}
+            />
+        )
+    }
     if (item.icon?.type === 'image' && item.icon.value) {
         return <img src={item.icon.value} alt="" className="size-full object-contain p-1" />
     }
@@ -109,7 +138,7 @@ export function AllCatalogPanel({
     }, [items, search])
 
     return (
-        <div className="w-full min-w-0 bg-background py-5 text-foreground">
+        <div className="w-full min-w-0 px-5 py-4 text-foreground">
             <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm text-muted-foreground" role="status">
                     {total > items.length ? labels.showing(items.length) : labels.count(total)}

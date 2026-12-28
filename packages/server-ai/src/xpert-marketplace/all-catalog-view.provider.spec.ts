@@ -14,7 +14,7 @@ describe('AllCatalogViewProvider', () => {
     }
     const marketplace = { findCards: jest.fn() }
     const applications = { getCatalog: jest.fn() }
-    const templates = { getCatalog: jest.fn() }
+    const templates = { getCatalog: jest.fn(), getCatalogAvatar: jest.fn() }
     const skills = { findMarketplace: jest.fn() }
     const connectors = { definitionsForScope: jest.fn(), listBindings: jest.fn() }
     const workspaces = { getAccess: jest.fn() }
@@ -130,5 +130,40 @@ describe('AllCatalogViewProvider', () => {
                 parameters: { workspaceId: '00000000-0000-0000-0000-000000000001' }
             })
         ).rejects.toThrow(ForbiddenException)
+    })
+
+    it('hydrates template avatars and sends renderable emoji values to the aggregate view', async () => {
+        marketplace.findCards.mockResolvedValue({
+            items: [
+                {
+                    xpert: { id: 'expert-1', name: 'Factory expert', avatar: { emoji: { id: 'factory' } } },
+                    marketplace: { summary: 'Expert summary', capabilityTags: [] },
+                    accessStatus: 'accessible'
+                }
+            ],
+            total: 1
+        })
+        templates.getCatalog.mockResolvedValue({
+            items: [
+                {
+                    id: 'template-1',
+                    name: 'Template',
+                    title: 'Template',
+                    description: 'Template description',
+                    category: 'General',
+                    avatar: { url: '/api/xpert-template/catalog-avatar/template-1?v=hash' }
+                }
+            ],
+            total: 1
+        })
+        templates.getCatalogAvatar.mockResolvedValue({ url: 'data:image/png;base64,avatar' })
+
+        const result = await provider.getViewData(context, 'directory', {})
+        const expert = result.items.find((item) => item.kind === 'experts')
+        const template = result.items.find((item) => item.kind === 'templates')
+
+        expect(expert?.avatarEmoji).toBe('1f3ed')
+        expect(template?.avatarUrl).toBe('data:image/png;base64,avatar')
+        expect(templates.getCatalogAvatar).toHaveBeenCalledWith('template-1', LanguagesEnum.English)
     })
 })

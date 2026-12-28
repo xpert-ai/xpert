@@ -10,6 +10,7 @@ import {
 import { RequestContext, ViewExtensionProvider, type IXpertViewExtensionProvider } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { z } from 'zod/v3'
+import { avatarForChat } from '../shared/avatar'
 import { builtinRemoteEntry } from '../view-extension/builtin-remote-entry'
 import { XpertMarketplaceService } from './xpert-marketplace.service'
 
@@ -122,13 +123,26 @@ export class XpertMarketplaceViewProvider implements IXpertViewExtensionProvider
         // iframe never has to request a relative API URL or receive the full-size original.
         const items = await Promise.all(
             result.items.map(async (item) => {
-                const source = item.xpert.avatar?.url
+                const normalizedAvatar = avatarForChat(item.xpert.avatar)
+                const source = normalizedAvatar?.url
                 const hasEmbeddedAvatar = typeof source === 'string' && /^data:image\//i.test(source)
-                if (!item.hasCardAvatar && !hasEmbeddedAvatar) return item
+                if (!item.hasCardAvatar && !hasEmbeddedAvatar) {
+                    return normalizedAvatar === item.xpert.avatar
+                        ? item
+                        : { ...item, xpert: { ...item.xpert, avatar: normalizedAvatar } }
+                }
                 const avatar = await this.marketplace.cardAvatar(item.xpert.id).catch(() => ({ url: null }))
                 return avatar.url
-                    ? { ...item, xpert: { ...item.xpert, avatar: { ...item.xpert.avatar, url: avatar.url } } }
-                    : item
+                    ? {
+                          ...item,
+                          xpert: {
+                              ...item.xpert,
+                              avatar: { ...normalizedAvatar, url: avatar.url }
+                          }
+                      }
+                    : normalizedAvatar === item.xpert.avatar
+                      ? item
+                      : { ...item, xpert: { ...item.xpert, avatar: normalizedAvatar } }
             })
         )
         return {

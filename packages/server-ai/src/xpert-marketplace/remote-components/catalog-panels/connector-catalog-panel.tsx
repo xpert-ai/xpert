@@ -88,7 +88,7 @@ export function ConnectorCatalogPanel({
     }, [items, search])
 
     return (
-        <div className="w-full min-w-0 bg-background py-5 text-foreground">
+        <div className="w-full min-w-0 px-5 py-4 text-foreground">
             {(onRetry || onCustom) && (
                 <div className="mb-4 flex min-w-0 items-center justify-end gap-2">
                     {onRetry && (

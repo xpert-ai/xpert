@@ -149,7 +149,7 @@ function App() {
 
     if (!ready) return null
     return (
-        <main className="flex min-w-0 w-full flex-col bg-background text-foreground">
+        <main className="flex min-w-0 w-full flex-col text-foreground">
             <AllCatalogPanel
                 items={(page?.items ?? []) as AllCatalogItem[]}
                 total={page?.total ?? 0}

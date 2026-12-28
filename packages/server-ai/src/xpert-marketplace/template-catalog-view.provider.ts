@@ -10,8 +10,9 @@ import {
 import { RequestContext, ViewExtensionProvider, type IXpertViewExtensionProvider } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { z } from 'zod/v3'
-import { builtinRemoteEntry } from '../view-extension/builtin-remote-entry'
+import { avatarForChat } from '../shared/avatar'
 import { XpertTemplateService } from '../xpert-template/xpert-template.service'
+import { builtinRemoteEntry } from '../view-extension/builtin-remote-entry'
 
 export const TEMPLATE_CATALOG_SLOT = 'organization.explore-templates'
 export const TEMPLATE_CATALOG_PROVIDER = 'platform.template-catalog'
@@ -101,7 +102,7 @@ export class TemplateCatalogViewProvider implements IXpertViewExtensionProvider 
                     typeof avatarUrl === 'string' && avatarUrl.startsWith('/api/xpert-template/catalog-avatar/')
                 const avatar = hasCatalogAvatarUrl
                     ? await this.templates.getCatalogAvatar(item.id, RequestContext.getLanguageCode()).catch(() => null)
-                    : item.avatar
+                    : avatarForChat(item.avatar)
 
                 return {
                     id: item.id,
