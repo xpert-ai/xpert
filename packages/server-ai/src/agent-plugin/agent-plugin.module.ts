@@ -54,6 +54,10 @@ import { VolumeModule } from '../shared/volume/volume.module'
 import { ProjectPipelineRegistryModule } from '../xpert-project/pipeline/pipeline-registry.module'
 import { PipelineTemplateManagement } from './pipeline-templates/template-management.service'
 import { PipelineTemplateManagementController } from './pipeline-templates/template-management.controller'
+import {
+    PROJECT_PIPELINE_RUNTIME_ADAPTER_REGISTRY_TOKEN,
+    ProjectPipelineRuntimeAdapterRegistry
+} from '@xpert-ai/plugin-sdk'
 
 @Global()
 @Module({
@@ -108,7 +112,11 @@ import { PipelineTemplateManagementController } from './pipeline-templates/templ
         ...ConnectorQueryHandlers,
         AgentPluginInstallationsService,
         { provide: 'XpertAgentPluginService', useExisting: AgentPluginService },
-        { provide: 'XpertRuntimeResourceService', useExisting: RuntimeResourceService }
+        { provide: 'XpertRuntimeResourceService', useExisting: RuntimeResourceService },
+        {
+            provide: PROJECT_PIPELINE_RUNTIME_ADAPTER_REGISTRY_TOKEN,
+            useExisting: ProjectPipelineRuntimeAdapterRegistry
+        }
     ],
     exports: [
         AgentPluginPublicationService,
@@ -119,6 +127,7 @@ import { PipelineTemplateManagementController } from './pipeline-templates/templ
         RuntimeResourceCommandsService,
         AgentPluginService,
         RuntimeResourceService,
+        PROJECT_PIPELINE_RUNTIME_ADAPTER_REGISTRY_TOKEN,
         'XpertAgentPluginService',
         'XpertRuntimeResourceService'
     ]

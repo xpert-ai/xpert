@@ -29,6 +29,8 @@ export type ProjectPipelineRuntimeAdapter =
   | ({ kind: 'subscription'; ref: string } & ProjectPipelineNodeHandler)
 
 export const PROJECT_PIPELINE_RUNTIME_ADAPTER = 'PROJECT_PIPELINE_RUNTIME_ADAPTER'
+/** Stable DI token for plugins loaded outside the API webpack bundle. */
+export const PROJECT_PIPELINE_RUNTIME_ADAPTER_REGISTRY_TOKEN = 'XPERT_PROJECT_PIPELINE_RUNTIME_ADAPTER_REGISTRY'
 export const ProjectPipelineRuntimeAdapterProvider = (kind: ProjectPipelineRuntimeAdapter['kind'], ref: string) =>
   applyDecorators(
     SetMetadata(PROJECT_PIPELINE_RUNTIME_ADAPTER, `${kind}:${projectPipelineRefSchema.parse(ref)}`),
