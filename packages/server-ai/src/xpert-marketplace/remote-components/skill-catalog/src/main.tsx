@@ -137,7 +137,7 @@ function App() {
     const items = useMemo<SkillCatalogItem[]>(() => page?.items ?? [], [page])
     if (!ready) return null
     return (
-        <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col bg-background text-foreground">
+        <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col text-foreground">
             <SkillCatalogPanel
                 items={items}
                 search={search}

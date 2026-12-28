@@ -8,12 +8,13 @@ import {
 import { RequestContext, ViewExtensionProvider, type IXpertViewExtensionProvider } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { z } from 'zod/v3'
-import { builtinRemoteEntry } from '../view-extension/builtin-remote-entry'
 import { ConnectorService } from '../connector/connector.service'
 import { PluginApplicationService } from '../plugin-resource/application/plugin-application.service'
+import { avatarForChat } from '../shared/avatar'
 import { SkillRepositoryIndexService } from '../skill-repository/repository-index/skill-repository-index.service'
 import { XpertTemplateService } from '../xpert-template/xpert-template.service'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
+import { builtinRemoteEntry } from '../view-extension/builtin-remote-entry'
 import { XpertMarketplaceService } from './xpert-marketplace.service'
 
 export const ALL_CATALOG_SLOT = 'organization.explore-all'
@@ -140,7 +141,24 @@ export class AllCatalogViewProvider implements IXpertViewExtensionProvider {
                     limit: 100,
                     search: input.search
                 })
-                .then((result) => result.items.map((item) => templateItem(item, search)).filter(isCatalogItem)),
+                .then(async (result) => {
+                    const items = await Promise.all(
+                        result.items.map(async (item) => {
+                            const catalogItem = templateItem(item, search)
+                            if (
+                                catalogItem?.avatarUrl &&
+                                catalogItem.avatarUrl.startsWith('/api/xpert-template/catalog-avatar/')
+                            ) {
+                                const avatar = await this.templates
+                                    .getCatalogAvatar(item.id, RequestContext.getLanguageCode())
+                                    .catch(() => null)
+                                catalogItem.avatarUrl = avatar?.url ?? null
+                            }
+                            return catalogItem
+                        })
+                    )
+                    return items.filter(isCatalogItem)
+                }),
             this.skills
                 .findMarketplace({ skip: 0, take: 100, order: { updatedAt: 'DESC' } }, input.search)
                 .then((result) => result.items.map((item) => skillItem(item, search)).filter(isCatalogItem)),
@@ -220,6 +238,7 @@ function expertItem(
     item: Awaited<ReturnType<XpertMarketplaceService['findCards']>>['items'][number],
     search: string
 ): AllCatalogItem | null {
+    const avatar = avatarForChat(item.xpert.avatar)
     const title = item.xpert.title || item.xpert.titleCN || item.xpert.name || ''
     const description = text(item.marketplace?.summary) || text(item.xpert.description)
     const tags = [...(item.marketplace?.capabilityTags ?? []), ...(item.marketplace?.technical?.categories ?? [])]
@@ -234,9 +253,9 @@ function expertItem(
         action: usable ? 'open' : 'request',
         disabled: item.accessStatus === 'requested',
         tags,
-        avatarUrl: item.xpert.avatar?.url ?? null,
-        avatarEmoji: item.xpert.avatar?.emoji?.unified ?? item.xpert.avatar?.emoji?.id ?? null,
-        avatarBackground: item.xpert.avatar?.background ?? null,
+        avatarUrl: avatar?.url ?? null,
+        avatarEmoji: avatar?.emoji?.unified ?? avatar?.emoji?.id ?? null,
+        avatarBackground: avatar?.background ?? null,
         payload: { id: item.xpert.id, slug: item.xpert.slug, access: item.accessStatus }
     }
 }
@@ -273,6 +292,7 @@ function templateItem(
     item: Awaited<ReturnType<XpertTemplateService['getCatalog']>>['items'][number],
     search: string
 ): AllCatalogItem | null {
+    const avatar = avatarForChat(item.avatar)
     const title = text(item.title) || text(item.name)
     const description = text(item.description)
     if (!matches(search, [title, description, item.category, item.pluginName])) return null
@@ -284,8 +304,8 @@ function templateItem(
         publisher: item.pluginDisplayName || item.pluginName || 'Xpert',
         action: 'create',
         tags: item.category ? [item.category] : [],
-        avatarUrl: item.avatar?.url ?? null,
-        avatarEmoji: item.avatar?.emoji?.unified ?? item.avatar?.emoji?.id ?? null,
+        avatarUrl: avatar?.url ?? null,
+        avatarEmoji: avatar?.emoji?.unified ?? avatar?.emoji?.id ?? null,
         payload: { id: item.id }
     }
 }

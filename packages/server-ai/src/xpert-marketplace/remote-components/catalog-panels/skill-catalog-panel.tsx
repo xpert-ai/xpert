@@ -57,7 +57,7 @@ export function SkillCatalogPanel({
     const hasMore = items.length < total
 
     return (
-        <div className="w-full min-w-0 bg-muted/20 py-5 text-foreground">
+        <div className="w-full min-w-0 px-5 py-4 text-foreground">
             {error ? (
                 <div role="alert" className="mb-3 flex items-center gap-2 text-sm text-destructive">
                     <span className="min-w-0 break-words">{error}</span>

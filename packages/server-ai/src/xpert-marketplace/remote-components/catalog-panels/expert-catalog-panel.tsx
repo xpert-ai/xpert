@@ -141,7 +141,7 @@ export function ExpertCatalogPanel({
     const hasFilters = Boolean(search.trim() || category !== 'all' || businessAreaId)
 
     return (
-        <div className="min-w-0 w-full bg-muted/20 py-5">
+        <div className="w-full min-w-0 px-5 py-4 text-foreground">
             <div
                 role="group"
                 aria-label={labels.marketplaceCategories}

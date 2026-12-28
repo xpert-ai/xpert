@@ -53,6 +53,24 @@ describe('XpertMarketplaceViewProvider', () => {
         expect(marketplace.findMarketplace).not.toHaveBeenCalled()
     })
 
+    it('normalizes stored Emoji Mart avatar ids before crossing the iframe boundary', async () => {
+        marketplace.findCards.mockResolvedValue({
+            items: [
+                {
+                    xpert: { id: 'expert-1', avatar: { emoji: { id: 'factory' } } },
+                    hasCardAvatar: false
+                }
+            ],
+            total: 1,
+            businessAreas: [],
+            reviewableCount: 0
+        })
+
+        const result = await provider.getViewData(context, 'directory', {})
+
+        expect(result.items[0].xpert.avatar.emoji).toEqual({ id: 'factory', unified: '1f3ed' })
+    })
+
     it('uses the full marketplace query when a filter or search is present', async () => {
         marketplace.findMarketplace.mockResolvedValue({ items: [{ xpert: { id: 'x', avatar: {} } }], total: 1 })
         const businessAreaId = '00000000-0000-0000-0000-000000000001'

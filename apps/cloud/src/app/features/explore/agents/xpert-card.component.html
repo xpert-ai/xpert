@@ -82,13 +82,10 @@
 
   <div class="flex flex-1 flex-col px-5 py-4">
     @if (applicationScreenshot(); as screenshot) {
-      <div class="-mx-5 -mt-4 mb-4 overflow-hidden border-b border-divider-regular bg-background-default-subtle">
-        <img
-          class="aspect-[16/9] w-full object-contain"
-          [src]="screenshot"
-          [alt]="applicationScreenshotAlt()"
-          loading="lazy"
-        />
+      <div
+        class="-mx-5 -mt-4 mb-4 aspect-video overflow-hidden border-b border-divider-regular bg-background-default-subtle"
+      >
+        <img class="size-full object-contain" [src]="screenshot" [alt]="applicationScreenshotAlt()" loading="lazy" />
       </div>
     }
     <div

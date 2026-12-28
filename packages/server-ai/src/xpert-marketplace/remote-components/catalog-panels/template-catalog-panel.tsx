@@ -45,7 +45,6 @@ export type TemplateCatalogPanelProps = {
     sources?: { id: string; label: string; count?: number }[]
     source?: string
     onSourceChange?: (value: string) => void
-    embedded?: boolean
 }
 
 export function TemplateCatalogPanel({
@@ -65,15 +64,12 @@ export function TemplateCatalogPanel({
     onCategoryChange,
     sources = [],
     source = 'all',
-    onSourceChange,
-    embedded = false
+    onSourceChange
 }: TemplateCatalogPanelProps) {
     const hasMatches = items.length > 0
     const hasMore = items.length < total
     return (
-        <div
-            className={embedded ? 'w-full min-w-0 text-foreground' : 'w-full min-w-0 bg-muted/20 py-5 text-foreground'}
-        >
+        <div className="w-full min-w-0 px-5 py-4 text-foreground">
             {sources.length > 0 && (
                 <div className="mb-4 flex min-w-0 flex-wrap gap-2" role="group" aria-label={labels.all}>
                     {onSourceChange && (

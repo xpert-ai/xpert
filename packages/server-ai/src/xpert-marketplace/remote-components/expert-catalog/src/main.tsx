@@ -332,7 +332,7 @@ function App() {
     const catalogCategories = businessCategories.map((value) => ({ id: value, label: categoryLabel(value, locale) }))
     const selectedRaw = (item: ExpertCatalogItem) => page?.items.find((value) => value.xpert.id === item.id)
     return (
-        <main className="flex min-w-0 w-full flex-col bg-background text-foreground">
+        <main className="flex min-w-0 w-full flex-col text-foreground">
             <ExpertCatalogPanel
                 items={catalogItems}
                 search={search}

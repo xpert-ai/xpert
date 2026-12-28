@@ -226,7 +226,7 @@ function App() {
     }, [allItems, locale, page?.sources])
     if (!ready) return null
     return (
-        <main className="flex min-w-0 w-full flex-col bg-muted/20 py-5 text-foreground">
+        <main className="flex min-w-0 w-full flex-col text-foreground">
             <TemplateCatalogPanel
                 items={sourceItems}
                 search={search}
@@ -249,7 +249,6 @@ function App() {
                 }}
                 onRetry={() => void load(false)}
                 onLoadMore={() => void load(true)}
-                embedded
                 onUse={(item) => {
                     void request('invokeClientCommand', { commandKey: 'open', payload: { id: item.id } })
                 }}
