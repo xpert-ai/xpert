@@ -8,7 +8,7 @@ import { ConnectorService } from '../../connector/connector.service'
 import { projectOrchestration } from './orchestration/graph-projection'
 import { SkillRepositoryService } from '../../skill-repository/skill-repository.service'
 import { randomUUID } from 'node:crypto'
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common'
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import {
     AGENT_WORKBENCH_SLOT,
@@ -66,6 +66,14 @@ const selected = z
     .array(z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/))
     .max(32)
     .optional()
+
+const capabilityConflictCode = 'assistant_capability_conflict'
+const capabilityConflictFallback =
+    'This capability configuration was changed in Studio. Review it there or reload before editing; no workflow changes were removed.'
+
+function isCapabilityConflict(error: unknown) {
+    return error instanceof ConflictException
+}
 
 function modelDisplay({ provider, connectionName, features, contextWindow }: ModelSelectionMetadata) {
     return {
@@ -238,29 +246,53 @@ export class AssistantSettingsService {
                     })
             case 'capabilities': {
                 const selection = selected.parse(params.selected)
-                const [info, providers] = await Promise.all([
-                    this.configuration.getCapabilities(id, RequestContext.getLanguageCode(), selection),
-                    this.xperts.getSandboxProviders()
-                ])
-                const { options, selected: enabled, realtimeVoice, setup, revision, modelAvailable } = info
-                return {
-                    options,
-                    selected: enabled,
-                    creation: policy.parse(creationNode(draft)?.options ?? {}),
-                    realtimeVoice,
-                    revision,
-                    modelAvailable,
-                    canInstall: setup.canInstall,
-                    reason: setup.reason,
-                    realtimeModels: (setup.realtimeModels ?? []).map((model) => ({
-                        id: model.id,
-                        label: model.label,
-                        voices: model.voices,
-                        defaultVoice: model.defaultVoice,
-                        display: modelDisplay(model)
-                    })),
-                    sandboxProvider: draft.team.features?.sandbox?.provider,
-                    providers: providers.map((p) => p.type)
+                try {
+                    const [info, providers] = await Promise.all([
+                        this.configuration.getCapabilities(id, RequestContext.getLanguageCode(), selection),
+                        this.xperts.getSandboxProviders()
+                    ])
+                    const { options, selected: enabled, realtimeVoice, setup, revision, modelAvailable } = info
+                    return {
+                        options,
+                        selected: enabled,
+                        creation: policy.parse(creationNode(draft)?.options ?? {}),
+                        realtimeVoice,
+                        revision,
+                        modelAvailable,
+                        canInstall: setup.canInstall,
+                        reason: setup.reason,
+                        realtimeModels: (setup.realtimeModels ?? []).map((model) => ({
+                            id: model.id,
+                            label: model.label,
+                            voices: model.voices,
+                            defaultVoice: model.defaultVoice,
+                            display: modelDisplay(model)
+                        })),
+                        sandboxProvider: draft.team.features?.sandbox?.provider,
+                        providers: providers.map((p) => p.type)
+                    }
+                } catch (error) {
+                    // Capability state is deliberately fail-closed in the configuration service. A Studio edit
+                    // must never be silently removed, but the assistant-settings view can still render a useful
+                    // read-only explanation instead of collapsing into a generic remote-view load failure.
+                    if (!isCapabilityConflict(error)) throw error
+                    return {
+                        conflict: {
+                            code: capabilityConflictCode,
+                            message: t('server-ai:Error.AssistantCapabilityConflict') || capabilityConflictFallback
+                        },
+                        options: [],
+                        selected: selection ?? draft.team.options?.assistantCapabilities?.selected ?? [],
+                        creation: policy.parse(creationNode(draft)?.options ?? {}),
+                        realtimeVoice: undefined,
+                        revision: draftRevision(row),
+                        modelAvailable: null,
+                        canInstall: false,
+                        reason: t('server-ai:Error.AssistantCapabilityConflict') || capabilityConflictFallback,
+                        realtimeModels: [],
+                        sandboxProvider: draft.team.features?.sandbox?.provider,
+                        providers: []
+                    }
                 }
             }
             case 'skills':

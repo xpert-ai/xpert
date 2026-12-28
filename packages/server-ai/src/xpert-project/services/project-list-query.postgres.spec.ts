@@ -284,4 +284,29 @@ integration('Assistant project directory (PostgreSQL)', () => {
             ).total
         ).toBe(0)
     })
+
+    it('lists a workspace-management Project when it is bound to the current Assistant', async () => {
+        const projectId = randomUUID()
+        await db.getRepository(XpertProject).save({
+            id: projectId,
+            name: 'Workspace management',
+            description: 'Workspace management',
+            tenantId,
+            organizationId,
+            createdById: creatorId,
+            ownerId: userId,
+            status: 'active',
+            applicationKey: 'platform',
+            projectTypeKey: 'workspace-management',
+            updatedAt: new Date(2000),
+            xperts: [assistant]
+        })
+
+        const result = await findAvailableProjects(db.getRepository(XpertProject), assistant, {
+            xpertId: assistant.id,
+            filter: { applicationKey: 'platform', projectTypeKey: 'workspace-management' }
+        })
+
+        expect(result.items).toMatchObject([{ id: projectId, name: 'Workspace management', myRole: 'owner' }])
+    })
 })

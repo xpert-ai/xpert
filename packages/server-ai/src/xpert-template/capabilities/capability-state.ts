@@ -9,7 +9,7 @@ export function primaryAgent(draft: TXpertTeamDraft) {
     return node
 }
 
-function options(agent: IXpertAgent) {
+function optionsOf(agent: IXpertAgent) {
     return { middlewares: agent.options?.middlewares, parallelToolCalls: agent.options?.parallelToolCalls }
 }
 function same(left: unknown, right: unknown): boolean {
@@ -44,8 +44,8 @@ export function recordCapabilityState(before: TXpertTeamDraft, after: TXpertTeam
         const old = before.connections.find((entry) => entry.key === edge.key)
         if (!same(old, edge)) state.connections.push({ key: edge.key, before: old, after: edge })
     }
-    if (!same(options(source.entity), options(primary.entity)))
-        state.agentOptions = { before: options(source.entity), after: options(primary.entity) }
+    if (!same(optionsOf(source.entity), optionsOf(primary.entity)))
+        state.agentOptions = { before: optionsOf(source.entity), after: optionsOf(primary.entity) }
     if (!same(before.team.features?.sandbox, after.team.features?.sandbox))
         state.sandbox = { before: before.team.features?.sandbox, after: after.team.features?.sandbox }
     if (!same(before.team.features?.realtimeVoice, after.team.features?.realtimeVoice))
@@ -54,7 +54,10 @@ export function recordCapabilityState(before: TXpertTeamDraft, after: TXpertTeam
 }
 
 /** Fails closed if Studio changed an owned contribution; never erase unrelated graph nodes. */
-export function removeCapabilityState(input: TXpertTeamDraft): TXpertTeamDraft {
+export function removeCapabilityState(
+    input: TXpertTeamDraft,
+    settings: { allowAgentOptionsDrift?: boolean } = {}
+): TXpertTeamDraft {
     const draft = structuredClone(input)
     const state = draft.team.options?.assistantCapabilities
     if (!state) return draft
@@ -87,11 +90,27 @@ export function removeCapabilityState(input: TXpertTeamDraft): TXpertTeamDraft {
         else draft.connections.splice(index, 1)
     }
     if (state.agentOptions) {
-        if (!same(options(primary.entity), state.agentOptions.after)) conflict()
-        primary.entity.options = {
-            ...primary.entity.options,
-            middlewares: state.agentOptions.before?.middlewares,
-            parallelToolCalls: state.agentOptions.before?.parallelToolCalls
+        const current = optionsOf(primary.entity)
+        if (!same(current, state.agentOptions.after)) {
+            if (!settings.allowAgentOptionsDrift) conflict()
+            // Capability reads may encounter a graph order updated by Studio or a runtime migration.
+            // Remove only capability-owned middleware keys and preserve the current user-owned options.
+            const ownedKeys = new Set(state.nodes.map(({ key }) => key))
+            if (primary.entity.options?.middlewares?.order) {
+                primary.entity.options = {
+                    ...primary.entity.options,
+                    middlewares: {
+                        ...primary.entity.options.middlewares,
+                        order: primary.entity.options.middlewares.order.filter((key) => !ownedKeys.has(key))
+                    }
+                }
+            }
+        } else {
+            primary.entity.options = {
+                ...primary.entity.options,
+                middlewares: state.agentOptions.before?.middlewares,
+                parallelToolCalls: state.agentOptions.before?.parallelToolCalls
+            }
         }
     }
     if (state.sandbox) {

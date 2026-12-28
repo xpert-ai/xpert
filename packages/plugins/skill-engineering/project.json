@@ -38,7 +38,7 @@
           },
           {
             "glob": "app.*",
-            "input": "packages/plugins/skill-engineering/remote-components/workbench",
+            "input": "packages/plugins/skill-engineering/src/views/workbench/remote-components/workbench",
             "output": "remote-components/workbench"
           }
         ],

@@ -35,6 +35,11 @@
           },
           {
             "glob": "**/app.{js,css}",
+            "input": "packages/server-ai/src/xpert-workspace/remote-components",
+            "output": "remote-components"
+          },
+          {
+            "glob": "**/app.{js,css}",
             "input": "packages/server-ai/src/user-notification/remote-components",
             "output": "remote-components"
           },

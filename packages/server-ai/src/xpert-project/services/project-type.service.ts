@@ -37,6 +37,10 @@ import { IsNull, Repository } from 'typeorm'
 import { t } from 'i18next'
 import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
 import { ListAssistantAppointmentsQuery, type EffectiveAppointment } from '../../assistant-appointment/queries/index'
+import {
+    isWorkspaceManagementProjectType,
+    WORKSPACE_MANAGEMENT_PROJECT_TYPE
+} from '../../xpert-workspace/workspace-management-project-type'
 import { projectExternalAssistantIds } from './project-initial-assistants'
 import { assistantRows } from '../../assistant-appointment/assistant-appointment-policy'
 import { loadedApplications } from '../../plugin-resource/application/loaded-applications'
@@ -93,6 +97,14 @@ export class XpertProjectTypeService {
                 ...SPACE_PROJECT_TYPE,
                 applicationTitle: { en_US: 'Platform', zh_Hans: '平台' },
                 title: { en_US: 'Writing space', zh_Hans: '协作空间' },
+                configuration: { schema: projectTaskConfigurationSchema() },
+                binding: { kind: 'project' },
+                available: true
+            },
+            {
+                ...WORKSPACE_MANAGEMENT_PROJECT_TYPE,
+                applicationTitle: { en_US: 'Platform', zh_Hans: '平台' },
+                title: { en_US: 'Workspace management', zh_Hans: '工作区管理' },
                 configuration: { schema: projectTaskConfigurationSchema() },
                 binding: { kind: 'project' },
                 available: true
@@ -166,6 +178,11 @@ export class XpertProjectTypeService {
             })
             catalog = catalog.filter((type) => types.includes(`${type.applicationKey}:${type.projectTypeKey}`))
         }
+        catalog = catalog.filter(
+            (type) =>
+                type.applicationKey !== WORKSPACE_MANAGEMENT_PROJECT_TYPE.applicationKey ||
+                type.projectTypeKey !== WORKSPACE_MANAGEMENT_PROJECT_TYPE.projectTypeKey
+        )
         return {
             items: catalog.map(({ pluginName, appName, scopeKey, setupDirectory, ...type }) => ({
                 ...type,
@@ -410,6 +427,8 @@ export class XpertProjectTypeService {
 
     /** Allow ordinary creation only for direct Project types; entity types require their business workflow. */
     async forCreate(ref = GENERAL_PROJECT_TYPE, xpertId?: string | readonly string[], expectedInstallationId?: string) {
+        if (isWorkspaceManagementProjectType(ref))
+            throw new BadRequestException(t('server-ai:Error.ProjectApplicationWorkflowRequired'))
         if ((await this.resolve(ref)).binding.kind !== 'project')
             throw new BadRequestException(t('server-ai:Error.ProjectApplicationWorkflowRequired'))
         const classification = await this.classification(ref, xpertId)
@@ -428,6 +447,8 @@ export class XpertProjectTypeService {
         xpert: IXpert,
         input: ConversationProjectCreation
     ) {
+        if (isWorkspaceManagementProjectType(ref))
+            throw new BadRequestException(t('server-ai:Error.ProjectApplicationWorkflowRequired'))
         const type = await this.resolve(ref)
         const classification = await this.classification(ref, xpert.id)
         if (type.binding.kind === 'project') return { classification, name: input.name }
@@ -470,6 +491,8 @@ export class XpertProjectTypeService {
         projectId: string,
         desired: { name: string; status: 'active' | 'archived' }
     ) {
+        if (isWorkspaceManagementProjectType(ref))
+            throw new BadRequestException(t('server-ai:Error.ProjectApplicationWorkflowRequired'))
         if (!ref) {
             // Chat-created generic Projects remain usable by existing provisioning clients.
             // Preserve their explicit classification; application-owned types still require a matching ref.

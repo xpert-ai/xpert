@@ -210,6 +210,26 @@ describe('isolated Bosi conversation entries', () => {
     expect(task.threadId()).toBe('new-task')
   })
 
+  it('switches the mounted ChatKit Project and keeps the selected scope after clearing the thread', async () => {
+    navigate('/chat/bosi/c/task-thread')
+    const task = facade('task')
+    task.setActiveConversation({
+      from: 'platform',
+      id: 'conversation-1',
+      threadId: 'task-thread',
+      projectId: 'project-1'
+    })
+    TestBed.flushEffects()
+    expect(task.projectId()).toBe('project-1')
+
+    await expect(task.onChatProjectChange(' project-2 ')).resolves.toBe(true)
+
+    expect(task.projectId()).toBe('project-2')
+    expect(task.threadId()).toBeNull()
+    expect(task.activeConversation()).toBeNull()
+    expect(router.navigateByUrl).toHaveBeenLastCalledWith('/chat/bosi/c')
+  })
+
   it('preserves workbench query parameters when the active assistant creates a thread', () => {
     navigate('/chat/bosi/assistant?view=review#details')
     const assistant = facade('assistant')

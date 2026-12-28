@@ -23,5 +23,8 @@
     "types": ["node", "react", "react-dom"],
     "lib": ["es2022", "dom", "dom.iterable"]
   },
-  "include": ["remote-components/workbench/src/**/*.ts", "remote-components/workbench/src/**/*.tsx"]
+  "include": [
+    "src/views/workbench/remote-components/workbench/src/**/*.ts",
+    "src/views/workbench/remote-components/workbench/src/**/*.tsx"
+  ]
 }

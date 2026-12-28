@@ -50,6 +50,8 @@ import { Validators, Strategies, KnowledgeWorkbenchProviders, KnowledgebaseTools
 import { KnowledgeRetrievalLog, KnowledgeRetrievalLogService } from '../logs'
 import { KnowledgebaseViewHostDefinition } from '../../view-extension/hosts/knowledgebase-view-host.definition'
 import { KnowledgebaseWriterMiddleware } from '../writer/knowledgebase-writer.middleware'
+import { WorkspaceKnowledgebasesManagementMiddleware } from '../plugins/workspace-knowledgebases-management'
+import { WorkspaceKnowledgebasesManagementService } from '../workspace-knowledgebases-management.service'
 import { JOB_REBUILD_KNOWLEDGEBASE_EMBEDDING } from '../shared/types'
 import { KnowledgeFilterV2MigrationService } from '../migration'
 import { KnowledgeGraphFilterScopeService } from '../filter'
@@ -136,6 +138,8 @@ import { KeywordTitleSubscriber } from '../analyzer/keyword-title.subscriber'
         BasicKeywordAnalyzer,
         KeywordChunkSubscriber,
         KeywordTitleSubscriber,
+        WorkspaceKnowledgebasesManagementService,
+        WorkspaceKnowledgebasesManagementMiddleware,
         KnowledgeTagService,
         KnowledgePipelineCallbackProcessor,
         KnowledgeParserSettingsService,
@@ -185,6 +189,7 @@ import { KeywordTitleSubscriber } from '../analyzer/keyword-title.subscriber'
         ...Validators
     ],
     exports: [
+        WorkspaceKnowledgebasesManagementService,
         KnowledgeKeywordAnalyzerService,
         KnowledgeTagService,
         KnowledgeParserSettingsService,

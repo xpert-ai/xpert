@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = resolve(root, '../../../dist/packages/plugins/skill-engineering')
+const remoteRoot = resolve(root, 'src/views/workbench/remote-components/workbench')
 const require = createRequire(resolve(dist, 'index.cjs.js'))
 const manifest = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'))
 const packed = JSON.parse(await readFile(resolve(dist, 'package.json'), 'utf8'))
@@ -19,11 +20,10 @@ for (const file of [
   'remote-components/workbench/app.js',
   'remote-components/workbench/app.css'
 ]) {
-  assert.deepEqual(
-    await readFile(resolve(dist, file)),
-    await readFile(resolve(root, file)),
-    `Stale shipped asset: ${file}`
-  )
+  const source = file.startsWith('remote-components/workbench/')
+    ? resolve(remoteRoot, file.slice('remote-components/workbench/'.length))
+    : resolve(root, file)
+  assert.deepEqual(await readFile(resolve(dist, file)), await readFile(source), `Stale shipped asset: ${file}`)
 }
 const action = JSON.parse(await readFile(resolve(dist, 'sandbox-actions/evaluate/action.json'), 'utf8'))
 const runner = await readFile(resolve(dist, 'sandbox-actions/evaluate/bundle/runner.mjs'))

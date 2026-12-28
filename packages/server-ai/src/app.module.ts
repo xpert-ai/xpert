@@ -47,6 +47,7 @@ import { XpertTemplateModule } from './xpert-template/xpert-template.module'
 import { XpertToolModule } from './xpert-tool/index'
 import { XpertToolsetModule } from './xpert-toolset/index'
 import { XpertWorkspaceModule } from './xpert-workspace'
+import { WorkspaceManagementWorkbenchModule } from './xpert-workspace/views/workbench/workspace-management-workbench.module'
 import { CommandHandlers } from './shared'
 import { PluginRuntimeModule } from './shared/runtime/runtime.module'
 import { RagVStoreModule } from './rag-vstore'
@@ -128,6 +129,7 @@ import { AgentPluginModule } from './agent-plugin/agent-plugin.module'
         XpertToolModule,
         XpertToolsetModule,
         XpertWorkspaceModule,
+        WorkspaceManagementWorkbenchModule,
         XpertProjectModule,
         XpertTemplateModule,
         XpertTaskModule,

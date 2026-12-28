@@ -1,8 +1,8 @@
 import { skillDeliveryStageSchema, skillTriageSchema } from '@xpert-ai/contracts'
 import { en, label, zh } from './locales'
-import { labels, normalizeLocale, statusLabel } from '../remote-components/workbench/src/labels'
-import workbenchEn from '../remote-components/workbench/src/locales/en.json'
-import workbenchZh from '../remote-components/workbench/src/locales/zh-Hans.json'
+import { labels, normalizeLocale, statusLabel } from './views/workbench/remote-components/workbench/src/labels'
+import workbenchEn from './views/workbench/remote-components/workbench/src/locales/en.json'
+import workbenchZh from './views/workbench/remote-components/workbench/src/locales/zh-Hans.json'
 
 function placeholders(messages: Record<string, string>) {
   return Object.fromEntries(

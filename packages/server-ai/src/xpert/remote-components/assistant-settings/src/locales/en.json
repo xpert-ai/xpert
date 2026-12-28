@@ -43,6 +43,8 @@
     "checkingCapabilities": "Checking capability settings…",
     "capabilitiesRefreshed": "Capability list refreshed.",
     "capabilityCheckFailed": "Couldn’t check capability settings.",
+    "capabilityConflict": "Capability settings conflict with the Studio orchestration",
+    "capabilityConflictHint": "This page is read-only until the capability-owned nodes are reviewed in Studio. Return here and retry after fixing the conflict.",
     "runtime": "Runtime",
     "sandboxProvider": "Sandbox provider",
     "platformDefault": "Platform default",

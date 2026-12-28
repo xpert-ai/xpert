@@ -1,5 +1,5 @@
-import { overlapCountAt, trendTimeAtPixel } from '../remote-components/timeline/src/trend-layout'
-import { makeViewport, plotWidth, position } from '../remote-components/timeline/src/timeline-layout'
+import { overlapCountAt, trendTimeAtPixel } from './views/timeline/remote-components/timeline/src/trend-layout'
+import { makeViewport, plotWidth, position } from './views/timeline/remote-components/timeline/src/timeline-layout'
 
 describe('shared timeline trend coordinates and counts', () => {
   const from = Date.parse('2026-10-26T10:00:00Z'),

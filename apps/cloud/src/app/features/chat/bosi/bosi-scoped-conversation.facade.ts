@@ -1,6 +1,7 @@
 import { computed, effect, inject, Injectable, OnDestroy, signal, untracked } from '@angular/core'
 import { Router } from '@angular/router'
 import type { ChatKitControl } from '@xpert-ai/chatkit-angular'
+import type { ProjectSelection, WorkbenchExtensionViewOpenRequest } from '@xpert-ai/contracts'
 import type { IChatConversation } from '../../../@core'
 import { WorkbenchChatFacade } from '../workbench-chat/workbench-chat.facade'
 import { BosiFacade } from './bosi.facade'
@@ -35,6 +36,19 @@ export class BosiScopedConversationFacade implements WorkbenchChatFacade, OnDest
   readonly viewState = this.shared.viewState
   readonly threadId = signal<string | null>(null)
   readonly activeConversation = signal<IChatConversation | null>(null)
+  // Bosi does not encode Chat Project scope in its route. Keep the selected
+  // scope independently so Workbench commands can update the mounted ChatKit
+  // session without losing it when the current thread is cleared.
+  private readonly selectedProjectId = signal<string | null | undefined>(undefined)
+  readonly projectId = computed(() => {
+    const selected = this.selectedProjectId()
+    return selected !== undefined ? selected : (this.activeConversation()?.projectId ?? null)
+  })
+  readonly chatkitMountProjectId = this.projectId
+  readonly chatkitProjectSelection = computed<ProjectSelection>(() => {
+    const projectId = this.projectId()
+    return projectId ? { mode: 'existing', projectId } : { mode: 'none' }
+  })
   readonly suppressAutoResume = signal(true)
   readonly pendingConversationStartId = computed(() =>
     this.scope() === 'task' && this.active() ? this.shared.pendingConversationStartId() : 0
@@ -163,12 +177,31 @@ export class BosiScopedConversationFacade implements WorkbenchChatFacade, OnDest
   setActiveConversation(conversation: IChatConversation | null) {
     if (!this.ownsCurrentBinding()) return
     this.activeConversation.set(conversation)
+    if (conversation) this.selectedProjectId.set(conversation.projectId ?? null)
     if (this.scope() === 'task' && this.isCurrentRoute()) this.shared.setActiveConversation(conversation)
   }
 
   patchActiveConversationStatus(status: 'busy' | 'idle') {
     if (!this.ownsCurrentBinding()) return
     this.activeConversation.update((conversation) => (conversation ? { ...conversation, status } : null))
+  }
+
+  async onChatProjectChange(
+    projectId: string | null,
+    _view?: WorkbenchExtensionViewOpenRequest,
+    _selection?: ProjectSelection
+  ): Promise<boolean> {
+    if (!this.ownsCurrentBinding()) return false
+    const normalizedProjectId = projectId?.trim() || null
+    if (normalizedProjectId === this.projectId()) return true
+
+    this.selectedProjectId.set(normalizedProjectId)
+    this.setActiveConversation(null)
+    // The null-thread guard protects against stale ChatKit callbacks. This is
+    // an explicit Project switch, so it must clear the current entry now.
+    this.nullGuardUntil = 0
+    this.onChatThreadChange(null)
+    return true
   }
 
   private ownsCurrentBinding() {

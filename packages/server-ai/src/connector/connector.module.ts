@@ -30,6 +30,8 @@ import { ConnectorIntegrationController } from './integrations/connector-integra
 import { ConnectorIntegrationService } from './integrations/connector-integration.service'
 import { ConnectorActionsViewStrategy } from './connector-actions-view.strategy'
 import { ConnectorCredentialViewStrategy } from './connector-credential-view.strategy'
+import { WorkspaceConnectorsManagementService } from './workspace-connectors-management.service'
+import { WorkspaceConnectorsManagementMiddleware } from './plugins/workspace-connectors-management'
 
 @Module({
     imports: [
@@ -68,7 +70,9 @@ import { ConnectorCredentialViewStrategy } from './connector-credential-view.str
         ConnectorIntegrationService,
         ResolveTemplateConnectorsHandler,
         ConnectorActionsViewStrategy,
-        ConnectorCredentialViewStrategy
+        ConnectorCredentialViewStrategy,
+        WorkspaceConnectorsManagementService,
+        WorkspaceConnectorsManagementMiddleware
     ],
     exports: [
         WorkspaceMcpCredentials,
@@ -76,7 +80,8 @@ import { ConnectorCredentialViewStrategy } from './connector-credential-view.str
         ConnectorProviderService,
         ConnectorActionsRuntimeService,
         ConnectorStrategyRegistry,
-        ConnectorOAuthLaunchService
+        ConnectorOAuthLaunchService,
+        WorkspaceConnectorsManagementService
     ]
 })
 export class ConnectorModule {}

@@ -13,19 +13,26 @@ import { XpertTemplateModule } from '../xpert-template/xpert-template.module'
 import { Strategies } from './plugins'
 import { CommandHandlers } from './commands/handlers'
 import { QueryHandlers } from './queries/handlers'
+import { WorkspaceSkillsManagementService } from './workspace-skills-management.service'
 
 @Module({
-	imports: [
-		TypeOrmModule.forFeature([SkillPackage, XpertWorkspace]),
-		TenantModule,
-		CqrsModule,
-		forwardRef(() => XpertWorkspaceModule),
-		forwardRef(() => SkillRepositoryModule),
-		SkillRepositoryIndexModule,
-		forwardRef(() => XpertTemplateModule)
-	],
-	controllers: [SkillPackageController],
-	providers: [SkillPackageService, ...Strategies, ...CommandHandlers, ...QueryHandlers],
-	exports: [SkillPackageService]
+    imports: [
+        TypeOrmModule.forFeature([SkillPackage, XpertWorkspace]),
+        TenantModule,
+        CqrsModule,
+        forwardRef(() => XpertWorkspaceModule),
+        forwardRef(() => SkillRepositoryModule),
+        SkillRepositoryIndexModule,
+        forwardRef(() => XpertTemplateModule)
+    ],
+    controllers: [SkillPackageController],
+    providers: [
+        SkillPackageService,
+        WorkspaceSkillsManagementService,
+        ...Strategies,
+        ...CommandHandlers,
+        ...QueryHandlers
+    ],
+    exports: [SkillPackageService, WorkspaceSkillsManagementService]
 })
 export class SkillPackageModule {}

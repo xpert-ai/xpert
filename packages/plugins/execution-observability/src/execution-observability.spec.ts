@@ -23,12 +23,12 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { ExecutionObservationMiddleware } from './middleware'
 import { ExecutionOverviewCapability } from './assistant.capability'
-import { ExecutionObservationViewProvider } from './view.provider'
+import { ExecutionObservationViewProvider } from './views/timeline/view.provider'
 import { ExecutionObservabilityPlugin } from './index'
 import { TOOL_NAMES, PROVIDER, FEATURE, VIEW_KEY } from './constants'
 import { administratorTemplate } from './template'
-import { createReadQueue } from '../remote-components/timeline/src/read-queue'
-import { fromViewQuery, navigationPayload, queryKey } from '../remote-components/timeline/src/navigation'
+import { createReadQueue } from './views/timeline/remote-components/timeline/src/read-queue'
+import { fromViewQuery, navigationPayload, queryKey } from './views/timeline/remote-components/timeline/src/navigation'
 
 const range = { from: '2026-10-26T02:00:00Z', to: '2026-10-26T02:45:00Z', timeZone: 'Asia/Shanghai' }
 const executionId = '00000000-0000-4000-8000-000000001001'

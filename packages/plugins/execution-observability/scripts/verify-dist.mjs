@@ -4,11 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { verifyRemoteReactComponent } from '../../../../tools/remote-components/build-remote-react.mjs'
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const workspace = resolve(pluginRoot, '../../..')
-await verifyRemoteReactComponent(resolve(pluginRoot, 'remote-components/timeline'))
+const remoteRoot = resolve(pluginRoot, 'src/views/timeline/remote-components/timeline')
+await verifyRemoteReactComponent(remoteRoot)
 const dist = resolve(workspace, 'dist/packages/plugins/execution-observability')
 for (const file of ['app.js', 'app.css']) {
   const [source, built] = await Promise.all([
-    readFile(resolve(pluginRoot, 'remote-components/timeline', file)),
+    readFile(resolve(remoteRoot, file)),
     readFile(resolve(dist, 'remote-components/timeline', file))
   ])
   if (!source.equals(built)) throw Error(`Stale shipped asset: ${resolve(dist, 'remote-components/timeline', file)}`)

@@ -1,5 +1,5 @@
-import { fromViewQuery, navigationPayload } from '../remote-components/timeline/src/navigation'
-import { restoreTimeRangePreset, validTimeRange } from '../remote-components/timeline/src/time-range'
+import { fromViewQuery, navigationPayload } from './views/timeline/remote-components/timeline/src/navigation'
+import { restoreTimeRangePreset, validTimeRange } from './views/timeline/remote-components/timeline/src/time-range'
 
 const from = '2026-11-01T04:52:00.000Z'
 const to = '2026-11-08T04:52:00.000Z'

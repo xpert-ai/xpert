@@ -43,6 +43,8 @@
     "checkingCapabilities": "正在检查能力配置…",
     "capabilitiesRefreshed": "能力列表已刷新",
     "capabilityCheckFailed": "能力配置检查失败",
+    "capabilityConflict": "能力配置与 Studio 编排存在冲突",
+    "capabilityConflictHint": "当前页面已切换为只读。请在 Studio 检查并修正能力相关节点后，再返回重试。",
     "runtime": "运行设置",
     "sandboxProvider": "沙箱提供方",
     "platformDefault": "平台默认",

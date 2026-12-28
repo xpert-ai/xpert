@@ -130,7 +130,7 @@ class BuildReuseTests(unittest.TestCase):
         # successful first platform build look like a concurrent source edit.
         project = 'packages/plugins/draft/project.json'
         self.write(project, (Path(__file__).resolve().parents[2] / project).read_text())
-        plugin_generated = 'packages/plugins/draft/remote-components/intent-review/app.css'
+        plugin_generated = 'packages/plugins/draft/src/views/intent-review/remote-components/intent-review/app.css'
         real_run = subprocess.run
         def run(command, **kwargs):
             if '--build-only' in command:

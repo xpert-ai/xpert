@@ -9,11 +9,11 @@ import {
   assessExecutionActivity,
   emptyObservationDisplayCounts
 } from '@xpert-ai/contracts'
-import { OverlapOverview } from '../remote-components/timeline/src/trend'
-import { ExecutionTrack, SummaryTrack } from '../remote-components/timeline/src/timeline-track'
-import { RecordedStatus } from '../remote-components/timeline/src/unverified-status'
-import { makeViewport } from '../remote-components/timeline/src/timeline-layout'
-import { I18nContext, i18n } from '../remote-components/timeline/src/i18n'
+import { OverlapOverview } from './views/timeline/remote-components/timeline/src/trend'
+import { ExecutionTrack, SummaryTrack } from './views/timeline/remote-components/timeline/src/timeline-track'
+import { RecordedStatus } from './views/timeline/remote-components/timeline/src/unverified-status'
+import { makeViewport } from './views/timeline/remote-components/timeline/src/timeline-layout'
+import { I18nContext, i18n } from './views/timeline/remote-components/timeline/src/i18n'
 
 jest.mock(
   '@xpert-ai/shadcn-ui',

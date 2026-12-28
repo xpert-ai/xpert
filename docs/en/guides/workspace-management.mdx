@@ -1,0 +1,193 @@
+---
+title: 'Workspace Management Assistant capability'
+description: 'Use an Assistant capability and one Workbench to manage Skills, Toolsets/MCP, Xperts, Databases, Env, Knowledgebases, and Connectors in a workspace.'
+---
+
+Workspace Management lets an Assistant with the capability inspect and manage workspace resources through bounded tools. It also provides one Workspace Workbench for visual browsing, inspection, previews, and confirmed actions. The existing Workspace UI remains available. Both entry points use the same domain services, authorization checks, and revision semantics.
+
+## Enable the Assistant capability
+
+Open **Capabilities** in Assistant Settings and enable:
+
+```text
+workspace-agentic-management
+```
+
+The capability connects seven workspace management middleware providers to the Assistant draft.
+
+| Resource                      | Middleware                                     |
+| ----------------------------- | ---------------------------------------------- |
+| Skills                        | `platform.workspace-skills-management`         |
+| Toolsets / MCP                | `platform.workspace-toolsets-management`       |
+| Xperts                        | `platform.workspace-xperts-management`         |
+| Databases                     | `platform.workspace-databases-management`      |
+| Env                           | `platform.workspace-environments-management`   |
+| Knowledgebases                | `platform.workspace-knowledgebases-management` |
+| Connectors / Plugin Resources | `platform.workspace-connectors-management`     |
+
+The switch uses the existing draft, revision, and publication flow. When the capability is disabled, it only removes nodes and connections created by the capability. If Studio contains manual changes that conflict with the generated nodes, the capability reports a conflict and preserves the manual configuration.
+
+The model must support tool calling. Assistant run access does not replace Workspace authoring access. Every request rechecks the current tenant, organization, Workspace, user, Assistant, and resource ACL.
+
+## Open the unified Workbench
+
+In a conversation that supports Agent Workbench, open Workbench and select **Workspace management**. The server-side view belongs to the `xpert-workspace` module and uses the `workspace-management-workbench` view key.
+
+The Workbench shows tabs for resource features enabled on the current Assistant. A fully enabled capability exposes these seven tabs.
+
+```text
+Skills
+Toolsets / MCP
+Xperts
+Databases
+Env
+Knowledgebases
+Connectors
+```
+
+Use the Workspace / Project target selector before loading a catalog. When no target is selected, choose one from the Workspaces where the current account has authoring access.
+
+## Resource tabs
+
+### Skills
+
+The Skills tab can:
+
+- browse the workspace skill catalog with search, pagination, and installation status
+- inspect source, version, file index, and revision
+- read files that pass the domain path checks
+- generate an installation preview with added content, changes, and expected revision
+- perform a controlled install or refresh after confirmation and revision validation
+
+File reads reject paths outside the workspace and path traversal. Files are displayed read-only. A preview is never presented as an installed skill.
+
+### Toolsets / MCP
+
+The Toolsets / MCP tab can:
+
+- browse toolsets with source, category, version, and status
+- inspect bounded tool summaries and the local revision
+- request bounded MCP summaries for tools, resources, prompts, and apps
+- preview an MCP binding, its target Assistant, and the proposed changes
+- apply a binding after expected revision validation and explicit confirmation
+
+OAuth, setup, plugin installation, and upgrades continue through the existing MCP discovery flow. The Workbench shows authorization status and links to that flow without reimplementing login.
+
+### Xperts
+
+The Xperts tab can:
+
+- list Assistants in the current Workspace where the user has authoring access
+- inspect a safe draft summary, capability counts, graph counts, and draft revision
+- preview bounded differences between the published graph and editable draft
+- update the primary agent prompt draft after confirmation and expected revision validation
+
+Prompt updates save a draft and do not publish the Assistant. The page and tools do not return the complete prompt, complete graph, credentials, tokens, or model options. A revision conflict keeps the current input and requires a fresh inspection before confirmation.
+
+### Databases
+
+The Databases tab provides read-only database and metadata checks.
+
+- browse and search the database catalog with pagination
+- inspect bounded Schema, table, and column metadata
+- search and paginate tables by Schema
+- run a connection health check and view health, check time, and latency
+
+Results exclude connection strings, passwords, adapter options, SQL rows, and raw adapter errors. Table creation, schema changes, migrations, arbitrary SQL, and data writes remain in the existing database flow.
+
+### Env
+
+The Env tab can:
+
+- browse active environments with default markers and variable counts
+- inspect the default environment and safe variable state
+- inspect variable names, types, ownership, and masking state
+- switch the default environment after confirmation and revision validation
+- update allowed, non-sensitive Workspace default variables
+
+Variable values never enter model context, View payloads, or audit logs. Secret and private variables expose status only and never expose their previous value. Workspace Env management and the `environmentId` binding in Assistant Settings have different responsibilities.
+
+### Knowledgebases
+
+The Knowledgebases tab can:
+
+- browse the knowledgebase catalog and status summaries
+- inspect document processing status with search, pagination, and status filters
+- inspect embedding, graph, and overall index status
+- start processing for existing documents after confirmation
+
+Document import, deletion, bulk operations, index rebuilds, raw file reads, and content retrieval writes remain in the existing knowledgebase flow.
+
+### Connectors / Plugin Resources
+
+The Connectors tab can:
+
+- browse connectors with version, installation status, and health summary
+- inspect safe connector details and revision
+- run a connector health check
+- browse Plugin Resources with installation status, version, and stale-definition status
+
+OAuth, credential changes, installation, upgrades, enable or disable actions, and repair remain outside this capability. Missing resources show a `not_found` state and a refresh action instead of appearing as an empty detail record.
+
+## Workbench behavior
+
+### Shared layout
+
+The Workbench uses one catalog, detail, and review structure for every resource.
+
+- the left catalog and right review sidebar are resizable
+- catalogs support search, filters, pagination, and keyboard selection
+- details expose resource-specific Overview, Tools, Files, Schema, Health, or Diff sections
+- the review sidebar shows Workspace, revision, binding previews, and action receipts
+- components use shadcn UI and the host theme variables
+- semantic icons, text, and badges work together so status does not depend on color alone
+
+### Loading, empty, and error states
+
+Every tab has independent loading, empty, and error states.
+
+- Loading uses Skeletons for catalog rows and detail sections
+- Empty states explain whether there is no Workspace, no match, or no data and provide a next step
+- Errors distinguish authorization, missing resources, unavailable external services, and request failures and provide Retry
+- A failed detail subrequest does not clear sections that loaded successfully
+- A stale response from a fast tab or resource switch cannot replace the current selection
+
+Status badges consistently represent Ready, Running, Pending, Archived, Unavailable, Conflict, and Unknown outcome and include semantic icons.
+
+## Security and confirmation
+
+### Scope
+
+Tools and Views resolve tenant, organization, Workspace, user, and Assistant from trusted host context. Client-provided Workspace, organization, or identity fields cannot override that context.
+
+### Revision
+
+- catalogs, details, and previews return the current revision
+- side-effecting operations require an expected revision
+- operations that need a human decision require `confirmed: true`
+- a revision conflict never overwrites the latest server state
+- a lost response or uncertain external state returns `unknown_outcome`
+- an unknown outcome requires verification before another attempt and is never replayed automatically
+
+### Actions outside this capability
+
+The following actions continue through separate flows.
+
+- reading plaintext credentials, tokens, passwords, or environment values
+- arbitrary filesystem path access
+- arbitrary SQL, data writes, table creation, schema changes, and migrations
+- OAuth or connector authorization changes
+- plugin installation, upgrades, enable or disable actions, and repair
+- knowledgebase import, deletion, bulk processing, and index rebuilds
+- publishing an Assistant without confirmation
+- cross-organization or cross-Workspace operations
+
+## Relationship with the existing Workspace UI
+
+The existing Workspace UI, REST API, and Studio orchestration continue to provide full management coverage. The unified Workbench and Assistant capability add new entry points without removing legacy routes or presenting unsupported actions as complete.
+
+If the legacy UI changes a resource first, the new tool returns a revision conflict. If the new tool saves a draft, the legacy UI reads the same draft revision. For high-impact actions, the Workbench provides the existing flow or a navigation link.
+
+## Implementation boundary
+
+The unified capability and Workbench reuse each resource's service, schema, middleware, and View Provider. The implementation does not modify `plugin-sdk`, `contracts`, the legacy Workspace UI, `wrapModelCall`, or `wrapToolCall`.

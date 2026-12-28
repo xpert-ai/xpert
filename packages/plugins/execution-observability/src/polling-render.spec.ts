@@ -3,12 +3,12 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { z } from 'zod/v3'
 import { executionObservationQuerySchema } from '@xpert-ai/contracts'
-import { request } from '../remote-components/timeline/src/bridge'
-import { useObservationPage } from '../remote-components/timeline/src/lazy-executions'
-import { createReadQueue } from '../remote-components/timeline/src/read-queue'
-import { useTimelineViewport } from '../remote-components/timeline/src/use-timeline-viewport'
+import { request } from './views/timeline/remote-components/timeline/src/bridge'
+import { useObservationPage } from './views/timeline/remote-components/timeline/src/lazy-executions'
+import { createReadQueue } from './views/timeline/remote-components/timeline/src/read-queue'
+import { useTimelineViewport } from './views/timeline/remote-components/timeline/src/use-timeline-viewport'
 
-jest.mock('../remote-components/timeline/src/bridge', () => ({ request: jest.fn() }))
+jest.mock('./views/timeline/remote-components/timeline/src/bridge', () => ({ request: jest.fn() }))
 
 const schema = z.object({ items: z.array(z.object({ id: z.string(), label: z.string() })) })
 const initialQuery = executionObservationQuerySchema.parse({
