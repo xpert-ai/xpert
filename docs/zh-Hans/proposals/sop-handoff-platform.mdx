@@ -1,0 +1,162 @@
+---
+title: '平台 SOP Handoff 架构提案'
+description: '面向岗位、App 和 Project Pipeline 的通用、类型化、可审计协作原语。'
+---
+
+**状态：待评审设计提案。** 本文定义平台级抽象，不代表当前 Plugin、Project Pipeline 或审批行为已经改变。
+
+## 设计结论
+
+将 SOP Handoff 作为 Xpert Platform 的基础协作原语。Handoff 是一个持久化、带作用域的工作项，用类型化引用、审批证据和执行链路，把工作从一个岗位或 App 交给另一个岗位或 App。
+
+Project Pipeline 继续负责编排。来源 App 拥有业务事实，目标 App 拥有业务动作，平台负责路由、生命周期、授权、投递和回执。
+
+## 设计目标
+
+- 通过稳定契约在岗位和 App 之间传递工作。
+- 使用类型化、引用式和版本化的输入。
+- 保留租户、组织、工作区和项目作用域。
+- 分离审批、接收和业务完成。
+- 支持幂等投递、重试、取消、过期和恢复。
+- 为每次状态变化和结果提供审计记录。
+- 用统一 UI 表达待接收、已发出、阻塞和已完成的 Handoff。
+
+## 核心模型
+
+| 概念               | 作用                                       | 归属               |
+| ------------------ | ------------------------------------------ | ------------------ |
+| Handoff envelope   | 身份、作用域、来源、目标、步骤、状态和链路 | 平台               |
+| Handoff descriptor | 输入、输出、能力和策略契约                 | Plugin SDK         |
+| 业务引用           | 业务对象及其版本的类型化引用               | 来源或目标 App     |
+| 审批证据           | 决策人、版本、决定和支持证据               | 审批服务与来源 App |
+| 执行回执           | 结果、输出引用、digest、尝试次数和时间     | 目标 App 与平台    |
+| Handoff 事件       | 带关联关系和因果关系的生命周期事件         | 平台               |
+
+Envelope 传递引用和证据链接。它不复制 App 的数据库记录，也不因为存在引用而自动授予资源访问权。
+
+## 最小契约
+
+```ts
+type SopHandoffEnvelope = {
+  schemaVersion: string
+  handoffId: string
+  correlationId: string
+  causationId?: string
+  idempotencyKey: string
+  scope: Scope
+  templateRef: string
+  stepKey: string
+  source: { appKey: string; roleKey: string; reference: DomainReference; revision: number }
+  target: { appKey: string; roleKey: string; capabilityRef: string }
+  input: { schemaRef: string; references: DomainReference[]; evidence: EvidenceReference[] }
+  approval?: ApprovalReference
+  status: HandoffStatus
+  createdAt: string
+  updatedAt: string
+  expiresAt?: string
+}
+```
+
+该契约不依赖 ERP、财务、采购或其他领域。领域可以在其上扩展业务引用和输入输出 Schema。
+
+## 生命周期
+
+```text
+requested → dispatched → accepted → in_progress → completed
+     │          │           │            │
+     ├──────────┴───────────┴────────────┼→ blocked
+     ├→ rejected                         ├→ failed → retrying
+     ├→ cancelled                        └→ expired
+```
+
+`approved`、`accepted` 和 `completed` 具有不同含义。
+
+- **approved** 表示审批策略通过。
+- **accepted** 表示目标参与者接收并承担工作。
+- **completed** 表示目标完成约定动作并产生回执。
+
+每次状态变化都检查作用域、授权、当前版本和幂等键。版本过期或冲突应形成明确的阻塞或 superseded 结果。
+
+## 运行时职责
+
+### 平台
+
+- 持久化和校验 Envelope。
+- 解析目标能力和执行人作用域。
+- 通过 Plugin SDK 与 Project Pipeline runtime 投递。
+- 执行审批、授权、幂等和重试策略。
+- 通过 Outbox 发布、通过 Inbox 消费生命周期事件。
+- 保存执行回执和审计链路。
+
+### Plugin SDK
+
+- 注册 Handoff descriptor 和参与者能力。
+- 校验业务引用和输入 Schema。
+- 接收、执行、检查并报告 Handoff。
+- 生成由业务插件拥有的输出引用和证据。
+
+### App 与 Plugin
+
+- 拥有业务事实、版本和副作用。
+- 不直接读取其他 Plugin 的数据表。
+- 不把 Handoff 请求当作授权证明。
+- 只有自身领域检查通过后才返回业务结果。
+
+## 与 Project Pipeline 的关系
+
+Pipeline 节点可以创建或消费 Handoff。Pipeline 记录产生 Handoff 的节点、运行、轮次和 generation。Handoff 通过 `correlationId`、`causationId` 和 `idempotencyKey` 保留相同链路。
+
+Project Pipeline 仍然是调度和恢复的责任方。Handoff runtime 提供可复用的任务边界，也可以从 App Workbench 或 Assistant 岗位队列打开。
+
+## Pipeline 节点交接与 SOP Handoff
+
+Pipeline 节点交接和 SOP Handoff 处于不同层次。
+
+| 维度     | Pipeline 节点交接                  | SOP Handoff                         |
+| -------- | ---------------------------------- | ----------------------------------- |
+| 主要目的 | 在一次运行中把执行推进到另一个节点 | 在岗位或 App 之间转移一项工作的责任 |
+| 责任主体 | Project Pipeline                   | 平台、来源 App 和目标 App           |
+| 主要状态 | 节点执行状态和运行进度             | 请求、接收、执行、阻塞和回执        |
+| 发起入口 | Pipeline 调度器                    | Pipeline、Workbench 或 Assistant    |
+| 适用边界 | 流程编排上下文                     | 业务协作契约                        |
+
+两者的协作边界保持简单。
+
+- 内部顺序、条件、等待、分支和恢复使用 Pipeline 节点交接。
+- 需要岗位或 App 明确接收工作、执行自身授权和业务规则，并返回结果或回执时使用 SOP Handoff。
+- Pipeline 节点可以创建、消费或等待 SOP Handoff。节点状态和 Handoff 状态保持独立，并通过关联 ID 和因果 ID 连接。
+- 如果没有跨越岗位或 App 的责任边界，则不需要创建 Handoff。
+- Handoff runtime 是可复用的任务边界，不建设第二套调度器。Project Pipeline 继续负责流程顺序和恢复，目标 App 负责业务校验和副作用。
+
+## UI 模型
+
+所有 Handoff 使用统一卡片和时间线，至少展示：
+
+- 来源 App 和岗位
+- 目标 App 和岗位
+- SOP 和步骤
+- 当前状态及阻塞原因
+- 待审批内容或缺失证据
+- 执行回执和重试历史
+- 来源与目标 Workbench 链接
+
+UI 必须明确区分“已准备好交给目标岗位”和“业务动作已经完成”。
+
+## 非目标
+
+- 在 Project Pipeline 之外再建设一个全局工作流调度器。
+- 建立 Plugin 共享业务数据库。
+- 让非结构化聊天消息成为唯一事实来源。
+- 通过创建 Handoff 自动授予权限。
+- 在目标 App 没有授权和策略确认时自动产生副作用。
+- 把 ERP 专属语义写进平台通用契约。
+
+## 采用顺序
+
+1. 增加通用契约、生命周期转换和 descriptor 校验。
+2. 增加 Plugin SDK 注册和基于执行人作用域的参与者解析。
+3. 增加持久化、Outbox/Inbox 投递、幂等和执行回执。
+4. 增加 Project Pipeline 适配器和统一 Workbench Handoff 卡片。
+5. 增加过期、恢复、补偿和运行指标。
+
+采购到财务可以作为第一个领域示例。它的 ERP 引用和过账预览规则应继续留在 ERP contracts 与各自 Plugin 中，并复用平台 Handoff 原语。

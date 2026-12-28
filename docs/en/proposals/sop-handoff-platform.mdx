@@ -1,0 +1,162 @@
+---
+title: 'Proposal: Platform SOP Handoff'
+description: 'A generic, typed and auditable collaboration primitive for moving work between roles, Apps and Project Pipeline steps.'
+---
+
+**Status: proposed, not implemented.** This document defines a platform-level abstraction. It does not change current Plugin, Project Pipeline or approval behavior.
+
+## Design conclusion
+
+Make SOP Handoff a first-class Xpert platform primitive. A handoff is a durable, scoped work item that carries typed references, approval evidence and execution lineage from one role or App to another.
+
+Project Pipeline remains the orchestrator. The source App owns its business facts, the target App owns its business action, and the platform owns routing, lifecycle, authorization, delivery and receipts.
+
+## Goals
+
+- Move work across roles and Apps with a stable contract.
+- Keep payloads typed, reference-based and versioned.
+- Preserve tenant, organization, workspace and project scope.
+- Separate approval from acceptance and business completion.
+- Support idempotent delivery, retries, cancellation, expiry and recovery.
+- Make every transition and result auditable.
+- Provide one UI model for inbound, outbound and blocked handoffs.
+
+## Core model
+
+| Concept            | Purpose                                                        | Owner                           |
+| ------------------ | -------------------------------------------------------------- | ------------------------------- |
+| Handoff envelope   | Identity, scope, source, target, step, status and lineage      | Platform                        |
+| Handoff descriptor | Accepted input, output, capability and policy contract         | Plugin SDK                      |
+| Domain references  | Typed references to business objects and revisions             | Source or target App            |
+| Approval evidence  | Decision, actor, revision and supporting evidence              | Approval service and source App |
+| Execution receipt  | Result, output references, digest, attempts and timestamps     | Target App and platform         |
+| Handoff events     | Durable lifecycle notifications with correlation and causation | Platform                        |
+
+The envelope carries references and evidence links. It does not copy an App's database record or grant access to the referenced resource.
+
+## Minimal contract
+
+```ts
+type SopHandoffEnvelope = {
+  schemaVersion: string
+  handoffId: string
+  correlationId: string
+  causationId?: string
+  idempotencyKey: string
+  scope: Scope
+  templateRef: string
+  stepKey: string
+  source: { appKey: string; roleKey: string; reference: DomainReference; revision: number }
+  target: { appKey: string; roleKey: string; capabilityRef: string }
+  input: { schemaRef: string; references: DomainReference[]; evidence: EvidenceReference[] }
+  approval?: ApprovalReference
+  status: HandoffStatus
+  createdAt: string
+  updatedAt: string
+  expiresAt?: string
+}
+```
+
+The contract is intentionally independent of ERP, finance, procurement or any other domain. Domain-specific contracts extend it with typed references and schemas.
+
+## Lifecycle
+
+```text
+requested → dispatched → accepted → in_progress → completed
+     │          │           │            │
+     ├──────────┴───────────┴────────────┼→ blocked
+     ├→ rejected                         ├→ failed → retrying
+     ├→ cancelled                        └→ expired
+```
+
+`approved`, `accepted` and `completed` have separate meanings.
+
+- **Approved** means the policy decision passed.
+- **Accepted** means the target participant took ownership of the work.
+- **Completed** means the target produced the contracted result and receipt.
+
+Every transition checks scope, authorization, current revision and idempotency. A stale or conflicting revision becomes a visible blocked or superseded outcome.
+
+## Runtime responsibilities
+
+### Platform
+
+- Persist and validate the envelope.
+- Resolve the target capability and actor scope.
+- Dispatch through the Plugin SDK and Project Pipeline runtime.
+- Apply approval, authorization, idempotency and retry policies.
+- Publish lifecycle events through an Outbox and consume them through an Inbox.
+- Store the execution receipt and audit trail.
+
+### Plugin SDK
+
+- Register a handoff descriptor and participant capability.
+- Validate domain references and input schemas.
+- Accept, execute, inspect and report a handoff.
+- Produce domain-owned output references and evidence.
+
+### Apps and Plugins
+
+- Own business facts, revisions and side effects.
+- Never read another Plugin's tables directly.
+- Never treat a handoff request as proof of authorization.
+- Return a result only after their own domain checks pass.
+
+## Project Pipeline integration
+
+A Pipeline node may create or consume a handoff. The Pipeline records the node, run, round and generation that caused it. The handoff records the same lineage through `correlationId`, `causationId` and `idempotencyKey`.
+
+The Pipeline remains the scheduler and recovery owner. Handoff runtime supplies a portable task boundary that can also be opened from an App Workbench or an Assistant role queue.
+
+## Pipeline node handoff and SOP Handoff
+
+Pipeline node handoff and SOP Handoff operate at different layers.
+
+| Concern         | Pipeline node handoff                                | SOP Handoff                                                   |
+| --------------- | ---------------------------------------------------- | ------------------------------------------------------------- |
+| Primary purpose | Move execution from one node to another within a run | Transfer responsibility for a work item between roles or Apps |
+| Owner           | Project Pipeline                                     | Platform, source App and target App                           |
+| Main state      | Node execution and run progress                      | Request, acceptance, execution, blocking and receipt          |
+| Entry point     | Pipeline scheduler                                   | Pipeline, Workbench or Assistant                              |
+| Boundary        | Orchestration context                                | Business collaboration contract                               |
+
+The cooperation boundary is simple.
+
+- Use a Pipeline transition for internal sequencing, conditions, waiting, branching and recovery.
+- Use a SOP Handoff when a role or App must explicitly receive work, apply its own authorization and business rules, and return a result or receipt.
+- A Pipeline node may create, consume or wait for a SOP Handoff. The node state and handoff state remain separate and are linked by correlation and causation identifiers.
+- When no responsibility crosses an App or role boundary, no Handoff is required.
+- The Handoff runtime is a portable task boundary. It does not become a second scheduler. Project Pipeline continues to control sequencing and recovery, while the target App owns business validation and side effects.
+
+## UI model
+
+Every handoff should have a common card and timeline showing:
+
+- source App and role
+- target App and role
+- SOP and step
+- current status and blocking reason
+- required approval or missing evidence
+- execution receipt and retry history
+- links to source and target Workbench views
+
+The UI must distinguish a handoff that is ready for a target role from a business action that has completed.
+
+## Non-goals
+
+- A second workflow scheduler beside Project Pipeline.
+- A shared business database for Plugins.
+- Unstructured chat messages as the source of truth.
+- Automatic permission grants through handoff creation.
+- Automatic side effects without the target App's authorization and policy.
+- ERP-specific semantics in the platform contract.
+
+## Adoption sequence
+
+1. Add generic contracts, lifecycle transitions and descriptor validation.
+2. Add Plugin SDK registration and actor-scoped participant resolution.
+3. Add durable persistence, Outbox/Inbox delivery, idempotency and receipts.
+4. Add Project Pipeline adapters and the shared Workbench handoff card.
+5. Add expiry, recovery, compensation and operational metrics.
+
+The ERP Procurement-to-Finance flow is a suitable first domain example. Its ERP-specific references and posting-preview rules should remain in ERP contracts and Plugins while using this platform handoff primitive.
