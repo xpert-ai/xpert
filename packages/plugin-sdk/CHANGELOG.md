@@ -1,5 +1,14 @@
 # @xpert-ai/plugin-sdk
 
+## 3.45.0
+
+### Patch Changes
+
+- eb7cb66: Share the Explore catalog directories between Cloud and Desktop through organization-scoped remote components. Keep the catalog panels in the remote component package and preserve their instances while switching tabs.
+- Updated dependencies [241b4bd]
+- Updated dependencies [eb7cb66]
+  - @xpert-ai/contracts@3.45.0
+
 ## 3.44.5
 
 ### Patch Changes

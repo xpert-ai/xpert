@@ -1,5 +1,17 @@
 # @xpert-ai/server-core
 
+## 3.45.0
+
+### Patch Changes
+
+- 25bc70d: Preserve public read-only View presentation metadata, including View icons and Workbench menu configuration.
+- Updated dependencies [241b4bd]
+- Updated dependencies [eb7cb66]
+    - @xpert-ai/contracts@3.45.0
+    - @xpert-ai/plugin-sdk@3.45.0
+    - @xpert-ai/server-common@3.45.0
+    - @xpert-ai/server-config@3.45.0
+
 ## 3.44.5
 
 ### Patch Changes
