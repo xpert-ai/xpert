@@ -1292,6 +1292,8 @@
         "ProjectAdvancedModeDowngradeUnsupported": "高级模式项目不能降级为简单模式。",
         "ProjectArchived": "该项目已归档。",
         "ProjectConversationUnavailable": "项目会话当前不可用。",
+        "ProjectSelectionRequired": "此助手要求请求明确提供 projectSelection。",
+        "ProjectSelectionInvalid": "请提供有效的 projectSelection 或旧版 projectId。",
         "ProjectAutoCreateUnavailable": "此助手不支持自动创建项目。",
         "ProjectConfirmationRequired": "请先在配置 App 中确认待创建项目的设置。",
         "ProjectConversationXpertRequired": "项目会话必须指定数字专家 ID。",
