@@ -84,8 +84,12 @@ export class TemplateUpgradeService {
             ...local,
             source,
             template,
-            incoming: portableTemplate(parseCapabilityTemplateDraft(template.export_data), this.resolveMiddleware),
-            current: portableTemplate(local.draft, this.resolveMiddleware)
+            incoming: portableTemplate(
+                parseCapabilityTemplateDraft(template.export_data),
+                this.resolveMiddleware,
+                language
+            ),
+            current: portableTemplate(local.draft, this.resolveMiddleware, language)
         }
     }
     async preview(id: string, language: LanguagesEnum, targetTemplateId?: string): Promise<TemplateUpgradePreview> {
@@ -170,7 +174,7 @@ export class TemplateUpgradeService {
                 }
             }
             let after = mergeTemplateUpgrade(draft, incoming.content, input, this.resolveMiddleware)
-            const selected = portableTemplate(after, this.resolveMiddleware).content
+            const selected = portableTemplate(after, this.resolveMiddleware, language).content
             const selectedTemplate: TXpertTemplate = { ...template, export_data: stringify(portableDraft(selected)) }
             const prepared = await this.commands.execute(
                 new PrepareAssistantDefinitionCommand(selectedTemplate, xpert.workspaceId)

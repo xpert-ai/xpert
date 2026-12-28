@@ -180,6 +180,8 @@ export interface TXpertTemplateCatalogQuery {
   search?: string
   category?: string
   pluginName?: string
+  /** Catalog source group, for example `agent-plugin`, `plugin`, or `builtin`. */
+  source?: string
   offset?: number
   limit?: number
 }
@@ -190,6 +192,8 @@ export interface TXpertTemplateCatalogPage {
   offset: number
   limit: number
   categories: string[]
+  /** All source groups represented by the complete filtered catalog. */
+  sources?: string[]
 }
 
 export interface IXpertMCPTemplate extends TTemplate {

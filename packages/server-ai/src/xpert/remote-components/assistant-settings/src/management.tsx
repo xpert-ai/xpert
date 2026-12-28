@@ -9,8 +9,16 @@ import {
     AlertDialogFooter,
     AlertDialogHeader,
     AlertDialogTitle,
+    Avatar,
+    AvatarImage,
     Badge,
     Button,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
     Input,
     Tabs,
     TabsContent,
@@ -20,6 +28,7 @@ import {
     Skeleton
 } from '@xpert-ai/shadcn-ui'
 import {
+    Archive,
     BookOpen,
     Code,
     Copy,
@@ -49,7 +58,8 @@ const common = z.object({
     name: z.string(),
     title: z.string(),
     slug: z.string().nullish(),
-    published: z.boolean()
+    published: z.boolean(),
+    archived: z.boolean()
 })
 const web = common.extend({
     enabled: z.boolean(),
@@ -74,10 +84,15 @@ const receipt = z.object({
     saved: z.literal(true).optional(),
     id: z.string().optional(),
     canceled: z.boolean().optional(),
-    code: z.string().optional()
+    code: z.string().optional(),
+    archived: z.literal(true).optional(),
+    restored: z.literal(true).optional(),
+    deleted: z.literal(true).optional(),
+    triggerCleanupComplete: z.boolean().optional()
 })
+type Receipt = z.infer<typeof receipt>
 type Section = 'web' | 'api' | 'advanced'
-type Act = (payload: object, message?: string, reload?: boolean) => void
+type Act = (payload: object, message?: string, reload?: boolean, onResult?: (result: Receipt) => void) => void
 type Confirm = { title: string; description: string; label: string; apply: () => void; destructive?: boolean }
 
 function call(input: object) {
@@ -166,7 +181,11 @@ function Address({ url, title, act, qr = false }: { url: string; title: string; 
                     <Copy />
                 </Button>
             </div>
-            {show && src && <img src={src} alt={t('mg.qr')} className="mx-auto size-44 rounded-lg border" />}
+            {show && src && (
+                <Avatar className="mx-auto size-44 rounded-lg border">
+                    <AvatarImage src={src} alt={t('mg.qr')} className="rounded-lg object-contain" />
+                </Avatar>
+            )}
         </Field>
     )
 }
@@ -464,8 +483,159 @@ function ApiPage({ data, apiUrl, act }: { data: z.infer<typeof api>; apiUrl: str
     )
 }
 
-function Advanced({ data, act }: { data: z.infer<typeof common>; act: Act }) {
+function Lifecycle({ data, act, close }: { data: z.infer<typeof common>; act: Act; close?: () => Promise<boolean> }) {
     const { t } = useText()
+    const [action, setAction] = useState<'archive' | 'restore' | 'delete' | null>(null)
+    const [confirmation, setConfirmation] = useState('')
+    const [archived, setArchived] = useState(data.archived)
+    const [deleted, setDeleted] = useState(false)
+    const [cleanupIncomplete, setCleanupIncomplete] = useState(false)
+    const name = data.title || data.name
+    const ready = action === 'archive' || action === 'restore' || confirmation === name
+    return (
+        <Group title={t('mg.lifecycle')} icon={Archive}>
+            <p className="text-sm text-muted-foreground">{t('mg.lifecycleHint')}</p>
+            {archived && <Badge variant="secondary">{t('mg.archived')}</Badge>}
+            {cleanupIncomplete && <Hint>{t('mg.archiveCleanupIncomplete')}</Hint>}
+            {deleted && <Hint>{t('mg.deleted')}</Hint>}
+            <div className="divide-y rounded-lg border">
+                <div className="flex flex-col gap-3 p-4 @lg:flex-row @lg:items-center @lg:justify-between">
+                    <div className="min-w-0 space-y-1">
+                        <h4 className="text-sm font-medium">{t('mg.archiveAssistant')}</h4>
+                        <p className="text-sm leading-relaxed text-muted-foreground">{t('mg.archiveAssistantHint')}</p>
+                    </div>
+                    {archived ? (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={deleted}
+                            onClick={() => {
+                                setAction('restore')
+                                setConfirmation('')
+                            }}
+                        >
+                            <Archive />
+                            {t('mg.restoreAssistant')}
+                        </Button>
+                    ) : (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={deleted}
+                            onClick={() => {
+                                setAction('archive')
+                                setConfirmation('')
+                            }}
+                        >
+                            <Archive />
+                            {t('mg.archiveAssistant')}
+                        </Button>
+                    )}
+                </div>
+                <div className="flex flex-col gap-3 p-4 @lg:flex-row @lg:items-center @lg:justify-between">
+                    <div className="min-w-0 space-y-1">
+                        <h4 className="text-sm font-medium">{t('mg.deleteAssistant')}</h4>
+                        <p className="text-sm leading-relaxed text-muted-foreground">{t('mg.deleteAssistantHint')}</p>
+                    </div>
+                    <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={deleted}
+                        onClick={() => {
+                            setAction('delete')
+                            setConfirmation('')
+                        }}
+                    >
+                        <Trash2 />
+                        {t('mg.deleteAssistant')}
+                    </Button>
+                </div>
+            </div>
+            <AlertDialog open={action !== null} onOpenChange={(open) => !open && setAction(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>
+                            {t(
+                                action === 'delete'
+                                    ? 'mg.deleteConfirm'
+                                    : action === 'restore'
+                                      ? 'mg.restoreConfirm'
+                                      : 'mg.archiveConfirm'
+                            )}
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {t(
+                                action === 'delete'
+                                    ? 'mg.deleteAssistantHint'
+                                    : action === 'restore'
+                                      ? 'mg.restoreAssistantHint'
+                                      : 'mg.archiveAssistantHint'
+                            )}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    {action === 'delete' && (
+                        <Field title={t('mg.deleteNameHint')}>
+                            <Input
+                                aria-label={t('mg.deleteNameHint')}
+                                placeholder={name}
+                                value={confirmation}
+                                autoComplete="off"
+                                onChange={(event) => setConfirmation(event.target.value)}
+                            />
+                        </Field>
+                    )}
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+                        <AlertDialogAction
+                            variant={action === 'delete' ? 'destructive' : 'default'}
+                            disabled={!ready}
+                            onClick={() =>
+                                act(
+                                    action === 'delete'
+                                        ? { op: 'delete', confirmation }
+                                        : action === 'restore'
+                                          ? { op: 'restore' }
+                                          : { op: 'archive' },
+                                    t(
+                                        action === 'delete'
+                                            ? 'mg.deleted'
+                                            : action === 'restore'
+                                              ? 'mg.restored'
+                                              : 'mg.archived'
+                                    ),
+                                    action !== 'delete',
+                                    (result) => {
+                                        if (result.archived) {
+                                            setArchived(true)
+                                            setCleanupIncomplete(result.triggerCleanupComplete === false)
+                                        }
+                                        if (result.restored) setArchived(false)
+                                        if (result.deleted) {
+                                            setDeleted(true)
+                                            void close?.().catch(() => undefined)
+                                        }
+                                    }
+                                )
+                            }
+                        >
+                            {t(
+                                action === 'delete'
+                                    ? 'mg.deleteAssistant'
+                                    : action === 'restore'
+                                      ? 'mg.restoreAssistant'
+                                      : 'mg.archiveAssistant'
+                            )}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </Group>
+    )
+}
+
+function Advanced({ data, act, close }: { data: z.infer<typeof common>; act: Act; close?: () => Promise<boolean> }) {
+    const { t } = useText()
+    const [duplicateOpen, setDuplicateOpen] = useState(false)
     const [name, setName] = useState('')
     const [title, setTitle] = useState((data.title + ' ' + t('flow.copySuffix')).slice(0, 100))
     const [file, setFile] = useState<File>()
@@ -476,49 +646,79 @@ function Advanced({ data, act }: { data: z.infer<typeof common>; act: Act }) {
         <>
             <Group title={t('mg.duplicate')} icon={Copy}>
                 <p className="text-sm text-muted-foreground">{t('mg.duplicateHint')}</p>
-                <div className="grid gap-3 @lg:grid-cols-2">
-                    <Field title={t('mg.name')}>
-                        <Input
-                            aria-label={t('mg.name')}
-                            value={name}
-                            maxLength={100}
-                            placeholder={data.name + '-copy'}
-                            onChange={(e) => setName(e.target.value)}
-                        />
-                    </Field>
-                    <Field title={t('mg.title')}>
-                        <Input
-                            aria-label={t('mg.title')}
-                            value={title}
-                            maxLength={100}
-                            onChange={(e) => setTitle(e.target.value)}
-                        />
-                    </Field>
-                </div>
-                <div>
-                    <ConfirmAction
-                        disabled={!valid}
-                        title={t('mg.duplicate')}
-                        description={t('mg.duplicateHint') + ' · ' + title}
-                        label={t('confirm')}
-                        apply={() =>
-                            act(
-                                { op: 'duplicate', revision: data.revision, name: name.trim(), title: title.trim() },
-                                t('mg.duplicated'),
-                                true
-                            )
-                        }
-                    >
-                        <Copy />
-                        {t('mg.duplicate')}
-                    </ConfirmAction>
-                </div>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="justify-self-start"
+                    disabled={data.archived}
+                    onClick={() => {
+                        setName('')
+                        setTitle((data.title + ' ' + t('flow.copySuffix')).slice(0, 100))
+                        setDuplicateOpen(true)
+                    }}
+                >
+                    <Copy />
+                    {t('mg.duplicate')}
+                </Button>
+                <Dialog open={duplicateOpen} onOpenChange={setDuplicateOpen}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>{t('mg.duplicate')}</DialogTitle>
+                            <DialogDescription>{t('mg.duplicateHint')}</DialogDescription>
+                        </DialogHeader>
+                        <div className="grid gap-4 py-2">
+                            <Field title={t('mg.name')}>
+                                <Input
+                                    autoFocus
+                                    aria-label={t('mg.name')}
+                                    value={name}
+                                    maxLength={100}
+                                    placeholder={data.name + '-copy'}
+                                    onChange={(e) => setName(e.target.value)}
+                                />
+                            </Field>
+                            <Field title={t('mg.title')}>
+                                <Input
+                                    aria-label={t('mg.title')}
+                                    value={title}
+                                    maxLength={100}
+                                    onChange={(e) => setTitle(e.target.value)}
+                                />
+                            </Field>
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setDuplicateOpen(false)}>
+                                {t('cancel')}
+                            </Button>
+                            <Button
+                                disabled={!valid}
+                                onClick={() => {
+                                    act(
+                                        {
+                                            op: 'duplicate',
+                                            revision: data.revision,
+                                            name: name.trim(),
+                                            title: title.trim()
+                                        },
+                                        t('mg.duplicated'),
+                                        true
+                                    )
+                                    setDuplicateOpen(false)
+                                }}
+                            >
+                                <Copy />
+                                {t('confirm')}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
             </Group>
             <Group title={t('mg.export')} icon={Download}>
                 <div className="flex flex-wrap gap-2">
                     <Button
                         size="sm"
                         variant="outline"
+                        disabled={data.archived}
                         onClick={() => act({ op: 'export', draft: true }, t('mg.exported'))}
                     >
                         <Download />
@@ -527,7 +727,7 @@ function Advanced({ data, act }: { data: z.infer<typeof common>; act: Act }) {
                     <Button
                         size="sm"
                         variant="outline"
-                        disabled={!data.published}
+                        disabled={!data.published || data.archived}
                         onClick={() => act({ op: 'export', draft: false }, t('mg.exported'))}
                     >
                         <Download />
@@ -537,7 +737,7 @@ function Advanced({ data, act }: { data: z.infer<typeof common>; act: Act }) {
             </Group>
             <Group title={t('mg.import')} icon={FileCode2}>
                 <p className="text-sm text-muted-foreground">{t('mg.importHint')}</p>
-                <input
+                <Input
                     ref={fileInput}
                     hidden
                     type="file"
@@ -555,7 +755,12 @@ function Advanced({ data, act }: { data: z.infer<typeof common>; act: Act }) {
                     }}
                 />
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={data.archived}
+                        onClick={() => fileInput.current?.click()}
+                    >
                         <Upload />
                         {t('mg.select')}
                     </Button>
@@ -570,6 +775,7 @@ function Advanced({ data, act }: { data: z.infer<typeof common>; act: Act }) {
                                 apply={() =>
                                     act({ op: 'import', file, revision: data.revision }, t('mg.imported'), true)
                                 }
+                                disabled={data.archived}
                             >
                                 {t('mg.import')}
                             </ConfirmAction>
@@ -582,6 +788,7 @@ function Advanced({ data, act }: { data: z.infer<typeof common>; act: Act }) {
                     </p>
                 )}
             </Group>
+            <Lifecycle data={data} act={act} close={close} />
         </>
     )
 }
@@ -591,15 +798,16 @@ export function Management({
     run,
     refresh,
     announce,
-    mark
+    mark,
+    close
 }: {
     section: Section
     run: (operation: () => Promise<void>) => Promise<void>
     refresh: () => Promise<void>
     announce: (text: string) => void
     mark: (dirty: boolean) => void
+    close?: () => Promise<boolean>
 }) {
-    const { t } = useText()
     const [data, set] = useState<z.infer<typeof status>>()
     const [failed, fail] = useState(false)
     const [retry, bump] = useState(0)
@@ -617,7 +825,7 @@ export function Management({
             active = false
         }
     }, [section, retry])
-    const act: Act = (payload, message, reload) =>
+    const act: Act = (payload, message, reload, onResult) =>
         void run(async () => {
             if ('file' in payload && payload.file instanceof File) {
                 const { file, ...rest } = payload
@@ -625,7 +833,7 @@ export function Management({
             }
             const result = receipt.parse(await call(payload))
             if (result.canceled) return
-            if (!result.saved && !result.id) {
+            if (!result.saved && !result.id && !result.archived && !result.restored && !result.deleted) {
                 if (
                     result.code === 'invalid' &&
                     'op' in payload &&
@@ -634,6 +842,7 @@ export function Management({
                     throw Error('invalid-' + payload.op)
                 throw Error(result.code ?? 'failed')
             }
+            onResult?.(result)
             if (reload) await refresh()
             if (message) announce(message)
         })
@@ -641,5 +850,5 @@ export function Management({
     if (section === 'web')
         return <WebPage data={web.parse(data.data)} webUrl={data.webUrl.replace(/\/+$/, '')} act={act} mark={mark} />
     if (section === 'api') return <ApiPage data={api.parse(data.data)} apiUrl={data.apiUrl} act={act} />
-    return <Advanced data={common.parse(data.data)} act={act} />
+    return <Advanced data={common.parse(data.data)} act={act} close={close} />
 }

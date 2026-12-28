@@ -12,6 +12,7 @@ describe('Explore route state', () => {
   it('keeps explicit tab deep links', () => {
     expect(normalizeExploreTab('agent-square', true)).toBe('agent-square')
     expect(normalizeExploreTab('agents', true)).toBe('agent-square')
+    expect(normalizeExploreTab('all', true)).toBe('all')
     expect(normalizeExploreTab('skills', true)).toBe('skills')
     expect(normalizeExploreTab('connectors', true)).toBe('connectors')
   })
@@ -23,8 +24,9 @@ describe('Explore route state', () => {
 })
 
 describe('Explore directory', () => {
-  it('shows a mixed list at the root and keeps explicit catalogs and old deep links', () => {
-    expect(exploreSection(null, null, true)).toBe('all')
+  it('defaults to experts and keeps the secondary All tab plus explicit catalogs and old deep links', () => {
+    expect(exploreSection(null, null, true)).toBe('experts')
+    expect(exploreSection('all', null, true)).toBe('all')
     expect(exploreSection('agents', null, true)).toBe('experts')
     expect(exploreSection('agent-square', 'apps', true)).toBe('applications')
     expect(exploreSection(null, 'template', true)).toBe('templates')
@@ -38,6 +40,7 @@ describe('Explore directory', () => {
     expect(exploreSection(null, null, false)).toBe('skills')
     expect(exploreSection(null, 'applications', false)).toBe('skills')
     expect(exploreSection('connectors', null, false)).toBe('connectors')
+    expect(exploreSection('all', null, false)).toBe('skills')
     expect(exploreSection('skills', 'templates', true)).toBe('skills')
   })
 

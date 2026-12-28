@@ -39,6 +39,7 @@ import {
 import { MarketplacePluginActivation } from './marketplace-plugin-activation'
 import { Store } from '@cloud/app/@core/state'
 import { IconComponent } from '@cloud/app/@shared/avatar'
+import { ApplicationManagementHostComponent } from '@cloud/app/@shared/applications/application-management-host.component'
 import {
   applicationStatusKeys,
   directoryApplications,
@@ -60,13 +61,15 @@ import {
     ZardButtonComponent,
     ZardIconComponent,
     ...ZardMenuImports,
-    ...ZardCardImports
+    ...ZardCardImports,
+    ApplicationManagementHostComponent
   ],
   providers: [MarketplacePluginActivation],
   templateUrl: './explore-applications.component.html',
-  host: { class: 'block min-w-0 pt-3 @4xl/explore:pt-6' }
+  host: { class: 'block min-h-0 min-w-0 w-full' }
 })
 export class ExploreApplicationsComponent {
+  readonly active = input(true)
   readonly search = input('')
   readonly installationScope = input<string | null>(null)
   readonly management = computed<ManagementScope | null>(() => {
@@ -84,6 +87,12 @@ export class ExploreApplicationsComponent {
   private readonly i18n = inject(TranslateService)
   private readonly destroy = inject(DestroyRef)
   private readonly language = injectLanguage()
+  private readonly selectedOrganization = toSignal(
+    this.store.selectedOrganization$ ?? of(this.store.selectedOrganization),
+    {
+      initialValue: this.store.selectedOrganization
+    }
+  )
   private readonly permissions = toSignal(this.store.userRolePermissions$)
   readonly activation = inject(MarketplacePluginActivation)
   readonly canInitialize = computed(() => {
@@ -100,6 +109,8 @@ export class ExploreApplicationsComponent {
         this.store.hasPermission(PermissionsEnum.SUPER_ADMIN_EDIT))
     )
   })
+  readonly organizationId = computed(() => this.selectedOrganization()?.id ?? null)
+  readonly useRemoteDirectory = computed(() => !this.scope.isTenant() && !!this.organizationId())
   private scopeVersion = 0
   constructor() {
     effect(() => {

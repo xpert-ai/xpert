@@ -28,6 +28,11 @@ import {
 import { OrganizationViewHost } from './application-view.controller'
 import { ApplicationViewProvider } from './application-view.provider'
 import { applicationSlot, viewRequest } from './application-view.schema'
+import { ALL_CATALOG_SLOT } from '../../xpert-marketplace/all-catalog-view.provider'
+import { CONNECTOR_CATALOG_SLOT } from '../../xpert-marketplace/connector-catalog-view.provider'
+import { EXPERT_CATALOG_SLOT } from '../../xpert-marketplace/xpert-marketplace-view.provider'
+import { SKILL_CATALOG_SLOT } from '../../xpert-marketplace/skill-catalog-view.provider'
+import { TEMPLATE_CATALOG_SLOT } from '../../xpert-marketplace/template-catalog-view.provider'
 
 describe('organization application remote views', () => {
     const context: XpertResolvedViewHostContext = {
@@ -110,6 +115,16 @@ describe('organization application remote views', () => {
         scope.context.mockResolvedValue(context)
     })
     afterEach(() => jest.restoreAllMocks())
+    it('declares every Explore catalog slot on the organization host', () => {
+        expect(host.slots.map((slot) => slot.key)).toEqual([
+            applicationSlot,
+            EXPERT_CATALOG_SLOT,
+            ALL_CATALOG_SLOT,
+            CONNECTOR_CATALOG_SLOT,
+            SKILL_CATALOG_SLOT,
+            TEMPLATE_CATALOG_SLOT
+        ])
+    })
     it('limits ordinary organization members to discovery without setup and preflight', async () => {
         jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
         expect(provider.getViewManifests(context, applicationSlot).map((item) => item.key)).toEqual(['discover'])

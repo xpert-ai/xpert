@@ -702,6 +702,7 @@ Object.assign(
 )
 Object.assign(DesktopService.prototype, require('./assistant-list.cjs').createAssistantListMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./application-views.cjs').createApplicationViewMethods(ClientError))
+Object.assign(DesktopService.prototype, require('./organization-views.cjs').createOrganizationViewMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./assistant-profile.cjs').createAssistantProfileMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./workbench-entry.cjs').createWorkbenchEntryMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./assistant-triggers.cjs').createAssistantTriggerMethods(ClientError))

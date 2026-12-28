@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
+import type { OpenConversationAction, ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { Button, Tabs, TabsContent, TabsHeader, TabsList, TabsTrigger } from '@xpert-ai/shadcn-ui'
 import {
   Activity,
@@ -18,6 +18,7 @@ import { t } from '../i18n'
 import { BotAvatar } from '../avatar/BotAvatar'
 import { ProjectWorkbenchView } from './ProjectWorkbenchView'
 import type { ProjectViewNavigation } from './project-view-types'
+import type { WorkbenchNavigation, WorkbenchOpenOptions } from '../workbench-entry'
 import { ProjectConversations } from './ProjectConversations'
 import { ProjectLibrary } from './ProjectLibrary'
 import type { ProjectLeaveGuard } from './content-bridge'
@@ -43,6 +44,7 @@ export function NativeProjectPage({
   leaveGuard,
   onExpert,
   onConversation,
+  onOpenWorkbench,
   position,
   onPosition,
   renderAssistantChat
@@ -57,12 +59,18 @@ export function NativeProjectPage({
   leaveGuard?: ProjectLeaveGuard
   onExpert: (id: string) => void
   onConversation: (id: string, executionId?: string) => void
+  onOpenWorkbench: (
+    target: WorkbenchNavigation,
+    conversation?: OpenConversationAction,
+    options?: WorkbenchOpenOptions
+  ) => Promise<boolean>
   renderAssistantChat: (bot: Bot) => ReactNode
 }) {
   const [detail, setDetail] = useState<Extract<ProjectViewNavigation, { target: 'view' }> | null>(null)
   const navigateView = (target: ProjectViewNavigation) => {
     if (target.target === 'conversation') onConversation(target.conversationId, target.executionId)
     else if (target.target === 'external') window.open(target.url, '_blank', 'noopener,noreferrer')
+    else if (target.target === 'workbench') void onOpenWorkbench(target.navigation, undefined, { layout: 'maximized' })
     else setDetail(target)
   }
   const [tab, setTab] = useState(() => tabs.find((item) => item.id === position?.tab)?.id ?? 'overview')

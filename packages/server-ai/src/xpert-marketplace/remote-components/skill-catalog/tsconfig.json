@@ -1,0 +1,21 @@
+{
+    "extends": "../../../../../../tsconfig.base.json",
+    "compilerOptions": {
+        "strict": true,
+        "jsx": "react-jsx",
+        "esModuleInterop": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "rootDir": "../../../../..",
+        "baseUrl": "../../../../..",
+        "paths": {
+            "@xpert-ai/contracts": ["packages/contracts/src/index.ts"],
+            "@xpert-ai/shadcn-ui": ["packages/shadcn-ui/src/index.ts"],
+            "@/*": ["packages/shadcn-ui/src/*"]
+        },
+        "types": ["node", "react", "react-dom"],
+        "lib": ["es2022", "dom", "dom.iterable"]
+    },
+    "exclude": ["src/**/*.spec.ts", "src/**/*.spec.tsx"],
+    "include": ["src/**/*.ts", "src/**/*.tsx"]
+}

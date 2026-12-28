@@ -13,26 +13,10 @@ export const projectSelectionSchema = z.discriminatedUnion('mode', [
 export function resolveSendProjectSelection(
     request: TXpertChatSendRequest,
     conversation: IChatConversation,
-    xpert: IXpert,
-    contextProjectId?: string
+    xpert: IXpert
 ): { projectId?: string; selection?: ProjectSelection } {
     const savedSelection = conversation.options?.projectSelection
-    // A deferred setup has not chosen a personal workspace. Older clients sent
-    // `none` when restoring any history without a Project id; retain server intent.
-    if (
-        !conversation.projectId &&
-        conversation.options?.projectCreation?.status === 'awaiting_confirmation' &&
-        xpert.options?.workspaceScope?.onMissing === 'confirm'
-    ) {
-        if (request.projectSelection?.mode === 'existing' || (!request.projectSelection && request.projectId)) {
-            throw new BadRequestException(
-                t('server-ai:Error.ConversationProjectImmutable', {
-                    defaultValue: 'A conversation cannot be moved to another Project'
-                })
-            )
-        }
-        return { selection: { mode: 'auto-new' } }
-    }
+    const legacyProjectId = request.projectId?.trim() || undefined
     if (savedSelection?.mode === 'none' && request.projectSelection?.mode === 'existing') {
         throw new BadRequestException(
             t('server-ai:Error.ConversationProjectImmutable', {
@@ -41,11 +25,36 @@ export function resolveSendProjectSelection(
         )
     }
     const selection = savedSelection?.mode === 'none' ? savedSelection : (request.projectSelection ?? savedSelection)
+
+    // Project-required Assistants use the current ChatKit contract. A send must
+    // carry an explicit selection or a legacy request projectId during migration.
+    if (
+        xpert.options?.workspaceScope?.mode === 'project-required' &&
+        !request.projectSelection &&
+        !savedSelection &&
+        !legacyProjectId
+    ) {
+        throw new BadRequestException(
+            t('server-ai:Error.ProjectSelectionRequired', {
+                defaultValue: 'This Assistant requires an explicit projectSelection.'
+            })
+        )
+    }
+    if (
+        conversation.options?.projectCreation?.status === 'awaiting_confirmation' &&
+        request.projectSelection?.mode !== 'auto-new'
+    ) {
+        throw new BadRequestException(
+            t('server-ai:Error.ProjectSelectionRequired', {
+                defaultValue: 'A pending Project setup requires projectSelection.mode="auto-new".'
+            })
+        )
+    }
     if (conversation.projectId) {
         if (
             selection?.mode === 'none' ||
             (selection?.mode === 'existing' && selection.projectId !== conversation.projectId) ||
-            (request.projectId && request.projectId !== conversation.projectId)
+            (request.projectId !== undefined && legacyProjectId !== conversation.projectId)
         ) {
             throw new BadRequestException(
                 t('server-ai:Error.ConversationProjectImmutable', {
@@ -68,7 +77,20 @@ export function resolveSendProjectSelection(
         return { selection }
     }
     if (selection?.mode === 'existing') return { projectId: selection.projectId, selection }
-    return { projectId: request.projectId ?? contextProjectId }
+    if (request.projectId !== undefined && !selection) {
+        if (!legacyProjectId) {
+            throw new BadRequestException(
+                t('server-ai:Error.ProjectSelectionInvalid', {
+                    defaultValue: 'Provide a valid projectSelection or legacy projectId.'
+                })
+            )
+        }
+        return {
+            projectId: legacyProjectId,
+            selection: { mode: 'existing', projectId: legacyProjectId }
+        }
+    }
+    return { selection }
 }
 
 /** Remove stale host scope before forwarding explicit user intent into Agent tools. */

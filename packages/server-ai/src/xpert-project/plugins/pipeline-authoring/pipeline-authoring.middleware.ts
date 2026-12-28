@@ -114,7 +114,13 @@ export class PipelineAuthoringMiddleware implements IAgentMiddlewareStrategy<z.o
                     .safeParse(response)
                 const publicMessage = z.object({ message: z.string() }).safeParse(response)
                 const issues =
-                    error instanceof z.ZodError ? error.issues.map(({ code, path }) => ({ code, path })) : undefined
+                    error instanceof z.ZodError
+                        ? error.issues.map(({ code, path, message }) => ({
+                              code: code === 'custom' && /^[A-Z_]+$/.test(message) ? message : code,
+                              path,
+                              message
+                          }))
+                        : undefined
                 return {
                     success: false,
                     outcome:

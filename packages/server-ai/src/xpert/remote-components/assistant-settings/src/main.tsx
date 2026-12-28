@@ -58,7 +58,8 @@ import {
     RefreshCw,
     Box,
     Search,
-    Save
+    Save,
+    Terminal
 } from '@/icons/hugeicons'
 import {
     action,
@@ -85,6 +86,8 @@ import { Orchestration } from './orchestration'
 import { Graph } from './graph'
 import { Triggers } from './triggers'
 import { TemplateSetup } from './template-setup'
+import { Publication } from './publication'
+import { Commands } from './commands'
 import { useCloseGuard } from './close'
 
 const icons = {
@@ -93,6 +96,7 @@ const icons = {
     web: Globe,
     api: Server,
     advanced: FileCode2,
+    publication: CloudUpload,
     models: Box,
     conversation: MessageSquare,
     workbench: Palette,
@@ -105,12 +109,13 @@ const icons = {
     subagents: Hierarchy,
     orchestration: Network,
     skills: Lightbulb,
+    commands: Terminal,
     middleware: Puzzle,
     assistant: Bot,
     personalization: Sparkles,
     statistics: ChartHistogram
 }
-const managementPages = ['web', 'api', 'advanced']
+const managementPages = ['web', 'api', 'advanced', 'publication']
 const graphPages = ['externalExperts', 'subagents', 'skills', 'middleware']
 const viewportState = z.object({ x: z.number().finite(), y: z.number().finite(), zoom: z.number().min(0.1).max(2) })
 const viewState = z.object({ section: z.string() })
@@ -146,6 +151,7 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
     const [yaml, showYaml] = useState(false)
     const [stale, setStale] = useState(false)
     const isCanvas = section === 'orchestration'
+    const isCommands = section === 'commands'
     const isManagement = !target && managementPages.includes(section)
     const isSharing = !target && section === 'sharing'
     const [callingAgent, setCallingAgent] = useState('')
@@ -356,12 +362,7 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
         await refresh()
         if (!alive.current) return
         announce(t('publishedReopen'))
-        if (target) return
-        void request('invokeClientCommand', { commandKey: 'assistant_settings_published', payload: {} })
-            .then((result) => {
-                if (notification.safeParse(result).success) announce(t('published'))
-            })
-            .catch(() => undefined)
+        void notifyPublished()
     }
     useEffect(() => {
         const key = (e: KeyboardEvent) => {
@@ -387,6 +388,27 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
             })
             if (!notification.safeParse(r).success) fail(t('openInCloud'))
         })
+    const closeSettings = async () => {
+        const result = await request('invokeClientCommand', {
+            commandKey: 'assistant_settings_close',
+            payload: {}
+        })
+        return notification.safeParse(result).success
+    }
+    const notifyPublished = async () => {
+        if (target) return false
+        try {
+            const result = await request('invokeClientCommand', {
+                commandKey: 'assistant_settings_published',
+                payload: {}
+            })
+            if (!notification.safeParse(result).success) return false
+            announce(t('published'))
+            return true
+        } catch {
+            return false
+        }
+    }
     if (!base)
         return (
             <div className="grid gap-4 p-6">
@@ -424,7 +446,11 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
     }
     const titleText = dialog === 'publish' ? t('confirmPublishTitle') : t('confirmDiscardTitle')
     const HeadingIcon = icons[section]
-    const canPublish = !!(base.hasDraft || hasChanges || base.pending)
+    const canPublish = !base.archived && !!(base.hasDraft || hasChanges || base.pending)
+    const settingsBodyLocked =
+        busy ||
+        (base.pending && section !== 'publication') ||
+        (base.archived && section !== 'advanced' && section !== 'publication')
     const toggleLabel = t(menuOpen ? 'flow.collapseMenu' : 'flow.expandMenu')
     return (
         <main
@@ -631,7 +657,7 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
                     className="absolute inset-0"
                     onPointerDownCapture={() => setMenuOpen(false)}
                     ref={(element) => {
-                        if (element) element.inert = busy || base.pending
+                        if (element) element.inert = busy || base.pending || base.archived
                     }}
                 >
                     {yaml ? (
@@ -692,7 +718,7 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
                             className="@container grid min-w-0 grid-cols-1 gap-6 wrap-anywhere aria-busy:opacity-70"
                             aria-busy={busy}
                             ref={(element) => {
-                                if (element) element.inert = busy || base.pending
+                                if (element) element.inert = settingsBodyLocked
                             }}
                         >
                             {!target && (section === 'web' || section === 'api' || section === 'advanced') && (
@@ -702,6 +728,20 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
                                     refresh={refresh}
                                     announce={announce}
                                     mark={shared.dirty}
+                                    close={closeSettings}
+                                />
+                            )}
+                            {section === 'publication' && (
+                                <Publication
+                                    archived={base.archived}
+                                    hasChanges={hasChanges}
+                                    base={base}
+                                    run={run}
+                                    save={save}
+                                    refresh={refresh}
+                                    announce={announce}
+                                    published={notifyPublished}
+                                    close={closeSettings}
                                 />
                             )}
                             <Basic section={section} data={base} values={values} patch={patch} upload={upload} />
@@ -739,6 +779,7 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
                                 />
                             )}
                             {section === 'template' && <TemplateSetup />}
+                            {section === 'commands' && <Commands onDirty={shared.dirty} />}
                         </div>
                     </div>
                 </div>
@@ -776,7 +817,7 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
                     )}
                 </div>
             )}
-            {!isSharing && !isManagement && (
+            {!isSharing && !isManagement && !isCommands && (
                 <footer
                     className={
                         isCanvas
@@ -837,7 +878,7 @@ function Settings({ target, initial, sectionRequest, resource, viewport, rem, lo
                                 <span className={isCanvas ? 'max-sm:sr-only' : undefined}>{t('discard')}</span>
                             </Button>
                         )}
-                        {hasChanges && !editing && (
+                        {hasChanges && !editing && !base.archived && (
                             <Button
                                 variant="outline"
                                 title={isCanvas ? t('saveDraft') : undefined}

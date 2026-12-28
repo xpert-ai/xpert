@@ -243,6 +243,21 @@ describe('shared project task View', () => {
             'revoked'
         )
     })
+    it('opens a project-owned application when its registered entry is not Assistant-scoped', async () => {
+        const { provider, projectTypes } = await fixture()
+        projectTypes.entry.mockResolvedValue({
+            kind: 'project',
+            projectId: 'p',
+            projectType: { applicationKey: 'finance', projectTypeKey: 'general-ledger' }
+        })
+
+        await expect(
+            provider.executeViewAction(project, 'timeline', 'workspace-target', { input: {} })
+        ).resolves.toEqual({
+            success: true,
+            data: { target: 'project.application', projectId: 'p' }
+        })
+    })
     it('advertises an on-demand Agent view behind its feature and current project', async () => {
         const { provider } = await fixture()
         expect(provider.getViewManifests(agent, 'agent.workbench')[0]).toMatchObject({

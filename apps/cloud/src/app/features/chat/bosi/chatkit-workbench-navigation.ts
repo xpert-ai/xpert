@@ -9,8 +9,9 @@ import {
 } from '@xpert-ai/contracts'
 import { firstValueFrom } from 'rxjs'
 import type { ViewExtensionApiService } from '../../../@core/services/view-extension-api.service'
+import type { WorkbenchViewLayout } from '../../../@core/types'
 import { canRenderViewInChatkit, findResolvedViewByKey } from './conversation-detail/workspace/fixed-views'
-import type { BosiWorkbenchViewUrlState, WorkbenchViewLayout } from './bosi-workbench-view-url-state.service'
+import type { BosiWorkbenchViewUrlState } from './bosi-workbench-view-url-state.service'
 
 // ChatKit 0.19's published types predate optional layout notifications.
 // Keep the newer source contract compatible at the embedding boundary.

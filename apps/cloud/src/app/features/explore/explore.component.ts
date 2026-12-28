@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { AiFeatureEnum, Store, XpertWorkspaceService } from '@cloud/app/@core'
+import { RequestScopeLevel } from '@xpert-ai/contracts'
 import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import {
   linkedModel,
@@ -21,6 +22,7 @@ import { ExploreNavigationComponent } from './explore-navigation.component'
 import { ExploreScopeComponent } from './explore-scope.component'
 import { ExploreConnectorsComponent } from './connectors/connectors.component'
 import { ExploreSkillsComponent } from './skills/skills.component'
+import { SkillCatalogHostComponent } from './skills/skill-catalog-host.component'
 
 @Component({
   standalone: true,
@@ -38,6 +40,7 @@ import { ExploreSkillsComponent } from './skills/skills.component'
     ExploreAgentSquareComponent,
     ExploreApplicationsComponent,
     ExploreSkillsComponent,
+    SkillCatalogHostComponent,
     ExploreConnectorsComponent
   ],
   templateUrl: './explore.component.html',
@@ -63,6 +66,10 @@ export class ExploreComponent {
   readonly featureContextHydrated = toSignal(this.#store.featureContextHydrated$, {
     initialValue: this.#store.featureContextHydrated
   })
+  readonly selectedOrganizationId = computed(() => {
+    const activeScope = this.#scope.activeScope()
+    return activeScope.level === RequestScopeLevel.ORGANIZATION ? activeScope.organizationId : null
+  })
   readonly agentMarketplaceEnabled = computed(
     () =>
       this.featureContextHydrated() === true && this.#store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_MARKETPLACE)
@@ -70,16 +77,20 @@ export class ExploreComponent {
   readonly section = computed(() =>
     exploreSection(this.#queryTab(), this.#queryCatalog(), this.agentMarketplaceEnabled())
   )
+  readonly agentSquareSection = computed(() => {
+    const section = this.section()
+    return section === 'all' || section === 'experts' || section === 'templates'
+  })
   // A bookmarked connector catalog may target a different authorized workspace.
   readonly connectorWorkspaceId = computed(() => (this.section() === 'connectors' ? this.#queryWorkspace() : null))
   readonly workspace = rxResource({
-    params: () =>
-      this.#scope.isTenant() || this.section() === 'applications' || this.section() === 'experts'
-        ? undefined
-        : {
-            scope: this.#scope.key(),
-            workspaceId: this.connectorWorkspaceId()
-          },
+    // Keep one workspace resource across tab changes. The tab hosts stay mounted
+    // after their first activation, so a section switch must not clear their
+    // inputs and recreate an already initialized remote component.
+    params: () => ({
+      scope: this.#scope.key(),
+      workspaceId: this.connectorWorkspaceId()
+    }),
     stream: ({ params }) =>
       params.workspaceId
         ? this.#workspaceService

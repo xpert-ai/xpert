@@ -110,7 +110,7 @@ export function explorePanelLinks(url: UrlTree, marketplace: boolean): SidebarPa
   const search = directory && params.get('search')
   const workspaceId = directory && section === 'connectors' && params.get('workspaceId')
   const { all, experts, applications, templates, skills, connectors } = exploreLinks
-  const visible = marketplace ? [all, experts, applications, templates, skills, connectors] : [skills, connectors]
+  const visible = marketplace ? [experts, applications, connectors, skills, templates, all] : [skills, connectors]
   return visible.map((link) => ({
     id: link.id,
     path: '/explore',

@@ -24,37 +24,46 @@ const location = z.object({
   selectionId: z.string().uuid().optional(),
   parameters: parameters.optional()
 })
-const navigation = z.discriminatedUnion('target', [
-  location
-    .extend({
-      target: z.literal('assistant.project'),
-      projectId: z.string().uuid(),
-      xpertId: z.string().uuid().nullish(),
-      conversationId: z.string().uuid().optional()
-    })
-    .strict(),
-  z
-    .object({
-      target: z.enum(['assistant.conversation', 'assistant.execution']),
-      xpertId: z.string().uuid().nullish(),
-      parameters: parameters.optional(),
-      conversationId: z.string().uuid(),
-      threadId: z.string().optional(),
-      projectId: z.string().uuid().optional(),
-      executionId: z.string().uuid().optional()
-    })
-    .strict(),
-  z.object({ target: z.literal('project.pipelines'), projectId: z.string().uuid() }).strict(),
-  z
-    .object({
-      target: z.literal('project.application'),
-      projectId: z.string().uuid(),
-      pipelineInstanceId: z.string().uuid(),
-      pipelineRoundId: z.string().uuid(),
-      pipelineNodeId: z.string().uuid()
-    })
-    .strict()
-])
+const projectApplicationNavigation = z
+  .object({
+    target: z.literal('project.application'),
+    projectId: z.string().uuid(),
+    pipelineInstanceId: z.string().uuid().optional(),
+    pipelineRoundId: z.string().uuid().optional(),
+    pipelineNodeId: z.string().uuid().optional()
+  })
+  .strict()
+const navigation = z
+  .discriminatedUnion('target', [
+    location
+      .extend({
+        target: z.literal('assistant.project'),
+        projectId: z.string().uuid(),
+        xpertId: z.string().uuid().nullish(),
+        conversationId: z.string().uuid().optional()
+      })
+      .strict(),
+    z
+      .object({
+        target: z.enum(['assistant.conversation', 'assistant.execution']),
+        xpertId: z.string().uuid().nullish(),
+        parameters: parameters.optional(),
+        conversationId: z.string().uuid(),
+        threadId: z.string().optional(),
+        projectId: z.string().uuid().optional(),
+        executionId: z.string().uuid().optional()
+      })
+      .strict(),
+    z.object({ target: z.literal('project.pipelines'), projectId: z.string().uuid() }).strict(),
+    projectApplicationNavigation
+  ])
+  .superRefine((value, ctx) => {
+    if (value.target !== 'project.application') return
+    const focus = [value.pipelineInstanceId, value.pipelineRoundId, value.pipelineNodeId]
+    if (focus.some((item) => item !== undefined) && focus.some((item) => item === undefined)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Pipeline focus must be complete' })
+    }
+  })
 function createProjectViewMethods(ClientError) {
   const reject = () => {
     throw new ClientError('This project view is not available. Check access and retry.', 403)
@@ -304,6 +313,33 @@ function createProjectViewMethods(ClientError) {
         const url = platformCommandUrl(this.config.webUrl, { ...target, organizationId: entry.organizationId })
         if (!url) reject()
         return { target: 'external', url }
+      }
+      if (target.target === 'assistant.project' && target.xpertId) {
+        // Resolve the Assistant entry through the same host authorization used by
+        // top-level Workbench navigation. Project Views do not host Assistant-only
+        // Views, so hand the resolved destination back to App.openWorkbench.
+        const resolved = await this.resolveWorkbenchEntry({
+          target: 'workbench.view',
+          assistantId: target.xpertId,
+          organizationId: entry.organizationId,
+          projectId: target.projectId,
+          viewKey: target.viewKey,
+          selectionId: target.selectionId,
+          parameters: target.parameters
+        })
+        if (store(this).get(sessionId)?.generation !== this.generation) reject()
+        return {
+          target: 'workbench',
+          navigation: {
+            target: 'workbench.view',
+            assistantId: resolved.assistantId,
+            organizationId: resolved.organizationId,
+            projectId: resolved.projectId,
+            viewKey: resolved.viewKey,
+            selectionId: resolved.selectionId,
+            parameters: resolved.parameters
+          }
+        }
       }
       const destination =
         target.target === 'project.pipelines'

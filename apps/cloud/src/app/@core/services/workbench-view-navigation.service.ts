@@ -1,28 +1,20 @@
 import { DestroyRef, Injectable, inject } from '@angular/core'
 import { Router } from '@angular/router'
 import type { WorkbenchExtensionViewOpenRequest } from '@xpert-ai/contracts'
+import type { WorkbenchNavigationFacade, WorkbenchViewHost, WorkbenchViewLayout } from '../types'
 import {
   BOSI_WORKBENCH_ROUTE_ACTIVE,
   BosiWorkbenchViewUrlState,
-  WORKBENCH_VIEW_MENU_CLICK,
-  type WorkbenchViewLayout
+  WORKBENCH_VIEW_MENU_CLICK
 } from '../../features/chat/bosi/bosi-workbench-view-url-state.service'
-import type { WorkbenchChatFacade } from '../../features/chat/workbench-chat/workbench-chat.facade'
-
-type WorkbenchHost = {
-  active: () => boolean
-  assistantId: () => string | null
-  projectId: () => string | null | undefined
-  url: Pick<BosiWorkbenchViewUrlState, 'setViewState'>
-}
 
 /** The mounted pane knows the resolved Assistant ID even when its route uses a slug or Bosi alias. */
 @Injectable({ providedIn: 'root' })
 export class WorkbenchViewNavigation {
   private readonly router = inject(Router)
-  private readonly hosts = new Set<WorkbenchHost>()
+  private readonly hosts = new Set<WorkbenchViewHost>()
 
-  register(host: WorkbenchHost) {
+  register(host: WorkbenchViewHost) {
     this.hosts.add(host)
     return () => this.hosts.delete(host)
   }
@@ -68,7 +60,7 @@ export class WorkbenchViewNavigation {
 }
 
 /** Bosi keeps two panes alive. Read the active pane at click time and release it with its component. */
-export function injectWorkbenchViewHost(facade: WorkbenchChatFacade, projectId: WorkbenchHost['projectId']) {
+export function injectWorkbenchViewHost(facade: WorkbenchNavigationFacade, projectId: WorkbenchViewHost['projectId']) {
   const active = inject(BOSI_WORKBENCH_ROUTE_ACTIVE, { optional: true })
   const unregister = inject(WorkbenchViewNavigation).register({
     active: () => (!active || active()) && !facade.group?.() && facade.viewState() === 'ready',

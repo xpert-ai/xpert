@@ -38,7 +38,11 @@ export class AssistantSettingsAccessPolicy {
     }
 
     /** A previously resolved host is not a grant for a later read or mutation. */
-    async loadAuthorizedAssistant(ctx: XpertResolvedViewHostContext, relations: string[]) {
+    async loadAuthorizedAssistant(
+        ctx: XpertResolvedViewHostContext,
+        relations: string[],
+        options: { allowArchived?: boolean } = {}
+    ) {
         if (!this.canAccess(ctx)) throw new ForbiddenException()
         await this.xperts.assertCanAuthorById(ctx.hostId)
         const row = await this.xperts.findOneByIdWithinTenant(ctx.hostId, { relations })
@@ -47,7 +51,7 @@ export class AssistantSettingsAccessPolicy {
             row.tenantId !== ctx.tenantId ||
             row.organizationId !== ctx.organizationId ||
             row.workspaceId !== ctx.workspaceId ||
-            row.active === false
+            (!options.allowArchived && row.active === false)
         ) {
             throw new ForbiddenException()
         }

@@ -3,10 +3,10 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router, UrlTree } from '@angular/router'
 import type { XpertViewQuery } from '@xpert-ai/contracts'
 import { filter } from 'rxjs'
+import type { WorkbenchViewLayout } from '../../../@core/types'
 
 export const BOSI_WORKBENCH_VIEW_QUERY_PARAM = 'view'
 export const BOSI_WORKBENCH_VIEW_LAYOUT_QUERY_PARAM = 'viewLayout'
-export type WorkbenchViewLayout = 'split' | 'maximized'
 /** Selected business record within the active extension view. */
 export const BOSI_WORKBENCH_VIEW_SELECTION_QUERY_PARAM = 'viewSelection'
 /** JSON-encoded, typed extension-view parameters used for refresh recovery. */

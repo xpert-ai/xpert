@@ -1,5 +1,5 @@
 @if (featureContextHydrated()) {
-  <xp-explore-navigation [section]="section()">
+  <xp-explore-navigation [section]="section()" [showTabs]="true" [marketplaceEnabled]="agentMarketplaceEnabled()">
     <ng-container exploreTools>
       <z-search-input
         class="min-w-0 flex-1 @xl/explore:max-w-80 @4xl/explore:max-w-sm"
@@ -44,36 +44,75 @@
         <xp-explore-scope class="min-w-0 max-w-[46%]" [compact]="true" />
       }
     </ng-container>
-    @switch (section()) {
-      @case ('all') {
+    @defer (when agentSquareSection()) {
+      <div
+        [hidden]="!agentSquareSection()"
+        [attr.inert]="agentSquareSection() ? null : ''"
+        class="min-h-0 min-w-0 w-full"
+      >
         <xp-explore-agent-square
-          [directory]="true"
+          [active]="agentSquareSection()"
+          [directory]="section() === 'all'"
           [workspacePending]="workspace.isLoading()"
           [search]="search()"
           [workspace]="workspaceTarget()"
+          [organizationId]="selectedOrganizationId()"
+          (clearSearch)="clearSearch()"
         />
-      }
-      @case ('applications') {
-        @for (scope of [applicationScope()]; track scope) {
-          <xp-explore-applications
-            [installationScope]="installationScope()"
+      </div>
+    }
+    @defer (when section() === 'applications') {
+      <div
+        [hidden]="section() !== 'applications'"
+        [attr.inert]="section() === 'applications' ? null : ''"
+        class="min-h-0 min-w-0 w-full"
+      >
+        <xp-explore-applications
+          [active]="section() === 'applications'"
+          [installationScope]="installationScope()"
+          [search]="search()"
+          (clearSearch)="clearSearch()"
+        />
+      </div>
+    }
+    @defer (when section() === 'skills') {
+      <div
+        [hidden]="section() !== 'skills'"
+        [attr.inert]="section() === 'skills' ? null : ''"
+        class="min-h-0 min-w-0 w-full"
+      >
+        @if (mode() === 'square' && selectedOrganizationId()) {
+          <xp-skill-catalog-host
+            [organizationId]="selectedOrganizationId()!"
+            [workspace]="workspaceTarget()"
             [search]="search()"
-            (clearSearch)="clearSearch()"
+            [active]="section() === 'skills'"
+            (installedCountChange)="installedSkillsCount.set($event)"
+          />
+        } @else {
+          <xp-explore-skills
+            [mode]="mode()"
+            [search]="search()"
+            [workspace]="workspaceTarget()"
+            [installFromRepositoryNonce]="installFromRepositoryNonce()"
+            (installedCountChange)="installedSkillsCount.set($event)"
           />
         }
-      }
-      @case ('skills') {
-        <xp-explore-skills
-          [mode]="mode()"
-          [search]="search()"
-          [workspace]="workspaceTarget()"
-          [installFromRepositoryNonce]="installFromRepositoryNonce()"
-          (installedCountChange)="installedSkillsCount.set($event)"
-        />
-      }
-      @case ('connectors') {
+      </div>
+    }
+    @defer (when section() === 'connectors') {
+      <div
+        [hidden]="section() !== 'connectors'"
+        [attr.inert]="section() === 'connectors' ? null : ''"
+        class="min-h-0 min-w-0 w-full"
+      >
         @if (workspaceTarget(); as target) {
-          <xp-explore-connectors [workspace]="target" [search]="search()" (clearSearch)="clearSearch()" />
+          <xp-explore-connectors
+            [workspace]="target"
+            [search]="search()"
+            [active]="section() === 'connectors'"
+            (clearSearch)="clearSearch()"
+          />
         } @else {
           <div
             class="flex min-h-56 flex-col items-center justify-center gap-3 text-sm text-muted-foreground"
@@ -91,10 +130,7 @@
             }
           </div>
         }
-      }
-      @default {
-        <xp-explore-agent-square [search]="search()" [workspace]="workspaceTarget()" (clearSearch)="clearSearch()" />
-      }
+      </div>
     }
   </xp-explore-navigation>
 }

@@ -20,20 +20,25 @@ export function WorkspaceConnectors({
   webUrl,
   search,
   revision,
-  binding
+  binding,
+  initialProvider
 }: {
   target: WorkspaceTarget
   webUrl: string
   search: string
   revision: number
   binding?: { provider: string; busy: boolean; onUse: (bindingId: string) => void }
+  initialProvider?: string
 }) {
   const { workspaceId, organizationId } = target
   const [items, setItems] = useState<WorkspaceConnectorItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(initialProvider ?? '')
+  useEffect(() => {
+    setSelected(initialProvider ?? '')
+  }, [initialProvider])
   const awaitingExternalSetup = useRef(false)
   useEffect(
     () =>
@@ -113,35 +118,40 @@ export function WorkspaceConnectors({
       </p>
     )
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4">
-      {filtered.map((item) => (
-        <article key={item.provider} className="flex flex-col gap-2 rounded-xl border bg-background p-4">
-          <div className="flex items-center gap-2">
-            <PluginAvatar icon={item.icon} />
-            <h3 className="font-semibold">{item.name}</h3>
-          </div>
-          {item.description && <p className="line-clamp-2 text-sm text-muted-foreground">{item.description}</p>}
-          <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-            <span className="text-xs text-muted-foreground">
-              {t(item.available ? statusLabels[item.status] : 'Unavailable')}
-            </span>
-            {binding && item.status === 'active' && item.available && item.bindingId ? (
-              <Button size="sm" disabled={binding.busy} onClick={() => item.bindingId && binding.onUse(item.bindingId)}>
-                {t('Use this connection')}
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!item.available || (!item.keyMethods.length && !item.hasWebMethods)}
-                onClick={() => setSelected(item.provider)}
-              >
-                {t('Configure connector')}
-              </Button>
-            )}
-          </div>
-        </article>
-      ))}
+    <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+      {filtered.map((item) => {
+        const canConfigure = binding
+          ? item.status === 'active' && !!item.bindingId
+          : !!(item.keyMethods.length || item.hasWebMethods)
+        return (
+          <article key={item.provider} className="flex min-w-0 flex-col gap-3 rounded-xl border bg-background p-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <PluginAvatar icon={item.icon} />
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate font-semibold" title={item.name}>
+                  {item.name}
+                </h3>
+                <p className="truncate text-xs text-muted-foreground">{item.provider}</p>
+              </div>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {item.available ? t(statusLabels[item.status]) : t('Unavailable')}
+              </span>
+            </div>
+            <p className="line-clamp-2 text-sm text-muted-foreground">{item.description}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!canConfigure}
+              onClick={() => {
+                if (binding && item.status === 'active' && item.bindingId) binding.onUse(item.bindingId)
+                else setSelected(item.provider)
+              }}
+            >
+              {binding ? t('Use this connection') : t('Configure connector')}
+            </Button>
+          </article>
+        )
+      })}
     </div>
   )
 }

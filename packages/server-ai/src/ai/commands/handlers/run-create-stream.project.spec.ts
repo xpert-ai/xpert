@@ -1,4 +1,5 @@
 import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { BadRequestException } from '@nestjs/common'
 
 // Existing orchestration scenarios use an authoring principal; restricted projection has separate coverage.
 beforeEach(() => jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true))
@@ -73,7 +74,8 @@ describe('run first-send Project preparation', () => {
                         input: 'Create the outline only',
                         files: [{ fileId: 'file-1', originalName: 'tender.pdf' }]
                     }
-                }
+                },
+                projectSelection: { mode: 'auto-new' }
             }
         })
 
@@ -152,17 +154,17 @@ describe('run first-send Project preparation', () => {
         expect(assertRuntimeAccess).toHaveBeenCalledWith('confirmed-project', 'assistant')
     })
 
-    it('recovers pending setup on an old client send without persisting personal scope or creating a project', async () => {
+    it('reuses pending setup through the current explicit selection without creating a project', async () => {
         jest.mocked(resolveAssistantForRequest).mockResolvedValue({
             ...xpert,
             options: { workspaceScope: { mode: 'project-required', onMissing: 'confirm' } }
         })
         conversation.options = {
             projectCreation: { status: 'awaiting_confirmation' },
-            projectSelection: { mode: 'none' }
+            projectSelection: { mode: 'auto-new' }
         }
         const request = command()
-        Object.assign(request.runCreate.input, { projectSelection: { mode: 'none' }, projectId: 'stale-project' })
+        Object.assign(request.runCreate.input, { projectSelection: { mode: 'auto-new' } })
         Object.assign(request.runCreate, { context: { projectId: 'stale-project' } })
         await handler.execute(request)
         expect(awaitConfirmation).toHaveBeenCalledTimes(1)
@@ -186,6 +188,7 @@ describe('run first-send Project preparation', () => {
         request.runCreate.input = {
             action: 'send',
             projectId: 'selected',
+            projectSelection: { mode: 'existing', projectId: 'selected' },
             message: { input: { input: 'Outline only' } }
         }
         await handler.execute(request)
@@ -193,12 +196,67 @@ describe('run first-send Project preparation', () => {
         expect(assertRuntimeAccess).toHaveBeenCalledWith('selected', 'assistant')
     })
 
+    it('migrates a legacy input projectId and still strips implicit host scope', async () => {
+        const request = command()
+        request.runCreate.input = {
+            action: 'send',
+            projectId: ' legacy-project ',
+            message: { input: { input: 'Outline only' } }
+        }
+        Object.assign(request.runCreate, {
+            context: { projectId: 'stale-project', env: { projectId: 'stale-project', region: 'east' } }
+        })
+
+        await handler.execute(request)
+
+        expect(prepare).not.toHaveBeenCalled()
+        expect(assertRuntimeAccess).toHaveBeenCalledWith('legacy-project', 'assistant')
+        const dispatched = execute.mock.calls.map(([cmd]) => cmd).find((cmd) => cmd instanceof XpertChatCommand)
+        expect(dispatched.request).toMatchObject({
+            projectId: 'legacy-project',
+            projectSelection: { mode: 'existing', projectId: 'legacy-project' }
+        })
+        expect(dispatched.options).toMatchObject({
+            projectId: 'legacy-project',
+            context: { env: { region: 'east' } }
+        })
+        expect(dispatched.options.context).not.toHaveProperty('projectId')
+        expect(dispatched.options.context.env).not.toHaveProperty('projectId')
+    })
+
+    it('strips implicit host scope when no Project selection is supplied', async () => {
+        jest.mocked(resolveAssistantForRequest).mockResolvedValue({
+            ...xpert,
+            options: { workspaceScope: { mode: 'project-preferred' } }
+        })
+        const request = command()
+        request.runCreate.input = {
+            action: 'send',
+            message: { input: { input: 'Personal task' } }
+        }
+        Object.assign(request.runCreate, {
+            context: { projectId: 'stale-project', env: { projectId: 'stale-project', region: 'east' } }
+        })
+
+        await handler.execute(request)
+
+        expect(prepare).not.toHaveBeenCalled()
+        expect(assertRuntimeAccess).not.toHaveBeenCalled()
+        const dispatched = execute.mock.calls.map(([cmd]) => cmd).find((cmd) => cmd instanceof XpertChatCommand)
+        expect(
+            'projectSelection' in dispatched.request ? dispatched.request.projectSelection : undefined
+        ).toBeUndefined()
+        expect(dispatched.options.context).toMatchObject({ env: { region: 'east' } })
+        expect(dispatched.options.context).not.toHaveProperty('projectId')
+        expect(dispatched.options.context.env).not.toHaveProperty('projectId')
+    })
+
     it('preserves project-required rejection for Assistants without the opt-in', async () => {
         jest.mocked(resolveAssistantForRequest).mockResolvedValue({
             ...xpert,
             options: { workspaceScope: { mode: 'project-required' } }
         })
-        await expect(handler.execute(command())).rejects.toThrow('requires a Project')
+        await expect(handler.execute(command())).rejects.toThrow(BadRequestException)
         expect(prepare).not.toHaveBeenCalled()
         expect(execute).not.toHaveBeenCalled()
     })

@@ -38,6 +38,34 @@ const otherExecutor = participantSelection
       context.addIssue({ code: 'custom', message: 'RUNTIME_WORKSPACE_ONLY', path: ['workspaceId'] })
   })
 
+type ExecutorBindingCandidate = {
+  kind?: unknown
+  selectionKey?: unknown
+}
+
+function isExecutorBindingCandidate(value: unknown): value is ExecutorBindingCandidate {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+const projectPipelineExecutorBindingsSchema = z
+  .record(projectPipelineKeySchema, z.unknown())
+  .superRefine((bindings, context) => {
+    for (const [slot, executor] of Object.entries(bindings)) {
+      if (
+        isExecutorBindingCandidate(executor) &&
+        executor.kind === 'assistant' &&
+        executor.selectionKey === 'configure-coordinator'
+      ) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'LEGACY_EXECUTOR_BINDING_UNSUPPORTED_MIGRATE_OR_DEPRECATE',
+          path: [slot]
+        })
+      }
+    }
+  })
+  .pipe(z.record(projectPipelineKeySchema, z.union([assistantExecutor, otherExecutor])))
+
 export const projectPipelineBindingSchema = z
   .object({
     templateRef: projectPipelineRefSchema,
@@ -52,7 +80,7 @@ export const projectPipelineBindingSchema = z
             context.addIssue({ code: z.ZodIssueCode.custom, path: ['approval'], message: 'HUMAN_BINDING_REQUIRED' })
         })
     ),
-    executorBindings: z.record(projectPipelineKeySchema, z.union([assistantExecutor, otherExecutor])).optional(),
+    executorBindings: projectPipelineExecutorBindingsSchema.optional(),
     providerConfiguration: z.record(projectPipelineKeySchema, projectPipelineJsonSchema).optional(),
     parameters: z.record(projectPipelineKeySchema, projectPipelineJsonSchema),
     limits: z
