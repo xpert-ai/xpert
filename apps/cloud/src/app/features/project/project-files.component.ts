@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, input } from '@angular/core'
+import { Component, DestroyRef, computed, inject, input } from '@angular/core'
 import { Dialog } from '@angular/cdk/dialog'
 import { z } from 'zod'
 import { PluginFileEditorComponent } from '../../@shared/files/plugin-file-editor.component'
@@ -8,6 +8,7 @@ import { map } from 'rxjs'
 import { Store } from '../../@core'
 import { ExtensionHostOutletComponent } from '../../@shared/view-extension/extension-host-outlet.component'
 import { XpertProjectFacade } from './project.facade'
+import { ProjectAccessContext } from './project-access'
 
 @Component({
   standalone: true,
@@ -16,25 +17,29 @@ import { XpertProjectFacade } from './project.facade'
   providers: [ViewClientCommandRegistry],
   host: { class: 'block h-full min-h-0' },
   template: `@if (facade.project()?.id; as projectId) {
-    <xp-extension-host-outlet
-      hostType="project"
-      [hostId]="projectId"
-      [active]="active()"
-      [runtimeUserId]="readOnly() ? null : userId()"
-      [isolatedOrigin]="readOnly()"
-      slot="project.files"
-      [viewKey]="viewKey"
-      [fillAvailableHeight]="true"
-      mode="single-view"
-    />
+    @if (permitted()) {
+      <xp-extension-host-outlet
+        hostType="project"
+        [hostId]="projectId"
+        [active]="active()"
+        [runtimeUserId]="readOnly() ? null : userId()"
+        [isolatedOrigin]="readOnly()"
+        slot="project.files"
+        [viewKey]="viewKey"
+        [fillAvailableHeight]="true"
+        mode="single-view"
+      />
+    }
   }`
 })
 export class XpertProjectFilesComponent {
   readonly readOnly = input(false)
   readonly active = input(true)
   readonly facade = inject(XpertProjectFacade)
+  readonly access = inject(ProjectAccessContext)
   readonly viewKey = 'platform.workspace-files__files'
   readonly userId = toSignal(inject(Store).user$.pipe(map((user) => user?.id ?? null)), { initialValue: null })
+  readonly permitted = computed(() => this.access.canOpen('files', this.facade.projectAccess()))
   constructor() {
     const dialog = inject(Dialog)
     const unregister = inject(ViewClientCommandRegistry).register('workspace.files.editor.open', (payload, context) => {

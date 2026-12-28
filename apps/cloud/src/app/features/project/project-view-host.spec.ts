@@ -18,6 +18,7 @@ class Outlet {
   @Input() hostType!: string
   @Input() hostId!: string
   @Input() runtimeUserId!: string | null
+  @Input() isolatedOrigin!: boolean
   @Input() slot!: string
   @Input() viewKey!: string
   @Input() query: unknown
@@ -57,7 +58,10 @@ describe('Project remote View host identity', () => {
         },
         { provide: ChatConversationService, useValue: {} },
         { provide: XpertProjectService, useValue: {} },
-        { provide: XpertProjectFacade, useValue: { project: signal({ id: 'project' }) } }
+        {
+          provide: XpertProjectFacade,
+          useValue: { project: signal({ id: 'project' }), projectAccess: signal({ capabilities: { canRead: true } }) }
+        }
       ]
     })
     for (const component of [
