@@ -14,6 +14,7 @@ const scopedRelations = {
     decision: ['node', 'round'],
     attention: ['instance', 'node', 'round'],
     provider_action: ['instance', 'run', 'node', 'round'],
+    sop_handoff: ['instance', 'run', 'round', 'node'],
     model_reservation: ['operation'],
     native_grant: ['action'],
     event_delivery: ['event', 'run']
@@ -32,6 +33,7 @@ const entities = [
     'decision',
     'attention',
     'provider_action',
+    'sop_handoff',
     'model_reservation',
     'native_grant',
     'event_delivery'

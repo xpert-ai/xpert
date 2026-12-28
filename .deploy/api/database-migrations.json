@@ -1,5 +1,6 @@
 {
   "managedTables": [
+    "pro_computer_authority_version",
     "agent_evolution_execution_review",
     "agent_invocation",
     "agent_invocation_activity_item",
@@ -91,6 +92,7 @@
     "xpert_project_pipeline_node",
     "xpert_project_pipeline_operation",
     "xpert_project_pipeline_provider_action",
+    "xpert_project_pipeline_sop_handoff",
     "xpert_project_pipeline_refresh",
     "xpert_project_pipeline_round",
     "xpert_project_pipeline_run",
@@ -98,7 +100,8 @@
     "xpert_project_purge",
     "xpert_project_task",
     "xpert_project_task_execution",
-    "xpert_task_execution"
+    "xpert_task_execution",
+    "computer_browser_handoff"
   ],
   "baseline": [
     "core.platform.20261020000000-platform-types-tables",
@@ -159,6 +162,7 @@
     "ai/agent-evolution/migrations/checks/20261115020000-execution-review-audit.sql",
     "ai/xpert-project/pipeline/migrations/checks/20261209010000-lifecycle-events.sql",
     "ai/agent-plugin/migrations/checks/20261209020000-pipeline-publication.sql",
-    "ai/xpert-project/migrations/checks/20261210000000-task-file-delivery.sql"
+    "ai/xpert-project/migrations/checks/20261210000000-task-file-delivery.sql",
+    "ai/xpert-project/pipeline/migrations/checks/20261228010000-project-pipeline-sop-handoff.sql"
   ]
 }

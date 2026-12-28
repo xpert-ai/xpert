@@ -17,6 +17,9 @@ import {
     type ProjectPipelineAnalyticsInput,
     projectPipelineProviderActionsSchema,
     projectPipelineProviderActionViewSchema,
+    sopHandoffEnvelopeSchema,
+    sopHandoffEventSchema,
+    sopHandoffExecutionReceiptSchema,
     type ProjectPipelineProviderActionCommand,
     type ProjectPipelineDecision,
     type ProjectPipelineEvidenceRef,
@@ -262,6 +265,43 @@ export async function readOperationActions(instanceId: string, nodeInstanceId: s
         await request('executeAction', {
             actionKey: 'pipeline-operation-actions',
             input: { instanceId, nodeInstanceId }
+        })
+    ).data
+}
+
+const pipelineHandoffSchema = z
+    .object({
+        envelope: sopHandoffEnvelopeSchema,
+        receipt: sopHandoffExecutionReceiptSchema.nullable(),
+        events: z.array(sopHandoffEventSchema)
+    })
+    .nullable()
+export type PipelineHandoff = z.output<typeof pipelineHandoffSchema>
+
+export async function readPipelineHandoff(instanceId: string, roundId: string, nodeInstanceId: string) {
+    return z.object({ success: z.literal(true), data: pipelineHandoffSchema }).parse(
+        await request('executeAction', {
+            actionKey: 'pipeline-handoff',
+            input: { instanceId, roundId, nodeInstanceId }
+        })
+    ).data
+}
+export async function acceptPipelineHandoff(instanceId: string, roundId: string, nodeInstanceId: string) {
+    return mutatePipelineHandoff('pipeline-handoff-accept', instanceId, roundId, nodeInstanceId)
+}
+export async function executePipelineHandoff(instanceId: string, roundId: string, nodeInstanceId: string) {
+    return mutatePipelineHandoff('pipeline-handoff-execute', instanceId, roundId, nodeInstanceId)
+}
+async function mutatePipelineHandoff(
+    actionKey: 'pipeline-handoff-accept' | 'pipeline-handoff-execute',
+    instanceId: string,
+    roundId: string,
+    nodeInstanceId: string
+) {
+    return z.object({ success: z.literal(true), data: pipelineHandoffSchema }).parse(
+        await request('executeAction', {
+            actionKey,
+            input: { instanceId, roundId, nodeInstanceId }
         })
     ).data
 }

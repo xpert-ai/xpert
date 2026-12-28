@@ -204,6 +204,8 @@ import { ProjectPipelineProviderActionStore } from './pipeline/provider-actions/
 import { ProjectPipelineProviderActionsService } from './pipeline/provider-actions/provider-actions.service'
 import { ProjectPipelineProviderActionWorkerService } from './pipeline/provider-actions/provider-action-worker.service'
 import { ProjectPipelineProviderActionsController } from './pipeline/provider-actions/provider-actions.controller'
+import { ProjectPipelineSopHandoffAdapters } from './pipeline/sop-handoff/sop-handoff.adapters'
+import { ProjectPipelineSopHandoffStore } from './pipeline/sop-handoff/sop-handoff.store'
 
 import { PipelineEventIdentity } from './pipeline/events/pipeline-event-identity'
 import { PipelineConditionReader } from './pipeline/events/pipeline-condition-reader'
@@ -308,6 +310,8 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectPipelineProviderActionStore,
         ProjectPipelineProviderActionsService,
         ProjectPipelineProviderActionWorkerService,
+        ProjectPipelineSopHandoffStore,
+        ...ProjectPipelineSopHandoffAdapters,
         ProjectPipelineAssistantBridgeService,
         ProjectPipelineAppointmentsService,
         ProjectPipelineRuntimeBridgeService,

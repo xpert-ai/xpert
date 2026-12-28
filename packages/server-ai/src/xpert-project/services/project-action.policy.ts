@@ -72,7 +72,10 @@ export const taskOperations: ReadonlyMap<string, ProjectAction> = new Map<string
     ['pipeline-next-round', 'pipeline.execute'],
     ['pipeline-cancel', 'pipeline.execute'],
     ['pipeline-retry', 'pipeline.execute'],
-    ['pipeline-provider-action', 'pipeline.execute']
+    ['pipeline-provider-action', 'pipeline.execute'],
+    ['pipeline-handoff', 'task.read'],
+    ['pipeline-handoff-accept', 'pipeline.execute'],
+    ['pipeline-handoff-execute', 'pipeline.execute']
 ])
 export const fileOperations: ReadonlyMap<string, ProjectAction> = new Map<string, ProjectAction>([
     ['list', 'file.read'],

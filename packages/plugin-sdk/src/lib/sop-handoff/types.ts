@@ -6,6 +6,12 @@ export interface SopHandoffProviderContext {
   envelope: SopHandoffEnvelope
   /** Stable retry identity. Provider side effects must remain idempotent for this key. */
   idempotencyKey: string
+  /** Host-selected execution identity for domain authorization. Never read this from the envelope. */
+  actor?: {
+    tenantId: string
+    organizationId?: string | null
+    userId: string
+  }
 }
 
 /** Plugin-owned implementation of a registered SOP Handoff capability. */

@@ -12,7 +12,10 @@ import type {
   ProjectPipelineValueSchema,
   ProjectPipelineAssistantOperation,
   ProjectPipelineResourceResolver,
-  ProjectPipelineRuntimeOperation
+  ProjectPipelineRuntimeOperation,
+  ProjectPipelineHandoffCreateAdapter,
+  ProjectPipelineHandoffDispatchAdapter,
+  ProjectPipelineHandoffReceiptAdapter
 } from './adapters'
 import { ProjectPipelineScopedRegistry, type ProjectPipelineRegistryScope } from './scoped-registry'
 
@@ -24,6 +27,9 @@ export type ProjectPipelineRuntimeAdapter =
   | ({ kind: 'operation'; ref: string } & ProjectPipelineNodeHandler)
   | ({ kind: 'assistant_operation'; ref: string } & ProjectPipelineAssistantOperation)
   | ({ kind: 'runtime_operation'; ref: string } & ProjectPipelineRuntimeOperation)
+  | ({ kind: 'handoff_create'; ref: string } & ProjectPipelineHandoffCreateAdapter)
+  | ({ kind: 'handoff_dispatch'; ref: string } & ProjectPipelineHandoffDispatchAdapter)
+  | ({ kind: 'handoff_receipt'; ref: string } & ProjectPipelineHandoffReceiptAdapter)
   | ({ kind: 'completion'; ref: string } & ProjectPipelineCompletionEvaluator)
   | ({ kind: 'policy'; ref: string } & ProjectPipelinePolicyEvaluator)
   | ({ kind: 'subscription'; ref: string } & ProjectPipelineNodeHandler)
@@ -54,6 +60,16 @@ export class ProjectPipelineRuntimeAdapterRegistry extends ProjectPipelineScoped
       case 'runtime_operation':
         if (typeof adapter.prepare !== 'function' || typeof adapter.collect !== 'function')
           throw new Error('PIPELINE_ADAPTER_CONTRACT_INVALID')
+        break
+      case 'handoff_create':
+        if (typeof adapter.create !== 'function') throw new Error('PIPELINE_ADAPTER_CONTRACT_INVALID')
+        break
+      case 'handoff_dispatch':
+        if (typeof adapter.dispatch !== 'function' || typeof adapter.inspect !== 'function')
+          throw new Error('PIPELINE_ADAPTER_CONTRACT_INVALID')
+        break
+      case 'handoff_receipt':
+        if (typeof adapter.record !== 'function') throw new Error('PIPELINE_ADAPTER_CONTRACT_INVALID')
         break
       case 'schema':
         if (typeof adapter.parse !== 'function') throw new Error('PIPELINE_ADAPTER_CONTRACT_INVALID')

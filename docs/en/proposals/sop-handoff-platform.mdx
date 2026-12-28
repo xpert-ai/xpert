@@ -3,7 +3,7 @@ title: 'Proposal: Platform SOP Handoff'
 description: 'A generic, typed and auditable collaboration primitive for moving work between roles, Apps and Project Pipeline steps.'
 ---
 
-**Status: proposed platform design.** The first contract and Plugin SDK registration slice is implemented. Durable delivery, persistence and business execution remain future work.
+**Status: proposed platform design.** The contract, Plugin SDK registration and first Project Pipeline adapter slice are implemented. UI presentation and external business execution remain follow-up work.
 
 ## Design conclusion
 
@@ -69,7 +69,44 @@ The initial platform slice provides:
 - Descriptor validation, capability matching, scoped resolution, fallback and plugin removal.
 - Contract tests for malformed input, lifecycle rules, approval separation, receipts, events and registration conflicts.
 
-This slice discovers and validates capabilities. It does not persist handoffs, dispatch work, grant authorization or execute a business side effect.
+The registration slice discovers and validates capabilities. It does not persist handoffs, dispatch work, grant authorization or execute a business side effect.
+
+## Project Pipeline adapter slice
+
+The first runtime slice adds three explicit adapter boundaries in `@xpert-ai/plugin-sdk`.
+
+- `handoff_create` persists a requested envelope under the exact Pipeline work identity.
+- `handoff_dispatch` delivers through the target `SopHandoffProvider` and exposes inspect/cancel recovery.
+- `handoff_receipt` records the target receipt and advances the platform lifecycle idempotently.
+
+The host persists the envelope, receipt and append-only lifecycle events in a Pipeline-scoped store. The Pipeline operation queue remains the scheduler, lease owner and retry/recovery boundary. The target Plugin still owns business authorization, business facts and side effects. A duplicate idempotency key returns the original envelope, a duplicate receipt does not append a second transition, a newer receipt may refresh a non-terminal state without changing its lifecycle, and a scope or envelope revision mismatch is rejected.
+
+The built-in operation reference `platform.sop-handoff.operation@1` composes these adapters for a Pipeline work node. It binds handoff identity, correlation and idempotency to the current Pipeline work context instead of trusting those values from configuration. An `accepted` receipt remains pending for later inspection. A completed receipt settles the Pipeline operation, while its business output remains owned by the target Plugin.
+
+## Local acceptance for the adapter slice
+
+Run the focused contract, SDK and host checks from the Xpert repository root.
+
+```bash
+corepack pnpm exec jest --config packages/plugin-sdk/jest.config.ts --runInBand \
+  packages/plugin-sdk/src/lib/project-pipeline/runtime-registry.spec.ts
+corepack pnpm exec jest --config packages/server-ai/jest.config.ts --runInBand \
+  packages/server-ai/src/xpert-project/pipeline/sop-handoff/sop-handoff.store.spec.ts \
+  packages/server-ai/src/xpert-project/pipeline/sop-handoff/sop-handoff.adapters.spec.ts
+corepack pnpm exec nx build contracts
+corepack pnpm exec nx build plugin-sdk
+corepack pnpm exec nx build server-ai
+```
+
+For a running local XpertAI host, verify the following layers separately.
+
+1. Apply the `20261228010000-project-pipeline-sop-handoff.sql` migration and confirm the API readiness endpoint.
+2. Load a Plugin that registers a `SopHandoffProvider` and confirm its capability is available in the target organization scope.
+3. Configure a platform-authority Pipeline work node with `platform.sop-handoff.operation@1` and a `handoff` parameter containing the versioned envelope.
+4. Start the Pipeline and inspect the operation history. Confirm the handoff row moves from `requested` to `accepted` or `completed`, and that repeated execution keeps one idempotency key and one receipt.
+5. Return an uncertain provider result, run recovery, and verify that the host calls `inspect` before any retry. Test a mismatched tenant, organization or Project and confirm it is rejected.
+
+This local acceptance proves the platform adapter and persistence boundary. It does not prove the target App's business side effect, external system confirmation or a final Workbench UI card until those App adapters and views are added.
 
 ## Local acceptance
 

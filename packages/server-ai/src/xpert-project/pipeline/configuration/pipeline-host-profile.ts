@@ -15,7 +15,8 @@ export function pipelineHostCapabilities(): ProjectPipelineHostCapabilities {
             'pipeline.runtime_workspace': [1],
             'pipeline.resources': [1],
             'pipeline.native_model_budget': [1],
-            'pipeline.provider_native_dispatch': [1]
+            'pipeline.provider_native_dispatch': [1],
+            'pipeline.sop_handoff': [1]
         }
     }
 }

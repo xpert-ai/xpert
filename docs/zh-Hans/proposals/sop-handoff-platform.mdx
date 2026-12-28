@@ -3,7 +3,7 @@ title: '平台 SOP Handoff 架构提案'
 description: '面向岗位、App 和 Project Pipeline 的通用、类型化、可审计协作原语。'
 ---
 
-**状态：平台级设计提案。** 首批契约和 Plugin SDK 注册能力已经实现。持久化投递、业务执行和副作用仍属于后续工作。
+**状态：平台级设计提案。** 契约、Plugin SDK 注册和首批 Project Pipeline 适配器已经实现。UI 展示和外部业务执行仍是后续工作。
 
 ## 设计结论
 
@@ -69,7 +69,44 @@ type SopHandoffEnvelope = {
 - Descriptor 校验、能力引用匹配、作用域解析、回退和插件移除。
 - 覆盖非法输入、生命周期规则、审批分离、回执、事件和注册冲突的契约测试。
 
-该切片负责发现和校验能力，不负责持久化 Handoff、投递任务、授予权限或执行业务副作用。
+注册切片负责发现和校验能力，不负责持久化 Handoff、投递任务、授予权限或执行业务副作用。
+
+## Project Pipeline 适配器切片
+
+首批运行时切片在 `@xpert-ai/plugin-sdk` 中增加三类明确的适配器边界。
+
+- `handoff_create` 按准确的 Pipeline work identity 持久化 requested envelope。
+- `handoff_dispatch` 通过目标 `SopHandoffProvider` 投递，并提供 inspect/cancel 恢复入口。
+- `handoff_receipt` 记录目标回执，并以幂等方式推进平台生命周期。
+
+宿主只持久化 envelope、回执和追加式生命周期事件。Pipeline operation queue 继续负责调度、租约、重试和恢复。目标 Plugin 继续拥有业务授权、业务事实和业务副作用。重复幂等键返回原 envelope，重复回执不会追加第二次状态转换，非终态可以用更新的回执刷新而不改变生命周期，作用域或 envelope revision 不一致会被拒绝。
+
+内置 operation 引用 `platform.sop-handoff.operation@1` 可以在 Pipeline work 节点中组合这三类适配器。它会把 handoff identity、correlation 和幂等键绑定到当前 Pipeline work context，不信任配置中的这些值。`accepted` 回执保持 pending，等待后续 inspect。completed 回执才会结算 Pipeline operation，业务输出仍由目标 Plugin 拥有。
+
+## 适配器切片的本地验收
+
+在 Xpert 仓库根目录执行以下定向契约、SDK 和宿主检查。
+
+```bash
+corepack pnpm exec jest --config packages/plugin-sdk/jest.config.ts --runInBand \
+  packages/plugin-sdk/src/lib/project-pipeline/runtime-registry.spec.ts
+corepack pnpm exec jest --config packages/server-ai/jest.config.ts --runInBand \
+  packages/server-ai/src/xpert-project/pipeline/sop-handoff/sop-handoff.store.spec.ts \
+  packages/server-ai/src/xpert-project/pipeline/sop-handoff/sop-handoff.adapters.spec.ts
+corepack pnpm exec nx build contracts
+corepack pnpm exec nx build plugin-sdk
+corepack pnpm exec nx build server-ai
+```
+
+在运行中的本地 XpertAI 宿主中，分层验证以下内容。
+
+1. 应用 `20261228010000-project-pipeline-sop-handoff.sql`，确认 API readiness。
+2. 加载一个注册 `SopHandoffProvider` 的 Plugin，确认目标组织作用域可以解析该 capability。
+3. 配置一个 `platform.sop-handoff.operation@1` 的 platform-authority Pipeline work 节点，并传入带版本的 `handoff` 参数。
+4. 启动 Pipeline 并查看 operation history。确认 handoff 行从 `requested` 进入 `accepted` 或 `completed`，重复执行仍只有一个幂等键和一份回执。
+5. 让 Provider 返回不确定结果后运行恢复，确认宿主先调用 `inspect` 再考虑重试。使用不匹配的 tenant、organization 或 Project，确认请求被拒绝。
+
+本地验收证明的是平台适配器和持久化边界。目标 App 的业务副作用、外部系统确认和最终 Workbench UI 卡片，需要对应 App 适配器与视图完成后再验收。
 
 ## 本地验收
 

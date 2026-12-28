@@ -20,6 +20,9 @@ import { ProjectPipelineCommandsService } from '../pipeline/runtime/pipeline-com
 import { ProjectPipelineEvidenceAccessService } from '../pipeline/runtime/pipeline-evidence-access.service'
 import { ProjectPipelineCatalogService } from '../pipeline/configuration/pipeline-catalog.service'
 import { ProjectPipelineProviderActionsService } from '../pipeline/provider-actions/provider-actions.service'
+import { ProjectPipelineSopHandoffStore } from '../pipeline/sop-handoff/sop-handoff.store'
+import { ProjectPipelineSopHandoffDispatchAdapter } from '../pipeline/sop-handoff/sop-handoff.adapters'
+import { sopHandoffEnvelopeSchema } from '@xpert-ai/contracts'
 
 const project: XpertResolvedViewHostContext = {
     slots: [],
@@ -40,6 +43,26 @@ const agent: XpertResolvedViewHostContext = {
         workspaceFiles: { catalog: 'projects', scopeId: 'p', projectId: 'p' }
     }
 }
+const handoffEnvelope = sopHandoffEnvelopeSchema.parse({
+    schemaVersion: 1,
+    handoffId: '99999999-9999-4999-8999-999999999999',
+    correlationId: '88888888-8888-4888-8888-888888888888',
+    idempotencyKey: '77777777-7777-4777-8777-777777777777',
+    scope: { tenantId: 't', organizationId: 'o', projectId: 'p' },
+    templateRef: 'erp.approval@1',
+    stepKey: 'approve',
+    source: {
+        appKey: 'procurement',
+        roleKey: 'buyer',
+        reference: { type: 'quote_comparison', id: 'quote-1', revision: 1 },
+        revision: 1
+    },
+    target: { appKey: 'finance', roleKey: 'controller', capabilityRef: 'finance.posting-preview@1' },
+    input: { schemaRef: 'erp.posting-input@1', references: [], evidence: [] },
+    status: 'requested',
+    createdAt: '2026-12-27T00:00:00.000Z',
+    updatedAt: '2026-12-27T00:00:00.000Z'
+})
 async function fixture() {
     const tasks = {
         viewIndex: jest.fn().mockResolvedValue({ tasks: [], executions: [] }),
@@ -65,6 +88,8 @@ async function fixture() {
     }
     const pipelines = { list: jest.fn(), graph: jest.fn(), rounds: jest.fn() }
     const analytics = { read: jest.fn() }
+    const handoffs = { readForNode: jest.fn().mockResolvedValue(null) }
+    const handoffDispatch = { accept: jest.fn(), execute: jest.fn() }
     const catalog = {
         list: jest.fn().mockResolvedValue({ canManage: false, items: [], assistants: [] }),
         configure: jest.fn().mockResolvedValue({ id: 'configured' })
@@ -88,7 +113,9 @@ async function fixture() {
                 useValue: catalog
             },
             { provide: ProjectPipelineProviderActionsService, useValue: { list: jest.fn(), submit: jest.fn() } },
-            { provide: ProjectPipelineAnalyticsService, useValue: analytics }
+            { provide: ProjectPipelineAnalyticsService, useValue: analytics },
+            { provide: ProjectPipelineSopHandoffStore, useValue: handoffs },
+            { provide: ProjectPipelineSopHandoffDispatchAdapter, useValue: handoffDispatch }
         ]
     }).compile()
     return {
@@ -97,6 +124,8 @@ async function fixture() {
         commands,
         pipelines,
         analytics,
+        handoffs,
+        handoffDispatch,
         projectTypes,
         catalog
     }
@@ -281,6 +310,70 @@ describe('shared project task View', () => {
                 .actions.some((action) => action.key.startsWith('pipeline-setup-'))
         ).toBe(false)
     })
+    it('exposes a scoped Handoff read for the node details card', async () => {
+        const { provider, handoffs } = await fixture()
+        const input = {
+            instanceId: '99999999-9999-4999-8999-999999999999',
+            roundId: '88888888-8888-4888-8888-888888888888',
+            nodeInstanceId: '77777777-7777-4777-8777-777777777777'
+        }
+        await expect(provider.executeViewAction(project, 'timeline', 'pipeline-handoff', { input })).resolves.toEqual({
+            success: true,
+            data: null
+        })
+        expect(handoffs.readForNode).toHaveBeenCalledWith(
+            { projectId: 'p', actor: { tenantId: 't', organizationId: 'o', userId: 'u' } },
+            input
+        )
+    })
+    it('routes interactive Handoff accept and execute actions through the explicit adapter stages', async () => {
+        const { provider, pipelines, handoffs, handoffDispatch } = await fixture()
+        const input = {
+            instanceId: '99999999-9999-4999-8999-999999999999',
+            roundId: '88888888-8888-4888-8888-888888888888',
+            nodeInstanceId: '77777777-7777-4777-8777-777777777777'
+        }
+        pipelines.graph.mockResolvedValue({
+            instance: { id: input.instanceId },
+            roundId: input.roundId,
+            runId: '66666666-6666-4666-8666-666666666666',
+            round: { generation: 1, inputDigest: 'a'.repeat(64) },
+            nodes: [{ id: input.nodeInstanceId }]
+        })
+        handoffs.readForNode.mockResolvedValue({ envelope: handoffEnvelope, receipt: null, events: [] })
+        const accepted = {
+            schemaVersion: 1,
+            handoffId: handoffEnvelope.handoffId,
+            receiptId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            attempt: 1,
+            occurredAt: '2026-12-27T00:01:00.000Z',
+            status: 'accepted' as const
+        }
+        const completed = {
+            schemaVersion: 1,
+            handoffId: handoffEnvelope.handoffId,
+            receiptId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+            attempt: 1,
+            occurredAt: '2026-12-27T00:02:00.000Z',
+            status: 'completed' as const,
+            outputs: [],
+            evidence: [],
+            digest: 'receipt-digest'
+        }
+        handoffDispatch.accept.mockResolvedValue(accepted)
+        handoffDispatch.execute.mockResolvedValue(completed)
+
+        await provider.executeViewAction(project, 'timeline', 'pipeline-handoff-accept', { input })
+        expect(handoffDispatch.accept).toHaveBeenCalledWith(
+            expect.objectContaining({ idempotencyKey: handoffEnvelope.idempotencyKey }),
+            handoffEnvelope
+        )
+        await provider.executeViewAction(project, 'timeline', 'pipeline-handoff-execute', { input })
+        expect(handoffDispatch.execute).toHaveBeenCalledWith(
+            expect.objectContaining({ work: expect.objectContaining({ nodeInstanceId: input.nodeInstanceId }) }),
+            handoffEnvelope
+        )
+    })
     it('declares the same read, edit and management requirements for both project hosts', async () => {
         const { provider } = await fixture()
         for (const context of [agent, project]) {
@@ -291,6 +384,9 @@ describe('shared project task View', () => {
             expect(required.get('change')).toBe('edit')
             expect(required.get('pipeline-next-round')).toBe('edit')
             expect(required.get('pipeline-operation-action')).toBe('manage')
+            expect(required.get('pipeline-handoff-accept')).toBe('edit')
+            expect(required.get('pipeline-handoff-execute')).toBe('edit')
+            expect(required.has('pipeline-handoff-create-test')).toBe(false)
         }
     })
     it('uses the runtime project rather than the Assistant id or UI-supplied identifiers', async () => {
