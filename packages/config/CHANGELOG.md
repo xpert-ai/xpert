@@ -1,5 +1,7 @@
 # @xpert-ai/server-config
 
+## 3.45.0
+
 ## 3.44.5
 
 ## 3.44.4

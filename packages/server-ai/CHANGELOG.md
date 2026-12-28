@@ -1,5 +1,28 @@
 # @xpert-ai/server-ai
 
+## 3.45.0
+
+### Minor Changes
+
+- 241b4bd: Move Assistant settings evolution to the React Workbench View provided by
+  `AssistantSettingsViewProvider`. Keep the legacy Angular XpertSettings entry
+  points available with deprecation guidance while adding the shared settings
+  schema and Workbench View support for prompt, URL and view starters.
+
+### Patch Changes
+
+- eb7cb66: Share the Explore catalog directories between Cloud and Desktop through organization-scoped remote components. Keep the catalog panels in the remote component package and preserve their instances while switching tabs.
+- Updated dependencies [241b4bd]
+- Updated dependencies [25bc70d]
+- Updated dependencies [eb7cb66]
+    - @xpert-ai/contracts@3.45.0
+    - @xpert-ai/server-core@3.45.0
+    - @xpert-ai/plugin-sdk@3.45.0
+    - @xpert-ai/desktop-protocol@0.5.20
+    - @xpert-ai/server-auth@3.45.0
+    - @xpert-ai/server-common@3.45.0
+    - @xpert-ai/server-config@3.45.0
+
 ## 3.44.5
 
 ### Patch Changes

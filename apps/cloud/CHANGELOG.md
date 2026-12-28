@@ -1,5 +1,19 @@
 # @xpert-ai/xpert-ui
 
+## 3.45.0
+
+### Minor Changes
+
+- 241b4bd: Move Assistant settings evolution to the React Workbench View provided by
+  `AssistantSettingsViewProvider`. Keep the legacy Angular XpertSettings entry
+  points available with deprecation guidance while adding the shared settings
+  schema and Workbench View support for prompt, URL and view starters.
+
+### Patch Changes
+
+- c97ad66: Keep Project Library content providers on the project.content slot, enforce project.files access before mounting the Files View, and preserve project-scoped View host isolation.
+- eb7cb66: Share the Explore catalog directories between Cloud and Desktop through organization-scoped remote components. Keep the catalog panels in the remote component package and preserve their instances while switching tabs.
+
 ## 3.44.5
 
 ### Patch Changes
