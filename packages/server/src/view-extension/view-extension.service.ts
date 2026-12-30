@@ -602,6 +602,11 @@ export class ViewExtensionService {
 			queryOperation: typeof query?.parameters?.operation === 'string' ? query.parameters.operation : undefined,
 			screen: typeof query?.parameters?.screen === 'string' ? query.parameters.screen : undefined,
 			features: manifest.activation?.requiredFeatures ?? [],
+			...(restricted &&
+				!isDraft &&
+				context.hostState?.publicWorkbenchOnly === true &&
+				(operation === 'file' || operation === ViewOperations.ReadData) &&
+				manifest.fileAccess?.purposes?.includes('preview') && { previewViewKey: manifest.key }),
 			isDraft,
 			restricted
 		})

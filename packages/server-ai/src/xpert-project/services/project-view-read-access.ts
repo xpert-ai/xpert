@@ -9,6 +9,7 @@ export type ProjectReadAudience = Pick<XpertResolvedViewHostContext, 'tenantId' 
     projectId: string
     ownerId: string
     assistantId?: string
+    assistantWorkspaceId?: string | null
 }
 type ReadScope = ProjectReadAudience & {
     viewKey: string

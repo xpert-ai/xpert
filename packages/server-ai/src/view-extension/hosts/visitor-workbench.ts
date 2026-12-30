@@ -22,7 +22,11 @@ export async function resolveVisitorWorkbench(
     projectId: string,
     catalog: PublicPluginViews,
     policy: Pick<AuthorizationService, 'evaluateMany'>,
-    resolve: () => Promise<{ project: XpertProjectAccess['project']; features: string[] }>
+    resolve: () => Promise<{
+        project: XpertProjectAccess['project']
+        features: string[]
+        assistantWorkspaceId?: string | null
+    }>
 ): Promise<RestrictedViewAccess> {
     const subject = currentViewVisitor()
     const decision = getRequestAuthorization(RequestContext.currentRequest())
@@ -61,7 +65,7 @@ export async function resolveVisitorWorkbench(
         throw new ForbiddenException()
 
     const check = async () => {
-        const { project, features } = await resolve()
+        const { project, features, assistantWorkspaceId } = await resolve()
         if (
             project.id !== projectId ||
             !project.ownerId ||
@@ -107,9 +111,15 @@ export async function resolveVisitorWorkbench(
             )
                 throw new ForbiddenException()
         }
-        return { views, presentation, authorizedScope: { projectId: project.id }, ownerId: project.ownerId }
+        return {
+            views,
+            presentation,
+            authorizedScope: { projectId: project.id },
+            ownerId: project.ownerId,
+            assistantWorkspaceId
+        }
     }
-    const { views, presentation, authorizedScope, ownerId } = await check()
+    const { views, presentation, authorizedScope, ownerId, assistantWorkspaceId } = await check()
     return {
         mode: 'restricted',
         ...presentation,
@@ -125,7 +135,7 @@ export async function resolveVisitorWorkbench(
             const binding = views.find((view) => view.viewKey === viewKey)
             if (!binding) throw new ForbiddenException()
             const result = await dispatchVisitorRead(
-                { projectId, assistantId, tenantId, organizationId, userId, ownerId },
+                { projectId, assistantId, assistantWorkspaceId, tenantId, organizationId, userId, ownerId },
                 views,
                 viewKey,
                 invoke,
@@ -136,6 +146,7 @@ export async function resolveVisitorWorkbench(
             const verified = current.views.find((view) => view.viewKey === viewKey)
             if (
                 current.ownerId !== ownerId ||
+                current.assistantWorkspaceId !== assistantWorkspaceId ||
                 current.presentation.hostState.publicWorkbenchOnly !== presentation.hostState.publicWorkbenchOnly ||
                 !verified ||
                 binding.plugin.systemPlugin !== verified.plugin.systemPlugin ||

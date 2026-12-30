@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common'
 import { ViewOperations } from '@xpert-ai/server-core'
-import type { RuntimeCapabilityKey } from '@xpert-ai/plugin-sdk'
+import { KnowledgebaseDocumentsRuntimeCapability, type RuntimeCapabilityKey } from '@xpert-ai/plugin-sdk'
+import { projectViewRead } from '../../xpert-project/services/project-view-read-access'
 import type { CapabilityBinding, CapabilityScope } from './capability-binding-registry'
 import { RuntimeCapabilityAuthorizer } from './runtime-capability-authorizer'
 import { viewHostProjectId } from './view-identity'
@@ -61,11 +62,33 @@ function owns(namespace: string, id: string) {
     return id === namespace || id.startsWith(namespace + '.')
 }
 
+// The registered provider checks the project-to-document link. Never allow a visitor to enumerate
+// a knowledgebase, read source bytes via a capability, or reuse a handle outside this project read.
+function allowsPreviewStatus(scope: CapabilityScope) {
+    const { view } = scope.chain[0]
+    const projectId = view?.context.hostState?.publicProjectId
+    return (
+        view?.previewViewKey &&
+        !view.isDraft &&
+        !view.actionKey &&
+        !scope.middleware &&
+        !scope.resource &&
+        (view.operation === 'file' || view.operation === ViewOperations.ReadData) &&
+        view.context.hostType === 'agent' &&
+        view.context.hostState?.publicWorkbenchOnly === true &&
+        typeof projectId === 'string' &&
+        !!projectId &&
+        scope.id === KnowledgebaseDocumentsRuntimeCapability.id &&
+        scope.permission?.operations.includes('getDocumentStatus') &&
+        projectViewRead(projectId, view.previewViewKey)?.assistantId === view.context.hostId
+    )
+}
+
 export function bindView(scope: CapabilityScope, domain: ViewBinding) {
     const { view, tenantId, organizationId, userId } = scope.chain[0]
     if (
         !view?.context ||
-        view.restricted ||
+        (view.restricted && !allowsPreviewStatus(scope)) ||
         scope.chain.length !== 1 ||
         (view.operation === ViewOperations.ReadEntry && !domain.entry)
     )
@@ -81,7 +104,9 @@ export function bindView(scope: CapabilityScope, domain: ViewBinding) {
     const action =
         !!view.actionKey &&
         (view.operation === ViewOperations.ExecuteAction || view.operation === ViewOperations.ExecuteFileAction)
-    const allowed = [...authorizer.methods()]
+    const allowed = [...authorizer.methods()].filter(
+        ([name, method]) => !view.restricted || (name === 'getDocumentStatus' && method.access === 'read')
+    )
     const writable = (path: string) => action || (view.operation === 'file' && domain.download?.includes(path))
     if (!allowed.some(([path, method]) => method.access === 'read' || writable(path))) return
     const adapted = domain.adapt ? domain.adapt(scope, action) : { source: provider }
@@ -148,6 +173,23 @@ export function bindView(scope: CapabilityScope, domain: ViewBinding) {
         target[name] = guard((...args: unknown[]) => {
             authorizer.assertAllowed(path)
             const input = maxArgs === undefined ? args : args.slice(0, maxArgs)
+            if (view.restricted) {
+                const request = input[0]
+                if (
+                    !allowsPreviewStatus(scope) ||
+                    !request ||
+                    typeof request !== 'object' ||
+                    !('knowledgebaseId' in request) ||
+                    typeof request.knowledgebaseId !== 'string' ||
+                    !request.knowledgebaseId ||
+                    !('documentIds' in request) ||
+                    !Array.isArray(request.documentIds) ||
+                    !request.documentIds.length ||
+                    !request.documentIds.every((id: unknown) => typeof id === 'string' && id)
+                )
+                    throw new ForbiddenException()
+                return call({ knowledgebaseId: request.knowledgebaseId, documentIds: [...request.documentIds] })
+            }
             if (domain.invoke) return domain.invoke(scope, path, input, call)
             checkActor(input[0])
             return call(...input)

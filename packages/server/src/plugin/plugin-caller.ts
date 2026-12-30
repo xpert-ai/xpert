@@ -17,6 +17,8 @@ export interface PluginViewInvocation {
 	readonly screen?: string
 	readonly isDraft: boolean
 	readonly restricted: boolean
+	/** Namespaced key of the published preview manifest, set only by the authorized host. */
+	readonly previewViewKey?: string
 }
 
 interface PluginCaller extends RuntimeActor {

@@ -150,7 +150,11 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
             )
                 throw new ForbiddenException()
             const { project } = await projectAccess.assertAllowed(projectId, context.hostId)
-            return { project, features: agentCapabilities(assistant, this.agentMiddlewareRegistry).features }
+            return {
+                project,
+                assistantWorkspaceId: assistant.workspaceId,
+                features: agentCapabilities(assistant, this.agentMiddlewareRegistry).features
+            }
         })
     }
 

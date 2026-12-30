@@ -1,3 +1,4 @@
+import * as projectReads from '../../xpert-project/services/project-view-read-access'
 import { WorkspaceFilesRuntimeCapabilityService } from './workspace-files-runtime-capability.service'
 import { CollaborationService } from '../../collaboration/collaboration.service'
 import { AnalyticsRuntimeService } from '../../../../server/src/analytics/analytics-runtime.service'
@@ -611,6 +612,79 @@ describe('View domain operations', () => {
             expect(f.injected.require(ArtifactDraftsRuntimeCapability).publish).toBeUndefined()
             expect(() => Reflect.apply(handle.write, handle, [{}])).toThrow(ForbiddenException)
         })
+    })
+    it('limits published project previews to a scoped document status lookup during the read', async () => {
+        const docs = KnowledgebaseDocumentsRuntimeCapability
+        const f = fixture('documents', 'intake', [
+            allow(docs, 'getDocumentStatus', 'listDocuments', 'readSource', 'deleteDocuments')
+        ])
+        const execute = jest.fn()
+        const item = {
+            id: 'document',
+            knowledgebaseId: 'kb',
+            name: 'Demo.pdf',
+            mimeType: 'application/pdf',
+            filePath: 'files/Demo.pdf',
+            metadata: { secret: true }
+        }
+        const findAll = jest.fn().mockResolvedValue({ items: [item] })
+        f.root.register(
+            docs.id,
+            Object.assign(Object.create(KnowledgebaseDocumentsRuntimeService.prototype), {
+                commandBus: { execute },
+                documents: { findAll }
+            })
+        )
+        const view = {
+            restricted: true,
+            previewViewKey: 'documents__intake',
+            context: { ...context, hostState: { publicWorkbenchOnly: true, publicProjectId: 'project' } }
+        }
+        const active = jest.spyOn(projectReads, 'projectViewRead').mockReturnValue({
+            ...actor,
+            ownerId: 'owner',
+            assistantId: 'assistant',
+            assistantWorkspaceId: 'space',
+            projectId: 'project',
+            viewKey: view.previewViewKey,
+            readActions: []
+        })
+        try {
+            for (const operation of [ViewOperations.ReadData, 'file'] as const) {
+                await f.run({ ...view, operation }, async () => {
+                    const api = f.injected.require(docs)
+                    expect(Object.keys(api)).toEqual(['getDocumentStatus'])
+                    expect(() => api.getDocumentStatus({ documentIds: ['document'] })).toThrow(ForbiddenException)
+                    const input = { knowledgebaseId: 'kb', documentIds: ['document'] }
+                    const result = await api.getDocumentStatus(input)
+                    expect(result.documents[0].filePath).toBe(operation === 'file' ? item.filePath : undefined)
+                    expect(result.documents[0]).not.toHaveProperty('metadata')
+                    expect(findAll).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            where: expect.objectContaining({
+                                tenantId: actor.tenantId,
+                                organizationId: actor.organizationId,
+                                knowledgebaseId: 'kb',
+                                knowledgebase: expect.objectContaining({ workspaceId: 'space' })
+                            })
+                        })
+                    )
+                    findAll.mockResolvedValueOnce({ items: [] })
+                    await expect(api.getDocumentStatus(input)).rejects.toThrow(ForbiddenException)
+                    findAll.mockResolvedValueOnce({ items: [{ ...item, disabled: true }] })
+                    await expect(api.getDocumentStatus(input)).rejects.toThrow(ForbiddenException)
+                    expect(active).toHaveBeenCalledWith('project', view.previewViewKey)
+                })
+            }
+            expect(execute).not.toHaveBeenCalled()
+            for (const extra of [{ previewViewKey: undefined }, { isDraft: true }, action('save')]) {
+                f.run({ ...view, ...extra }, () => expect(f.injected.get(docs)).toBeUndefined())
+            }
+            active.mockReturnValue(null)
+            f.run(view, () => expect(f.injected.get(docs)).toBeUndefined())
+        } finally {
+            active.mockRestore()
+        }
     })
     it('does not turn a file action into a general write or delete grant', () => {
         const docs = KnowledgebaseDocumentsRuntimeCapability

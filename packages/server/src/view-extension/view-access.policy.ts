@@ -1,5 +1,10 @@
 import { ForbiddenException } from '@nestjs/common'
-import { UserType, type XpertExtensionViewManifest, type XpertViewHostContext } from '@xpert-ai/contracts'
+import {
+	SecretTokenBindingType,
+	UserType,
+	type XpertExtensionViewManifest,
+	type XpertViewHostContext
+} from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ViewHostTarget, ViewOperations } from './view-operations'
 import type { AuthorizationService } from '../authorization/authorization.service'
@@ -126,7 +131,15 @@ export function viewPermissionsAllowed(permissions?: string[], context?: XpertVi
 		return (
 			!!context &&
 			context.hostId === resourceId &&
-			params.hostType === context.hostType &&
+			// File preview routes resolve the assistant from the authorized session, without a host route parameter.
+			(decision.action === ViewOperations.ReadPreview
+				? params.hostType === undefined &&
+					context.hostType === 'agent' &&
+					decision.grant.role === 'visitor' &&
+					subject.clientSecretBindingType === SecretTokenBindingType.PUBLIC_WORKBENCH &&
+					subject.grantSource?.kind === 'project' &&
+					!!subject.grantSource.projectId
+				: params.hostType === context.hostType) &&
 			context.userId === subject.id &&
 			context.tenantId === subject.tenantId &&
 			(context.organizationId ?? null) === (subject.requestedOrganizationId ?? null) &&
