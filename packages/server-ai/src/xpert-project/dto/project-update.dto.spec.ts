@@ -19,6 +19,35 @@ describe('ProjectUpdateInputDTO', () => {
         )
     })
 
+    it('accepts a visibility mode only as a boolean at the protected top level', async () => {
+        const pipe = createProjectUpdateValidationPipe()
+        const input = {
+            isPublic: true,
+            publicWorkbenchOnly: true,
+            publicConversationHistory: true,
+            expectedPublicConversationHistory: false,
+            expectedIsPublic: false,
+            expectedPublicWorkbenchOnly: false
+        }
+        await expect(pipe.transform(input, metadata)).resolves.toMatchObject(input)
+        await expect(pipe.transform({ ...input, publicWorkbenchOnly: 'false' }, metadata)).rejects.toBeInstanceOf(
+            BadRequestException
+        )
+        for (const key of [
+            'expectedIsPublic',
+            'expectedPublicWorkbenchOnly',
+            'publicConversationHistory',
+            'expectedPublicConversationHistory'
+        ]) {
+            await expect(pipe.transform({ ...input, [key]: 'false' }, metadata)).rejects.toBeInstanceOf(
+                BadRequestException
+            )
+        }
+        await expect(
+            pipe.transform({ settings: { publicWorkbenchOnly: false, publicConversationHistory: true } }, metadata)
+        ).rejects.toBeInstanceOf(BadRequestException)
+    })
+
     it('rejects execution-specific Coding defaults in Project settings', async () => {
         await expect(
             createProjectUpdateValidationPipe().transform(

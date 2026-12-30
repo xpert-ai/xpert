@@ -5865,6 +5865,9 @@
       "ProjectUpdated": "Project updated"
     },
     "Xpert": {
+      "PublicWorkbenchOnly": "Limit anonymous visitors to project viewing",
+      "PublicWorkbenchHint": "Visitors can browse a linked public project. They cannot send messages, edit or run actions. Signed-in members keep their permissions.",
+      "PublicWorkbenchLink": "Member link. Use a linked public project URL for visitors.",
       "Workspace": {
         "ConfirmDelApplicationWorkspace": "This permanently deletes the dedicated workspace and its resources. The application will need initialization. Installations with business links will be archived. A new installation will not inherit these links. Use “Update application” for upgrades."
       },

@@ -10,6 +10,7 @@ import { assertAppPlatformUpload } from '../../shared/app-platform-resource-poli
 import { agentCapabilities } from '../../xpert/published-agent/agent-capabilities'
 import {
     AIPermissionsEnum,
+    SecretTokenBindingType,
     UserType,
     AGENT_PROFILE_TABS_SLOT,
     AGENT_WORKBENCH_SLOT,
@@ -121,6 +122,12 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
             return { mode: 'denied' }
         const { allowedSlots } = authorizeAgentViewHost(context.hostType, context.hostId)
         const scope = options?.runtimeScope
+        const visitor = RequestContext.currentApiPrincipal()
+        if (
+            visitor?.clientSecretBindingType === SecretTokenBindingType.PUBLIC_WORKBENCH &&
+            (visitor.grantSource?.kind !== 'project' || visitor.grantSource.projectId !== scope?.projectId)
+        )
+            throw new ForbiddenException()
         if (!scope?.projectId) return { mode: 'standard', allowedSlots }
         const projectId = scope.projectId
         const projectAccess = this.projectRuntimeAuthorization
@@ -143,7 +150,11 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
             )
                 throw new ForbiddenException()
             const { project } = await projectAccess.assertAllowed(projectId, context.hostId)
-            return { project, features: agentCapabilities(assistant, this.agentMiddlewareRegistry).features }
+            return {
+                project,
+                assistantWorkspaceId: assistant.workspaceId,
+                features: agentCapabilities(assistant, this.agentMiddlewareRegistry).features
+            }
         })
     }
 

@@ -35,6 +35,12 @@ export interface ViewBinding {
     retainDeniedWrites?: boolean
     /** Domain-specific argument binding runs inside the same lease as ordinary calls. */
     invoke?(scope: CapabilityScope, method: string, args: unknown[], call: (...args: unknown[]) => unknown): unknown
+    /** Restricted views can opt into one read method, checked on binding and on every call. */
+    restrictedRead?: {
+        method: string
+        allows(scope: CapabilityScope): boolean
+        invoke: NonNullable<ViewBinding['invoke']>
+    }
     download?: readonly string[]
     adapt?(scope: CapabilityScope, action: boolean): ViewSource | undefined
 }
@@ -63,13 +69,11 @@ function owns(namespace: string, id: string) {
 
 export function bindView(scope: CapabilityScope, domain: ViewBinding) {
     const { view, tenantId, organizationId, userId } = scope.chain[0]
-    if (
-        !view?.context ||
-        view.restricted ||
-        scope.chain.length !== 1 ||
-        (view.operation === ViewOperations.ReadEntry && !domain.entry)
-    )
+    if (!view?.context || scope.chain.length !== 1 || (view.operation === ViewOperations.ReadEntry && !domain.entry))
         return
+    const restricted = view.restricted ? domain.restrictedRead : undefined
+    if (view.restricted && !restricted?.allows(scope)) return
+    const binding = restricted ?? domain
     const provider = scope.parent.get<object>(scope.id)
     // Resource callbacks carry the resource provider's narrowed grant, not the outer plugin's grant.
     const grants = scope.permission ? [scope.permission] : scope.chain[0].runtimePermissions
@@ -81,7 +85,9 @@ export function bindView(scope: CapabilityScope, domain: ViewBinding) {
     const action =
         !!view.actionKey &&
         (view.operation === ViewOperations.ExecuteAction || view.operation === ViewOperations.ExecuteFileAction)
-    const allowed = [...authorizer.methods()]
+    const allowed = [...authorizer.methods()].filter(
+        ([name, method]) => !restricted || (name === restricted.method && method.access === 'read')
+    )
     const writable = (path: string) => action || (view.operation === 'file' && domain.download?.includes(path))
     if (!allowed.some(([path, method]) => method.access === 'read' || writable(path))) return
     const adapted = domain.adapt ? domain.adapt(scope, action) : { source: provider }
@@ -148,7 +154,8 @@ export function bindView(scope: CapabilityScope, domain: ViewBinding) {
         target[name] = guard((...args: unknown[]) => {
             authorizer.assertAllowed(path)
             const input = maxArgs === undefined ? args : args.slice(0, maxArgs)
-            if (domain.invoke) return domain.invoke(scope, path, input, call)
+            if (restricted && !restricted.allows(scope)) throw new ForbiddenException()
+            if (binding.invoke) return binding.invoke(scope, path, input, call)
             checkActor(input[0])
             return call(...input)
         })

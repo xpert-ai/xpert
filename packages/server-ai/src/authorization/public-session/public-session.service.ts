@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
-import { UserType } from '@xpert-ai/contracts'
+import { SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { SecretTokenService, UserService } from '@xpert-ai/server-core'
 import { randomBytes } from 'node:crypto'
 import type { Request, Response } from 'express'
@@ -11,6 +11,8 @@ type PublishedTarget = {
     id: string
     tenantId: string
     organizationId: string | null
+    /** Resolved only after checking the published Assistant and its Project binding. */
+    workbench?: { projectId: string }
     visitor(): { thirdPartyId: string; username: string }
 }
 
@@ -33,7 +35,9 @@ export class PublicSessionService {
         if (!Object.hasOwn(publicSessionPolicies, source.kind)) throw new ForbiddenException()
         const policy = publicSessionPolicies[source.kind]
         const target = await this.resolveTarget(request, response, source)
-        const { id, tenantId, organizationId } = target
+        const { id, tenantId, organizationId, workbench } = target
+        if (workbench && (source.kind !== 'assistant' || !organizationId || !workbench.projectId?.trim()))
+            throw new ForbiddenException()
         const visitor = await this.users.ensureCommunicationUser({ ...target.visitor(), tenantId })
         if (
             !visitor?.id ||
@@ -51,7 +55,9 @@ export class PublicSessionService {
             tenantId,
             organizationId,
             createdById: visitor.id,
-            type: policy.binding,
+            // Share the Assistant's rate limits, but never issue a chat credential for a workbench.
+            type: workbench ? SecretTokenBindingType.PUBLIC_WORKBENCH : policy.binding,
+            ...(workbench && { grantSource: { kind: 'project' as const, projectId: workbench.projectId } }),
             token,
             validUntil
         })
@@ -59,6 +65,7 @@ export class PublicSessionService {
             credential: { client_secret: token, expires_at: validUntil },
             id,
             organizationId,
+            ...(workbench && { publicProjectId: workbench.projectId }),
             expiresAfter
         }
     }

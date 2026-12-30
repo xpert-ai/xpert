@@ -7,6 +7,7 @@ import { Repository } from 'typeorm'
 import { ProjectAssistantRuntimeAccess, ProjectOperations } from './project.policy'
 import { XpertProject } from '../xpert-project/entities/project.entity'
 import { XpertProjectAccessService, type XpertProjectAccess } from '../xpert-project/services/project-access.service'
+import { publicAssistantProjectQuery } from '../xpert-project/services/project-list-query'
 
 /**
  * Resolves and authorizes the project scope used by Assistant runtime discovery.
@@ -66,14 +67,8 @@ export class ProjectAssistantRuntimeAuthorizationService {
         )
             throw new ForbiddenException()
 
-        const project = await this.projects
-            .createQueryBuilder('project')
-            .innerJoin('project.xperts', 'linkedXpert', 'linkedXpert.id = :assistantId', { assistantId })
-            .where('project.id = :projectId', { projectId })
-            .andWhere('project.tenantId = :tenantId', { tenantId })
-            .andWhere('project.organizationId = :organizationId', { organizationId })
-            .andWhere('project.isPublic = :isPublic', { isPublic: true })
-            .andWhere("project.status = 'active'")
+        const project = await publicAssistantProjectQuery(this.projects, { tenantId, organizationId, assistantId })
+            .andWhere('project.id = :projectId', { projectId })
             .getOne()
         if (!project) throw new ForbiddenException()
         return { project, role: 'assistant' }

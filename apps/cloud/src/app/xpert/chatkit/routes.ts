@@ -20,6 +20,12 @@ export const routes: Routes = [
     }
   },
   {
+    path: 'x/:name/p/:projectId',
+    component: PublicChatkitComponent,
+    data: { title: 'ChatKit Project' },
+    canActivate: [authGuard]
+  },
+  {
     path: 'x/:name/c/:id',
     component: PublicChatkitComponent,
     data: {

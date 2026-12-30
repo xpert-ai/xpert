@@ -19,6 +19,7 @@ import {
     XpertRestoreArchivedCommand
 } from '../commands'
 import { XpertDraftDslDTO } from '../dto'
+import { checkChatAppRevision, chatAppRevision } from '../chat-app/chat-app-update'
 import { checkDraftRevision, draftRevision } from '../shared/draft-revision'
 import { XpertService } from '../xpert.service'
 
@@ -35,7 +36,16 @@ export const managementRequest = z.discriminatedUnion('op', [
     z.object({ op: z.literal('copyKey'), id: keyId }).strict(),
     z.object({ op: z.literal('preview') }).strict(),
     z.object({ op: z.literal('docs'), chinese: z.boolean() }).strict(),
-    z.object({ op: z.literal('web'), revision, enabled: z.boolean(), public: z.boolean(), dingtalk: channel }).strict(),
+    z
+        .object({
+            op: z.literal('web'),
+            revision,
+            enabled: z.boolean(),
+            public: z.boolean(),
+            publicWorkbenchOnly: z.boolean().optional(),
+            dingtalk: channel
+        })
+        .strict(),
     z.object({ op: z.literal('api'), revision, enabled: z.boolean() }).strict(),
     z
         .object({
@@ -100,7 +110,7 @@ export class AssistantSettingsManagementService {
         const ding = row.app?.channels?.dingtalk
         const organizationId = row.organizationId
         const common = {
-            revision: draftRevision(row),
+            revision: section === 'web' ? chatAppRevision(row) : draftRevision(row),
             published,
             slug: row.slug,
             name: row.name,
@@ -112,6 +122,7 @@ export class AssistantSettingsManagementService {
                 ...common,
                 enabled: !!row.app?.enabled,
                 public: !!row.app?.public,
+                publicWorkbenchOnly: row.app?.publicWorkbenchOnly === true,
                 dingtalk: { enabled: !!ding?.enabled, integrationId: ding?.integrationId ?? null },
                 bindings: await this.bindings(organizationId)
             }
@@ -199,7 +210,8 @@ export class AssistantSettingsManagementService {
             await this.commands.execute(new XpertDeleteCommand(id))
             return { deleted: true as const }
         }
-        checkDraftRevision(row, input.revision)
+        if (input.op === 'web') checkChatAppRevision(row, input.revision)
+        else checkDraftRevision(row, input.revision)
         if (row.options?.pendingPublication) throw new ConflictException()
         if (input.op === 'duplicate') {
             const dto = await this.commands.execute<XpertExportCommand, XpertDraftDslDTO>(
@@ -254,6 +266,7 @@ export class AssistantSettingsManagementService {
                 ...row.app,
                 enabled,
                 public: exposed,
+                ...(input.publicWorkbenchOnly !== undefined && { publicWorkbenchOnly: input.publicWorkbenchOnly }),
                 channels: {
                     ...row.app?.channels,
                     dingtalk: {
@@ -262,7 +275,7 @@ export class AssistantSettingsManagementService {
                     }
                 }
             }
-            await this.assistants.updateXpert(id, { app })
+            await this.assistants.updateXpert(id, { app }, input.revision)
         } else {
             await this.assistants.updateXpert(id, { api: { ...row.api, disabled: !input.enabled } })
         }

@@ -72,6 +72,11 @@ export interface ProjectConfigurationOverview {
   name: string
   /** Current Project visibility. Only the owner can change this value. */
   isPublic: boolean
+  publicWorkbenchOnly?: boolean
+  /** Explicit consent to share linked Assistant conversations and task summaries in the public Workbench. */
+  publicConversationHistory?: boolean
+  /** True only when this identity may change visibility. The host rechecks permission at save time. */
+  canChangeVisibility?: boolean
   /** Project lifecycle status used to determine whether public access can be enabled. */
   status: ProjectConfigurationProjectStatus
   userId: string

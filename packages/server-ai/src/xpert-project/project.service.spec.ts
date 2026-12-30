@@ -26,6 +26,27 @@ describe('XpertProjectService collaboration access', () => {
         jest.clearAllMocks()
     })
 
+    it('requires an owner-checked public visibility update to switch workbench-only sharing', async () => {
+        const project = Object.assign(new XpertProject(), { id: 'p', isPublic: false, settings: { mode: 'plan' } })
+        const update = jest.fn().mockResolvedValue({ affected: 1 })
+        const assertCanChangeVisibility = jest.fn().mockResolvedValue({ id: 'p', ownerId: 'owner' })
+        const service = createService({ update } as never, { assertCanChangeVisibility } as never)
+        jest.spyOn(service, 'findOne').mockResolvedValue(project)
+        await expect(service.update('p', { publicWorkbenchOnly: false })).rejects.toThrow()
+        expect(update).not.toHaveBeenCalled()
+        await service.update('p', {
+            isPublic: true,
+            publicWorkbenchOnly: true,
+            expectedIsPublic: false,
+            expectedPublicWorkbenchOnly: false
+        })
+        expect(assertCanChangeVisibility).toHaveBeenCalledWith('p', true)
+        expect(update).toHaveBeenCalledWith(expect.objectContaining({ id: 'p', ownerId: 'owner' }), {
+            isPublic: true,
+            settings: { mode: 'plan', publicWorkbenchOnly: true }
+        })
+    })
+
     it('cannot restore a revoked share when an editor saves a stale description', async () => {
         const identity = { id: 'p', tenantId: 't', organizationId: 'o', ownerId: 'owner', status: 'active' }
         const project = Object.assign(new XpertProject(), identity, { isPublic: true })
@@ -81,6 +102,7 @@ describe('XpertProjectService collaboration access', () => {
                 organizationId: { type: String },
                 status: { type: String },
                 isPublic: { type: Boolean, default: false },
+                settings: { type: 'json', nullable: true },
                 description: { type: String }
             }
         })
@@ -112,6 +134,67 @@ describe('XpertProjectService collaboration access', () => {
                 description: 'edited',
                 isPublic: false
             })
+            const previous = await service.update('p', { settings: { mode: 'plan' } })
+            await service.update('p', {
+                isPublic: true,
+                publicWorkbenchOnly: true,
+                expectedIsPublic: false,
+                expectedPublicWorkbenchOnly: false
+            })
+            find.mockResolvedValueOnce(previous)
+            await expect(service.update('p', { settings: { mode: '' } })).rejects.toThrow('Forbidden')
+            expect((await repository.findOneByOrFail({ id: 'p' })).settings).toMatchObject({
+                mode: 'plan',
+                publicWorkbenchOnly: true
+            })
+            // The owner closes sharing after the service has read its original snapshot.
+            const beforeClose = await service.findOne('p')
+            await service.update('p', { isPublic: false })
+            const oldDialog = {
+                isPublic: true,
+                publicWorkbenchOnly: false,
+                expectedIsPublic: true,
+                expectedPublicWorkbenchOnly: true
+            }
+            find.mockResolvedValueOnce(beforeClose)
+            await expect(service.update('p', oldDialog)).rejects.toMatchObject({ status: 409 })
+            // A second submit starts after the owner has already closed sharing.
+            await expect(service.update('p', oldDialog)).rejects.toMatchObject({ status: 409 })
+            await expect(
+                service.update('p', { ...oldDialog, expectedIsPublic: false, expectedPublicWorkbenchOnly: false })
+            ).rejects.toMatchObject({ status: 409 })
+            await expect(service.update('p', { isPublic: true, publicWorkbenchOnly: false })).rejects.toMatchObject({
+                status: 400
+            })
+            await expect(
+                service.update('p', { ...oldDialog, expectedPublicWorkbenchOnly: undefined })
+            ).rejects.toMatchObject({ status: 400 })
+            expect(await repository.findOneByOrFail({ id: 'p' })).toMatchObject({
+                isPublic: false,
+                settings: { mode: 'plan', publicWorkbenchOnly: true }
+            })
+            const shareHistory = {
+                isPublic: true,
+                publicWorkbenchOnly: true,
+                publicConversationHistory: true,
+                expectedIsPublic: false,
+                expectedPublicWorkbenchOnly: true,
+                expectedPublicConversationHistory: false
+            }
+            const shared = await service.update('p', shareHistory)
+            expect(shared.settings).toMatchObject({ mode: 'plan', publicConversationHistory: true })
+            await expect(service.update('p', { ...shareHistory, expectedIsPublic: true })).rejects.toMatchObject({
+                status: 409
+            })
+            await service.update('p', { isPublic: false })
+            find.mockResolvedValueOnce(shared)
+            await expect(service.update('p', { settings: { mode: '' } })).rejects.toThrow('Forbidden')
+            await service.update('p', { isPublic: true })
+            expect(await repository.findOneByOrFail({ id: 'p' })).toMatchObject({
+                isPublic: true,
+                settings: { mode: 'plan', publicWorkbenchOnly: true, publicConversationHistory: false }
+            })
+            await service.update('p', { isPublic: false })
             await repository.update({ id: 'p' }, { ownerId: 'changed' })
             await expect(service.update('p', { isPublic: true })).rejects.toThrow('Forbidden')
         } finally {
@@ -199,6 +282,10 @@ describe('XpertProjectService collaboration access', () => {
             getAccessiblePublishedXpert: jest.fn(async (id: string) => (id === legacy.id ? legacy : current))
         }
         const bindingService = {
+            changeMembers: (
+                _id: string,
+                change: (row: XpertProject, manager: Partial<EntityManager>) => Promise<XpertProject>
+            ) => change(project, { getRepository: jest.fn().mockReturnValue(repository) }),
             resolveCurrent: jest.fn().mockResolvedValue(current),
             normalize: jest.fn(async (entity: XpertProject) => entity),
             contains: jest.fn().mockReturnValue(false)
@@ -214,7 +301,11 @@ describe('XpertProjectService collaboration access', () => {
         await expect(service.addXpert(project.id, legacy.id)).resolves.toBe(project)
 
         expect(project.xperts).toEqual([current])
-        expect(repository.save).toHaveBeenCalledWith({ id: project.id, xperts: project.xperts })
+        expect(repository.save).toHaveBeenCalledWith({
+            id: project.id,
+            xperts: project.xperts,
+            updatedAt: expect.any(Date)
+        })
     })
 
     it('rechecks manager authority and catalog visibility before binding an expert through an Assistant view', async () => {
@@ -259,10 +350,14 @@ describe('XpertProjectService collaboration access', () => {
         const pauseSchedules = jest.fn()
         const repository = {
             save: jest.fn(async (entity: XpertProject) => entity),
-            manager: { getRepository: () => ({ update: pauseSchedules }) }
+            update: pauseSchedules
         }
         const accessService = { assertCanManage: jest.fn().mockResolvedValue({ project }) }
         const bindingService = {
+            changeMembers: (
+                _id: string,
+                change: (row: XpertProject, manager: Partial<EntityManager>) => Promise<XpertProject>
+            ) => change(project, { getRepository: jest.fn().mockReturnValue(repository) }),
             resolveCurrentById: jest.fn().mockResolvedValue({ id: 'xpert-current' }),
             isSameXpert: jest.fn().mockReturnValue(true)
         }

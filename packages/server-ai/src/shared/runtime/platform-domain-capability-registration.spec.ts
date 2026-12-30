@@ -7,6 +7,7 @@ jest.mock('../../execution-control/execution-control-evidence.service', () => ({
 import { unknownExecutionControl } from '@xpert-ai/contracts'
 jest.mock('../../xpert-project/services/conversation-project.service', () => ({ ConversationProjectService: class {} }))
 jest.mock('../../knowledgebase/management/knowledgebase.service', () => ({ KnowledgebaseService: class {} }))
+jest.mock('../../knowledge-document/document.service', () => ({ KnowledgeDocumentService: class {} }))
 jest.mock('../../knowledgebase/tenant-library/tenant-library-access.service', () => ({
     TenantLibraryAccessService: class {}
 }))
@@ -29,6 +30,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
     }
 }))
 jest.mock('@xpert-ai/server-core', () => ({
+    ...jest.requireActual('../../../../server/src/plugin/plugin-caller'),
     ...jest.requireActual('../../../../server/src/plugin/capability-method'),
     ...jest.requireActual('../../../../server/src/plugin/types')
 }))

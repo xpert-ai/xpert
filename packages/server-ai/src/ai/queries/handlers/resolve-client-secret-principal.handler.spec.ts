@@ -5,6 +5,7 @@ import { ResolveClientSecretPrincipalQuery, UserService } from '@xpert-ai/server
 import { DataSource } from 'typeorm'
 import { verifiedCredentialBinding } from '../../../../../server/src/secret-token/verified-credential-binding'
 import { ResolvePublicProjectQuery } from '../../../xpert-project/queries/index'
+import * as published from '../../../xpert/published-access/chat-app-access'
 import { ResolveClientSecretPrincipalHandler } from './resolve-client-secret-principal.handler'
 
 const scope = { tenantId: 'tenant', organizationId: 'org', projectId: 'project' }
@@ -36,6 +37,7 @@ describe('client secret principal resolution through CQRS', () => {
         bus = app.get(QueryBus)
     })
     afterAll(async () => app?.close())
+    afterEach(() => jest.restoreAllMocks())
     beforeEach(() => {
         lookup.mockReset().mockResolvedValue(scope)
         users.findOneByIdWithinTenant.mockReset().mockResolvedValue({
@@ -45,15 +47,16 @@ describe('client secret principal resolution through CQRS', () => {
         })
     })
 
-    function resolve(organizationId: string | null = scope.organizationId) {
+    function resolve(organizationId: string | null = scope.organizationId, workbench = false) {
         const binding = verifiedCredentialBinding({
             id: 'test-credential',
-            type: SecretTokenBindingType.PUBLIC,
+            type: workbench ? SecretTokenBindingType.PUBLIC_WORKBENCH : SecretTokenBindingType.PUBLIC,
             token: 'not-forwarded',
             tenantId: scope.tenantId,
             organizationId,
             createdById: visitor.id,
-            entityId: scope.projectId,
+            entityId: workbench ? 'assistant' : scope.projectId,
+            ...(workbench && { grantSource: { kind: 'project' as const, projectId: scope.projectId } }),
             validUntil: new Date(Date.now() + 60_000)
         })
         return bus.execute(new ResolveClientSecretPrincipalQuery(binding))
@@ -87,6 +90,21 @@ describe('client secret principal resolution through CQRS', () => {
         lookup.mockResolvedValueOnce({ ...scope, ...change })
         await expect(resolve()).resolves.toBeNull()
         expect(users.findOneByIdWithinTenant).not.toHaveBeenCalled()
+    })
+
+    it('keeps only the visitor identity, bound Assistant and project grant for a workbench', async () => {
+        jest.spyOn(published, 'hasPublicChatApp').mockResolvedValue(true)
+        const result = await resolve(scope.organizationId, true)
+        expect(result).toMatchObject({
+            ...visitor,
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC_WORKBENCH,
+            resourceScope: { kind: 'assistant', xpertId: 'assistant' },
+            grantSource: { kind: 'project', projectId: scope.projectId }
+        })
+        for (const key of ['role', 'employee', 'apiKey', 'token', 'ownerUserId', 'requestedUserId'])
+            expect(result).not.toHaveProperty(key)
+        users.findOneByIdWithinTenant.mockResolvedValueOnce({ ...visitor, type: UserType.USER })
+        await expect(resolve(scope.organizationId, true)).resolves.toBeNull()
     })
 
     it('requires an organization and a visitor account', async () => {

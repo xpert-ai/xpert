@@ -11493,6 +11493,9 @@
       }
     },
     "Xpert": {
+      "PublicWorkbenchOnly": "匿名访客仅可浏览项目",
+      "PublicWorkbenchHint": "访客只能浏览已绑定的公开项目，不能发消息、编辑或执行操作。成员登录后保留原权限。",
+      "PublicWorkbenchLink": "此链接供成员登录使用。对外展示请用已绑定的公开项目链接。",
       "QuickCapabilities": {
         "Title": "Assistant 能力",
         "Unavailable": "所选能力已不可用，请重新加载后选择。",

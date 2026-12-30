@@ -15,6 +15,7 @@ import { ApiKeyService, IntegrationService } from '@xpert-ai/server-core'
 import { XpertPrincipalService } from '../assistant-principal/index'
 import { XpertService } from '../xpert.service'
 import { XpertDraftDslDTO } from '../dto'
+import { chatAppRevision } from '../chat-app/chat-app-update'
 import { draftRevision } from '../shared/draft-revision'
 import { AssistantSettingsManagementService, managementRequest } from './management.service'
 import { AssistantSettingsViewProvider } from './settings.provider'
@@ -66,7 +67,7 @@ describe('signed-in assistant settings management', () => {
     const commands = { execute: jest.fn() }
     const channel = {
         op: 'web' as const,
-        revision,
+        revision: chatAppRevision(row),
         enabled: true,
         public: true,
         dingtalk: { enabled: true, integrationId: binding }
@@ -170,6 +171,7 @@ describe('signed-in assistant settings management', () => {
         for (const input of [
             { ...channel, assistantId: id },
             { ...channel, public: 1 },
+            { ...channel, publicWorkbenchOnly: 'false' },
             { op: 'import', revision, content: 'x'.repeat(2 * 1024 * 1024 + 1) },
             { op: 'keys', assistantId: id },
             { op: 'revoke', id: 'other' },
@@ -179,11 +181,54 @@ describe('signed-in assistant settings management', () => {
             expect(managementRequest.safeParse(input).success).toBe(false)
         }
     })
+    it('rejects an old web window even when a later save restored the original timestamp', async () => {
+        const before = await service.status(ctx, 'web')
+        assistants.findOneByIdWithinTenant.mockResolvedValue({
+            ...row,
+            app: { ...row.app, publicWorkbenchOnly: true }
+        })
+        await expect(
+            service.execute(ctx, {
+                ...channel,
+                publicWorkbenchOnly: false,
+                revision: before.data.revision
+            })
+        ).rejects.toBeInstanceOf(ConflictException)
+        expect(assistants.updateXpert).not.toHaveBeenCalled()
+    })
+    it('exposes and saves display-only publishing, preserving it when an older web editor changes another field', async () => {
+        const input = { ...channel, publicWorkbenchOnly: true }
+        expect(managementRequest.safeParse(input).success).toBe(true)
+        await service.execute(ctx, input)
+        expect(assistants.updateXpert).toHaveBeenCalledWith(
+            id,
+            {
+                app: expect.objectContaining({ public: true, publicWorkbenchOnly: true })
+            },
+            channel.revision
+        )
+        const saved = { ...row, app: { ...row.app, public: true, publicWorkbenchOnly: true } }
+        assistants.findOneByIdWithinTenant.mockResolvedValue(saved)
+        const { data } = await service.status(ctx, 'web')
+        expect(data).toMatchObject({ public: true, publicWorkbenchOnly: true })
+        await service.execute(ctx, { ...channel, revision: data.revision })
+        expect(assistants.updateXpert).toHaveBeenLastCalledWith(
+            id,
+            {
+                app: expect.objectContaining({ publicWorkbenchOnly: true })
+            },
+            data.revision
+        )
+    })
     it('writes the selected channel only and provisions its principal through the existing service', async () => {
         await service.execute(ctx, channel)
-        expect(assistants.updateXpert).toHaveBeenCalledWith(id, {
-            app: { enabled: true, public: true, channels: { dingtalk: channel.dingtalk } }
-        })
+        expect(assistants.updateXpert).toHaveBeenCalledWith(
+            id,
+            {
+                app: { enabled: true, public: true, channels: { dingtalk: channel.dingtalk } }
+            },
+            channel.revision
+        )
         expect(principals.ensurePrincipalUser).toHaveBeenCalledWith(row)
         await service.execute(ctx, { op: 'api', enabled: false, revision })
         expect(assistants.updateXpert).toHaveBeenLastCalledWith(id, { api: { disabled: true } })

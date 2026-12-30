@@ -9,7 +9,10 @@ import {
 
 export type PublicVisitor = IApiPrincipal & {
 	principalType: 'client_secret'
-	clientSecretBindingType: SecretTokenBindingType.PUBLIC | SecretTokenBindingType.PUBLIC_XPERT
+	clientSecretBindingType:
+		| SecretTokenBindingType.PUBLIC
+		| SecretTokenBindingType.PUBLIC_XPERT
+		| SecretTokenBindingType.PUBLIC_WORKBENCH
 }
 
 function hasPublicBinding(user?: IUser | null): boolean {
@@ -17,6 +20,7 @@ function hasPublicBinding(user?: IUser | null): boolean {
 		!!user &&
 		'clientSecretBindingType' in user &&
 		(user.clientSecretBindingType === SecretTokenBindingType.PUBLIC ||
+			user.clientSecretBindingType === SecretTokenBindingType.PUBLIC_WORKBENCH ||
 			user.clientSecretBindingType === SecretTokenBindingType.PUBLIC_XPERT)
 	)
 }

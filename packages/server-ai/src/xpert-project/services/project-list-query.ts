@@ -26,16 +26,29 @@ export type AvailableProject = XpertProject & {
 }
 
 /** Add classification and literal-text search predicates to an already access-scoped query. */
-export function applyProjectListFilter(query: SelectQueryBuilder<XpertProject>, filter: XpertProjectListFilter) {
+export function applyProjectListFilter(
+    query: SelectQueryBuilder<XpertProject>,
+    filter: XpertProjectListFilter,
+    directory: 'member' | 'public' = 'member'
+) {
+    // A workbench-only project is discoverable by name. Hidden fields must not be searchable.
+    const detailsVisible = "(project.settings ->> 'publicWorkbenchOnly') IS DISTINCT FROM 'true'"
+    if (directory === 'public' && (filter.applicationKey || filter.projectTypeKey || filter.unclassified))
+        query.andWhere(detailsVisible)
     if (filter.applicationKey)
         query.andWhere('project.applicationKey = :applicationKey', { applicationKey: filter.applicationKey })
     if (filter.projectTypeKey)
         query.andWhere('project.projectTypeKey = :projectTypeKey', { projectTypeKey: filter.projectTypeKey })
     if (filter.unclassified) query.andWhere('project.applicationKey IS NULL AND project.projectTypeKey IS NULL')
-    if (filter.search?.trim())
-        query.andWhere('(project.name ILIKE :projectSearch OR project.description ILIKE :projectSearch)', {
+    if (filter.search?.trim()) {
+        const description =
+            directory === 'public'
+                ? `(${detailsVisible} AND project.description ILIKE :projectSearch)`
+                : 'project.description ILIKE :projectSearch'
+        query.andWhere(`(project.name ILIKE :projectSearch OR ${description})`, {
             projectSearch: `%${filter.search.trim().replace(/[\\%_]/g, '\\$&')}%`
         })
+    }
 }
 
 /** Page owned or actively joined Projects in the request's tenant and organization. */
@@ -240,7 +253,20 @@ export async function findAvailableProjects(
     return { items, total }
 }
 
-/** Page only active, public Projects bound to the exact Assistant in a PUBLIC Assistant credential. */
+/** Link resolution, directory reads and runtime authorization must agree on the exact published Assistant. */
+export function publicAssistantProjectQuery(
+    repository: Repository<XpertProject>,
+    { tenantId, organizationId, assistantId }: { tenantId: string; organizationId: string; assistantId: string }
+) {
+    return repository
+        .createQueryBuilder('project')
+        .innerJoin('project.xperts', 'linkedXpert', 'linkedXpert.id = :assistantId', { assistantId })
+        .where('project.tenantId = :tenantId', { tenantId })
+        .andWhere('project.organizationId = :organizationId', { organizationId })
+        .andWhere('project.isPublic = :isPublic', { isPublic: true })
+        .andWhere("project.status = 'active'")
+}
+
 export async function findPublicAssistantProjects(
     repository: Repository<XpertProject>,
     xpert: IXpert,
@@ -250,14 +276,11 @@ export async function findPublicAssistantProjects(
     const organizationId = RequestContext.getOrganizationId()
     if (!tenantId || !organizationId) return { items: [], total: 0 }
 
-    const query = repository
-        .createQueryBuilder('project')
-        .innerJoin('project.xperts', 'linkedXpert', 'linkedXpert.id = :linkedXpertId', {
-            linkedXpertId: xpert.id
-        })
+    const query = publicAssistantProjectQuery(repository, { tenantId, organizationId, assistantId: xpert.id })
         .select([
             'project.id',
             'project.name',
+            'project.settings',
             'project.description',
             'project.avatar',
             'project.applicationKey',
@@ -265,15 +288,27 @@ export async function findPublicAssistantProjects(
             'project.projectTypeSnapshot',
             'project.updatedAt'
         ])
-        .where('project.tenantId = :tenantId', { tenantId })
-        .andWhere('project.organizationId = :organizationId', { organizationId })
-        .andWhere('project.isPublic = :isPublic', { isPublic: true })
-        .andWhere("project.status = 'active'")
         .orderBy({ 'project.updatedAt': 'DESC', 'project.id': 'DESC' })
 
-    applyProjectListFilter(query, input.filter ?? {})
+    applyProjectListFilter(query, input.filter ?? {}, 'public')
     query.skip(Math.max(input.skip ?? 0, 0)).take(Math.min(Math.max(input.take ?? 25, 1), 100))
-    const [items, total] = await query.getManyAndCount()
+    const [projects, total] = await query.getManyAndCount()
+    const items = projects.map(
+        ({
+            id,
+            name,
+            settings,
+            description,
+            avatar,
+            applicationKey,
+            projectTypeKey,
+            projectTypeSnapshot,
+            updatedAt
+        }) =>
+            settings?.publicWorkbenchOnly === true
+                ? { id, name }
+                : { id, name, description, avatar, applicationKey, projectTypeKey, projectTypeSnapshot, updatedAt }
+    )
     return { items, total }
 }
 

@@ -1,6 +1,7 @@
 import { dataSourceView } from '@xpert-ai/server-core'
 import { contentResourcesView, contentEditorsView } from './content-resource/view-content-bindings'
 import { workspaceFilesView } from './shared/runtime/workspace-files-view'
+import { knowledgebaseDocumentsView } from './knowledgebase/runtime/knowledgebase-documents-view'
 import { collaborationView } from './collaboration/resource-collaboration'
 import {
     AssistantMiddlewareAccessRuntimeCapability,
@@ -57,7 +58,7 @@ export function hostCapabilityBindings(catalog = new CodingToolCatalogBinding())
             [ArtifactsRuntimeCapability],
             [AssistantTaskRuntimeCapability],
             [KnowledgebaseRuntimeCapability],
-            [KnowledgebaseDocumentsRuntimeCapability],
+            [KnowledgebaseDocumentsRuntimeCapability, knowledgebaseDocumentsView],
             [KnowledgebaseProvisioningRuntimeCapability],
             [KnowledgeGraphRuntimeCapability],
             [EvolutionRuntimeCapability],

@@ -20,7 +20,7 @@ import {
 } from '../../../authorization/project-configuration-access'
 import type { ConfigurationWrite } from '../../services/project-action.policy'
 import { configurationSummary } from './project-configuration-summary'
-import { XpertProjectAccessService } from '../../services/project-access.service'
+import { XpertProjectAccessService, canChangeProjectVisibility } from '../../services/project-access.service'
 import { XpertProjectContentService } from '../../services/project-content.service'
 import { XpertProjectMembershipService } from '../../services/project-membership.service'
 import { ProjectConfigurationService } from '../project-configuration.service'
@@ -104,6 +104,9 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
             projectId,
             name: project.name,
             isPublic: project.isPublic,
+            publicWorkbenchOnly: project.settings?.publicWorkbenchOnly === true,
+            publicConversationHistory: project.settings?.publicConversationHistory === true,
+            canChangeVisibility: permissions.isOwner && canChangeProjectVisibility(project, !project.isPublic),
             status: project.status ?? 'active',
             userId: actor.userId,
             ...permissions,
@@ -174,7 +177,14 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         input: Parameters<ProjectConfigurationApi['updateVisibility']>[1]
     ): ReturnType<ProjectConfigurationApi['updateVisibility']> {
         const { projectId } = await this.resolve(scope, 'visibility')
-        await this.projects.update(projectId, { isPublic: input.isPublic })
+        await this.projects.update(projectId, {
+            isPublic: input.isPublic,
+            publicWorkbenchOnly: input.publicWorkbenchOnly,
+            expectedIsPublic: input.expectedIsPublic,
+            expectedPublicWorkbenchOnly: input.expectedPublicWorkbenchOnly,
+            publicConversationHistory: input.publicConversationHistory,
+            expectedPublicConversationHistory: input.expectedPublicConversationHistory
+        })
     }
     @CapabilityMethod({ access: 'read' })
     async listAvailableAssistants(

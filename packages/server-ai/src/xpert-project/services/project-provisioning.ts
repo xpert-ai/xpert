@@ -91,24 +91,48 @@ export async function ensureProject(
             [xpert]
         )
     } else if (lifecycle === 'managed') {
-        // Reconcile a conversation-created name once. Subsequent provisioning
-        // must preserve user naming, including changes before the first ensure.
-        const bootstrap = project.settings?.conversationBootstrap
-        const entityManaged = project.projectTypeSnapshot?.binding.kind === 'entity'
-        if (entityManaged || !bootstrap || (!bootstrap.nameResolved && project.name === bootstrap.initialName))
+        if (project.settings?.conversationBootstrap) {
+            // Type validation may have awaited a provider. Merge the bootstrap flag with the
+            // current owner settings under a row lock, never the pre-validation snapshot.
+            const current = await store.repository.manager.transaction(async (manager) => {
+                const repository = manager.getRepository(XpertProject)
+                const locked = await repository.findOne({
+                    where: {
+                        id: projectId,
+                        tenantId: user.tenantId,
+                        organizationId: organizationId ?? IsNull(),
+                        ownerId: user.id
+                    },
+                    loadEagerRelations: false,
+                    lock: { mode: 'pessimistic_write' }
+                })
+                const bootstrap = locked?.settings?.conversationBootstrap
+                if (!locked || !bootstrap) throw new ConflictException(t('server-ai:Error.ProjectManagedStateConflict'))
+                if (
+                    locked.projectTypeSnapshot?.binding.kind === 'entity' ||
+                    (!bootstrap.nameResolved && locked.name === bootstrap.initialName)
+                ) {
+                    locked.name = name
+                }
+                locked.status = input.status
+                const resolveName = !bootstrap.nameResolved
+                bootstrap.nameResolved = true
+                await repository.save({
+                    id: locked.id,
+                    name: locked.name,
+                    status: locked.status,
+                    ...(resolveName && { settings: locked.settings })
+                })
+                return locked
+            })
+            current.xperts = project.xperts
+            project = current
+        } else {
+            // Keep the authorized scope for initialization. Never save a loaded relation snapshot.
             project.name = name
-        if (bootstrap) bootstrap.nameResolved = true
-        project.status = input.status
-        // Never save a loaded relation snapshot: a concurrent explicit removal
-        // must not be restored by business metadata synchronization.
-        const metadata = {
-            id: project.id,
-            name: project.name,
-            status: project.status,
-            ...(bootstrap ? { settings: project.settings } : {})
+            project.status = input.status
+            await store.repository.save({ id: project.id, name, status: project.status })
         }
-        // A partial save can return null for omitted scope columns. Keep the authorized project for initialization.
-        await store.repository.save(metadata)
     }
 
     // A prior attempt may have persisted the row before content initialization failed.

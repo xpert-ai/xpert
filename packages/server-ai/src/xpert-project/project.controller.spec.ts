@@ -122,6 +122,7 @@ describe('XpertProjectController collaboration endpoints', () => {
         expect(available.total).toBe(5)
         expect(mine.total).toBe(5)
         for (const output of [available.items[0], mine.items[0], detail]) {
+            if (!('xperts' in output)) throw new Error('Expected the member-facing Project response')
             expect(output).toMatchObject({
                 id: 'project',
                 name: 'Bid project',

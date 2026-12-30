@@ -104,7 +104,17 @@ export class PublicChatkitComponent {
   })
 
   readonly identifier = computed(() => this.#paramMap().get('name'))
-  readonly threadId = computed(() => this.#paramMap().get('id'))
+  readonly publicProjectId = computed(() => this.#paramMap().get('projectId'))
+  readonly publicProject = computed(() => {
+    const value = this.#routeData()?.['xpert']
+    if (!this.publicProjectId() || !isRoutedXpert(value) || !value.app?.public) return null
+    return value.publicProject?.id === this.publicProjectId() ? value.publicProject : null
+  })
+  readonly threadId = computed(() => (this.publicProjectId() ? null : this.#paramMap().get('id')))
+  readonly publicChat = computed(
+    () =>
+      this.xpert()?.app?.public === true && this.xpert()?.app?.publicWorkbenchOnly !== true && !this.publicProjectId()
+  )
   readonly channel = computed(() => (this.#routeData()?.['channel'] === 'enterprise-h5' ? 'enterprise-h5' : 'web'))
   readonly platform = computed(() =>
     this.channel() === 'enterprise-h5' ? resolveEnterpriseH5Platform(this.#paramMap().get('platform')) : null
@@ -118,7 +128,7 @@ export class PublicChatkitComponent {
   })
   readonly title = computed(() => {
     const xpert = this.xpert()
-    return xpert?.title || xpert?.titleCN || xpert?.name || xpert?.slug || 'Assistant'
+    return this.publicProject()?.name || xpert?.title || xpert?.titleCN || xpert?.name || xpert?.slug || 'Assistant'
   })
   readonly startScreen = computed(() => buildXpertStartScreen(this.xpert(), [], this.title()))
 
@@ -135,14 +145,16 @@ export class PublicChatkitComponent {
         return platform && session?.client_secret ? `enterprise-h5:${platform}:${xpert.id}` : null
       }
 
-      if (!xpert.app?.public && !this.#authToken()?.trim()) {
-        return null
+      const projectId = this.publicProjectId()
+      if (projectId) {
+        return this.publicProject() ? `public-chatkit:${xpert.id}:project:${projectId}` : null
       }
-
-      return `public-chatkit:${xpert.id}:${xpert.app?.public ? 'public' : 'account'}`
+      if (!this.publicChat() && !this.#authToken()?.trim()) return null
+      return `public-chatkit:${xpert.id}:${this.publicChat() ? 'public' : 'account'}`
     }),
     assistantId: computed(() => this.xpert()?.id ?? null),
     frameUrl: computed(() => sanitizeAssistantFrameUrl(environment.CHATKIT_FRAME_URL)),
+    projectId: computed(() => this.publicProject()?.id ?? null),
     initialThread: this.threadId,
     getClientSecret: (currentClientSecret) => this.getClientSecret(currentClientSecret),
     title: this.title,
@@ -152,9 +164,7 @@ export class PublicChatkitComponent {
     layout: {
       maxWidth: '960px'
     },
-    workbench: {
-      enabled: true
-    },
+    workbench: computed(() => (this.publicProjectId() ? { enabled: true, readOnly: true } : { enabled: true })),
     onThreadChange: ({ threadId }) => {
       this.syncThreadUrl(threadId)
     }
@@ -196,7 +206,31 @@ export class PublicChatkitComponent {
       return toHostedClientSecret(session, xpert.id)
     }
 
-    if (xpert.app?.public) {
+    const projectId = this.publicProjectId()
+    if (projectId) {
+      const name = this.identifier()
+      if (!this.publicProject() || !name || !xpert.id || !xpert.organizationId) {
+        throw new Error('Missing authorized project.')
+      }
+      const session = await firstValueFrom(this.#xpertService.createPublicWorkbenchSession(name, projectId))
+      if (
+        !session.client_secret?.trim() ||
+        session.readOnly !== true ||
+        session.publicProjectId !== projectId ||
+        session.xpertId !== xpert.id ||
+        session.assistantId !== xpert.id ||
+        session.organizationId !== xpert.organizationId ||
+        this.publicProject()?.id !== projectId ||
+        this.identifier() !== name ||
+        this.xpert()?.id !== xpert.id ||
+        this.xpert()?.organizationId !== xpert.organizationId
+      ) {
+        throw new Error('Invalid public project session.')
+      }
+      return toHostedClientSecret(session, xpert.id)
+    }
+
+    if (this.publicChat()) {
       const identifier = this.identifier() || xpert.slug || xpert.id
       const session = await firstValueFrom(
         this.#xpertService.createPublicChatkitSession(identifier, currentClientSecret)
@@ -221,13 +255,18 @@ export class PublicChatkitComponent {
 
     return {
       secret: token,
-      organizationId: normalizeOptionalString(this.#organizationId() || xpert.organizationId),
+      organizationId: normalizeOptionalString(
+        xpert.app?.public && xpert.app.publicWorkbenchOnly
+          ? xpert.organizationId || this.#organizationId()
+          : this.#organizationId() || xpert.organizationId
+      ),
       xpertId: xpert.id,
       assistantId: xpert.id
     }
   }
 
   private syncThreadUrl(threadId: string | null) {
+    if (this.publicProjectId()) return
     const slug = this.xpert()?.slug || this.identifier()
     if (!slug) {
       return
@@ -359,7 +398,7 @@ export class PublicChatkitComponent {
   }
 }
 
-function isRoutedXpert(value: unknown): value is IXpert {
+function isRoutedXpert(value: unknown): value is IXpert & { publicProject?: { id: string; name: string } } {
   return !!value && typeof value === 'object' && 'id' in value && typeof value.id === 'string'
 }
 

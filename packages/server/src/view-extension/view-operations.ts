@@ -3,6 +3,8 @@ export const ViewOperations = {
 	/** Internal host binding check. Never grants access to a View endpoint. */
 	ReadHost: 'view.host.read',
 	ListSlot: 'view.slot.list',
+	/** Authenticated preview session for a published project. Never authorizes a download or action. */
+	ReadPreview: 'view.preview.read',
 	ReadData: 'view.data.read',
 	ReadManifest: 'view.manifest.read',
 	ReadEntry: 'view.entry.read',

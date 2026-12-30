@@ -67,6 +67,93 @@ describe('Assistant dependency authorization', () => {
     })
     afterEach(() => jest.restoreAllMocks())
 
+    it('restricts display grants to project-bound HTTP reads even with permissive runtime rules', () => {
+        const policy = new AssistantPolicy()
+        subject.clientSecretBindingType = SecretTokenBindingType.PUBLIC_WORKBENCH
+        const http = {
+            method: 'GET',
+            endpointPermission: AIPermissionsEnum.CHAT_VIEW,
+            params: { hostType: 'agent', hostId: 'assistant' },
+            queryKeys: [],
+            headerNames: []
+        }
+        const context = { organizationId: org, http }
+        const input = { subject, resource, action: ViewOperations.ReadData, context }
+        expect(policy.resolve(input)).toBeUndefined()
+        subject.grantSource = { kind: 'project', projectId: 'project' }
+        expect(policy.resolve(input)).toMatchObject({ role: 'visitor', cacheControl: 'no-store' })
+        for (const action of [
+            ...Object.values(AssistantOperations),
+            ViewOperations.ExecuteAction,
+            ViewOperations.ExecuteFileAction,
+            ViewOperations.ReadLocalDraftBinding
+        ]) {
+            expect(policy.resolve({ ...input, action })).toBeUndefined()
+        }
+        http.method = 'POST'
+        expect(policy.resolve(input)).toBeUndefined()
+        const access = new AssistantRuntimeAccess('visitor', 'tenant', { kind: 'workspace' })
+        expect(
+            policy.resolve({ ...input, action: Runtime.RunInWorkspace, context: { organizationId: org, access } })
+        ).toBeUndefined()
+    })
+
+    it('allows the preview session lifecycle without extending the history methods', () => {
+        const policy = new AssistantPolicy()
+        subject.clientSecretBindingType = SecretTokenBindingType.PUBLIC_WORKBENCH
+        const http = {
+            method: 'POST',
+            endpointPermission: AIPermissionsEnum.CHAT_VIEW,
+            params: {},
+            queryKeys: [] as string[],
+            headerNames: []
+        }
+        const input = { subject, resource, action: ViewOperations.ReadPreview, context: { organizationId: org, http } }
+        expect(policy.resolve(input)).toBeUndefined()
+        subject.grantSource = { kind: 'project', projectId: 'project' }
+        for (const method of ['POST', 'GET', 'HEAD', 'DELETE']) {
+            http.method = method
+            expect(policy.resolve(input)).toMatchObject({ role: 'visitor', cacheControl: 'no-store' })
+        }
+        http.method = 'PUT'
+        expect(policy.resolve(input)).toBeUndefined()
+        http.method = 'GET'
+        http.queryKeys.push('projectId')
+        expect(policy.resolve(input)).toBeUndefined()
+    })
+
+    it('requires a display grant for the exact project and only reads the approved projection', () => {
+        const policy = new AssistantPolicy()
+        const http = {
+            method: 'GET',
+            endpointPermission: AIPermissionsEnum.CHAT_VIEW,
+            params: { projectId: 'project' },
+            queryKeys: [] as string[],
+            headerNames: []
+        }
+        const input = {
+            subject,
+            resource,
+            action: AssistantOperations.ReadProjectHistory,
+            context: { organizationId: org, http }
+        }
+        subject.grantSource = { kind: 'project', projectId: 'project' }
+        expect(policy.resolve(input)).toBeUndefined()
+        subject.clientSecretBindingType = SecretTokenBindingType.PUBLIC_WORKBENCH
+        expect(policy.resolve(input)).toMatchObject({ role: 'visitor', cacheControl: 'no-store' })
+        for (const override of [
+            { method: 'POST' },
+            { method: 'DELETE' },
+            { queryKeys: ['xpertId'] },
+            { params: { projectId: 'other' } },
+            { endpointPermission: AIPermissionsEnum.XPERT_EDIT }
+        ]) {
+            expect(
+                policy.resolve({ ...input, context: { organizationId: org, http: { ...http, ...override } } })
+            ).toBeUndefined()
+        }
+    })
+
     it('keeps the enterprise host check internal and separate from visitor grants', () => {
         const policy = new AssistantPolicy()
         const access = new ViewHostTarget('agent', 'assistant')

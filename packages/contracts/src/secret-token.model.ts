@@ -44,6 +44,8 @@ export enum SecretTokenBindingType {
   ENTERPRISE_XPERT = 'enterprise_xpert',
   /** A visitor bound to a single public grant. Its current resource and permitted operations must be verified. */
   PUBLIC = 'public',
+  /** Anonymous read-only workbench. The published Assistant is bound by entityId and the Project by grantSource. */
+  PUBLIC_WORKBENCH = 'public_workbench',
   /**
    * Public Assistant binding whose entityId is the published Xpert id.
    * @deprecated Use {@link SecretTokenBindingType.PUBLIC} for grant-based access.
@@ -60,7 +62,7 @@ export interface ISecretToken extends IBasePerTenantAndOrganizationEntityModel {
   token: string
   /** Exact enterprise channel that issued an ENTERPRISE_XPERT token. */
   enterpriseH5Scope?: TEnterpriseH5TokenScope | null
-  /** Authorization source for USER_XPERT grants; entityId remains the resource binding. */
+  /** Authorization source for delegated Assistant grants and the required Project for a public workbench. */
   grantSource?: TClientSecretGrantSource | null
   validUntil?: Date
   expired?: boolean

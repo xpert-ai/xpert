@@ -85,10 +85,18 @@ describe('available project pagination', () => {
                     {
                         id: 'public-project',
                         name: 'Public dashboard',
-                        description: 'Read-only demo'
+                        description: 'Read-only demo',
+                        settings: { instruction: 'private' }
+                    },
+                    {
+                        id: 'restricted',
+                        name: 'Public summary',
+                        description: 'private',
+                        projectTypeSnapshot: { internal: true },
+                        settings: { publicWorkbenchOnly: true, instruction: 'private' }
                     }
                 ],
-                1
+                2
             ])
         }
         const repository = { createQueryBuilder: jest.fn(() => query) } as unknown as Repository<XpertProject>
@@ -101,22 +109,19 @@ describe('available project pagination', () => {
                     id: 'public-project',
                     name: 'Public dashboard',
                     description: 'Read-only demo'
-                }
+                },
+                { id: 'restricted', name: 'Public summary' }
             ],
-            total: 1
+            total: 2
         })
 
-        expect(query.innerJoin).toHaveBeenCalledWith(
-            'project.xperts',
-            'linkedXpert',
-            'linkedXpert.id = :linkedXpertId',
-            {
-                linkedXpertId: 'assistant-1'
-            }
-        )
+        expect(query.innerJoin).toHaveBeenCalledWith('project.xperts', 'linkedXpert', 'linkedXpert.id = :assistantId', {
+            assistantId: 'assistant-1'
+        })
         expect(query.select).toHaveBeenCalledWith([
             'project.id',
             'project.name',
+            'project.settings',
             'project.description',
             'project.avatar',
             'project.applicationKey',
@@ -131,5 +136,13 @@ describe('available project pagination', () => {
         expect(query.andWhere).toHaveBeenCalledWith('project.isPublic = :isPublic', { isPublic: true })
         expect(query.andWhere).toHaveBeenCalledWith("project.status = 'active'")
         expect(query.orderBy).toHaveBeenCalledWith({ 'project.updatedAt': 'DESC', 'project.id': 'DESC' })
+        await findPublicAssistantProjects(repository, { id: 'assistant-1' } as IXpert, {
+            filter: { search: 'demo', applicationKey: 'app' }
+        })
+        expect(query.andWhere).toHaveBeenCalledWith(expect.stringContaining("->> 'publicWorkbenchOnly'"))
+        expect(query.andWhere).toHaveBeenCalledWith(
+            expect.stringMatching(/project.name ILIKE .*publicWorkbenchOnly.*AND project.description ILIKE/),
+            { projectSearch: '%demo%' }
+        )
     })
 })

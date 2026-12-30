@@ -8,6 +8,7 @@ jest.mock('./project-configuration-editors.adapter', () => ({
     ProjectConfigurationEditorsAdapter: class ProjectConfigurationEditorsAdapter {}
 }))
 jest.mock('../../project.service', () => ({ XpertProjectService: class XpertProjectService {} }))
+import { SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { AuthorizationModule, AuthorizationService, type PolicyScope } from '@xpert-ai/server-core'
 import { ProjectPolicy } from '../../../authorization/project.policy'
 import { projectHostPermissions } from '../../../view-extension/hosts/project-view-access'
@@ -53,6 +54,7 @@ async function fixture() {
             tenantId: 'tenant',
             organizationId: 'organization',
             name: 'Project',
+            ownerId: 'user',
             isPublic: false,
             status: 'active'
         },
@@ -155,7 +157,7 @@ async function fixture() {
     }
 }
 beforeEach(() => {
-    jest.spyOn(RequestContext, 'currentUser').mockReturnValue({ id: 'user', tenantId: 'tenant' })
+    jest.spyOn(RequestContext, 'currentUser').mockReturnValue({ id: 'user', tenantId: 'tenant', type: UserType.USER })
     jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user')
     jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
     jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('organization')
@@ -321,10 +323,51 @@ it('retains content write authorization behind the capability', async () => {
     await expect(provider.updateInstructions(context, 'Changed')).rejects.toThrow('editor required')
 })
 
+it('distinguishes owner account visibility rights from delegated Assistant access', async () => {
+    const { provider } = await fixture()
+    const principal = jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
+    await expect(provider.getOverview({ ...context, assistantId: undefined })).resolves.toMatchObject({
+        isOwner: true,
+        canChangeVisibility: true
+    })
+    principal.mockReturnValue({
+        id: 'user',
+        tenantId: 'tenant',
+        principalType: 'client_secret',
+        type: UserType.USER,
+        clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
+        resourceScope: { kind: 'assistant', xpertId: 'assistant' }
+    })
+    await expect(provider.getOverview(context)).resolves.toMatchObject({ isOwner: true, canChangeVisibility: false })
+})
+
+it('lets an owner close a deprecated public project without reopening it or editing an archive', async () => {
+    const { provider, accessValue } = await fixture()
+    const account = { ...context, assistantId: undefined }
+    accessValue.project.status = 'deprecated'
+    accessValue.project.isPublic = true
+    await expect(provider.getOverview(account)).resolves.toMatchObject({ isOwner: true, canChangeVisibility: true })
+    accessValue.project.isPublic = false
+    await expect(provider.getOverview(account)).resolves.toMatchObject({ canChangeVisibility: false })
+    accessValue.project.isPublic = true
+    accessValue.project.status = 'archived'
+    await expect(provider.getOverview(account)).resolves.toMatchObject({ canChangeVisibility: false })
+})
+
 it('updates public visibility through the owner-checked Project service', async () => {
     const { provider, projects } = await fixture()
     await provider.updateVisibility(context, { isPublic: true })
     expect(projects.update).toHaveBeenCalledWith('project', { isPublic: true })
+    const scopeChange = {
+        isPublic: true,
+        publicWorkbenchOnly: true,
+        publicConversationHistory: true,
+        expectedPublicConversationHistory: false,
+        expectedIsPublic: true,
+        expectedPublicWorkbenchOnly: false
+    }
+    await provider.updateVisibility(context, scopeChange)
+    expect(projects.update).toHaveBeenLastCalledWith('project', scopeChange)
 })
 it('renders member and archived access as read only', async () => {
     const { provider, accessValue } = await fixture()

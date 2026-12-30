@@ -8481,6 +8481,9 @@
       }
     },
     "Xpert": {
+      "PublicWorkbenchOnly": "匿名訪客僅可瀏覽專案",
+      "PublicWorkbenchHint": "訪客只能瀏覽已綁定的公開專案，不能傳送訊息、編輯或執行操作。成員登入後保留原權限。",
+      "PublicWorkbenchLink": "此連結供成員登入使用。對外展示請用已綁定的公開專案連結。",
       "ProjectManagement": {
         "Title": "專案管理",
         "Description": "拆解專案任務、追蹤進度、委派已授權的執行器並驗收結果。在專案對話中使用。",

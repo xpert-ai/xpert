@@ -80,8 +80,13 @@ export class ViewExtensionPermissionService {
 						slot,
 						source: { provider: source.provider },
 						// Workbench metadata is presentation-only. Keep it for public tabs while
-						// continuing to omit member commands, file access and mutable actions.
+						// continuing to omit member commands, downloads and mutable actions.
 						workbench,
+						...(binding.plugin &&
+							restriction.authorizedScope?.projectId &&
+							restriction.hostState?.publicWorkbenchOnly === true &&
+							manifest.fileAccess?.purposes.length === 1 &&
+							manifest.fileAccess.purposes[0] === 'preview' && { fileAccess: manifest.fileAccess }),
 						view: view.type === 'remote_component' ? { ...view, actions: [] } : view,
 						dataSource: {
 							mode: 'platform',

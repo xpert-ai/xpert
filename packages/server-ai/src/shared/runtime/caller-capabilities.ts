@@ -11,6 +11,7 @@ import {
 } from '@xpert-ai/server-core'
 import {
     DefaultRuntimeCapabilityRegistry,
+    KnowledgebaseDocumentsRuntimeCapability,
     WorkspaceAccessRuntimeCapability,
     WorkspaceFilesRuntimeCapability,
     type WorkspaceFilesApi,
@@ -200,7 +201,7 @@ export class ScopedViewRuntimeFactory implements ViewRuntimeFactory {
                 const permission = runtimePermissions?.find((item) => item.capability === id)
                 if (
                     !view ||
-                    view.restricted ||
+                    (view.restricted && (!view.previewViewKey || id !== KnowledgebaseDocumentsRuntimeCapability.id)) ||
                     chain.length !== 1 ||
                     (runtimePermissions && !permission?.operations.length)
                 )

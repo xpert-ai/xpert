@@ -18,11 +18,18 @@
 
     <div class="relative my-3 text-text-secondary">
       @if (public) {
-        <div>
-          {{
-            'XP.Xpert.ChatApp_Everyone' | translate: { Default: 'Accessible to everyone, including anonymous users' }
-          }}
-        </div>
+        <z-switch [ngModel]="!!app()?.publicWorkbenchOnly" (ngModelChange)="setWorkbenchOnly($event)">
+          {{ 'XP.Xpert.PublicWorkbenchOnly' | translate }}
+        </z-switch>
+        <p class="mt-2">
+          @if (app()?.publicWorkbenchOnly) {
+            {{ 'XP.Xpert.PublicWorkbenchHint' | translate }}
+          } @else {
+            {{
+              'XP.Xpert.ChatApp_Everyone' | translate: { Default: 'Accessible to everyone, including anonymous users' }
+            }}
+          }
+        </p>
       } @else {
         <div>
           {{

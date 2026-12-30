@@ -1,3 +1,5 @@
+import { PublicProjectHistoryController } from './projects/public-project-history.controller'
+import { PublicProjectHistoryService } from './projects/public-project-history.service'
 import { AIProjectsModule } from './projects/ai-projects.module'
 import { BackgroundTaskService } from './agent-transcript/background-task.service'
 import { AIWidgetsModule } from './widgets/ai-widgets.module'
@@ -147,6 +149,7 @@ import { AI_ROUTE_PATH } from './ai-route'
         forwardRef(() => XpertToolsetModule)
     ],
     controllers: [
+        PublicProjectHistoryController,
         ToolDetailsController,
         ConversationSidebarController,
         ConversationSharingController,
@@ -179,6 +182,7 @@ import { AI_ROUTE_PATH } from './ai-route'
         StoreController
     ],
     providers: [
+        PublicProjectHistoryService,
         ConversationSharingService,
         ConversationArtifactShares,
         GroupScopeGuard,

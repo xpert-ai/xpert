@@ -5,10 +5,13 @@ import type { DataSource, SelectQueryBuilder } from 'typeorm'
 
 type AppQuery = Pick<SelectQueryBuilder<object>, 'andWhere'>
 
-export function applyPublicChatAppFilter(qb: AppQuery) {
+export function applyPublicChatAppFilter(qb: AppQuery, workbench = false) {
     qb.andWhere(`COALESCE((xpert.app)::jsonb ->> 'enabled', 'false') = 'true'`).andWhere(
         `COALESCE((xpert.app)::jsonb ->> 'public', 'false') = 'true'`
     )
+    // Revoke existing anonymous chat grants as soon as the owner switches to display only.
+    if (!workbench)
+        qb.andWhere(`COALESCE((xpert.app)::jsonb -> 'publicWorkbenchOnly', 'false'::jsonb) = 'false'::jsonb`)
 }
 
 export function applyEnterpriseChatAppFilter(qb: AppQuery, scope: TEnterpriseH5TokenScope) {
@@ -37,14 +40,15 @@ export async function hasPublicChatApp(
     database: DataSource,
     tenantId: string,
     organizationId: string | null,
-    xpertId: string
+    xpertId: string,
+    workbench = false
 ) {
     const qb = publishedApp(database, tenantId, xpertId)
         .andWhere('xpert."organizationId" IS NOT DISTINCT FROM :organizationId', { organizationId })
         .andWhere('xpert.latest = true')
         .andWhere('xpert.active IS DISTINCT FROM false')
         .andWhere('xpert."deletedAt" IS NULL')
-    applyPublicChatAppFilter(qb)
+    applyPublicChatAppFilter(qb, workbench)
     return !!(await qb.getRawOne())
 }
 

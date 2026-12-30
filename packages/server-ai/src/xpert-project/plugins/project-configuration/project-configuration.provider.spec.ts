@@ -129,6 +129,14 @@ it('assembles without host services, repositories or CQRS and resolves an indepe
     await provider.executeViewAction(context, 'configuration', 'connectors', {})
     expect(api.get).toHaveBeenCalledWith(expectedScope)
     expect(api.updateVisibility).toHaveBeenCalledWith(expectedScope, { isPublic: true })
+    const input = {
+        isPublic: true,
+        publicWorkbenchOnly: true,
+        expectedIsPublic: false,
+        expectedPublicWorkbenchOnly: false
+    }
+    await provider.executeViewAction(context, 'configuration', 'visibility', { input })
+    expect(api.updateVisibility).toHaveBeenLastCalledWith(expectedScope, input)
     expect(api.listAutomations).toHaveBeenCalledWith(expectedScope, { page: 1, search: '' })
     expect(api.listConnectors).toHaveBeenCalledWith(expectedScope)
     await module.close()

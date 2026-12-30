@@ -27,6 +27,7 @@ export class ResolveClientSecretPrincipalHandler implements IQueryHandler<Resolv
     async execute({ credential }: ResolveClientSecretPrincipalQuery): Promise<IApiPrincipal | null> {
         const { type, entityId, tenantId, organizationId, metadata } = credential
         switch (type) {
+            case SecretTokenBindingType.PUBLIC_WORKBENCH:
             case SecretTokenBindingType.PUBLIC_XPERT:
             case SecretTokenBindingType.PUBLIC:
                 return this.publicPrincipal(credential)
@@ -81,6 +82,13 @@ export class ResolveClientSecretPrincipalHandler implements IQueryHandler<Resolv
 
     private async publicPrincipal(credential: Binding): Promise<IApiPrincipal | null> {
         const { entityId, tenantId, organizationId } = credential
+        if (credential.type === SecretTokenBindingType.PUBLIC_WORKBENCH) {
+            const source = clientSecretGrantSourceSchema.safeParse(credential.metadata.grantSource)
+            if (!organizationId || !source.success || source.data.kind !== 'project' || !source.data.projectId.trim())
+                return null
+            if (!(await hasPublicChatApp(this.database, tenantId, organizationId, entityId, true))) return null
+            return this.visitorPrincipal(credential, { kind: 'assistant', xpertId: entityId }, source.data)
+        }
         if (credential.type === SecretTokenBindingType.PUBLIC_XPERT) {
             if (!(await hasPublicChatApp(this.database, tenantId, organizationId, entityId))) return null
             const user = await this.user(credential)
@@ -99,11 +107,18 @@ export class ResolveClientSecretPrincipalHandler implements IQueryHandler<Resolv
             project.organizationId !== organizationId
         )
             return null
+        return this.visitorPrincipal(credential, { kind: 'project', projectId: project.projectId })
+    }
+
+    // Project and workbench visitors never inherit roles, employee details or an Assistant API key.
+    private async visitorPrincipal(
+        credential: Binding,
+        resourceScope: NonNullable<IApiPrincipal['resourceScope']>,
+        grantSource?: IApiPrincipal['grantSource']
+    ): Promise<IApiPrincipal | null> {
         const user = await this.user(credential)
         if (user.type !== UserType.COMMUNICATION) return null
-
-        // A project visitor never inherits roles, employee details or an Assistant API key.
-        const principal: IApiPrincipal = {
+        return {
             id: user.id,
             tenantId: user.tenantId,
             type: UserType.COMMUNICATION,
@@ -112,10 +127,10 @@ export class ResolveClientSecretPrincipalHandler implements IQueryHandler<Resolv
             clientSecretBindingType: credential.type,
             clientSecretId: credential.id,
             clientSecretExpiresAt: new Date(credential.expiresAt),
-            requestedOrganizationId: organizationId,
-            resourceScope: { kind: 'project', projectId: project.projectId }
+            requestedOrganizationId: credential.organizationId,
+            resourceScope,
+            ...(grantSource && { grantSource })
         }
-        return principal
     }
 
     private assistantPrincipal(credential: Binding, user: IUser, xpertId: string) {

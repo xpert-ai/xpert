@@ -156,7 +156,8 @@ try {
                 hasDraft: false,
                 pending: false,
                 bound: true,
-                canConnect: true
+                canConnect: true,
+                archived: false
             },
             tags: [{ id: 'example', name: 'Work' }],
             models: [
@@ -339,6 +340,7 @@ try {
                                 slug: 'sample',
                                 revision: 'saved',
                                 published: !window.unpublished,
+                                archived: false,
                                 enabled: true,
                                 public: false,
                                 dingtalk: { enabled: false, integrationId: null },

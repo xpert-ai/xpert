@@ -635,6 +635,8 @@ export type TXpertParameter = {
 export type TChatApp = {
   enabled?: boolean
   public?: boolean
+  /** Anonymous visitors may only browse a linked public project's workbench. Member access is unchanged. */
+  publicWorkbenchOnly?: boolean
   channels?: Partial<Record<TEnterpriseH5Platform, TEnterpriseH5ChannelConfig>>
 }
 

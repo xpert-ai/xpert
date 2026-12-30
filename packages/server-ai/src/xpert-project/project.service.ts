@@ -1,6 +1,6 @@
 import { projectConversationList, projectTranscript } from './services/project-conversations'
 import { authorizedVisitorAccess } from '../authorization/project.policy'
-import { projectUpdatePatch } from './services/project-update'
+import { projectUpdatePatch, projectUpdateGuard, requireProjectUpdate } from './services/project-update'
 import { projectOverviewSummary } from './services/project-overview'
 import { ProjectPipelineCatalogService } from './pipeline/configuration/pipeline-catalog.service'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
@@ -223,8 +223,8 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         if (input.name !== undefined) await this.projectTypes.assertPlatformLifecycle(project)
         const patch = projectUpdatePatch(project, input)
         if (!Object.keys(patch).length) return project
-        const result = await this.repository.update(where, patch)
-        if (result.affected !== 1) throw new ForbiddenException()
+        const result = await this.repository.update({ ...where, ...projectUpdateGuard(project, patch) }, patch)
+        requireProjectUpdate(result.affected, input)
         return this.findOne(id)
     }
 

@@ -15,9 +15,29 @@ import { mutate, Status, useEditor, type EditorProps } from './shared'
 
 export function AccessEditor({ overview, permissions, locale }: EditorProps) {
     const t = configurationI18n(locale)
-    const [pending, setPending] = useState<boolean | null>(null)
+    const [pending, setPending] = useState<{
+        projectId: string
+        isPublic: boolean
+        publicWorkbenchOnly?: boolean
+        publicConversationHistory?: boolean
+        expectedPublicConversationHistory: boolean
+        expectedIsPublic: boolean
+        expectedPublicWorkbenchOnly: boolean
+    } | null>(null)
     const state = useEditor(async () => null, [])
-    const canChange = permissions.can('project.ownership.transfer') && overview.status === 'active'
+    const owner = permissions.can('project.ownership.transfer')
+    const active = overview.status === 'active'
+    const canChange =
+        owner &&
+        overview.canChangeVisibility === true &&
+        (active || (overview.status === 'deprecated' && overview.isPublic))
+    const canPublish = canChange && active
+    const current =
+        pending !== null &&
+        pending.projectId === overview.projectId &&
+        pending.expectedIsPublic === overview.isPublic &&
+        pending.expectedPublicWorkbenchOnly === !!overview.publicWorkbenchOnly &&
+        pending.expectedPublicConversationHistory === !!overview.publicConversationHistory
     const lifecycleLabel =
         overview.status === 'active'
             ? t.t('statusActive')
@@ -25,16 +45,28 @@ export function AccessEditor({ overview, permissions, locale }: EditorProps) {
               ? t.t('statusArchived')
               : t.t('statusDeprecated')
 
-    function requestVisibility(next: boolean) {
-        if (!canChange || next === overview.isPublic || state.busy) return
-        setPending(next)
+    function requestVisibility(
+        isPublic: boolean,
+        publicWorkbenchOnly = !!overview.publicWorkbenchOnly,
+        publicConversationHistory = false
+    ) {
+        if (!canChange || (isPublic && !canPublish) || state.busy) return
+        setPending({
+            projectId: overview.projectId,
+            isPublic,
+            ...(isPublic && { publicWorkbenchOnly }),
+            ...(isPublic && publicWorkbenchOnly && { publicConversationHistory }),
+            expectedPublicConversationHistory: !!overview.publicConversationHistory,
+            expectedIsPublic: overview.isPublic,
+            expectedPublicWorkbenchOnly: !!overview.publicWorkbenchOnly
+        })
     }
 
     async function confirmVisibility() {
-        const next = pending
         setPending(null)
-        if (next === null) return
-        await state.run(() => mutate('visibility', { isPublic: next }))
+        if (!pending || !current || !canChange || (pending.isPublic && !canPublish)) return
+        const { projectId: _projectId, ...next } = pending
+        await state.run(() => mutate('visibility', next))
     }
 
     return (
@@ -70,25 +102,80 @@ export function AccessEditor({ overview, permissions, locale }: EditorProps) {
                         onCheckedChange={requestVisibility}
                     />
                 </div>
+                {overview.isPublic && (
+                    <div className="mt-4 flex items-start justify-between gap-4 border-t pt-4">
+                        <div>
+                            <h3 className="font-medium">{t.t('workbenchOnly')}</h3>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                {t.t(overview.publicWorkbenchOnly ? 'workbenchOnlyHint' : 'fullPublicHint')}
+                            </p>
+                        </div>
+                        <Switch
+                            aria-label={t.t('workbenchOnly')}
+                            checked={!!overview.publicWorkbenchOnly}
+                            disabled={!canPublish || state.busy}
+                            onCheckedChange={(value) => requestVisibility(true, value)}
+                        />
+                    </div>
+                )}
+                {overview.isPublic && overview.publicWorkbenchOnly && (
+                    <div className="mt-4 flex items-start justify-between gap-4 border-t pt-4">
+                        <div>
+                            <h3 className="font-medium">{t.t('shareHistory')}</h3>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                {t.t(overview.publicConversationHistory ? 'historyShared' : 'historyPrivate')}
+                            </p>
+                        </div>
+                        <Switch
+                            aria-label={t.t('shareHistory')}
+                            checked={!!overview.publicConversationHistory}
+                            disabled={!canPublish || state.busy}
+                            onCheckedChange={(value) => requestVisibility(true, true, value)}
+                        />
+                    </div>
+                )}
                 {!canChange && (
                     <p className="mt-3 text-sm text-muted-foreground">
-                        {overview.status === 'active' ? t.t('ownerOnly') : t.t('activeRequired')}
+                        {t.t(overview.status !== 'active' ? 'activeRequired' : owner ? 'useProjectPage' : 'ownerOnly')}
                     </p>
                 )}
             </section>
 
             <Status {...state} locale={locale} />
 
-            <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
+            <AlertDialog
+                open={current && (pending?.isPublic ? canPublish : canChange)}
+                onOpenChange={(open) => !open && setPending(null)}
+            >
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>
-                            {pending ? t.t('enablePublicTitle') : t.t('disablePublicTitle')}
+                            {pending?.isPublic
+                                ? t.t(overview.isPublic ? 'changeScope' : 'enablePublicTitle')
+                                : t.t('disablePublicTitle')}
                         </AlertDialogTitle>
                         <AlertDialogDescription>
-                            {pending ? t.t('enablePublicWarning') : t.t('disablePublicWarning')}
+                            {pending?.isPublic
+                                ? t.t(
+                                      !pending.publicWorkbenchOnly
+                                          ? 'enablePublicWarning'
+                                          : pending.publicConversationHistory
+                                            ? 'historyShared'
+                                            : 'historyHiddenWarning'
+                                  )
+                                : t.t('disablePublicWarning')}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
+                    {pending?.isPublic && !overview.isPublic && (
+                        <div className="flex items-center justify-between gap-4">
+                            <span>{t.t('workbenchOnly')}</span>
+                            <Switch
+                                aria-label={t.t('workbenchOnly')}
+                                checked={!!pending.publicWorkbenchOnly}
+                                onCheckedChange={(value) => requestVisibility(true, value)}
+                            />
+                        </div>
+                    )}
                     <AlertDialogFooter>
                         <AlertDialogCancel>{t.t('cancel')}</AlertDialogCancel>
                         <AlertDialogAction onClick={() => void confirmVisibility()}>{t.t('confirm')}</AlertDialogAction>

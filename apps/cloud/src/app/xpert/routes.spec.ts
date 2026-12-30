@@ -50,6 +50,31 @@ describe('public xpert routes', () => {
     expect(f.createUrlTree).not.toHaveBeenCalled()
   })
 
+  it('requires the server to resolve the requested public project', async () => {
+    const xpert = { id: 'published', app: { public: true }, publicProject: { id: 'p', name: 'Sample' } }
+    const f = bootstrap(of(xpert))
+    f.route.params = { name: 'sales', projectId: 'p' }
+    expect(await f.run()).toBe(true)
+    expect(f.getChatApp).toHaveBeenCalledWith('sales', 'p')
+    expect(f.route.data.xpert).toEqual(xpert)
+  })
+
+  it.each([undefined, { id: 'other' }])('rejects stale metadata for a project link (%j)', async (publicProject) => {
+    const f = bootstrap(of({ id: 'published', app: { public: true }, publicProject }))
+    f.route.params = { name: 'sales', projectId: 'p' }
+    expect(await f.run()).toBe(true)
+    expect(f.route.data).toMatchObject({ xpert: null, chatAppErrorStatus: 403 })
+    expect(f.createUrlTree).not.toHaveBeenCalled()
+  })
+
+  it('stays on a denied public project instead of switching to a private session', async () => {
+    const f = bootstrap(throwError(() => new HttpErrorResponse({ status: 401 })))
+    f.route.params = { name: 'sales', projectId: 'p' }
+    expect(await f.run()).toBe(true)
+    expect(f.route.data.xpert).toBeNull()
+    expect(f.createUrlTree).not.toHaveBeenCalled()
+  })
+
   it('preserves the return URL only when authentication is required', async () => {
     const f = bootstrap(throwError(() => new HttpErrorResponse({ status: 401 })))
     expect(await f.run()).toBe(f.login)

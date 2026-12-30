@@ -391,7 +391,6 @@ describe('XpertProjectService direct and managed provisioning', () => {
         const input = { projectId: 'project-1', xpertId: root.id, name: 'Case', status: 'active' as const }
         await harness.service.ensureManagedProject(input)
         jest.spyOn(harness.service, 'findOne').mockResolvedValue(harness.createdProject)
-        Object.assign(harness.repository.manager, { getRepository: () => ({ update: jest.fn() }) })
         await harness.service.removeXpert(input.projectId, child.id)
         expect((await harness.service.ensureManagedProject(input)).xpertIds).toEqual([root.id])
         const expand = jest.spyOn(harness.bindingService, 'resolveInitialMembers')
@@ -620,7 +619,8 @@ function buildHarness(input: { requester: IXpert; roles?: IXpert[] }) {
     const transaction = jest.fn(async (work: (manager: EntityManager) => Promise<void>) =>
         work(
             Object.assign(new EntityManager(undefined), {
-                getRepository: () => repository,
+                findOneOrFail: async () => createdProject,
+                getRepository: (target: unknown) => (target === XpertProject ? repository : { update: jest.fn() }),
                 query: async () => [],
                 createQueryBuilder: () => relation
             })
@@ -713,6 +713,54 @@ postgres('Managed project initialization / PostgreSQL', () => {
             await db.query(`DROP SCHEMA "${schema}" CASCADE`)
             await db.destroy()
         }
+    })
+
+    it('keeps a concurrent owner restriction when resolving a conversation bootstrap name', async () => {
+        const id = randomUUID()
+        const scope = { tenantId: randomUUID(), organizationId: randomUUID(), ownerId: randomUUID() }
+        const requester = { ...buildRequester([]), tenantId: scope.tenantId, organizationId: scope.organizationId }
+        jest.spyOn(RequestContext, 'currentUser').mockReturnValue({ id: scope.ownerId, tenantId: scope.tenantId })
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(scope.organizationId)
+        const repository = db.getRepository(XpertProject)
+        const name = 'Provisional'
+        const conversationBootstrap = { conversationId: randomUUID(), initialName: name }
+        await repository.insert({
+            id,
+            ...scope,
+            name,
+            isPublic: true,
+            status: 'active',
+            settings: { conversationBootstrap }
+        })
+        const types = projectTypeTestService()
+        const validate = types.forEnsure.bind(types)
+        jest.spyOn(types, 'forEnsure').mockImplementationOnce(async (...args) => {
+            const classification = await validate(...args)
+            await repository.update({ id }, { settings: { conversationBootstrap, publicWorkbenchOnly: true } })
+            return classification
+        })
+        const initialize = jest.fn()
+        await ensureProject(
+            {
+                repository,
+                initialize,
+                types,
+                queryBus: {} as QueryBus,
+                create: jest.fn(),
+                resolveXpert: async () => requester
+            },
+            { projectId: id, xpertId: requester.id, name: 'Resolved', status: 'active' }
+        )
+        const expected = {
+            name: 'Resolved',
+            isPublic: true,
+            settings: {
+                publicWorkbenchOnly: true,
+                conversationBootstrap: { ...conversationBootstrap, nameResolved: true }
+            }
+        }
+        expect(await repository.findOneByOrFail({ id })).toMatchObject(expected)
+        expect(initialize).toHaveBeenCalledWith(expect.objectContaining(expected))
     })
 
     it.each(['bootstrap', 'rename', 'archive'])(

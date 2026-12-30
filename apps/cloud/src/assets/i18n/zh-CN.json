@@ -6406,6 +6406,9 @@
       "ProjectUpdated": "项目更新成功"
     },
     "Xpert": {
+      "PublicWorkbenchOnly": "匿名访客仅可浏览项目",
+      "PublicWorkbenchHint": "访客只能浏览已绑定的公开项目，不能发消息、编辑或执行操作。成员登录后保留原权限。",
+      "PublicWorkbenchLink": "此链接供成员登录使用。对外展示请用已绑定的公开项目链接。",
       "Workspace": {
         "ConfirmDelApplicationWorkspace": "专属空间及其资源将永久删除，应用回到待初始化状态。有业务关联的旧安装会归档，重新初始化不会接管旧业务。若只想升级，请使用「更新应用」。"
       },

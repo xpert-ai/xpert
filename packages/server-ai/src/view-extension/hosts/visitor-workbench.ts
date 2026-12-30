@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { ForbiddenException } from '@nestjs/common'
-import { AGENT_WORKBENCH_SLOT, type XpertViewHostContext } from '@xpert-ai/contracts'
+import { AGENT_WORKBENCH_SLOT, SecretTokenBindingType, type XpertViewHostContext } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import {
     currentViewVisitor,
@@ -22,7 +22,11 @@ export async function resolveVisitorWorkbench(
     projectId: string,
     catalog: PublicPluginViews,
     policy: Pick<AuthorizationService, 'evaluateMany'>,
-    resolve: () => Promise<{ project: XpertProjectAccess['project']; features: string[] }>
+    resolve: () => Promise<{
+        project: XpertProjectAccess['project']
+        features: string[]
+        assistantWorkspaceId?: string | null
+    }>
 ): Promise<RestrictedViewAccess> {
     const subject = currentViewVisitor()
     const decision = getRequestAuthorization(RequestContext.currentRequest())
@@ -38,27 +42,30 @@ export async function resolveVisitorWorkbench(
         subject.requestedOrganizationId !== organizationId ||
         decision?.subject !== subject ||
         decision.grant.role !== 'visitor' ||
-        decision.params.hostType !== 'agent' ||
-        decision.params.hostId !== assistantId
+        (decision.action !== ViewOperations.ReadPreview &&
+            (decision.params.hostType !== 'agent' || decision.params.hostId !== assistantId))
     )
         throw new ForbiddenException()
+    const displayOnly = subject.clientSecretBindingType === SecretTokenBindingType.PUBLIC_WORKBENCH
     const { action, params } = decision
+    const preview = displayOnly && action === ViewOperations.ReadPreview
     const list = action === ViewOperations.ListSlot
     if (
-        list
+        !preview &&
+        (list
             ? params.slot !== AGENT_WORKBENCH_SLOT
             : !params.viewKey ||
               !(
                   action === ViewOperations.ReadManifest ||
                   action === ViewOperations.ReadEntry ||
                   action === ViewOperations.ReadData ||
-                  action === ViewOperations.ExecuteAction
-              )
+                  (!displayOnly && action === ViewOperations.ExecuteAction)
+              ))
     )
         throw new ForbiddenException()
 
     const check = async () => {
-        const { project, features } = await resolve()
+        const { project, features, assistantWorkspaceId } = await resolve()
         if (
             project.id !== projectId ||
             !project.ownerId ||
@@ -69,14 +76,17 @@ export async function resolveVisitorWorkbench(
         )
             throw new ForbiddenException()
         const presentation = {
-            hostState: { publicProjectId: project.id },
+            hostState: {
+                publicProjectId: project.id,
+                ...((displayOnly || project.settings?.publicWorkbenchOnly === true) && { publicWorkbenchOnly: true })
+            },
             capabilities: { features }
         }
         const plugins = await ProjectPluginReads.workbench(
             catalog,
             context,
             presentation,
-            list ? undefined : params.viewKey
+            list || preview ? undefined : params.viewKey
         )
         const allowed = await policy.evaluateMany({
             subject,
@@ -89,10 +99,10 @@ export async function resolveVisitorWorkbench(
         })
         const views = plugins.visible(allowed).flatMap((view) => {
             const plugin = plugins.views.get(view.viewKey)
-            return plugin ? [{ ...view, plugin }] : []
+            return plugin ? [{ ...view, readActions: displayOnly ? [] : view.readActions, plugin }] : []
         })
         if (!views.length) throw new ForbiddenException()
-        if (!list) {
+        if (!list && !preview) {
             const view = views.find((item) => item.viewKey === params.viewKey)
             if (
                 !view ||
@@ -101,20 +111,31 @@ export async function resolveVisitorWorkbench(
             )
                 throw new ForbiddenException()
         }
-        return { views, presentation, authorizedScope: { projectId: project.id }, ownerId: project.ownerId }
+        return {
+            views,
+            presentation,
+            authorizedScope: { projectId: project.id },
+            ownerId: project.ownerId,
+            assistantWorkspaceId
+        }
     }
-    const { views, presentation, authorizedScope, ownerId } = await check()
+    const { views, presentation, authorizedScope, ownerId, assistantWorkspaceId } = await check()
     return {
         mode: 'restricted',
         ...presentation,
         authorizedScope,
         views,
         async withRead(viewKey, invoke, operation) {
-            if (params.viewKey !== viewKey || params.actionKey !== operation?.actionKey) throw new ForbiddenException()
+            if (
+                (!preview && params.viewKey !== viewKey) ||
+                params.actionKey !== operation?.actionKey ||
+                (preview && operation)
+            )
+                throw new ForbiddenException()
             const binding = views.find((view) => view.viewKey === viewKey)
             if (!binding) throw new ForbiddenException()
             const result = await dispatchVisitorRead(
-                { projectId, assistantId, tenantId, organizationId, userId, ownerId },
+                { projectId, assistantId, assistantWorkspaceId, tenantId, organizationId, userId, ownerId },
                 views,
                 viewKey,
                 invoke,
@@ -125,6 +146,8 @@ export async function resolveVisitorWorkbench(
             const verified = current.views.find((view) => view.viewKey === viewKey)
             if (
                 current.ownerId !== ownerId ||
+                current.assistantWorkspaceId !== assistantWorkspaceId ||
+                current.presentation.hostState.publicWorkbenchOnly !== presentation.hostState.publicWorkbenchOnly ||
                 !verified ||
                 binding.plugin.systemPlugin !== verified.plugin.systemPlugin ||
                 (operation &&

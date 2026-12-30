@@ -17,7 +17,7 @@ type Scope = { projectId: string; tenantId: string; organizationId?: string | nu
 
 // "private" is the ordinary chat discriminator. Only explicit Project attachments qualify.
 // Join the parent even for a direct message request, independently of discovery or prior list reads.
-function conversations(db: EntityManager, scope: Scope, restricted: boolean) {
+export function projectConversationQuery(db: EntityManager, scope: Scope, restricted: boolean) {
     if (!scope.tenantId || !scope.projectId) throw new ForbiddenException()
     const query = db
         .createQueryBuilder(ChatConversation, 'chat')
@@ -43,7 +43,7 @@ export async function projectConversationList(db: EntityManager, queries: QueryB
         )
         return { items: items.map((item) => new ChatConversationPublicDTO(item)), total }
     }
-    const rows = await conversations(db, scope, true)
+    const rows = await projectConversationQuery(db, scope, true)
         .select(['chat.id', 'chat.title', 'chat.status', 'chat.updatedAt'])
         .orderBy('chat.updatedAt', 'DESC')
         .getMany()
@@ -67,7 +67,7 @@ export async function projectTranscript(
         tenantId: RequestContext.currentTenantId(),
         organizationId: RequestContext.getOrganizationId()
     }
-    const chat = await conversations(db, scope, !!grant)
+    const chat = await projectConversationQuery(db, scope, !!grant)
         .andWhere('chat.id = :conversationId', { conversationId })
         .select(['chat.id', 'chat.title', 'chat.threadId'])
         .getOne()

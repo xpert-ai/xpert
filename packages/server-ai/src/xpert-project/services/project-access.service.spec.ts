@@ -11,7 +11,15 @@ import { XpertProjectAccessService } from './project-access.service'
 import { XpertProjectXpertBindingService } from './project-xpert-binding.service'
 
 describe('XpertProjectAccessService', () => {
+    const linked = {
+        innerJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        select: jest.fn().mockReturnThis(),
+        getOne: jest.fn()
+    }
     const projectRepository = {
+        createQueryBuilder: jest.fn(() => linked),
         findOne: jest.fn()
     } as unknown as Repository<XpertProject>
     const membershipRepository = {
@@ -30,6 +38,47 @@ describe('XpertProjectAccessService', () => {
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user-1')
         xpertBindingService.resolveCurrentById.mockResolvedValue({ id: 'xpert-1' })
         xpertBindingService.contains.mockReturnValue(false)
+    })
+
+    it('restricts a link to an active public project bound to the exact assistant and its organization', async () => {
+        const service = createService()
+        const scope = { tenantId: 't', organizationId: 'org' }
+        await expect(service.findPublicAssistantProject('p', { id: 'a' })).resolves.toBeNull()
+        expect(projectRepository.createQueryBuilder).not.toHaveBeenCalled()
+        linked.getOne.mockResolvedValueOnce({ id: 'p', name: 'Public', ownerId: 'owner' })
+        await expect(service.findPublicAssistantProject('p', { id: 'a', ...scope })).resolves.toEqual({
+            id: 'p',
+            name: 'Public'
+        })
+        expect(linked.where).toHaveBeenCalledWith('project.tenantId = :tenantId', { tenantId: scope.tenantId })
+        expect(linked.andWhere).toHaveBeenCalledWith('project.organizationId = :organizationId', {
+            organizationId: scope.organizationId
+        })
+        expect(linked.andWhere).toHaveBeenCalledWith('project.id = :projectId', { projectId: 'p' })
+        expect(linked.select).toHaveBeenCalledWith(['project.id', 'project.name', 'project.ownerId'])
+    })
+
+    it('does not return bootstrap metadata for an ownerless public project', async () => {
+        linked.getOne.mockResolvedValueOnce({ id: 'p', name: 'No owner' })
+        await expect(
+            createService().findPublicAssistantProject('p', { id: 'a', tenantId: 't', organizationId: 'o' })
+        ).resolves.toBeNull()
+    })
+
+    it('does not issue or renew project page access for a workbench-only project', async () => {
+        const service = createService()
+        const row = Object.assign(new XpertProject(), {
+            id: 'p',
+            tenantId: 't',
+            organizationId: 'org',
+            ownerId: 'owner',
+            settings: { publicWorkbenchOnly: true }
+        })
+        jest.mocked(projectRepository.findOne).mockResolvedValueOnce(row).mockResolvedValueOnce(row)
+        await expect(service.findPublicProject('p')).resolves.toBeNull()
+        await expect(
+            new ResolvePublicProjectHandler(service).execute(new ResolvePublicProjectQuery('p', 't', 'org'))
+        ).resolves.toBeNull()
     })
 
     it('checks live visibility on bootstrap and scopes every credential lookup to its own organization', async () => {

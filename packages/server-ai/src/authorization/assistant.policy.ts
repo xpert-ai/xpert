@@ -1,6 +1,6 @@
 import { assistantRuntimeCredential } from '../xpert/shared/assistant-runtime-credential'
 import { Injectable } from '@nestjs/common'
-import { AIPermissionsEnum, UserType } from '@xpert-ai/contracts'
+import { AIPermissionsEnum, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import {
     type AuthorizationInput,
     type ResourceAccessPolicy,
@@ -23,11 +23,15 @@ const assistantActions = new Set<ActionKey>([
     AssistantOperations.SetModelPreference
 ])
 
-const workbenchActions = new Set<ActionKey>([
+const displayReads = new Set<ActionKey>([
     ViewOperations.ListSlot,
     ViewOperations.ReadManifest,
     ViewOperations.ReadEntry,
-    ViewOperations.ReadData,
+    ViewOperations.ReadData
+])
+
+const workbenchActions = new Set<ActionKey>([
+    ...displayReads,
     ViewOperations.ReadParameterOptions,
     ViewOperations.ReadLocalDraftBinding,
     ViewOperations.ExecuteAction,
@@ -83,6 +87,37 @@ export class AssistantPolicy implements ResourceAccessPolicy {
             return { resourceId: resource.xpertId, role: 'enterprise' }
         }
         if (subject.type !== UserType.COMMUNICATION) return
+        if (action === ViewOperations.ReadPreview || action === AssistantOperations.ReadProjectHistory) {
+            const http = context.http
+            if (
+                subject.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_WORKBENCH ||
+                subject.grantSource?.kind !== 'project' ||
+                !subject.grantSource.projectId ||
+                !context.organizationId ||
+                !http ||
+                http.endpointPermission !== AIPermissionsEnum.CHAT_VIEW ||
+                http.queryKeys.length
+            )
+                return
+            if (action === AssistantOperations.ReadProjectHistory) {
+                if (!['GET', 'HEAD'].includes(http.method) || http.params.projectId !== subject.grantSource.projectId)
+                    return
+            } else if (!['POST', 'GET', 'HEAD', 'DELETE'].includes(http.method)) return
+            return {
+                resourceId: resource.xpertId,
+                role: 'visitor',
+                permission: AIPermissionsEnum.CHAT_VIEW,
+                cacheControl: 'no-store' as const
+            }
+        }
+        if (
+            subject.clientSecretBindingType === SecretTokenBindingType.PUBLIC_WORKBENCH &&
+            (!context.http ||
+                !['GET', 'HEAD'].includes(context.http.method) ||
+                subject.grantSource?.kind !== 'project' ||
+                !displayReads.has(action))
+        )
+            return
         if (!context.http) {
             const access = context.access
             if (
