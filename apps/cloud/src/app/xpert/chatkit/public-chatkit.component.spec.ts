@@ -302,6 +302,7 @@ describe('PublicChatkitComponent', () => {
   it('passes the routed public xpert and thread into the ChatKit runtime', () => {
     expect(mockRuntimeInput?.assistantId()).toBe('xpert-1')
     expect(mockRuntimeInput?.initialThread?.()).toBe('thread-1')
+    expect(mockRuntimeInput?.projectId?.()).toBeNull()
     expect(mockRuntimeInput?.title?.()).toBe('Sales Assistant')
     expect(mockRuntimeInput?.startScreen?.()).toEqual({
       greeting: 'How can I help sales today?',
@@ -322,13 +323,9 @@ describe('PublicChatkitComponent', () => {
     routeData$.next({ xpert: { ...publicXpert, publicProject: { id: 'p', name: 'Showcase' } } })
     expect(mockRuntimeInput?.identity()).toBe('public-chatkit:xpert-1:project:p')
     expect(mockRuntimeInput?.title?.()).toBe('Showcase')
+    expect(mockRuntimeInput?.projectId?.()).toBe('p')
     const workbench = mockRuntimeInput?.workbench
-    expect(typeof workbench === 'function' ? workbench() : workbench).toMatchObject({
-      enabled: true,
-      publicProjectId: 'p',
-      sideChat: { enabled: false },
-      externalAssistants: { enabled: false }
-    })
+    expect(typeof workbench === 'function' ? workbench() : workbench).toEqual({ enabled: true, readOnly: true })
     mockRuntimeInput?.onThreadChange?.({ threadId: 'thread-2' })
     mockRuntimeInput?.onThreadChange?.({ threadId: null })
     expect(fixture.componentInstance.threadId()).toBeNull()
@@ -341,6 +338,7 @@ describe('PublicChatkitComponent', () => {
     const pending = mockRuntimeInput?.getClientSecret?.(null)
     routeParamMap$.next(convertToParamMap({ name: 'sales', projectId: 'other' }))
     expect(mockRuntimeInput?.identity()).toBeNull()
+    expect(mockRuntimeInput?.projectId?.()).toBeNull()
     await expect(pending).rejects.toThrow()
     await expect(mockRuntimeInput?.getClientSecret?.(null)).rejects.toThrow()
     expect(xpertService.createPublicChatkitSession).not.toHaveBeenCalled()

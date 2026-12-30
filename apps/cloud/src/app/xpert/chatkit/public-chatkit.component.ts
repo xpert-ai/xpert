@@ -154,6 +154,7 @@ export class PublicChatkitComponent {
     }),
     assistantId: computed(() => this.xpert()?.id ?? null),
     frameUrl: computed(() => sanitizeAssistantFrameUrl(environment.CHATKIT_FRAME_URL)),
+    projectId: computed(() => this.publicProject()?.id ?? null),
     initialThread: this.threadId,
     getClientSecret: (currentClientSecret) => this.getClientSecret(currentClientSecret),
     title: this.title,
@@ -163,17 +164,7 @@ export class PublicChatkitComponent {
     layout: {
       maxWidth: '960px'
     },
-    workbench: computed(() => {
-      const publicProjectId = this.publicProjectId()
-      return publicProjectId
-        ? { enabled: true, publicProjectId, sideChat: { enabled: false }, externalAssistants: { enabled: false } }
-        : { enabled: true }
-    }),
-    composer: computed(() =>
-      this.publicProjectId()
-        ? { attachments: { enabled: false }, connectors: { enabled: false }, resources: { enabled: false } }
-        : null
-    ),
+    workbench: computed(() => (this.publicProjectId() ? { enabled: true, readOnly: true } : { enabled: true })),
     onThreadChange: ({ threadId }) => {
       this.syncThreadUrl(threadId)
     }
