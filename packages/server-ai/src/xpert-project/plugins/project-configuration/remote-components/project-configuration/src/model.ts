@@ -4,6 +4,8 @@ export const projectConfigurationOverviewSchema = z.object({
     projectId: z.string(),
     name: z.string(),
     isPublic: z.boolean(),
+    publicWorkbenchOnly: z.boolean().optional(),
+    canChangeVisibility: z.boolean().optional(),
     status: z.enum(['active', 'deprecated', 'archived']),
     userId: z.string(),
     canEdit: z.boolean(),

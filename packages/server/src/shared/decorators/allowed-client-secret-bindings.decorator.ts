@@ -5,7 +5,7 @@ export const ALLOWED_CLIENT_SECRET_BINDINGS_METADATA = 'allowedClientSecretBindi
 
 /**
  * Explicitly opens a controller or route to selected short-lived client-secret grants.
- * PUBLIC, legacy PUBLIC_XPERT, ENTERPRISE_XPERT and USER_CONVERSATION require explicit route admission.
+ * PUBLIC, PUBLIC_WORKBENCH, legacy PUBLIC_XPERT, ENTERPRISE_XPERT and USER_CONVERSATION require explicit route admission.
  * Method declarations replace controller declarations; retain every intended binding.
  */
 export const AllowClientSecretBindings = (...bindings: SecretTokenBindingType[]) =>
@@ -20,6 +20,7 @@ export function clientSecretBindingAllowed(
 		case SecretTokenBindingType.PUBLIC_XPERT:
 			return allowed?.includes(SecretTokenBindingType.PUBLIC) === true || allowed?.includes(binding) === true
 		case SecretTokenBindingType.PUBLIC:
+		case SecretTokenBindingType.PUBLIC_WORKBENCH:
 		case SecretTokenBindingType.ENTERPRISE_XPERT:
 		case SecretTokenBindingType.USER_CONVERSATION:
 			return allowed?.includes(binding) === true

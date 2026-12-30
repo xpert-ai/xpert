@@ -15,12 +15,18 @@ export const authGuard: CanActivateFn = async (route: ActivatedRouteSnapshot, st
   const xpertService = inject(XpertAPIService)
   const router = inject(Router)
   const nameParam = route.paramMap.get('name')
+  const projectId = route.paramMap.get('projectId')
 
   try {
-    const xpert = nameParam ? await firstValueFrom(xpertService.getChatApp(nameParam)) : null
+    const xpert = nameParam ? await firstValueFrom(xpertService.getChatApp(nameParam, projectId ?? undefined)) : null
+    // An older API may return unscoped metadata. Never mount an account session for a public project URL.
+    if (projectId && (!xpert?.app?.public || xpert.publicProject?.id !== projectId)) {
+      route.data = { ...route.data, xpert: null, chatAppErrorStatus: 403 }
+      return true
+    }
     route.data = { ...(route.data ?? {}), xpert, chatAppErrorStatus: xpert ? null : 404 }
   } catch (error) {
-    if (error instanceof HttpErrorResponse && error.status === 401) {
+    if (!projectId && error instanceof HttpErrorResponse && error.status === 401) {
       return router.createUrlTree(['/auth/login'], { queryParams: { returnUrl: state.url } })
     }
     route.data = {

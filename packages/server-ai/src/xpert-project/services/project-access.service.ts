@@ -21,6 +21,23 @@ export type XpertProjectActorScope = {
     userId: string
 }
 
+/** Owner identity is narrower than delegated configuration authority. */
+export function canChangeProjectVisibility(project: XpertProject, publish: boolean) {
+    const actor = RequestContext.currentUser()
+    return (
+        !RequestContext.currentApiPrincipal() &&
+        actor?.type === UserType.USER &&
+        !!actor.id &&
+        actor.id === project.ownerId &&
+        !!actor.tenantId &&
+        actor.tenantId === project.tenantId &&
+        !!project.organizationId &&
+        project.organizationId === RequestContext.getOrganizationId() &&
+        project.status !== 'archived' &&
+        (!publish || project.status === 'active')
+    )
+}
+
 @Injectable()
 export class XpertProjectAccessService {
     constructor(
@@ -32,11 +49,26 @@ export class XpertProjectAccessService {
         private readonly principals: Pick<AssistantPrincipalAccessService, 'isPrincipal' | 'find'>
     ) {}
 
+    /** Public link bootstrap. View reads separately recheck this binding and the published Assistant. */
+    async findPublicAssistantProject(
+        id: string,
+        assistant: { id?: string; tenantId?: string; organizationId?: string | null }
+    ) {
+        const { id: assistantId, tenantId, organizationId } = assistant
+        if (!assistantId || !tenantId || !organizationId) return null
+        const project = await this.projectRepository.findOne({
+            select: ['id', 'name', 'ownerId'],
+            where: { id, tenantId, organizationId, isPublic: true, status: 'active', xperts: { id: assistantId } },
+            loadEagerRelations: false
+        })
+        return project?.ownerId ? { id: project.id, name: project.name } : null
+    }
+
     /** A visitor never acquires a membership. Resolve the current owner only for project storage access. */
     async findPublicProject(id: string, scope?: { tenantId: string; organizationId: string }) {
         if (!id || (scope && (!scope.tenantId || !scope.organizationId))) return null
         const project = await this.projectRepository.findOne({
-            select: ['id', 'tenantId', 'organizationId', 'ownerId'],
+            select: ['id', 'tenantId', 'organizationId', 'ownerId', 'settings'],
             where: {
                 id,
                 isPublic: true,
@@ -45,7 +77,10 @@ export class XpertProjectAccessService {
             },
             loadEagerRelations: false
         })
-        if (!project?.tenantId || !project.organizationId || !project.ownerId) return null
+        // This path issues and revalidates project-page credentials (including files and conversations).
+        // Workbench-only projects are accessible exclusively through the linked public Assistant.
+        if (!project?.tenantId || !project.organizationId || !project.ownerId || project.settings?.publicWorkbenchOnly)
+            return null
         return {
             projectId: project.id,
             tenantId: project.tenantId,
@@ -145,15 +180,7 @@ export class XpertProjectAccessService {
         if (RequestContext.currentApiPrincipal() || actor?.type !== UserType.USER || !actor.id)
             throw new ForbiddenException()
         const { project } = await this.assertIsOwner(projectId)
-        if (
-            !actor.tenantId ||
-            project.ownerId !== actor.id ||
-            !project.organizationId ||
-            project.organizationId !== RequestContext.getOrganizationId() ||
-            project.tenantId !== actor.tenantId ||
-            (isPublic && project.status !== 'active')
-        )
-            throw new ForbiddenException()
+        if (!canChangeProjectVisibility(project, isPublic)) throw new ForbiddenException()
         // Include the verified ownership and scope in the same statement that changes visibility.
         return {
             id: projectId,

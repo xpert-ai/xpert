@@ -58,7 +58,11 @@
   <div class="flex flex-col justify-center py-2">
     <div class="py-1">
       <div class="pb-1 text-sm text-text-tertiary">
-        {{ 'XP.KEY_WORDS.PublicURL' | translate: { Default: 'Public URL' } }}
+        @if (app()?.public && app()?.publicWorkbenchOnly) {
+          {{ 'XP.Xpert.PublicWorkbenchLink' | translate }}
+        } @else {
+          {{ 'XP.KEY_WORDS.PublicURL' | translate: { Default: 'Public URL' } }}
+        }
       </div>
       <div
         class="w-full h-9 pl-2 pr-0.5 py-0.5 bg-components-input-bg-normal rounded-lg border border-(--border) justify-start items-center inline-flex"
@@ -134,7 +138,7 @@
     <button
       type="button"
       class="btn disabled:btn-disabled btn-secondary btn-medium mr-2"
-      [disabled]="!enabledApp()"
+      [disabled]="!enabledApp() || !!(app()?.public && app()?.publicWorkbenchOnly)"
       (click)="openEmbedded()"
     >
       <div class="flex flex-row items-center">

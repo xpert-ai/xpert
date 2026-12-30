@@ -25,8 +25,9 @@ export class XpertProjectFeatureGuard implements CanActivate {
         return true
     }
 
-    async isEnabled(): Promise<boolean> {
-        const tenantId = RequestContext.currentTenantId()
+    async isEnabled(scope?: { tenantId: string; organizationId: string }): Promise<boolean> {
+        // Anonymous bootstrap has no trusted request tenant. Use the published resource there.
+        const tenantId = scope ? scope.tenantId : RequestContext.currentTenantId()
         if (!tenantId) return false
         const [xpertFeature, projectFeature] = await Promise.all([
             this.featureRepository.findOne({ where: { code: AiFeatureEnum.FEATURE_XPERT } }),
@@ -44,7 +45,7 @@ export class XpertProjectFeatureGuard implements CanActivate {
             return true
         }
 
-        const organizationId = RequestContext.getOrganizationId()
+        const organizationId = scope ? scope.organizationId : RequestContext.getOrganizationId()
         const organizationToggle = organizationId
             ? await this.featureOrganizationRepository
                   .createQueryBuilder('toggle')

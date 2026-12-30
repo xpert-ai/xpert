@@ -129,6 +129,8 @@ export class ProjectPolicy implements ResourceAccessPolicy {
             if (isPublicVisitorSession(subject)) {
                 if (
                     access.role !== 'visitor' ||
+                    (subject.clientSecretBindingType === SecretTokenBindingType.PUBLIC_WORKBENCH &&
+                        (subject.grantSource?.kind !== 'project' || subject.grantSource.projectId !== projectId)) ||
                     !access.project.isPublic ||
                     access.project.status !== 'active' ||
                     subject.resourceScope?.kind !== 'assistant' ||

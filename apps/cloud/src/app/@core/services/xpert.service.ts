@@ -540,11 +540,23 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
     }
   }
 
-  getChatApp(slug: string) {
-    return this.httpClient.get<IXpert>(this.apiBaseUrl + `/${encodeURIComponent(slug)}/app`, {
-      withCredentials: true,
-      context: new HttpContext().set(SKIP_AUTH_REFRESH, true)
-    })
+  getChatApp(slug: string, projectId?: string) {
+    const projectPath = projectId ? `/p/${encodeURIComponent(projectId)}` : ''
+    return this.httpClient.get<IXpert & { publicProject?: { id: string; name: string } }>(
+      this.apiBaseUrl + `/${encodeURIComponent(slug)}/app${projectPath}`,
+      {
+        withCredentials: true,
+        context: new HttpContext().set(SKIP_AUTH_REFRESH, true)
+      }
+    )
+  }
+
+  createPublicWorkbenchSession(identifier: string, projectId: string) {
+    return this.httpClient.post<TPublicChatkitSession & { publicProjectId: string; readOnly: true }>(
+      this.apiBaseUrl + `/${encodeURIComponent(identifier)}/chatkit-session/p/${encodeURIComponent(projectId)}`,
+      {},
+      { withCredentials: true, context: new HttpContext().set(SKIP_AUTH_REFRESH, true) }
+    )
   }
 
   createPublicChatkitSession(identifier: string, currentClientSecret?: string | null) {
@@ -578,8 +590,9 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
     return this.httpClient.put<void>(this.apiBaseUrl + `/${id}/api`, api)
   }
 
-  updateChatApp(id: string, app: Partial<TChatApp>) {
-    return this.httpClient.put<void>(this.apiBaseUrl + `/${id}/app`, app)
+  updateChatApp(id: string, app: Partial<TChatApp>, updatedAt?: Date, wasWorkbenchOnly = false) {
+    const headers = updatedAt ? { 'If-Match': `"${new Date(updatedAt).toISOString()}/${wasWorkbenchOnly}"` } : undefined
+    return this.httpClient.put<void>(this.apiBaseUrl + `/${id}/app`, app, { headers })
   }
 
   getByPrincipalUser(userId: string) {

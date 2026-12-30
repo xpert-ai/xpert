@@ -232,7 +232,10 @@ export class PublishedXpertAccessService {
             })
 
         this.applyBoundGroupAudience(qb, true)
-        applyPublicChatAppFilter(qb)
+        applyPublicChatAppFilter(
+            qb,
+            this.currentApiPrincipal()?.clientSecretBindingType === SecretTokenBindingType.PUBLIC_WORKBENCH
+        )
         this.applyPublishedFilters(qb, options?.where)
         this.applySearchFilter(qb, options?.search)
 
@@ -255,6 +258,8 @@ export class PublishedXpertAccessService {
         if (
             !xpert.app?.enabled ||
             !xpert.app.public ||
+            (xpert.app.publicWorkbenchOnly &&
+                this.currentApiPrincipal()?.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_WORKBENCH) ||
             xpert.latest !== true ||
             xpert.active === false ||
             !xpert.publishAt ||

@@ -36,6 +36,21 @@ export class ProjectUpdateInputDTO {
 
     @ApiPropertyOptional()
     @ValidateIf(isProvided)
+    @IsBoolean()
+    publicWorkbenchOnly?: boolean
+
+    @ApiPropertyOptional()
+    @ValidateIf(isProvided)
+    @IsBoolean()
+    expectedIsPublic?: boolean
+
+    @ApiPropertyOptional()
+    @ValidateIf(isProvided)
+    @IsBoolean()
+    expectedPublicWorkbenchOnly?: boolean
+
+    @ApiPropertyOptional()
+    @ValidateIf(isProvided)
     @IsString()
     @IsNotEmpty()
     @MaxLength(255)

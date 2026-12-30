@@ -52,6 +52,7 @@ export class XpertPublicationPersistence {
                 relations: ['userGroups']
             })
             snapshot.userGroups = currentAccess.userGroups
+            snapshot.app = currentAccess.app
             return write(new PublicationStore(manager, this.access, snapshot))
         })
     }
@@ -95,10 +96,12 @@ export class PublicationStore {
     async saveTeam(entity: Xpert): Promise<Xpert> {
         const repository = this.manager.getRepository(Xpert)
         await assertValidTagAssociations(repository, this.access, entity, TagCategoryEnum.XPERT)
+        const { updatedAt: _updatedAt, ...fields } = entity
         return repository.save(
             normalizeXpertExecutionConfig({
-                ...entity,
-                userGroups: this.source.userGroups
+                ...fields,
+                userGroups: this.source.userGroups,
+                app: this.source.app
             })
         )
     }
@@ -111,6 +114,7 @@ export class PublicationStore {
                 normalizeXpertExecutionConfig({
                     ...entity,
                     userGroups: this.source.userGroups,
+                    app: this.source.app,
                     updatedById: RequestContext.currentUserId()
                 })
             )

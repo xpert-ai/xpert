@@ -38,6 +38,8 @@ export async function testManagement({ page, frame, nav, button, en }) {
     await frame.getByRole('tab', { name: 'iframe', selected: true }).waitFor()
     assert.equal(await code.inputValue(), embedded)
     await frame.getByRole('switch', { name: t('public'), exact: true }).click()
+    await frame.getByRole('switch', { name: t('workbenchOnly'), exact: true }).click()
+    await frame.getByText(t('workbenchHint')).waitFor()
     await frame.getByRole('switch', { name: t('ding'), exact: true }).click()
     assert.equal(await button(t('apply')).isDisabled(), true)
     await frame.getByRole('combobox', { name: t('binding') }).click()
@@ -49,6 +51,7 @@ export async function testManagement({ page, frame, nav, button, en }) {
         revision: 'saved',
         enabled: true,
         public: true,
+        publicWorkbenchOnly: true,
         dingtalk: { enabled: true, integrationId: 'd' }
     })
     await nav(en['section.api'])

@@ -1,3 +1,5 @@
+import { activateVersion } from './publication/activate-version'
+import { checkChatAppRevision, checkChatAppUpdate, writeChatApp, type AppSnapshot } from './chat-app/chat-app-update'
 import { checkDraftRevision, draftRevision } from './shared/draft-revision'
 import { assertAuthoringUser } from '../shared/authoring-access'
 import { AssertBusinessAreaAccessCommand, isPublicVisitorSession } from '@xpert-ai/server-core'
@@ -53,6 +55,11 @@ import { bindingState, editMcpBinding } from './mcp-binding'
 import { assertValidTagAssociations } from '../shared/tag-associations'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+// Web access is saved independently. A draft or integration may have been read before a policy change.
+function withoutChatApp({ app: _app, updatedAt: _updatedAt, ...fields }: Xpert): Xpert {
+    return fields
+}
 
 @Injectable()
 export class XpertService extends XpertWorkspaceBaseService<Xpert> {
@@ -112,7 +119,7 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
         return this.updateXpert(id, entity)
     }
 
-    async updateXpert(id: string, entity: Partial<Xpert>) {
+    async updateXpert(id: string, entity: Partial<Xpert>, webRevision?: string) {
         const _entity = await super.findOne(id)
         if (_entity.businessAreaId)
             await this.commandBus.execute(new AssertBusinessAreaAccessCommand(_entity.businessAreaId, 'publish'))
@@ -130,9 +137,28 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
                 })
             )
         }
-        assign(_entity, mutableEntity)
-        await this.validateTagAssociations(_entity)
-        return await super.save(normalizeXpertExecutionConfig(_entity))
+        const { app, ...fields } = mutableEntity
+        if (app !== undefined && !Object.keys(fields).length) {
+            if (_entity.workspaceId) await this.assertWorkspaceWriteAccess(_entity.workspaceId)
+            else await this.assertCanAuthorById(id)
+            if (webRevision !== undefined) checkChatAppRevision(_entity, webRevision)
+            else checkChatAppUpdate(_entity, app, RequestContext.currentRequest()?.headers?.['if-match'])
+            await writeChatApp(
+                this.repository.manager.getRepository<AppSnapshot>(Xpert),
+                _entity,
+                app,
+                RequestContext.currentUserId()
+            )
+            return Object.assign(_entity, { app })
+        }
+        // Unrelated Assistant edits cannot overwrite a previously read public access setting.
+        if (app !== undefined && !isEqual(app, _entity.app))
+            throw new ConflictException(t('server-ai:Error.AssistantConfigurationStale'))
+        const change = assign(withoutChatApp(_entity), fields)
+        await this.validateTagAssociations(change)
+        const saved = await super.save(normalizeXpertExecutionConfig(change))
+        if (_entity.app !== undefined) saved.app = _entity.app
+        return saved
     }
 
     async findByPrincipalUserId(userId: string): Promise<IXpertPrincipalReference | null> {
@@ -471,7 +497,9 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
         if (entity.businessAreaId)
             await this.commandBus.execute(new AssertBusinessAreaAccessCommand(entity.businessAreaId, 'publish'))
         await this.validateTagAssociations(entity)
-        return await super.save(normalizeXpertExecutionConfig(entity))
+        const saved = await super.save(normalizeXpertExecutionConfig(entity.id ? withoutChatApp(entity) : entity))
+        if (entity.id && entity.app !== undefined) saved.app = entity.app
+        return saved
     }
 
     async validateTagAssociations(entity: DeepPartial<Xpert>) {
@@ -498,7 +526,7 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
     async saveDraft(id: string, draft: TXpertTeamDraft) {
         const xpert = await this.findOne(id)
         await this.prepareDraft(xpert, draft)
-        await super.save(xpert)
+        await super.save(withoutChatApp(xpert))
         return xpert.draft
     }
 
@@ -556,7 +584,7 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
     async updateDraft(id: string, draft: Partial<TXpertTeamDraft>) {
         const xpert = await this.findOne(id)
         xpert.draft = await this.prepareDraftUpdate(xpert, draft)
-        await this.repository.save(xpert)
+        await this.repository.save(withoutChatApp(xpert))
         return xpert.draft
     }
 
@@ -820,6 +848,7 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
     async setAsLatest(id: string) {
         const xpert = await this.findOne(id)
         if (!xpert.latest) {
+            await this.assertCanAuthorById(id)
             const { items: xperts } = await this.findAll({
                 where: {
                     workspaceId: xpert.workspaceId ?? IsNull(),
@@ -829,9 +858,7 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
                 }
             })
 
-            xperts.forEach((item) => (item.latest = false))
-            xpert.latest = true
-            await this.repository.save([...xperts, xpert])
+            await this.repository.manager.transaction((manager) => activateVersion(manager, xpert, xperts))
         }
     }
 

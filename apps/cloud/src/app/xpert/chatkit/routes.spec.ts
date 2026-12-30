@@ -11,6 +11,13 @@ import { PublicChatkitComponent } from './public-chatkit.component'
 import { routes } from './routes'
 
 describe('public ChatKit xpert routes', () => {
+  it('guards the pinned project path and does not expose project conversation routes', () => {
+    expect(routes.some((item) => item.path === 'x/:name/p/:projectId/c/:id')).toBe(false)
+    const route = routes.find((item) => item.path === 'x/:name/p/:projectId')
+    expect(route?.component).toBe(PublicChatkitComponent)
+    expect(route?.canActivate).toEqual([authGuard])
+  })
+
   it('routes /x-chatkit/x/:name to the public ChatKit shell', () => {
     const route = routes.find((item) => item.path === 'x/:name')
 

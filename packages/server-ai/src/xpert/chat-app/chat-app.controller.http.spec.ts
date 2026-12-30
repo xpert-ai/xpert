@@ -1,4 +1,10 @@
+jest.mock('../../xpert-project/guards/project-feature.guard', () => ({
+    XpertProjectFeatureGuard: class XpertProjectFeatureGuard {}
+}))
 jest.mock('../xpert.service', () => ({ XpertService: class XpertService {} }))
+jest.mock('../../xpert-project/services/project-access.service', () => ({
+    XpertProjectAccessService: class XpertProjectAccessService {}
+}))
 jest.mock('@xpert-ai/server-core', () => ({
     ...jest.requireActual('../../../../server/src/shared/decorators/public.decorator'),
     UserService: class UserService {},
@@ -19,7 +25,9 @@ import { AuthGuard } from '../../../../server/src/shared/guards/auth.guard'
 import { EndpointPermissionInterceptor } from '../../../../server/src/shared/guards/endpoint-permission.interceptor'
 import { Permissions } from '../../../../server/src/shared/decorators/permissions'
 import { XpertService } from '../xpert.service'
+import { XpertProjectFeatureGuard } from '../../xpert-project/guards/project-feature.guard'
 import { ChatAppController } from './chat-app.controller'
+import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
 import {
     PublicSessionRateLimitExceeded,
     PublicSessionRateLimitService
@@ -58,6 +66,8 @@ describe('public ChatKit bootstrap HTTP boundary', () => {
         conversations: [{ id: 'existing-conversation' }]
     }
     const xperts = { findBySlug: jest.fn(), findPublicChatAppXpert: jest.fn() }
+    const feature = { isEnabled: jest.fn() }
+    const projects = { findPublicAssistantProject: jest.fn() }
     const users = { ensureCommunicationUser: jest.fn() }
     const tokens = new CredentialStore({} as never)
     const persist = jest.spyOn(tokens, 'create').mockResolvedValue({} as never)
@@ -90,7 +100,9 @@ describe('public ChatKit bootstrap HTTP boundary', () => {
             controllers: [ChatAppController, ManagementFixture],
             providers: [
                 PublicSessionService,
+                { provide: XpertProjectFeatureGuard, useValue: feature },
                 { provide: XpertService, useValue: xperts },
+                { provide: XpertProjectAccessService, useValue: projects },
                 { provide: UserService, useValue: users },
                 { provide: SecretTokenService, useValue: tokens },
                 { provide: PublicSessionRateLimitService, useValue: limits }
@@ -116,6 +128,7 @@ describe('public ChatKit bootstrap HTTP boundary', () => {
     })
     beforeEach(() => {
         jest.clearAllMocks()
+        feature.isEnabled.mockResolvedValue(true)
         limits.assertIpAllowed.mockResolvedValue(undefined)
         limits.assertResourceAllowed.mockResolvedValue(undefined)
         xperts.findBySlug.mockResolvedValue(published)
@@ -138,6 +151,118 @@ describe('public ChatKit bootstrap HTTP boundary', () => {
             headers: { 'Content-Type': 'application/json', ...(cookie ? { cookie } : {}) },
             body: JSON.stringify(body)
         })
+
+    it('requires member authentication at the bare URL and never issues anonymous chat for a read-only Assistant', async () => {
+        const readOnly = { ...published, app: { ...published.app, publicWorkbenchOnly: true } }
+        xperts.findBySlug.mockResolvedValue(readOnly)
+        xperts.findPublicChatAppXpert.mockResolvedValue(readOnly)
+        expect((await fetch(`${origin}/studio/app`)).status).toBe(401)
+        const member = await fetch(`${origin}/studio/app`, { headers: { authorization: 'Bearer account' } })
+        expect(member.status).toBe(200)
+        expect((await member.json()).app).toMatchObject({ publicWorkbenchOnly: true })
+        expect((await session({ publicWorkbenchOnly: false })).status).toBe(403)
+        expect(persist).not.toHaveBeenCalled()
+        expect(users.ensureCommunicationUser).not.toHaveBeenCalled()
+    })
+
+    const projectSession = () =>
+        fetch(`${origin}/studio/chatkit-session/p/517cd74b-897b-479e-97ee-351f0d5da596`, { method: 'POST' })
+
+    it.each([
+        [429, new PublicSessionRateLimitExceeded(42)],
+        [503, new ServiceUnavailableException()]
+    ] as const)('checks the IP limit before any project lookup on %i', async (status, error) => {
+        limits.assertIpAllowed.mockRejectedValueOnce(error)
+        projects.findPublicAssistantProject.mockResolvedValue({ id: 'project', name: 'Demo' })
+        const response = await projectSession()
+        expect(response.status).toBe(status)
+        expect(response.headers.get('cache-control')).toBe('no-store')
+        expect(xperts.findBySlug).not.toHaveBeenCalled()
+        expect(projects.findPublicAssistantProject).not.toHaveBeenCalled()
+        expect(feature.isEnabled).not.toHaveBeenCalled()
+        expect(users.ensureCommunicationUser).not.toHaveBeenCalled()
+        expect(persist).not.toHaveBeenCalled()
+    })
+
+    it('charges the IP limit for a refused project without issuing a credential', async () => {
+        projects.findPublicAssistantProject.mockResolvedValueOnce(null)
+        expect((await projectSession()).status).toBe(403)
+        expect(limits.assertIpAllowed).toHaveBeenCalledTimes(1)
+        expect(limits.assertResourceAllowed).not.toHaveBeenCalled()
+        expect(persist).not.toHaveBeenCalled()
+    })
+
+    it('issues only a project-bound read credential after verifying the public project again', async () => {
+        const id = '517cd74b-897b-479e-97ee-351f0d5da596'
+        xperts.findBySlug.mockResolvedValue({ ...published, app: { ...published.app, publicWorkbenchOnly: true } })
+        projects.findPublicAssistantProject.mockResolvedValue({ id, name: 'Demo' })
+        const page = await fetch(`${origin}/studio/app/p/${id}`)
+        expect(page.status).toBe(200)
+        expect(await page.json()).not.toHaveProperty('features')
+        const issue = () =>
+            fetch(`${origin}/studio/chatkit-session/p/${id}`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ projectId: 'other', readOnly: false, expires_after: 3600 })
+            })
+        const issued = await issue()
+        expect(issued.status).toBe(201)
+        expect(await issued.json()).toMatchObject({
+            publicProjectId: id,
+            readOnly: true,
+            expires_after: 600,
+            assistantId: 'assistant',
+            organizationId: 'org'
+        })
+        expect(issued.headers.get('cache-control')).toBe('no-store')
+        expect(persist).toHaveBeenCalledWith(
+            expect.objectContaining({
+                entityId: 'assistant',
+                organizationId: 'org',
+                tenantId: 'tenant',
+                type: SecretTokenBindingType.PUBLIC_WORKBENCH,
+                grantSource: { kind: 'project', projectId: id }
+            })
+        )
+        expect(limits.assertResourceAllowed).toHaveBeenCalledWith('assistant', 'tenant', 'assistant')
+        projects.findPublicAssistantProject.mockResolvedValueOnce(null)
+        expect((await issue()).status).toBe(403)
+        feature.isEnabled.mockResolvedValueOnce(false)
+        expect((await issue()).status).toBe(403)
+        expect(persist).toHaveBeenCalledTimes(1)
+    })
+
+    it('returns just the linked public project identity and rechecks access on reload', async () => {
+        const id = '517cd74b-897b-479e-97ee-351f0d5da596'
+        const url = `${origin}/studio/app/p/${id}`
+        projects.findPublicAssistantProject.mockResolvedValueOnce({ id, name: 'Showcase', settings: { private: true } })
+        const page = await fetch(url)
+        expect(page.status).toBe(200)
+        expect((await page.json()).publicProject).toEqual({ id, name: 'Showcase' })
+        expect(projects.findPublicAssistantProject).toHaveBeenCalledWith(id, published)
+        projects.findPublicAssistantProject.mockResolvedValueOnce(null)
+        expect((await fetch(url, { headers: { authorization: 'Bearer account' } })).status).toBe(403)
+    })
+
+    it('does not disclose a disabled organization project, even with an unrelated account header', async () => {
+        feature.isEnabled.mockResolvedValueOnce(false)
+        const id = '517cd74b-897b-479e-97ee-351f0d5da596'
+        projects.findPublicAssistantProject.mockResolvedValue({ id, name: 'Must not be sent' })
+        const page = await fetch(`${origin}/studio/app/p/${id}`, { headers: { 'organization-id': 'other' } })
+        expect(page.status).toBe(403)
+        expect(feature.isEnabled).toHaveBeenCalledWith({ tenantId: 'tenant', organizationId: 'org' })
+        expect(projects.findPublicAssistantProject).not.toHaveBeenCalled()
+    })
+
+    it('never falls back to an account for a malformed project or private assistant', async () => {
+        expect((await fetch(`${origin}/studio/app/p/not-a-project`)).status).toBe(403)
+        xperts.findBySlug.mockResolvedValue({ ...published, app: { enabled: true, public: false } })
+        const response = await fetch(`${origin}/studio/app/p/517cd74b-897b-479e-97ee-351f0d5da596`, {
+            headers: { authorization: 'Bearer account' }
+        })
+        expect(response.status).toBe(403)
+        expect(projects.findPublicAssistantProject).not.toHaveBeenCalled()
+    })
 
     it.each([undefined, 'Bearer stale-token', 'Bearer account'])(
         'loads the public app without authoring grants (%s)',

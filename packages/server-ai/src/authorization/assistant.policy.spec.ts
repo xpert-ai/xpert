@@ -67,6 +67,37 @@ describe('Assistant dependency authorization', () => {
     })
     afterEach(() => jest.restoreAllMocks())
 
+    it('restricts display grants to project-bound HTTP reads even with permissive runtime rules', () => {
+        const policy = new AssistantPolicy()
+        subject.clientSecretBindingType = SecretTokenBindingType.PUBLIC_WORKBENCH
+        const http = {
+            method: 'GET',
+            endpointPermission: AIPermissionsEnum.CHAT_VIEW,
+            params: { hostType: 'agent', hostId: 'assistant' },
+            queryKeys: [],
+            headerNames: []
+        }
+        const context = { organizationId: org, http }
+        const input = { subject, resource, action: ViewOperations.ReadData, context }
+        expect(policy.resolve(input)).toBeUndefined()
+        subject.grantSource = { kind: 'project', projectId: 'project' }
+        expect(policy.resolve(input)).toMatchObject({ role: 'visitor', cacheControl: 'no-store' })
+        for (const action of [
+            ...Object.values(AssistantOperations),
+            ViewOperations.ExecuteAction,
+            ViewOperations.ExecuteFileAction,
+            ViewOperations.ReadLocalDraftBinding
+        ]) {
+            expect(policy.resolve({ ...input, action })).toBeUndefined()
+        }
+        http.method = 'POST'
+        expect(policy.resolve(input)).toBeUndefined()
+        const access = new AssistantRuntimeAccess('visitor', 'tenant', { kind: 'workspace' })
+        expect(
+            policy.resolve({ ...input, action: Runtime.RunInWorkspace, context: { organizationId: org, access } })
+        ).toBeUndefined()
+    })
+
     it('keeps the enterprise host check internal and separate from visitor grants', () => {
         const policy = new AssistantPolicy()
         const access = new ViewHostTarget('agent', 'assistant')

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { ForbiddenException } from '@nestjs/common'
-import { AGENT_WORKBENCH_SLOT, type XpertViewHostContext } from '@xpert-ai/contracts'
+import { AGENT_WORKBENCH_SLOT, SecretTokenBindingType, type XpertViewHostContext } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import {
     currentViewVisitor,
@@ -42,6 +42,7 @@ export async function resolveVisitorWorkbench(
         decision.params.hostId !== assistantId
     )
         throw new ForbiddenException()
+    const displayOnly = subject.clientSecretBindingType === SecretTokenBindingType.PUBLIC_WORKBENCH
     const { action, params } = decision
     const list = action === ViewOperations.ListSlot
     if (
@@ -52,7 +53,7 @@ export async function resolveVisitorWorkbench(
                   action === ViewOperations.ReadManifest ||
                   action === ViewOperations.ReadEntry ||
                   action === ViewOperations.ReadData ||
-                  action === ViewOperations.ExecuteAction
+                  (!displayOnly && action === ViewOperations.ExecuteAction)
               )
     )
         throw new ForbiddenException()
@@ -69,7 +70,10 @@ export async function resolveVisitorWorkbench(
         )
             throw new ForbiddenException()
         const presentation = {
-            hostState: { publicProjectId: project.id },
+            hostState: {
+                publicProjectId: project.id,
+                ...((displayOnly || project.settings?.publicWorkbenchOnly === true) && { publicWorkbenchOnly: true })
+            },
             capabilities: { features }
         }
         const plugins = await ProjectPluginReads.workbench(
@@ -89,7 +93,7 @@ export async function resolveVisitorWorkbench(
         })
         const views = plugins.visible(allowed).flatMap((view) => {
             const plugin = plugins.views.get(view.viewKey)
-            return plugin ? [{ ...view, plugin }] : []
+            return plugin ? [{ ...view, readActions: displayOnly ? [] : view.readActions, plugin }] : []
         })
         if (!views.length) throw new ForbiddenException()
         if (!list) {
@@ -125,6 +129,7 @@ export async function resolveVisitorWorkbench(
             const verified = current.views.find((view) => view.viewKey === viewKey)
             if (
                 current.ownerId !== ownerId ||
+                current.presentation.hostState.publicWorkbenchOnly !== presentation.hostState.publicWorkbenchOnly ||
                 !verified ||
                 binding.plugin.systemPlugin !== verified.plugin.systemPlugin ||
                 (operation &&

@@ -9,7 +9,7 @@ import { ZardIconComponent, OverlayAnimations, XpSpinComponent, ZardTooltipImpor
 
 import { TranslateModule } from '@ngx-translate/core'
 import { QRCodeComponent } from 'apps/cloud/src/app/@shared/qrcode'
-import { EMPTY, switchMap, tap } from 'rxjs'
+import { chatAppChanges } from './chat-app-settings'
 import {
   ENTERPRISE_H5_PLATFORM_DEFINITIONS,
   getErrorMessage,
@@ -79,19 +79,25 @@ export class XpertAppComponent {
     window.open(this.appUrl(), '_blank')
   }
 
-  updateApp(value: Partial<TChatApp>) {
+  updateApp(value: Partial<TChatApp>, snapshot = this.xpert()) {
+    if (!snapshot || this.xpert()?.id !== snapshot.id || !Object.keys(value).length) {
+      this.loading.set(false)
+      return
+    }
     this.loading.set(true)
-    const app = { ...(this.app() ?? {}), ...value }
-    this.xpertService.updateChatApp(this.xpert().id, app).subscribe({
-      next: () => {
-        this.loading.set(false)
-        this.xpertComponent.latestXpert.update((state) => ({ ...state, app }))
-      },
-      error: (err) => {
-        this.loading.set(false)
-        this.#toastr.error(getErrorMessage(err))
-      }
-    })
+    const reload = () => {
+      this.loading.set(false)
+      if (this.xpert()?.id === snapshot.id) this.xpertComponent.xpertService.refresh()
+    }
+    this.xpertService
+      .updateChatApp(snapshot.id, value, snapshot.updatedAt, snapshot.app?.publicWorkbenchOnly)
+      .subscribe({
+        next: reload,
+        error: (err) => {
+          reload()
+          this.#toastr.error(getErrorMessage(err))
+        }
+      })
   }
 
   copy(content: string) {
@@ -115,6 +121,8 @@ export class XpertAppComponent {
   }
 
   openChatApp() {
+    const snapshot = this.xpert()
+    if (!snapshot) return
     this.loading.set(true)
     this.#dialog
       .open(XpertDevelopAppComponent, {
@@ -122,27 +130,12 @@ export class XpertAppComponent {
         panelClass: 'xp-overlay-pane-dialog',
         maxWidth: 'calc(100vw - 32px)',
         data: {
-          app: this.app()
+          app: snapshot.app
         }
       })
-      .closed.pipe(
-        switchMap((app) =>
-          app
-            ? this.xpertService
-                .updateChatApp(this.xpert().id, app)
-                .pipe(tap(() => this.xpert.update((state) => ({ ...state, app }))))
-            : EMPTY
-        )
-      )
-      .subscribe({
-        next: () => {},
-        error: (err) => {
-          this.loading.set(false)
-          this.#toastr.error(getErrorMessage(err))
-        },
-        complete: () => {
-          this.loading.set(false)
-        }
+      .closed.subscribe((app: TChatApp | undefined) => {
+        if (app) this.updateApp(chatAppChanges(snapshot.app, app), snapshot)
+        else this.loading.set(false)
       })
   }
 }

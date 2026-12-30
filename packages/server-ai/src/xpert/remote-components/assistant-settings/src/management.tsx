@@ -64,6 +64,7 @@ const common = z.object({
 const web = common.extend({
     enabled: z.boolean(),
     public: z.boolean(),
+    publicWorkbenchOnly: z.boolean().optional(),
     dingtalk: z.object({ enabled: z.boolean(), integrationId: z.string().nullable() }),
     bindings: z.array(z.object({ id: z.string(), label: z.string() }))
 })
@@ -201,7 +202,13 @@ function WebPage({
     mark: (value: boolean) => void
 }) {
     const { t } = useText()
-    const initial = { enabled: data.enabled, public: data.public, dingtalk: data.dingtalk }
+    const initial = {
+        enabled: data.enabled,
+        public: data.public,
+        publicWorkbenchOnly: data.publicWorkbenchOnly,
+        dingtalk: data.dingtalk
+    }
+    const displayOnly = data.public && data.publicWorkbenchOnly === true
     const [form, set] = useState(initial)
     const [embed, show] = useState<'' | 'iframe' | 'script'>('')
     const dirty = JSON.stringify(form) !== JSON.stringify(initial)
@@ -239,10 +246,18 @@ function WebPage({
                 />
                 <Toggle
                     title={t('mg.public')}
-                    hint={t('mg.publicHint')}
+                    hint={t(form.publicWorkbenchOnly ? 'mg.workbenchHint' : 'mg.publicHint')}
                     value={form.public}
                     set={(value) => change({ public: value })}
                 />
+                {form.public && (
+                    <Toggle
+                        title={t('mg.workbenchOnly')}
+                        hint={t('mg.workbenchLink')}
+                        value={!!form.publicWorkbenchOnly}
+                        set={(publicWorkbenchOnly) => change({ publicWorkbenchOnly })}
+                    />
+                )}
                 <Toggle
                     title={t('mg.ding')}
                     value={form.dingtalk.enabled}
@@ -277,7 +292,13 @@ function WebPage({
             </Group>
             {data.enabled && data.published && data.slug && (
                 <Group title={t('mg.links')} icon={Link}>
-                    <Address title={data.public ? t('mg.publicLink') : t('mg.signInLink')} url={url} act={act} qr />
+                    {displayOnly && <Hint>{t('mg.workbenchLink')}</Hint>}
+                    <Address
+                        title={data.public && !displayOnly ? t('mg.publicLink') : t('mg.signInLink')}
+                        url={url}
+                        act={act}
+                        qr
+                    />
                     {data.dingtalk.enabled && (
                         <Address
                             title={t('mg.dingLink')}
@@ -294,14 +315,15 @@ function WebPage({
                         <Button
                             size="sm"
                             variant="outline"
-                            aria-expanded={!!embed}
+                            disabled={displayOnly}
+                            aria-expanded={!!embed && !displayOnly}
                             onClick={() => show(embed ? '' : 'iframe')}
                         >
                             <Code />
                             {t('mg.embed')}
                         </Button>
                     </div>
-                    {embed && (
+                    {embed && !displayOnly && (
                         <Tabs
                             value={embed}
                             onValueChange={(value) => {

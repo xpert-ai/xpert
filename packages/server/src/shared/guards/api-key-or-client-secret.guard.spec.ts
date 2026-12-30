@@ -75,15 +75,16 @@ describe('ApiKeyOrClientSecretAuthGuard', () => {
 		await expect(guard.canActivate(executionContext)).resolves.toBe(true)
 	})
 
-	it.each([SecretTokenBindingType.PUBLIC, SecretTokenBindingType.PUBLIC_XPERT])(
-		'denies %s without an explicit route declaration',
-		async (binding) => {
-			const guard = new TestGuard(reflector, queries as unknown as QueryBus)
-			const { context: executionContext } = context(principal(binding))
+	it.each([
+		SecretTokenBindingType.PUBLIC,
+		SecretTokenBindingType.PUBLIC_XPERT,
+		SecretTokenBindingType.PUBLIC_WORKBENCH
+	])('denies %s without an explicit route declaration', async (binding) => {
+		const guard = new TestGuard(reflector, queries as unknown as QueryBus)
+		const { context: executionContext } = context(principal(binding))
 
-			await expect(guard.canActivate(executionContext)).rejects.toBeInstanceOf(ForbiddenException)
-		}
-	)
+		await expect(guard.canActivate(executionContext)).rejects.toBeInstanceOf(ForbiddenException)
+	})
 
 	it('stores the allowed binding metadata on the decorated handler', () => {
 		const { context: executionContext } = context(principal(SecretTokenBindingType.ENTERPRISE_XPERT), true)

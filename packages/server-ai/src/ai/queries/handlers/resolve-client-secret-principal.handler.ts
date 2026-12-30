@@ -27,6 +27,7 @@ export class ResolveClientSecretPrincipalHandler implements IQueryHandler<Resolv
     async execute({ credential }: ResolveClientSecretPrincipalQuery): Promise<IApiPrincipal | null> {
         const { type, entityId, tenantId, organizationId, metadata } = credential
         switch (type) {
+            case SecretTokenBindingType.PUBLIC_WORKBENCH:
             case SecretTokenBindingType.PUBLIC_XPERT:
             case SecretTokenBindingType.PUBLIC:
                 return this.publicPrincipal(credential)
@@ -81,6 +82,29 @@ export class ResolveClientSecretPrincipalHandler implements IQueryHandler<Resolv
 
     private async publicPrincipal(credential: Binding): Promise<IApiPrincipal | null> {
         const { entityId, tenantId, organizationId } = credential
+        if (credential.type === SecretTokenBindingType.PUBLIC_WORKBENCH) {
+            const source = clientSecretGrantSourceSchema.safeParse(credential.metadata.grantSource)
+            if (!organizationId || !source.success || source.data.kind !== 'project' || !source.data.projectId.trim())
+                return null
+            if (!(await hasPublicChatApp(this.database, tenantId, organizationId, entityId, true))) return null
+            const user = await this.user(credential)
+            if (user.type !== UserType.COMMUNICATION) return null
+            // A display grant has neither a member role nor chat history. View authorization
+            // checks publication and the exact Project/Assistant binding on every read.
+            return {
+                id: user.id,
+                tenantId: user.tenantId,
+                type: UserType.COMMUNICATION,
+                isActive: true,
+                principalType: 'client_secret',
+                clientSecretBindingType: credential.type,
+                clientSecretId: credential.id,
+                clientSecretExpiresAt: new Date(credential.expiresAt),
+                requestedOrganizationId: organizationId,
+                resourceScope: { kind: 'assistant', xpertId: entityId },
+                grantSource: source.data
+            }
+        }
         if (credential.type === SecretTokenBindingType.PUBLIC_XPERT) {
             if (!(await hasPublicChatApp(this.database, tenantId, organizationId, entityId))) return null
             const user = await this.user(credential)

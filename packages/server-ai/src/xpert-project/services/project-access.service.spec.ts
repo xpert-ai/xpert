@@ -32,6 +32,43 @@ describe('XpertProjectAccessService', () => {
         xpertBindingService.contains.mockReturnValue(false)
     })
 
+    it('restricts a link to an active public project bound to the exact assistant and its organization', async () => {
+        const service = createService()
+        const scope = { tenantId: 't', organizationId: 'org' }
+        await expect(service.findPublicAssistantProject('p', { id: 'a' })).resolves.toBeNull()
+        expect(projectRepository.findOne).not.toHaveBeenCalled()
+        await service.findPublicAssistantProject('p', { id: 'a', ...scope })
+        expect(projectRepository.findOne).toHaveBeenCalledWith({
+            select: ['id', 'name', 'ownerId'],
+            where: { ...scope, id: 'p', isPublic: true, status: 'active', xperts: { id: 'a' } },
+            loadEagerRelations: false
+        })
+    })
+
+    it('does not return bootstrap metadata for an ownerless public project', async () => {
+        const row = Object.assign(new XpertProject(), { id: 'p', name: 'No owner' })
+        jest.mocked(projectRepository.findOne).mockResolvedValueOnce(row)
+        await expect(
+            createService().findPublicAssistantProject('p', { id: 'a', tenantId: 't', organizationId: 'o' })
+        ).resolves.toBeNull()
+    })
+
+    it('does not issue or renew project page access for a workbench-only project', async () => {
+        const service = createService()
+        const row = Object.assign(new XpertProject(), {
+            id: 'p',
+            tenantId: 't',
+            organizationId: 'org',
+            ownerId: 'owner',
+            settings: { publicWorkbenchOnly: true }
+        })
+        jest.mocked(projectRepository.findOne).mockResolvedValueOnce(row).mockResolvedValueOnce(row)
+        await expect(service.findPublicProject('p')).resolves.toBeNull()
+        await expect(
+            new ResolvePublicProjectHandler(service).execute(new ResolvePublicProjectQuery('p', 't', 'org'))
+        ).resolves.toBeNull()
+    })
+
     it('checks live visibility on bootstrap and scopes every credential lookup to its own organization', async () => {
         const service = createService()
         const handler = new ResolvePublicProjectHandler(service)

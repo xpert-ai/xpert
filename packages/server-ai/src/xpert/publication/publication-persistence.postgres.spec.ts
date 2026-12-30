@@ -72,6 +72,7 @@ postgres('publication atomicity on PostgreSQL', () => {
                         publishAt: { type: 'timestamptz', nullable: true },
                         version: { type: 'varchar', nullable: true },
                         draft: { type: 'json', nullable: true },
+                        app: { type: 'json', nullable: true },
                         graph: { type: 'json', nullable: true },
                         updatedAt: { type: 'timestamptz', updateDate: true },
                         agentConfig: { type: 'json', nullable: true },
@@ -458,6 +459,30 @@ postgres('publication atomicity on PostgreSQL', () => {
         expect(write).not.toHaveBeenCalled()
         expect((await database.getRepository(Xpert).findOneByOrFail({ id: snapshot.id })).version).toBe('1')
     })
+
+    it.each([true, false])(
+        'keeps the current anonymous viewing policy for publication and backup (%s)',
+        async (restricted) => {
+            const snapshot = await seed()
+            const repository = database.getRepository(Xpert)
+            const old = { enabled: true, public: true, publicWorkbenchOnly: !restricted }
+            const current = { ...old, publicWorkbenchOnly: restricted }
+            snapshot.app = old
+            await repository.update(snapshot.id, { app: current })
+            const backup = await persistence.run(snapshot, async (store) => {
+                await store.saveTeam({ ...snapshot, version: '2', app: old })
+                return store.createBackup({
+                    tenantId: snapshot.tenantId,
+                    organizationId: snapshot.organizationId,
+                    version: '1',
+                    app: old
+                })
+            })
+            for (const id of [snapshot.id, backup.id]) {
+                expect((await repository.findOneByOrFail({ id })).app).toEqual(current)
+            }
+        }
+    )
 
     it.each([true, false])(
         'publishes and backs up current grants after a concurrent sharing change (initial grant: %s)',

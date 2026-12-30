@@ -1,3 +1,4 @@
+import { PolicyController, invoked } from './public-project-policy.test-fixture'
 import { createAgentHost, publicReportView } from './visitor-workbench.test-fixture'
 import { pluginReadKey } from '../authorization/project-plugin-reads'
 import { library, reports } from '../authorization/project-plugin-reads.test-fixture'
@@ -7,6 +8,7 @@ import { PublicSessionService } from '../authorization/public-session/public-ses
 import { PublicSessionRateLimitService } from '../authorization/public-session/public-session-rate-limit.service'
 import { ProjectSessionController } from '../xpert-project/project-session.controller'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
+import { XpertProjectFeatureGuard } from '../xpert-project/guards/project-feature.guard'
 import { ChatAppController } from '../xpert/chat-app/chat-app.controller'
 import { XpertService } from '../xpert/xpert.service'
 import { createHash } from 'node:crypto'
@@ -21,7 +23,7 @@ import { ProjectPolicy, projectReadScope, authorizedVisitorAccess } from '../aut
 import { AssistantPolicy } from '../authorization/assistant.policy'
 import { projectOverviewAction, viewActions } from '../xpert-project/services/project-action.policy'
 import { AssistantOperations } from '../authorization/assistant-operations'
-import { Module, Controller, Get, INestApplication, Post, UseGuards } from '@nestjs/common'
+import { Module, INestApplication } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { CqrsModule, QueryHandler } from '@nestjs/cqrs'
 import { ResolvePublicProjectQuery } from '../xpert-project/queries/index'
@@ -45,52 +47,10 @@ import { RequestContextMiddleware as LegacyContext } from '../../../server/src/c
 import { SecretTokenService } from '../../../server/src/secret-token/secret-token.service'
 import { ApiKeyService } from '../../../server/src/api-key/api-key.service'
 import { SecretTokenStrategy } from '../../../server/src/secret-token/secret-token.strategy'
-import { AllowClientSecretBindings } from '../../../server/src/shared/decorators/allowed-client-secret-bindings.decorator'
-import { Permissions } from '../../../server/src/shared/decorators/permissions'
-import { ApiKeyOrClientSecretAuthGuard } from '../../../server/src/shared/guards/api-key-or-client-secret.guard'
 import { EndpointPermissionInterceptor } from '../../../server/src/shared/guards/endpoint-permission.interceptor'
-import { ResourceAction } from '../../../server/src/authorization/model'
 import { ViewExtensionController } from '../../../server/src/view-extension/view-extension.controller'
 import { ViewExtensionPermissionService } from '../../../server/src/view-extension/view-extension.permission.service'
 import { ViewExtensionService } from '../../../server/src/view-extension/view-extension.service'
-
-const invoked = jest.fn()
-@Controller('policy')
-@UseGuards(ApiKeyOrClientSecretAuthGuard)
-@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC)
-@Permissions(AIPermissionsEnum.XPERT_PROJECT_VIEW)
-class PolicyController {
-    @Get(':hostType/:hostId/views/:viewKey/missing')
-    missing() {
-        invoked()
-    }
-
-    @Post(':hostType/:hostId/views/:viewKey/write')
-    @ResourceAction(ViewOperations.ReadManifest)
-    write() {
-        invoked()
-    }
-
-    @Get(':hostType/:hostId/views/:viewKey/execute')
-    @ResourceAction(ViewOperations.ExecuteAction)
-    execute() {
-        invoked()
-    }
-
-    @Get(':hostType/:hostId/views/:viewKey/manage')
-    @Permissions(AIPermissionsEnum.XPERT_PROJECT_EDIT)
-    @ResourceAction(ViewOperations.ReadData)
-    manage() {
-        invoked()
-    }
-
-    @Post('chat')
-    @Permissions(AIPermissionsEnum.CHAT_VIEW)
-    @ResourceAction(AssistantOperations.Chat)
-    chat() {
-        return RequestContext.currentApiPrincipal()?.resourceScope
-    }
-}
 
 describe('PUBLIC resource and operation boundary', () => {
     let app: INestApplication, origin: string
@@ -257,6 +217,7 @@ describe('PUBLIC resource and operation boundary', () => {
                     provide: PublicSessionRateLimitService,
                     useValue: { assertIpAllowed: jest.fn(), assertResourceAllowed: jest.fn() }
                 },
+                { provide: XpertProjectFeatureGuard, useValue: { isEnabled: () => true } },
                 { provide: XpertProjectAccessService, useValue: { findPublicProject } },
                 { provide: XpertService, useValue: { findPublicChatAppXpert } },
                 {
@@ -867,6 +828,46 @@ describe('PUBLIC resource and operation boundary', () => {
         expect(await response.text()).not.toContain('Private storage detail')
         expect(findPublicProject).not.toHaveBeenCalled()
     })
+    it('accepts only linked, scoped workbench reads without inheriting chat, file or action authority', async () => {
+        const projectId = '517cd74b-897b-479e-97ee-351f0d5da596'
+        const binding = {
+            id: 'display-secret',
+            type: SecretTokenBindingType.PUBLIC_WORKBENCH,
+            entityId: 'alpha',
+            createdById: 'visitor',
+            tenantId: 'tenant',
+            organizationId: 'org',
+            validUntil: new Date(Date.now() + 60000)
+        }
+        publication.getRawOne.mockResolvedValue({ id: 'alpha' })
+        linked.mockResolvedValue({ project: { ...row, id: projectId, status: 'active', isPublic: true } })
+        source.mockReturnValue({ kind: 'plugin', scopeKey: SYSTEM_GLOBAL_SCOPE, pluginName: reports.systemPlugin })
+        provider.getViewManifests.mockReturnValue([publicReportView(manifest)])
+        const headers = { 'x-xpert-view-project-id': projectId }
+        const directory = '/agent/alpha/slots/agent.workbench/views'
+        const report = '/agent/alpha/views/' + reports.viewKey
+        tokens.findBySecret.mockResolvedValueOnce(binding)
+        expect((await request(directory, 'GET', headers)).status).toBe(401)
+        tokens.findBySecret.mockResolvedValue({ ...binding, grantSource: { kind: 'project', projectId } })
+        const list = await request(directory, 'GET', headers)
+        expect(list.status).toBe(200)
+        expect((await list.json())[0].actions ?? []).toEqual([])
+        for (const url of ['/manifest', '/remote-component/entry', '/data'])
+            expect((await request(report + url, 'GET', headers)).status).toBe(200)
+        expect(readData.mock.calls[0][0].hostState).toMatchObject({
+            publicProjectId: projectId,
+            publicWorkbenchOnly: true
+        })
+        for (const url of ['/policy/chat', report + '/actions/summary', report + '/actions/upload/file'])
+            expect((await request(url, 'POST', headers)).status).toBe(403)
+        expect((await request(directory)).status).toBe(403)
+        expect((await request(directory, 'GET', { 'x-xpert-view-project-id': 'other' })).status).toBe(403)
+        expect((await request(report + '/local-draft-binding?resourceId=file', 'GET', headers)).status).toBe(403)
+        expect((await request(view + '/data', 'GET', headers)).status).toBe(403)
+        expect(provider.executeViewAction).not.toHaveBeenCalled()
+        expect(linked).not.toHaveBeenCalledWith('other', 'alpha')
+    })
+
     it('binds public Workbench reads to the selected project, published features and per-action policy', async () => {
         tokens.findBySecret.mockResolvedValue({
             id: 'assistant-secret',
@@ -914,6 +915,22 @@ describe('PUBLIC resource and operation boundary', () => {
         expect(ctx).not.toHaveProperty('withRead')
         expect(ctx.runtimeScope).toBeUndefined()
         expect(ctx.workspaceId).toBeUndefined()
+        const restricted = { project: { ...selected, settings: { publicWorkbenchOnly: true } } }
+        linked.mockResolvedValue(restricted)
+        expect((await get(report + '/data')).status).toBe(200)
+        expect(readData.mock.calls.at(-1)?.[0].hostState).toEqual({
+            restricted: true,
+            publicProjectId: 'beta',
+            publicWorkbenchOnly: true
+        })
+        linked.mockResolvedValue({ project: selected })
+        readData.mockImplementationOnce(async () => {
+            linked.mockResolvedValueOnce(restricted)
+            return { items: ['before-scope-change'] }
+        })
+        const changed = await get(report + '/data')
+        expect(changed.status).toBe(403)
+        expect(await changed.text()).not.toContain('before-scope-change')
         for (const key of ['undeclared', 'edit', 'upload'])
             expect((await send(report + '/actions/' + key, {})).status).toBe(403)
         expect((await send(preview, {})).status).toBe(403)

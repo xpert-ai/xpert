@@ -44,6 +44,10 @@ export class XpertDevelopAppComponent {
     this.app.update((state) => ({ ...(state ?? {}), public: value }))
   }
 
+  setWorkbenchOnly(publicWorkbenchOnly: boolean) {
+    this.app.update((state) => ({ ...state, publicWorkbenchOnly }))
+  }
+
   isEnterpriseH5Enabled(platform: TEnterpriseH5Platform) {
     return this.app()?.channels?.[platform]?.enabled ?? false
   }

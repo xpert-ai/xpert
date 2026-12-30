@@ -21,6 +21,8 @@ import type { XpertProjectClassification, XpertProjectTypeRef } from './xpert-pr
 import type { ConversationResourceCard } from './resource-card'
 
 export type TXpertProjectSettings = {
+  /** Restrict public access to the linked Assistant's read-only Workbench. Only the owner may change it. */
+  publicWorkbenchOnly?: boolean
   /** @deprecated Project instructions are stored in /project/<projectId>/project.md. */
   instruction?: string
   mode?: '' | 'plan'

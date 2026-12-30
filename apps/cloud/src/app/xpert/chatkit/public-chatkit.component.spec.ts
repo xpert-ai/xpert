@@ -88,6 +88,7 @@ describe('PublicChatkitComponent', () => {
   let routeData$: BehaviorSubject<Record<string, unknown>>
   let routeParamMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>
   let xpertService: {
+    createPublicWorkbenchSession: jest.Mock
     createPublicChatkitSession: jest.Mock
     getEnterpriseH5Bootstrap: jest.Mock
     createEnterpriseH5Session: jest.Mock
@@ -117,6 +118,16 @@ describe('PublicChatkitComponent', () => {
     routeData$ = new BehaviorSubject<Record<string, unknown>>({ xpert: publicXpert })
     routeParamMap$ = new BehaviorSubject(convertToParamMap({ name: 'sales', id: 'thread-1' }))
     xpertService = {
+      createPublicWorkbenchSession: jest.fn(() =>
+        of({
+          client_secret: 'read-secret',
+          xpertId: 'xpert-1',
+          assistantId: 'xpert-1',
+          organizationId: 'org-xpert',
+          publicProjectId: 'p',
+          readOnly: true
+        })
+      ),
       createPublicChatkitSession: jest.fn(() =>
         of({
           client_secret: 'client-secret-1',
@@ -299,9 +310,54 @@ describe('PublicChatkitComponent', () => {
     expect(mockRuntimeInput?.layout).toEqual({
       maxWidth: '960px'
     })
-    expect(mockRuntimeInput?.workbench).toEqual({
+    const workbench = mockRuntimeInput?.workbench
+    expect(typeof workbench === 'function' ? workbench() : workbench).toEqual({
       enabled: true
     })
+  })
+
+  it('uses only verified read grants on a project URL and ignores conversation changes', async () => {
+    routeParamMap$.next(convertToParamMap({ name: 'sales', projectId: 'p', id: 'private' }))
+    expect(mockRuntimeInput?.identity()).toBeNull()
+    routeData$.next({ xpert: { ...publicXpert, publicProject: { id: 'p', name: 'Showcase' } } })
+    expect(mockRuntimeInput?.identity()).toBe('public-chatkit:xpert-1:project:p')
+    expect(mockRuntimeInput?.title?.()).toBe('Showcase')
+    const workbench = mockRuntimeInput?.workbench
+    expect(typeof workbench === 'function' ? workbench() : workbench).toMatchObject({
+      enabled: true,
+      publicProjectId: 'p',
+      sideChat: { enabled: false },
+      externalAssistants: { enabled: false }
+    })
+    mockRuntimeInput?.onThreadChange?.({ threadId: 'thread-2' })
+    mockRuntimeInput?.onThreadChange?.({ threadId: null })
+    expect(fixture.componentInstance.threadId()).toBeNull()
+    expect(location.replaceState).not.toHaveBeenCalled()
+    await expect(mockRuntimeInput?.getClientSecret?.('private')).resolves.toMatchObject({ secret: 'read-secret' })
+    expect(xpertService.createPublicWorkbenchSession).toHaveBeenCalledWith('sales', 'p')
+    expect(xpertService.createPublicChatkitSession).not.toHaveBeenCalled()
+    xpertService.createPublicWorkbenchSession.mockReturnValueOnce(of({ client_secret: 'chat', xpertId: 'xpert-1' }))
+    await expect(mockRuntimeInput?.getClientSecret?.(null)).rejects.toThrow()
+    const pending = mockRuntimeInput?.getClientSecret?.(null)
+    routeParamMap$.next(convertToParamMap({ name: 'sales', projectId: 'other' }))
+    expect(mockRuntimeInput?.identity()).toBeNull()
+    await expect(pending).rejects.toThrow()
+    await expect(mockRuntimeInput?.getClientSecret?.(null)).rejects.toThrow()
+    expect(xpertService.createPublicChatkitSession).not.toHaveBeenCalled()
+  })
+
+  it('requires an existing account for the normal route of a display-only public Assistant', async () => {
+    routeData$.next({ xpert: { ...publicXpert, app: { ...publicXpert.app, publicWorkbenchOnly: true } } })
+    store.token$.next('')
+    expect(mockRuntimeInput?.identity()).toBeNull()
+    await expect(mockRuntimeInput?.getClientSecret?.(null)).rejects.toThrow()
+    store.token$.next('member')
+    expect(mockRuntimeInput?.identity()).toBe('public-chatkit:xpert-1:account')
+    await expect(mockRuntimeInput?.getClientSecret?.(null)).resolves.toMatchObject({
+      secret: 'member',
+      organizationId: 'org-xpert'
+    })
+    expect(xpertService.createPublicChatkitSession).not.toHaveBeenCalled()
   })
 
   it('fills the root flex outlet width for the public ChatKit shell', () => {
