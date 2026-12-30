@@ -98,6 +98,30 @@ describe('Assistant dependency authorization', () => {
         ).toBeUndefined()
     })
 
+    it('allows the preview session lifecycle without extending the history methods', () => {
+        const policy = new AssistantPolicy()
+        subject.clientSecretBindingType = SecretTokenBindingType.PUBLIC_WORKBENCH
+        const http = {
+            method: 'POST',
+            endpointPermission: AIPermissionsEnum.CHAT_VIEW,
+            params: {},
+            queryKeys: [] as string[],
+            headerNames: []
+        }
+        const input = { subject, resource, action: ViewOperations.ReadPreview, context: { organizationId: org, http } }
+        expect(policy.resolve(input)).toBeUndefined()
+        subject.grantSource = { kind: 'project', projectId: 'project' }
+        for (const method of ['POST', 'GET', 'HEAD', 'DELETE']) {
+            http.method = method
+            expect(policy.resolve(input)).toMatchObject({ role: 'visitor', cacheControl: 'no-store' })
+        }
+        http.method = 'PUT'
+        expect(policy.resolve(input)).toBeUndefined()
+        http.method = 'GET'
+        http.queryKeys.push('projectId')
+        expect(policy.resolve(input)).toBeUndefined()
+    })
+
     it('requires a display grant for the exact project and only reads the approved projection', () => {
         const policy = new AssistantPolicy()
         const http = {
@@ -119,6 +143,7 @@ describe('Assistant dependency authorization', () => {
         expect(policy.resolve(input)).toMatchObject({ role: 'visitor', cacheControl: 'no-store' })
         for (const override of [
             { method: 'POST' },
+            { method: 'DELETE' },
             { queryKeys: ['xpertId'] },
             { params: { projectId: 'other' } },
             { endpointPermission: AIPermissionsEnum.XPERT_EDIT }

@@ -253,7 +253,20 @@ export async function findAvailableProjects(
     return { items, total }
 }
 
-/** Page only active, public Projects bound to the exact Assistant in a PUBLIC Assistant credential. */
+/** Link resolution, directory reads and runtime authorization must agree on the exact published Assistant. */
+export function publicAssistantProjectQuery(
+    repository: Repository<XpertProject>,
+    { tenantId, organizationId, assistantId }: { tenantId: string; organizationId: string; assistantId: string }
+) {
+    return repository
+        .createQueryBuilder('project')
+        .innerJoin('project.xperts', 'linkedXpert', 'linkedXpert.id = :assistantId', { assistantId })
+        .where('project.tenantId = :tenantId', { tenantId })
+        .andWhere('project.organizationId = :organizationId', { organizationId })
+        .andWhere('project.isPublic = :isPublic', { isPublic: true })
+        .andWhere("project.status = 'active'")
+}
+
 export async function findPublicAssistantProjects(
     repository: Repository<XpertProject>,
     xpert: IXpert,
@@ -263,11 +276,7 @@ export async function findPublicAssistantProjects(
     const organizationId = RequestContext.getOrganizationId()
     if (!tenantId || !organizationId) return { items: [], total: 0 }
 
-    const query = repository
-        .createQueryBuilder('project')
-        .innerJoin('project.xperts', 'linkedXpert', 'linkedXpert.id = :linkedXpertId', {
-            linkedXpertId: xpert.id
-        })
+    const query = publicAssistantProjectQuery(repository, { tenantId, organizationId, assistantId: xpert.id })
         .select([
             'project.id',
             'project.name',
@@ -279,10 +288,6 @@ export async function findPublicAssistantProjects(
             'project.projectTypeSnapshot',
             'project.updatedAt'
         ])
-        .where('project.tenantId = :tenantId', { tenantId })
-        .andWhere('project.organizationId = :organizationId', { organizationId })
-        .andWhere('project.isPublic = :isPublic', { isPublic: true })
-        .andWhere("project.status = 'active'")
         .orderBy({ 'project.updatedAt': 'DESC', 'project.id': 'DESC' })
 
     applyProjectListFilter(query, input.filter ?? {}, 'public')

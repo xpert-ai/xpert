@@ -5,7 +5,7 @@ import { ReadProjectConversationsQuery } from '../../chat-conversation/queries/i
 import type { IUser } from '@xpert-ai/contracts'
 import { DataSource, EntitySchema } from 'typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { findAvailableProjects, findAvailableProjectTypes } from './project-list-query'
+import { findAvailableProjects, findAvailableProjectTypes, findPublicAssistantProjects } from './project-list-query'
 import { XpertProject } from '../entities/project.entity'
 import { XpertProjectMembership } from '../entities/project-membership.entity'
 import { XpertTypeEnum, type IXpert, type TXpertProjectMemberRole, type TXpertProjectStatus } from '@xpert-ai/contracts'
@@ -60,6 +60,9 @@ const entities = [
         columns: {
             ...base,
             ownerId: uuid,
+            isPublic: { type: Boolean, default: false },
+            settings: { type: 'jsonb', nullable: true },
+            avatar: { ...text, nullable: true },
             createdById: { ...uuid, nullable: true },
             name: text,
             description: text,
@@ -143,6 +146,7 @@ integration('Assistant project directory (PostgreSQL)', () => {
             role?: TXpertProjectMemberRole | 'owner',
             options: {
                 status?: TXpertProjectStatus
+                isPublic?: boolean
                 binding?: IXpert
                 removed?: boolean
                 deleted?: boolean
@@ -162,6 +166,7 @@ integration('Assistant project directory (PostgreSQL)', () => {
                 createdById: creatorId,
                 ownerId: role === 'owner' ? userId : randomUUID(),
                 status: options.status ?? 'active',
+                isPublic: options.isPublic,
                 updatedAt: new Date(++time * 1000),
                 applicationKey: 'platform',
                 projectTypeKey: options.type ?? 'general',
@@ -179,16 +184,16 @@ integration('Assistant project directory (PostgreSQL)', () => {
                     ...(options.deleted ? { deletedAt: new Date() } : {})
                 })
         }
-        await add('Owned', 'owner', { binding: previous })
-        await add('Managed', 'manager')
+        await add('Owned', 'owner', { binding: previous, isPublic: true })
+        await add('Managed', 'manager', { isPublic: true })
         await add('Edited', 'editor')
         await add('Joined', 'member', { type: 'space' })
-        await add('Archived', 'manager', { status: 'archived' })
+        await add('Archived', 'manager', { status: 'archived', isPublic: true })
         await add('Removed', 'manager', { removed: true })
         await add('Deleted', 'manager', { deleted: true })
         await add('Non-member')
-        await add('Other assistant', 'owner', { binding: other })
-        await add('Other organization', 'owner', { org: randomUUID() })
+        await add('Other assistant', 'owner', { binding: other, isPublic: true })
+        await add('Other organization', 'owner', { org: randomUUID(), isPublic: true })
         conversationProjectId = randomUUID()
         const conversations = db.getRepository(ChatConversation)
         for (const [title, purpose, org, tenant] of [
@@ -223,6 +228,12 @@ integration('Assistant project directory (PostgreSQL)', () => {
             await db.query(`DROP SCHEMA ${schema} CASCADE`)
             await db.destroy()
         }
+    })
+
+    it('limits public reads to active links in the same organization and exact Assistant version', async () => {
+        const result = await findPublicAssistantProjects(db.getRepository(XpertProject), assistant, {})
+        expect(result.total).toBe(1)
+        expect(result.items.map((item) => item.name)).toEqual(['Managed'])
     })
 
     it('filters and counts manageable projects before pagination, including earlier Assistant versions', async () => {

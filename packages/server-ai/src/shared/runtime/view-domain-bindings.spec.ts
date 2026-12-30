@@ -656,6 +656,9 @@ describe('View domain operations', () => {
                     expect(Object.keys(api)).toEqual(['getDocumentStatus'])
                     expect(() => api.getDocumentStatus({ documentIds: ['document'] })).toThrow(ForbiddenException)
                     const input = { knowledgebaseId: 'kb', documentIds: ['document'] }
+                    expect(() => api.getDocumentStatus({ ...input, documentIds: [''] })).toThrow(ForbiddenException)
+                    active.mockReturnValueOnce(null)
+                    expect(() => api.getDocumentStatus(input)).toThrow(ForbiddenException)
                     const result = await api.getDocumentStatus(input)
                     expect(result.documents[0].filePath).toBe(operation === 'file' ? item.filePath : undefined)
                     expect(result.documents[0]).not.toHaveProperty('metadata')
@@ -682,6 +685,11 @@ describe('View domain operations', () => {
             }
             active.mockReturnValue(null)
             f.run(view, () => expect(f.injected.get(docs)).toBeUndefined())
+            await f.run({}, async () => {
+                execute.mockResolvedValueOnce({ documents: [] })
+                await f.injected.require(docs).getDocumentStatus({ documentIds: ['document'] })
+                expect(execute).toHaveBeenCalledTimes(1)
+            })
         } finally {
             active.mockRestore()
         }

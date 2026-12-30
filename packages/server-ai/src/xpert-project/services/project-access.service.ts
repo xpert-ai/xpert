@@ -9,6 +9,7 @@ import { In, IsNull, Repository } from 'typeorm'
 import { XpertProject } from '../entities/project.entity'
 import { XpertProjectMembership } from '../entities/project-membership.entity'
 import { XpertProjectXpertBindingService } from './project-xpert-binding.service'
+import { publicAssistantProjectQuery } from './project-list-query'
 
 export type XpertProjectAccess = {
     project: XpertProject
@@ -56,11 +57,14 @@ export class XpertProjectAccessService {
     ) {
         const { id: assistantId, tenantId, organizationId } = assistant
         if (!assistantId || !tenantId || !organizationId) return null
-        const project = await this.projectRepository.findOne({
-            select: ['id', 'name', 'ownerId'],
-            where: { id, tenantId, organizationId, isPublic: true, status: 'active', xperts: { id: assistantId } },
-            loadEagerRelations: false
+        const project = await publicAssistantProjectQuery(this.projectRepository, {
+            tenantId,
+            organizationId,
+            assistantId
         })
+            .andWhere('project.id = :projectId', { projectId: id })
+            .select(['project.id', 'project.name', 'project.ownerId'])
+            .getOne()
         return project?.ownerId ? { id: project.id, name: project.name } : null
     }
 

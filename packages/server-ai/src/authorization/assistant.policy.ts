@@ -87,7 +87,7 @@ export class AssistantPolicy implements ResourceAccessPolicy {
             return { resourceId: resource.xpertId, role: 'enterprise' }
         }
         if (subject.type !== UserType.COMMUNICATION) return
-        if (action === ViewOperations.ReadPreview) {
+        if (action === ViewOperations.ReadPreview || action === AssistantOperations.ReadProjectHistory) {
             const http = context.http
             if (
                 subject.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_WORKBENCH ||
@@ -96,31 +96,13 @@ export class AssistantPolicy implements ResourceAccessPolicy {
                 !context.organizationId ||
                 !http ||
                 http.endpointPermission !== AIPermissionsEnum.CHAT_VIEW ||
-                http.queryKeys.length ||
-                !['POST', 'GET', 'HEAD', 'DELETE'].includes(http.method)
-            )
-                return
-            return {
-                resourceId: resource.xpertId,
-                role: 'visitor',
-                permission: AIPermissionsEnum.CHAT_VIEW,
-                cacheControl: 'no-store' as const
-            }
-        }
-        if (action === AssistantOperations.ReadProjectHistory) {
-            const http = context.http
-            if (
-                subject.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_WORKBENCH ||
-                subject.grantSource?.kind !== 'project' ||
-                !context.organizationId ||
-                !http ||
-                !['GET', 'HEAD'].includes(http.method) ||
-                http.endpointPermission !== AIPermissionsEnum.CHAT_VIEW ||
-                !http.params.projectId ||
-                http.params.projectId !== subject.grantSource.projectId ||
                 http.queryKeys.length
             )
                 return
+            if (action === AssistantOperations.ReadProjectHistory) {
+                if (!['GET', 'HEAD'].includes(http.method) || http.params.projectId !== subject.grantSource.projectId)
+                    return
+            } else if (!['POST', 'GET', 'HEAD', 'DELETE'].includes(http.method)) return
             return {
                 resourceId: resource.xpertId,
                 role: 'visitor',

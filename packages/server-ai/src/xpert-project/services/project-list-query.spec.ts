@@ -115,14 +115,9 @@ describe('available project pagination', () => {
             total: 2
         })
 
-        expect(query.innerJoin).toHaveBeenCalledWith(
-            'project.xperts',
-            'linkedXpert',
-            'linkedXpert.id = :linkedXpertId',
-            {
-                linkedXpertId: 'assistant-1'
-            }
-        )
+        expect(query.innerJoin).toHaveBeenCalledWith('project.xperts', 'linkedXpert', 'linkedXpert.id = :assistantId', {
+            assistantId: 'assistant-1'
+        })
         expect(query.select).toHaveBeenCalledWith([
             'project.id',
             'project.name',
