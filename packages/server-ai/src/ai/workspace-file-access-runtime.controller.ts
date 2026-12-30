@@ -1,4 +1,4 @@
-import { Permissions } from '@xpert-ai/server-core'
+import { Permissions, ResourceAction, ViewOperations } from '@xpert-ai/server-core'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { Body, Controller, Delete, Get, Head, Param, Post, Req, Res, UseGuards } from '@nestjs/common'
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
@@ -50,6 +50,8 @@ export class WorkspaceFileAccessRuntimeController {
     }
 
     @Post()
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_WORKBENCH)
+    @ResourceAction(ViewOperations.ReadPreview)
     @AssistantFileAccess('view-session-create')
     @UseValidationPipe({ whitelist: true, transform: true })
     async createSession(
@@ -58,11 +60,13 @@ export class WorkspaceFileAccessRuntimeController {
         @Res({ passthrough: true }) response: Response
     ) {
         const session = await this.service.createSession(body, request)
-        response.cookie(session.cookie.name, session.cookie.value, session.cookie.options)
+        if (!session.previewOnly) response.cookie(session.cookie.name, session.cookie.value, session.cookie.options)
         return { sessionId: session.sessionId, expiresAt: session.expiresAt }
     }
 
     @Post(':sessionId/grants')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_WORKBENCH)
+    @ResourceAction(ViewOperations.ReadPreview)
     @AssistantFileAccess('view-session')
     @UseValidationPipe({ whitelist: true, transform: true })
     async createGrant(@Param('sessionId') sessionId: string, @Body() body: CreateWorkspaceFileAccessGrantDto) {
@@ -73,6 +77,8 @@ export class WorkspaceFileAccessRuntimeController {
     }
 
     @Get(':sessionId/grants/:grantId/content/:fileName')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_WORKBENCH)
+    @ResourceAction(ViewOperations.ReadPreview)
     @AssistantFileAccess('view-session')
     async content(
         @Param('sessionId') sessionId: string,
@@ -87,6 +93,8 @@ export class WorkspaceFileAccessRuntimeController {
     }
 
     @Head(':sessionId/grants/:grantId/content/:fileName')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_WORKBENCH)
+    @ResourceAction(ViewOperations.ReadPreview)
     @AssistantFileAccess('view-session')
     headContent(@Req() request: Request, @Res() response: Response) {
         return this.content(
@@ -99,6 +107,8 @@ export class WorkspaceFileAccessRuntimeController {
     }
 
     @Delete(':sessionId')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_WORKBENCH)
+    @ResourceAction(ViewOperations.ReadPreview)
     @AssistantFileAccess('view-session')
     async revokeSession(@Param('sessionId') sessionId: string, @Res({ passthrough: true }) response: Response) {
         await this.service.revokeSession(sessionId)

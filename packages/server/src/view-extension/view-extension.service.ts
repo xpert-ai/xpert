@@ -42,7 +42,7 @@ import {
 	XpertViewQuery
 } from '@xpert-ai/contracts'
 import { AuthorizationService } from '../authorization/authorization.service'
-import { authorizeViewRequest, type ViewRequest } from './view-access.policy'
+import { authorizeViewRequest, currentViewVisitor, type ViewRequest } from './view-access.policy'
 import { viewRequestOptions } from './view-request-options'
 import { ViewOperations } from './view-operations'
 import { RequestContext } from '../core/context'
@@ -496,14 +496,37 @@ export class ViewExtensionService {
 		return presentViewActionResult(result)
 	}
 
+	private async resolveFileHost(
+		hostType: string,
+		hostId: string,
+		viewKey: string,
+		options?: ViewHostResolutionOptions
+	) {
+		const visitor = currentViewVisitor()
+		const host = await this.resolveHost(
+			hostType,
+			hostId,
+			visitor ? { action: ViewOperations.ReadPreview, viewKey } : undefined,
+			options
+		)
+		if (visitor) {
+			if (
+				!host.restriction?.authorizedScope?.projectId ||
+				host.restriction.hostState?.publicWorkbenchOnly !== true
+			)
+				throw new ForbiddenException()
+		} else if (host.restriction) throw new ForbiddenException()
+		return { context: host.context as XpertResolvedViewHostContext, restriction: host.restriction }
+	}
+
 	async resolveViewFileAccessContext(
 		hostType: string,
 		hostId: string,
 		viewKey: string,
 		options?: ViewHostResolutionOptions
 	) {
-		const context = await this.resolveHostContext(hostType, hostId, undefined, options)
-		const resolved = await this.resolveProviderManifest(context, viewKey)
+		const { context, restriction } = await this.resolveFileHost(hostType, hostId, viewKey, options)
+		const resolved = await this.resolveProviderManifest(context, viewKey, restriction)
 
 		this.permissionService.ensureManifestVisible(resolved.manifest, context)
 		if (!resolved.manifest.fileAccess?.purposes.length) {
@@ -523,24 +546,26 @@ export class ViewExtensionService {
 		request: XpertViewFileAccessRequest,
 		options?: ViewHostResolutionOptions
 	) {
-		const context = await this.resolveHostContext(hostType, hostId, undefined, options)
-		const resolved = await this.resolveProviderManifest(context, viewKey)
+		const { context, restriction } = await this.resolveFileHost(hostType, hostId, viewKey, options)
+		const resolved = await this.resolveProviderManifest(context, viewKey, restriction)
 
 		this.permissionService.ensureManifestVisible(resolved.manifest, context)
+		if (restriction && (request.purpose !== 'preview' || !request.targetId)) throw new ForbiddenException()
 		this.ensureFileAccessPurpose(resolved.manifest.fileAccess?.purposes, request.purpose, viewKey)
 		if (!resolved.provider.resolveViewFile) {
 			throw new NotFoundException(`File access is not supported for view '${viewKey}'`)
 		}
 
-		const resource = await Promise.resolve(
+		const invoke = async () =>
 			this.invokeView(resolved, 'file', undefined, () =>
 				resolved.provider.resolveViewFile!(resolved.context, resolved.manifestKey, request)
 			)
-		)
+		const resource = restriction ? await restriction.withRead(viewKey, invoke) : await invoke()
 		if (!resource?.reference || !resource.fileName?.trim() || !resource.mimeType?.trim()) {
 			throw new BadRequestException(`View '${viewKey}' returned an invalid file resource`)
 		}
 
+		if (restriction && resource.mimeType.trim().toLowerCase() !== 'application/pdf') throw new ForbiddenException()
 		return { context, manifest: resolved.manifest, resource }
 	}
 

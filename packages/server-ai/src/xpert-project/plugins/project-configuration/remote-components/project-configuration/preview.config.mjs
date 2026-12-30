@@ -15,6 +15,9 @@ export default {
             projectId: 'project-a',
             name: names.project,
             isPublic: false,
+            publicWorkbenchOnly: false,
+            publicConversationHistory: false,
+            canChangeVisibility: true,
             status: 'active',
             userId: 'owner',
             canEdit: true,
@@ -140,9 +143,18 @@ export default {
                     state.type.revision++
                     break
                 case 'visibility':
-                    if (!state.item.isOwner || state.item.status !== 'active')
+                    if (!state.item.isOwner || !state.item.canChangeVisibility || state.item.status !== 'active')
                         throw Error('Owner and active project required')
+                    if (
+                        input.expectedIsPublic !== state.item.isPublic ||
+                        input.expectedPublicWorkbenchOnly !== state.item.publicWorkbenchOnly ||
+                        input.expectedPublicConversationHistory !== state.item.publicConversationHistory
+                    )
+                        throw Error('Visibility changed')
                     state.item.isPublic = input.isPublic
+                    state.item.publicWorkbenchOnly = input.publicWorkbenchOnly ?? state.item.publicWorkbenchOnly
+                    state.item.publicConversationHistory =
+                        input.isPublic && state.item.publicWorkbenchOnly && input.publicConversationHistory === true
                     break
                 case 'experts': {
                     const available = state.experts.filter(

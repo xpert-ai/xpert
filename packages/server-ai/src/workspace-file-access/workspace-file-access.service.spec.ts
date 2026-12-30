@@ -1,6 +1,7 @@
 import { CommandBus } from '@nestjs/cqrs'
 import { ResolveAssistantFileAccessCommand } from '../xpert/assistant-files/commands/index'
 import { ForbiddenException } from '@nestjs/common'
+import { SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { environment } from '@xpert-ai/server-config'
 import type { Request } from 'express'
@@ -72,6 +73,43 @@ describe('WorkspaceFileAccessService', () => {
         )
         return { service, cache, viewExtensions, commands, users }
     }
+
+    it('limits public previews to the credential and project, and checks access again on read', async () => {
+        const { service, viewExtensions } = createService()
+        const principal = {
+            clientSecretId: 'visitor',
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC_WORKBENCH,
+            grantSource: { kind: 'project', projectId: 'project' },
+            resourceScope: { kind: 'assistant', xpertId: context.hostId }
+        }
+        const current = jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(principal as never)
+        const hostState = { publicWorkbenchOnly: true, publicProjectId: 'project' }
+        viewExtensions.resolveViewFileAccessContext.mockResolvedValue({
+            context: Object.assign({}, context, { hostState }),
+            manifest
+        })
+        const create = (projectId: string) =>
+            service.createSession(
+                { hostType: 'agent', hostId: context.hostId, viewKey: manifest.key, runtimeScope: { projectId } },
+                { headers: {}, secure: false }
+            )
+        await expect(create('other')).rejects.toThrow(ForbiddenException)
+        const session = await create('project')
+        expect(session.previewOnly).toBe(true)
+        const file = { fileKey: 'asset-1', targetId: 'case' }
+        await expect(service.createGrant(session.sessionId, { ...file, purpose: 'download' })).rejects.toThrow(
+            ForbiddenException
+        )
+        const grant = await service.createGrant(session.sessionId, { ...file, purpose: 'preview' })
+        const grantId = new URL(grant.url).pathname.split('/').at(-2)!
+        const read = () => service.authorizeAuthenticatedContent(session.sessionId, grantId, grant.fileName)
+        await read()
+        current.mockReturnValue({ ...principal, clientSecretId: 'other' } as never)
+        await expect(read()).rejects.toThrow(ForbiddenException)
+        current.mockReturnValue(principal as never)
+        viewExtensions.resolveViewFileResource.mockRejectedValueOnce(new ForbiddenException())
+        await expect(read()).rejects.toThrow(ForbiddenException)
+    })
 
     it('cookie reads reject revoked resource permissions and deleted users after grant issuance', async () => {
         const { service, viewExtensions, users } = createService()

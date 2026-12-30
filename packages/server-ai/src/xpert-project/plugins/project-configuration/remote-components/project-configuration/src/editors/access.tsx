@@ -19,6 +19,8 @@ export function AccessEditor({ overview, permissions, locale }: EditorProps) {
         projectId: string
         isPublic: boolean
         publicWorkbenchOnly?: boolean
+        publicConversationHistory?: boolean
+        expectedPublicConversationHistory: boolean
         expectedIsPublic: boolean
         expectedPublicWorkbenchOnly: boolean
     } | null>(null)
@@ -34,7 +36,8 @@ export function AccessEditor({ overview, permissions, locale }: EditorProps) {
         pending !== null &&
         pending.projectId === overview.projectId &&
         pending.expectedIsPublic === overview.isPublic &&
-        pending.expectedPublicWorkbenchOnly === !!overview.publicWorkbenchOnly
+        pending.expectedPublicWorkbenchOnly === !!overview.publicWorkbenchOnly &&
+        pending.expectedPublicConversationHistory === !!overview.publicConversationHistory
     const lifecycleLabel =
         overview.status === 'active'
             ? t.t('statusActive')
@@ -42,12 +45,18 @@ export function AccessEditor({ overview, permissions, locale }: EditorProps) {
               ? t.t('statusArchived')
               : t.t('statusDeprecated')
 
-    function requestVisibility(isPublic: boolean, publicWorkbenchOnly = !!overview.publicWorkbenchOnly) {
+    function requestVisibility(
+        isPublic: boolean,
+        publicWorkbenchOnly = !!overview.publicWorkbenchOnly,
+        publicConversationHistory = false
+    ) {
         if (!canChange || (isPublic && !canPublish) || state.busy) return
         setPending({
             projectId: overview.projectId,
             isPublic,
             ...(isPublic && { publicWorkbenchOnly }),
+            ...(isPublic && publicWorkbenchOnly && { publicConversationHistory }),
+            expectedPublicConversationHistory: !!overview.publicConversationHistory,
             expectedIsPublic: overview.isPublic,
             expectedPublicWorkbenchOnly: !!overview.publicWorkbenchOnly
         })
@@ -109,6 +118,22 @@ export function AccessEditor({ overview, permissions, locale }: EditorProps) {
                         />
                     </div>
                 )}
+                {overview.isPublic && overview.publicWorkbenchOnly && (
+                    <div className="mt-4 flex items-start justify-between gap-4 border-t pt-4">
+                        <div>
+                            <h3 className="font-medium">{t.t('shareHistory')}</h3>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                {t.t(overview.publicConversationHistory ? 'historyShared' : 'historyPrivate')}
+                            </p>
+                        </div>
+                        <Switch
+                            aria-label={t.t('shareHistory')}
+                            checked={!!overview.publicConversationHistory}
+                            disabled={!canPublish || state.busy}
+                            onCheckedChange={(value) => requestVisibility(true, true, value)}
+                        />
+                    </div>
+                )}
                 {!canChange && (
                     <p className="mt-3 text-sm text-muted-foreground">
                         {t.t(overview.status !== 'active' ? 'activeRequired' : owner ? 'useProjectPage' : 'ownerOnly')}
@@ -131,7 +156,13 @@ export function AccessEditor({ overview, permissions, locale }: EditorProps) {
                         </AlertDialogTitle>
                         <AlertDialogDescription>
                             {pending?.isPublic
-                                ? t.t(pending.publicWorkbenchOnly ? 'workbenchOnlyHint' : 'enablePublicWarning')
+                                ? t.t(
+                                      !pending.publicWorkbenchOnly
+                                          ? 'enablePublicWarning'
+                                          : pending.publicConversationHistory
+                                            ? 'historyShared'
+                                            : 'historyHiddenWarning'
+                                  )
                                 : t.t('disablePublicWarning')}
                         </AlertDialogDescription>
                     </AlertDialogHeader>

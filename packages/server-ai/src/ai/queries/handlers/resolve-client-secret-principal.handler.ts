@@ -89,8 +89,8 @@ export class ResolveClientSecretPrincipalHandler implements IQueryHandler<Resolv
             if (!(await hasPublicChatApp(this.database, tenantId, organizationId, entityId, true))) return null
             const user = await this.user(credential)
             if (user.type !== UserType.COMMUNICATION) return null
-            // A display grant has neither a member role nor chat history. View authorization
-            // checks publication and the exact Project/Assistant binding on every read.
+            // Display grants confer no membership or live thread access. Every read checks
+            // the project binding. Public history additionally requires owner consent.
             return {
                 id: user.id,
                 tenantId: user.tenantId,

@@ -173,6 +173,28 @@ describe('XpertProjectService collaboration access', () => {
                 isPublic: false,
                 settings: { mode: 'plan', publicWorkbenchOnly: true }
             })
+            const shareHistory = {
+                isPublic: true,
+                publicWorkbenchOnly: true,
+                publicConversationHistory: true,
+                expectedIsPublic: false,
+                expectedPublicWorkbenchOnly: true,
+                expectedPublicConversationHistory: false
+            }
+            const shared = await service.update('p', shareHistory)
+            expect(shared.settings).toMatchObject({ mode: 'plan', publicConversationHistory: true })
+            await expect(service.update('p', { ...shareHistory, expectedIsPublic: true })).rejects.toMatchObject({
+                status: 409
+            })
+            await service.update('p', { isPublic: false })
+            find.mockResolvedValueOnce(shared)
+            await expect(service.update('p', { settings: { mode: '' } })).rejects.toThrow('Forbidden')
+            await service.update('p', { isPublic: true })
+            expect(await repository.findOneByOrFail({ id: 'p' })).toMatchObject({
+                isPublic: true,
+                settings: { mode: 'plan', publicWorkbenchOnly: true, publicConversationHistory: false }
+            })
+            await service.update('p', { isPublic: false })
             await repository.update({ id: 'p' }, { ownerId: 'changed' })
             await expect(service.update('p', { isPublic: true })).rejects.toThrow('Forbidden')
         } finally {

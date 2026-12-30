@@ -23,6 +23,8 @@ import type { ConversationResourceCard } from './resource-card'
 export type TXpertProjectSettings = {
   /** Restrict public access to the linked Assistant's read-only Workbench. Only the owner may change it. */
   publicWorkbenchOnly?: boolean
+  /** Explicit consent to share linked Assistant conversations and task summaries in the public Workbench. */
+  publicConversationHistory?: boolean
   /** @deprecated Project instructions are stored in /project/<projectId>/project.md. */
   instruction?: string
   mode?: '' | 'plan'

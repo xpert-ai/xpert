@@ -51,6 +51,16 @@ export class ProjectUpdateInputDTO {
 
     @ApiPropertyOptional()
     @ValidateIf(isProvided)
+    @IsBoolean()
+    publicConversationHistory?: boolean
+
+    @ApiPropertyOptional()
+    @ValidateIf(isProvided)
+    @IsBoolean()
+    expectedPublicConversationHistory?: boolean
+
+    @ApiPropertyOptional()
+    @ValidateIf(isProvided)
     @IsString()
     @IsNotEmpty()
     @MaxLength(255)

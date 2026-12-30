@@ -42,6 +42,7 @@ export type ViewRequest =
 	| { action: typeof ViewOperations.ListSlot; slot: string }
 	| {
 			action:
+				| typeof ViewOperations.ReadPreview
 				| typeof ViewOperations.ReadData
 				| typeof ViewOperations.ReadEntry
 				| typeof ViewOperations.ReadManifest
@@ -88,6 +89,13 @@ export async function authorizeViewRequest(
 	const decision = currentViewAuthorization()
 	if (!decision) return undefined
 	const { grant, params, action } = decision
+	// File routes carry the View key in the owner-checked session, not the URL.
+	// Exact project and provider binding are checked by the restricted host.
+	if (request?.action === ViewOperations.ReadPreview && action === request.action) {
+		if (hostType !== 'agent' || grant.resourceId !== hostId || grant.role !== 'visitor' || !request.viewKey)
+			throw new ForbiddenException()
+		return grant
+	}
 	if (
 		!request ||
 		grant.resourceId !== hostId ||

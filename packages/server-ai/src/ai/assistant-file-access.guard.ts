@@ -51,7 +51,11 @@ export class AssistantFileAccessGuard implements CanActivate {
         const allowedBindings =
             policy === 'workspace'
                 ? [SecretTokenBindingType.USER_XPERT]
-                : [SecretTokenBindingType.USER_XPERT, SecretTokenBindingType.ENTERPRISE_XPERT]
+                : [
+                      SecretTokenBindingType.USER_XPERT,
+                      SecretTokenBindingType.ENTERPRISE_XPERT,
+                      SecretTokenBindingType.PUBLIC_WORKBENCH
+                  ]
         if (
             user.principalType !== 'client_secret' ||
             user.resourceScope?.kind !== 'assistant' ||

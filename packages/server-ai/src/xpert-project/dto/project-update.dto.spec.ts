@@ -24,6 +24,8 @@ describe('ProjectUpdateInputDTO', () => {
         const input = {
             isPublic: true,
             publicWorkbenchOnly: true,
+            publicConversationHistory: true,
+            expectedPublicConversationHistory: false,
             expectedIsPublic: false,
             expectedPublicWorkbenchOnly: false
         }
@@ -31,14 +33,19 @@ describe('ProjectUpdateInputDTO', () => {
         await expect(pipe.transform({ ...input, publicWorkbenchOnly: 'false' }, metadata)).rejects.toBeInstanceOf(
             BadRequestException
         )
-        for (const key of ['expectedIsPublic', 'expectedPublicWorkbenchOnly']) {
+        for (const key of [
+            'expectedIsPublic',
+            'expectedPublicWorkbenchOnly',
+            'publicConversationHistory',
+            'expectedPublicConversationHistory'
+        ]) {
             await expect(pipe.transform({ ...input, [key]: 'false' }, metadata)).rejects.toBeInstanceOf(
                 BadRequestException
             )
         }
-        await expect(pipe.transform({ settings: { publicWorkbenchOnly: false } }, metadata)).rejects.toBeInstanceOf(
-            BadRequestException
-        )
+        await expect(
+            pipe.transform({ settings: { publicWorkbenchOnly: false, publicConversationHistory: true } }, metadata)
+        ).rejects.toBeInstanceOf(BadRequestException)
     })
 
     it('rejects execution-specific Coding defaults in Project settings', async () => {

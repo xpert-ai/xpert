@@ -105,6 +105,7 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
             name: project.name,
             isPublic: project.isPublic,
             publicWorkbenchOnly: project.settings?.publicWorkbenchOnly === true,
+            publicConversationHistory: project.settings?.publicConversationHistory === true,
             canChangeVisibility: permissions.isOwner && canChangeProjectVisibility(project, !project.isPublic),
             status: project.status ?? 'active',
             userId: actor.userId,
@@ -180,7 +181,9 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
             isPublic: input.isPublic,
             publicWorkbenchOnly: input.publicWorkbenchOnly,
             expectedIsPublic: input.expectedIsPublic,
-            expectedPublicWorkbenchOnly: input.expectedPublicWorkbenchOnly
+            expectedPublicWorkbenchOnly: input.expectedPublicWorkbenchOnly,
+            publicConversationHistory: input.publicConversationHistory,
+            expectedPublicConversationHistory: input.expectedPublicConversationHistory
         })
     }
     @CapabilityMethod({ access: 'read' })

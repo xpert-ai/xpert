@@ -361,6 +361,8 @@ it('updates public visibility through the owner-checked Project service', async 
     const scopeChange = {
         isPublic: true,
         publicWorkbenchOnly: true,
+        publicConversationHistory: true,
+        expectedPublicConversationHistory: false,
         expectedIsPublic: true,
         expectedPublicWorkbenchOnly: false
     }

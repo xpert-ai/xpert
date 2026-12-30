@@ -9,6 +9,8 @@ export const AssistantOperations = {
     Read: 'assistant.read',
     /** Read the projects explicitly bound to the Assistant, without project membership or write access. */
     ReadProjectDirectory: 'assistant.project.directory.read',
+    /** Read only owner-approved conversation projections for the project in a display grant. */
+    ReadProjectHistory: 'assistant.project.history.read',
     /** Submit a message to the published Assistant runtime. */
     Chat: 'assistant.chat',
     /** Create a conversation owned by the current user under the Assistant. */

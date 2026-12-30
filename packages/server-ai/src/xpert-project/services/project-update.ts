@@ -10,12 +10,21 @@ export function projectUpdatePatch(project: XpertProject, input: ProjectUpdateIn
     if (input.isPublic !== undefined) patch.isPublic = input.isPublic
     // Require the same owner-checked visibility mutation. Ordinary settings updates cannot switch sharing modes.
     if (input.publicWorkbenchOnly !== undefined && input.isPublic !== true) throw new BadRequestException()
+    const history = project.settings?.publicConversationHistory === true
+    if (
+        input.publicConversationHistory !== undefined &&
+        (input.publicWorkbenchOnly !== true ||
+            typeof input.publicConversationHistory !== 'boolean' ||
+            typeof input.expectedPublicConversationHistory !== 'boolean')
+    )
+        throw new BadRequestException()
     // The original public/private switch has no scope argument. Scope changes must
     // carry a complete confirmation snapshot, including when opening a private project.
     if (
         input.publicWorkbenchOnly !== undefined ||
         input.expectedIsPublic !== undefined ||
-        input.expectedPublicWorkbenchOnly !== undefined
+        input.expectedPublicWorkbenchOnly !== undefined ||
+        input.expectedPublicConversationHistory !== undefined
     ) {
         if (
             typeof input.isPublic !== 'boolean' ||
@@ -25,7 +34,8 @@ export function projectUpdatePatch(project: XpertProject, input: ProjectUpdateIn
             throw new BadRequestException()
         if (
             input.expectedIsPublic !== project.isPublic ||
-            input.expectedPublicWorkbenchOnly !== (project.settings?.publicWorkbenchOnly === true)
+            input.expectedPublicWorkbenchOnly !== (project.settings?.publicWorkbenchOnly === true) ||
+            (input.expectedPublicConversationHistory ?? false) !== history
         )
             throw new ConflictException(t('server-ai:Error.ProjectConfigurationConflict'))
     }
@@ -59,10 +69,19 @@ export function projectUpdatePatch(project: XpertProject, input: ProjectUpdateIn
     if (input.publicWorkbenchOnly !== undefined) {
         patch.settings = { ...(patch.settings ?? project.settings), publicWorkbenchOnly: input.publicWorkbenchOnly }
     }
+    // An old public/private switch may still revoke access. Reopening never restores a previous consent.
+    const revoke =
+        input.isPublic === false || input.publicWorkbenchOnly === false || (!project.isPublic && input.isPublic)
+    if (input.publicConversationHistory !== undefined || (history && revoke)) {
+        patch.settings = {
+            ...(patch.settings ?? project.settings),
+            publicConversationHistory: input.publicConversationHistory === true
+        }
+    }
     return patch
 }
 
-// A close operation changes only isPublic. Guard it as well as the settings read
+// Guard visibility and the settings read
 // by a scope change or rename so a stale write cannot restore a broader share.
 export function projectUpdateGuard(project: XpertProject, patch: ReturnType<typeof projectUpdatePatch>) {
     const condition: FindOptionsWhere<XpertProject> = {}

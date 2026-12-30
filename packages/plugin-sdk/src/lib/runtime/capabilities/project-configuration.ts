@@ -100,12 +100,16 @@ export interface ProjectConfigurationApi {
     scope: ProjectConfigurationScope,
     input: {
       isPublic: boolean
-      /** An explicit sharing scope requires both values originally presented for confirmation. */
+      /** An explicit sharing scope requires the values originally presented for confirmation. */
       publicWorkbenchOnly?: boolean
       /** Public access state observed before confirmation. */
       expectedIsPublic?: boolean
       /** Workbench-only state observed before confirmation. */
       expectedPublicWorkbenchOnly?: boolean
+      /** Owner consent to expose public Workbench history for bound Assistants. */
+      publicConversationHistory?: boolean
+      /** History consent observed before confirmation. */
+      expectedPublicConversationHistory?: boolean
     }
   ): Promise<void>
   get(scope: ProjectConfigurationScope): Promise<XpertProjectConfigurationView>

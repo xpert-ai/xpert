@@ -98,6 +98,37 @@ describe('Assistant dependency authorization', () => {
         ).toBeUndefined()
     })
 
+    it('requires a display grant for the exact project and only reads the approved projection', () => {
+        const policy = new AssistantPolicy()
+        const http = {
+            method: 'GET',
+            endpointPermission: AIPermissionsEnum.CHAT_VIEW,
+            params: { projectId: 'project' },
+            queryKeys: [] as string[],
+            headerNames: []
+        }
+        const input = {
+            subject,
+            resource,
+            action: AssistantOperations.ReadProjectHistory,
+            context: { organizationId: org, http }
+        }
+        subject.grantSource = { kind: 'project', projectId: 'project' }
+        expect(policy.resolve(input)).toBeUndefined()
+        subject.clientSecretBindingType = SecretTokenBindingType.PUBLIC_WORKBENCH
+        expect(policy.resolve(input)).toMatchObject({ role: 'visitor', cacheControl: 'no-store' })
+        for (const override of [
+            { method: 'POST' },
+            { queryKeys: ['xpertId'] },
+            { params: { projectId: 'other' } },
+            { endpointPermission: AIPermissionsEnum.XPERT_EDIT }
+        ]) {
+            expect(
+                policy.resolve({ ...input, context: { organizationId: org, http: { ...http, ...override } } })
+            ).toBeUndefined()
+        }
+    })
+
     it('keeps the enterprise host check internal and separate from visitor grants', () => {
         const policy = new AssistantPolicy()
         const access = new ViewHostTarget('agent', 'assistant')

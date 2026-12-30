@@ -139,7 +139,13 @@ const en = {
     workbenchOnly: 'Share only the Workbench',
     fullPublicHint: 'Anyone with the Project link can read the Project page, shared conversations and files.',
     workbenchOnlyHint:
-        'Visitors can view published read-only views through a linked public Assistant. The Project page, conversations and files stay private.',
+        'Visitors can see all data in authorized views, including quotes and supported PDF previews. The Project page stays private. Share only data approved for public viewing.',
+    shareHistory: 'Share conversation history',
+    historyPrivate: 'Visitors cannot view past conversations or task summaries.',
+    historyShared:
+        'Anyone with a linked public Assistant link can read past and future conversations and completed task summaries for that Assistant in this Project. Check the text for sensitive information. PDF previews remain available in authorized views.',
+    historyHiddenWarning:
+        'Visitors can see all data in authorized views, including quotes and supported PDF previews. The Project page, conversations and task summaries stay private.',
     changeScope: 'Change public access?',
     publicAccessEnabled: 'This Project can appear in the public Assistant project selector.',
     publicAccessDisabled: 'This Project is hidden from the public Assistant project selector.',
@@ -317,7 +323,14 @@ const zh: Record<Key, string> = {
     publicAccess: '允许公开 Assistant 会话访问',
     workbenchOnly: '仅公开工作台',
     fullPublicHint: '持有项目链接的访客可以查看项目详情页、共享的历史对话和文件。',
-    workbenchOnlyHint: '访客只能通过已绑定的公开助手浏览授权的只读视图。项目详情页、历史对话和文件不对外开放。',
+    workbenchOnlyHint:
+        '访客能看到授权视图的全部数据，包括报价和可预览的 PDF 原文。项目详情页保持私密。请确认内容可公开。',
+    shareHistory: '公开对话记录',
+    historyPrivate: '访客看不到历史对话和执行摘要。',
+    historyShared:
+        '持有已绑定公开助手链接的访客，可查看该助手在本项目已有和后续的对话、已完成任务的执行摘要。请先检查正文中的敏感信息。授权视图仍可预览 PDF 原文。',
+    historyHiddenWarning:
+        '访客能看到授权视图的全部数据，包括报价和可预览的 PDF 原文。项目详情页、对话记录和执行摘要保持私密。',
     changeScope: '更改公开范围？',
     publicAccessEnabled: '此项目可以出现在公开 Assistant 的项目选择器中。',
     publicAccessDisabled: '此项目不会出现在公开 Assistant 的项目选择器中。',

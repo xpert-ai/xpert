@@ -82,7 +82,9 @@ export const editorsActionSchema = z.discriminatedUnion('action', [
                     isPublic: z.boolean(),
                     publicWorkbenchOnly: z.boolean().optional(),
                     expectedIsPublic: z.boolean().optional(),
-                    expectedPublicWorkbenchOnly: z.boolean().optional()
+                    expectedPublicWorkbenchOnly: z.boolean().optional(),
+                    publicConversationHistory: z.boolean().optional(),
+                    expectedPublicConversationHistory: z.boolean().optional()
                 })
                 .strict()
         })

@@ -11,4 +11,5 @@
 Let project owners share a read-only workbench through an assistant link. A
 workbench-only assistant requires sign-in for chat, even without a project in
 the URL. Project display sessions grant access only to approved views of the
-selected project. Visibility settings reject stale edits.
+selected project, including authorized PDF previews. Conversation history and
+execution summaries require separate opt-in. Visibility settings reject stale edits.

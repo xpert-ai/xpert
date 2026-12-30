@@ -20,6 +20,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { JwtPayload } from 'jsonwebtoken'
 import { sign, verify } from 'jsonwebtoken'
 import { t } from 'i18next'
+import { SecretTokenBindingType } from '@xpert-ai/contracts'
 import type {
     XpertViewFileAccessGrantResult,
     XpertViewFileAccessPurpose,
@@ -52,6 +53,7 @@ type WorkspaceFileAccessBinding = {
 }
 
 type WorkspaceFileAccessSessionRecord = WorkspaceFileAccessBinding & {
+    previewCredentialId?: string
     sessionId: string
     origin: string | null
     expiresAt: string
@@ -101,6 +103,7 @@ type WorkspaceFileAccessCookie = {
 }
 
 export type WorkspaceFileAccessSessionCreation = XpertViewFileAccessSessionResult & {
+    previewOnly?: boolean
     cookie: WorkspaceFileAccessCookie
 }
 
@@ -132,11 +135,23 @@ export class WorkspaceFileAccessService {
             input.viewKey,
             { runtimeScope: input.runtimeScope }
         )
-        await this.assertAssistantFileAccess(resolved.context)
+        const principal = RequestContext.currentApiPrincipal?.()
+        const previewOnly = principal?.clientSecretBindingType === SecretTokenBindingType.PUBLIC_WORKBENCH
+        if (previewOnly) {
+            if (
+                !principal.clientSecretId ||
+                principal.grantSource?.kind !== 'project' ||
+                principal.grantSource.projectId !== input.runtimeScope?.projectId ||
+                resolved.context.hostState?.publicProjectId !== principal.grantSource.projectId ||
+                resolved.context.hostState?.publicWorkbenchOnly !== true
+            )
+                throw new ForbiddenException()
+        } else await this.assertAssistantFileAccess(resolved.context)
         const sessionId = randomUUID()
         const expiresAt = new Date(Date.now() + WORKSPACE_FILE_ACCESS_TTL_MS).toISOString()
         const session: WorkspaceFileAccessSessionRecord = {
             sessionId,
+            ...(previewOnly && { previewCredentialId: principal.clientSecretId }),
             tenantId: resolved.context.tenantId,
             organizationId: resolved.context.organizationId ?? null,
             userId: resolved.context.userId,
@@ -147,7 +162,9 @@ export class WorkspaceFileAccessService {
                 resolved.context.runtimeScope?.dataScopeKey ??
                 `${resolved.context.hostType}:${resolved.context.hostId}`,
             runtimeScope: {
-                projectId: resolved.context.runtimeScope?.projectId ?? null,
+                projectId: previewOnly
+                    ? input.runtimeScope!.projectId
+                    : (resolved.context.runtimeScope?.projectId ?? null),
                 conversationId: resolved.context.runtimeScope?.conversationId ?? null
             },
             origin: readRequestOrigin(request),
@@ -176,6 +193,7 @@ export class WorkspaceFileAccessService {
         return {
             sessionId,
             expiresAt,
+            ...(previewOnly && { previewOnly: true }),
             cookie: {
                 name: WORKSPACE_FILE_ACCESS_COOKIE_NAME,
                 value: token,
@@ -193,6 +211,8 @@ export class WorkspaceFileAccessService {
     async createGrant(sessionId: string, request: XpertViewFileAccessRequest): Promise<XpertViewFileAccessGrantResult> {
         const session = await this.requireAuthenticatedSession(sessionId)
         await this.assertAssistantFileAccess(session)
+        if (session.previewCredentialId && (request.purpose !== 'preview' || !request.targetId))
+            throw new ForbiddenException()
         const resolved = await this.viewExtensionService.resolveViewFileResource(
             session.hostType,
             session.hostId,
@@ -312,7 +332,12 @@ export class WorkspaceFileAccessService {
         }
 
         const session = await this.cacheManager.get<WorkspaceFileAccessSessionRecord>(this.sessionKey(sessionId))
-        if (!session || !sessionMatchesPayload(session, payload) || hasExpired(session.expiresAt)) {
+        if (
+            !session ||
+            session.previewCredentialId ||
+            !sessionMatchesPayload(session, payload) ||
+            hasExpired(session.expiresAt)
+        ) {
             throw new UnauthorizedException(
                 errorMessage('WorkspaceFileAccessInvalidSession', 'Workspace file access session is invalid.')
             )
@@ -389,6 +414,7 @@ export class WorkspaceFileAccessService {
             !grant ||
             grant.sessionId !== sessionId ||
             grant.publicFileName !== fileName ||
+            (session.previewCredentialId && grant.purpose !== 'preview') ||
             (requiredPurpose && grant.purpose !== requiredPurpose) ||
             !bindingsMatch(session, grant) ||
             hasExpired(grant.expiresAt)
@@ -501,6 +527,22 @@ export class WorkspaceFileAccessService {
             throw new NotFoundException(
                 errorMessage('WorkspaceFileAccessNotFound', 'Workspace file access session was not found.')
             )
+        }
+        const principal = RequestContext.currentApiPrincipal?.()
+        if (
+            session.previewCredentialId ||
+            principal?.clientSecretBindingType === SecretTokenBindingType.PUBLIC_WORKBENCH
+        ) {
+            if (
+                principal?.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_WORKBENCH ||
+                !session.previewCredentialId ||
+                session.previewCredentialId !== principal.clientSecretId ||
+                principal.grantSource?.kind !== 'project' ||
+                session.runtimeScope.projectId !== principal.grantSource.projectId ||
+                principal.resourceScope?.kind !== 'assistant' ||
+                session.hostId !== principal.resourceScope.xpertId
+            )
+                throw new ForbiddenException()
         }
         const current = {
             tenantId: RequestContext.currentTenantId(),

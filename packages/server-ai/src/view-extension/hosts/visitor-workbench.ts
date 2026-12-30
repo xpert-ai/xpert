@@ -38,15 +38,17 @@ export async function resolveVisitorWorkbench(
         subject.requestedOrganizationId !== organizationId ||
         decision?.subject !== subject ||
         decision.grant.role !== 'visitor' ||
-        decision.params.hostType !== 'agent' ||
-        decision.params.hostId !== assistantId
+        (decision.action !== ViewOperations.ReadPreview &&
+            (decision.params.hostType !== 'agent' || decision.params.hostId !== assistantId))
     )
         throw new ForbiddenException()
     const displayOnly = subject.clientSecretBindingType === SecretTokenBindingType.PUBLIC_WORKBENCH
     const { action, params } = decision
+    const preview = displayOnly && action === ViewOperations.ReadPreview
     const list = action === ViewOperations.ListSlot
     if (
-        list
+        !preview &&
+        (list
             ? params.slot !== AGENT_WORKBENCH_SLOT
             : !params.viewKey ||
               !(
@@ -54,7 +56,7 @@ export async function resolveVisitorWorkbench(
                   action === ViewOperations.ReadEntry ||
                   action === ViewOperations.ReadData ||
                   (!displayOnly && action === ViewOperations.ExecuteAction)
-              )
+              ))
     )
         throw new ForbiddenException()
 
@@ -80,7 +82,7 @@ export async function resolveVisitorWorkbench(
             catalog,
             context,
             presentation,
-            list ? undefined : params.viewKey
+            list || preview ? undefined : params.viewKey
         )
         const allowed = await policy.evaluateMany({
             subject,
@@ -96,7 +98,7 @@ export async function resolveVisitorWorkbench(
             return plugin ? [{ ...view, readActions: displayOnly ? [] : view.readActions, plugin }] : []
         })
         if (!views.length) throw new ForbiddenException()
-        if (!list) {
+        if (!list && !preview) {
             const view = views.find((item) => item.viewKey === params.viewKey)
             if (
                 !view ||
@@ -114,7 +116,12 @@ export async function resolveVisitorWorkbench(
         authorizedScope,
         views,
         async withRead(viewKey, invoke, operation) {
-            if (params.viewKey !== viewKey || params.actionKey !== operation?.actionKey) throw new ForbiddenException()
+            if (
+                (!preview && params.viewKey !== viewKey) ||
+                params.actionKey !== operation?.actionKey ||
+                (preview && operation)
+            )
+                throw new ForbiddenException()
             const binding = views.find((view) => view.viewKey === viewKey)
             if (!binding) throw new ForbiddenException()
             const result = await dispatchVisitorRead(
