@@ -39,6 +39,8 @@ export interface RuntimePermission {
   readonly operations: readonly string[]
   /** Limit project discovery to projects bound to the current assistant. */
   readonly assistantProjects?: true
+  /** Allow a read-only Project directory to span the current resource Project. */
+  readonly projectDirectory?: true
   /** Limit content discovery to one registered resource type. */
   readonly resourceType?: string
 }

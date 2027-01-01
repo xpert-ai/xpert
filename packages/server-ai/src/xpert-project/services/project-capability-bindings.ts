@@ -33,7 +33,15 @@ class ProjectViewBindings {
         if (!input || typeof input !== 'object') return denied()
         const list = method === 'listReadable'
         let request = { ...input }
-        if (scope.resource) {
+        // A View with projectDirectory permission may browse the user's
+        // readable Project directory across the current conversation Project.
+        // The ProjectAccess service still applies tenant, organization, and
+        // membership policy. assistantProjects remains the narrower variant
+        // that also requires an explicit binding to the current Assistant.
+        // Every other operation remains pinned to the resource Project.
+        const assistantProjectDirectory = list && scope.permission?.assistantProjects === true
+        const projectDirectory = list && scope.permission?.projectDirectory === true
+        if (scope.resource && !assistantProjectDirectory && !projectDirectory) {
             const ids = 'projectIds' in request && request.projectIds
             const id = list
                 ? Array.isArray(ids) && ids.length === 1 && ids[0]
@@ -43,14 +51,19 @@ class ProjectViewBindings {
             if (list) request = { ...request, projectIds: [id] }
         }
         const delegated = delegatedProjectId()
-        if (delegated) {
+        // A project-delegated interactive session may expose a user Project
+        // directory only when the View explicitly declares projectDirectory.
+        // This keeps the directory read-only and membership-filtered while
+        // preserving the delegated Project boundary for every other method.
+        const delegatedDirectory = list && projectDirectory
+        if (delegated && !delegatedDirectory) {
             if (list) {
                 const ids = 'projectIds' in request ? request.projectIds : undefined
                 const include = ids === undefined || (Array.isArray(ids) && ids.includes(delegated))
                 request = { ...request, projectIds: include ? [delegated] : [] }
             } else if (!('projectId' in request) || request.projectId !== delegated) return denied()
         }
-        if (list && scope.permission?.assistantProjects) {
+        if (list && assistantProjectDirectory) {
             const context = scope.chain[0].view?.context
             if (context?.hostType !== 'agent') return denied()
             const filter = 'filter' in request && request.filter

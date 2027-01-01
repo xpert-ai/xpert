@@ -9,6 +9,7 @@ const runtimePermissions = z
 				capability: z.string().regex(/^platform(?:\.[\w-]+)+$/),
 				operations: z.array(z.string().regex(/^[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)?$/)).readonly(),
 				assistantProjects: z.literal(true).optional(),
+				projectDirectory: z.literal(true).optional(),
 				resourceType: z.string().trim().min(1).optional()
 			})
 			.strict()

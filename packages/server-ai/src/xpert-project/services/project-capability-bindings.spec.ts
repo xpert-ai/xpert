@@ -1,4 +1,5 @@
 import { IncomingMessage, ServerResponse } from 'node:http'
+import { ForbiddenException } from '@nestjs/common'
 import { Socket } from 'node:net'
 import { AIPermissionsEnum, type IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { capabilityMethodFor } from '../../shared/runtime/capability-method'
@@ -80,7 +81,14 @@ function fixture(hostProjectId?: string, permissions?: RuntimePermission[]) {
         }
     }
     const root = new DefaultRuntimeCapabilityRegistry().register(ProjectPipelineCatalogRuntimeCapability, new Catalog())
-    return { root, invoke, catalog, views: new ScopedViewRuntimeFactory(root, hostCapabilityBindings()) }
+    return {
+        root,
+        invoke,
+        catalog,
+        provider,
+        source,
+        views: new ScopedViewRuntimeFactory(root, hostCapabilityBindings())
+    }
 }
 
 describe('project capability bindings', () => {
@@ -176,6 +184,156 @@ describe('project capability bindings', () => {
         invoke(() => {
             for (const reader of [views.create().capabilities, injected]) expect(reader.get(future)).toBeUndefined()
         })
+    })
+
+    it('allows an assistant Project directory to span the resource Project only with assistantProjects permission', async () => {
+        const permission: RuntimePermission = {
+            type: 'runtime',
+            capability: ProjectAccessRuntimeCapability.id,
+            operations: ['listReadable', 'assertEdit'],
+            assistantProjects: true
+        }
+        const f = fixture('current', [permission])
+        const list = jest.fn().mockResolvedValue([])
+        const edit = jest.fn()
+        const access = capabilityMethodFor(ProjectAccessRuntimeCapability)
+        @RuntimeCapabilityProvider(ProjectAccessRuntimeCapability)
+        class Access {
+            @access({ access: 'read', resource: ['describe', 'read', 'write', 'session'] })
+            listReadable(input: unknown) {
+                return list(input)
+            }
+            @access({ access: 'write', resource: ['write', 'session'] })
+            assertEdit(input: unknown) {
+                return edit(input)
+            }
+            assertManage(): Promise<never> {
+                return Promise.reject(new Error('unexpected management access'))
+            }
+            assertAssistant(): Promise<never> {
+                return Promise.reject(new Error('unexpected assistant access'))
+            }
+        }
+        f.root.register(ProjectAccessRuntimeCapability.id, new Access())
+        const providers = { getSource: () => f.source }
+        await f.invoke(() =>
+            ScopedViewRuntimeFactory.forProvider(
+                f.views,
+                providers,
+                f.provider,
+                { projectId: 'current', operation: 'read', path: 'project-picker', resourceId: 'project-picker' },
+                (runtime) =>
+                    runtime!.require(ProjectAccessRuntimeCapability).listReadable({ actor, projectIds: ['sibling'] })
+            )
+        )
+        expect(list).toHaveBeenCalledWith({
+            actor,
+            projectIds: ['sibling'],
+            filter: { assistantId: 'assistant' }
+        })
+
+        const ordinary = fixture('current', [
+            { type: 'runtime', capability: ProjectAccessRuntimeCapability.id, operations: ['listReadable'] }
+        ])
+        ordinary.root.register(ProjectAccessRuntimeCapability.id, new Access())
+        await expect(
+            ordinary.invoke(() =>
+                ScopedViewRuntimeFactory.forProvider(
+                    ordinary.views,
+                    { getSource: () => ordinary.source },
+                    ordinary.provider,
+                    { projectId: 'current', operation: 'read', path: 'project-picker', resourceId: 'project-picker' },
+                    (runtime) => runtime!.require(ProjectAccessRuntimeCapability).listReadable({ actor })
+                )
+            )
+        ).rejects.toThrow(ForbiddenException)
+        expect(list).toHaveBeenCalledTimes(1)
+        expect(edit).not.toHaveBeenCalled()
+    })
+
+    it('allows a user Project directory to span the resource Project without injecting an Assistant binding', async () => {
+        const permission: RuntimePermission = {
+            type: 'runtime',
+            capability: ProjectAccessRuntimeCapability.id,
+            operations: ['listReadable', 'assertEdit'],
+            projectDirectory: true
+        }
+        const f = fixture('current', [permission])
+        const list = jest.fn().mockResolvedValue([])
+        const access = capabilityMethodFor(ProjectAccessRuntimeCapability)
+        @RuntimeCapabilityProvider(ProjectAccessRuntimeCapability)
+        class Access {
+            @access({ access: 'read', resource: ['describe', 'read', 'write', 'session'] })
+            listReadable(input: unknown) {
+                return list(input)
+            }
+            @access({ access: 'write', resource: ['write', 'session'] })
+            async assertEdit(input: unknown): Promise<any> {
+                return input
+            }
+            assertManage(): Promise<never> {
+                return Promise.reject(new Error('unexpected management access'))
+            }
+            assertAssistant(): Promise<never> {
+                return Promise.reject(new Error('unexpected assistant access'))
+            }
+        }
+        f.root.register(ProjectAccessRuntimeCapability.id, new Access())
+        const providers = { getSource: () => f.source }
+        await f.invoke(() =>
+            ScopedViewRuntimeFactory.forProvider(
+                f.views,
+                providers,
+                f.provider,
+                { projectId: 'current', operation: 'read', path: 'project-picker', resourceId: 'project-picker' },
+                (runtime) =>
+                    runtime!.require(ProjectAccessRuntimeCapability).listReadable({ actor, projectIds: ['sibling'] })
+            )
+        )
+        expect(list).toHaveBeenCalledWith({ actor, projectIds: ['sibling'] })
+    })
+
+    it('allows a project-delegated session to read the user Project directory when explicitly granted', async () => {
+        const permission: RuntimePermission = {
+            type: 'runtime',
+            capability: ProjectAccessRuntimeCapability.id,
+            operations: ['listReadable', 'assertEdit'],
+            projectDirectory: true
+        }
+        const f = fixture('current', [permission])
+        const list = jest.fn().mockResolvedValue([])
+        const access = capabilityMethodFor(ProjectAccessRuntimeCapability)
+        @RuntimeCapabilityProvider(ProjectAccessRuntimeCapability)
+        class Access {
+            @access({ access: 'read', resource: ['describe', 'read', 'write', 'session'] })
+            listReadable(input: unknown) {
+                return list(input)
+            }
+            @access({ access: 'write', resource: ['write', 'session'] })
+            async assertEdit(input: unknown): Promise<any> {
+                return input
+            }
+            assertManage(): Promise<never> {
+                return Promise.reject(new Error('unexpected management access'))
+            }
+            assertAssistant(): Promise<never> {
+                return Promise.reject(new Error('unexpected assistant access'))
+            }
+        }
+        f.root.register(ProjectAccessRuntimeCapability.id, new Access())
+        const principal = jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
+            grantSource: { kind: 'project', projectId: 'current' }
+        } as never)
+        try {
+            await f.invoke(() =>
+                f.views.create().capabilities.require(ProjectAccessRuntimeCapability).listReadable({ actor })
+            )
+            expect(list).toHaveBeenCalledWith({ actor })
+        } finally {
+            principal.mockRestore()
+        }
     })
 })
 
