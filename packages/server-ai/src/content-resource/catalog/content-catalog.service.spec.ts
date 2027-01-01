@@ -6,6 +6,9 @@ import { getMetadataArgsStorage } from 'typeorm'
 import { ContentResourceEntry } from './content-entry.entity'
 import { contentSnapshotSchema } from './catalog.schema'
 import { ContentFileOwnershipService } from '../../shared/volume/content-file-ownership.service'
+import { SecretTokenBindingType } from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { withProjectViewRead } from '../../xpert-project/services/project-view-read-access'
 
 it('rejects contained paths that escape the Project or ambiguously cover its root', () => {
     for (const path of ['', '/', '../private', 'folder/../private', '/absolute', 'folder//asset', 'folder\\asset']) {
@@ -191,6 +194,7 @@ function fixture() {
         snapshot,
         provider,
         providers,
+        identities,
         catalog,
         projects,
         operations,
@@ -199,6 +203,143 @@ function fixture() {
     }
 }
 describe('project content catalog', () => {
+    afterEach(() => jest.restoreAllMocks())
+
+    function publicView(f: ReturnType<typeof fixture>) {
+        const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'visitor' }
+        const scope = {
+            ...actor,
+            projectId,
+            ownerId: 'owner',
+            viewKey: 'spaces.views__spaces.workspace',
+            actionKey: 'folder.list',
+            readActions: ['folder.list', 'page.read']
+        }
+        const principal = {
+            principalType: 'client_secret' as const,
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC,
+            id: actor.userId,
+            tenantId: actor.tenantId,
+            requestedOrganizationId: actor.organizationId,
+            resourceScope: { kind: 'project' as const, projectId }
+        }
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(principal)
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actor.userId)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(actor.tenantId)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
+        f.projects.listReadable.mockResolvedValue([{ projectId, role: 'member', archived: false, canManage: false }])
+        return { actor, scope }
+    }
+
+    it('accepts a public View grant without requiring an organization membership row', async () => {
+        const f = fixture()
+        const source = { providerKey: 'decks', resourceId: 'deck-1' }
+        await f.service.register({ ...input, source })
+        f.identities.principal.mockClear()
+        f.projects.listReadable.mockResolvedValue([{ projectId, role: 'member', archived: false, canManage: false }])
+        const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'visitor' }
+        const scope = {
+            ...actor,
+            projectId,
+            ownerId: 'owner',
+            viewKey: 'spaces.views__spaces.workspace',
+            actionKey: 'folder.list',
+            readActions: ['folder.list', 'page.read']
+        }
+        const principal = {
+            principalType: 'client_secret' as const,
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC,
+            id: actor.userId,
+            tenantId: actor.tenantId,
+            requestedOrganizationId: actor.organizationId,
+            resourceScope: { kind: 'project' as const, projectId }
+        }
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(principal)
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actor.userId)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(actor.tenantId)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
+        await withProjectViewRead(scope, async () => {
+            const page = await f.service.list({ actor, projectId, discovery: 'indexed' })
+            expect(page.items).toHaveLength(1)
+            expect(page.items[0]).toMatchObject({ contentId: 'catalog-id', canWrite: false })
+        })
+        expect(f.identities.principal).not.toHaveBeenCalled()
+    })
+
+    it('rejects a public View grant whose dispatch action is not declared', async () => {
+        const f = fixture()
+        const { actor, scope } = publicView(f)
+        scope.readActions = ['page.read']
+        await withProjectViewRead(scope, async () => {
+            await expect(f.service.list({ actor, projectId, discovery: 'indexed' })).rejects.toBeInstanceOf(
+                ForbiddenException
+            )
+        })
+        expect(f.projects.listReadable).not.toHaveBeenCalled()
+        expect(f.identities.principal).not.toHaveBeenCalled()
+    })
+
+    it('rejects a public View grant without a dispatch action', async () => {
+        const f = fixture()
+        const { actor, scope } = publicView(f)
+        delete scope.actionKey
+        await withProjectViewRead(scope, async () => {
+            await expect(f.service.list({ actor, projectId, discovery: 'indexed' })).rejects.toBeInstanceOf(
+                ForbiddenException
+            )
+        })
+        expect(f.projects.listReadable).not.toHaveBeenCalled()
+        expect(f.identities.principal).not.toHaveBeenCalled()
+    })
+
+    it('does not let a public View grant register a catalog source', async () => {
+        const f = fixture()
+        const { actor, scope } = publicView(f)
+        await withProjectViewRead(scope, async () => {
+            await expect(
+                f.service.register({ actor, projectId, source: { providerKey: 'decks', resourceId: 'deck-1' } })
+            ).rejects.toBeInstanceOf(ForbiddenException)
+        })
+        expect(f.catalog.describe).not.toHaveBeenCalled()
+    })
+
+    it('does not let a public View grant refresh or discover catalog sources', async () => {
+        const f = fixture()
+        const { actor, scope } = publicView(f)
+        await withProjectViewRead(scope, async () => {
+            await expect(f.service.refresh({ actor, projectId })).rejects.toBeInstanceOf(ForbiddenException)
+        })
+        expect(f.catalog.discover).not.toHaveBeenCalled()
+        expect(f.catalog.describe).not.toHaveBeenCalled()
+    })
+
+    it.each(['create', 'mutate'] as const)('keeps public View grants out of %s write operations', async (operation) => {
+        const f = fixture()
+        const { actor, scope } = publicView(f)
+        await withProjectViewRead(scope, async () => {
+            const request =
+                operation === 'create'
+                    ? {
+                          actor,
+                          projectId,
+                          providerKey: 'decks',
+                          implementationKey: 'deck',
+                          title: 'New',
+                          requestId: 'new'
+                      }
+                    : {
+                          actor,
+                          projectId,
+                          contentId: 'catalog-id',
+                          expectedRevision: '3',
+                          change: { action: 'rename' as const, title: 'New' }
+                      }
+            await expect(f.service[operation](request as never)).rejects.toBeInstanceOf(ForbiddenException)
+        })
+        expect(f.catalog.create).not.toHaveBeenCalled()
+        expect(f.catalog.mutate).not.toHaveBeenCalled()
+    })
+
     it('retains write ownership without granting offline source access', async () => {
         const f = fixture()
         f.catalog.describe.mockResolvedValue({

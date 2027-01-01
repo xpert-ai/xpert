@@ -1,5 +1,5 @@
 import { capabilityMethodFor } from '../../shared/runtime/capability-method'
-import { VIEW_RUNTIME_FACTORY } from '@xpert-ai/server-core'
+import { isPublicVisitorSession, VIEW_RUNTIME_FACTORY } from '@xpert-ai/server-core'
 import { ScopedViewRuntimeFactory } from '../../shared/runtime/caller-capabilities'
 import {
     BadRequestException,
@@ -28,6 +28,7 @@ import { contentCoverageSchema } from './catalog-coverage.schema'
 import { t } from 'i18next'
 import { ContentIdentityService } from '../content-identity.service'
 import { ProjectAccessRuntimeService } from '../../xpert-project/services/project-access-runtime.service'
+import { projectViewReadAction } from '../../xpert-project/services/project-view-read-access'
 import { ContentResourceEntry } from './content-entry.entity'
 import { contentSnapshotSchema, contentProjectionSchema } from './catalog.schema'
 import { ContentOperations } from './content-operations.service'
@@ -50,6 +51,23 @@ export class ContentCatalogService implements ContentCatalogApi {
 
     private readonly refreshes = new Map<string, Promise<void>>()
 
+    /**
+     * Resolves project-level catalog access for the current request.
+     *
+     * The request actor must remain within the tenant, organization, and user
+     * context established by {@link RequestContext}. Public View dispatches may
+     * substitute the active read grant only for read operations after its
+     * declared action has been rechecked; write checks always resolve the normal
+     * project identity and membership. The resulting
+     * `canWrite` flag reflects project role and archive state, while provider
+     * resource permissions are checked separately by `describe`.
+     *
+     * @param scope Project and optional Assistant scope being accessed.
+     * @param write Whether the caller requires a project write grant.
+     * @returns The project write capability and principal passed to providers.
+     * @throws {ForbiddenException} When request context, project access, or the
+     * requested write capability is not authorized.
+     */
     private async check(scope: ContentDocumentScope, write = false) {
         const { actor } = scope
         if (
@@ -58,7 +76,9 @@ export class ContentCatalogService implements ContentCatalogApi {
             (RequestContext.currentUserId() && RequestContext.currentUserId() !== actor.userId)
         )
             throw this.denied()
-        const principal = await this.identities.principal(actor)
+        const publicVisitor = isPublicVisitorSession(RequestContext.currentApiPrincipal())
+        const publicGrant = !write && publicVisitor ? projectViewReadAction(scope.projectId) : null
+        const principal = publicGrant ? { ...actor, groupIds: [] } : await this.identities.principal(actor)
         const access = scope.assistantId
             ? await this.projects.assertAssistant({ ...scope, assistantId: scope.assistantId })
             : (await this.projects.listReadable({ actor, projectIds: [scope.projectId] }))[0]
@@ -159,7 +179,7 @@ export class ContentCatalogService implements ContentCatalogApi {
     }
     @CapabilityMethod({ access: 'write' })
     async register(input: ContentDocumentScope & { source: ContentResourceReference }): Promise<ContentCatalogItem> {
-        await this.describe(input, input.source)
+        await this.describe(input, input.source, true)
         const where = { ...this.where(input), ...input.source }
         // A concurrent discovery may win insertion. Ignore only that unique binding conflict.
         // TypeORM merges RETURNING fields into the inserted object. Never reuse that mutated
@@ -293,7 +313,7 @@ export class ContentCatalogService implements ContentCatalogApi {
     }
     @CapabilityMethod({ access: 'write' })
     async refresh(input: Parameters<ContentCatalogApi['refresh']>[0] & { typeId?: string }) {
-        await this.check(input)
+        await this.check(input, true)
         const key = JSON.stringify([
             input.actor,
             input.projectId,

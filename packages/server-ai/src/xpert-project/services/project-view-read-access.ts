@@ -63,9 +63,23 @@ function activeRead(projectId: string) {
     return grant
 }
 
-export function projectViewRead(projectId: string, viewKey: string) {
+export function projectViewRead(projectId: string, viewKey?: string) {
     const grant = activeRead(projectId)
-    if (grant && grant.viewKey !== viewKey) throw new ForbiddenException()
+    if (grant && viewKey && grant.viewKey !== viewKey) throw new ForbiddenException()
+    return grant
+}
+
+/**
+ * Reads the active project View grant and requires an approved dispatch action.
+ *
+ * Public View reads must enter through a declared action. The action key is
+ * checked against the grant captured by the dispatcher, so downstream services
+ * do not invent or hardcode plugin-specific action names. A missing grant
+ * returns `null` so ordinary member authorization can continue.
+ */
+export function projectViewReadAction(projectId: string, viewKey?: string) {
+    const grant = projectViewRead(projectId, viewKey)
+    if (grant && (!grant.actionKey || !grant.readActions.includes(grant.actionKey))) throw new ForbiddenException()
     return grant
 }
 
