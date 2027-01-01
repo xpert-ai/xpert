@@ -42,6 +42,42 @@ export class ProjectAssistantRuntimeAuthorizationService {
         return access
     }
 
+    /**
+     * Return the public Projects that a published Assistant may expose in its
+     * restricted Workbench context. Public visitor sessions cannot use the
+     * normal human membership directory, so this is deliberately limited to
+     * active public Projects linked to the same Assistant and organization.
+     */
+    async listPublicProjects(
+        assistantId: string
+    ): Promise<Array<Pick<XpertProject, 'id' | 'name' | 'applicationKey' | 'projectTypeKey'>>> {
+        const principal = RequestContext.currentApiPrincipal()
+        const tenantId = RequestContext.currentTenantId()
+        const organizationId = RequestContext.getOrganizationId()
+        if (
+            !principal?.id ||
+            !tenantId ||
+            !organizationId ||
+            principal.tenantId !== tenantId ||
+            principal.requestedOrganizationId !== organizationId ||
+            !isPublicVisitorSession(RequestContext.currentApiPrincipal()) ||
+            principal.resourceScope?.kind !== 'assistant' ||
+            principal.resourceScope.xpertId !== assistantId
+        )
+            throw new ForbiddenException()
+
+        return this.projects
+            .createQueryBuilder('project')
+            .innerJoin('project.xperts', 'linkedXpert', 'linkedXpert.id = :assistantId', { assistantId })
+            .where('project.tenantId = :tenantId', { tenantId })
+            .andWhere('project.organizationId = :organizationId', { organizationId })
+            .andWhere('project.isPublic = :isPublic', { isPublic: true })
+            .andWhere("project.status = 'active'")
+            .select(['project.id', 'project.name', 'project.applicationKey', 'project.projectTypeKey'])
+            .orderBy('project.name', 'ASC')
+            .getMany()
+    }
+
     private resolveSubject(): IUser | null {
         const principal = RequestContext.currentApiPrincipal()
         return isPublicVisitorSession(principal) ? principal : (RequestContext.currentUser() ?? principal)

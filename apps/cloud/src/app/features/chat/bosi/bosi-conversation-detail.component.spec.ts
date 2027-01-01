@@ -245,6 +245,17 @@ describe('BosiConversationDetailComponent component.spec.ts', () => {
     expect(projectApi.availableForXpert).not.toHaveBeenCalled()
     expect(getRuntimeInput().composer?.().projects?.enabled).toBe(true)
   })
+  it('passes the ChatKit mount Project into Remote View runtime scope before conversation refresh', async () => {
+    Object.assign(facade, { chatkitMountProjectId: signal('project-from-chatkit') })
+
+    const fixture = TestBed.createComponent(BosiConversationDetailComponent)
+    await settle(fixture)
+
+    expect(fixture.componentInstance.viewRuntimeScope().projectId).toBe('project-from-chatkit')
+    expect(viewExtensionApi.getSlotViews).toHaveBeenCalledWith('agent', 'assistant-1', 'agent.workbench', {
+      runtimeScope: { projectId: 'project-from-chatkit', conversationId: null }
+    })
+  })
   it.each([null, 'existing-thread'])('creates a Project and opens a new chat from thread %s', async (threadId) => {
     facade.threadId.set(threadId)
 

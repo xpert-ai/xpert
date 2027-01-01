@@ -151,9 +151,16 @@ export class BosiConversationDetailComponent implements OnDestroy {
   readonly #providedFacade = inject(WORKBENCH_CHAT_FACADE, { optional: true })
   readonly facade: WorkbenchChatFacade = this.#providedFacade ?? inject(BosiFacade)
   readonly projectId = computed(() => getOptionalSignalValue(this.facade, 'projectId'))
-  readonly runtimeProjectId = computed(() =>
-    this.facade.projectId ? this.projectId() : (this.resolvedConversation()?.projectId ?? null)
-  )
+  readonly runtimeProjectId = computed(() => {
+    // A Workbench route is the strongest source when it names a Project. Bosi
+    // conversations can also carry the selected Project through ChatKit's
+    // mount binding before the persisted conversation projection has refreshed.
+    // Keep that binding in the View runtime scope so project-owned Views read
+    // the same Project that ChatKit is currently showing.
+    const routeProjectId = this.facade.projectId ? this.projectId() : null
+    if (routeProjectId) return routeProjectId
+    return this.facade.chatkitMountProjectId?.() ?? this.resolvedConversation()?.projectId ?? null
+  })
 
   readonly #projectControlsEnabled = computed(
     () => !this.#workbenchConversationScope() && Boolean(this.facade.assistantId()?.trim())

@@ -22,7 +22,16 @@ export async function resolveVisitorWorkbench(
     projectId: string,
     catalog: PublicPluginViews,
     policy: Pick<AuthorizationService, 'evaluateMany'>,
-    resolve: () => Promise<{ project: XpertProjectAccess['project']; features: string[] }>
+    resolve: () => Promise<{
+        project: XpertProjectAccess['project']
+        features: string[]
+        projectOptions?: Array<{
+            id: string
+            name?: string | null
+            applicationKey?: string | null
+            projectTypeKey?: string | null
+        }>
+    }>
 ): Promise<RestrictedViewAccess> {
     const subject = currentViewVisitor()
     const decision = getRequestAuthorization(RequestContext.currentRequest())
@@ -58,7 +67,7 @@ export async function resolveVisitorWorkbench(
         throw new ForbiddenException()
 
     const check = async () => {
-        const { project, features } = await resolve()
+        const { project, features, projectOptions } = await resolve()
         if (
             project.id !== projectId ||
             !project.ownerId ||
@@ -68,8 +77,20 @@ export async function resolveVisitorWorkbench(
             project.status !== 'active'
         )
             throw new ForbiddenException()
+        const hostState: Record<string, unknown> = { publicProjectId: project.id }
+        if (project.name || projectOptions?.length) {
+            hostState.publicProjectName = project.name
+            hostState.publicProjectOptions = [
+                ...(projectOptions ?? []).map((item) => ({
+                    id: item.id,
+                    name: item.name ?? item.id,
+                    ...(item.applicationKey ? { applicationKey: item.applicationKey } : {}),
+                    ...(item.projectTypeKey ? { projectTypeKey: item.projectTypeKey } : {})
+                }))
+            ]
+        }
         const presentation = {
-            hostState: { publicProjectId: project.id },
+            hostState,
             capabilities: { features }
         }
         const plugins = await ProjectPluginReads.workbench(

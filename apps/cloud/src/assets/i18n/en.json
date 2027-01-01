@@ -7755,6 +7755,8 @@
       "AfterCreatingProject": "After creating the project",
       "DragandDropFiles": "Drag and drop files here to upload",
       "Library": "Library",
+      "BusinessWorkbench": "Business workbench",
+      "BusinessWorkbenchUnavailable": "Install a business workbench plugin to use this surface.",
       "LibraryUnavailable": "Install a project content provider to use the library.",
       "Files": "Files",
       "UploadAFile": "Upload a file",

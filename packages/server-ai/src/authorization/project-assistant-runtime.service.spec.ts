@@ -101,6 +101,48 @@ describe('ProjectAssistantRuntimeAuthorizationService', () => {
         expect(assertAllowed).not.toHaveBeenCalled()
     })
 
+    it('lists only active public Projects linked to the published Assistant', async () => {
+        const query = {
+            innerJoin: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            andWhere: jest.fn().mockReturnThis(),
+            select: jest.fn().mockReturnThis(),
+            orderBy: jest.fn().mockReturnThis(),
+            getMany: jest.fn().mockResolvedValue([
+                {
+                    id: 'project-1',
+                    name: 'Purchase One',
+                    applicationKey: '@xpert-ai/plugin-purchase:purchase',
+                    projectTypeKey: 'procurement-case'
+                }
+            ])
+        }
+        jest.mocked(projects.createQueryBuilder).mockReturnValue(query as never)
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
+            id: 'visitor',
+            tenantId: 'tenant',
+            type: UserType.COMMUNICATION,
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC,
+            requestedOrganizationId: 'org',
+            resourceScope: { kind: 'assistant', xpertId: 'assistant' }
+        })
+        const service = createService()
+
+        await expect(service.listPublicProjects('assistant')).resolves.toEqual([
+            {
+                id: 'project-1',
+                name: 'Purchase One',
+                applicationKey: '@xpert-ai/plugin-purchase:purchase',
+                projectTypeKey: 'procurement-case'
+            }
+        ])
+        expect(query.innerJoin).toHaveBeenCalledWith('project.xperts', 'linkedXpert', 'linkedXpert.id = :assistantId', {
+            assistantId: 'assistant'
+        })
+        expect(query.orderBy).toHaveBeenCalledWith('project.name', 'ASC')
+    })
+
     function createService() {
         return new ProjectAssistantRuntimeAuthorizationService(authorization, projectAccess as never, projects as never)
     }
