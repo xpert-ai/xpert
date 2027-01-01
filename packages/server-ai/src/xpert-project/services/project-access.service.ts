@@ -1,6 +1,6 @@
 import { canResolveProjectMembership } from '../../authorization/project.policy'
 import { AssistantPrincipalAccessService } from '../../xpert/assistant-principal/assistant-principal-access.service'
-import { TXpertProjectAccessRole, UserType } from '@xpert-ai/contracts'
+import { SecretTokenBindingType, TXpertProjectAccessRole, UserType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -140,9 +140,30 @@ export class XpertProjectAccessService {
         return access
     }
 
+    /**
+     * Verify that the current human project owner may change public visibility.
+     *
+     * Interactive Assistant Workbench requests may use USER_XPERT or
+     * ENTERPRISE_XPERT client-secret delegation when the delegated identity
+     * resolves to the same user and tenant. Public, conversation-scoped,
+     * API-key, and other principals remain unable to change this sharing state.
+     *
+     * @param projectId Project whose visibility is being changed.
+     * @param isPublic Target visibility; enabling it also requires an active project.
+     * @returns The verified project scope used for the atomic visibility update.
+     * @throws {ForbiddenException} When the acting identity, ownership, scope, or lifecycle is invalid.
+     */
     async assertCanChangeVisibility(projectId: string, isPublic: boolean) {
         const actor = RequestContext.currentUser()
-        if (RequestContext.currentApiPrincipal() || actor?.type !== UserType.USER || !actor.id)
+        const principal = RequestContext.currentApiPrincipal()
+        const delegatedUserSession =
+            principal?.principalType === 'client_secret' &&
+            (principal.clientSecretBindingType === SecretTokenBindingType.USER_XPERT ||
+                principal.clientSecretBindingType === SecretTokenBindingType.ENTERPRISE_XPERT) &&
+            principal.id === actor?.id &&
+            (principal.requestedUserId ?? principal.id) === actor?.id &&
+            principal.tenantId === actor?.tenantId
+        if (actor?.type !== UserType.USER || !actor.id || (principal && !delegatedUserSession))
             throw new ForbiddenException()
         const { project } = await this.assertIsOwner(projectId)
         if (

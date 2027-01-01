@@ -88,8 +88,47 @@ describe('XpertProjectAccessService', () => {
         api.mockReturnValue({
             id: 'user-1',
             tenantId: 'tenant-1',
+            type: UserType.USER,
             principalType: 'client_secret',
-            clientSecretBindingType: SecretTokenBindingType.USER_XPERT
+            clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
+            requestedUserId: 'user-1'
+        })
+        await expect(service.assertCanChangeVisibility('p', true)).resolves.toMatchObject({ ownerId: 'user-1' })
+
+        for (const binding of [
+            SecretTokenBindingType.PUBLIC,
+            SecretTokenBindingType.PUBLIC_XPERT,
+            SecretTokenBindingType.USER_CONVERSATION,
+            SecretTokenBindingType.API_KEY
+        ]) {
+            api.mockReturnValue({
+                id: 'user-1',
+                tenantId: 'tenant-1',
+                type: UserType.USER,
+                principalType: binding === SecretTokenBindingType.API_KEY ? 'api_key' : 'client_secret',
+                clientSecretBindingType: binding,
+                requestedUserId: 'user-1'
+            })
+            await expect(service.assertCanChangeVisibility('p', true)).rejects.toThrow(ForbiddenException)
+        }
+
+        api.mockReturnValue({
+            id: 'user-1',
+            tenantId: 'tenant-1',
+            type: UserType.USER,
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.ENTERPRISE_XPERT,
+            requestedUserId: 'user-1'
+        })
+        await expect(service.assertCanChangeVisibility('p', true)).resolves.toMatchObject({ ownerId: 'user-1' })
+
+        api.mockReturnValue({
+            id: 'user-1',
+            tenantId: 'tenant-1',
+            type: UserType.USER,
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
+            requestedUserId: 'other'
         })
         await expect(service.assertCanChangeVisibility('p', true)).rejects.toThrow(ForbiddenException)
     })
