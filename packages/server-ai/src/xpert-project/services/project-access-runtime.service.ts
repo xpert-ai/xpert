@@ -4,7 +4,8 @@ import {
     requirePluginCallers,
     type PluginCallerChain,
     LOADED_PLUGINS,
-    type LoadedPluginRecord
+    type LoadedPluginRecord,
+    isPublicVisitorSession
 } from '@xpert-ai/server-core'
 import { constrainPluginProjects } from './project-plugin-read-scope'
 import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
@@ -15,7 +16,8 @@ import {
     ProjectAccessRuntimeCapability,
     type ProjectAccessApi,
     type ProjectAccessActor,
-    type ProjectHumanAccess
+    type ProjectHumanAccess,
+    RequestContext
 } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { EntityManager, Repository } from 'typeorm'
@@ -23,6 +25,7 @@ import { XpertProject } from '../entities/project.entity'
 import { XpertProjectMembership } from '../entities/project-membership.entity'
 import { RuntimeCapabilityProvider } from '../../shared/runtime'
 import { XpertProjectAccessService } from './project-access.service'
+import { projectViewReadAction } from './project-view-read-access'
 
 const CapabilityMethod = capabilityMethodFor(ProjectAccessRuntimeCapability)
 
@@ -40,6 +43,56 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
     private callers() {
         // Legacy injection and nested platform services still enter through the host invocation.
         return pluginCallers().length ? requirePluginCallers() : []
+    }
+
+    /**
+     * Resolves the current public Project View as a read-only project access row.
+     *
+     * This path is intentionally separate from {@link listReadable}: a public
+     * View grant is scoped to the dispatched operation and must not become a
+     * generic project membership that other services can reuse.
+     *
+     * @param input The authenticated actor and one project selected by the View.
+     * @returns A read-only access row for an active public project, or
+     * `undefined` when the current request is not an eligible public View.
+     */
+    async publicViewReadable(input: {
+        actor: ProjectAccessActor
+        projectId: string
+    }): Promise<ProjectHumanAccess | undefined> {
+        const principal = RequestContext.currentApiPrincipal()
+        if (!isPublicVisitorSession(principal)) return undefined
+        const { actor, projectId } = input
+        const grant = projectViewReadAction(projectId)
+        if (
+            !grant ||
+            grant.projectId !== projectId ||
+            grant.tenantId !== actor.tenantId ||
+            grant.organizationId !== actor.organizationId ||
+            grant.userId !== actor.userId
+        )
+            return undefined
+        const project = await this.projects.findOne({
+            select: { id: true, name: true, applicationKey: true, projectTypeKey: true, status: true, isPublic: true },
+            where: {
+                id: projectId,
+                tenantId: actor.tenantId,
+                organizationId: actor.organizationId,
+                isPublic: true,
+                status: 'active'
+            }
+        })
+        if (!project) return undefined
+        return {
+            projectId: project.id,
+            name: project.name,
+            applicationKey: project.applicationKey,
+            projectTypeKey: project.projectTypeKey,
+            role: 'member',
+            archived: false,
+            canManage: false,
+            assistantIds: []
+        }
     }
 
     @CapabilityMethod({ access: 'read', maxArgs: 1, resource: ['describe', 'read', 'write', 'session'] })

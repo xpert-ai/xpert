@@ -79,9 +79,12 @@ export class ContentCatalogService implements ContentCatalogApi {
         const publicVisitor = isPublicVisitorSession(RequestContext.currentApiPrincipal())
         const publicGrant = !write && publicVisitor ? projectViewReadAction(scope.projectId) : null
         const principal = publicGrant ? { ...actor, groupIds: [] } : await this.identities.principal(actor)
-        const access = scope.assistantId
-            ? await this.projects.assertAssistant({ ...scope, assistantId: scope.assistantId })
-            : (await this.projects.listReadable({ actor, projectIds: [scope.projectId] }))[0]
+        const access =
+            publicGrant && !scope.assistantId
+                ? await this.projects.publicViewReadable({ actor, projectId: scope.projectId })
+                : scope.assistantId
+                  ? await this.projects.assertAssistant({ ...scope, assistantId: scope.assistantId })
+                  : (await this.projects.listReadable({ actor, projectIds: [scope.projectId] }))[0]
         if (!access) throw this.denied()
         const canWrite = !access.archived && ['owner', 'manager', 'editor'].includes(access.role)
         if (write && !canWrite) throw this.denied()

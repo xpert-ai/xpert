@@ -1,6 +1,11 @@
 import { noAssistantPrincipal } from '../../xpert/assistant-principal/testing/no-assistant-principal.fixture'
+import { SecretTokenBindingType } from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { withProjectViewRead } from './project-view-read-access'
 import { ForbiddenException } from '@nestjs/common'
 import { ProjectAccessRuntimeService } from './project-access-runtime.service'
+
+afterEach(() => jest.restoreAllMocks())
 
 describe('ProjectAccessRuntimeService', () => {
     const actor = { tenantId: 'tenant-1', organizationId: 'org-1', userId: 'user-1' }
@@ -23,6 +28,103 @@ describe('ProjectAccessRuntimeService', () => {
         jest.spyOn(service, 'listReadable').mockResolvedValue(access ? [access as never] : [])
 
         await expect(service.assertEdit({ actor, projectId: 'project-1' })).rejects.toBeInstanceOf(ForbiddenException)
+    })
+})
+
+describe('public Project View access', () => {
+    it('projects the active public View grant as read-only membership for provider catalog authorization', async () => {
+        const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'visitor' }
+        const project = {
+            id: 'project-1',
+            name: 'Public Project',
+            applicationKey: null,
+            projectTypeKey: 'default',
+            status: 'active',
+            isPublic: true
+        }
+        const projects = { findOne: jest.fn().mockResolvedValue(project) }
+        const service = new ProjectAccessRuntimeService(projects as never, {} as never, noAssistantPrincipal)
+        const scope = {
+            ...actor,
+            projectId: project.id,
+            ownerId: 'owner',
+            viewKey: 'spaces.views__spaces.workspace',
+            actionKey: 'folder.list',
+            readActions: ['folder.list', 'page.read']
+        }
+        const principal = {
+            principalType: 'client_secret' as const,
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC,
+            id: actor.userId,
+            tenantId: actor.tenantId,
+            requestedOrganizationId: actor.organizationId,
+            resourceScope: { kind: 'project' as const, projectId: project.id }
+        }
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(principal)
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actor.userId)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(actor.tenantId)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
+        await withProjectViewRead(scope, async () => {
+            await expect(service.publicViewReadable({ actor, projectId: project.id })).resolves.toMatchObject({
+                projectId: project.id,
+                role: 'member',
+                archived: false,
+                canManage: false
+            })
+        })
+        expect(projects.findOne).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({
+                    id: project.id,
+                    tenantId: actor.tenantId,
+                    organizationId: actor.organizationId,
+                    isPublic: true,
+                    status: 'active'
+                })
+            })
+        )
+        await expect(service.publicViewReadable({ actor, projectId: project.id })).rejects.toBeInstanceOf(
+            ForbiddenException
+        )
+    })
+
+    it('rejects a public Project View read without an approved dispatch action', async () => {
+        const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'visitor' }
+        const project = {
+            id: 'project-1',
+            name: 'Public Project',
+            applicationKey: null,
+            projectTypeKey: 'default',
+            status: 'active',
+            isPublic: true
+        }
+        const projects = { findOne: jest.fn().mockResolvedValue(project) }
+        const service = new ProjectAccessRuntimeService(projects as never, {} as never, noAssistantPrincipal)
+        const scope = {
+            ...actor,
+            projectId: project.id,
+            ownerId: 'owner',
+            viewKey: 'spaces.views__spaces.workspace',
+            readActions: ['folder.list']
+        }
+        const principal = {
+            principalType: 'client_secret' as const,
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC,
+            id: actor.userId,
+            tenantId: actor.tenantId,
+            requestedOrganizationId: actor.organizationId,
+            resourceScope: { kind: 'project' as const, projectId: project.id }
+        }
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(principal)
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actor.userId)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(actor.tenantId)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
+        await withProjectViewRead(scope, async () => {
+            await expect(service.publicViewReadable({ actor, projectId: project.id })).rejects.toBeInstanceOf(
+                ForbiddenException
+            )
+        })
+        expect(projects.findOne).not.toHaveBeenCalled()
     })
 })
 

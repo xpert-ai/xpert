@@ -94,7 +94,8 @@ function fixture() {
     const identities = { principal: jest.fn().mockImplementation((actor) => ({ ...actor, groupIds: [] })) }
     const projects = {
         assertAssistant: jest.fn().mockResolvedValue({ role: 'editor', archived: false }),
-        listReadable: jest.fn()
+        listReadable: jest.fn(),
+        publicViewReadable: jest.fn()
     }
     const rows: ContentResourceEntry[] = []
     const insert = {
@@ -228,6 +229,12 @@ describe('project content catalog', () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(actor.tenantId)
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
         f.projects.listReadable.mockResolvedValue([{ projectId, role: 'member', archived: false, canManage: false }])
+        f.projects.publicViewReadable.mockResolvedValue({
+            projectId,
+            role: 'member',
+            archived: false,
+            canManage: false
+        })
         return { actor, scope }
     }
 
@@ -236,7 +243,12 @@ describe('project content catalog', () => {
         const source = { providerKey: 'decks', resourceId: 'deck-1' }
         await f.service.register({ ...input, source })
         f.identities.principal.mockClear()
-        f.projects.listReadable.mockResolvedValue([{ projectId, role: 'member', archived: false, canManage: false }])
+        f.projects.publicViewReadable.mockResolvedValue({
+            projectId,
+            role: 'member',
+            archived: false,
+            canManage: false
+        })
         const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'visitor' }
         const scope = {
             ...actor,
@@ -264,6 +276,8 @@ describe('project content catalog', () => {
             expect(page.items[0]).toMatchObject({ contentId: 'catalog-id', canWrite: false })
         })
         expect(f.identities.principal).not.toHaveBeenCalled()
+        expect(f.projects.listReadable).not.toHaveBeenCalled()
+        expect(f.projects.publicViewReadable).toHaveBeenCalledWith({ actor, projectId })
     })
 
     it('rejects a public View grant whose dispatch action is not declared', async () => {
