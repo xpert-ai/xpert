@@ -45,6 +45,67 @@ describe('plugin archive extraction', () => {
 		await expect(extractPluginArchive(archive)).rejects.toBeInstanceOf(BadRequestException)
 		await expect(extractPluginArchive(archive)).rejects.toThrow('Failed to extract plugin archive bad.zip')
 	})
+
+	it('accepts legacy v1 archives and records the resolved ESM entry', async () => {
+		const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xpert-plugin-archive-legacy-'))
+		tempRoots.push(tempRoot)
+		const packageDir = path.join(tempRoot, 'package')
+		fs.mkdirSync(path.join(packageDir, 'dist'), { recursive: true })
+		fs.writeFileSync(
+			path.join(packageDir, 'package.json'),
+			JSON.stringify({
+				name: '@xpert-ai/plugin-legacy',
+				version: '0.1.0',
+				type: 'module',
+				main: './dist/index.js',
+				module: './dist/index.js',
+				exports: {
+					'.': {
+						types: './dist/index.d.ts',
+						import: './dist/index.js',
+						default: './dist/index.js'
+					}
+				}
+			})
+		)
+		fs.writeFileSync(
+			path.join(packageDir, 'dist', 'index.js'),
+			"export default { meta: { name: '@xpert-ai/plugin-legacy' } }\n"
+		)
+		fs.writeFileSync(path.join(packageDir, 'dist', 'index.d.ts'), 'export default unknown\n')
+		const archivePath = path.join(tempRoot, 'plugin-legacy.tgz')
+		execFileSync('tar', ['-czf', archivePath, '-C', tempRoot, 'package'])
+
+		const extracted = await extractPluginArchive({
+			buffer: fs.readFileSync(archivePath),
+			originalname: 'plugin-legacy.tgz',
+			mimetype: 'application/gzip'
+		})
+		tempRoots.push(extracted.tempDir)
+		expect(extracted.packageContract.contract).toBe('legacy-v1')
+		expect(extracted.packageContract.entrypoints.esm).toBe('./dist/index.js')
+	})
+
+	it('rejects a legacy archive when its declared runtime artifact is missing', async () => {
+		const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'xpert-plugin-archive-legacy-missing-'))
+		tempRoots.push(tempRoot)
+		const packageDir = path.join(tempRoot, 'package')
+		fs.mkdirSync(packageDir, { recursive: true })
+		fs.writeFileSync(
+			path.join(packageDir, 'package.json'),
+			JSON.stringify({ name: '@xpert-ai/plugin-legacy', version: '0.1.0', main: './dist/index.js' })
+		)
+		const archivePath = path.join(tempRoot, 'plugin-legacy-missing.tgz')
+		execFileSync('tar', ['-czf', archivePath, '-C', tempRoot, 'package'])
+
+		await expect(
+			extractPluginArchive({
+				buffer: fs.readFileSync(archivePath),
+				originalname: 'plugin-legacy-missing.tgz',
+				mimetype: 'application/gzip'
+			})
+		).rejects.toThrow(/missing its declared CommonJS artifact '\.\/dist\/index\.js'/)
+	})
 })
 
 function createTgzPluginArchive() {
@@ -56,13 +117,24 @@ function createTgzPluginArchive() {
 		JSON.stringify({
 			name: '@xpert-ai/plugin-uploaded-demo',
 			version: '0.2.0',
-			main: 'dist/index.cjs.js',
+			main: './index.cjs.js',
+			module: './index.esm.js',
+			types: './index.d.ts',
+			exports: {
+				'.': {
+					types: './index.d.ts',
+					import: './index.esm.js',
+					require: './index.cjs.js'
+				}
+			},
 			peerDependencies: {
 				'@xpert-ai/plugin-sdk': '^3.8.0'
 			}
 		})
 	)
-	fs.writeFileSync(path.join(packageDir, 'dist', 'index.cjs.js'), 'module.exports = {}')
+	fs.writeFileSync(path.join(packageDir, 'index.cjs.js'), 'module.exports = {}')
+	fs.writeFileSync(path.join(packageDir, 'index.esm.js'), 'export default {}')
+	fs.writeFileSync(path.join(packageDir, 'index.d.ts'), 'export default unknown')
 
 	const archivePath = path.join(tempRoot, 'plugin-uploaded-demo.tgz')
 	execFileSync('tar', ['-czf', archivePath, '-C', tempRoot, 'package'])

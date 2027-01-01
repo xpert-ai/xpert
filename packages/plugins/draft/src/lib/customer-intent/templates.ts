@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { XpertTypeEnum } from '@xpert-ai/contracts'
 import type { XpertTemplateContribution } from '@xpert-ai/plugin-sdk'
 import { parse } from 'yaml'
@@ -17,7 +18,7 @@ const teamMetadata = z.object({
 
 export function customerIntentTemplates(): XpertTemplateContribution[] {
   return ['xpert-customer-intent', 'customer-service-assistant'].map((key) => {
-    const dslContent = readFileSync(join(__dirname, 'templates', key + '.yaml'), 'utf8')
+    const dslContent = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'templates', key + '.yaml'), 'utf8')
     const { team } = teamMetadata.parse(parse(dslContent))
     return {
       key,

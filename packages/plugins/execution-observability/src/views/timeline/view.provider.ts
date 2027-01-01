@@ -2,6 +2,7 @@ import { Inject, BadRequestException, ForbiddenException } from '@nestjs/common'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { z } from 'zod/v3'
 import {
   AGENT_WORKBENCH_SLOT,
@@ -28,7 +29,8 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import { PROVIDER, FEATURE, VIEW_KEY, ICON, PLUGIN_NAME, label } from '../../constants'
 
-const requireHere = createRequire(__filename)
+const packageRoot = dirname(fileURLToPath(import.meta.url))
+const requireHere = createRequire(import.meta.url)
 
 @ViewExtensionProvider(PROVIDER)
 export class ExecutionObservationViewProvider implements IXpertViewExtensionProvider {
@@ -184,7 +186,7 @@ export class ExecutionObservationViewProvider implements IXpertViewExtensionProv
   async getRemoteComponentEntry(context: XpertResolvedViewHostContext, viewKey: string) {
     await this.resolve(context, viewKey)
     // Local plugin discovery can load TypeScript directly; packaged builds live at the package root.
-    const root = join(__dirname, 'remote-components', 'timeline')
+    const root = join(packageRoot, 'remote-components', 'timeline')
     const packageFile = (name: string, file: string) =>
       readFile(join(dirname(requireHere.resolve(`${name}/package.json`)), file), 'utf8')
     const [appScript, appCss, reactUmd, reactDomUmd] = await Promise.all([

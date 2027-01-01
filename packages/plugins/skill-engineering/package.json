@@ -41,5 +41,12 @@
     "build:remote": "node build.mjs",
     "check:remote": "node build.mjs --check && corepack pnpm -w exec tsc -p packages/plugins/skill-engineering/tsconfig.remote.json",
     "test:remote": "node scripts/test-workbench.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.esm.js",
+      "require": "./index.cjs.js"
+    }
   }
 }

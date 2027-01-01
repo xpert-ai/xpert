@@ -82,6 +82,7 @@ function readPluginLevelFromPackageJson(modName: string, opts: PluginLoadOptions
 	return parsePluginLevel(fallbackPackageJson?.xpert?.plugin?.level)
 }
 
+/** Load a plugin entry, retaining the CJS production fast path and supporting Legacy ESM packages. */
 async function loadModule(modName: string, opts: PluginLoadOptions = {}): Promise<any> {
 	const basedir = opts.basedir
 	const cjsRequire = getRequire(basedir)
@@ -113,7 +114,15 @@ async function loadModule(modName: string, opts: PluginLoadOptions = {}): Promis
 			return cjsRequire(target)
 		} catch (error) {
 			errorMessage += `CJS require failed for ${target}: ${getErrorMessage(error)}\n`
-			throw new PluginLoadError(modName, errorMessage, error)
+			try {
+				// Legacy v1 packages may expose only an ESM entry such as ./dist/index.js.
+				// Keep the production fast path for CJS, then let Node's native ESM loader
+				// handle the resolved package entry without changing the plugin package.
+				return await import(target)
+			} catch (esmError) {
+				errorMessage += `ESM import failed for ${target}: ${getErrorMessage(esmError)}\n`
+				throw new PluginLoadError(modName, errorMessage, esmError)
+			}
 		}
 	}
 

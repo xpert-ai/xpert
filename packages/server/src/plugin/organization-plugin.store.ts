@@ -3,10 +3,11 @@
  * - Workspace plugins are restaged only when their copied inputs change.
  * - Runtime dependencies are reused only while their install fingerprint matches.
  * - Cache state is published only after copying and dependency installation succeed.
+ * - Every staging entry point uses the shared-volume lock and publishes by a same-filesystem directory swap.
  */
 import { getConfig } from '@xpert-ai/server-config'
 import { execFile as execFileCallback } from 'node:child_process'
-import { createHash, type Hash } from 'node:crypto'
+import { createHash, randomUUID, type Hash } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { promisify } from 'node:util'
@@ -14,6 +15,7 @@ import chalk from 'chalk'
 import { withPluginStoreLock } from './installation/plugin-store-lock'
 import { installRegistryArtifact } from './installation/registry-artifact'
 import { updatePluginManifest } from './installation/plugin-manifest'
+import { PluginPackageNormalizer } from './plugin-package-contract'
 import { normalizePluginName } from './types'
 import { getPluginScopeLogLabel, resolvePluginScope, safePluginScopePathSegment } from './plugin-scope'
 
@@ -62,6 +64,7 @@ type WorkspacePluginPackageJson = {
 	type?: string
 	main?: string
 	module?: string
+	types?: string
 	exports?: unknown
 	bin?: unknown
 	dependencies?: Record<string, string>
@@ -82,24 +85,22 @@ type WorkspaceBuildOutput = {
 }
 
 type WorkspaceStageState = {
-	schemaVersion: 1
+	schemaVersion: number
 	packageName: string
 	workspacePath: string
 	/** All trees copied into the staged plugin, excluding ignored development directories. */
 	sourceFingerprint: string
 	/** The runtime-only package manifest plus local file dependency contents and host runtime. */
 	runtimeDependenciesFingerprint: string
-	relativeDistPath: string | null
+	relativeDistPath: string
 }
 
 export const DEFAULT_ORG_PLUGIN_ROOT =
 	getConfig().assetOptions.pluginPath ?? path.join(getConfig().assetOptions.serverRoot, 'plugins')
 export const DEFAULT_ORG_MANIFEST = 'plugins.json'
-const COMPILED_PLUGIN_ENTRY_FILES = ['index.js', 'index.cjs.js', 'index.esm.js'] as const
-const WORKSPACE_STAGE_STATE_SCHEMA_VERSION = 1 as const
+const WORKSPACE_STAGE_STATE_SCHEMA_VERSION = 2 as const
 const WORKSPACE_STAGE_STATE_FILE = '.xpert-workspace-stage.json'
 const STAGING_IGNORED_NAMES = new Set(['node_modules', '.git', '.DS_Store'])
-
 function ensureDir(dir: string) {
 	if (!fs.existsSync(dir)) {
 		fs.mkdirSync(dir, { recursive: true })
@@ -285,7 +286,7 @@ function isWorkspaceStageState(value: unknown): value is WorkspaceStageState {
 		'runtimeDependenciesFingerprint' in value &&
 		typeof value.runtimeDependenciesFingerprint === 'string' &&
 		'relativeDistPath' in value &&
-		(value.relativeDistPath === null || typeof value.relativeDistPath === 'string')
+		typeof value.relativeDistPath === 'string'
 	)
 }
 
@@ -410,14 +411,6 @@ function computeRuntimeDependenciesFingerprint(workspacePath: string, packageJso
 	return hash.digest('hex')
 }
 
-function hasLoadablePluginEntry(packageDir: string) {
-	return (
-		fs.existsSync(path.join(packageDir, 'dist')) ||
-		fs.existsSync(path.join(packageDir, 'src', 'index.ts')) ||
-		COMPILED_PLUGIN_ENTRY_FILES.some((fileName) => fs.existsSync(path.join(packageDir, fileName)))
-	)
-}
-
 function isWorkspaceStageCacheHit(
 	state: WorkspaceStageState | null,
 	expectedState: WorkspaceStageState,
@@ -432,29 +425,18 @@ function isWorkspaceStageCacheHit(
 		state.sourceFingerprint === expectedState.sourceFingerprint &&
 		state.runtimeDependenciesFingerprint === expectedState.runtimeDependenciesFingerprint &&
 		state.relativeDistPath === expectedState.relativeDistPath &&
-		hasLoadablePluginEntry(targetPackageDir) &&
+		(() => {
+			const packageJson = readJsonFile<WorkspacePluginPackageJson>(path.join(targetPackageDir, 'package.json'))
+			if (!packageJson) return false
+			try {
+				PluginPackageNormalizer.assertFiles(targetPackageDir, packageJson, targetPackageDir)
+				return true
+			} catch {
+				return false
+			}
+		})() &&
 		(!hasDependencies || fs.existsSync(path.join(targetPackageDir, 'node_modules')))
 	)
-}
-
-function clearDirectoryExcept(directoryPath: string, preservedNames: Set<string>) {
-	ensureDir(directoryPath)
-	for (const name of fs.readdirSync(directoryPath)) {
-		if (!preservedNames.has(name)) {
-			fs.rmSync(path.join(directoryPath, name), { recursive: true, force: true })
-		}
-	}
-}
-
-function removePreviousBuildOutput(pluginDir: string, relativeDistPath: string | null) {
-	if (!relativeDistPath) {
-		return
-	}
-
-	const outputPath = path.resolve(pluginDir, relativeDistPath)
-	if (outputPath !== pluginDir && isWithinRoot(outputPath, pluginDir)) {
-		fs.rmSync(outputPath, { recursive: true, force: true })
-	}
 }
 
 function findNxWorkspaceRoot(startPath: string) {
@@ -517,6 +499,36 @@ function resolveWorkspaceBuildOutput(workspacePath: string) {
 	}
 
 	return null
+}
+
+function createPluginStageDirectory(pluginDir: string) {
+	ensureDir(path.dirname(pluginDir))
+	return fs.mkdtempSync(`${pluginDir}.staging-`)
+}
+
+/**
+ * Publish a completely prepared plugin directory with same-filesystem renames.
+ * The store lock serializes writers and the rollback keeps the last good runtime
+ * when the second rename cannot complete.
+ */
+function atomicallyReplacePluginDirectory(stagingDir: string, pluginDir: string) {
+	const previousDir = `${pluginDir}.previous-${randomUUID()}`
+	const hadPrevious = fs.existsSync(pluginDir)
+	let published = false
+	try {
+		if (hadPrevious) fs.renameSync(pluginDir, previousDir)
+		fs.renameSync(stagingDir, pluginDir)
+		published = true
+	} catch (error) {
+		if (hadPrevious && !fs.existsSync(pluginDir) && fs.existsSync(previousDir)) {
+			fs.renameSync(previousDir, pluginDir)
+		}
+		throw error
+	} finally {
+		if (published && fs.existsSync(previousDir)) {
+			fs.rmSync(previousDir, { recursive: true, force: true })
+		}
+	}
 }
 
 function extractPluginVersion(pluginName: string) {
@@ -600,7 +612,8 @@ export async function writeOrganizationManifest(
 	})
 }
 
-export async function stageWorkspacePlugin(opts: StageWorkspacePluginOptions): Promise<string> {
+/** Stage a workspace plugin after normalizing its manifest and compiled package output. */
+async function stageWorkspacePluginUnderLock(opts: StageWorkspacePluginOptions): Promise<string> {
 	const startedAt = Date.now()
 	if (!opts.workspacePath) {
 		throw new Error('workspacePath is required')
@@ -633,22 +646,19 @@ export async function stageWorkspacePlugin(opts: StageWorkspacePluginOptions): P
 			`workspace package name mismatch: expected '${normalizedPackageName}', got '${packageJson.name}'`
 		)
 	}
-
-	if (!hasLoadablePluginEntry(workspacePath)) {
-		throw new Error(
-			`Plugin "${opts.pluginName}" (expected package "${normalizedPackageName}") has an invalid workspacePath "${workspacePath}": ` +
-				`workspacePath must contain 'dist/', 'src/index.ts', or a compiled root entry (${COMPILED_PLUGIN_ENTRY_FILES.join(
-					', '
-				)}) for plugin loading`
-		)
-	}
+	PluginPackageNormalizer.assertManifest(packageJson, workspacePath)
 
 	const pluginDir = getOrganizationPluginPath(opts.organizationId, opts.pluginName, opts)
 	const targetPackageDir = path.join(pluginDir, 'node_modules', normalizedPackageName)
-	const targetBaseDir = path.dirname(targetPackageDir)
 	const statePath = path.join(pluginDir, WORKSPACE_STAGE_STATE_FILE)
 	const previousState = readWorkspaceStageState(statePath)
 	const workspaceDist = resolveWorkspaceBuildOutput(workspacePath)
+	if (!workspaceDist) {
+		throw new Error(
+			`Plugin "${opts.pluginName}" (expected package "${normalizedPackageName}") has no built package output. ` +
+				`Run the plugin build and provide the configured Nx outputPath before staging.`
+		)
+	}
 	const sourceFingerprint = computeWorkspaceSourceFingerprint(workspacePath, workspaceDist)
 	const runtimeDependenciesFingerprint = computeRuntimeDependenciesFingerprint(workspacePath, packageJson)
 	const expectedState: WorkspaceStageState = {
@@ -657,7 +667,7 @@ export async function stageWorkspacePlugin(opts: StageWorkspacePluginOptions): P
 		workspacePath,
 		sourceFingerprint,
 		runtimeDependenciesFingerprint,
-		relativeDistPath: workspaceDist?.relativeDistPath ?? null
+		relativeDistPath: workspaceDist.relativeDistPath
 	}
 	const scopeLabel = getPluginScopeLogLabel({
 		tenantId: opts.tenantId,
@@ -689,49 +699,63 @@ export async function stageWorkspacePlugin(opts: StageWorkspacePluginOptions): P
 		runtimeDependenciesExist &&
 		previousState?.runtimeDependenciesFingerprint === runtimeDependenciesFingerprint
 	console.log(chalk.gray(`Staging code plugin ${normalizedPackageName} for scope ${scopeLabel}...`))
-	if (stateMatchesWorkspace) {
-		fs.rmSync(statePath, { force: true })
-	} else {
-		// A missing or incompatible state predates this cache contract, so clean the
-		// whole staging directory once to avoid retaining unknown legacy build output.
-		fs.rmSync(pluginDir, { recursive: true, force: true })
-	}
-	ensureDir(targetBaseDir)
-	clearDirectoryExcept(targetPackageDir, reuseRuntimeDependencies ? new Set(['node_modules']) : new Set())
-	fs.cpSync(workspacePath, targetPackageDir, {
-		recursive: true,
-		dereference: true,
-		filter: (source) => {
-			const base = path.basename(source)
-			return !STAGING_IGNORED_NAMES.has(base)
+	const stagingDir = createPluginStageDirectory(pluginDir)
+	const stagingTargetPackageDir = path.join(stagingDir, 'node_modules', normalizedPackageName)
+	let dependencyAction = 'no runtime dependencies'
+	try {
+		ensureDir(path.dirname(stagingTargetPackageDir))
+		fs.cpSync(workspacePath, stagingTargetPackageDir, {
+			recursive: true,
+			dereference: true,
+			filter: (source) => {
+				const base = path.basename(source)
+				return !STAGING_IGNORED_NAMES.has(base)
+			}
+		})
+		if (reuseRuntimeDependencies) {
+			fs.cpSync(path.join(targetPackageDir, 'node_modules'), path.join(stagingTargetPackageDir, 'node_modules'), {
+				recursive: true,
+				dereference: true
+			})
 		}
-	})
 
-	removePreviousBuildOutput(pluginDir, stateMatchesWorkspace ? (previousState?.relativeDistPath ?? null) : null)
-	if (workspaceDist) {
-		// Keep staged root-relative dist paths available for package-level `index.cjs` fallback files.
-		const targetDistPath = path.join(pluginDir, workspaceDist.relativeDistPath)
-		fs.rmSync(targetDistPath, { recursive: true, force: true })
-		ensureDir(path.dirname(targetDistPath))
-		fs.cpSync(workspaceDist.distPath, targetDistPath, {
+		// Keep the root-relative output for diagnostics while making the compiled
+		// package root the only runtime artifact consumed by the loader.
+		const stagingDistPath = path.join(stagingDir, workspaceDist.relativeDistPath)
+		ensureDir(path.dirname(stagingDistPath))
+		fs.cpSync(workspaceDist.distPath, stagingDistPath, {
 			recursive: true,
 			dereference: true
 		})
-	}
-
-	let dependencyAction = 'no runtime dependencies'
-	if (hasDependencies) {
-		if (reuseRuntimeDependencies) {
-			dependencyAction = 'runtime dependencies reused'
-		} else {
-			await installStagedWorkspaceRuntimeDependencies(targetPackageDir, packageJson)
-			dependencyAction = 'runtime dependencies installed'
+		fs.cpSync(workspaceDist.distPath, stagingTargetPackageDir, {
+			recursive: true,
+			dereference: true
+		})
+		const stagedPackageJson = readJsonFile<WorkspacePluginPackageJson>(
+			path.join(stagingTargetPackageDir, 'package.json')
+		)
+		if (!stagedPackageJson) {
+			throw new Error(`Compiled package output for '${normalizedPackageName}' is missing package.json.`)
 		}
-	}
+		PluginPackageNormalizer.assertFiles(stagingTargetPackageDir, stagedPackageJson, stagingTargetPackageDir)
 
-	// Publish the cache marker only after copying and dependency installation finish.
-	// Any earlier failure leaves no valid marker, forcing a clean retry next startup.
-	writeWorkspaceStageState(statePath, expectedState)
+		if (hasDependencies) {
+			if (reuseRuntimeDependencies) {
+				dependencyAction = 'runtime dependencies reused'
+			} else {
+				await installStagedWorkspaceRuntimeDependencies(stagingTargetPackageDir, packageJson)
+				dependencyAction = 'runtime dependencies installed'
+			}
+		}
+
+		// Publish the cache marker only after copying and dependency installation finish.
+		// The directory swap is the only point at which readers can observe the new runtime.
+		writeWorkspaceStageState(path.join(stagingDir, WORKSPACE_STAGE_STATE_FILE), expectedState)
+		atomicallyReplacePluginDirectory(stagingDir, pluginDir)
+	} catch (error) {
+		fs.rmSync(stagingDir, { recursive: true, force: true })
+		throw error
+	}
 	console.log(
 		chalk.gray(
 			`Staged code plugin ${normalizedPackageName} for scope ${scopeLabel} in ${Date.now() - startedAt}ms (${dependencyAction}).`
@@ -741,7 +765,8 @@ export async function stageWorkspacePlugin(opts: StageWorkspacePluginOptions): P
 	return pluginDir
 }
 
-export async function stagePackageDirectoryPlugin(opts: StagePackageDirectoryPluginOptions): Promise<string> {
+/** Stage an archive/package directory while preserving its original package manifest. */
+async function stagePackageDirectoryPluginUnderLock(opts: StagePackageDirectoryPluginOptions): Promise<string> {
 	if (!opts.packageDir) {
 		throw new Error('packageDir is required')
 	}
@@ -771,40 +796,38 @@ export async function stagePackageDirectoryPlugin(opts: StagePackageDirectoryPlu
 			`uploaded package name mismatch: expected '${normalizedPackageName}', got '${packageJson.name}'`
 		)
 	}
-
-	const hasDist = fs.existsSync(path.join(packageDir, 'dist'))
-	const hasSrcEntry = fs.existsSync(path.join(packageDir, 'src', 'index.ts'))
-	const hasCompiledRootEntry = COMPILED_PLUGIN_ENTRY_FILES.some((fileName) =>
-		fs.existsSync(path.join(packageDir, fileName))
-	)
-	if (!hasDist && !hasSrcEntry && !hasCompiledRootEntry) {
-		throw new Error(
-			`Uploaded plugin "${opts.pluginName}" (expected package "${normalizedPackageName}") has an invalid package directory "${packageDir}": ` +
-				`package must contain 'dist/', 'src/index.ts', or a compiled root entry (${COMPILED_PLUGIN_ENTRY_FILES.join(
-					', '
-				)}) for plugin loading`
-		)
-	}
+	PluginPackageNormalizer.assertFiles(packageDir, packageJson, packageDir)
 
 	const pluginDir = getOrganizationPluginPath(opts.organizationId, opts.pluginName, opts)
-	const targetPackageDir = path.join(pluginDir, 'node_modules', normalizedPackageName)
-	const targetBaseDir = path.dirname(targetPackageDir)
+	const stagingDir = createPluginStageDirectory(pluginDir)
+	const stagingTargetPackageDir = path.join(stagingDir, 'node_modules', normalizedPackageName)
+	try {
+		ensureDir(path.dirname(stagingTargetPackageDir))
+		fs.cpSync(packageDir, stagingTargetPackageDir, {
+			recursive: true,
+			dereference: true,
+			filter: (source) => {
+				const base = path.basename(source)
+				return !['node_modules', '.git', '.DS_Store'].includes(base)
+			}
+		})
 
-	fs.rmSync(pluginDir, { recursive: true, force: true })
-	ensureDir(targetBaseDir)
-
-	fs.cpSync(packageDir, targetPackageDir, {
-		recursive: true,
-		dereference: true,
-		filter: (source) => {
-			const base = path.basename(source)
-			return !['node_modules', '.git', '.DS_Store'].includes(base)
-		}
-	})
-
-	await installStagedWorkspaceRuntimeDependencies(targetPackageDir, packageJson)
+		await installStagedWorkspaceRuntimeDependencies(stagingTargetPackageDir, packageJson)
+		atomicallyReplacePluginDirectory(stagingDir, pluginDir)
+	} catch (error) {
+		fs.rmSync(stagingDir, { recursive: true, force: true })
+		throw error
+	}
 
 	return pluginDir
+}
+
+export function stageWorkspacePlugin(opts: StageWorkspacePluginOptions): Promise<string> {
+	return withOrganizationPluginStoreLock(opts, () => stageWorkspacePluginUnderLock(opts))
+}
+
+export function stagePackageDirectoryPlugin(opts: StagePackageDirectoryPluginOptions): Promise<string> {
+	return withOrganizationPluginStoreLock(opts, () => stagePackageDirectoryPluginUnderLock(opts))
 }
 
 /**

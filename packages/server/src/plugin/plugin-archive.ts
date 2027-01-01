@@ -4,6 +4,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import unzipper from 'unzipper'
+import { PluginPackageNormalizer, type NormalizedPluginPackage } from './plugin-package-contract'
 
 export interface UploadedPluginArchiveFile {
 	buffer: Buffer
@@ -15,6 +16,11 @@ export interface UploadedPluginArchiveFile {
 export interface UploadedPluginArchivePackageJson {
 	name?: string
 	version?: string
+	type?: string
+	main?: string
+	module?: string
+	types?: string
+	exports?: unknown
 	dependencies?: Record<string, string>
 	peerDependencies?: Record<string, string>
 }
@@ -23,11 +29,13 @@ export interface ExtractedPluginArchive {
 	tempDir: string
 	packageDir: string
 	packageJson: UploadedPluginArchivePackageJson
+	packageContract: NormalizedPluginPackage
 	originalName: string
 }
 
 type ArchiveKind = 'zip' | 'tar' | 'tgz'
 
+/** Extract an uploaded plugin and validate its Legacy v1 or Strict v2 package contract. */
 export async function extractPluginArchive(file: UploadedPluginArchiveFile): Promise<ExtractedPluginArchive> {
 	if (!file?.buffer?.length) {
 		throw new BadRequestException('plugin archive file is required')
@@ -49,11 +57,13 @@ export async function extractPluginArchive(file: UploadedPluginArchiveFile): Pro
 
 		const packageDir = findExtractedPackageDirectory(tempDir)
 		const packageJson = readPluginPackageJson(packageDir)
+		const packageContract = PluginPackageNormalizer.assertFiles(packageDir, packageJson, packageDir)
 
 		return {
 			tempDir,
 			packageDir,
 			packageJson,
+			packageContract,
 			originalName
 		}
 	} catch (error) {

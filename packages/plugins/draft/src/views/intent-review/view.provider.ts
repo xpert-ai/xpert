@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { dirname, join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import {
   AGENT_WORKBENCH_SLOT,
   WORKBENCH_NAVIGATION_OPEN_COMMAND,
@@ -97,8 +98,8 @@ export class IntentReviewView implements IXpertViewExtensionProvider {
   }
   async getRemoteComponentEntry(c: XpertResolvedViewHostContext, key: string) {
     await resolveProjectReview(this.capabilities, c, key)
-    const root = join(__dirname, 'remote-components', reviewViewKey)
-    const local = createRequire(__filename)
+    const root = join(dirname(fileURLToPath(import.meta.url)), 'remote-components', reviewViewKey)
+    const local = createRequire(import.meta.url)
     const umd = (name: string, file: string) =>
       readFile(join(dirname(local.resolve(name + '/package.json')), 'umd', file), 'utf8')
     const [appScript, appCss, reactUmd, reactDomUmd] = await Promise.all([

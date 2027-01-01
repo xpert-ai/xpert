@@ -16,8 +16,8 @@
     "yaml": "^2.6.1",
     "zod": "3.25.67"
   },
-  "main": "./index.cjs",
-  "module": "./index.js",
+  "main": "./index.cjs.js",
+  "module": "./index.esm.js",
   "peerDependencies": {
     "@langchain/core": "0.3.72",
     "@xpert-ai/contracts": "workspace:^",
@@ -31,5 +31,13 @@
   },
   "devDependencies": {
     "@xpert-ai/shadcn-ui": "workspace:*"
+  },
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.esm.js",
+      "require": "./index.cjs.js"
+    }
   }
 }

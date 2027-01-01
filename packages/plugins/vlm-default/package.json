@@ -10,10 +10,19 @@
   "dependencies": {
     "sharp": "^0.34.4"
   },
-  "main": "./index.cjs",
-  "module": "./index.js",
+  "main": "./index.cjs.js",
+  "module": "./index.esm.js",
   "peerDependencies": {
     "@nestjs/common": ">=10",
+    "@nestjs/config": ">=4",
     "@xpert-ai/plugin-sdk": "workspace:^"
+  },
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.esm.js",
+      "require": "./index.cjs.js"
+    }
   }
 }

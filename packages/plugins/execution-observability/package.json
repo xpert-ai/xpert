@@ -43,5 +43,12 @@
     "build": "corepack pnpm -w exec nx build execution-observability && node scripts/verify-dist.mjs",
     "test": "corepack pnpm -w exec nx test execution-observability --runInBand",
     "verify:dist": "node scripts/verify-dist.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.esm.js",
+      "require": "./index.cjs.js"
+    }
   }
 }

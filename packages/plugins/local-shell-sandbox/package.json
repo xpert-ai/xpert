@@ -37,5 +37,12 @@
     "@xpert-ai/plugin-sdk": "workspace:^",
     "i18next": "^23.14.0",
     "zod": "^3.25.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.esm.js",
+      "require": "./index.cjs.js"
+    }
   }
 }

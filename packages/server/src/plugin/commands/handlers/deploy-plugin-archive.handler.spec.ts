@@ -51,10 +51,23 @@ describe('host archive deployment boundary', () => {
 			JSON.stringify({
 				name: '@fixture/approved',
 				version: '0.1.0',
+				main: './index.cjs.js',
+				module: './index.esm.js',
+				types: './index.d.ts',
+				exports: {
+					'.': {
+						types: './index.d.ts',
+						import: './index.esm.js',
+						require: './index.cjs.js'
+					}
+				},
 				peerDependencies: { '@xpert-ai/plugin-sdk': '*' },
 				xpert: { plugin: { level: 'organization', artifactNamespace: 'approved_fixture' } }
 			})
 		)
+		writeFileSync(join(directory, 'package/index.cjs.js'), 'module.exports = {}')
+		writeFileSync(join(directory, 'package/index.esm.js'), 'export default {}')
+		writeFileSync(join(directory, 'package/index.d.ts'), 'export default unknown')
 		execFileSync('tar', ['-czf', join(directory, 'plugin.tgz'), '-C', directory, 'package'])
 		const buffer = readFileSync(join(directory, 'plugin.tgz'))
 		input = {
@@ -108,6 +121,16 @@ describe('host archive deployment boundary', () => {
 			JSON.stringify({
 				name: input.packageName,
 				version: input.packageVersion,
+				main: './index.cjs.js',
+				module: './index.esm.js',
+				types: './index.d.ts',
+				exports: {
+					'.': {
+						types: './index.d.ts',
+						import: './index.esm.js',
+						require: './index.cjs.js'
+					}
+				},
 				peerDependencies: { '@xpert-ai/plugin-sdk': '*' },
 				xpert: { plugin: { level, artifactNamespace: 'approved_fixture' } }
 			})

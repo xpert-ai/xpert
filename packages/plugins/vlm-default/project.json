@@ -27,6 +27,7 @@
         "external": [
           "@nestjs/common",
           "@nestjs/core",
+          "@nestjs/config",
           "@xpert-ai/plugin-sdk",
           "@nestjs/microservices",
           "kafkajs",

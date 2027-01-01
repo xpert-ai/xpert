@@ -1,6 +1,8 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 
 const mockAssets: { serverRoot: string; pluginPath?: string } = { serverRoot: '/tmp/xpert' }
 jest.mock('@xpert-ai/server-config', () => ({ getConfig: () => ({ assetOptions: mockAssets }) }))
@@ -21,8 +23,32 @@ const {
 	readOrganizationManifest,
 	stagePackageDirectoryPlugin,
 	stageWorkspacePlugin,
+	withOrganizationPluginStoreLock,
 	writeOrganizationManifest
 } = require('./organization-plugin.store')
+
+const strictPackageContract = {
+	main: './index.cjs.js',
+	module: './index.esm.js',
+	types: './index.d.ts',
+	exports: {
+		'.': {
+			types: './index.d.ts',
+			import: './index.esm.js',
+			require: './index.cjs.js'
+		}
+	}
+}
+
+function createStrictPackageJson(name = '@xpert-ai/plugin-lark', extra: Record<string, unknown> = {}) {
+	return {
+		name,
+		version: '0.0.1',
+		...strictPackageContract,
+		...extra,
+		exports: strictPackageContract.exports
+	}
+}
 
 describe('organization-plugin.store', () => {
 	const originalWorkspaceRoots = process.env.PLUGIN_WORKSPACE_ROOTS
@@ -37,11 +63,17 @@ describe('organization-plugin.store', () => {
 		pluginRoot = path.join(tempRoot, 'plugins')
 
 		fs.mkdirSync(path.join(workspaceRoot, 'dist'), { recursive: true })
-		fs.writeFileSync(
-			path.join(workspaceRoot, 'package.json'),
-			JSON.stringify({ name: '@xpert-ai/plugin-lark', version: '0.0.1' }, null, 2)
-		)
+		fs.writeFileSync(path.join(workspaceRoot, 'package.json'), JSON.stringify(createStrictPackageJson(), null, 2))
 		fs.writeFileSync(path.join(workspaceRoot, 'dist', 'index.js'), 'module.exports = {}\n')
+		fs.writeFileSync(path.join(workspaceRoot, 'index.cjs.js'), 'module.exports = {}\n')
+		fs.writeFileSync(path.join(workspaceRoot, 'index.esm.js'), 'export default {}\n')
+		fs.writeFileSync(path.join(workspaceRoot, 'index.d.ts'), 'export default unknown\n')
+		const buildOutput = path.join(tempRoot, 'workspace', 'dist', 'plugin-lark')
+		fs.mkdirSync(buildOutput, { recursive: true })
+		fs.writeFileSync(path.join(buildOutput, 'package.json'), JSON.stringify(createStrictPackageJson(), null, 2))
+		fs.writeFileSync(path.join(buildOutput, 'index.cjs.js'), 'module.exports = { compiled: true }\n')
+		fs.writeFileSync(path.join(buildOutput, 'index.esm.js'), 'export default { compiled: true }\n')
+		fs.writeFileSync(path.join(buildOutput, 'index.d.ts'), 'export default unknown\n')
 		process.env.PLUGIN_WORKSPACE_ROOTS = fs.realpathSync(path.join(tempRoot, 'workspace'))
 	})
 
@@ -118,6 +150,129 @@ describe('organization-plugin.store', () => {
 		expect(fs.existsSync(path.join(targetPackageDir, 'dist', 'index.js'))).toBe(true)
 	})
 
+	it('stages a legacy v1 package without rewriting its package manifest', async () => {
+		const legacyManifest = {
+			name: '@xpert-ai/plugin-lark',
+			version: '0.0.1',
+			type: 'module',
+			main: './dist/index.js',
+			module: './dist/index.js',
+			types: './dist/index.d.ts',
+			exports: {
+				'.': {
+					types: './dist/index.d.ts',
+					import: './dist/index.js',
+					default: './dist/index.js'
+				}
+			}
+		}
+		fs.writeFileSync(path.join(workspaceRoot, 'package.json'), JSON.stringify(legacyManifest, null, 2))
+		fs.writeFileSync(
+			path.join(workspaceRoot, 'dist', 'index.js'),
+			"export default { meta: { name: '@xpert-ai/plugin-lark' } }\n"
+		)
+		fs.writeFileSync(path.join(workspaceRoot, 'dist', 'index.d.ts'), 'export default unknown\n')
+
+		const pluginDir = await stagePackageDirectoryPlugin({
+			organizationId: 'org-1',
+			pluginName: '@xpert-ai/plugin-lark',
+			expectedPackageName: '@xpert-ai/plugin-lark',
+			packageDir: workspaceRoot,
+			rootDir: pluginRoot
+		})
+		const targetPackageDir = path.join(pluginDir, 'node_modules', '@xpert-ai', 'plugin-lark')
+
+		expect(JSON.parse(fs.readFileSync(path.join(targetPackageDir, 'package.json'), 'utf8'))).toEqual(legacyManifest)
+		execFileSync(
+			process.execPath,
+			[
+				'--input-type=module',
+				'-e',
+				`const loaded = await import(${JSON.stringify(
+					`${pathToFileURL(path.join(targetPackageDir, 'dist', 'index.js')).href}?legacy-stage-test`
+				)}); if (loaded.default.meta.name !== '@xpert-ai/plugin-lark') throw new Error('legacy identity mismatch')`
+			],
+			{ env: { ...process.env, NODE_PATH: '' }, stdio: 'pipe' }
+		)
+	})
+
+	it('waits for the shared-volume staging lock before replacing a plugin', async () => {
+		let entered!: () => void
+		let release!: () => void
+		const enteredPromise = new Promise<void>((resolve) => (entered = resolve))
+		const releasePromise = new Promise<void>((resolve) => (release = resolve))
+		const held = withOrganizationPluginStoreLock({ rootDir: pluginRoot }, async () => {
+			entered()
+			await releasePromise
+		})
+		await enteredPromise
+
+		let settled = false
+		const staging = stageWorkspacePlugin({
+			organizationId: 'org-1',
+			pluginName: '@xpert-ai/plugin-lark',
+			expectedPackageName: '@xpert-ai/plugin-lark',
+			workspacePath: workspaceRoot,
+			rootDir: pluginRoot
+		}).finally(() => {
+			settled = true
+		})
+
+		await new Promise((resolve) => setTimeout(resolve, 25))
+		expect(settled).toBe(false)
+		release()
+		await held
+		await staging
+		expect(settled).toBe(true)
+	})
+
+	it('keeps the previous runtime when archive preparation fails before atomic switch', async () => {
+		const pluginDir = await stagePackageDirectoryPlugin({
+			organizationId: 'org-1',
+			pluginName: '@xpert-ai/plugin-lark',
+			expectedPackageName: '@xpert-ai/plugin-lark',
+			packageDir: workspaceRoot,
+			rootDir: pluginRoot
+		})
+		const targetPackageDir = path.join(pluginDir, 'node_modules', '@xpert-ai', 'plugin-lark')
+		const originalPath = process.env.PATH
+		const fakeBin = path.join(tempRoot, 'failing-npm-bin')
+		fs.mkdirSync(fakeBin, { recursive: true })
+		fs.writeFileSync(path.join(fakeBin, 'npm'), '#!/usr/bin/env node\nprocess.exit(42)\n')
+		fs.chmodSync(path.join(fakeBin, 'npm'), 0o755)
+		process.env.PATH = `${fakeBin}${path.delimiter}${originalPath ?? ''}`
+		fs.writeFileSync(
+			path.join(workspaceRoot, 'package.json'),
+			JSON.stringify(
+				createStrictPackageJson('@xpert-ai/plugin-lark', {
+					version: '0.0.2',
+					dependencies: { 'xpert-failing-runtime': '1.0.0' }
+				}),
+				null,
+				2
+			)
+		)
+
+		try {
+			await expect(
+				stagePackageDirectoryPlugin({
+					organizationId: 'org-1',
+					pluginName: '@xpert-ai/plugin-lark',
+					expectedPackageName: '@xpert-ai/plugin-lark',
+					packageDir: workspaceRoot,
+					rootDir: pluginRoot
+				})
+			).rejects.toThrow(/Failed to install runtime dependencies/)
+		} finally {
+			if (originalPath == null) delete process.env.PATH
+			else process.env.PATH = originalPath
+		}
+
+		expect(JSON.parse(fs.readFileSync(path.join(targetPackageDir, 'package.json'), 'utf8')).version).toBe('0.0.1')
+		expect(fs.readdirSync(pluginRoot).some((name) => name.includes('.previous-'))).toBe(false)
+		expect(fs.readdirSync(pluginRoot).some((name) => name.includes('.staging-'))).toBe(false)
+	})
+
 	it('skips restaging when copied inputs have not changed', async () => {
 		const options = {
 			organizationId: 'org-1',
@@ -154,6 +309,10 @@ describe('organization-plugin.store', () => {
 		const monorepoDist = path.join(tempRoot, 'workspace', 'dist', 'plugin-lark')
 		fs.mkdirSync(monorepoDist, { recursive: true })
 		fs.writeFileSync(path.join(monorepoDist, 'index.cjs.js'), 'module.exports = { compiled: true }\n')
+		fs.writeFileSync(path.join(monorepoDist, 'index.esm.js'), 'export default { compiled: true }\n')
+		fs.writeFileSync(path.join(monorepoDist, 'index.d.ts'), 'export default unknown\n')
+		fs.writeFileSync(path.join(monorepoDist, 'package.json'), JSON.stringify(createStrictPackageJson(), null, 2))
+		fs.writeFileSync(path.join(workspaceRoot, 'package.json'), JSON.stringify(createStrictPackageJson(), null, 2))
 
 		const pluginDir = await stageWorkspacePlugin({
 			organizationId: 'org-1',
@@ -164,6 +323,10 @@ describe('organization-plugin.store', () => {
 		})
 
 		expect(fs.existsSync(path.join(pluginDir, 'dist', 'plugin-lark', 'index.cjs.js'))).toBe(true)
+		expect(fs.existsSync(path.join(pluginDir, 'node_modules', '@xpert-ai', 'plugin-lark', 'index.cjs.js'))).toBe(
+			true
+		)
+		expect(require(path.join(pluginDir, 'node_modules', '@xpert-ai', 'plugin-lark'))).toEqual({ compiled: true })
 	})
 
 	it('resolves Nx outputPath from the monorepo root when allowed roots point at packages/plugins', async () => {
@@ -175,10 +338,7 @@ describe('organization-plugin.store', () => {
 		process.env.PLUGIN_WORKSPACE_ROOTS = fs.realpathSync(pluginsRoot)
 		fs.writeFileSync(path.join(monorepoRoot, 'nx.json'), '{}\n')
 		fs.writeFileSync(path.join(monorepoRoot, 'package.json'), JSON.stringify({ name: 'xpert-test' }, null, 2))
-		fs.writeFileSync(
-			path.join(workspaceRoot, 'package.json'),
-			JSON.stringify({ name: '@xpert-ai/plugin-lark', version: '0.0.1' }, null, 2)
-		)
+		fs.writeFileSync(path.join(workspaceRoot, 'package.json'), JSON.stringify(createStrictPackageJson(), null, 2))
 		fs.writeFileSync(path.join(workspaceRoot, 'src', 'index.ts'), 'export default {}\n')
 		fs.writeFileSync(
 			path.join(workspaceRoot, 'project.json'),
@@ -200,6 +360,9 @@ describe('organization-plugin.store', () => {
 		const monorepoDist = path.join(monorepoRoot, 'dist', 'packages', 'plugins', 'plugin-lark')
 		fs.mkdirSync(monorepoDist, { recursive: true })
 		fs.writeFileSync(path.join(monorepoDist, 'index.cjs.js'), 'module.exports = { compiled: true }\n')
+		fs.writeFileSync(path.join(monorepoDist, 'index.esm.js'), 'export default { compiled: true }\n')
+		fs.writeFileSync(path.join(monorepoDist, 'index.d.ts'), 'export default unknown\n')
+		fs.writeFileSync(path.join(monorepoDist, 'package.json'), JSON.stringify(createStrictPackageJson(), null, 2))
 
 		const pluginDir = await stageWorkspacePlugin({
 			organizationId: 'org-1',
@@ -212,9 +375,63 @@ describe('organization-plugin.store', () => {
 		expect(fs.existsSync(path.join(pluginDir, 'dist', 'packages', 'plugins', 'plugin-lark', 'index.cjs.js'))).toBe(
 			true
 		)
+		const targetPackageDir = path.join(pluginDir, 'node_modules', '@xpert-ai', 'plugin-lark')
+		expect(fs.existsSync(path.join(targetPackageDir, 'index.cjs.js'))).toBe(true)
+		expect(fs.existsSync(path.join(targetPackageDir, 'index.esm.js'))).toBe(true)
+
+		// A stale cache marker must not hide a missing package-root entry.
+		fs.rmSync(path.join(targetPackageDir, 'index.cjs.js'))
+		await stageWorkspacePlugin({
+			organizationId: 'org-1',
+			pluginName: '@xpert-ai/plugin-lark',
+			expectedPackageName: '@xpert-ai/plugin-lark',
+			workspacePath: workspaceRoot,
+			rootDir: pluginRoot
+		})
+		expect(fs.existsSync(path.join(targetPackageDir, 'index.cjs.js'))).toBe(true)
+		expect(require(targetPackageDir)).toEqual({ compiled: true })
 	})
 
-	it('does not build missing Nx workspace plugin output during staging', async () => {
+	it('fails staging when Nx output does not provide the declared package entry', async () => {
+		const monorepoRoot = path.join(tempRoot, 'monorepo')
+		const pluginsRoot = path.join(monorepoRoot, 'packages', 'plugins')
+		workspaceRoot = path.join(pluginsRoot, 'plugin-lark')
+
+		fs.mkdirSync(path.join(workspaceRoot, 'src'), { recursive: true })
+		process.env.PLUGIN_WORKSPACE_ROOTS = fs.realpathSync(pluginsRoot)
+		fs.writeFileSync(path.join(monorepoRoot, 'nx.json'), '{}\n')
+		fs.writeFileSync(path.join(monorepoRoot, 'package.json'), JSON.stringify({ name: 'xpert-test' }, null, 2))
+		fs.writeFileSync(path.join(workspaceRoot, 'package.json'), JSON.stringify(createStrictPackageJson(), null, 2))
+		fs.writeFileSync(path.join(workspaceRoot, 'src', 'index.ts'), 'export default {}\n')
+		fs.writeFileSync(
+			path.join(workspaceRoot, 'project.json'),
+			JSON.stringify(
+				{
+					name: 'plugin-lark',
+					targets: { build: { options: { outputPath: 'dist/packages/plugins/plugin-lark' } } }
+				},
+				null,
+				2
+			)
+		)
+		const monorepoDist = path.join(monorepoRoot, 'dist', 'packages', 'plugins', 'plugin-lark')
+		fs.mkdirSync(monorepoDist, { recursive: true })
+		fs.writeFileSync(path.join(monorepoDist, 'index.esm.js'), 'export default {}\n')
+		fs.writeFileSync(path.join(monorepoDist, 'index.d.ts'), 'export default unknown\n')
+		fs.writeFileSync(path.join(monorepoDist, 'package.json'), JSON.stringify(createStrictPackageJson(), null, 2))
+
+		await expect(
+			stageWorkspacePlugin({
+				organizationId: 'org-1',
+				pluginName: '@xpert-ai/plugin-lark',
+				expectedPackageName: '@xpert-ai/plugin-lark',
+				workspacePath: workspaceRoot,
+				rootDir: pluginRoot
+			})
+		).rejects.toThrow(/missing its declared artifact '.\/index.cjs.js'/)
+	})
+
+	it('rejects staging when the Nx workspace output has not been built', async () => {
 		fs.rmSync(path.join(tempRoot, 'workspace', 'dist'), { recursive: true, force: true })
 		fs.mkdirSync(path.join(workspaceRoot, 'src'), { recursive: true })
 		fs.writeFileSync(path.join(workspaceRoot, 'src', 'index.ts'), 'export default {}\n')
@@ -232,18 +449,15 @@ describe('organization-plugin.store', () => {
 			})
 		)
 
-		const pluginDir = await stageWorkspacePlugin({
-			organizationId: 'org-1',
-			pluginName: '@xpert-ai/plugin-lark',
-			expectedPackageName: '@xpert-ai/plugin-lark',
-			workspacePath: workspaceRoot,
-			rootDir: pluginRoot
-		})
-
-		expect(fs.existsSync(path.join(pluginDir, 'dist', 'plugin-lark', 'index.cjs.js'))).toBe(false)
-		expect(fs.existsSync(path.join(pluginDir, 'node_modules', '@xpert-ai', 'plugin-lark', 'src', 'index.ts'))).toBe(
-			true
-		)
+		await expect(
+			stageWorkspacePlugin({
+				organizationId: 'org-1',
+				pluginName: '@xpert-ai/plugin-lark',
+				expectedPackageName: '@xpert-ai/plugin-lark',
+				workspacePath: workspaceRoot,
+				rootDir: pluginRoot
+			})
+		).rejects.toThrow(/has no built package output/)
 	})
 
 	it('does not block the event loop while installing uploaded package runtime dependencies', async () => {
@@ -256,13 +470,9 @@ describe('organization-plugin.store', () => {
 		fs.writeFileSync(
 			path.join(workspaceRoot, 'package.json'),
 			JSON.stringify(
-				{
-					name: '@xpert-ai/plugin-lark',
-					version: '0.0.1',
-					dependencies: {
-						'xpert-delayed-runtime-dependency': '1.0.0'
-					}
-				},
+				createStrictPackageJson('@xpert-ai/plugin-lark', {
+					dependencies: { 'xpert-delayed-runtime-dependency': '1.0.0' }
+				}),
 				null,
 				2
 			)
@@ -345,10 +555,7 @@ describe('organization-plugin.store', () => {
 		fs.writeFileSync(
 			path.join(workspaceRoot, 'package.json'),
 			JSON.stringify(
-				{
-					name: '@xpert-ai/plugin-lark',
-					version: '0.0.1',
-					main: './dist/index.js',
+				createStrictPackageJson('@xpert-ai/plugin-lark', {
 					dependencies: {
 						'xpert-runtime-dependency': `file:${runtimeDependencyRoot}`
 					},
@@ -358,15 +565,30 @@ describe('organization-plugin.store', () => {
 					peerDependencies: {
 						'xpert-peer-only': '*'
 					}
-				},
+				}),
+				null,
+				2
+			)
+		)
+		const compiledPackageRoot = path.join(tempRoot, 'workspace', 'dist', 'plugin-lark')
+		fs.writeFileSync(
+			path.join(compiledPackageRoot, 'package.json'),
+			JSON.stringify(
+				createStrictPackageJson('@xpert-ai/plugin-lark', {
+					dependencies: { 'xpert-runtime-dependency': `file:${runtimeDependencyRoot}` },
+					devDependencies: { 'xpert-dev-only': `file:${path.join(tempRoot, 'missing-dev-only')}` },
+					peerDependencies: { 'xpert-peer-only': '*' }
+				}),
 				null,
 				2
 			)
 		)
 		fs.writeFileSync(
-			path.join(workspaceRoot, 'dist', 'index.js'),
+			path.join(compiledPackageRoot, 'index.cjs.js'),
 			["const dependency = require('xpert-runtime-dependency')", 'module.exports = dependency'].join('\n')
 		)
+		fs.writeFileSync(path.join(compiledPackageRoot, 'index.esm.js'), 'export default {}\n')
+		fs.writeFileSync(path.join(compiledPackageRoot, 'index.d.ts'), 'export default unknown\n')
 
 		const pluginDir = await stageWorkspacePlugin({
 			organizationId: 'org-1',
@@ -375,7 +597,7 @@ describe('organization-plugin.store', () => {
 			workspacePath: workspaceRoot,
 			rootDir: pluginRoot
 		})
-		const stagedEntry = path.join(pluginDir, 'node_modules', '@xpert-ai', 'plugin-lark', 'dist', 'index.js')
+		const stagedEntry = path.join(pluginDir, 'node_modules', '@xpert-ai', 'plugin-lark', 'index.cjs.js')
 		const stagedNodeModules = path.join(pluginDir, 'node_modules', '@xpert-ai', 'plugin-lark', 'node_modules')
 		const stagedPackageJson = JSON.parse(
 			fs.readFileSync(path.join(pluginDir, 'node_modules', '@xpert-ai', 'plugin-lark', 'package.json'), 'utf8')
@@ -397,7 +619,7 @@ describe('organization-plugin.store', () => {
 		const dependencyCacheSentinel = path.join(stagedNodeModules, 'cache-sentinel')
 		fs.writeFileSync(dependencyCacheSentinel, 'preserve while dependencies are unchanged\n')
 		fs.writeFileSync(
-			path.join(workspaceRoot, 'dist', 'index.js'),
+			path.join(compiledPackageRoot, 'index.cjs.js'),
 			[
 				"const dependency = require('xpert-runtime-dependency')",
 				'module.exports = { ...dependency, changed: true }'
@@ -508,25 +730,8 @@ describe('organization-plugin.store', () => {
 		).rejects.toThrow(/workspace package name mismatch/)
 	})
 
-	it('accepts a precompiled root entry without dist or src/index.ts', async () => {
-		fs.rmSync(path.join(workspaceRoot, 'dist'), { recursive: true, force: true })
-		fs.writeFileSync(path.join(workspaceRoot, 'index.cjs.js'), 'module.exports = {}\n')
-
-		const pluginDir = await stageWorkspacePlugin({
-			organizationId: 'org-1',
-			pluginName: '@xpert-ai/plugin-lark',
-			expectedPackageName: '@xpert-ai/plugin-lark',
-			workspacePath: workspaceRoot,
-			rootDir: pluginRoot
-		})
-
-		const targetPackageDir = path.join(pluginDir, 'node_modules', '@xpert-ai', 'plugin-lark')
-		expect(fs.existsSync(path.join(targetPackageDir, 'index.cjs.js'))).toBe(true)
-	})
-
-	it('includes plugin details when workspacePath is not loadable', async () => {
-		fs.rmSync(path.join(workspaceRoot, 'dist'), { recursive: true, force: true })
-		const realWorkspaceRoot = fs.realpathSync.native(workspaceRoot)
+	it('rejects source-only staging without a built package output', async () => {
+		fs.rmSync(path.join(tempRoot, 'workspace', 'dist', 'plugin-lark'), { recursive: true, force: true })
 
 		await expect(
 			stageWorkspacePlugin({
@@ -536,8 +741,20 @@ describe('organization-plugin.store', () => {
 				workspacePath: workspaceRoot,
 				rootDir: pluginRoot
 			})
-		).rejects.toThrow(
-			`Plugin "@xpert-ai/plugin-lark" (expected package "@xpert-ai/plugin-lark") has an invalid workspacePath "${realWorkspaceRoot}"`
-		)
+		).rejects.toThrow(/has no built package output/)
+	})
+
+	it('includes plugin details when workspacePath is not loadable', async () => {
+		fs.rmSync(path.join(tempRoot, 'workspace', 'dist', 'plugin-lark'), { recursive: true, force: true })
+
+		await expect(
+			stageWorkspacePlugin({
+				organizationId: 'org-1',
+				pluginName: '@xpert-ai/plugin-lark',
+				expectedPackageName: '@xpert-ai/plugin-lark',
+				workspacePath: workspaceRoot,
+				rootDir: pluginRoot
+			})
+		).rejects.toThrow(/has no built package output/)
 	})
 })

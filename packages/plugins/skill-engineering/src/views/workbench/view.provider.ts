@@ -3,6 +3,7 @@ import { Inject, BadRequestException, ForbiddenException, ServiceUnavailableExce
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { z } from 'zod/v3'
 import {
   AGENT_WORKBENCH_SLOT,
@@ -32,7 +33,8 @@ import {
 import { PROVIDER, FEATURE, FEEDBACK_PROVIDER, FEEDBACK_FEATURE, VIEW_KEY, ICON } from '../../constants'
 import { label, en, zh } from '../../locales'
 
-const requireHere = createRequire(__filename)
+const packageRoot = dirname(fileURLToPath(import.meta.url))
+const requireHere = createRequire(import.meta.url)
 const denied = () =>
   new ForbiddenException({
     code: 'skill_view_scope',
@@ -223,7 +225,7 @@ export class SkillEngineeringViewProvider implements IXpertViewExtensionProvider
   }
   async getRemoteComponentEntry(context: XpertResolvedViewHostContext, key: string) {
     await this.resolve(context, key)
-    const root = join(__dirname, 'remote-components', 'workbench')
+    const root = join(packageRoot, 'remote-components', 'workbench')
     const packageFile = (name: string, file: string) =>
       readFile(join(dirname(requireHere.resolve(`${name}/package.json`)), file), 'utf8')
     const [appScript, appCss, reactUmd, reactDomUmd] = await Promise.all([
