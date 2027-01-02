@@ -120,7 +120,11 @@ export class ViewExtensionService {
 										(binding) =>
 											binding.slot === slot &&
 											binding.viewKey === manifest.key &&
-											matchesViewSource(binding, this.providerRegistry.getSource(provider))
+											matchesViewSource(
+												binding,
+												this.providerRegistry.getSource(provider),
+												context.tenantId
+											)
 									)
 							)
 					)
@@ -646,7 +650,7 @@ export class ViewExtensionService {
 					(view) =>
 						view.slot === slot &&
 						splitPublicViewKey(view.viewKey).providerKey === entry.providerKey &&
-						matchesViewSource(view, this.providerRegistry.getSource(entry.provider))
+						matchesViewSource(view, this.providerRegistry.getSource(entry.provider), context.tenantId)
 				)
 			)
 				continue
@@ -681,7 +685,7 @@ export class ViewExtensionService {
 		}
 
 		// A plugin registered under a built-in key must not inherit that provider's read grant.
-		if (binding && !matchesViewSource(binding, this.providerRegistry.getSource(provider)))
+		if (binding && !matchesViewSource(binding, this.providerRegistry.getSource(provider), context.tenantId))
 			throw new ForbiddenException()
 		const grants = await this.providerGrants(context, providerKey, provider)
 		const isDraft = this.drafts.has(context)
@@ -838,10 +842,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /** Trust the registration made by the loader, never a provider's own manifest. */
 function matchesViewSource(
 	binding: RestrictedViewAccess['views'][number],
-	source: ReturnType<ViewExtensionProviderRegistry['getSource']>
+	source: ReturnType<ViewExtensionProviderRegistry['getSource']>,
+	tenantId?: string | null
 ) {
 	if (!binding.plugin) return source.kind === 'builtin'
-	return !!binding.plugin.systemPlugin && systemPluginName(source) === binding.plugin.systemPlugin
+	return !!binding.plugin.systemPlugin && systemPluginName(source, tenantId) === binding.plugin.systemPlugin
 }
 
 function frozenCopy<T>(value: T): T {

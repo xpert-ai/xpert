@@ -39,7 +39,12 @@ import { DataSource } from 'typeorm'
 import { ResolveClientSecretPrincipalHandler } from './queries/handlers/resolve-client-secret-principal.handler'
 import { Test } from '@nestjs/testing'
 import { AIPermissionsEnum, SecretTokenBindingType, UserType, XpertExtensionViewManifest } from '@xpert-ai/contracts'
-import { RequestContext, RequestContextMiddleware, SYSTEM_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
+import {
+    getTenantGlobalScopeKey,
+    RequestContext,
+    RequestContextMiddleware,
+    SYSTEM_GLOBAL_SCOPE
+} from '@xpert-ai/plugin-sdk'
 import passport from 'passport'
 import { RequestContextMiddleware as LegacyContext } from '../../../server/src/core/context/request-context.middleware'
 import { SecretTokenService } from '../../../server/src/secret-token/secret-token.service'
@@ -948,6 +953,8 @@ describe('PUBLIC resource and operation boundary', () => {
             linked.mockResolvedValueOnce({ project: { ...selected, ...change } })
             expect((await get(directory)).status).toBe(403)
         }
+        source.mockReturnValue({ ...system, scopeKey: getTenantGlobalScopeKey('tenant') })
+        expect((await get(directory)).status).toBe(200)
         source.mockReturnValue({ ...system, scopeKey: 'tenant' })
         expect((await get(directory)).status).toBe(403)
         source.mockReturnValue(system)

@@ -5,7 +5,14 @@ import {
 	type XpertViewActionDefinition,
 	type XpertViewHostContext
 } from '@xpert-ai/contracts'
-import { SYSTEM_GLOBAL_SCOPE, ViewExtensionProviderRegistry, type StrategySource } from '@xpert-ai/plugin-sdk'
+import {
+	GLOBAL_ORGANIZATION_SCOPE,
+	SYSTEM_GLOBAL_SCOPE,
+	ViewExtensionProviderRegistry,
+	getDefaultTenantId,
+	getTenantGlobalScopeKey,
+	type StrategySource
+} from '@xpert-ai/plugin-sdk'
 import type { RestrictedViewPresentation } from './host-definition.interface'
 import { restrictedViewContext } from './view-host-permissions'
 import { ViewHostDefinitionRegistry } from './host-definition.registry'
@@ -14,10 +21,15 @@ import { isManifestActiveForContext, normalizeManifest } from './view-extension.
 import { readProviderViewManifests } from './workbench-manifest'
 
 // The loader supplies the identity. A colon is reserved for policy key components.
-export function systemPluginName(source: StrategySource) {
-	if (source.kind !== 'plugin' || source.scopeKey !== SYSTEM_GLOBAL_SCOPE) return
+export function systemPluginName(source: StrategySource, tenantId?: string | null) {
+	if (source.kind !== 'plugin') return
 	const name = source.pluginName
-	return name && !/[:\s]/.test(name) ? name : undefined
+	if (!name || /[:\s]/.test(name)) return
+	if (source.scopeKey === SYSTEM_GLOBAL_SCOPE) return name
+	if (!tenantId) return
+	const tenantScope = getTenantGlobalScopeKey(tenantId)
+	const defaultTenantScope = getDefaultTenantId() === tenantId ? GLOBAL_ORGANIZATION_SCOPE : undefined
+	return source.scopeKey === tenantScope || source.scopeKey === defaultTenantScope ? name : undefined
 }
 
 export type PublicPluginView = {
@@ -71,7 +83,7 @@ export class PublicPluginViews {
 			(Array.isArray(permissions) && permissions.every((value) => value === permission))
 		for (const { providerKey, provider } of this.providers.listEntries(base.organizationId)) {
 			if (requestedView && !requestedView.startsWith(providerKey + '__')) continue
-			const systemPlugin = systemPluginName(this.providers.getSource(provider))
+			const systemPlugin = systemPluginName(this.providers.getSource(provider), base.tenantId)
 			if (!systemPlugin) continue
 			const context: XpertResolvedViewHostContext = {
 				hostId: base.hostId,

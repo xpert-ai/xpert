@@ -91,7 +91,7 @@ Public project reads use the restricted path. The host rechecks project visibili
 
 ### Authorization scope for restricted Views
 
-The request's `runtimeScope` describes the user's selection. The host independently resolves `authorizedScope` from the current session and resource policy. The View service rejects missing, extra or mismatched selectors. A restricted host that omits the authorized scope accepts only unscoped requests. Scoped reads also require a valid request grant and a system plugin binding.
+The request's `runtimeScope` describes the user's selection. The host independently resolves `authorizedScope` from the current session and resource policy. The View service rejects missing, extra or mismatched selectors. A restricted host that omits the authorized scope accepts only unscoped requests. Scoped reads also require a valid request grant and a system or current-tenant plugin binding.
 
 Discovery and dispatch use the same `hostState` and feature list. These describe presentation and available features and confer no permissions. The View service keeps the authorized scope, internal callbacks and member runtime out of the provider context.
 
@@ -99,18 +99,18 @@ Discovery and dispatch use the same `hostState` and feature list. These describe
 
 Visitors who select a project in ChatKit keep their public assistant session. The server verifies publication, the project feature, tenant, organization, active public status and the assistant link. Requests must target the current assistant’s `agent.workbench` without a draft, conversation or group scope. Unselected assistant sessions, direct public project credentials and member sessions retain their existing policies.
 
-- A system installation must explicitly declare `access.publicVisitor: 'allow'` on each eligible View. Its nonempty `activation.requiredFeatures` must all be available on the published assistant. This path supplies only `CHAT_VIEW`.
+- A system or tenant-global installation must explicitly declare `access.publicVisitor: 'allow'` on each eligible View. Tenant-global providers are accepted only for the visitor's current tenant; organization-scoped providers remain excluded. Its nonempty `activation.requiredFeatures` must all be available on the published assistant. This path supplies only `CHAT_VIEW`.
 - Each public Action needs its own `allow` declaration, a JSON `invoke` and `requiredHostAccess: 'read'`. The platform evaluates separate `project.plugin:…` permissions for Views and Actions on the selected project. Both discovery and direct calls are checked. If no View qualifies, a 403 response lets the client offer project recovery.
 - The assistant host sets `hostState.publicProjectId` from the project approved by policy. Providers identify restricted requests through `hostState.restricted`. The identifier selects a scope. Resource services must still enforce ownership and visibility for every record. A `publishedDocument` selector permits only the selected committed document during that operation. The platform rechecks authorization before returning data and action results.
 - This path creates no member runtime and grants no owner identity, drafts, file sessions, writes or general data source queries. Keep public results separate from unfiltered authoring data.
 
 ### Authorizing a plugin View
 
-A system plugin can declare public reads on the existing `project.content` slot without adding platform code or configuring a package list. The project policy and resource checks determine which declared operations are available.
+A system or tenant-global plugin can declare public reads on the existing `project.content` slot without adding platform code or configuring a package list. The project policy and resource checks determine which declared operations are available.
 
 The restricted project host supplies only `XPERT_PROJECT_VIEW`. If a View or action requires any other permission, it stays private even with `publicVisitor: 'allow'`. Keep member permissions intact. Expose a separate read query when visitors need a narrower result.
 
-**Verify the installation.** Upgrade the host before deploying a plugin that declares `allow`. Older hosts can reject the manifest. The platform verifies the loader's system registration. An organization installation cannot opt in, and a provider cannot claim another package's identity.
+**Verify the installation.** Upgrade the host before deploying a plugin that declares `allow`. Older hosts can reject the manifest. The platform verifies the loader's system or current-tenant registration. An organization installation cannot opt in, and a provider cannot claim another package's identity.
 
 Review the manifest and handlers before installing or upgrading a system plugin. New declarations can affect **all existing and future public projects** that use the provider. Keep discovery, data queries and read handlers free of writes, including lazy initialization. The host cannot infer side effects from a manifest.
 
